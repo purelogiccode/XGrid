@@ -156,8 +156,19 @@ public sealed class XemuWindowEmbedder : IDisposable
                 0,
                 0,
                 Win32Window.SwpNoZOrder | Win32Window.SwpNoActivate
-                | Win32Window.SwpNoSize | Win32Window.SwpAsyncWindowPos
+                | Win32Window.SwpNoSize | Win32Window.SwpNoCopyBits
+                | Win32Window.SwpAsyncWindowPos
                 | (visible ? Win32Window.SwpShowWindow : Win32Window.SwpHideWindow));
+
+            if (visible)
+            {
+                _ = Win32Window.RedrawWindow(
+                    _child,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    Win32Window.RdwInvalidate | Win32Window.RdwErase
+                    | Win32Window.RdwFrame | Win32Window.RdwAllChildren);
+            }
         }
     }
 
@@ -221,6 +232,9 @@ public sealed class XemuWindowEmbedder : IDisposable
 
     private void ApplyGeometry()
     {
+        // Never let Windows copy the old client bits into the newly exposed
+        // strip. The core's swapchain is not a GDI surface, so a copied strip
+        // shows stale or smeared rows along the bottom until the next present.
         _ = Win32Window.SetWindowPos(
             _child,
             IntPtr.Zero,
@@ -230,9 +244,20 @@ public sealed class XemuWindowEmbedder : IDisposable
             _height,
             Win32Window.SwpNoZOrder | Win32Window.SwpNoActivate
             | Win32Window.SwpFrameChanged | Win32Window.SwpShowWindow
+            | Win32Window.SwpNoCopyBits
             // The core owns the child window on its own thread; without the
             // async flag SetWindowPos waits for that thread and can stall the
             // shell for a second while the guest is booting.
             | Win32Window.SwpAsyncWindowPos);
+
+        // A reparent or resize can leave the bottom/right edge unpainted when
+        // WM_SIZE and the next swapchain present race. Invalidate the whole
+        // child so the core's next frame covers the full client area.
+        _ = Win32Window.RedrawWindow(
+            _child,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            Win32Window.RdwInvalidate | Win32Window.RdwErase
+            | Win32Window.RdwFrame | Win32Window.RdwAllChildren);
     }
 }
