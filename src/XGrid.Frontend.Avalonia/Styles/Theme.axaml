@@ -563,6 +563,21 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
+  <Style Selector="TextBox.log">
+    <Setter Property="Background" Value="{DynamicResource XgFieldBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource XgTextSecondaryBrush}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource XgAccentBrush}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource XgTextBrush}" />
+  </Style>
+  <Style Selector="TextBox.log.dock">
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
   <Style Selector="TextBlock.sectionTitle">
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />

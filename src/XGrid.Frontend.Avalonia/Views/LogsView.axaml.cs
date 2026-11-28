@@ -1,13 +1,15 @@
 using System;
-using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
-using XGrid.Frontend.Avalonia.Models;
+using Avalonia.VisualTree;
 using XGrid.Frontend.Avalonia.ViewModels;
 
 namespace XGrid.Frontend.Avalonia.Views;
 
-/// <summary>Activity log with filtered entries and auto-scroll.</summary>
+/// <summary>Activity log with a selectable, copyable text surface and auto-scroll.</summary>
 public partial class LogsView : UserControl
 {
     private LogsViewModel? _viewModel;
@@ -23,26 +25,65 @@ public partial class LogsView : UserControl
     {
         if (_viewModel is not null)
         {
-            _viewModel.Entries.CollectionChanged -= OnEntriesChanged;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
 
         _viewModel = DataContext as LogsViewModel;
         if (_viewModel is not null)
         {
-            _viewModel.Entries.CollectionChanged += OnEntriesChanged;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
 
         base.OnDataContextChanged(e);
     }
 
-    private void OnEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_viewModel is not { AutoScroll: true } viewModel || viewModel.Entries.Count == 0)
+        if (e.PropertyName is not (nameof(LogsViewModel.LogText)
+            or nameof(LogsViewModel.AutoScroll)))
         {
             return;
         }
 
-        LogEntry last = viewModel.Entries[^1];
-        Dispatcher.UIThread.Post(() => LogList.ScrollIntoView(last));
+        if (_viewModel is not { AutoScroll: true })
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(
+            () => LogScroll.ScrollToEnd(LogTextBox),
+            DispatcherPriority.Background);
+    }
+
+    private void OnSelectAllLog(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { IsEmpty: false })
+        {
+            return;
+        }
+
+        LogTextBox.Focus();
+        LogTextBox.SelectAll();
+    }
+}
+
+/// <summary>Moves a read-only log text box to its newest line.</summary>
+internal static class LogScroll
+{
+    /// <summary>Scrolls the text box's internal viewer to the final row.</summary>
+    /// <param name="textBox">The log text box.</param>
+    public static void ScrollToEnd(TextBox textBox)
+    {
+        textBox.ApplyTemplate();
+        textBox.UpdateLayout();
+
+        ScrollViewer? viewer = textBox.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        if (viewer is null)
+        {
+            return;
+        }
+
+        viewer.UpdateLayout();
+        viewer.ScrollToEnd();
     }
 }

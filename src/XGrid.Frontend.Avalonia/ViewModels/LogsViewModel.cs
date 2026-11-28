@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using System.Text;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -30,6 +30,9 @@ public sealed partial class LogsViewModel : PageViewModel
 
     [ObservableProperty]
     private LogFilterOption? _selectedFilter;
+
+    [ObservableProperty]
+    private string _logText = string.Empty;
 
     /// <summary>Creates the activity page.</summary>
     public LogsViewModel(MainWindowViewModel shell)
@@ -68,6 +71,7 @@ public sealed partial class LogsViewModel : PageViewModel
                 Entries.RemoveAt(0);
             }
 
+            LogText = LogTextFormatter.Format(Entries);
             OnPropertyChanged(nameof(IsEmpty));
         }
     }
@@ -76,17 +80,7 @@ public sealed partial class LogsViewModel : PageViewModel
     [RelayCommand]
     private async Task CopyLogAsync()
     {
-        var builder = new StringBuilder();
-        foreach (LogEntry entry in Entries)
-        {
-            builder.Append(entry.TimeText)
-                .Append(' ')
-                .Append(entry.LevelText)
-                .Append(' ')
-                .AppendLine(entry.Message);
-        }
-
-        await Shell.Dialogs.CopyTextAsync(builder.ToString());
+        await Shell.Dialogs.CopyTextAsync(LogText);
         Shell.ShowToast("Activity log copied");
     }
 
@@ -96,6 +90,7 @@ public sealed partial class LogsViewModel : PageViewModel
     {
         Shell.LogEntries.Clear();
         Entries.Clear();
+        LogText = string.Empty;
         OnPropertyChanged(nameof(IsEmpty));
     }
 
@@ -110,6 +105,7 @@ public sealed partial class LogsViewModel : PageViewModel
         if (e.Action == NotifyCollectionChangedAction.Reset)
         {
             Entries.Clear();
+            LogText = string.Empty;
             OnPropertyChanged(nameof(IsEmpty));
         }
     }
@@ -132,6 +128,7 @@ public sealed partial class LogsViewModel : PageViewModel
             Entries.Add(matching[index]);
         }
 
+        LogText = LogTextFormatter.Format(Entries);
         OnPropertyChanged(nameof(IsEmpty));
     }
 

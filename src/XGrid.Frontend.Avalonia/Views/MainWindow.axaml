@@ -1,7 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
-        xmlns:models="using:XGrid.Frontend.Avalonia.Models"
         xmlns:views="using:XGrid.Frontend.Avalonia.Views"
         xmlns:local="using:XGrid.Frontend.Avalonia"
         x:Class="XGrid.Frontend.Avalonia.Views.MainWindow"
@@ -313,23 +312,15 @@
             </StackPanel>
           </Grid>
         </Border>
-        <ListBox x:Name="LogDockList" Grid.Row="1" Classes="log"
-                 ItemsSource="{Binding LogEntries}"
+        <TextBox x:Name="LogDockTextBox" Grid.Row="1" Classes="log dock"
+                 Text="{Binding LogDockText}"
+                 IsReadOnly="True"
+                 IsUndoEnabled="False"
+                 AcceptsReturn="True"
+                 TextWrapping="NoWrap"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                 ToolTip.Tip="Recent diagnostic messages">
-          <ListBox.ItemTemplate>
-            <DataTemplate DataType="models:LogEntry">
-              <Grid ColumnDefinitions="Auto,Auto,*">
-                <TextBlock Text="{Binding TimeText}" Classes="mono" FontSize="11"
-                           Foreground="{DynamicResource XgTextMutedBrush}" Margin="0,0,8,0" />
-                <TextBlock Grid.Column="1" Text="{Binding LevelText}" Classes="mono" FontSize="11"
-                           Width="46" Margin="0,0,6,0" />
-                <TextBlock Grid.Column="2" Text="{Binding Message}" Classes="mono" FontSize="11"
-                           TextTrimming="CharacterEllipsis" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+                 ToolTip.Tip="Select any line and press Ctrl+C to copy it" />
       </Grid>
     </Border>
 

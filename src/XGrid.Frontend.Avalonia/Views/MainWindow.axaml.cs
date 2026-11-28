@@ -42,25 +42,33 @@ public partial class MainWindow : Window
         _padTimer.Start();
     }
 
+    private MainWindowViewModel? _subscribedViewModel;
+
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
-        if (DataContext is MainWindowViewModel viewModel)
+        if (_subscribedViewModel is not null)
         {
-            viewModel.LogEntries.CollectionChanged += OnLogEntriesChanged;
+            _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        }
+
+        _subscribedViewModel = DataContext as MainWindowViewModel;
+        if (_subscribedViewModel is not null)
+        {
+            _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
     }
 
-    private void OnLogEntriesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        // The dock always shows the newest line, like a console tail.
-        if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add
-            && e.NewItems is { Count: > 0 }
-            && LogDockList.ItemCount > 0)
+        if (!string.Equals(e.PropertyName, nameof(MainWindowViewModel.LogDockText), StringComparison.Ordinal))
         {
-            Dispatcher.UIThread.Post(
-                () => LogDockList.ScrollIntoView(LogDockList.ItemCount - 1),
-                DispatcherPriority.Background);
+            return;
         }
+
+        // The dock always shows the newest line, like a console tail.
+        Dispatcher.UIThread.Post(
+            () => LogScroll.ScrollToEnd(LogDockTextBox),
+            DispatcherPriority.Background);
     }
 
     // ---- Menu and toolbar handlers -----------------------------------------

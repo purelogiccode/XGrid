@@ -35,7 +35,7 @@ control to read what it does.
 
 - Six accent palettes under **Settings → Appearance**.
 - Dark theme with high-contrast body text.
-- Monospace Activity/log lines.
+- Monospace Activity/log lines; both are selectable and copyable.
 - The display scale follows the desktop scale factor.
 
 ## Screen readers

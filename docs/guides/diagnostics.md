@@ -18,9 +18,11 @@ slider or toggle to read what it does before changing it.
 - process start/stop and exit codes;
 - warnings and errors from the shell and hosting layer.
 
-Use the search/filter and **Copy** action to include the relevant lines in a bug
-report. The log dock at the bottom of the main window shows the newest lines
-while you play.
+Use the severity filter to narrow the list. The log is selectable: drag over
+one or more lines and press `Ctrl+C`, or use **Copy** to copy every visible
+line. **Select all** selects the whole visible log. The view follows the newest
+line while **Auto-scroll** is on. The log dock at the bottom of the main window
+shows the newest lines while you play and behaves the same way.
 
 ## Log files
 

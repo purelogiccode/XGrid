@@ -144,6 +144,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Logs = new LogsViewModel(this);
         About = new AboutViewModel(this);
 
+        LogEntries.CollectionChanged += (_, _) =>
+            LogDockText = LogTextFormatter.Format(LogEntries);
+
         NavigationItems =
         [
             new NavigationItem(PageKind.Home, "Home", AppIcons.Home, Home),
@@ -183,6 +186,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets all activity log entries (newest last).</summary>
     public ObservableCollection<LogEntry> LogEntries { get; } = [];
+
+    /// <summary>Gets the dock's selectable plain-text log (newest last).</summary>
+    [ObservableProperty]
+    private string _logDockText = string.Empty;
 
     /// <summary>Gets the file dialog service.</summary>
     public FileDialogService Dialogs { get; } = new();

@@ -53,7 +53,8 @@ handler ignores input while a text control has focus.
 - The default dark theme keeps body text above the usual contrast target; the
   accent is used for emphasis, not for long text.
 - The log dock and Activity page use a monospace font so timestamps and levels
-  line up.
+  line up. Both are selectable read-only text: select lines and press `Ctrl+C`,
+  or use **Select all** and **Copy** on the Activity page.
 - The display can be scaled with the resolution-scale and window-size controls;
   the shell layout follows the desktop scale factor.
 - Fullscreen hides the shell chrome, not the console picture or the core's HUD.
