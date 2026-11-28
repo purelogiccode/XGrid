@@ -162,12 +162,11 @@ public sealed class XemuWindowEmbedder : IDisposable
 
             if (visible)
             {
-                _ = Win32Window.RedrawWindow(
-                    _child,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
-                    Win32Window.RdwInvalidate | Win32Window.RdwErase
-                    | Win32Window.RdwFrame | Win32Window.RdwAllChildren);
+                // Invalidate only. RedrawWindow can synchronously send paint
+                // messages to the core thread and block the caller while the
+                // guest is busy booting; the core's next present repaints the
+                // invalidated child.
+                _ = Win32Window.InvalidateRect(_child, IntPtr.Zero, erase: true);
             }
         }
     }
@@ -252,12 +251,9 @@ public sealed class XemuWindowEmbedder : IDisposable
 
         // A reparent or resize can leave the bottom/right edge unpainted when
         // WM_SIZE and the next swapchain present race. Invalidate the whole
-        // child so the core's next frame covers the full client area.
-        _ = Win32Window.RedrawWindow(
-            _child,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            Win32Window.RdwInvalidate | Win32Window.RdwErase
-            | Win32Window.RdwFrame | Win32Window.RdwAllChildren);
+        // child so the core's next frame covers the full client area. Use
+        // InvalidateRect, not RedrawWindow: the latter can block this thread
+        // waiting for the core's message loop while a game is initialising.
+        _ = Win32Window.InvalidateRect(_child, IntPtr.Zero, erase: true);
     }
 }

@@ -46,11 +46,6 @@ internal static partial class Win32Window
     internal const uint SwpNoCopyBits = 0x0100;
     internal const uint SwpAsyncWindowPos = 0x4000;
 
-    internal const uint RdwInvalidate = 0x0001;
-    internal const uint RdwErase = 0x0004;
-    internal const uint RdwAllChildren = 0x0080;
-    internal const uint RdwFrame = 0x0400;
-
     internal const int SwShow = 5;
 
     internal const int SwHide = 0;
@@ -71,10 +66,10 @@ internal static partial class Win32Window
     internal static partial bool SetWindowPos(
         IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
-    [LibraryImport("user32.dll", SetLastError = true)]
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool RedrawWindow(
-        IntPtr hWnd, IntPtr updateRect, IntPtr updateRegion, uint flags);
+    internal static partial bool InvalidateRect(
+        IntPtr hWnd, IntPtr rect, [MarshalAs(UnmanagedType.Bool)] bool erase);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial int GetWindowLongW(IntPtr hWnd, int index);

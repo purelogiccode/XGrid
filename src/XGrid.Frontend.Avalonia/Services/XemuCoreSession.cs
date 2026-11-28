@@ -463,6 +463,17 @@ public sealed class XemuCoreSession : IDisposable
                 FrontendTrace.Write("embed failed: " + exception.Message);
                 Log?.Invoke(this, "Could not attach the core display: " + exception.Message);
             }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // The timer callback must never fault: a display integration
+                // failure should leave the game running and retry on the next
+                // tick, not take down the shell.
+                _embedder?.Dispose();
+                _embedder = null;
+                Serilog.Log.Warning(exception, "Unexpected core display failure");
+                FrontendTrace.Write("embed failed: " + exception.Message);
+                Log?.Invoke(this, "Could not attach the core display: " + exception.Message);
+            }
         }
     }
 

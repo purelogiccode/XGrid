@@ -17,6 +17,11 @@ surface is attached to the Avalonia window**.
 Until a platform backend lands, the core's SDL window is the picture at that
 platform. This is a supported mode, not a fallback to the Avalonia canvas.
 
+The Windows host resizes with `SWP_NOCOPYBITS` and asks for a repaint with
+`InvalidateRect`. It must not call `RedrawWindow` during attach: that call can
+send paint messages to the core thread and block while a game is initialising,
+leaving the game view black even though the core is running.
+
 ## Rules
 
 - No platform may add a `WriteableBitmap`/`Image` frame canvas, a shell frame
