@@ -66,7 +66,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _shuttingDown;
     private bool _closeWhenStopped;
     private bool _stopRequested;
-    private bool _returnToLibraryWhenStopped;
     private bool _sessionSavePending;
     private bool _loadSessionWhenReady;
     private bool _sessionResumeFound;
@@ -146,7 +145,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _core.Log += OnCoreLog;
         _core.Stopped += OnCoreStopped;
 
-        Home = new HomeViewModel(this);
+        Game = new GameViewModel(this);
         Settings = new SettingsViewModel(this);
         Library = new LibraryViewModel(this);
         Logs = new LogsViewModel(this);
@@ -157,13 +156,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         NavigationItems =
         [
-            new NavigationItem(PageKind.Home, "Home", AppIcons.Home, Home),
             new NavigationItem(PageKind.Library, "Library", AppIcons.Library, Library),
+            new NavigationItem(PageKind.Game, "Game", AppIcons.Home, Game),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
             new NavigationItem(PageKind.Logs, "Activity", AppIcons.Logs, Logs),
             new NavigationItem(PageKind.About, "About", AppIcons.Info, About),
         ];
-        SelectedNavigationItem = NavigationItems[1];
+        SelectedNavigationItem = NavigationItems[0];
 
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _uiTimer.Tick += OnUiTick;
@@ -174,8 +173,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets the persisted configuration.</summary>
     public EmulatorSettings Config { get; private set; }
 
-    /// <summary>Gets the home page.</summary>
-    public HomeViewModel Home { get; }
+    /// <summary>Gets the game view shown while a session runs.</summary>
+    public GameViewModel Game { get; }
 
     /// <summary>Gets the library page.</summary>
     public LibraryViewModel Library { get; }
@@ -189,7 +188,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets the about page.</summary>
     public AboutViewModel About { get; }
 
-    /// <summary>Gets the sidebar navigation items.</summary>
+    /// <summary>Gets the page navigation items. Only some are exposed as menus.</summary>
     public ObservableCollection<NavigationItem> NavigationItems { get; }
 
     /// <summary>Gets all activity log entries (newest last).</summary>
@@ -211,23 +210,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether the native core display should be shown.</summary>
     public bool ShowCoreDisplay => IsRunning;
 
-    /// <summary>Gets a value indicating whether the powered-off console panel should be shown.</summary>
-    public bool ShowPoweredOffPanel => SessionPolicy.ShouldShowPoweredOffScreen(Config, IsRunning);
-
     /// <summary>
-    /// Gets a value indicating whether the console page should explain that the
+    /// Gets a value indicating whether the game view should explain that the
     /// core window is outside XGrid on this host.
     /// </summary>
     public bool ShowExternalDisplayHint => IsRunning && !IsEmbeddedDisplaySupported;
 
     /// <summary>
     /// Gets a value indicating whether the native core window can be embedded in
-    /// the console page on this host.
+    /// the game view on this host.
     /// </summary>
     public bool IsEmbeddedDisplaySupported { get; } = XemuWindowEmbedder.IsSupported;
 
-    /// <summary>Gets a value indicating whether the console page is selected.</summary>
-    public bool IsHomePage => SelectedNavigationItem?.Kind == PageKind.Home;
+    /// <summary>Gets a value indicating whether the game view is selected.</summary>
+    public bool IsGamePage => SelectedNavigationItem?.Kind == PageKind.Game;
 
     /// <summary>Gets a value indicating whether the library page is selected.</summary>
     public bool IsLibraryPage => SelectedNavigationItem?.Kind == PageKind.Library;
@@ -251,20 +247,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool ShowDonationBanner => !Config.HasDonated && !IsFullscreen;
 
-    /// <summary>Gets the page padding; fullscreen removes every shell margin.</summary>
-    public Thickness PageMargin => IsFullscreen ? default : new Thickness(16, 14, 16, 14);
+    /// <summary>
+    /// Gets the page padding. The library and the game view are edge to edge,
+    /// matching the game-list-first layout; the other pages keep a small inset.
+    /// Fullscreen removes every shell margin.
+    /// </summary>
+    public Thickness PageMargin => IsFullscreen || IsGamePage || IsLibraryPage
+        ? default
+        : new Thickness(16, 14, 16, 14);
 
     /// <summary>Gets a value indicating whether the log dock is visible (never in fullscreen).</summary>
     public bool IsLogDockVisible => ShowLogDock && !IsFullscreen;
-
-    /// <summary>Gets the picture border thickness; fullscreen is edge to edge.</summary>
-    public Thickness PictureBorderThickness => IsFullscreen ? default : new Thickness(1);
-
-    /// <summary>Gets the picture corner radius; fullscreen has square corners.</summary>
-    public CornerRadius PictureCornerRadius => IsFullscreen ? default : new CornerRadius(4);
-
-    /// <summary>Gets the console page row spacing; fullscreen removes it.</summary>
-    public double HomeRowSpacing => IsFullscreen ? 0 : 10;
 
     /// <summary>
     /// Gets or sets a value indicating whether the frame-rate overlay is
@@ -302,8 +295,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Gets the supporting copy shown on the home page.</summary>
-    public string HomeDetail
+    /// <summary>Gets the supporting copy shown in the game view header.</summary>
+    public string GameDetail
     {
         get
         {
@@ -312,18 +305,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return "Add your Xbox BIOS image to bring the emulated console to life.";
             }
 
-            return IsRunning
-                ? CurrentGame is not null
-                    ? CurrentGame.Title + " is powered on."
-                    : "The emulator is running the Xbox dashboard below."
-                : CurrentGame is not null
-                ? "Power on again or choose another disc image."
-                : "Insert a disc image, or power on to reach the dashboard.";
+            if (!IsRunning)
+            {
+                return "Choose a game from the library to start it.";
+            }
+
+            return CurrentGame is null
+                ? "Xbox dashboard - " + RendererLabel
+                : CurrentGameFormat + " - " + RendererLabel;
         }
     }
-
-    /// <summary>Gets the power button label.</summary>
-    public string PowerButtonText => IsRunning ? "Power off" : "Power on";
 
     /// <summary>Gets the current game title (or a console default).</summary>
     public string CurrentGameTitle => CurrentGame?.Title ?? "Xbox dashboard";
@@ -591,7 +582,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _shuttingDown = true;
         _closeWhenStopped = false;
         _stopRequested = false;
-        _returnToLibraryWhenStopped = false;
         _sessionSavePending = false;
         _loadSessionWhenReady = false;
         _sessionResumeFound = false;
@@ -687,6 +677,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(RendererLabel));
+        OnPropertyChanged(nameof(GameDetail));
     }
 
     /// <summary>Saves the supplied settings, applying them immediately.</summary>
@@ -1574,8 +1565,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _returnToLibraryWhenStopped = false;
-
         if (game is not null && !game.IsLaunchable)
         {
             ShowToast("Loose XBE files must be wrapped in an ISO or CHD image.");
@@ -1584,6 +1573,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (_core.IsRunning)
         {
+            // Choosing the running title again returns to its picture instead
+            // of treating it as a disc swap.
+            if (game is not null
+                && CurrentGame is not null
+                && string.Equals(game.Path, CurrentGame.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                NavigateTo(PageKind.Game);
+                return;
+            }
+
             // Clicking another game in the Library is a disc swap, not a launch.
             if (game is not null && _discs?.IsSupported == true)
             {
@@ -1615,7 +1614,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(CurrentGameTitle));
             OnPropertyChanged(nameof(CurrentGameFormat));
-            OnPropertyChanged(nameof(HomeDetail));
+            OnPropertyChanged(nameof(GameDetail));
             IsRunning = true;
             StatusText = "Running";
             StatusDetail = game?.Title ?? "Xbox dashboard";
@@ -1623,7 +1622,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ? "Powering on the console."
                 : "Launching " + game.Title + ".");
 
-            NavigateTo(PageKind.Home);
+            NavigateTo(PageKind.Game);
 
             if (SessionPolicy.ShouldResumeAfterStart(
                     Config,
@@ -1662,7 +1661,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Stops the console and shows the library at the next safe point.</summary>
+    /// <summary>Stops the console and shows the library while it shuts down.</summary>
     public void StopSessionAndShowLibrary()
     {
         if (!IsRunning)
@@ -1671,7 +1670,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _returnToLibraryWhenStopped = true;
         StopSessionCommand.Execute(null);
         NavigateTo(PageKind.Library);
     }
@@ -1892,7 +1890,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StatusText = "Changing disc";
         StatusDetail = "Inserting " + Path.GetFileName(path);
         AddLog(LogLevel.Info, "Changing disc to " + Path.GetFileName(path) + "...");
-        NavigateTo(PageKind.Home);
+        NavigateTo(PageKind.Game);
     }
 
     /// <summary>
@@ -1953,10 +1951,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsFastForward = false;
         }
 
-        OnPropertyChanged(nameof(PowerButtonText));
-        OnPropertyChanged(nameof(HomeDetail));
+        OnPropertyChanged(nameof(GameDetail));
         OnPropertyChanged(nameof(ShowCoreDisplay));
-        OnPropertyChanged(nameof(ShowPoweredOffPanel));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(OpenDiscHint));
@@ -1991,9 +1987,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowDonationBanner));
         OnPropertyChanged(nameof(PageMargin));
         OnPropertyChanged(nameof(IsLogDockVisible));
-        OnPropertyChanged(nameof(PictureBorderThickness));
-        OnPropertyChanged(nameof(PictureCornerRadius));
-        OnPropertyChanged(nameof(HomeRowSpacing));
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -2023,19 +2016,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         // A native child window is not clipped by the shell's visual tree; hide
         // it while another page is on top so it cannot cover the settings tabs.
-        _core.SetDisplayVisible(value?.Kind == PageKind.Home);
+        _core.SetDisplayVisible(value?.Kind == PageKind.Game);
 
-        OnPropertyChanged(nameof(IsHomePage));
+        OnPropertyChanged(nameof(IsGamePage));
         OnPropertyChanged(nameof(IsLibraryPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(IsLogsPage));
         OnPropertyChanged(nameof(IsAboutPage));
+        OnPropertyChanged(nameof(PageMargin));
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnStatusDetailChanged(string value)
     {
-        OnPropertyChanged(nameof(HomeDetail));
+        OnPropertyChanged(nameof(GameDetail));
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -2044,7 +2038,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CurrentGameTitle));
         OnPropertyChanged(nameof(CurrentGameFormat));
         OnPropertyChanged(nameof(HasCurrentGame));
-        OnPropertyChanged(nameof(HomeDetail));
+        OnPropertyChanged(nameof(GameDetail));
     }
 
     private void OnCoreLog(object? sender, string message)
@@ -2083,7 +2077,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(HasSaveStates));
             OnPropertyChanged(nameof(HasPlayback));
             OnPropertyChanged(nameof(HasDiscChange));
-            OnPropertyChanged(nameof(ShowPoweredOffPanel));
             OnPropertyChanged(nameof(ShowExternalDisplayHint));
             OnPropertyChanged(nameof(OpenDiscHint));
             OnPropertyChanged(nameof(EjectDiscHint));
@@ -2093,12 +2086,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             StatusDetail = e.Message;
             AddLog(e.Faulted ? LogLevel.Error : LogLevel.Info, e.Message);
 
-            if (_returnToLibraryWhenStopped)
-            {
-                _returnToLibraryWhenStopped = false;
-                NavigateTo(PageKind.Library);
-            }
-            else if (_closeWhenStopped)
+            if (_closeWhenStopped)
             {
                 _closeWhenStopped = false;
                 // Re-enter Closing with the core fully stopped, so SDL can
@@ -2109,6 +2097,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 _closeWhenStopped = true;
                 _window?.Close();
+            }
+            else
+            {
+                // A closed game always returns to the game list, whether the
+                // guest powered off or the user pressed Stop.
+                NavigateTo(PageKind.Library);
             }
         });
     }
@@ -2124,6 +2118,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (IsRunning && !_core.IsRunning)
         {
             IsRunning = false;
+            NavigateTo(PageKind.Library);
         }
     }
 
@@ -2269,10 +2264,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsBiosReady));
         OnPropertyChanged(nameof(NeedsSetup));
         OnPropertyChanged(nameof(SettingsPath));
-        OnPropertyChanged(nameof(HomeDetail));
+        OnPropertyChanged(nameof(GameDetail));
         OnPropertyChanged(nameof(RendererLabel));
         OnPropertyChanged(nameof(ShowCoreDisplay));
-        OnPropertyChanged(nameof(ShowPoweredOffPanel));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(ShowDonationBanner));
         OnPropertyChanged(nameof(ShowFpsOverlay));

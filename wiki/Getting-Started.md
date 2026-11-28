@@ -52,7 +52,7 @@ The same fields stay available in **Settings → System**:
 4. Click **Save settings**.
 5. Open **Settings → Library** and add your game folders.
 6. Open **Library** and double-click a game tile (or press **Enter**).
-7. To boot the dashboard without a disc, open **Home** and click **Power on**
+7. To boot the dashboard without a disc, use **Emulation → Power On / Off**
    (or press **F5**).
 
 ## Where files live

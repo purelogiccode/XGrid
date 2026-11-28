@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:local="using:XGrid.Frontend.Avalonia"
+             x:Class="XGrid.Frontend.Avalonia.Views.GameView"
+             x:DataType="vm:GameViewModel">
+  <Grid RowDefinitions="Auto,*" Background="#000000">
+
+    <!-- ===================== Game header ===================== -->
+    <Border Grid.Row="0"
+            Padding="8,5"
+            IsVisible="{Binding !Shell.IsFullscreen}"
+            Background="{DynamicResource XgToolbarBrush}"
+            BorderBrush="{DynamicResource XgBorderBrush}"
+            BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button Classes="chrome" Command="{Binding ShowLibraryCommand}"
+                ToolTip.Tip="Return to the game list">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Width="14" Height="14" Data="{x:Static local:AppIcons.Library}" />
+            <TextBlock Text="Game List" FontSize="12" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel Grid.Column="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="1">
+          <TextBlock Text="{Binding Shell.CurrentGameTitle}"
+                     FontSize="12.5"
+                     FontWeight="SemiBold"
+                     HorizontalAlignment="Center"
+                     MaxWidth="380"
+                     TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Shell.GameDetail}"
+                     Classes="caption"
+                     HorizontalAlignment="Center"
+                     MaxWidth="420"
+                     TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    Spacing="2"
+                    VerticalAlignment="Center">
+          <Button Classes="chrome"
+                  Command="{Binding Shell.TogglePauseCommand}"
+                  ToolTip.Tip="{Binding Shell.PauseHint}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Pause}" />
+              <TextBlock Text="{Binding Shell.PauseButtonText}" FontSize="12" />
+            </StackPanel>
+          </Button>
+          <Button Classes="chrome"
+                  Command="{Binding Shell.StopSessionCommand}"
+                  ToolTip.Tip="Stop the console and return to the game list">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Stop}" />
+              <TextBlock Text="Stop" FontSize="12" />
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Margin="4,3" Background="{DynamicResource XgBorderBrush}" />
+
+          <Button Classes="chrome"
+                  Command="{Binding Shell.QuickSaveCommand}"
+                  IsEnabled="{Binding Shell.HasSaveStates}"
+                  ToolTip.Tip="{Binding Shell.SaveStateHint}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Save}" />
+              <TextBlock Text="Save" FontSize="12" />
+            </StackPanel>
+          </Button>
+          <Button Classes="chrome"
+                  Command="{Binding Shell.QuickLoadCommand}"
+                  IsEnabled="{Binding Shell.HasSaveStates}"
+                  ToolTip.Tip="{Binding Shell.LoadStateHint}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Load}" />
+              <TextBlock Text="Load" FontSize="12" />
+            </StackPanel>
+          </Button>
+          <Button Classes="chrome"
+                  Command="{Binding Shell.SaveScreenshotCommand}"
+                  ToolTip.Tip="Save a screenshot (F8)">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Camera}" />
+              <TextBlock Text="Shot" FontSize="12" />
+            </StackPanel>
+          </Button>
+          <Button Classes="chrome" Padding="6,4" Click="OnFullscreenClick"
+                  ToolTip.Tip="Toggle fullscreen (F11)">
+            <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Fullscreen}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ===================== The picture ===================== -->
+    <!-- The core's own swapchain paints into this native child. Avalonia
+         never copies, filters, overlays or redraws a frame. -->
+    <Grid Grid.Row="1" Background="#000000">
+      <Grid x:Name="CoreDisplayContainer" IsVisible="{Binding Shell.ShowCoreDisplay}" />
+
+      <StackPanel HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="8"
+                  IsVisible="{Binding Shell.ShowExternalDisplayHint}">
+        <TextBlock Text="The emulator window is open outside XGrid on this platform."
+                   Classes="muted"
+                   TextAlignment="Center"
+                   HorizontalAlignment="Center" />
+        <TextBlock Text="Native in-window embedding is available on Windows."
+                   Classes="caption"
+                   TextAlignment="Center"
+                   HorizontalAlignment="Center" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

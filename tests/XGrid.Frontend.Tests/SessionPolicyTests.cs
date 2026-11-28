@@ -53,13 +53,4 @@ public sealed class SessionPolicyTests
         Assert.False(SessionPolicy.ShouldResumeAfterStart(
             new EmulatorSettings { ResumeStateOnStart = false }, false, true));
     }
-
-    [Fact]
-    public void PoweredOffScreenShowsOnlyWhileStoppedAndEnabled()
-    {
-        Assert.True(SessionPolicy.ShouldShowPoweredOffScreen(new EmulatorSettings(), isRunning: false));
-        Assert.False(SessionPolicy.ShouldShowPoweredOffScreen(new EmulatorSettings(), isRunning: true));
-        Assert.False(SessionPolicy.ShouldShowPoweredOffScreen(
-            new EmulatorSettings { ShowPoweredOffScreen = false }, isRunning: false));
-    }
 }

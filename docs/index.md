@@ -29,12 +29,12 @@ change next.
 | Area | Details |
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/Direct3D 11 preview/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
-| **Shell** | Avalonia 12.2 application with Home, Library, Settings, Activity and About pages |
+| **Shell** | Avalonia 12.2 application with Library, automatic game view, Settings, Activity and About pages |
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin`, raw/qcow2 HDD |
 | **Display** | Core-owned picture, nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
 | **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options |
-| **Session** | Four save-state slots, automatic session save/resume, powered-off screen, stay-open mode |
+| **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Library** | Recursive folder scan, search, filters, sorts, favorites, play time, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check |
 | **Automation** | Session overrides and headless runs with JSON reports |
@@ -61,7 +61,7 @@ Read [Media formats](guides/media.md).
 ### A picture the core owns
 
 The emulator renders and presents every frame with its own swapchain. On Windows
-the core window is embedded in the Home page; the shell never copies, filters or
+the core window is embedded in the game view; the shell never copies, filters or
 redraws the picture. Presentation filters, the FPS overlay and screenshots are
 core features selected by the shell.
 
@@ -72,7 +72,7 @@ Read [Display and filters](guides/display.md) and
 
 Four QEMU/xemu slots are stored inside the machine's storage. An optional
 automatic `xgrid-session` snapshot can be written on power-off and restored from
-the Power button. Both need in-process hosting.
+Power On / Off. Both need in-process hosting.
 
 Read [Save states](guides/save-states.md).
 

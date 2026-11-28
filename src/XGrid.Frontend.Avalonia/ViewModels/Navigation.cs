@@ -27,8 +27,8 @@ public sealed partial class AccentOption(AccentPalette palette) : ObservableObje
 /// <summary>Identifies a navigation destination.</summary>
 public enum PageKind
 {
-    /// <summary>Console home and live display.</summary>
-    Home,
+    /// <summary>Live game display while a console session runs.</summary>
+    Game,
 
     /// <summary>Game library.</summary>
     Library,

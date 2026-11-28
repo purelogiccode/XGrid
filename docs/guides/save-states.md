@@ -26,7 +26,7 @@ dedicated qcow2 file.
 | 3 | `xgrid-slot-3` |
 | 4 | `xgrid-slot-4` |
 
-The selected slot is shown in the menu labels and on the Home page buttons.
+The selected slot is shown in the menu labels and on the game view buttons.
 
 ## Saving, loading and deleting
 
@@ -35,7 +35,7 @@ Use any of:
 - **Emulation → Save State / Load State / Delete State**
 - **F6** to save to the selected slot
 - **F7** to load the selected slot
-- The **Save state** and **Load state** buttons on the Home page
+- The **Save** and **Load** buttons in the game view header and toolbar
 
 A request is queued and executed on the core's main loop. The shell polls for
 completion and shows a toast plus an Activity log line. Only one request runs at
@@ -58,7 +58,7 @@ workflow:
 
 - **Save state before power off** writes a snapshot named `xgrid-session` when
   you power off, press Stop, or close the XGrid window.
-- **Resume the saved session** restores that snapshot when the Power button
+- **Resume the saved session** restores that snapshot when Power On / Off
   starts the dashboard.
 
 The automatic snapshot is separate from slots 1–4 and is overwritten on each
@@ -69,7 +69,7 @@ Windows and a writable snapshot store.
   early boot first, so the dashboard or game may appear for about 12 seconds
   before the saved state is restored. Loading during the first seconds of the
   retail boot trips a DSP state assertion in the core.
-- Launching a title from the Library starts it fresh; only the Power button and
+- Launching a title from the Library starts it fresh; only Power On / Off and
   the dashboard path resume the snapshot.
 - If the snapshot is missing or cannot be read, the console continues booting
   normally and the Activity log records why.

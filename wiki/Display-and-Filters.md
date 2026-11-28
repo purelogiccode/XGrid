@@ -5,7 +5,7 @@ swapchain; the shell never copies, filters or redraws a frame.
 
 ## Presentation
 
-- **Windows:** the core's window is reparented into the Home page, in-process or
+- **Windows:** the core's window is reparented into the game view, in-process or
   separate process. The core paints directly into the child surface.
 - **Linux/macOS:** the core opens its own SDL window. Native in-window embedding
   is Windows-only for now.

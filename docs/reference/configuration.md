@@ -129,10 +129,9 @@ The shell writes indented JSON. The main fields are:
 | `RamMb` | 64 or 128 (a Chihiro launch is forced to 128). |
 | `ShowFpsOverlay` | The core draws the frame-rate overlay over a running console. |
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
-| `StayOpenAfterPowerOff` | Keep the shell open on the powered-off screen after a normal shutdown. |
+| `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
 | `SaveStateOnExit` | Write the `xgrid-session` snapshot before stopping the console. |
-| `ResumeStateOnStart` | Restore `xgrid-session` when the Power button starts the dashboard. |
-| `ShowPoweredOffScreen` | Show the powered-off panel instead of a plain black picture area. |
+| `ResumeStateOnStart` | Restore `xgrid-session` when Power On / Off starts the dashboard. |
 | `CoreHosting` | `in-process` or `process`. |
 | `Filter` | `nearest`, `bilinear`, `scanline` or `crt`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |

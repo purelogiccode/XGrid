@@ -24,14 +24,14 @@ controls.
 | 3 | `xgrid-slot-3` |
 | 4 | `xgrid-slot-4` |
 
-**F6** saves to the selected slot, **F7** loads it. The Emulation menu and Home
-page buttons do the same. Requests run one at a time on the core's main loop.
+**F6** saves to the selected slot, **F7** loads it. The Emulation menu and game
+view buttons do the same. Requests run one at a time on the core's main loop.
 
 ## Automatic session state
 
 Enable **Save state before power off** to write `xgrid-session` on Power off,
-Stop or window close. Enable **Resume the saved session** to restore it when the
-Power button starts the dashboard.
+Stop or window close. Enable **Resume the saved session** to restore it when
+Power On / Off starts the dashboard.
 
 - Launching a game from the Library starts it fresh.
 - The console finishes early boot first, so the dashboard may appear for about

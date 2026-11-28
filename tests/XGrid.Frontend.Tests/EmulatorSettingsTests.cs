@@ -28,7 +28,6 @@ public sealed class EmulatorSettingsTests
         Assert.False(settings.SaveStateOnExit);
         Assert.False(settings.ResumeStateOnStart);
         Assert.True(settings.StayOpenAfterPowerOff);
-        Assert.True(settings.ShowPoweredOffScreen);
     }
 
     [Fact]
@@ -40,7 +39,6 @@ public sealed class EmulatorSettingsTests
             StayOpenAfterPowerOff = false,
             SaveStateOnExit = true,
             ResumeStateOnStart = true,
-            ShowPoweredOffScreen = false,
         };
 
         EmulatorSettings copy = settings.Clone();
@@ -49,7 +47,6 @@ public sealed class EmulatorSettingsTests
         Assert.False(copy.StayOpenAfterPowerOff);
         Assert.True(copy.SaveStateOnExit);
         Assert.True(copy.ResumeStateOnStart);
-        Assert.False(copy.ShowPoweredOffScreen);
     }
 
     [Fact]

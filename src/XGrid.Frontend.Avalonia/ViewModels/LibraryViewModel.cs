@@ -224,6 +224,13 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         SelectedGame?.LaunchCommand.Execute(null);
     }
 
+    /// <summary>Public command: returns to the running game view.</summary>
+    [RelayCommand]
+    private void ShowGame()
+    {
+        Shell.NavigateTo(PageKind.Game);
+    }
+
     /// <summary>Records a successful launch and starts a play-time session.</summary>
     /// <param name="game">Launched game.</param>
     public void RecordLaunch(GameEntry game)

@@ -61,14 +61,16 @@ application.
 - **A custom core, not a wrapper.** XGrid owns a patched and enhanced core that
   began from xemu 0.8.139. It is maintained here and will diverge as the project
   grows.
-- **A real desktop application.** Home, Library, Settings, Activity and About
-  pages, folder scanning, search, favorites, play time and cover art.
+- **A real desktop application.** Library-first layout with an automatic game
+  view, plus Settings, Activity and About pages, folder scanning, search,
+  favorites, play time and cover art.
 - **Play compressed media directly.** ISO/XISO, CHD, CCI and ZArchive discs are
   read on demand. There is no extraction or conversion step.
 - **Retail images just work.** Optimized XISOs and full Redump images both boot;
   the game partition is detected and mapped to LBA 0 automatically.
 - **Save states that belong to the machine.** Four QEMU/xemu slots plus an
-  optional automatic session snapshot that resumes from the Power button.
+  optional automatic session snapshot that resumes when Power On / Off starts
+  the dashboard.
 - **Arcade support.** Sega Chihiro netboot images with cabinet settings, linked
   cabinets, card readers, light guns and force feedback.
 - **A picture the core owns.** The emulator renders, filters and overlays every
@@ -83,13 +85,13 @@ application.
 | Area | What you get |
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/Direct3D 11 preview/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
-| **Shell** | Avalonia 12.2 desktop app: Home, Library, Settings, Activity, About |
+| **Shell** | Avalonia 12.2 desktop app: Library, automatic game view, Settings, Activity, About |
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin`, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
 | **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux/macOS), nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Input** | Keyboard and XInput mapping for players 1–4, radial dead zones, trigger threshold, Y inversion and stick swap |
-| **Quality of life** | Four save-state slots, session resume, powered-off screen, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
+| **Quality of life** | Four save-state slots, session resume, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
 | **Platforms** | Windows 10/11 x64 (full integration), Linux x64 (bundled core in its own window), macOS (shell only) |
@@ -195,8 +197,8 @@ standalone core. Its runtime packages are listed in the release notes and
 3. **Run** `XGrid.Frontend.Avalonia` (`XGrid.Frontend.Avalonia.exe` on Windows).
 4. **Finish the first-run wizard** with your BIOS, EEPROM and HDD image, then add
    a folder of games.
-5. **Pick a game** in **Library**, or press **F5** on **Home** to boot the
-   dashboard.
+5. **Pick a game** in **Library**, or use **Emulation → Power On / Off** (`F5`)
+   to boot the dashboard.
 
 For a Chihiro game, first set the firmware folder in **Settings → System → Sega
 Chihiro**, add a netboot `.bin` to the Library, and launch that `.bin`. A

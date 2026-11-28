@@ -47,7 +47,7 @@ Click **Finish**. If you choose **Set up later**, configure the same files in
 boot ROM; if `mcpx_1.0.bin` is not beside the core, set **MCPX boot ROM** there
 too.
 
-> If XGrid cannot find a required file at launch, the Home page shows a setup
+> If XGrid cannot find a required file at launch, the Library shows a setup
 > warning and the Activity log names the missing image.
 
 ## 3. Add your games
@@ -61,7 +61,7 @@ entries per scan; add another root if your collection is larger.
 
 ## 4. Play
 
-- To boot the dashboard: open **Home** and click **Power on** (or press `F5`).
+- To boot the dashboard: use **Emulation → Power On / Off** (or press `F5`).
 - To play a disc: open **Library**, then double-click a tile or select it and
   press `Enter`.
 

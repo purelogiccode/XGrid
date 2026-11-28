@@ -28,10 +28,12 @@ scan.
 - Filter: **All games**, **Favorites**, **Played**, **Unplayed**.
 - Sort: **Title**, **Recently played**, **Most played**, **Release year**,
   **Publisher**.
-- Switch **Tiles** / **List** and resize tiles from 128 to 384 px.
+- Switch **Grid** / **List** in the main toolbar and resize tiles from 128 to
+  384 px.
 
 Double-click a card, or select and press **Enter**, to launch. A single click
-only selects it.
+only selects it. Stopping the game returns to the Library automatically;
+**Return to game** goes back to a running title.
 
 ## Favorites and play time
 

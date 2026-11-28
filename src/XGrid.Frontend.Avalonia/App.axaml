@@ -11,8 +11,8 @@
   </Application.Styles>
 
   <Application.DataTemplates>
-    <DataTemplate DataType="vm:HomeViewModel">
-      <views:HomeView />
+    <DataTemplate DataType="vm:GameViewModel">
+      <views:GameView />
     </DataTemplate>
     <DataTemplate DataType="vm:LibraryViewModel">
       <views:LibraryView />

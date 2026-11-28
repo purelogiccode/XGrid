@@ -7,7 +7,7 @@ the shell owns everything the user touches.
 ```text
 ┌──────────────────────────────────────────────────────────────┐
 │ XGrid.Frontend.Avalonia                                      │
-│ Home · Library · Settings · Activity · About                │
+│ Library · Game view · Settings · Activity · About            │
 │                                                              │
 │ settings.json → launch plan → generated xemu.toml            │
 │ shell pad → shared input     save-state requests → core ABI  │
@@ -73,7 +73,7 @@ a **reference oracle** for validation. They are not the product path.
 
 - The shell loads `xgrid_core.dll` with `NativeLibrary.Load`.
 - The machine runs on its own thread inside the shell process.
-- The core's own window is embedded in the Home page and paints with its own
+- The core's own window is embedded in the game view and paints with its own
   swapchain. The shell copies no frames.
 - The shell publishes pad records to a named shared section.
 - Presentation filters, the FPS overlay, the presented frame-rate limit and
@@ -208,7 +208,7 @@ toolbar and a badge over the picture.
 
 Fast-forward scales the guest's `QEMU_CLOCK_VIRTUAL` and the vblank interval
 together, so the vCPU timers, the Xbox TSC and the presented frame rate all run
-at 4×. The shell toggles it with Space or the **4×** toolbar button and restores
+at 4×. The shell toggles it with Space or **Emulation → Fast-Forward** and restores
 1× on the next press, pause or session end. In-process hosting sends the change
 through the ABI; a separate process receives it as the registered
 `XGrid.SetSpeed` window message, so the shortcut works in both modes.

@@ -1,12 +1,19 @@
 # Playing games
 
+## Library and game view
+
+XGrid opens on the game library. Starting a title switches to the game view;
+stopping it, or a guest power-off, returns to the library automatically. There
+is no separate Console page.
+
 ## Power and sessions
 
-- **F5** powers the console on or off.
+- **Emulation → Power On / Off** (**F5**) powers the console on or off; there is
+  no Power toolbar button.
 - With no disc, XGrid boots the dashboard from the HDD image.
-- By default the shell stays open on the powered-off screen after shutdown.
+- By default the shell stays open on the library after shutdown.
 - **Settings → System → Session** controls power-on at launch, stay-open,
-  powered-off screen, automatic session save and resume.
+  automatic session save and resume.
 
 ## Pause and step
 
@@ -18,7 +25,7 @@ Both need in-process core hosting.
 
 ## Fast-forward
 
-Press **Space** or click **4×** to toggle 4× speed. Press again to return to 1×.
+Press **Space** or **Emulation → Fast-Forward** to toggle 4× speed. Press again to return to 1×.
 The core scales the guest clock and vblank together. Works in both hosting
 modes (ABI or the core window's speed message), and the embedded picture does
 not take keyboard focus. Space is reserved for this shortcut.

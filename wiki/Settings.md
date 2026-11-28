@@ -32,11 +32,10 @@ choice apply live with in-process hosting.
 **Session**
 
 - **Power on when XGrid starts**.
-- **Keep XGrid open after power off**.
-- **Show the powered-off screen**.
+- **Keep XGrid open after power off** — stays on the game library.
 - **Save state before power off** — writes `xgrid-session`. Needs in-process
   hosting.
-- **Resume the saved session** — restores it from the Power button; launching a
+- **Resume the saved session** — restores it from Power On / Off; launching a
   game from the Library starts fresh.
 
 **Emulator**

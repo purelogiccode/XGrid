@@ -53,7 +53,6 @@ public sealed class SettingsStoreTests : IDisposable
             StayOpenAfterPowerOff = false,
             SaveStateOnExit = true,
             ResumeStateOnStart = true,
-            ShowPoweredOffScreen = false,
             Audio = new AudioSettings
             {
                 Backend = AudioBackends.Wav,
@@ -75,7 +74,6 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.StayOpenAfterPowerOff);
         Assert.True(loaded.SaveStateOnExit);
         Assert.True(loaded.ResumeStateOnStart);
-        Assert.False(loaded.ShowPoweredOffScreen);
         Assert.Equal(AudioBackends.Wav, loaded.Audio.Backend);
         Assert.Equal("test-device", loaded.Audio.Device);
     }

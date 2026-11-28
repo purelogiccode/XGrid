@@ -42,7 +42,9 @@ not a complete library entry.
 The library is capped at 4,096 entries per scan. If you have a very large
 collection, split it across multiple roots.
 
-## Using the toolbar
+## Library controls
+
+The Library header contains:
 
 - **Search games…** filters as you type by title, path, format, title ID, region,
   year, publisher, developer, genre and description.
@@ -50,10 +52,14 @@ collection, split it across multiple roots.
 - **Title / Recently played / Most played / Release year / Publisher** sorts it.
   Recently played and Most played use the play time XGrid records.
 - **Icon size** changes the tile size from 128 to 384 pixels.
-- **Tiles** and **List** switch between the cover grid and the detailed rows.
+
+The main toolbar's **List** and **Grid** buttons switch between the cover grid
+and the detailed rows.
 
 Double-click a card, or select it and press `Enter`, to launch. A single click
 only selects it. The chosen view and icon size are saved in `settings.json`.
+Stopping the console returns to the Library automatically; **Return to game** in
+the Library header goes back to a running title.
 
 ## Favorites and play time
 
@@ -150,9 +156,10 @@ with:
 - the library title in the status bar and session log.
 
 If the console is already running, choosing another game **swaps the disc**
-instead of restarting it. Use **File → Eject Disc** (`Ctrl+E`) to leave the tray
-empty, or **Emulation → Power On / Off** (`F5`) to power off. Swapping needs
-in-process core hosting, like save states.
+instead of restarting it. Choosing the running title again returns to its game
+view. Use **File → Eject Disc** (`Ctrl+E`) to leave the tray empty, or
+**Emulation → Power On / Off** (`F5`) to power off. Swapping needs in-process
+core hosting, like save states.
 
 ## Per-title overrides
 

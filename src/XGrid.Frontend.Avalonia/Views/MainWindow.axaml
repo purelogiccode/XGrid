@@ -7,14 +7,14 @@
         x:DataType="vm:MainWindowViewModel"
         Title="XGrid - Xbox Emulator"
         Icon="/Assets/xgrid-icon.png"
-        Width="1280"
-        Height="880"
-        MinWidth="1040"
-        MinHeight="680"
+        Width="1120"
+        Height="720"
+        MinWidth="960"
+        MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource XgBackgroundBrush}">
 
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
 
     <!-- ===================== Menu bar ===================== -->
     <Menu Grid.Row="0" IsVisible="{Binding !IsFullscreen}">
@@ -22,7 +22,7 @@
         <MenuItem Header="Open Disc..." InputGesture="Ctrl+O" Click="OnMenuOpenDisc"
                   ToolTip.Tip="Choose an ISO, CHD or ZArchive image. With the console running this swaps the disc." />
         <MenuItem Header="Choose Disc Image..." Click="OnMenuChooseDisc"
-                  ToolTip.Tip="Select the disc that the power button will boot." />
+                  ToolTip.Tip="Select the disc image to boot." />
         <MenuItem Header="Eject Disc" InputGesture="Ctrl+E"
                   Command="{Binding EjectDiscCommand}"
                   ToolTip.Tip="{Binding EjectDiscHint}" />
@@ -34,11 +34,11 @@
         <Separator />
         <MenuItem Header="Exit" Click="OnMenuExit" ToolTip.Tip="Close XGrid." />
       </MenuItem>
-      <MenuItem Header="Emulation" ToolTip.Tip="Power, stop, pause and save states.">
+      <MenuItem Header="Emulation" ToolTip.Tip="Start, stop, pause and save states.">
         <MenuItem Header="Power On / Off" InputGesture="F5" Click="OnMenuPower"
-                  ToolTip.Tip="Power the console on or off (F5)" />
+                  ToolTip.Tip="Power the console on or off (F5). Power on boots the dashboard." />
         <MenuItem Header="Stop" Click="OnMenuStop"
-                  ToolTip.Tip="Stop the running console" />
+                  ToolTip.Tip="Stop the running console and return to the game list" />
         <MenuItem Header="{Binding PauseButtonText}" InputGesture="P"
                   Command="{Binding TogglePauseCommand}"
                   ToolTip.Tip="Freeze the running machine and resume it where it stopped." />
@@ -92,10 +92,8 @@
                   ToolTip.Tip="Toggle fullscreen (F11)" />
       </MenuItem>
       <MenuItem Header="View" ToolTip.Tip="Switch pages, the log dock and the layout.">
-        <MenuItem Header="Console" Click="OnMenuHome"
-                  ToolTip.Tip="Show the console page" />
         <MenuItem Header="Library" Click="OnMenuLibrary"
-                  ToolTip.Tip="Show the game library page" />
+                  ToolTip.Tip="Show the game library" />
         <MenuItem Header="Settings" Click="OnMenuSettings"
                   ToolTip.Tip="Show the settings page" />
         <MenuItem Header="Activity" Click="OnMenuLogs"
@@ -133,32 +131,40 @@
 
     <!-- ===================== Toolbar ===================== -->
     <Border Grid.Row="1"
-            Padding="8,4"
+            Padding="10,5"
             IsVisible="{Binding !IsFullscreen}"
             Background="{DynamicResource XgToolbarBrush}"
             BorderBrush="{DynamicResource XgBorderBrush}"
             BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Classes="toolbar" Click="OnMenuHome" ToolTip.Tip="Go to the console page">
-            <StackPanel Spacing="2">
-              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Home}" />
-              <TextBlock Text="Console" FontSize="10.5" HorizontalAlignment="Center" />
-            </StackPanel>
-          </Button>
           <Button Classes="toolbar" Click="OnMenuChooseDisc" ToolTip.Tip="{Binding OpenDiscHint}">
             <StackPanel Spacing="2">
               <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Disc}" />
               <TextBlock Text="Open" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="toolbar" Click="OnMenuPower" ToolTip.Tip="Power the console on or off (F5)">
+          <Button Classes="toolbar"
+                  Command="{Binding Library.RescanCommand}"
+                  ToolTip.Tip="Refresh the game list">
             <StackPanel Spacing="2">
-              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Power}" />
-              <TextBlock Text="Power" FontSize="10.5" HorizontalAlignment="Center" />
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Refresh}" />
+              <TextBlock Text="Refresh" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="toolbar" Click="OnMenuStop" ToolTip.Tip="Stop emulation">
+
+          <Border Width="1" Margin="7,6" Background="{DynamicResource XgBorderBrush}" />
+
+          <Button Classes="toolbar" Click="OnMenuFullscreen"
+                  ToolTip.Tip="Enter fullscreen (F11). Press Esc to pause or leave.">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Fullscreen}" />
+              <TextBlock Text="FullScr" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar"
+                  Command="{Binding StopSessionCommand}"
+                  ToolTip.Tip="Stop the console and return to the game list">
             <StackPanel Spacing="2">
               <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Stop}" />
               <TextBlock Text="Stop" FontSize="10.5" HorizontalAlignment="Center" />
@@ -170,23 +176,6 @@
             <StackPanel Spacing="2">
               <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Pause}" />
               <TextBlock Text="{Binding PauseButtonText}" FontSize="10.5" HorizontalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Classes="toolbar"
-                  Command="{Binding StepFrameCommand}"
-                  ToolTip.Tip="{Binding StepFrameHint}">
-            <StackPanel Spacing="2">
-              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.StepForward}" />
-              <TextBlock Text="Step" FontSize="10.5" HorizontalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Classes="toolbar"
-                  Classes.active="{Binding IsFastForward}"
-                  Command="{Binding ToggleFastForwardCommand}"
-                  ToolTip.Tip="Toggle 4x fast-forward (Space)">
-            <StackPanel Spacing="2">
-              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.FastForward}" />
-              <TextBlock Text="4x" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
 
@@ -207,88 +196,68 @@
 
           <Border Width="1" Margin="7,6" Background="{DynamicResource XgBorderBrush}" />
 
+          <Button Classes="toolbar"
+                  Command="{Binding QuickSaveCommand}"
+                  IsEnabled="{Binding HasSaveStates}"
+                  ToolTip.Tip="{Binding SaveStateHint}">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Save}" />
+              <TextBlock Text="Save" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar"
+                  Command="{Binding QuickLoadCommand}"
+                  IsEnabled="{Binding HasSaveStates}"
+                  ToolTip.Tip="{Binding LoadStateHint}">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Load}" />
+              <TextBlock Text="Load" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button Classes="toolbar" Click="OnMenuToggleLogDock" ToolTip.Tip="Show or hide the log dock">
             <StackPanel Spacing="2">
               <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Logs}" />
               <TextBlock Text="Logs" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
+        </StackPanel>
 
-          <Border Width="1" Margin="7,6" Background="{DynamicResource XgBorderBrush}" />
-
-          <Button Classes="toolbar" Click="OnMenuFullscreen"
-                  ToolTip.Tip="Enter fullscreen (F11). Press Esc to pause or leave.">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+          <Button Classes="toolbar"
+                  Classes.active="{Binding Library.IsListView}"
+                  Command="{Binding Library.ShowListCommand}"
+                  ToolTip.Tip="Show games as a compact list">
             <StackPanel Spacing="2">
-              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Fullscreen}" />
-              <TextBlock Text="Fullscreen" FontSize="10.5" HorizontalAlignment="Center" />
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.List}" />
+              <TextBlock Text="List" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar"
+                  Classes.active="{Binding Library.IsGridView}"
+                  Command="{Binding Library.ShowGridCommand}"
+                  ToolTip.Tip="Show games as cover-art tiles">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Library}" />
+              <TextBlock Text="Grid" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
         </StackPanel>
-
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
-          <Border Classes="badge" VerticalAlignment="Center" ToolTip.Tip="This build">
-            <TextBlock Text="{Binding AppLabel}" />
-          </Border>
-          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-            <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource XgAccentBrush}" />
-            <TextBlock Text="{Binding RunStateLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-          </StackPanel>
-        </StackPanel>
-      </Grid>
-    </Border>
-
-    <!-- ===================== Donation banner ===================== -->
-    <!-- Shown until the donation service confirms a completed donation. It has
-         no dismiss action, so it cannot be hidden without supporting XGrid. -->
-    <Border Grid.Row="2"
-            IsVisible="{Binding ShowDonationBanner}"
-            Padding="12,7"
-            Background="{DynamicResource XgSurfaceAltBrush}"
-            BorderBrush="{DynamicResource XgBorderBrush}"
-            BorderThickness="0,0,0,1"
-            ToolTip.Tip="XGrid is free donationware; donations are optional.">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-        <PathIcon Grid.Column="0"
-                  Width="15"
-                  Height="15"
-                  VerticalAlignment="Center"
-                  Data="{x:Static local:AppIcons.Heart}"
-                  Foreground="{DynamicResource XgAccentBrush}" />
-        <TextBlock Grid.Column="1"
-                   Classes="caption"
-                   VerticalAlignment="Center"
-                   TextWrapping="Wrap"
-                   Text="{Binding DonationStatus}"
-                   ToolTip.Tip="Donation status and what to do next" />
-        <Button Grid.Column="2"
-                Classes="chrome"
-                Content="I already donated"
-                IsEnabled="{Binding !IsDonationCheckInProgress}"
-                Command="{Binding VerifyDonationCommand}"
-                ToolTip.Tip="Enter the email used for your donation and check whether it was recognized" />
-        <Button Grid.Column="3"
-                Classes="primary"
-                Content="Donate"
-                Padding="12,4"
-                IsEnabled="{Binding !IsDonationCheckInProgress}"
-                Command="{Binding OpenDonationPageCommand}"
-                ToolTip.Tip="Open the XGrid donation page on purelogiccode.com" />
       </Grid>
     </Border>
 
     <!-- ===================== Content ===================== -->
-    <!-- Pages stay alive across navigation: the console page owns a native
-         child window that must not be destroyed when the user opens settings. -->
-    <Grid Grid.Row="3" Margin="{Binding PageMargin}">
-      <views:HomeView DataContext="{Binding Home}" IsVisible="{Binding IsActive}" />
+    <!-- Pages stay alive across navigation: the game view owns a native child
+         window that must not be destroyed when the user opens settings. -->
+    <Grid Grid.Row="2" Margin="{Binding PageMargin}">
       <views:LibraryView DataContext="{Binding Library}" IsVisible="{Binding IsActive}" />
+      <views:GameView DataContext="{Binding Game}" IsVisible="{Binding IsActive}" />
       <views:SettingsView DataContext="{Binding Settings}" IsVisible="{Binding IsActive}" />
       <views:LogsView DataContext="{Binding Logs}" IsVisible="{Binding IsActive}" />
       <views:AboutView DataContext="{Binding About}" IsVisible="{Binding IsActive}" />
     </Grid>
 
     <!-- ===================== Log dock ===================== -->
-    <Border Grid.Row="4"
+    <Border Grid.Row="3"
             Height="180"
             IsVisible="{Binding IsLogDockVisible}"
             Background="{DynamicResource XgSurfaceBrush}"
@@ -325,7 +294,7 @@
     </Border>
 
     <!-- ===================== Status bar ===================== -->
-    <Border Grid.Row="5"
+    <Border Grid.Row="4"
             Padding="10,4"
             IsVisible="{Binding !IsFullscreen}"
             Background="{DynamicResource XgStatusBarBrush}"
@@ -344,7 +313,7 @@
     </Border>
 
     <!-- ===================== Toast ===================== -->
-    <Border Grid.Row="0" Grid.RowSpan="6"
+    <Border Grid.Row="0" Grid.RowSpan="5"
             Classes="toast"
             IsVisible="{Binding IsToastVisible}"
             HorizontalAlignment="Right"

@@ -167,7 +167,7 @@ stack. The shell loads it with `NativeLibrary.Load`; the core starts one machine
 on a background thread and the shell calls the ABI.
 
 The embedded mode hides the SDL window, titles it `XGridCore`, and reparents it
-into the Home page. Library mode suppresses modal dialogs and returns startup
+into the game view. Library mode suppresses modal dialogs and returns startup
 errors to the shell instead of terminating the host. QEMU's global state remains
 single-use: one machine per process. A second in-process start is refused and the
 shell falls back to the separate process.
@@ -221,7 +221,7 @@ Upstream's run loop has no shell-facing pause/step/speed ABI. XGrid adds:
   same live speed control without an ABI;
 - a 50 ms fallback when no display sink is publishing frames.
 
-The shell exposes 4× on `Space` or the toolbar button and restores 1× on the next
+The shell exposes 4× on `Space` or **Emulation → Fast-Forward** and restores 1× on the next
 toggle, pause or session end.
 
 ### Media

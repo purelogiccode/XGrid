@@ -61,11 +61,4 @@ public static class SessionPolicy
         ArgumentNullException.ThrowIfNull(settings);
         return settings.ResumeStateOnStart && saveStatesSupported && !hasGame;
     }
-
-    /// <summary>Returns true when the console page should show the powered-off panel.</summary>
-    public static bool ShouldShowPoweredOffScreen(EmulatorSettings settings, bool isRunning)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        return settings.ShowPoweredOffScreen && !isRunning;
-    }
 }

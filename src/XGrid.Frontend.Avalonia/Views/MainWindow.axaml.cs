@@ -60,6 +60,15 @@ public partial class MainWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (string.Equals(e.PropertyName, nameof(MainWindowViewModel.IsRunning), StringComparison.Ordinal)
+            && _subscribedViewModel is { IsRunning: false }
+            && WindowState == WindowState.FullScreen)
+        {
+            // Closing a game always returns to the windowed game list; a
+            // fullscreen library with no game would strand the shell chrome.
+            ToggleFullscreen();
+        }
+
         if (!string.Equals(e.PropertyName, nameof(MainWindowViewModel.LogDockText), StringComparison.Ordinal))
         {
             return;
@@ -143,11 +152,6 @@ public partial class MainWindow : Window
     private void OnMenuToggleLogDock(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.ToggleLogDockCommand.Execute(null));
-    }
-
-    private void OnMenuHome(object? sender, RoutedEventArgs e)
-    {
-        ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Home));
     }
 
     private void OnMenuLibrary(object? sender, RoutedEventArgs e)
@@ -373,10 +377,16 @@ public partial class MainWindow : Window
         if (DataContext is MainWindowViewModel viewModel)
         {
             viewModel.IsFullscreen = true;
+            if (viewModel.IsRunning)
+            {
+                // Fullscreen belongs to the game, like the 5DO emulation view.
+                viewModel.NavigateTo(PageKind.Game);
+            }
         }
     }
 
-    private void ToggleFullscreen()
+    /// <summary>Toggles the shell between windowed and fullscreen presentation.</summary>
+    public void ToggleFullscreen()
     {
         if (WindowState == WindowState.FullScreen)
         {

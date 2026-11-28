@@ -12,8 +12,8 @@ and hard-disk images and an optional game folder.
 - **Finish** saves the choices and closes the wizard.
 - **Set up later** leaves everything for the Settings page.
 
-If no BIOS is configured, Home keeps showing a setup warning and the Activity
-log explains what is missing.
+If no BIOS is configured, the Library keeps showing a setup warning and the
+Activity log explains what is missing.
 
 ## 2. Configure firmware and storage
 
@@ -56,7 +56,7 @@ inaccessible folders.
 
 ## 4. Power on
 
-Return to **Home** and click **Power on**, or press `F5`.
+Use **Emulation → Power On / Off**, or press `F5`.
 
 - With no disc selected, XGrid boots the Xbox dashboard from the HDD image.
 - With a default disc configured, the disc is inserted at power-on.

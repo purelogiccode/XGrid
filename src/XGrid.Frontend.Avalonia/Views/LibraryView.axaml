@@ -29,88 +29,126 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*,Auto">
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
     <!-- ===================== Library toolbar ===================== -->
-    <Border Grid.Row="0"
-            Padding="14,8"
-            Margin="0,0,0,8"
-            Background="{DynamicResource XgSurfaceBrush}"
-            BorderBrush="{DynamicResource XgBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="12">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <TextBlock Text="Game List" Classes="h3" ToolTip.Tip="Games found in the configured library folders." />
-          <Border Classes="badge" VerticalAlignment="Center" ToolTip.Tip="Number of games in your library.">
-            <TextBlock Text="{Binding CountText}" />
-          </Border>
-        </StackPanel>
-
-        <Grid Grid.Column="1" MaxWidth="420" Margin="24,0" VerticalAlignment="Center">
-          <PathIcon Data="{x:Static local:AppIcons.Search}"
-                    Width="14"
-                    Height="14"
-                    Margin="10,0,0,0"
-                    HorizontalAlignment="Left"
+    <StackPanel Grid.Row="0">
+      <Border Classes="warning"
+              IsVisible="{Binding Shell.NeedsSetup}"
+              Padding="14,8"
+              CornerRadius="0"
+              BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <PathIcon Data="{x:Static local:AppIcons.Warning}"
+                    Width="15"
+                    Height="15"
                     VerticalAlignment="Center"
-                    IsHitTestVisible="False"
-                    Foreground="{DynamicResource XgTextMutedBrush}" />
-          <TextBox Classes="search"
-                   Padding="32,6,10,6"
-                   PlaceholderText="Search games…"
-                   Text="{Binding SearchText, Mode=TwoWay}"
-                   ToolTip.Tip="Filter by title, path, format, title id, year or publisher." />
-        </Grid>
-
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <ComboBox Width="118"
-                    SelectedIndex="{Binding FilterIndex, Mode=TwoWay}"
-                    ToolTip.Tip="Show all games, favorites, played games or unplayed games.">
-            <ComboBoxItem Content="All games" />
-            <ComboBoxItem Content="Favorites" />
-            <ComboBoxItem Content="Played" />
-            <ComboBoxItem Content="Unplayed" />
-          </ComboBox>
-          <ComboBox Width="146"
-                    SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
-                    ToolTip.Tip="Sort by title, recent play, play time, release year or publisher.">
-            <ComboBoxItem Content="Title" />
-            <ComboBoxItem Content="Recently played" />
-            <ComboBoxItem Content="Most played" />
-            <ComboBoxItem Content="Release year" />
-            <ComboBoxItem Content="Publisher" />
-          </ComboBox>
-          <TextBlock Text="Icon size"
-                     Classes="caption"
+                    Foreground="{DynamicResource XgWarningBrush}" />
+          <TextBlock Grid.Column="1"
                      VerticalAlignment="Center"
-                     ToolTip.Tip="Thumbnail size used by the tile grid." />
-          <Slider x:Name="IconSizeSlider"
-                  Width="132"
-                  Minimum="128"
-                  Maximum="384"
-                  TickFrequency="8"
-                  IsSnapToTickEnabled="True"
-                  Value="{Binding IconSize, Mode=TwoWay}"
-                  ValueChanged="OnIconSizeValueChanged"
-                  VerticalAlignment="Center"
-                  ToolTip.Tip="Adjust the size of game cards in the grid view." />
-          <Button Classes="ghost"
-                  Classes.active="{Binding IsGridView}"
-                  Command="{Binding ShowGridCommand}"
-                  Padding="9,6"
-                  ToolTip.Tip="Show games as thumbnail tiles">
-            <PathIcon Data="{x:Static local:AppIcons.Library}" Width="14" Height="14" />
+                     TextWrapping="Wrap"
+                     Text="XGrid does not ship Microsoft firmware. Choose your own Xbox BIOS image before starting a game." />
+          <Button Grid.Column="2"
+                  Classes="ghost"
+                  Padding="12,4"
+                  Command="{Binding Shell.OpenSettingsCommand}"
+                  Content="Open settings"
+                  ToolTip.Tip="Open the settings page to choose a BIOS image" />
+        </Grid>
+      </Border>
+
+      <Border IsVisible="{Binding Shell.IsRunning}"
+              Padding="14,4"
+              Background="{DynamicResource XgSelectionBrush}"
+              BorderBrush="{DynamicResource XgBorderBrush}"
+              BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Ellipse Width="7" Height="7" VerticalAlignment="Center"
+                     Fill="{DynamicResource XgAccentBrush}" />
+            <TextBlock Text="{Binding Shell.CurrentGameTitle}"
+                       FontWeight="SemiBold"
+                       FontSize="12"
+                       VerticalAlignment="Center" />
+            <TextBlock Text="is running" Classes="caption" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="2"
+                  Classes="chrome"
+                  Command="{Binding ShowGameCommand}"
+                  ToolTip.Tip="Return to the running game">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Width="12" Height="12" Data="{x:Static local:AppIcons.Play}" />
+              <TextBlock Text="Return to game" FontSize="12" />
+            </StackPanel>
           </Button>
-          <Button Classes="ghost"
-                  Classes.active="{Binding IsListView}"
-                  Command="{Binding ShowListCommand}"
-                  Padding="9,6"
-                  ToolTip.Tip="Show games as a detailed list">
-            <PathIcon Data="{x:Static local:AppIcons.List}" Width="14" Height="14" />
-          </Button>
-        </StackPanel>
-      </Grid>
-    </Border>
+        </Grid>
+      </Border>
+
+      <Border Padding="14,8"
+              Background="{DynamicResource XgSurfaceBrush}"
+              BorderBrush="{DynamicResource XgBorderBrush}"
+              BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Text="Game List" Classes="sectionTitle"
+                       ToolTip.Tip="Games found in the configured library folders." />
+            <Border Classes="badge" VerticalAlignment="Center"
+                    ToolTip.Tip="Number of games in your library.">
+              <TextBlock Text="{Binding CountText}" />
+            </Border>
+          </StackPanel>
+
+          <Grid Grid.Column="1" MaxWidth="420" Margin="24,0" VerticalAlignment="Center">
+            <PathIcon Data="{x:Static local:AppIcons.Search}"
+                      Width="14"
+                      Height="14"
+                      Margin="10,0,0,0"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      IsHitTestVisible="False"
+                      Foreground="{DynamicResource XgTextMutedBrush}" />
+            <TextBox Classes="search"
+                     Padding="32,5,10,5"
+                     PlaceholderText="Search games…"
+                     Text="{Binding SearchText, Mode=TwoWay}"
+                     ToolTip.Tip="Filter by title, path, format, title id, year or publisher." />
+          </Grid>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ComboBox Width="118"
+                      SelectedIndex="{Binding FilterIndex, Mode=TwoWay}"
+                      ToolTip.Tip="Show all games, favorites, played games or unplayed games.">
+              <ComboBoxItem Content="All games" />
+              <ComboBoxItem Content="Favorites" />
+              <ComboBoxItem Content="Played" />
+              <ComboBoxItem Content="Unplayed" />
+            </ComboBox>
+            <ComboBox Width="146"
+                      SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
+                      ToolTip.Tip="Sort by title, recent play, play time, release year or publisher.">
+              <ComboBoxItem Content="Title" />
+              <ComboBoxItem Content="Recently played" />
+              <ComboBoxItem Content="Most played" />
+              <ComboBoxItem Content="Release year" />
+              <ComboBoxItem Content="Publisher" />
+            </ComboBox>
+            <TextBlock Text="Icon size"
+                       Classes="caption"
+                       VerticalAlignment="Center"
+                       ToolTip.Tip="Thumbnail size used by the tile grid." />
+            <Slider x:Name="IconSizeSlider"
+                    Width="132"
+                    Minimum="128"
+                    Maximum="384"
+                    TickFrequency="8"
+                    IsSnapToTickEnabled="True"
+                    Value="{Binding IconSize, Mode=TwoWay}"
+                    ValueChanged="OnIconSizeValueChanged"
+                    VerticalAlignment="Center"
+                    ToolTip.Tip="Adjust the size of game cards in the grid view." />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </StackPanel>
 
     <!-- ===================== Grid and list ===================== -->
     <Grid Grid.Row="1">
@@ -317,8 +355,7 @@
 
     <!-- ===================== Status ===================== -->
     <Border Grid.Row="2"
-            Margin="0,8,0,0"
-            Padding="2,0"
+            Padding="14,3"
             IsVisible="{Binding ShowStatus}"
             Background="Transparent">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
@@ -345,6 +382,45 @@
                    TextTrimming="CharacterEllipsis"
                    MaxWidth="460"
                    ToolTip.Tip="Online cover catalog and download status." />
+      </Grid>
+    </Border>
+
+    <!-- ===================== Donation strip ===================== -->
+    <!-- Optional support, shown only inside the library so gameplay is never
+         covered. It has no dismiss action until a donation is confirmed. -->
+    <Border Grid.Row="3"
+            IsVisible="{Binding Shell.ShowDonationBanner}"
+            Padding="12,6"
+            Background="{DynamicResource XgSurfaceBrush}"
+            BorderBrush="{DynamicResource XgBorderBrush}"
+            BorderThickness="0,1,0,0"
+            ToolTip.Tip="XGrid is free donationware; donations are optional.">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <PathIcon Grid.Column="0"
+                  Width="14"
+                  Height="14"
+                  VerticalAlignment="Center"
+                  Data="{x:Static local:AppIcons.Heart}"
+                  Foreground="{DynamicResource XgAccentBrush}" />
+        <TextBlock Grid.Column="1"
+                   Classes="caption"
+                   VerticalAlignment="Center"
+                   TextWrapping="Wrap"
+                   Text="{Binding Shell.DonationStatus}"
+                   ToolTip.Tip="Donation status and what to do next" />
+        <Button Grid.Column="2"
+                Classes="chrome"
+                Content="I already donated"
+                IsEnabled="{Binding !Shell.IsDonationCheckInProgress}"
+                Command="{Binding Shell.VerifyDonationCommand}"
+                ToolTip.Tip="Enter the email used for your donation and check whether it was recognized" />
+        <Button Grid.Column="3"
+                Classes="primary"
+                Content="Donate"
+                Padding="12,4"
+                IsEnabled="{Binding !Shell.IsDonationCheckInProgress}"
+                Command="{Binding Shell.OpenDonationPageCommand}"
+                ToolTip.Tip="Open the XGrid donation page on purelogiccode.com" />
       </Grid>
     </Border>
   </Grid>

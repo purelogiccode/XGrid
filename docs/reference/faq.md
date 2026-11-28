@@ -101,15 +101,15 @@ once under `game`.
 ## Does XGrid stay open when the console powers off?
 
 Yes, by default. **Settings → System → Session → Keep XGrid open after power
-off** leaves the shell on the powered-off screen. Turn it off to close XGrid
-after a normal shutdown; a core fault always stays open so the error is visible.
+off** leaves the shell on the game library. Turn it off to close XGrid after a
+normal shutdown; a core fault always stays open so the error is visible.
 
 ## Can XGrid resume where I left off?
 
 Yes, with in-process core hosting. Enable **Save state before power off** and
 **Resume the saved session** under **Settings → System → Session**. XGrid writes
-an automatic `xgrid-session` snapshot and restores it when the Power button
-starts the dashboard. Launching a game from the Library starts it fresh. The
+an automatic `xgrid-session` snapshot and restores it when Power On / Off starts
+the dashboard. Launching a game from the Library starts it fresh. The
 dashboard may appear for about 12 seconds while the core finishes early boot.
 
 ## How do I choose the audio device?

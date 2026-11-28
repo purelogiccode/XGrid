@@ -206,7 +206,7 @@ on a development machine:
 - test each renderer the build reports;
 - check the presentation filters and the embedded window resize path;
 - check the FPS overlay, frame-rate limit and frame skip;
-- check 4× fast-forward from Space and the toolbar;
+- check 4× fast-forward from Space and the Emulation menu;
 - check keyboard, gamepad and (for Chihiro) pointer input;
 - save and load a state, then power off and resume;
 - change a disc while the console runs;

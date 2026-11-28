@@ -47,10 +47,9 @@ See [Sega Chihiro](chihiro.md) and [Chihiro controls](chihiro-controls.md).
 | Setting | Meaning |
 | --- | --- |
 | **Power on when XGrid starts** | Boot the configured disc or dashboard as soon as the window opens. A first run still asks for firmware first; a command-line autostart wins. |
-| **Keep XGrid open after power off** | Leave the shell on the powered-off screen after a normal shutdown. Turn off to close XGrid after power off. A faulted core stays open so the error is visible. |
-| **Show the powered-off screen** | Show the XGrid logo and power hint while the console is off. Turn off for a plain black picture area. |
+| **Keep XGrid open after power off** | Leave the shell on the game library after a normal shutdown. Turn off to close XGrid after power off. A faulted core stays open so the error is visible. |
 | **Save state before power off** | Write the automatic `xgrid-session` snapshot before Power off, Stop or window close. Needs in-process hosting. |
-| **Resume the saved session** | Restore that snapshot when the Power button starts the dashboard. Launching a game from the Library starts it fresh. |
+| **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. Launching a game from the Library starts it fresh. |
 
 ### Emulator
 

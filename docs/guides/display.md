@@ -8,8 +8,8 @@ receives, copies, filters or redraws a frame.
 
 ### Windows
 
-The core creates its own window; XGrid finds it and reparents it into the Home
-page, whether the core is in-process or a separate process.
+The core creates its own window; XGrid finds it and reparents it into the game
+view, whether the core is in-process or a separate process.
 
 - The core paints directly into that child surface. The shell performs no
   per-frame work.
@@ -24,7 +24,7 @@ page, whether the core is in-process or a separate process.
 ### Linux and macOS
 
 Native in-window embedding is Windows-only for now. On Linux and macOS the core
-opens its own SDL window outside the Home page; use that window for the picture,
+opens its own SDL window outside the game view; use that window for the picture,
 filters and input. The shell keeps the library, settings, log and screenshots.
 
 The macOS archives contain the shell only; point **Settings → System → Emulator

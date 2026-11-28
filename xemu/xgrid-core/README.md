@@ -71,7 +71,7 @@ the guest timers, the Xbox TSC and the presented frame rate move together.
 
 A separate core process has no ABI. It handles the registered `XGrid.SetSpeed`
 window message in `ui/xemu.c` and applies the same multiplier, so the shell's
-Space/4× control works in both hosting modes.
+Space / Fast-Forward control works in both hosting modes.
 
 ### Disc change
 

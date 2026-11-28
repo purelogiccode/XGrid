@@ -66,16 +66,11 @@ public sealed class EmulatorSettings
     public bool SaveStateOnExit { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether powering on from the Power button
-    /// restores the session snapshot written by <see cref="SaveStateOnExit"/>.
+    /// Gets or sets a value indicating whether powering on from the Power On /
+    /// Off command restores the session snapshot written by
+    /// <see cref="SaveStateOnExit"/>.
     /// </summary>
     public bool ResumeStateOnStart { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the console page shows the
-    /// powered-off screen. False leaves a plain black picture area.
-    /// </summary>
-    public bool ShowPoweredOffScreen { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the core hosting mode: <c>in-process</c> (experimental;
@@ -314,7 +309,6 @@ public sealed class EmulatorSettings
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,
             ResumeStateOnStart = ResumeStateOnStart,
-            ShowPoweredOffScreen = ShowPoweredOffScreen,
             CoreHosting = CoreHosting,
             Filter = Filter,
             Input = NullSafe.Value(Input, new InputSettings()).Clone(),

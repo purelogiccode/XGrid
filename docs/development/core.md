@@ -187,7 +187,7 @@ timer and vCPU readers never see a torn value. The shell returns to 1× on the
 next toggle, pause or session end.
 
 A separate core process has no ABI. It handles the registered `XGrid.SetSpeed`
-window message and applies the same multiplier, so the shell's Space/4× control
+window message and applies the same multiplier, so the shell's Space / menu control
 works in both hosting modes on Windows.
 
 One process hosts one machine. Start is accepted once; join releases the thread

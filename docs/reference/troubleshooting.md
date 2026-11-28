@@ -87,7 +87,7 @@ per-user local application-data folder elsewhere). See
 | “Save states need the in-process emulator core.” | Separate-process hosting. | Switch to in-process. |
 | Save fails | HDD image not writable or full. | Check permissions and free space. |
 | Load leaves the guest frozen | The core resumed after a failed load; the state may not match. | Check Activity; power-cycle and try another slot. |
-| Automatic resume did not happen | Snapshot missing, unreadable, or the game was launched from the Library. | Start from the Power button; check Activity. |
+| Automatic resume did not happen | Snapshot missing, unreadable, or the game was launched from the Library. | Start from Power On / Off (`F5`); check Activity. |
 | Chihiro load rejected | A different netboot image or cabinet link is active. | Use the same `.bin`; disable the link. |
 
 ## Chihiro problems

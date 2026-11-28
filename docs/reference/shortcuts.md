@@ -55,7 +55,7 @@ All bindings except **Space** are configurable in **Settings → Input**. See
 | --- | --- |
 | **File** | Open Disc…, Choose Disc Image…, Eject Disc, Open Config Folder, Open Screenshots Folder, Exit |
 | **Emulation** | Power On / Off, Stop, Pause / Resume, Step One Frame, Save State (slot submenu), Load State, Delete State, Fullscreen |
-| **View** | Console, Library, Settings, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Show Log Dock, FPS Overlay, Fullscreen |
+| **View** | Library, Settings, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Show Log Dock, FPS Overlay, Fullscreen |
 | **Help** | About XGrid |
 
 `Ctrl+O` and `F8` are also exposed in the File and View menus.

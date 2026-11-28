@@ -4,40 +4,50 @@ This page covers the controls and session behavior around a running console.
 Display tuning is in [Display and filters](display.md); controller mapping is in
 [Controllers and input](input.md).
 
-## The Home page
+## The library and the game view
 
-The Home page (the console page) contains:
+XGrid opens on the **game library**. Starting a title switches the window to the
+**game view**:
 
-- **Power on / off** and **Stop**;
-- the live console picture, or the powered-off panel;
-- the current disc and format;
-- the renderer and run state;
-- **Open disc**, **Save state** and **Load state** shortcuts;
-- status messages and the most recent activity.
+- the game-list button and the current title at the top;
+- **Pause**, **Stop**, **Save**, **Load**, **Shot** and **Fullscreen** controls;
+- the live console picture, drawn by the emulation core;
+- status messages in the status bar and the activity log.
 
-The status bar at the bottom of the window repeats the renderer and run state:
-**Stopped**, **Running**, **Running 4x**, **Paused** or **Faulted**.
+When you stop the console, or the guest powers itself off, XGrid closes the game
+view and returns to the library automatically. The library is the only
+browsable page; there is no separate Console page to open.
+
+If you open Settings or Activity while a game is running, use **Return to game**
+in the library header, or choose the running title in the library again, to go
+back to the picture.
 
 ## Power on and off
 
-- **Power on** (`F5`) boots the dashboard from the HDD image, or the selected
-  disc if one is configured.
-- **Power off** (`F5` while running) shuts the guest down cleanly.
-- **Stop** ends the session immediately.
+The Power control is in **Emulation → Power On / Off** (`F5`). It is no longer a
+toolbar button:
 
-By default XGrid stays open after a normal power-off and shows the powered-off
-screen. Turn that off under **Settings → System → Session → Keep XGrid open
-after power off** if you want the window to close instead. A faulted core always
-stays open so the error is visible.
+- **Power On** boots the Xbox dashboard from the HDD image, or the selected disc
+  if one is configured.
+- **Power Off** shuts the guest down cleanly.
+- **Stop** ends the session immediately and returns to the library.
+
+By default XGrid stays open on the library after a normal power-off. Turn that
+off under **Settings → System → Session → Keep XGrid open after power off** if
+you want the window to close instead. A faulted core always stays open so the
+error is visible.
 
 ## Starting a game
 
 Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
 **Open** button.
 
-- If the console is stopped, XGrid starts it with the chosen disc.
-- If the console is running, XGrid inserts the disc into the running machine
+- If the console is stopped, XGrid starts it with the chosen disc and shows the
+  game view.
+- If the console is running, XGrid inserts another disc into the running machine
   instead of rebooting. This is a tray cycle; the game notices a disc change.
+- Choosing the running title again returns to its picture instead of swapping
+  the disc.
 
 Live disc insertion needs in-process core hosting. With a separate core process,
 power off before changing the disc.
@@ -54,8 +64,9 @@ Pause and frame step need in-process core hosting.
 
 ## Fast-forward
 
-Press `Space` or click **4×** in the toolbar to toggle 4× fast-forward. Press it
-again to return to 1×. The status bar shows **Running 4x** while it is active.
+Press `Space` or use **Emulation → Fast-Forward** to toggle 4× fast-forward.
+Press it again to return to 1×. The status bar shows **Running 4x** while it is
+active.
 
 The core scales the guest clock and the vblank pace together, so guest timers,
 the Xbox TSC and the picture all run four times faster. Fast-forward works in
@@ -81,15 +92,15 @@ the swap directly. In-process hosting is required.
 ## Save states
 
 XGrid exposes four snapshot slots and an optional automatic session snapshot.
-Use `F6` / `F7`, the Home page buttons, or the **Emulation** menu. See
-[Save states](save-states.md).
+Use `F6` / `F7`, the **Save** and **Load** buttons in the game view header or
+the toolbar, or the **Emulation** menu. See [Save states](save-states.md).
 
 ## Screenshots
 
-Press `F8`, or use **View → Save Screenshot**. With in-process hosting the core
-writes a PNG of the console picture to `<data>/screenshots/`. With no running
-console, or with a separate core process, the shell captures the whole window
-instead.
+Press `F8`, use **Shot** in the game view header, or use
+**View → Save Screenshot**. With in-process hosting the core writes a PNG of the
+console picture to `<data>/screenshots/`. With no running console, or with a
+separate core process, the shell captures the whole window instead.
 
 Open the folder with **View → Open screenshots folder** or **File → Open
 Screenshots Folder**.
@@ -97,10 +108,11 @@ Screenshots Folder**.
 ## Fullscreen
 
 - **F11** toggles fullscreen; the toolbar's **Fullscreen** button also enters it.
+- Entering fullscreen while a game runs shows the game view.
 - The shell chrome is hidden and the console picture fills the screen.
 - **Esc** pauses a running game on the first press.
-- Press **Esc** again to close XGrid.
-- If no game is running, **Esc** returns to the windowed shell.
+- Press **Esc** again to stop the game and return to the library.
+- Press **Esc** once more to close XGrid from the library.
 
 The shell fullscreen mode is separate from the core's **Start fullscreen**
 setting.
@@ -112,10 +124,9 @@ Settings under **Settings → System → Session** control the edges of a sessio
 | Setting | Behavior |
 | --- | --- |
 | **Power on when XGrid starts** | Boot the configured disc or dashboard when the window opens. A command-line autostart wins. |
-| **Keep XGrid open after power off** | Stay on the powered-off screen after a normal shutdown. |
-| **Show the powered-off screen** | Show the XGrid power panel instead of a black picture area. |
+| **Keep XGrid open after power off** | Stay on the library after a normal shutdown. |
 | **Save state before power off** | Write the automatic `xgrid-session` snapshot on Power off, Stop or window close. |
-| **Resume the saved session** | Restore that snapshot when the Power button starts the dashboard. Launching a game from the Library starts it fresh. |
+| **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. Launching a game from the Library starts it fresh. |
 
 The automatic snapshot needs in-process hosting and a writable HDD image.
 

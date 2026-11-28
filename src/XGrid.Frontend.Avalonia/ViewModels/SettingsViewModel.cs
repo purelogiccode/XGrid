@@ -514,9 +514,6 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _resumeStateOnStart;
 
     [ObservableProperty]
-    private bool _showPoweredOffScreen = true;
-
-    [ObservableProperty]
     private KeyedOption? _selectedFilter;
 
     [ObservableProperty]
@@ -1119,7 +1116,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         StayOpenAfterPowerOff = settings.StayOpenAfterPowerOff;
         SaveStateOnExit = settings.SaveStateOnExit;
         ResumeStateOnStart = settings.ResumeStateOnStart;
-        ShowPoweredOffScreen = settings.ShowPoweredOffScreen;
         SelectedFilter = FilterOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Filter, StringComparison.Ordinal))
             ?? FilterOptions[0];
@@ -1229,7 +1225,6 @@ public sealed partial class SettingsViewModel : PageViewModel
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,
             ResumeStateOnStart = ResumeStateOnStart,
-            ShowPoweredOffScreen = ShowPoweredOffScreen,
             Filter = SelectedFilter?.Key ?? XemuPresentationFilter.Nearest,
             Accent = SelectedAccent?.Key ?? "Emerald",
             LibraryFolders = [.. LibraryFolders.Select(item => item.Path)],
@@ -1261,7 +1256,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         Shell.SaveSettings(next);
-        Shell.Home.NotifySettingsChanged();
     }
 
     /// <summary>Builds cover settings from the current controls.</summary>

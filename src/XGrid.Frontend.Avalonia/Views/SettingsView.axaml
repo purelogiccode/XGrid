@@ -595,23 +595,12 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Keep XGrid open after power off" Classes="label" />
-                    <TextBlock Text="Leave the shell on the powered-off screen. Turn off to close XGrid after a normal console shutdown."
+                    <TextBlock Text="Leave the shell open on the game list. Turn off to close XGrid after a normal console shutdown."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding StayOpenAfterPowerOff, Mode=TwoWay}"
                                 OnContent="" OffContent="" VerticalAlignment="Center"
                                 ToolTip.Tip="Keep the shell open when the console powers off" />
-                </Grid>
-
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="Show the powered-off screen" Classes="label" />
-                    <TextBlock Text="Show the XGrid logo and a power hint while the console is off. Turn off for a plain black picture area."
-                               Classes="hint" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowPoweredOffScreen, Mode=TwoWay}"
-                                OnContent="" OffContent="" VerticalAlignment="Center"
-                                ToolTip.Tip="Show a powered-off panel on the console page" />
                 </Grid>
 
                 <Grid ColumnDefinitions="*,Auto">
@@ -628,7 +617,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Resume the saved session" Classes="label" />
-                    <TextBlock Text="Load the automatic session snapshot when the Power button starts the dashboard. Launching a game from the library starts it fresh."
+                    <TextBlock Text="Load the automatic session snapshot when Power On / Off starts the dashboard. Launching a game from the library starts it fresh."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResumeStateOnStart, Mode=TwoWay}"
