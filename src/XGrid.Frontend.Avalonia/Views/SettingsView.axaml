@@ -905,6 +905,20 @@
                   </ComboBox>
                 </Grid>
 
+                <Border Classes="warning" IsVisible="{Binding IsAvPackVga}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <PathIcon Data="{x:Static local:AppIcons.Warning}"
+                              Width="16"
+                              Height="16"
+                              VerticalAlignment="Top"
+                              Foreground="{DynamicResource XgWarningBrush}" />
+                    <TextBlock Grid.Column="1"
+                               Text="VGA is for VGA-compatible titles. Some games, including Metal Slug 5, stay black with this output. Use HDTV unless the title specifically needs VGA."
+                               Classes="hint"
+                               TextWrapping="Wrap" />
+                  </Grid>
+                </Border>
+
                 <Border Classes="divider" />
 
                 <Grid ColumnDefinitions="*,Auto">

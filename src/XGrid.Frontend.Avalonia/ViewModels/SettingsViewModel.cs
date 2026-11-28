@@ -585,6 +585,13 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private KeyedOption? _selectedAvPack;
 
+    /// <summary>
+    /// Gets a value indicating whether the selected AV pack is VGA, which can
+    /// leave some titles with no picture.
+    /// </summary>
+    public bool IsAvPackVga =>
+        string.Equals(SelectedAvPack?.Key, "vga", StringComparison.OrdinalIgnoreCase);
+
     [ObservableProperty]
     private bool _useDsp = true;
 
@@ -2115,6 +2122,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnSelectedAvPackChanged(KeyedOption? value)
+    {
+        OnPropertyChanged(nameof(IsAvPackVga));
+    }
+
     partial void OnBiosPathChanged(string value)
     {
         OnPropertyChanged(nameof(BiosStatusText));
