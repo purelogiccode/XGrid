@@ -7,6 +7,36 @@ DIMM RAM.
 > **Netboot images only.** XGrid boots FATX `.bin` images, not Redump GD-ROM sets
 > or MAME `.chd` files directly. Convert the disc first.
 
+## What works
+
+Only FATX netboot images belong in the Library:
+
+| File | Use |
+| --- | --- |
+| `Netboot\*.bin` | Launch directly |
+| `Netboot\Redump\*.bin` | Launch directly |
+| Root XBOXOG `.iso` | Convert with `chihiro-netboot` |
+| Root Redump cue/bin `.zip` | Extract and convert with `chihiro-redump` plus the game key |
+| MAME `.chd` | Convert with `chihiro-redump` plus the game key |
+| `Firmware\*.bin` | Select the folder as firmware; not a game |
+| Firmware-update ZIP | Not a game |
+
+Add the set's `Netboot` folder to the Library, not the whole archive root. A
+netboot image starts with `FATX`; a `.bin` in `Firmware` is firmware.
+
+## Titles
+
+**Boot-tested:** Ghost Squad, OutRun 2, The House of the Dead III, Virtua Cop 3,
+Crazy Taxi High Roller, Ollie King, Wangan Midnight Maximum Tune, Wangan
+Midnight Maximum Tune 2, and MJ2/MJ3/MJ3 Evolution (firmware/network only).
+
+**Implemented but not boot-tested:** OutRun 2 SP and Gundam Battle Operating
+Simulator. They have profile support but need testing; Gundam also needs a
+1024 MB DIMM and both need the network firmware.
+
+**Not yet supported:** Quest of D, Sega Golf Club and Sangokushi Taisen have no
+validated cabinet profile or boot test.
+
 ## Firmware
 
 Put these in one folder:

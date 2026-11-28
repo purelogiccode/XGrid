@@ -44,6 +44,22 @@ point, but XGrid's patches and media drivers can change the result.
 | Linux core from the tracked tree | Supported as a separate process with its own window |
 | macOS core | Bring your own upstream xemu 0.8.139 build |
 
+## Sega Chihiro
+
+Only **FATX netboot `.bin` images** are launchable. Redump cue/bin sets,
+`XBOXOG - Chihiro` ISOs and MAME `.chd` files are conversion sources; a `.bin`
+in the firmware folder is firmware, not a game.
+
+| Status | Titles |
+| --- | --- |
+| **Boot-tested** | Ghost Squad, OutRun 2, The House of the Dead III, Virtua Cop 3, Crazy Taxi High Roller, Ollie King, Wangan Midnight Maximum Tune, Wangan Midnight Maximum Tune 2 |
+| **Boot past firmware; need network server** | Sega Network Taisen Mahjong MJ2, MJ3 and MJ3 Evolution |
+| **Implemented cabinet/profile support, not boot-tested** | OutRun 2 SP, Gundam Battle Operating Simulator |
+| **No XGrid cabinet profile or boot test** | Quest of D, Sega Golf Club, Sangokushi Taisen |
+
+Read [Sega Chihiro](../guides/chihiro.md) for the required firmware, archive
+layout, conversion commands, cabinet settings and troubleshooting.
+
 ## Known limitations
 
 | Limitation | Detail |

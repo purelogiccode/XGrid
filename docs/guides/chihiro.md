@@ -11,6 +11,42 @@ and talks to JVS, card readers and drive boards instead of a DVD drive.
 > `XBOXOG - Chihiro` ISO, a Redump cue/bin set, or a MAME `.chd` with the game's
 > key.
 
+## What XGrid boots
+
+A downloaded Chihiro set often mixes firmware, pre-converted netboot images and
+conversion sources. Only the **FATX netboot images** belong in the Library.
+
+| File or folder | What it is | Launch directly? |
+| --- | --- | --- |
+| `Netboot\*.bin` | Pre-converted XBOXOG netboot images | **Yes** |
+| `Netboot\Redump\*.bin` | Pre-converted Redump netboot images | **Yes** |
+| Root `* (XBOXOG) ...iso` | Decrypted Xbox-format Chihiro ISO | No; convert with `chihiro-netboot` |
+| Root `*.zip` with cue/bin tracks | Redump GD-ROM source | No; extract and convert with `chihiro-redump` |
+| MAME `.chd` | GD-ROM source | No; convert with `chihiro-redump` and the key |
+| `Firmware\*.bin` | Chihiro BIOS, media board and board EEPROMs | No; select the folder as firmware |
+| `*Firmware Koushin*.zip` | Chihiro firmware update disc | No; not a game |
+| `.torrent`, thumbnail and cover files | Metadata | No |
+
+A netboot game image starts with the ASCII bytes `FATX` and is normally 128, 256,
+512 or 1024 MiB in size. A `.bin` inside the firmware folder is firmware, not a
+game. Do not add the whole archive root to the Library if it also contains large
+ISO/ZIP sources; add the `Netboot` folder instead.
+
+### Recommended setup from an archive set
+
+1. Point **Settings → System → Sega Chihiro → firmware folder** at the `Firmware`
+   folder containing the five required files. Add `ver1305.bin` for network
+   titles and linked cabinets.
+2. Add the set's `Netboot` folder to **Settings → Library**. Subfolders are
+   scanned, so `Netboot\Redump` appears automatically.
+3. Prefer the `Netboot\Redump` `.bin` when the same title exists in both forms.
+   The XBOXOG `.bin` is an alternative conversion of the same game.
+4. Only convert a root ISO or Redump ZIP when the corresponding netboot `.bin`
+   is missing. A Redump conversion needs the game's small MAME key ZIP; an
+   XBOXOG ISO conversion does not.
+5. Launch the `.bin`. A `.bin` selects the Chihiro machine for that launch even
+   if **Enable Chihiro** is off.
+
 ## Firmware
 
 The Chihiro needs the machine's own firmware. XGrid ships none of it. Put these
@@ -150,23 +186,53 @@ matching key it cannot make a bootable image.
 
 ## Titles
 
-The cabinet table covers the main Chihiro releases:
+### Boot-tested
 
-| Title | Boot-tested |
+These releases reached the game and selected a cabinet profile in XGrid:
+
+| Title | Notes |
 | --- | --- |
-| Ghost Squad | Yes |
-| OutRun 2 | Yes |
-| The House of the Dead III | Yes |
-| Virtua Cop 3 | Yes |
-| Crazy Taxi High Roller | Yes |
-| Ollie King | Yes |
-| Wangan Midnight Maximum Tune | Yes |
-| Wangan Midnight Maximum Tune 2 | Yes |
-| Sega Network Taisen Mahjong MJ2 / MJ3 / MJ3 Evolution | Boots past the firmware check with `ver1305.bin`; the games then wait for their network |
+| Ghost Squad | Light-gun game; XBOXOG and Redump netboot forms both exist |
+| OutRun 2 | Linked cabinets supported |
+| The House of the Dead III | Early cabinets may need media-board **Type 1** |
+| Virtua Cop 3 | Light-gun game |
+| Crazy Taxi High Roller | Early cabinets may need media-board **Type 1** |
+| Ollie King | Linked cabinets supported |
+| Wangan Midnight Maximum Tune | Linked cabinets supported |
+| Wangan Midnight Maximum Tune 2 | Linked cabinets supported |
+| Sega Network Taisen Mahjong MJ2 / MJ3 / MJ3 Evolution | Boot past the firmware check with `ver1305.bin`; then wait for their own network server |
 
-The test means SEGABOOT reached the game and the cabinet profile was selected; it
-is not a promise for every scene or network mode. The MJ titles are network
-mahjong games and need a linked cabinet or server to go further.
+“Boot-tested” means SEGABOOT reached the game and the cabinet profile was
+selected. It is not a promise for every scene or network mode. MJ2/MJ3/MJ3
+Evolution need a server and do not reach a solo game.
+
+### Implemented, not yet boot-tested
+
+These Chihiro titles have cabinet support in the core, but are not in the
+verified table above:
+
+| Title | Notes |
+| --- | --- |
+| OutRun 2 SP | Same profile family as OutRun 2; network firmware 11.01 or later |
+| Gundam Battle Operating Simulator | Gundam cabinet profile; needs 1024 MB DIMM and network firmware 12.09 or later |
+
+Treat them as test targets rather than guaranteed compatibility.
+
+### Chihiro titles without XGrid support
+
+These are Chihiro releases, but XGrid has no validated cabinet profile or boot
+test for them:
+
+- **Quest of D** — card/network game.
+- **Sega Golf Club** — no cabinet profile.
+- **Sangokushi Taisen** — card/network game.
+
+They may boot to SEGABOOT or a service screen, but they are not part of the
+supported surface yet. Do not spend time hunting a netboot image unless you want
+to help test the machine and its card/network devices.
+
+A beta or unlisted image, such as `OutRun 2 Beta`, is also outside the
+boot-tested table.
 
 ## Limits
 

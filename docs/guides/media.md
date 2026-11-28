@@ -71,15 +71,17 @@ the offending entry. Entry-form archives have no such limit.
 
 ### Chihiro netboot (`.bin`)
 
-A `.bin` in the library is a Sega Chihiro netboot image: a raw FATX image loaded
-into the Chihiro DIMM, not an Xbox disc and not a raw GD-ROM track. Launching one
-selects the Chihiro machine and uses the firmware folder from **Settings → System
-→ Sega Chihiro**.
+A `.bin` in the library is a Sega Chihiro **FATX netboot image**: a raw image
+loaded into the Chihiro DIMM, not an Xbox disc, not a raw GD-ROM track and not a
+firmware file. Launching one selects the Chihiro machine and uses the firmware
+folder from **Settings → System → Sega Chihiro**. Netboot images normally start
+with the ASCII bytes `FATX`.
 
 An Xbox-format Chihiro ISO converts in Settings or with
 `XGrid.Cli chihiro-netboot`; a Redump cue/bin set or MAME `.chd` converts in
 Settings or with `XGrid.Cli chihiro-redump` and the game's MAME key ZIP. See
-[Sega Chihiro](chihiro.md).
+[Sega Chihiro](chihiro.md) for which files in a typical archive set are usable
+and which titles are supported.
 
 ### XBE
 
@@ -113,7 +115,7 @@ The HDD image is the console's storage. Raw and qcow2 images are supported.
 
 | File | Size | Required |
 | --- | --- | --- |
-| BIOS / flash ROM | 256 KB or 512 KB | Yes |
+| BIOS / flash ROM | 256 KB, 512 KB or 1 MB | Yes |
 | MCPX boot ROM | 512 bytes | Yes for the retail boot chain |
 | EEPROM | 256 bytes | Yes for a normal setup |
 
