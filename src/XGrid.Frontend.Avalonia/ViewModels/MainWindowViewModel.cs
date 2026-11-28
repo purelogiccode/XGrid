@@ -43,6 +43,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private const int MaxSessionLoadAttempts = 50;
 
     /// <summary>
+    /// How many refresh ticks to wait for the block layer to expose its
+    /// snapshot-capable device. The first requests can arrive before the HDD
+    /// or snapshot store is open.
+    /// </summary>
+    private const int MaxSaveStateRefreshAttempts = 50;
+
+    /// <summary>
     /// Wait before restoring a session snapshot. The guest must have initialized
     /// the APU/DSP before the VM state can be loaded; loading during the first
     /// seconds of the retail boot trips a DSP state assertion.
@@ -71,6 +78,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private DiscChangeRunner? _discs;
     private bool _firstRunPending;
     private bool _saveStatesNeedRefresh;
+    private int _saveStateRefreshFailures;
     private CoreCapabilities? _coreCapabilities;
 
     [ObservableProperty]
@@ -1036,6 +1044,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _core.Start(launch);
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
+        _saveStateRefreshFailures = 0;
         OnPropertyChanged(nameof(HasSaveStates));
         _playback = new PlaybackController(_core.Playback);
         IsPaused = false;
@@ -2066,6 +2075,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _sessionLoadAttempts = 0;
             _saveStates = null;
             _saveStatesNeedRefresh = false;
+            _saveStateRefreshFailures = 0;
             _playback?.Reset();
             _playback = null;
             IsPaused = false;
@@ -2179,6 +2189,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         XemuSaveStateOperation operation = runner.Operation;
         bool session = runner.IsSession;
+
+        // A power-on refresh can reach the block layer before the HDD or the
+        // snapshot store is open. Retry quietly instead of reporting a
+        // transient failure that the next tick fixes.
+        if (operation == XemuSaveStateOperation.Refresh && !result.Succeeded
+            && _saveStateRefreshFailures < MaxSaveStateRefreshAttempts)
+        {
+            _saveStateRefreshFailures++;
+            _saveStatesNeedRefresh = true;
+            FrontendTrace.Write(
+                $"save state refresh retry {_saveStateRefreshFailures}: {result.Message}");
+            return;
+        }
+
+        if (operation == XemuSaveStateOperation.Refresh)
+        {
+            _saveStateRefreshFailures = 0;
+        }
+
         AddLog(result.Succeeded ? LogLevel.Info : LogLevel.Error, result.Message);
         FrontendTrace.Write(
             $"save state {operation} {(session ? runner.Name : "slot " + runner.Slot.ToString(CultureInfo.InvariantCulture))}: "
