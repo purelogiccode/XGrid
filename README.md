@@ -179,7 +179,7 @@ version; MJ2/MJ3, OutRun 2 SP and Gundam need it. See the
 [Sega Chihiro guide](docs/guides/chihiro.md) for conversion, cabinet, light-gun
 and linked-cabinet setup.
 
-### MacOS and Linux
+### macOS and Linux
 
 The macOS archives contain the shell only; point **Settings → System → Emulator
 binary** at an xemu 0.8.139-compatible core. The Linux archive bundles the
