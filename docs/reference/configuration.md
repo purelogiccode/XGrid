@@ -142,6 +142,7 @@ The shell writes indented JSON. The main fields are:
 | `LibraryFolders` | Folders scanned by the Library. |
 | `LibraryGridView` | `true` for tiles, `false` for the detailed list. |
 | `LibraryIconSize` | Tile width in pixels (128–384). |
+| `LibraryPlatformFilter` | `0` all platforms, `1` Xbox only, `2` Chihiro only. |
 | `LibraryFavorites` | Favorite keys: `title:XXXXXXXX` or image path. |
 | `LibraryPlayState` | Accumulated seconds, last-played UTC time and launch count per key. |
 | `LibraryTitleIds` | Cached XBE title IDs keyed by image path, populated on launch. |

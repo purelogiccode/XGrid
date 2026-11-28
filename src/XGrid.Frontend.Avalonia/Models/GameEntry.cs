@@ -57,6 +57,9 @@ public sealed class GameEntry
     /// <summary>Gets the image size in bytes.</summary>
     private long SizeBytes { get; }
 
+    /// <summary>Gets the image size for the library cache.</summary>
+    internal long SizeBytesValue => SizeBytes;
+
     /// <summary>Gets a value indicating whether the entry can be inserted as a disc.</summary>
     public bool IsLaunchable => Format is GameFormat.Iso or GameFormat.Chd or GameFormat.Cci
         or GameFormat.Zar or GameFormat.Bin;
@@ -217,6 +220,21 @@ public sealed class GameEntry
         {
             TitleId = titleId;
         }
+    }
+
+    /// <summary>Rebuilds an entry from the library cache without touching disk.</summary>
+    internal static GameEntry FromCache(
+        string path,
+        string title,
+        GameFormat format,
+        long sizeBytes,
+        string? coverPath,
+        uint titleId)
+    {
+        return new GameEntry(path, title, format, sizeBytes, coverPath)
+        {
+            TitleId = titleId,
+        };
     }
 
     private static string? ReadXbeTitle(string path)

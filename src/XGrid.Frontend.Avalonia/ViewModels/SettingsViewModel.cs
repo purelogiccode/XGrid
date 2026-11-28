@@ -1237,6 +1237,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         next.ShowFpsOverlay = Shell.Config.ShowFpsOverlay;
         next.LibraryGridView = Shell.Config.LibraryGridView;
         next.LibraryIconSize = Shell.Config.LibraryIconSize;
+        next.LibraryPlatformFilter = Shell.Config.LibraryPlatformFilter;
         next.LibraryFavorites = [.. Shell.Config.LibraryFavorites];
         foreach (KeyValuePair<string, LibraryPlayRecord> pair in Shell.Config.LibraryPlayState)
         {
@@ -1255,7 +1256,13 @@ public sealed partial class SettingsViewModel : PageViewModel
             next.TitleOverrides[EmulatorSettings.CanonicalTitleKey(item.Path)] = item.ToOverride();
         }
 
-        Shell.SaveSettings(next);
+        if (Shell.SaveSettings(next))
+        {
+            // Saving is the end of the configuration pass. Go back to the
+            // running picture, or to the library when no console is active,
+            // instead of leaving the user stranded on the settings page.
+            Shell.ReturnToGameOrLibraryCommand.Execute(null);
+        }
     }
 
     /// <summary>Builds cover settings from the current controls.</summary>

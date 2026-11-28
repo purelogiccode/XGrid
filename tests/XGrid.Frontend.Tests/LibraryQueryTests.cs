@@ -63,6 +63,34 @@ public sealed class LibraryQueryTests : IDisposable
     }
 
     [Fact]
+    public void Apply_FiltersByPlatform()
+    {
+        _ = Item("Halo.iso");
+        GameListItem chihiro = Item("Ghost Squad.bin");
+
+        Assert.Equal(2, LibraryQuery.Apply(
+            _items,
+            null,
+            LibraryFilter.All,
+            LibrarySort.Title,
+            LibraryPlatform.All).Count);
+        Assert.Single(LibraryQuery.Apply(
+            _items,
+            null,
+            LibraryFilter.All,
+            LibrarySort.Title,
+            LibraryPlatform.Xbox));
+        List<GameListItem> chihiroOnly = LibraryQuery.Apply(
+            _items,
+            null,
+            LibraryFilter.All,
+            LibrarySort.Title,
+            LibraryPlatform.Chihiro);
+        Assert.Single(chihiroOnly);
+        Assert.Same(chihiro, chihiroOnly[0]);
+    }
+
+    [Fact]
     public void Apply_SortsByMostPlayedThenTitle()
     {
         GameListItem halo = Item("Halo.iso");

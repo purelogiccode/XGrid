@@ -46,6 +46,9 @@ collection, split it across multiple roots.
 
 The Library header contains:
 
+- **Platform: All platforms / Xbox / Chihiro** filters the collection by
+  machine. Chihiro entries are FATX netboot `.bin` images and carry a **Chihiro**
+  badge; the Xbox filter hides them. The choice is remembered.
 - **Search games…** filters as you type by title, path, format, title ID, region,
   year, publisher, developer, genre and description.
 - **All games / Favorites / Played / Unplayed** filters the collection.
@@ -56,10 +59,16 @@ The Library header contains:
 The main toolbar's **List** and **Grid** buttons switch between the cover grid
 and the detailed rows.
 
+The last completed scan is cached in `library-cache.json` in the XGrid data
+folder. On the next launch the cached page is shown while the folders are
+re-checked; the cache is replaced when files, folders or cover options change.
+Cards are loaded in pages and covers are decoded only for the cards in view, so
+a large collection does not decode every cover at startup.
+
 Double-click a card, or select it and press `Enter`, to launch. A single click
-only selects it. The chosen view and icon size are saved in `settings.json`.
-Stopping the console returns to the Library automatically; **Return to game** in
-the Library header goes back to a running title.
+only selects it. The chosen view, platform filter and icon size are saved in
+`settings.json`. Stopping the console returns to the Library automatically;
+**Return to game** in the Library header goes back to a running title.
 
 ## Favorites and play time
 

@@ -6,6 +6,10 @@ XGrid opens on the game library. Starting a title switches to the game view;
 stopping it, or a guest power-off, returns to the library automatically. There
 is no separate Console page.
 
+Settings and Activity can be opened while a game runs. Both have a **Return to
+game** button, and saving Settings returns to the running game automatically (or
+to the Library when no game is running).
+
 ## Power and sessions
 
 - **Emulation → Power On / Off** (**F5**) powers the console on or off; there is

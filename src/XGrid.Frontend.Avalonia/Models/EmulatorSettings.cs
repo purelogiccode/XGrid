@@ -119,6 +119,9 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the tile width used by the library grid.</summary>
     public double LibraryIconSize { get; set; } = 176;
 
+    /// <summary>Gets or sets the saved platform filter: 0 all, 1 Xbox, 2 Chihiro.</summary>
+    public int LibraryPlatformFilter { get; set; }
+
     /// <summary>Gets or sets local and online cover-art options.</summary>
     public CoverSettings Covers { get; set; } = new();
 
@@ -318,6 +321,7 @@ public sealed class EmulatorSettings
             LibraryFolders = [.. NullSafe.Value(LibraryFolders, new List<string>())],
             LibraryGridView = LibraryGridView,
             LibraryIconSize = LibraryIconSize,
+            LibraryPlatformFilter = LibraryPlatformFilter,
             Covers = NullSafe.Value(Covers, new CoverSettings()).Clone(),
             LibraryFavorites = [.. NullSafe.Value(LibraryFavorites, new List<string>())],
             RecentGames = CloneRecentGames(),
@@ -398,6 +402,7 @@ public sealed class EmulatorSettings
         LibraryIconSize = double.IsFinite(LibraryIconSize) && LibraryIconSize > 0
             ? Math.Clamp(LibraryIconSize, 128, 384)
             : 176;
+        LibraryPlatformFilter = Math.Clamp(LibraryPlatformFilter, 0, 2);
         Covers = NullSafe.Value(Covers, new CoverSettings());
         Covers.Normalize();
 

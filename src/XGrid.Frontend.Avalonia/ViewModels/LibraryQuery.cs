@@ -20,6 +20,19 @@ public enum LibraryFilter
     Unplayed,
 }
 
+/// <summary>Machine platform filter shown above the game list.</summary>
+public enum LibraryPlatform
+{
+    /// <summary>Show Xbox and Chihiro entries.</summary>
+    All,
+
+    /// <summary>Show only Xbox disc images.</summary>
+    Xbox,
+
+    /// <summary>Show only Sega Chihiro netboot images.</summary>
+    Chihiro,
+}
+
 /// <summary>Library sort orders shown in the toolbar.</summary>
 public enum LibrarySort
 {
@@ -46,11 +59,16 @@ public static class LibraryQuery
     /// <param name="item">Library item.</param>
     /// <param name="query">Search text; empty matches everything.</param>
     /// <param name="filter">Collection filter.</param>
+    /// <param name="platform">Machine platform filter.</param>
     /// <returns><see langword="true"/> when the item should be visible.</returns>
-    public static bool Matches(GameListItem item, string? query, LibraryFilter filter)
+    public static bool Matches(
+        GameListItem item,
+        string? query,
+        LibraryFilter filter,
+        LibraryPlatform platform = LibraryPlatform.All)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (!MatchesFilter(item, filter))
+        if (!MatchesFilter(item, filter) || !MatchesPlatform(item, platform))
         {
             return false;
         }
@@ -107,18 +125,20 @@ public static class LibraryQuery
     /// <param name="query">Search text; empty matches everything.</param>
     /// <param name="filter">Collection filter.</param>
     /// <param name="sort">Sort order.</param>
+    /// <param name="platform">Machine platform filter.</param>
     /// <returns>A new, sorted list.</returns>
     public static List<GameListItem> Apply(
         IEnumerable<GameListItem> items,
         string? query,
         LibraryFilter filter,
-        LibrarySort sort)
+        LibrarySort sort,
+        LibraryPlatform platform = LibraryPlatform.All)
     {
         ArgumentNullException.ThrowIfNull(items);
         var result = new List<GameListItem>();
         foreach (GameListItem item in items)
         {
-            if (Matches(item, query, filter))
+            if (Matches(item, query, filter, platform))
             {
                 result.Add(item);
             }
@@ -135,6 +155,16 @@ public static class LibraryQuery
             LibraryFilter.Favorites => item.IsFavorite,
             LibraryFilter.Played => item.PlaytimeSeconds > 0 || item.LastPlayedUtc is not null,
             LibraryFilter.Unplayed => item.PlaytimeSeconds <= 0 && item.LastPlayedUtc is null,
+            _ => true,
+        };
+    }
+
+    private static bool MatchesPlatform(GameListItem item, LibraryPlatform platform)
+    {
+        return platform switch
+        {
+            LibraryPlatform.Xbox => !item.IsChihiro,
+            LibraryPlatform.Chihiro => item.IsChihiro,
             _ => true,
         };
     }

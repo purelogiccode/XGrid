@@ -14,6 +14,15 @@
           <TextBlock Text="{Binding SettingsFolder}" Classes="mono" FontSize="10.5" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="ghost"
+                  Command="{Binding Shell.ReturnToGameOrLibraryCommand}"
+                  IsVisible="{Binding Shell.IsRunning}"
+                  ToolTip.Tip="Return to the running game without saving">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{x:Static local:AppIcons.Play}" Width="13" Height="13" />
+              <TextBlock Text="Return to game" />
+            </StackPanel>
+          </Button>
           <Button Classes="ghost" Command="{Binding OpenSettingsFolderCommand}"
                   ToolTip.Tip="Show the folder that holds settings.json">
             <StackPanel Orientation="Horizontal" Spacing="7">

@@ -18,9 +18,10 @@ When you stop the console, or the guest powers itself off, XGrid closes the game
 view and returns to the library automatically. The library is the only
 browsable page; there is no separate Console page to open.
 
-If you open Settings or Activity while a game is running, use **Return to game**
-in the library header, or choose the running title in the library again, to go
-back to the picture.
+Settings and Activity stay available while a game runs. Both have a **Return to
+game** button, and saving the Settings page returns to the running picture
+automatically. With no game running, saving returns to the Library. Choosing the
+running title in the Library also returns to its picture.
 
 ## Power on and off
 

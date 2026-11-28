@@ -23,6 +23,7 @@ public sealed class GameListItem : ObservableObject
     private Bitmap? _cover;
     private string? _coverPath;
     private bool _coverRequested;
+    private bool _shown;
     private bool _isFavorite;
     private long _playtimeSeconds;
     private DateTime? _lastPlayedUtc;
@@ -65,10 +66,6 @@ public sealed class GameListItem : ObservableObject
         _regions = string.Join(", ", annotations.Regions);
         _year = annotations.Year;
         _coverPath = game.CoverPath;
-        if (!string.IsNullOrWhiteSpace(_coverPath))
-        {
-            StartCoverLoad();
-        }
     }
 
     /// <summary>Gets the scanned entry.</summary>
@@ -108,6 +105,9 @@ public sealed class GameListItem : ObservableObject
 
     /// <summary>Gets a value indicating whether the image can be inserted as a disc.</summary>
     public bool IsLaunchable => Game.IsLaunchable;
+
+    /// <summary>Gets a value indicating whether this is a Sega Chihiro netboot image.</summary>
+    public bool IsChihiro => Game.IsChihiro;
 
     /// <summary>Gets a value indicating whether the entry is a loose XBE.</summary>
     public bool IsExecutable => Game.Format == GameFormat.Xbe;
@@ -258,10 +258,22 @@ public sealed class GameListItem : ObservableObject
         OnPropertyChanged(nameof(Cover));
         OnPropertyChanged(nameof(HasCover));
         OnPropertyChanged(nameof(Tip));
-        if (!string.IsNullOrWhiteSpace(path))
+        if (_shown && !string.IsNullOrWhiteSpace(path))
         {
             StartCoverLoad();
         }
+    }
+
+    /// <summary>
+    /// Starts the cover decode for a card that is about to be shown. The
+    /// library creates every item on a scan but only calls this for the page
+    /// in view, so a large collection does not decode hundreds of covers at
+    /// startup.
+    /// </summary>
+    public void EnsureCoverLoaded()
+    {
+        _shown = true;
+        StartCoverLoad();
     }
 
     /// <summary>Updates favorite state and notifies the card.</summary>

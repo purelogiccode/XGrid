@@ -23,6 +23,8 @@ scan.
 
 ## Search, filters and sorts
 
+- Platform: **All platforms**, **Xbox** or **Chihiro**. Chihiro entries are
+  netboot `.bin` images and carry a Chihiro badge; the choice is remembered.
 - Search by title, path, format, title ID, region, year, publisher, developer,
   genre or description.
 - Filter: **All games**, **Favorites**, **Played**, **Unplayed**.
@@ -30,6 +32,10 @@ scan.
   **Publisher**.
 - Switch **Grid** / **List** in the main toolbar and resize tiles from 128 to
   384 px.
+
+The last scan is cached and shown while the folders are re-checked. Cards load
+in pages and covers are decoded only for visible cards, keeping a large library
+responsive at startup.
 
 Double-click a card, or select and press **Enter**, to launch. A single click
 only selects it. Stopping the game returns to the Library automatically;

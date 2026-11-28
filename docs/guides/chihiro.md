@@ -75,11 +75,26 @@ update disc, not from the MAME ROM set.
 3. Turn **Enable Chihiro** on if you want every launch to use the Chihiro.
    Launching a `.bin` image selects it for that launch even when this is off.
 4. Add the folder with your netboot images in **Settings → Library**.
-5. Pick the `.bin` in **Library** and press **Power on**.
+5. In **Library**, set **Platform** to **Chihiro** (or leave it on **All
+   platforms**) and double-click the `.bin`.
 
 A Chihiro launch uses the Chihiro BIOS, 128 MB of guest RAM and no Xbox hard
 disk. The shell writes `default_machine = 'chihiro'` and the `[chihiro.roms]`
 paths into the generated `xemu.toml`.
+
+## Library and covers
+
+Chihiro and Xbox images share one Library, one search, one favorites list and
+one play-time history. The **Platform** list at the top of the Library filters it:
+
+- **All platforms** shows both machines.
+- **Xbox** hides Chihiro netboot images.
+- **Chihiro** shows only FATX netboot `.bin` images.
+
+Chihiro cards carry a **Chihiro** badge. Cover art uses the same local covers
+folder and online catalog as Xbox games. Matching is by title, so a Chihiro
+release that shares an Xbox title can use the same cover; Chihiro-only titles
+may have no online cover and can use a local cover file as usual.
 
 ## Cabinet settings
 

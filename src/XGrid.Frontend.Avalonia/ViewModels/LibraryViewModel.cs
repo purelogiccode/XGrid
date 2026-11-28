@@ -15,8 +15,14 @@ namespace XGrid.Frontend.Avalonia.ViewModels;
 /// <summary>Library page: scans folders, matches cover art, and launches games.</summary>
 public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageViewModel(shell), IDisposable
 {
+    /// <summary>How many cards or rows to add to the visible list at a time.</summary>
+    private const int LibraryPageSize = 80;
+
     private readonly List<GameListItem> _all = [];
+    private readonly List<GameListItem> _visible = [];
     private readonly CoverArtCache _covers = new();
+    private readonly LibraryCache _cache = new();
+    private int _loadedCount;
 
     private CancellationTokenSource? _scanCts;
     private CancellationTokenSource? _iconSaveCts;
@@ -31,6 +37,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     [ObservableProperty]
     private int _filterIndex;
+
+    [ObservableProperty]
+    private int _platformFilterIndex = Math.Clamp(shell.Config.LibraryPlatformFilter, 0, 2);
 
     [ObservableProperty]
     private int _sortIndex;
@@ -48,7 +57,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private bool _isResolvingCovers;
 
     [ObservableProperty]
-    private string _statusText = "No folders configured yet.";
+    private string _statusText = shell.Config.LibraryFolders.Count == 0
+        ? "No folders configured yet."
+        : "Loading game list…";
 
     [ObservableProperty]
     private string _coverStatusText = string.Empty;
@@ -95,7 +106,12 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     public bool ShowStatus => IsScanning || IsResolvingCovers || CoverStatusText.Length > 0;
 
     /// <summary>Rescans every configured folder and refreshes cover art.</summary>
-    public async Task RefreshAsync()
+    /// <param name="useCache">
+    /// True on startup to show the last completed scan while the folders are
+    /// re-enumerated. Manual rescans pass false so the cache never hides a
+    /// change.
+    /// </param>
+    public async Task RefreshAsync(bool useCache = false)
     {
         string[] folders = [.. Shell.Config.LibraryFolders];
         OnPropertyChanged(nameof(HasNoFolders));
@@ -110,10 +126,12 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         _coverService = null;
         IsResolvingCovers = false;
         CoverStatusText = string.Empty;
-        ClearItems();
+        string coverDirectory = ResolveCoverDirectory();
+        CoverMatchOptions matchOptions = CreateMatchOptions();
 
         if (folders.Length == 0)
         {
+            ClearItems();
             IsScanning = false;
             StatusText = "No folders configured yet.";
             CoverStatusText = string.Empty;
@@ -122,17 +140,56 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         }
 
         IsScanning = true;
-        StatusText = "Scanning " + folders.Length + " folder" + (folders.Length == 1 ? "…" : "s…");
+        StatusText = useCache ? "Loading game list…" : "Scanning game list…";
+        NotifyViewState();
+
+        List<GameEntry>? cachedEntries = null;
+        if (useCache)
+        {
+            try
+            {
+                (bool found, List<GameEntry> entries) = await Task.Run(
+                        () =>
+                        {
+                            bool loaded = _cache.TryLoad(
+                                folders,
+                                coverDirectory,
+                                matchOptions,
+                                out List<GameEntry> cached);
+                            return (loaded, cached);
+                        },
+                        cts.Token)
+                    .ConfigureAwait(true);
+                if (cts.IsCancellationRequested || generation != _scanGeneration)
+                {
+                    IsScanning = false;
+                    return;
+                }
+
+                if (found)
+                {
+                    cachedEntries = entries;
+                    ReplaceItems(entries);
+                    ApplyView();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                IsScanning = false;
+                return;
+            }
+        }
+
+        if (cachedEntries is null)
+        {
+            ClearItems();
+        }
+
+        StatusText = (cachedEntries is null ? "Scanning " : "Refreshing ")
+                     + folders.Length + " folder" + (folders.Length == 1 ? "…" : "s…");
         NotifyViewState();
         try
         {
-            string coverDirectory = ResolveCoverDirectory();
-            var matchOptions = new CoverMatchOptions
-            {
-                Fuzzy = Shell.Config.Covers.FuzzyMatching,
-                StripAnnotations = Shell.Config.Covers.StripAnnotations,
-                Threshold = Shell.Config.Covers.FuzzyThreshold,
-            };
             List<GameEntry> scanned = await Task.Run(
                     () => GameLibraryService.Scan(
                         folders,
@@ -146,13 +203,19 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 return;
             }
 
-            ReplaceItems(scanned);
+            bool unchanged = cachedEntries is not null && SameEntries(cachedEntries, scanned);
+            if (!unchanged)
+            {
+                ReplaceItems(scanned);
+                ApplyView();
+            }
+
             StatusText = scanned.Count == 0
                 ? "No games found. Add another folder or check the image formats."
                 : scanned.Count + " game" + (scanned.Count == 1 ? string.Empty : "s")
                   + " in " + folders.Length + " folder" + (folders.Length == 1 ? string.Empty : "s");
             Shell.AddLog(LogLevel.Info, "Library scan: " + StatusText);
-            ApplyView();
+            _cache.Save(folders, coverDirectory, matchOptions, scanned);
             _ = ResolveOnlineCoversAsync(scanned, generation, cts.Token);
         }
         catch (OperationCanceledException)
@@ -173,6 +236,44 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 NotifyViewState();
             }
         }
+    }
+
+    private CoverMatchOptions CreateMatchOptions()
+    {
+        return new CoverMatchOptions
+        {
+            Fuzzy = Shell.Config.Covers.FuzzyMatching,
+            StripAnnotations = Shell.Config.Covers.StripAnnotations,
+            Threshold = Shell.Config.Covers.FuzzyThreshold,
+        };
+    }
+
+    private static bool SameEntries(List<GameEntry> left, List<GameEntry> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        StringComparison pathComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        for (int index = 0; index < left.Count; index++)
+        {
+            GameEntry a = left[index];
+            GameEntry b = right[index];
+            if (!string.Equals(a.Path, b.Path, pathComparison)
+                || !string.Equals(a.Title, b.Title, StringComparison.Ordinal)
+                || a.Format != b.Format
+                || a.SizeBytesValue != b.SizeBytesValue
+                || !string.Equals(a.CoverPath, b.CoverPath, pathComparison)
+                || a.TitleId != b.TitleId)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Public command: rescans the library.</summary>
@@ -346,6 +447,20 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             return;
         }
 
+        ApplyView();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnPlatformFilterIndexChanged(int value)
+    {
+        if (value is < 0 or > 2)
+        {
+            PlatformFilterIndex = 0;
+            return;
+        }
+
+        Shell.Config.LibraryPlatformFilter = value;
+        Shell.SaveLibraryState();
         ApplyView();
     }
 
@@ -549,6 +664,8 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private void ReplaceItems(IReadOnlyList<GameEntry> entries)
     {
         _all.Clear();
+        _visible.Clear();
+        _loadedCount = 0;
         Games.Clear();
         var favorites = new HashSet<string>(
             Shell.Config.LibraryFavorites,
@@ -683,21 +800,53 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Adds the next page of filtered games to the visible collection. The
+    /// view calls this when the user approaches the end of the list.
+    /// </summary>
+    /// <param name="verticalOffset">Current scroll offset.</param>
+    /// <param name="viewportHeight">Visible scroll height.</param>
+    /// <param name="extentHeight">Total scroll extent.</param>
+    public void EnsureMoreItems(double verticalOffset, double viewportHeight, double extentHeight)
+    {
+        if (_loadedCount >= _visible.Count || extentHeight <= 0 || viewportHeight <= 0)
+        {
+            return;
+        }
+
+        // Keep one viewport of cards ready before the scrollbar reaches them.
+        if (verticalOffset + viewportHeight >= extentHeight - viewportHeight)
+        {
+            LoadNextPage();
+        }
+    }
+
+    private void LoadNextPage()
+    {
+        int end = Math.Min(_visible.Count, _loadedCount + LibraryPageSize);
+        while (_loadedCount < end)
+        {
+            GameListItem item = _visible[_loadedCount++];
+            item.EnsureCoverLoaded();
+            Games.Add(item);
+        }
+    }
+
     private void ApplyView()
     {
         GameListItem? selected = SelectedGame;
-        List<GameListItem> visible = LibraryQuery.Apply(
+        _visible.Clear();
+        _visible.AddRange(LibraryQuery.Apply(
             _all,
             SearchText,
             (LibraryFilter)FilterIndex,
-            (LibrarySort)SortIndex);
+            (LibrarySort)SortIndex,
+            (LibraryPlatform)PlatformFilterIndex));
         Games.Clear();
-        foreach (GameListItem item in visible)
-        {
-            Games.Add(item);
-        }
+        _loadedCount = 0;
+        LoadNextPage();
 
-        if (selected is not null && !Games.Contains(selected))
+        if (selected is not null && !_visible.Contains(selected))
         {
             SelectedGame = null;
         }
@@ -731,6 +880,8 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     {
         SelectedGame = null;
         Games.Clear();
+        _visible.Clear();
+        _loadedCount = 0;
         _all.Clear();
         OnPropertyChanged(nameof(CountText));
         NotifyViewState();

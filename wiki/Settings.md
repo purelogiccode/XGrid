@@ -29,6 +29,9 @@ choice apply live with in-process hosting.
 - Chihiro runs use 128 MB and no Xbox HDD. See [Chihiro](Chihiro) and
   [Chihiro controls](Chihiro-Controls).
 
+Saving the Settings page returns to the running game; with no game running it
+returns to the Library.
+
 **Session**
 
 - **Power on when XGrid starts**.

@@ -427,7 +427,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 : "Firmware is not configured yet. Open Settings and choose a BIOS image.");
 
         _uiTimer.Start();
-        _ = Library.RefreshAsync();
+        // Let the first frame render before the cache and folder scan work
+        // starts, so the window opens promptly even on a large library.
+        Dispatcher.UIThread.Post(
+            () => _ = Library.RefreshAsync(useCache: true),
+            DispatcherPriority.Background);
 
         if (window.IsVisible)
         {
@@ -681,15 +685,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Saves the supplied settings, applying them immediately.</summary>
-    public void SaveSettings(EmulatorSettings settings)
+    /// <returns>True when the settings were written; false when the save failed.</returns>
+    public bool SaveSettings(EmulatorSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string previousFilter = Config.Filter;
         bool previousOverlay = Config.ShowFpsOverlay;
         int previousFrameRateLimit = Config.Graphics.FrameRateLimit;
         bool previousFrameSkip = Config.Graphics.FrameSkip;
+        string[] previousLibraryFolders = [.. Config.LibraryFolders];
+        CoverSettings previousCovers = Config.Covers.Clone();
         settings.Normalize();
         Config = settings;
+        bool libraryChanged = !previousLibraryFolders.SequenceEqual(
+                                  Config.LibraryFolders,
+                                  StringComparer.OrdinalIgnoreCase)
+                              || CoverSettingsChanged(previousCovers, Config.Covers);
         RefreshCoreCapabilities();
         _gamepadOptions = InputMapping.Create(Config.Input);
         ConfigureGamepads();
@@ -724,13 +735,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             NotifyConfigChanged();
             AddLog(LogLevel.Info, "Settings saved to " + _settingsStore.FilePath);
             ShowToast("Settings saved");
-            _ = Library.RefreshAsync();
+            if (libraryChanged)
+            {
+                _ = Library.RefreshAsync();
+            }
+
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             AddLog(LogLevel.Error, "Could not save settings: " + exception.Message);
             ShowToast("Could not save settings");
+            return false;
         }
+    }
+
+    /// <summary>
+    /// Public command: leaves the settings page for the running game, or for
+    /// the library when no console is active.
+    /// </summary>
+    [RelayCommand]
+    private void ReturnToGameOrLibrary()
+    {
+        NavigateTo(IsRunning ? PageKind.Game : PageKind.Library);
     }
 
     /// <summary>Applies an accent palette without persisting it (live preview).</summary>
@@ -2257,6 +2284,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _ = runner.TryRefresh(out _);
         }
+    }
+
+    private static bool CoverSettingsChanged(CoverSettings previous, CoverSettings current)
+    {
+        return !string.Equals(previous.Directory, current.Directory, StringComparison.OrdinalIgnoreCase)
+               || previous.UseOnline != current.UseOnline
+               || previous.AutoDownload != current.AutoDownload
+               || !string.Equals(previous.CatalogUrl, current.CatalogUrl, StringComparison.OrdinalIgnoreCase)
+               || previous.FuzzyMatching != current.FuzzyMatching
+               || previous.StripAnnotations != current.StripAnnotations
+               || Math.Abs(previous.FuzzyThreshold - current.FuzzyThreshold) > 0.0001;
     }
 
     private void NotifyConfigChanged()

@@ -42,6 +42,11 @@ reported when you power on, not silently replaced.
 
 See [Sega Chihiro](chihiro.md) and [Chihiro controls](chihiro-controls.md).
 
+Saving this page writes `settings.json` and applies the changes. If a game is
+running, XGrid returns to the game view after a successful save; otherwise it
+returns to the Library. **Return to game** in the save bar does the same without
+saving.
+
 ### Session
 
 | Setting | Meaning |

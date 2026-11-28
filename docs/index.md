@@ -35,7 +35,7 @@ change next.
 | **Display** | Core-owned picture, nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
 | **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
-| **Library** | Recursive folder scan, search, filters, sorts, favorites, play time, local and online cover art |
+| **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check |
 | **Automation** | Session overrides and headless runs with JSON reports |
 

@@ -62,8 +62,8 @@ application.
   began from xemu 0.8.139. It is maintained here and will diverge as the project
   grows.
 - **A real desktop application.** Library-first layout with an automatic game
-  view, plus Settings, Activity and About pages, folder scanning, search,
-  favorites, play time and cover art.
+  view, plus Settings, Activity and About pages, folder scanning, an
+  Xbox/Chihiro platform filter, search, favorites, play time and cover art.
 - **Play compressed media directly.** ISO/XISO, CHD, CCI and ZArchive discs are
   read on demand. There is no extraction or conversion step.
 - **Retail images just work.** Optimized XISOs and full Redump images both boot;
@@ -91,7 +91,7 @@ application.
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
 | **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux/macOS), nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Input** | Keyboard and XInput mapping for players 1–4, radial dead zones, trigger threshold, Y inversion and stick swap |
-| **Quality of life** | Four save-state slots, session resume, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
+| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
 | **Platforms** | Windows 10/11 x64 (full integration), Linux x64 (bundled core in its own window), macOS (shell only) |
