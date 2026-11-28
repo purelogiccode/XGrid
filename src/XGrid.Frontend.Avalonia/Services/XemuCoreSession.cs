@@ -275,9 +275,22 @@ public sealed class XemuCoreSession : IDisposable
         catch (XemuConfigurationException exception)
         {
             core.Dispose();
-            Serilog.Log.Error(exception, "The in-process core did not start");
-            Log?.Invoke(this, "The in-process core did not start: " + exception.Message
-                              + " Starting a separate core process for this session.");
+            if (exception.CoreStatus == -1)
+            {
+                // Expected: the library can host one machine per process.
+                // Later launches normally use a separate process, not an error.
+                Serilog.Log.Information(
+                    "The in-process core already ran a machine this session; using a separate core process.");
+                Log?.Invoke(this,
+                    "The console restarted in a separate core process (the in-process core is single-use per session).");
+            }
+            else
+            {
+                Serilog.Log.Warning(exception, "The in-process core did not start");
+                Log?.Invoke(this, "The in-process core did not start: " + exception.Message
+                                  + " Starting a separate core process for this session.");
+            }
+
             return null;
         }
     }

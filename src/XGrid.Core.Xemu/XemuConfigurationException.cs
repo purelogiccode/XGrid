@@ -44,6 +44,12 @@ public sealed class XemuConfigurationException : Exception
     /// <summary>Gets the individual problems, in validation order.</summary>
     public IReadOnlyList<string> Errors { get; }
 
+    /// <summary>
+    /// Gets the in-process core start status when the exception describes one,
+    /// or null for shell-side validation failures.
+    /// </summary>
+    public int? CoreStatus { get; init; }
+
     private static string Join(IReadOnlyList<string> errors)
     {
         ArgumentNullException.ThrowIfNull(errors);

@@ -124,7 +124,10 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
                 -2 => "The in-process core rejected the configuration path.",
                 -3 => "The in-process core rejected the command line.",
                 _ => $"The in-process core refused to start (status {status}).",
-            });
+            })
+            {
+                CoreStatus = status,
+            };
         }
 
         _startedAt = Stopwatch.GetTimestamp();

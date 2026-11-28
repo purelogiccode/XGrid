@@ -2043,7 +2043,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Dispatcher.UIThread.Post(() =>
         {
             AddLog(LogLevel.Info, message);
-            if (message.Contains("Starting a separate core process", StringComparison.Ordinal))
+            if (message.Contains("separate core process", StringComparison.Ordinal))
             {
                 // In-process QEMU state is single-use; the fallback is normal
                 // after the first session, but the user should know why save
