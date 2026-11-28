@@ -73,7 +73,7 @@ hooks.
 | `0017-core-audio-device.patch` | DirectSound device GUID and audio-driver probe | `qapi/audio.json`, `audio/dsoundaudio.c`, `ui/xemu.c` |
 | `0018-core-chihiro.patch` | Sega Chihiro machine, boards, JVS, cards, guns, force feedback and netboard | `block/meson.build`, `config_spec.yml`, `hw/ide/core.c`, `hw/usb/hcd-ohci.c`, `hw/xbox/*`, `system/vl.c`, `ui/*`, `ui/xui/*` |
 | `0019-block-snapshot-skip-nonsnapshot.patch` | Let the all-device snapshot path skip devices that cannot snapshot (Chihiro DIMM) | `block/snapshot.c` |
-| `0020-ui-frame-pacing-and-clear.patch` | Core presentation frame limit/skip, safe fast-forward clock update, Space handling, and full-target clear/edge clamp for the embedded picture | `hw/xbox/nv2a/pgraph/gl/display.c`, `system/cpus.c`, `ui/xemu.c`, `ui/xui/gl-helpers.cc`, `ui/xui/win32-dxgi-present.cc` |
+| `0020-ui-frame-pacing-and-clear.patch` | Core presentation frame limit/skip, safe fast-forward clock update, Space handling, full-target clear/edge clamp and black out-of-range rows for an embedded picture shorter than its video mode | `hw/xbox/nv2a/pgraph/gl/display.c`, `system/cpus.c`, `ui/xemu.c`, `ui/xui/gl-helpers.cc`, `ui/xui/win32-dxgi-present.cc` |
 | `0021-build-meson-introspect.patch` | Read Meson build options from the configured build directory so a Rust-less host can regenerate them | `Makefile` |
 | `0022-repo-ignore-xemu-patches.patch` | Keep the patch record tracked and ignore generated Meson wrap-hash files | `.gitignore` |
 | `0023-core-dsp56300-hash.patch` | Verify the dsp56300 release archive SHA-256 before unpacking | `subprojects/dsp56300/meson.build` |

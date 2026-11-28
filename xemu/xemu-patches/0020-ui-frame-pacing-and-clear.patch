@@ -1,8 +1,28 @@
 diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/display.c b/xemu/hw/xbox/nv2a/pgraph/gl/display.c
-index 0e966d57..32e4f317 100644
+index 0e966d57..8909ddaf 100644
 --- a/xemu/hw/xbox/nv2a/pgraph/gl/display.c
 +++ b/xemu/hw/xbox/nv2a/pgraph/gl/display.c
-@@ -318,6 +318,8 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
+@@ -70,7 +70,18 @@ void pgraph_gl_init_display(NV2AState *d)
+         "    vec2 texCoord = gl_FragCoord.xy/display_size;\n"
+         "    float rel = display_size.y/textureSize(tex, 0).y/line_offset;\n"
+         "    texCoord.y = rel*(1.0f - texCoord.y);\n"
+-        "    out_Color.rgba = texture(tex, texCoord);\n"
++        "    /*\n"
++        "     * A surface can be shorter than the VGA mode (480-line content in a\n"
++        "     * 576-line PAL mode is the common case). The rows below it are not\n"
++        "     * part of the picture: leave the cleared black background there\n"
++        "     * instead of clamping and stretching the last surface row over the\n"
++        "     * bottom of the frame.\n"
++        "     */\n"
++        "    if (texCoord.y > 1.0f) {\n"
++        "        out_Color.rgba = vec4(0.0, 0.0, 0.0, 1.0);\n"
++        "    } else {\n"
++        "        out_Color.rgba = texture(tex, texCoord);\n"
++        "    }\n"
+         "    if (pvideo_enable) {\n"
+         "        vec2 screenCoord = gl_FragCoord.xy - 0.5;\n"
+         "        vec4 output_region = vec4(pvideo_pos.xy, pvideo_pos.xy + pvideo_pos.zw);\n"
+@@ -318,6 +329,8 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -11,7 +31,7 @@ index 0e966d57..32e4f317 100644
          r->gl_display_buffer_internal_format = surface->fmt.gl_internal_format;
          r->gl_display_buffer_width = width;
          r->gl_display_buffer_height = height;
-@@ -340,6 +342,14 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
+@@ -340,6 +353,14 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
      ASSERT_FRAMEBUFFER_COMPLETE();
  
      glBindTexture(GL_TEXTURE_2D, surface->gl_buffer);

@@ -134,9 +134,10 @@ speed. Fast-forward scales the limit with the speed multiplier.
 
 The presentation target is fully cleared and initialized before every blit. A
 clear only covers the scissor rectangle and writes enabled color channels, so
-the core resets scissor/color-mask state and clamps edge sampling; this keeps a
-stale or uninitialized band from appearing at the bottom of a resized embedded
-window.
+the core resets scissor/color-mask state, clamps edge sampling and blacks out
+rows below a guest surface that is shorter than the video mode. This keeps a
+stale, uninitialized or stretched band from appearing at the bottom of a
+resized embedded window.
 
 The only shell-side picture work is native window hosting (Windows). In-process
 screenshots are written by the core on request; the shell never reads the frame.
