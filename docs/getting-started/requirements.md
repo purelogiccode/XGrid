@@ -24,24 +24,56 @@ described in [Building from source](../development/building.md).
 XGrid ships **no Microsoft firmware and no game data**. Supply your own legally
 obtained files.
 
-| Image | Typical file | Size | Purpose |
-| --- | --- | --- | --- |
-| **BIOS / flash ROM** | `Complex_4627.bin` | 256 KB or 512 KB | The retail Xbox BIOS. **Required.** |
-| **MCPX boot ROM** | `mcpx_1.0.bin` | 512 bytes | First-stage boot ROM for the retail boot chain. |
-| **EEPROM** | `eeprom.bin` | 256 bytes | Console settings and EEPROM state. |
-| **Hard-disk image** | `xbox_hdd.qcow2` | varies | Dashboard, game saves and save-state storage. Raw and qcow2 are supported. |
-| **Disc image** | `.iso`, `.chd`, `.cci`, `.zar` | varies | The game disc. Optional if you only want the dashboard. |
-| **Chihiro firmware** | `chihiro_xbox_bios.bin` and four board files | varies | Optional. Required for Sega Chihiro netboot `.bin` images. |
+### Original Xbox
 
-For a normal retail launch, XGrid validates that the MCPX ROM, BIOS, EEPROM and
-HDD paths resolve to files. If a path is left empty, XGrid first tries the file
-beside the emulator (`mcpx_1.0.bin`, `eeprom.bin`, `xbox_hdd.qcow2`). Packaged
-releases do not include them, so configure them explicitly in
-**Settings → System** during the first-run wizard.
+A normal Xbox launch requires all four console files. The disc is optional only
+for booting the dashboard; playing a game also needs a disc image.
+
+| Image | Typical file | Size | Required | Purpose |
+| --- | --- | --- | --- | --- |
+| **BIOS / flash ROM** | `Complex_4627.bin` | 256 KB, 512 KB or 1 MB | **Yes** | Retail Xbox BIOS. |
+| **MCPX boot ROM** | `mcpx_1.0.bin` | 512 bytes | **Yes** | First-stage boot ROM for the retail boot chain. |
+| **EEPROM** | `eeprom.bin` | 256 bytes | **Yes** | Console settings and EEPROM state. |
+| **Hard-disk image** | `xbox_hdd.qcow2` or `.raw` | varies | **Yes** | Dashboard, game saves and save-state storage. |
+| **Disc image** | `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` | varies | For games | The game disc. |
+
+XGrid validates that the MCPX ROM, BIOS, EEPROM and HDD paths resolve to files.
+If a path is empty, XGrid first tries the file beside the emulator
+(`mcpx_1.0.bin`, `eeprom.bin`, `xbox_hdd.qcow2`). Packaged releases do not
+include them, so configure them explicitly in **Settings → System** during the
+first-run wizard.
 
 > **Firmware compatibility matters.** Use a matched, known-good Xbox firmware
 > and HDD set. A mismatched BIOS, EEPROM or HDD image can prevent the console
 > from booting, produce the wrong dashboard language, or fail to mount saves.
+
+Keep **AV pack** at **HDTV**. VGA is available, but some titles do not produce a
+picture with it; Metal Slug 5 is one known example. Switch back to HDTV if a
+title stays black after the Xbox boot animation.
+
+### Sega Chihiro
+
+A Chihiro launch uses the Chihiro firmware and a netboot image instead of the
+Xbox HDD, EEPROM and MCPX boot ROM. Put the five required firmware files in one
+folder and select it in **Settings → System → Sega Chihiro**.
+
+| File | Typical name | Size | Required | Purpose |
+| --- | --- | --- | --- | --- |
+| **Chihiro Xbox BIOS** | `chihiro_xbox_bios.bin` | 512 KB | **Yes** | Chihiro Xbox BIOS. |
+| **Media-board flash** | `fpr21042_m29w160et.bin` | 2 MB | **Yes** | SEGABOOT media board. |
+| **QC board EEPROM** | `ic10_g24lc64.bin` | 8 KB | **Yes** | QC board settings. |
+| **Baseboard EEPROM** | `ic11_24lc024.bin` | 128 bytes | **Yes** | Cabinet settings and saves. |
+| **SC board EEPROM** | `pc20_g24lc64.bin` | 8 KB | **Yes** | SC board settings. |
+| **Network firmware** | `ver1305.bin` | 1 MiB | Optional | Network titles and linked cabinets. |
+| **Netboot image** | a game `.bin` | 128–1024 MiB | **Yes** | Chihiro FATX netboot image. |
+
+XGrid boots Chihiro **`.bin` netboot images**, not raw cue/bin GD-ROM sets or
+CHDs directly. Convert a supported ISO, Redump cue/bin set or MAME CHD in
+**Settings → System → Sega Chihiro**; the converter needs the matching game key
+for a GD-ROM. Without `ver1305.bin`, network titles report the older board
+version; MJ2/MJ3, OutRun 2 SP and Gundam need it. See the
+[Sega Chihiro guide](../guides/chihiro.md) for conversion, cabinet, light-gun
+and linked-cabinet setup.
 
 ## Disc images
 

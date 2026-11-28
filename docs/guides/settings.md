@@ -81,7 +81,7 @@ See [Sega Chihiro](chihiro.md) and [Chihiro controls](chihiro-controls.md).
 | **Exclusive fullscreen** | on/off | Only used when fullscreen starts. |
 | **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. |
 | **Fit mode** | Scale, Center, Stretch | Scale preserves aspect; stretch fills the window. |
-| **AV pack** | HDTV, Composite, S-Video, SCART, VGA, RFU, None | The video output the console reports to the guest. |
+| **AV pack** | HDTV, Composite, S-Video, SCART, VGA, RFU, None | The video output the console reports to the guest. HDTV is the default and recommended setting; some titles do not produce a picture with VGA. |
 
 ### Presentation filter
 

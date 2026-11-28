@@ -4,13 +4,24 @@
 
 - Windows 10/11 x64, Linux x64, or macOS (shell only).
 - An OpenGL-capable GPU with current drivers.
-- Your own legally obtained Xbox firmware:
-  - BIOS/flash ROM (256 KB or 512 KB) — required;
-  - MCPX boot ROM (`mcpx_1.0.bin`, 512 bytes);
-  - EEPROM (`eeprom.bin`, 256 bytes);
-  - HDD image (raw or qcow2).
-- A disc image: ISO/XISO (optimized or full Redump), CHD, CCI or ZArchive
-  (entry form or file tree).
+- Your own legally obtained Xbox firmware. A normal Xbox launch needs all four:
+  - BIOS/flash ROM (`Complex_4627.bin`, 256 KB, 512 KB or 1 MB) - required;
+  - MCPX boot ROM (`mcpx_1.0.bin`, 512 bytes) - required;
+  - EEPROM (`eeprom.bin`, 256 bytes) - required;
+  - HDD image (raw or qcow2) - required.
+- A disc image for games: ISO/XISO (optimized or full Redump), CHD, CCI or
+  ZArchive (entry form or file tree). Optional only if you just want the
+  dashboard.
+- For Sega Chihiro, its own firmware folder:
+  - `chihiro_xbox_bios.bin` (512 KB) - required;
+  - `fpr21042_m29w160et.bin` (2 MB) - required;
+  - `ic10_g24lc64.bin` (8 KB), `ic11_24lc024.bin` (128 bytes) and
+    `pc20_g24lc64.bin` (8 KB) - required;
+  - `ver1305.bin` (1 MiB) - optional network firmware;
+  - a game `.bin` netboot image (128–1024 MiB) - required. Raw cue/bin GD-ROM
+    sets and CHDs must be converted first.
+- Keep **AV pack** at **HDTV**. VGA can leave some titles black; switch back to
+  HDTV if a game does not appear after the boot animation.
 
 ## Install
 

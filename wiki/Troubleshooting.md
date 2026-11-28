@@ -30,7 +30,7 @@ Separate-process mode also writes `<data>/xemu/xemu.log`.
 
 | Symptom | Fix |
 | --- | --- |
-| Black display | Wait for the core; check Activity; try OpenGL and scale 1. |
+| Black display | Wait for the core; check Activity; try OpenGL and scale 1; set **AV pack** to **HDTV**. |
 | Colored/stale bottom band after resize | Update the core; resizes avoid copied client bits, reconcile the target size, clear the full target, clamp edge sampling and render out-of-range rows as black. |
 | No filters | Relaunch the separate process; in-process applies live. |
 | Low FPS | Scale 1, OpenGL, close background work; try a 60 fps limit with **Skip missed frames**. |

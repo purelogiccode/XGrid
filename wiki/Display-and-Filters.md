@@ -66,7 +66,7 @@ live; a separate process applies them on the next launch.
 - Leave **Vertical sync** off unless you see tearing.
 - Keep filters and the overlay in the core.
 
-If the picture is black, check **Activity**, confirm the core is running, and try
-OpenGL at scale 1.
+If the picture is black, check **Activity**, confirm the core is running, try
+OpenGL at scale 1, and set **AV pack** to **HDTV**.
 
 Full guide: [Display and filters](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/display.md).

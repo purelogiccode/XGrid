@@ -165,6 +165,8 @@ effect on the next launch.
 2. Confirm the core is running and the status bar says **Running**.
 3. On Linux or macOS, look for the core's own window.
 4. Try OpenGL and a scale of 1.
-5. Check that the included XGrid core is being used; a stock upstream xemu build
+5. Set **Settings → Graphics → AV pack** to **HDTV**. VGA is a valid Xbox
+   output, but some titles do not produce a picture with it.
+6. Check that the included XGrid core is being used; a stock upstream xemu build
    has no embedding or headless display sink.
-6. See [Troubleshooting](../reference/troubleshooting.md).
+7. See [Troubleshooting](../reference/troubleshooting.md).

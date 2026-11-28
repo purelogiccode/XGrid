@@ -37,8 +37,8 @@ per-user local application-data folder elsewhere). See
 
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
-| Black display | Renderer or core start failure. | Wait a few seconds, check Activity, try OpenGL and a scale of 1. |
-| Black display only in a game | The title may not render yet; compatibility. | Try a known-good title, check the core log. |
+| Black display | Renderer, core start or AV-pack setting. | Wait a few seconds, check Activity, try OpenGL and a scale of 1, and set **AV pack** to **HDTV**. |
+| Black display only in a game | The title may not render yet, or it may not support the selected AV pack. | Try a known-good title, check the core log, and set **AV pack** to **HDTV**. |
 | Frozen picture | Core stopped or UI stalled. | Check status; stop and power on again. |
 | No filters | A separate process has not relaunched since the filter changed. | Relaunch; in-process hosting applies filters live. |
 | Vulkan missing | The core build has no Vulkan. | Use OpenGL; the Settings hint explains why. |
