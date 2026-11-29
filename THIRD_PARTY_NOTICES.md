@@ -85,13 +85,17 @@ and are maintained in this repository. The catalogs contain UI text only; no 5DO
 source code, firmware or game data is included. 5DO's FreeDO modified GNU LGPL
 notice remains available in that project's `LICENSE` file.
 
-## Runtime libraries redistributed with the Windows core package
+## Runtime libraries redistributed with the native core packages
 
-The `win-x64` frontend archive carries the built core under `core/xemu/`
-(`xemu.exe`, `xgrid_core.dll`) together with the DLLs they import, as produced
-by the MSYS2/MINGW64 build. Those binaries are redistributed, so their licenses
-are recorded here. The core is GPL-2.0; these are its dependencies, not
-separate programs invoked by it.
+The `win-x64` and `win-arm64` frontend archives carry the built core under
+`core/xemu/` (`xemu.exe`, `xgrid_core.dll`) together with the DLLs they
+import, as produced by the MSYS2/MINGW64 build. The Linux AppImages and the
+macOS DMG bundle the core's non-system dependencies as well, under
+`usr/lib/xgrid/lib` and `XGrid.app/Contents/MacOS/core/xemu/libs`
+respectively, using the platform's library names (`libSDL3.so.0` or
+`libSDL3.0.dylib`, and so on). Those binaries are redistributed, so their
+licenses are recorded here. The core is GPL-2.0; these are its dependencies,
+not separate programs invoked by it.
 
 | Library | Files | License |
 |---|---|---|
@@ -107,6 +111,7 @@ separate programs invoked by it.
 | libcurl | `libcurl-4.dll` | curl license (MIT-like) |
 | libssh2 | `libssh2-1.dll` | BSD-3-Clause |
 | libslirp | `libslirp-0.dll` | BSD-3-Clause |
+| libpcap | `libpcap.dll` | BSD-3-Clause |
 | zlib | `libz-1.dll` | Zlib |
 | Zstandard | `libzstd.dll` | BSD-3-Clause (dual-licensed with GPL-2.0) |
 | LZ4 | `liblz4.dll` | BSD-2-Clause |

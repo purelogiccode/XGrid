@@ -11,9 +11,9 @@ No. Supply your own legally obtained firmware, HDD image and game images.
 
 ## Which platforms work?
 
-Windows 10/11 x64 and ARM64 have full integration. Linux x64 and ARM64 ship the
-standalone core in their own window, with AppImages available. macOS is deferred
-until a native core and launch test exist; it is not part of 0.2.0.
+Windows 10/11 x64 and ARM64 have installers and full integration. Linux x64
+and ARM64 ship the standalone core in their own window, with AppImages. macOS
+Apple Silicon ships a DMG with a native core in its own window.
 
 ## Does it need .NET?
 
@@ -23,7 +23,7 @@ SDK).
 ## Which renderer should I use?
 
 **OpenGL** is the safe default. Vulkan is offered only when the core was built with it. Null is headless.
-Direct3D 11 is development-only and not offered in 0.2.0.
+Direct3D 11 is development-only and not offered in 0.3.0.
 
 ## Which media formats work?
 

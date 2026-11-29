@@ -30,7 +30,7 @@ raises GitHub's API rate limit.
 ```json
 {
   "applicationId": "xgrid",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
 ```
 
@@ -42,7 +42,7 @@ More: [Logs and diagnostics](../guides/diagnostics.md).
 {
   "message": "=== Environment Details === ...",
   "applicationName": "XGrid",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "environment": "Windows 10.0; X64; 64-bit process, 64-bit OS",
   "stackTrace": "System.InvalidOperationException: ..."
 }

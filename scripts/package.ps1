@@ -35,7 +35,7 @@ Bare semantic version written to every `VERSION` file. Defaults to the
 binaries cannot disagree.
 
 .PARAMETER Rids
-Runtime identifiers to publish (default: the four release RIDs).
+Runtime identifiers to publish (default: the five release RIDs).
 
 .PARAMETER Output
 Release-tree directory, relative to the repository root (default `dist`).
@@ -44,7 +44,7 @@ Release-tree directory, relative to the repository root (default `dist`).
 Intermediate publish directory (default `publish`, already git-ignored).
 
 .PARAMETER CoreRoot
-Directory that holds per-RID core build folders (`win-x64/`, `win-arm64/`, `linux-x64/`, `linux-arm64/`). A Windows or Linux folder is that host's `xemu/dist`
+Directory that holds per-RID core build folders (`win-x64/`, `win-arm64/`, `linux-x64/`, `linux-arm64/`, `osx-arm64/`). A Windows, Linux or macOS folder is that host's `xemu/dist`
 output; a macOS folder must be a flat `xemu` binary with `xgrid-core.json` and
 `LICENSE.txt`. Use it when one host packages several RIDs and the cores were
 built on their own platforms. Without it, the host's `xemu/dist` is used when
@@ -55,6 +55,20 @@ Directory that holds per-RID Linux AppImage files (`linux-x64/XGrid-linux-x64.Ap
 `linux-arm64/XGrid-linux-arm64.AppImage`). Build each on its Linux host with
 `scripts/build-linux-appimage.sh`; when supplied, the AppImage joins that RID's
 checksums and the package manifest.
+
+.PARAMETER MacDmgRoot
+Directory that holds the macOS DMG (`osx-arm64/XGrid-osx-arm64.dmg`). Build it
+on the Apple Silicon host; when supplied, the DMG joins that RID's checksums
+and the package manifest.
+
+.PARAMETER Installer
+Build the per-user Windows installers with Inno Setup. The compiler is read
+from `-InnoSetup`, `INNO_SETUP`, or the standard Inno Setup install paths.
+Each Windows frontend directory becomes `XGrid-Setup-<rid>.exe` in the release
+tree and in that RID's checksums.
+
+.PARAMETER InnoSetup
+Path to `ISCC.exe`. Only used with `-Installer`.
 
 .PARAMETER SkipCore
 Do not bundle the xemu core into any frontend archive. Development only: a
@@ -68,15 +82,19 @@ pwsh -File scripts/package.ps1
 pwsh -File scripts/package.ps1 -Version 0.1.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64
 pwsh -File scripts/package.ps1 -CoreRoot cores
 pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages
+pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages -MacDmgRoot dmg -Installer
 #>
 [CmdletBinding()]
 param(
     [string]$Version = '',
-    [string[]]$Rids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64'),
+    [string[]]$Rids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-arm64'),
     [string]$Output = 'dist',
     [string]$Work = 'publish',
     [string]$CoreRoot = '',
     [string]$AppImageRoot = '',
+    [string]$MacDmgRoot = '',
+    [switch]$Installer,
+    [string]$InnoSetup = '',
     [switch]$SkipCore,
     [switch]$NoVerify
 )
@@ -87,7 +105,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 Push-Location $repo
 try {
-    $supportedRids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64')
+    $supportedRids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-arm64')
     # `pwsh -File` passes "-Rids win-x64,linux-x64" as one literal string, so
     # split commas here instead of surprising the caller with a bad RID.
     $Rids = @($Rids | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -213,6 +231,31 @@ try {
     }
     elseif ([System.IO.Path]::IsPathRooted($AppImageRoot)) { $AppImageRoot }
     else { Join-Path $repo $AppImageRoot }
+    $macDmgRootPath = if ([string]::IsNullOrWhiteSpace($MacDmgRoot)) {
+        ''
+    }
+    elseif ([System.IO.Path]::IsPathRooted($MacDmgRoot)) { $MacDmgRoot }
+    else { Join-Path $repo $MacDmgRoot }
+
+    $iscc = ''
+    if ($Installer) {
+        $candidates = @(
+            $InnoSetup,
+            $env:INNO_SETUP,
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+        ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $iscc) {
+            $command = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($command) { $iscc = $command.Source }
+        }
+        if (-not $iscc) {
+            throw 'Inno Setup compiler not found; install Inno Setup or pass -InnoSetup <ISCC.exe>'
+        }
+        $iscc = (Resolve-Path $iscc).Path
+        Write-Host ("INSTALLER Inno Setup {0}" -f $iscc)
+    }
 
     function Get-CoreExecutable([string]$Rid) {
         if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) {
@@ -249,6 +292,7 @@ try {
         if ($Rid -eq 'win-arm64') { return $IsWindows -and $hostArch -eq 'Arm64' }
         if ($Rid -eq 'linux-x64') { return $IsLinux -and $hostArch -eq 'X64' }
         if ($Rid -eq 'linux-arm64') { return $IsLinux -and $hostArch -eq 'Arm64' }
+        if ($Rid -eq 'osx-arm64') { return $IsMacOS -and $hostArch -eq 'Arm64' }
         # Apple's strip has different options; a macOS core is packaged as built.
         return $false
     }
@@ -334,7 +378,8 @@ try {
     if (-not $SkipCore) {
         $requiredCoreRids = @($Rids | Where-Object {
                 $_.StartsWith('win-', [StringComparison]::Ordinal) -or
-                $_.StartsWith('linux-', [StringComparison]::Ordinal)
+                $_.StartsWith('linux-', [StringComparison]::Ordinal) -or
+                $_.StartsWith('osx-', [StringComparison]::Ordinal)
             })
         $missing = [System.Collections.Generic.List[string]]::new()
         foreach ($rid in $Rids) {
@@ -416,6 +461,26 @@ try {
             Write-Host ("  {0}  {1:N1} MB  {2}" -f $file, ($bytes / 1MB), $hash.Substring(0, 16))
         }
 
+        if ($Installer -and $isWindowsRid) {
+            $frontendDirectory = Join-Path $workPath "frontend/$rid"
+            $innoArch = if ($rid -eq 'win-arm64') { 'arm64' } else { 'x64os' }
+            $setupName = "XGrid-Setup-$rid.exe"
+            $setupPath = Join-Path $outputPath $setupName
+            if (Test-Path $setupPath) { Remove-Item -Force $setupPath }
+            Write-Host ("INSTALLER {0} ({1})" -f $rid, $innoArch)
+            & $iscc "/DVersion=$Version" "/DRid=$rid" "/DArch=$innoArch" `
+                "/DSourceDir=$frontendDirectory" "/DOutputDir=$outputPath" `
+                (Join-Path $repo 'installer/xgrid.iss')
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for $rid" }
+            if (-not (Test-Path $setupPath)) { throw "Inno Setup did not write $setupName" }
+
+            $hash = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $bytes = (Get-Item $setupPath).Length
+            $sums.Add("$hash  $setupName")
+            $archives.Add([pscustomobject]@{ file = $setupName; app = 'installer'; rid = $rid; bytes = $bytes; sha256 = $hash })
+            Write-Host ("  {0}  {1:N1} MB  {2}" -f $setupName, ($bytes / 1MB), $hash.Substring(0, 16))
+        }
+
         if ($appImageRootPath -and $rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
             $appImageName = "XGrid-$rid.AppImage"
             $candidates = @(
@@ -444,6 +509,38 @@ try {
             $sums.Add("$hash  $appImageName")
             $archives.Add([pscustomobject]@{ file = $appImageName; app = 'appimage'; rid = $rid; bytes = $bytes; sha256 = $hash })
             Write-Host ("  {0}  {1:N1} MB  {2}" -f $appImageName, ($bytes / 1MB), $hash.Substring(0, 16))
+        }
+
+        if ($macDmgRootPath -and $rid -eq 'osx-arm64') {
+            $dmgName = 'XGrid-osx-arm64.dmg'
+            $candidates = @(
+                (Join-Path $macDmgRootPath "osx-arm64/$dmgName"),
+                (Join-Path $macDmgRootPath $dmgName)
+            )
+            $dmgSource = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $dmgSource) {
+                throw "missing the osx-arm64 DMG at $($candidates -join ' or '); build it on the Apple Silicon host"
+            }
+            $dmgPath = Join-Path $outputPath $dmgName
+            Copy-Item $dmgSource $dmgPath -Force
+
+            $stream = [System.IO.File]::OpenRead($dmgPath)
+            try {
+                if ($stream.Length -lt 512) { throw "$dmgSource is too small to be a DMG" }
+                [void]$stream.Seek(-512, [System.IO.SeekOrigin]::End)
+                $trailer = [byte[]]::new(4)
+                [void]$stream.Read($trailer, 0, 4)
+                if ($trailer[0] -ne 0x6b -or $trailer[1] -ne 0x6f -or $trailer[2] -ne 0x6c -or $trailer[3] -ne 0x79) {
+                    throw "$dmgSource does not end in a koly DMG trailer"
+                }
+            }
+            finally { $stream.Dispose() }
+
+            $hash = (Get-FileHash $dmgPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $bytes = (Get-Item $dmgPath).Length
+            $sums.Add("$hash  $dmgName")
+            $archives.Add([pscustomobject]@{ file = $dmgName; app = 'dmg'; rid = $rid; bytes = $bytes; sha256 = $hash })
+            Write-Host ("  {0}  {1:N1} MB  {2}" -f $dmgName, ($bytes / 1MB), $hash.Substring(0, 16))
         }
 
         $sums | Set-Content -Path (Join-Path $outputPath "SHA256SUMS-$rid.txt") -Encoding utf8NoBOM

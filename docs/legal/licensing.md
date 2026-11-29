@@ -41,7 +41,7 @@ files are recorded in `xemu/xemu-patches/`.
 | CHDSharp | MIT | Managed CHD reader in the oracle and the Chihiro GD-ROM converter. |
 | chihiro-netboot | MIT | Format reference for the in-tree Chihiro Redump GD-ROM converter. |
 | 5DO | FreeDO modified LGPL-2.1 | Locale set and shared UI translations used to seed the XGrid locale catalogs. No 5DO emulator code is included. |
-| SDL3, GLib, OpenSSL, libcurl, libusb, zstd and other core DLLs | see notices | Redistributed with the Windows core package; linked from the host on Linux. |
+| SDL3, GLib, OpenSSL, libcurl, libusb, zstd and other core DLLs | see notices | Redistributed with the Windows core and Linux AppImage packages, and inside the macOS app; the Linux archive links the host copies. |
 
 The complete list, including every runtime DLL and ported file, is
 `THIRD_PARTY_NOTICES.md`.
@@ -56,6 +56,12 @@ GPL-2.0, which that combination permits. Serilog and its sinks are Apache-2.0,
 which is compatible with the same GPL-3.0-or-later combination.
 
 ## Linux core package
+
+The Linux AppImage and the macOS application bundle redistribute the standalone
+`xemu` core and its non-system libraries. Those libraries keep their own
+licenses; the combined distribution remains GPL-2.0-or-later.
+
+## Linux archive
 
 The Linux frontend archive redistributes the standalone `xemu` core and its
 generated `LICENSE.txt`. The core links the host's system libraries rather than

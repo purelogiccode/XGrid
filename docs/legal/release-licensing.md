@@ -38,6 +38,20 @@ the rest) rather than bundling them, so those libraries are not redistributed
 with the archive and keep their own upstream licenses on the host. The core
 source is the same tracked `xemu/` tree.
 
+## The Linux AppImage
+
+The AppImage redistributes the published frontend and core plus the core's
+non-system libraries under `usr/lib/xgrid/lib`. Those libraries keep their
+upstream licenses, which `THIRD_PARTY_NOTICES.md` records; host GL, X11/Wayland,
+audio and udev libraries are not bundled.
+
+## The macOS application
+
+The DMG redistributes the shell and core inside `XGrid.app`, including the
+core's non-system libraries under `Contents/MacOS/core/xemu/libs`. Those
+libraries keep their upstream licenses, which `THIRD_PARTY_NOTICES.md` records.
+The bundle is ad-hoc signed and not notarized.
+
 ## Source
 
 The corresponding source is this repository at the released tag:

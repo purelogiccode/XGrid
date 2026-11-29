@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Assemble the Apple Silicon XGrid.app and its DMG.
+#
+# Run this on macOS. The source directory is the published osx-arm64 frontend
+# (XGrid plus licenses), and the core directory is the flat xemu/dist tree from
+# the native macOS core build. The script bundles the core's Homebrew dylibs,
+# signs the app ad-hoc and writes a compressed DMG.
+#
+# Usage:
+#   bash scripts/build-macos-dmg.sh --source publish/frontend/osx-arm64 \
+#       --core cores/osx-arm64 --output dist/XGrid-osx-arm64.dmg --version 0.3.0
+set -euo pipefail
+
+source_dir=''
+core_dir=''
+output=''
+version='0.0.0'
+icon=''
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+usage() {
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --source) source_dir=${2:-}; shift 2 ;;
+        --core) core_dir=${2:-}; shift 2 ;;
+        --output) output=${2:-}; shift 2 ;;
+        --version) version=${2:-}; shift 2 ;;
+        --icon) icon=${2:-}; shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+if [ -z "$source_dir" ] || [ -z "$core_dir" ] || [ -z "$output" ]; then
+    echo "--source, --core and --output are required" >&2
+    usage >&2
+    exit 2
+fi
+if [ ! -x "$source_dir/XGrid" ]; then
+    echo "missing frontend executable: $source_dir/XGrid" >&2
+    exit 1
+fi
+if [ ! -x "$core_dir/xemu" ]; then
+    echo "missing core executable: $core_dir/xemu" >&2
+    exit 1
+fi
+if [ -z "$icon" ]; then icon="$repo_root/src/XGrid.Frontend.Avalonia/Assets/xgrid-icon.png"; fi
+for tool in dylibbundler codesign hdiutil sips iconutil; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "missing required tool: $tool" >&2
+        exit 1
+    fi
+done
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/xgrid-macos.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+app="$work/XGrid.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+
+# The shell finds core/xemu beside its executable.
+cp -a "$source_dir/." "$app/Contents/MacOS/"
+mkdir -p "$app/Contents/MacOS/core/xemu"
+cp "$core_dir/xemu" "$app/Contents/MacOS/core/xemu/xemu"
+cp "$core_dir/xgrid-core.json" "$app/Contents/MacOS/core/xemu/xgrid-core.json"
+if [ -f "$core_dir/LICENSE.txt" ]; then
+    cp "$core_dir/LICENSE.txt" "$app/Contents/MacOS/core/xemu/LICENSE.txt"
+fi
+chmod 0755 "$app/Contents/MacOS/XGrid" "$app/Contents/MacOS/core/xemu/xemu"
+
+# Keep source and third-party notices in Resources as well as beside the app.
+for name in COPYING LICENSE README.md THIRD_PARTY_NOTICES.md RELEASE-NOTES.md VERSION; do
+    if [ -f "$app/Contents/MacOS/$name" ]; then
+        mv "$app/Contents/MacOS/$name" "$app/Contents/Resources/$name"
+    fi
+done
+if [ -d "$app/Contents/MacOS/licenses" ]; then
+    mv "$app/Contents/MacOS/licenses" "$app/Contents/Resources/licenses"
+fi
+
+# Bundle the core's Homebrew dependencies and rewrite its install names.
+libs="$app/Contents/MacOS/core/xemu/libs"
+mkdir -p "$libs"
+dylibbundler -of -b -x "$app/Contents/MacOS/core/xemu/xemu" -d "$libs" \
+    -p "@executable_path/libs/" -s "$core_dir" >/dev/null
+
+# dylibbundler can emit the same LC_RPATH several times; dyld rejects a
+# duplicate rpath. Keep exactly one on the core and every bundled library.
+dedupe_rpath() {
+    local file="$1"
+    local rpath="@executable_path/libs/"
+    while otool -l "$file" | grep -q "path $rpath"; do
+        install_name_tool -delete_rpath "$rpath" "$file" 2>/dev/null || break
+    done
+    install_name_tool -add_rpath "$rpath" "$file" 2>/dev/null || true
+    codesign --force --sign - "$file" >/dev/null 2>&1 || true
+}
+dedupe_rpath "$app/Contents/MacOS/core/xemu/xemu"
+for lib in "$libs"/*.dylib; do
+    [ -f "$lib" ] || continue
+    dedupe_rpath "$lib"
+done
+
+sed "s/@VERSION@/$version/g" "$repo_root/packaging/macos/Info.plist" \
+    > "$app/Contents/Info.plist"
+
+iconset="$work/xgrid.iconset"
+mkdir -p "$iconset"
+for size in 16 32 64 128 256 512; do
+    sips -z "$size" "$size" "$icon" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/xgrid.icns"
+
+codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"
+
+mkdir -p "$(dirname -- "$output")"
+stage="$work/dmg"
+mkdir -p "$stage"
+cp -R "$app" "$stage/"
+ln -s /Applications "$stage/Applications"
+hdiutil create -volname XGrid -srcfolder "$stage" -ov -format UDZO "$output" >/dev/null
+chmod 0644 "$output"
+printf 'macOS bundle: %s (%s bytes, version %s)\n' "$output" "$(stat -f%z "$output")" "$version"

@@ -38,14 +38,14 @@ Accept a development tree without the Windows or Linux core (the matching
 `scripts/package.ps1 -SkipCore`). A release tree must not use this.
 
 .EXAMPLE
-pwsh -File scripts/package.ps1 -Rids win-x64,win-arm64,linux-x64,linux-arm64
-pwsh -File scripts/package-verify.ps1 -Rids win-x64,win-arm64,linux-x64,linux-arm64
+pwsh -File scripts/package.ps1 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
+pwsh -File scripts/package-verify.ps1 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
 #>
 [CmdletBinding()]
 param(
     [string]$Dist = 'dist',
     [string]$Version = '',
-    [string[]]$Rids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64'),
+    [string[]]$Rids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-arm64'),
     [switch]$SkipSmoke,
     [switch]$SkipCoreCheck
 )
@@ -127,7 +127,8 @@ try {
     if (-not $SkipCoreCheck) {
         foreach ($rid in $Rids) {
             if (($rid.StartsWith('win-', [StringComparison]::Ordinal) -or
-                    $rid.StartsWith('linux-', [StringComparison]::Ordinal)) -and $coreRids -notcontains $rid) {
+                    $rid.StartsWith('linux-', [StringComparison]::Ordinal) -or
+                    $rid.StartsWith('osx-', [StringComparison]::Ordinal)) -and $coreRids -notcontains $rid) {
                 Fail "package-manifest.json does not describe a core for $rid (pass -SkipCoreCheck for a development tree)"
             }
         }
@@ -286,6 +287,17 @@ try {
         return [int]$Head[18] -bor ([int]$Head[19] -shl 8)
     }
 
+    function Get-MachOMachine([byte[]]$Head) {
+        if ($null -eq $Head -or $Head.Length -lt 8) { return -1 }
+        if ($Head[0] -eq 0xcf -and $Head[1] -eq 0xfa -and $Head[2] -eq 0xed -and $Head[3] -eq 0xfe) {
+            return [int][BitConverter]::ToUInt32($Head, 4)
+        }
+        if ($Head[0] -eq 0xfe -and $Head[1] -eq 0xed -and $Head[2] -eq 0xfa -and $Head[3] -eq 0xcf) {
+            return ([int]$Head[4] -shl 24) -bor ([int]$Head[5] -shl 16) -bor ([int]$Head[6] -shl 8) -bor [int]$Head[7]
+        }
+        return -1
+    }
+
     function Get-ExpectedPeMachine([string]$Rid) {
         if ($Rid -eq 'win-arm64') { return 0xaa64 }
         return 0x8664
@@ -357,6 +369,11 @@ try {
                     $expectedElf = Get-ExpectedElfMachine $rid
                     if ($actualMachine -ne $expectedElf) {
                         Fail "$file $exeName has ELF machine 0x$($actualMachine.ToString('x2')), expected 0x$($expectedElf.ToString('x2'))"
+                    }
+                }
+                elseif ($rid -eq 'osx-arm64') {
+                    if ((Get-MachOMachine $archive.Head[$exeName]) -ne 0x0100000c) {
+                        Fail "$file $exeName is not an arm64 Mach-O executable"
                     }
                 }
             }
@@ -465,6 +482,11 @@ try {
                                     Fail "$file $coreName has ELF machine 0x$($actualMachine.ToString('x2')), expected 0x$($expectedElf.ToString('x2'))"
                                 }
                             }
+                            elseif ($rid -eq 'osx-arm64') {
+                                if ((Get-MachOMachine $archive.Head[$coreName]) -ne 0x0100000c) {
+                                    Fail "$file $coreName is not an arm64 Mach-O executable"
+                                }
+                            }
                         }
                         if (-not $archive.Modes.ContainsKey($coreName)) {
                             Fail "$file does not record a mode for $coreName"
@@ -546,6 +568,92 @@ try {
     if ($manifest -and $appImageRows.Count -eq 0) {
         $stray = @(Get-ChildItem $distPath -File -Filter '*.AppImage' -ErrorAction SilentlyContinue)
         if ($stray.Count -gt 0) { Fail "the tree carries AppImage files that package-manifest.json does not describe" }
+    }
+
+    # --- installers -----------------------------------------------------------
+    $installerRows = @()
+    if ($manifest -and $manifest.PSObject.Properties.Name -contains 'archives') {
+        $installerRows = @($manifest.archives | Where-Object { $_.app -eq 'installer' })
+    }
+    foreach ($row in $installerRows) {
+        $rid = [string]$row.rid
+        $file = [string]$row.file
+        if ($Rids -notcontains $rid) { Fail "package-manifest.json names an installer for $rid, which is not in the requested RIDs"; continue }
+        if (-not $rid.StartsWith('win-', [StringComparison]::Ordinal)) { Fail "installer row $file is not a Windows RID"; continue }
+        $path = Join-Path $distPath $file
+        if (-not (Test-Path $path)) { Fail "missing installer $file"; continue }
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ([string]$row.sha256 -ne $actual) { Fail "package-manifest.json hash for $file is stale" }
+        $sumsPath = Join-Path $distPath "SHA256SUMS-$rid.txt"
+        if (-not (Test-Path $sumsPath)) { Fail "missing SHA256SUMS-$rid.txt for $file" }
+        else {
+            $sums = @{}
+            foreach ($line in Get-Content $sumsPath) {
+                if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') { $sums[$Matches[2].Trim()] = $Matches[1].ToLowerInvariant() }
+            }
+            if (-not $sums.ContainsKey($file)) { Fail "SHA256SUMS-$rid.txt does not list $file" }
+            elseif ($sums[$file] -ne $actual) { Fail "$file hash does not match SHA256SUMS-$rid.txt" }
+        }
+        $stream = [System.IO.File]::OpenRead($path)
+        try {
+            $mz = [byte[]]::new(2)
+            $read = $stream.Read($mz, 0, 2)
+            if ($read -lt 2 -or $mz[0] -ne 0x4d -or $mz[1] -ne 0x5a) { Fail "$file is not a Windows executable" }
+        }
+        finally { $stream.Dispose() }
+        $bytes = (Get-Item $path).Length
+        Write-Host ("  {0,-38} {1,8:N1} MB  {2}" -f $file, ($bytes / 1MB), $actual.Substring(0, 16))
+        $archiveRows.Add([pscustomobject]@{ File = $file; Bytes = $bytes; Sha256 = $actual; Entries = 0 })
+    }
+    if ($manifest -and $installerRows.Count -eq 0) {
+        $stray = @(Get-ChildItem $distPath -File -Filter 'XGrid-Setup-*.exe' -ErrorAction SilentlyContinue)
+        if ($stray.Count -gt 0) { Fail "the tree carries installers that package-manifest.json does not describe" }
+    }
+
+    # --- macOS DMG ------------------------------------------------------------
+    $dmgRows = @()
+    if ($manifest -and $manifest.PSObject.Properties.Name -contains 'archives') {
+        $dmgRows = @($manifest.archives | Where-Object { $_.app -eq 'dmg' })
+    }
+    foreach ($row in $dmgRows) {
+        $rid = [string]$row.rid
+        $file = [string]$row.file
+        if ($Rids -notcontains $rid) { Fail "package-manifest.json names a DMG for $rid, which is not in the requested RIDs"; continue }
+        if ($rid -ne 'osx-arm64') { Fail "DMG row $file is not osx-arm64"; continue }
+        $path = Join-Path $distPath $file
+        if (-not (Test-Path $path)) { Fail "missing DMG $file"; continue }
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ([string]$row.sha256 -ne $actual) { Fail "package-manifest.json hash for $file is stale" }
+        $sumsPath = Join-Path $distPath "SHA256SUMS-$rid.txt"
+        if (-not (Test-Path $sumsPath)) { Fail "missing SHA256SUMS-$rid.txt for $file" }
+        else {
+            $sums = @{}
+            foreach ($line in Get-Content $sumsPath) {
+                if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') { $sums[$Matches[2].Trim()] = $Matches[1].ToLowerInvariant() }
+            }
+            if (-not $sums.ContainsKey($file)) { Fail "SHA256SUMS-$rid.txt does not list $file" }
+            elseif ($sums[$file] -ne $actual) { Fail "$file hash does not match SHA256SUMS-$rid.txt" }
+        }
+        $stream = [System.IO.File]::OpenRead($path)
+        try {
+            if ($stream.Length -lt 512) { Fail "$file is too small to be a DMG" }
+            else {
+                [void]$stream.Seek(-512, [System.IO.SeekOrigin]::End)
+                $trailer = [byte[]]::new(4)
+                [void]$stream.Read($trailer, 0, 4)
+                if ($trailer[0] -ne 0x6b -or $trailer[1] -ne 0x6f -or $trailer[2] -ne 0x6c -or $trailer[3] -ne 0x79) {
+                    Fail "$file does not end in a koly DMG trailer"
+                }
+            }
+        }
+        finally { $stream.Dispose() }
+        $bytes = (Get-Item $path).Length
+        Write-Host ("  {0,-38} {1,8:N1} MB  {2}" -f $file, ($bytes / 1MB), $actual.Substring(0, 16))
+        $archiveRows.Add([pscustomobject]@{ File = $file; Bytes = $bytes; Sha256 = $actual; Entries = 0 })
+    }
+    if ($manifest -and $dmgRows.Count -eq 0) {
+        $stray = @(Get-ChildItem $distPath -File -Filter '*.dmg' -ErrorAction SilentlyContinue)
+        if ($stray.Count -gt 0) { Fail "the tree carries DMG files that package-manifest.json does not describe" }
     }
 
     # --- release notes --------------------------------------------------------

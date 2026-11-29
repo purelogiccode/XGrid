@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Windows 10/11 x64 or ARM64; Linux x64 or ARM64. macOS is deferred.
+- Windows 10/11 x64/ARM64, Linux x64/ARM64, or Apple Silicon macOS.
 - An OpenGL-capable GPU with current drivers.
 - Your own legally obtained Xbox firmware. A normal Xbox launch needs all four:
   - BIOS/flash ROM (`Complex_4627.bin`, 256 KB, 512 KB or 1 MB) - required;
@@ -25,11 +25,11 @@
 
 ## Install
 
-1. Download the release archive. The **Windows and Linux x64/ARM64 frontend** archives
-   include the emulator under `core/xemu/`; Linux AppImages bundle the same tree.
-   macOS is deferred.
+1. Download the release archive. The **Windows and Linux x64/ARM64** packages and the **macOS DMG**
+   include the emulator. Windows users can use the per-user installer or the
+   portable zip.
 2. Extract it anywhere. The application is portable.
-3. Run `XGrid` (`./XGrid` on Linux).
+3. Run `XGrid` (installer, `./XGrid`, or the macOS app).
 
 Release archives are self-contained; no .NET runtime is needed. Verify the
 published SHA-256 checksum before running.

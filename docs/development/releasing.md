@@ -27,7 +27,7 @@ pwsh -File scripts/package.ps1
 Optional:
 
 ```powershell
-pwsh -File scripts/package.ps1 -Version 0.2.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64
+pwsh -File scripts/package.ps1 -Version 0.3.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
 ```
 
 The script publishes the CLI and frontend self-contained for:
@@ -36,6 +36,7 @@ The script publishes the CLI and frontend self-contained for:
 - `win-arm64`
 - `linux-x64`
 - `linux-arm64`
+- `osx-arm64`
 
 It writes deterministic archives with fixed timestamps, sorted entries, the
 license set, release notes, `VERSION`, per-RID checksums and
@@ -61,7 +62,7 @@ core/xemu/xgrid_core.dll
 core/xemu/xgrid-core.json
 <runtime DLLs>
 
-# linux-x64
+# linux-x64 and osx-arm64
 core/xemu/xemu
 core/xemu/xgrid-core.json
 core/xemu/LICENSE.txt
@@ -75,6 +76,7 @@ pwsh -File scripts/build-native-xemu.ps1   # Windows
 
 ```bash
 bash scripts/build-native-xemu.sh          # Linux
+bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
 The default lookup is `xemu/dist`, which matches the host's RID. To package
@@ -87,14 +89,15 @@ cores/
   win-arm64/     # xemu/dist from Windows ARM64
   linux-x64/     # xemu/dist from Linux x64
   linux-arm64/   # xemu/dist from Linux ARM64
+  osx-arm64/     # xemu/dist from macOS Apple Silicon
 ```
 
 ```powershell
 pwsh -File scripts/package.ps1 -CoreRoot cores
 ```
 
-The packager refuses a requested `win-*` or `linux-*` archive without its
-core. `-SkipCore` is a development escape and produces archives that cannot
+The packager refuses a requested `win-*`, `linux-*` or `osx-*` archive without
+its core. `-SkipCore` is a development escape and produces archives that cannot
 emulate; `package-verify.ps1` accepts that tree only with `-SkipCoreCheck`.
 
 ### Linux AppImage
@@ -126,8 +129,33 @@ pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages
 The package verifier checks the AppImage ELF machine, SHA-256 sum, per-RID
 checksum file and manifest row.
 
-macOS is deferred until a native core and launch test exist. A flat Mach-O
-core staged under `cores/osx-arm64/` can be packaged later.
+### macOS DMG
+
+Build the app bundle and DMG on the Apple Silicon host, from the published
+frontend directory and the staged core:
+
+```bash
+bash scripts/build-macos-dmg.sh \
+  --source publish/frontend/osx-arm64 \
+  --core wt-data/release-cores/osx-arm64 \
+  --output wt-data/dmg/osx-arm64/XGrid-osx-arm64.dmg --version <version>
+```
+
+The script bundles the Homebrew dylibs, writes `Info.plist` and the icon,
+signs the application ad-hoc and creates a compressed DMG. It is not notarized.
+Stage the DMG under the parent directory passed to `-MacDmgRoot`:
+
+```text
+dmg/
+  osx-arm64/XGrid-osx-arm64.dmg
+```
+
+```powershell
+pwsh -File scripts/package.ps1 -CoreRoot cores -MacDmgRoot dmg
+```
+
+The package verifier checks the DMG SHA-256, its per-RID checksum file, the
+manifest row and the `koly` trailer.
 
 The packager strips Windows and Linux cores when the packaging host matches
 their platform. A cross-staged or macOS core is packaged as supplied; strip it
@@ -141,8 +169,9 @@ pwsh -File scripts/package-verify.ps1
 ```
 
 The same gate runs at the end of `scripts/package.ps1`. A release host runs it
-for the four release RIDs; the tree carries eight archives, two Linux
-AppImages, the per-RID and combined checksum files and `package-manifest.json`.
+for the five release RIDs; the tree carries ten archives, two Windows
+installers, two Linux AppImages, the macOS DMG, the per-RID and combined
+checksum files and `package-manifest.json`.
 
 The gate checks:
 
@@ -155,7 +184,7 @@ The gate checks:
 - the Windows CLI `--version`;
 - the bundled core for every RID the manifest names, including its runtime
   libraries and license text where the platform needs them;
-- that a Windows or Linux release tree really contains those cores;
+- that a Windows, Linux or macOS release tree really contains those cores;
 - that the package manifest version matches the requested version, the tree was
   not dirty and the recorded commit is the current `HEAD`.
 
@@ -172,7 +201,9 @@ because it is the path that bundles and verifies the per-platform cores.
 dist/
   XGrid-cli-<rid>.zip|.tar.gz
   XGrid-frontend-<rid>.zip|.tar.gz
+  XGrid-Setup-win-<arch>.exe
   XGrid-linux-<arch>.AppImage
+  XGrid-osx-arm64.dmg
   SHA256SUMS-<rid>.txt
   SHA256SUMS.txt
   package-manifest.json
@@ -180,12 +211,12 @@ dist/
 
 When the tree is final:
 
-1. Tag the clean commit (`git tag -a v0.2.0 -m "XGrid 0.2.0"`).
+1. Tag the clean commit (`git tag -a v0.3.0 -m "XGrid 0.3.0"`).
 2. Create a draft release and upload the verified tree:
 
    ```powershell
-   gh release create v0.2.0 dist/* --draft --title "XGrid 0.2.0" `
-     --notes-file docs/release-notes/v0.2.0.md
+   gh release create v0.3.0 dist/* --draft --title "XGrid 0.3.0" `
+     --notes-file docs/release-notes/v0.3.0.md
    ```
 
 3. Inspect the assets and checksums, then publish the draft.

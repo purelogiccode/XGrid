@@ -8,30 +8,30 @@ fewest steps. The detailed versions are
 
 You need:
 
-- a Windows 10/11 x64/ARM64 or Linux x64/ARM64 machine;
+- a Windows 10/11 x64/ARM64, Linux x64/ARM64, or Apple Silicon Mac;
 - your own legally obtained Xbox **BIOS**, **MCPX boot ROM**, **EEPROM** and
   **hard-disk image**;
 - at least one game image (ISO/XISO, CHD, CCI or ZArchive), or the HDD dashboard
   is enough to start.
 
-XGrid ships no firmware or game data. The 0.2.0 Windows and Linux x64/ARM64
-frontend archives include the emulator; Linux AppImages bundle the same tree.
-macOS is deferred.
+XGrid ships no firmware or game data. The 0.3.0 Windows and Linux x64/ARM64
+packages include the emulator; the macOS DMG includes a native Apple Silicon
+core. Windows users can choose the installer or the portable zip.
 
 ## 1. Download and extract
 
-Download the archive for your platform from the
-[releases page](https://github.com/purelogiccode/XGrid/releases) and extract it
-to a folder you can write to. There is no installer. If no packaged archive is
-published yet, build the tree with
+Download the package for your platform from the
+[releases page](https://github.com/purelogiccode/XGrid/releases). Windows users
+can run the per-user installer; the archives and DMG are portable. If no
+package is published yet, build the tree with
 [Building from source](../development/building.md).
 
 | Platform | Run |
 | --- | --- |
-| Windows x64/ARM64 | `XGrid.exe` |
+| Windows x64/ARM64 | Installer, or `XGrid.exe` from the portable zip |
 | Linux archive | `./XGrid` |
 | Linux AppImage | `chmod +x XGrid-linux-*.AppImage`, then run it |
-| macOS | Deferred to a later release. |
+| macOS Apple Silicon | Open the DMG and drag XGrid to Applications |
 
 Keep the extracted folder together. The packaged core lives under `core/xemu/`.
 

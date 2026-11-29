@@ -24,13 +24,14 @@ pwsh -File scripts/build-native-xemu.ps1 -Architecture arm64    # Windows ARM64
 
 ```bash
 bash scripts/build-native-xemu.sh          # Linux x64 and Linux ARM64
+bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
 - [ ] Windows `win-x64` core built.
 - [ ] Windows `win-arm64` core built.
 - [ ] Linux `linux-x64` core built and stripped.
 - [ ] Linux `linux-arm64` core built and stripped.
-- [ ] macOS remains outside the release matrix.
+- [ ] macOS `osx-arm64` core built and its DMG assembled and signed ad-hoc.
 - [ ] `xgrid-core.json` is present beside each core.
 - [ ] Native dependency records are current.
 
@@ -67,22 +68,26 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 ```powershell
 # First pass produces the per-RID frontend archives.
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64 `
   -CoreRoot wt-data/release-cores -NoVerify
 
 # On the matching Linux host, extract XGrid-frontend-linux-<arch>.tar.gz and:
 # bash scripts/build-linux-appimage.sh --source <extracted> `
 #   --output wt-data/appimages/linux-<arch>/XGrid-linux-<arch>.AppImage
+# On the Apple Silicon host, build wt-data/dmg/osx-arm64/XGrid-osx-arm64.dmg
+# with scripts/build-macos-dmg.sh.
 
-# Second pass adds the AppImages to the checksums and manifest.
+# Second pass adds the installers, AppImages and DMG to the checksums and
+# manifest.
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
-  -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64 `
+  -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages `
+  -MacDmgRoot wt-data/dmg -Installer
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Eight archives: CLI and frontend for four RIDs.
-- [ ] Two Linux AppImages with the matching ELF machine.
+- [ ] Ten archives: CLI and frontend for five RIDs, plus the installer rows and the DMG.
+- [ ] Two Linux AppImages with the matching ELF machine, and a signed arm64 DMG.
 - [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
 - [ ] SHA-256 files match the archives.
 - [ ] License files, notices and source-availability text are present.

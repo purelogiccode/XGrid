@@ -32,9 +32,9 @@ supply your own legally obtained files.
 ## Which platforms are supported?
 
 Windows 10/11 x64 and ARM64 have the full shell integration. The Linux x64 and
-ARM64 frontend archives and AppImages bundle the standalone core, which runs in
-its own window; save states, pause and disc swap need the Windows in-process
-path. macOS is deferred until a native core and launch test exist.
+ARM64 archives/AppImages and the macOS Apple Silicon DMG bundle the standalone
+core, which runs in its own window; save states, pause and disc swap need the
+Windows in-process path.
 
 ## Does it need .NET installed?
 
@@ -57,7 +57,7 @@ difference, and it disappears after a confirmed donation.
 
 **OpenGL** is the safe default. **Vulkan** is offered only when the core build
 includes it. **NULL** is headless and shows no picture. Direct3D 11 is
-development-only and is not offered in 0.2.0.
+development-only and is not offered in 0.3.0.
 
 ## Why is Vulkan missing?
 

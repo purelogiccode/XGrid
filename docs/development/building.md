@@ -6,8 +6,8 @@ XGrid has two build products:
 2. the **xemu core** (native C, built with meson/ninja).
 
 The release build combines them. The core builds on Windows with MSYS2 and
-natively on Linux; the shell builds on Windows, Linux and macOS. macOS core
-builds are not supported by XGrid's scripts.
+natively on Linux and Apple Silicon macOS; the shell builds on Windows, Linux
+and macOS.
 
 ## Prerequisites
 
@@ -261,28 +261,20 @@ core on its own host or stage per-RID builds with `-CoreRoot`, or pass
   Windows-only for the normal shell UI. On Linux the core handles presentation
   and input through SDL; the shell still owns the library, settings and
   diagnostics. Headless runs use the POSIX display sink on Linux and macOS.
-- macOS has no XGrid core build script; the macOS package is deferred until one exists. The shell
-  only; point the shell at an upstream xemu 0.8.139 build with **Emulator
-  binary**. For a local core with the XGrid additions, build the tracked tree
-  with Homebrew dependencies:
+- On Apple Silicon, build the native core with
+  `bash scripts/build-native-xemu-macos.sh`. It installs nothing itself;
+  install the Homebrew dependencies first:
 
   ```bash
   brew install meson ninja pkg-config glib pixman zstd lz4 libepoxy libusb \
       libpcap libsamplerate gmp sdl3
-  cd xemu
-  ./configure --extra-cflags="-DXBOX=1 -I$(brew --prefix)/include" \
-      --extra-ldflags="-L$(brew --prefix)/lib" \
-      --target-list=i386-softmmu --disable-werror --disable-docs \
-      --disable-guest-agent --disable-vnc --disable-spice --disable-gtk \
-      --disable-sdl-image --disable-libssh --disable-curses --disable-brlapi \
-      -Dzstd=enabled --enable-tools --disable-curl --disable-cocoa
-  make -j"$(sysctl -n hw.ncpu)" qemu-system-i386
-  cp build/qemu-system-i386 dist/xemu
-  xattr -cr dist/xemu && codesign -s - -f dist/xemu
+  bash scripts/build-native-xemu-macos.sh
   ```
 
-  The Homebrew build is for local testing; a release core still needs its
-  libraries bundled with the archive.
+  The script writes `xemu/dist/xemu`, `xgrid-core.json` and `LICENSE.txt`.
+  `scripts/build-macos-dmg.sh` then bundles the Homebrew dylibs, assembles
+  `XGrid.app`, ad-hoc signs it and writes `XGrid-osx-arm64.dmg`. macOS Intel is
+  not built.
 
 ## Troubleshooting the build
 

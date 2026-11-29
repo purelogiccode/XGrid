@@ -7,8 +7,8 @@ Build the release tree from the clean commit that will be tagged.
 - [ ] Bump `Directory.Build.props`.
 - [ ] Add/update `docs/release-notes/v<version>.md`.
 - [ ] Update the release-notes index, docs and wiki.
-- [ ] Build the Windows x64/ARM64 and Linux x64/ARM64 cores on their own hosts.
-- [ ] Build the two Linux AppImages with `appimagetool`.
+- [ ] Build the Windows x64/ARM64, Linux x64/ARM64 and macOS arm64 cores on their own hosts.
+- [ ] Build the two Linux AppImages with `appimagetool` and the macOS DMG with `scripts/build-macos-dmg.sh`.
 - [ ] Verify `xgrid-core.json` beside each core.
 
 ## Gates
@@ -41,20 +41,22 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 ## Package
 
 ```powershell
-# First pass publishes the four frontend archives.
+# First pass publishes the five frontend archives.
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64 `
   -CoreRoot wt-data/release-cores -NoVerify
 
 # On each Linux host, extract its frontend archive and build the AppImage.
-# Second pass adds both AppImages to the checksums and manifest.
+# On the Apple Silicon host, build the DMG. The second pass adds the
+# installers, both AppImages and the DMG to the checksums and manifest.
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
-  -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64 `
+  -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages `
+  -MacDmgRoot wt-data/dmg -Installer
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Eight archives: CLI and frontend for four RIDs.
+- [ ] Ten archives: CLI and frontend for five RIDs, plus two installers and the DMG.
 - [ ] Two Linux AppImages with the matching ELF machine.
 - [ ] Manifest commit matches the tag and `dirty: false`.
 - [ ] Checksums match.

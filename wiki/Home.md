@@ -65,9 +65,9 @@ display/input plumbing, screenshots and packaging.
   statistics and a GitHub update check.
 - **Donationware:** optional banner and email-based recognition; no feature
   locks.
-- **Platform:** Windows x64 and ARM64 have the full shell integration; Linux
-  x64 and ARM64 ship the standalone core in their own window, with AppImages;
-  macOS is deferred.
+- **Platform:** Windows x64 and ARM64 have installers and full shell
+  integration; Linux x64/ARM64 ship archives and AppImages; macOS Apple Silicon
+  ships a DMG with a native core in its own window.
 
 ## Full documentation
 

@@ -1,7 +1,8 @@
 # Installation
 
-XGrid is distributed as portable archives. There is no installer, no system
-service and no registry dependency. Keep the extracted folder wherever you like.
+XGrid ships a per-user Windows installer and portable archives. The installer
+needs no administrator rights and writes below `%LOCALAPPDATA%`; the archives
+need no .NET runtime and can live wherever you like.
 
 ## Download
 
@@ -12,12 +13,16 @@ archive is published yet, build the tree with
 
 | Archive | Platform | Contains |
 | --- | --- | --- |
-| `XGrid-frontend-win-x64.zip` | Windows 10/11 x64 | Avalonia shell **and** the emulator core under `core/xemu/` |
-| `XGrid-frontend-win-arm64.zip` | Windows 11 ARM64 | Avalonia shell **and** the emulator core under `core/xemu/` |
-| `XGrid-frontend-linux-x64.tar.gz` | Linux x64 | Avalonia shell **and** the standalone core under `core/xemu/` |
-| `XGrid-frontend-linux-arm64.tar.gz` | Linux ARM64 | Avalonia shell **and** the standalone core under `core/xemu/` |
+| `XGrid-Setup-win-x64.exe` | Windows 10/11 x64 | Per-user installer with the shell and core |
+| `XGrid-Setup-win-arm64.exe` | Windows 11 ARM64 | Per-user installer with the shell and core |
+| `XGrid-frontend-win-x64.zip` | Windows 10/11 x64 | Portable shell **and** the emulator core under `core/xemu/` |
+| `XGrid-frontend-win-arm64.zip` | Windows 11 ARM64 | Portable shell **and** the emulator core under `core/xemu/` |
+| `XGrid-frontend-linux-x64.tar.gz` | Linux x64 | Shell **and** the standalone core under `core/xemu/` |
+| `XGrid-frontend-linux-arm64.tar.gz` | Linux ARM64 | Shell **and** the standalone core under `core/xemu/` |
 | `XGrid-linux-x64.AppImage` | Linux x64 | Single-file application with the shell and core |
 | `XGrid-linux-arm64.AppImage` | Linux ARM64 | Single-file application with the shell and core |
+| `XGrid-osx-arm64.dmg` | macOS Apple Silicon | Application bundle with the native shell and core |
+| `XGrid-frontend-osx-arm64.tar.gz` | macOS Apple Silicon | Portable shell tree with the core (developer fallback) |
 | `XGrid-cli-<rid>.zip` / `.tar.gz` | all RIDs | Validation CLI and managed reference harness |
 
 The archives are self-contained: you do not need to install .NET.
@@ -27,10 +32,9 @@ Every release tree also contains the license set, a `VERSION` file,
 `SHA256SUMS.txt` and `package-manifest.json`.
 
 > **Platform note.** Windows x64 and ARM64 have the full shell integration. The
-> Linux frontend archives and AppImages bundle the standalone core, which
+> Linux archives/AppImages and the macOS app bundle the standalone core, which
 > presents and reads input through SDL in its own window; save states,
 > pause/step, fast-forward and live disc swap need the Windows in-process core.
-> macOS is deferred until a native core and launch test are available.
 
 ## Verify the download
 
@@ -52,14 +56,19 @@ sha256sum XGrid-linux-x64.AppImage
 Compare the value with the official release page or the checksum file published
 beside the archive. Do not run archives from a mirror you do not trust.
 
-## Extract and run
+## Install and run
 
-1. Extract the archive into a folder you can write to.
-2. Start the application:
-   - **Windows x64 or ARM64:** `XGrid.exe`
-   - **Linux archive:** `./XGrid`
-   - **Linux AppImage:** `chmod +x XGrid-linux-*.AppImage`, then run it
-3. On first run, XGrid creates its data folder, an empty configuration file and
+1. **Windows installer:** run `XGrid-Setup-<arch>.exe`. It installs under
+   `%LOCALAPPDATA%\Programs\XGrid`, adds Start Menu and optional desktop
+   shortcuts, and keeps user data when uninstalled. The setup is unsigned, so
+   SmartScreen may warn.
+2. **Windows portable:** extract the zip and run `XGrid.exe`.
+3. **Linux:** extract the tar.gz and run `./XGrid`, or run
+   `chmod +x XGrid-linux-*.AppImage` and launch the AppImage.
+4. **macOS:** open `XGrid-osx-arm64.dmg`, drag XGrid to Applications, then
+   right-click **Open** on first launch (the app is ad-hoc signed, not
+   notarized). If needed, run `xattr -cr /Applications/XGrid.app`.
+5. On first run, XGrid creates its data folder, an empty configuration file and
    the generated core working directory.
 
 ### Linux runtime packages
@@ -72,8 +81,9 @@ X11/Wayland client libraries.
 
 ### macOS
 
-macOS remains deferred until a native core and launch test exist. It is not part
-of 0.2.0.
+The DMG contains a native Apple Silicon shell and core. The core opens its own
+SDL window; save states, pause/step and live disc swap remain Windows-only.
+macOS Intel is not produced. The core is OpenGL/NULL for this release.
 
 ## Data folder
 
@@ -81,7 +91,7 @@ of 0.2.0.
 | --- | --- |
 | Windows | `%APPDATA%\XGrid\` |
 | Linux | `~/.config/XGrid/` (the platform application-data folder) |
-| macOS | Deferred; not part of 0.2.0. |
+| macOS | `~/Library/Application Support/XGrid/` |
 
 Set `XGRID_FRONTEND_DATA_DIR` to use a portable or test-specific folder, or pass
 `--data-dir <path>` for a single session. The application folder is never
@@ -93,7 +103,7 @@ Logs live separately under the per-user local application-data folder:
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\XGrid\logs` |
 | Linux | `~/.local/share/XGrid/logs` |
-| macOS | Deferred; not part of 0.2.0. |
+| macOS | the platform local application-data folder under `XGrid/logs` |
 
 ## First launch warnings
 
@@ -101,6 +111,9 @@ The binaries are **not code-signed or notarized**.
 
 - **Windows SmartScreen** may show “Windows protected your PC”. Choose
   **More info → Run anyway** only after verifying the archive checksum.
+- **macOS Gatekeeper** sees an ad-hoc-signed, non-notarized application.
+  Right-click **Open** the first time, or run `xattr -cr /Applications/XGrid.app`.
+
 ## Updating
 
 1. Keep your data folder (`settings.json`, `covers/`, `screenshots/`) and your
@@ -115,9 +128,11 @@ the application folder. Replacing the application does not remove them.
 
 ## Uninstalling
 
-Delete the application folder. Delete the data folder only if you also want to
-remove settings, local covers and screenshots. Your HDD image and game images
-are separate files and are never touched by the uninstall.
+On Windows, use **Settings → Apps → XGrid** or the Start Menu uninstaller. The
+uninstaller removes the application and leaves settings, firmware, HDD images,
+games and screenshots. On Linux and macOS, delete the application folder; delete
+the data folder only if you also want to remove settings, covers and
+screenshots.
 
 ## Next step
 

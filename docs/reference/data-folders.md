@@ -10,7 +10,7 @@ and troubleshooting.
 | --- | --- | --- |
 | Windows | `%APPDATA%\XGrid\` | `%LOCALAPPDATA%\XGrid\logs\` |
 | Linux | `~/.config/XGrid/` (platform application-data folder) | `~/.local/share/XGrid/logs/` (platform local application-data folder) |
-| macOS | `~/Library/Application Support/XGrid/` | the .NET local application-data folder under `XGrid/logs` |
+| macOS | `~/Library/Application Support/XGrid/` | the platform local application-data folder under `XGrid/logs` |
 
 `%APPDATA%` is the roaming application-data folder. The log folder intentionally
 uses local application data so a roaming profile does not carry machine-specific
