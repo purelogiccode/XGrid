@@ -245,6 +245,26 @@ public static class XemuTomlWriter
             }
         }
 
+        if (settings.NetplayEnabled)
+        {
+            // Network play replaces the core's user-mode NAT with a raw
+            // Ethernet tunnel to the shell's local bridge. The bridge owns
+            // DHCP, NAT traversal and the lobby relay, so the guest still sees
+            // a normal Xbox NIC.
+            text.Append('\n');
+            text.Append("[net]\n");
+            text.Append("enable = true\n");
+            text.Append("backend = 'udp'\n");
+            text.Append('\n');
+            text.Append("[net.udp]\n");
+            text.Append("bind_addr = '127.0.0.1:")
+                .Append(settings.NetplayBindPort.ToString(CultureInfo.InvariantCulture))
+                .Append("'\n");
+            text.Append("remote_addr = '127.0.0.1:")
+                .Append(settings.NetplayBridgePort.ToString(CultureInfo.InvariantCulture))
+                .Append("'\n");
+        }
+
         return text.ToString();
     }
 

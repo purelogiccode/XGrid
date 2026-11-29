@@ -222,6 +222,35 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Build_WritesTheNetworkPlayTunnel()
+    {
+        XemuLaunchSettings settings = CreateSettings() with
+        {
+            NetplayEnabled = true,
+            NetplayBindPort = 9368,
+            NetplayBridgePort = 9369,
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[net]", toml, StringComparison.Ordinal);
+        Assert.Contains("enable = true", toml, StringComparison.Ordinal);
+        Assert.Contains("backend = 'udp'", toml, StringComparison.Ordinal);
+        Assert.Contains("[net.udp]", toml, StringComparison.Ordinal);
+        Assert.Contains("bind_addr = '127.0.0.1:9368'", toml, StringComparison.Ordinal);
+        Assert.Contains("remote_addr = '127.0.0.1:9369'", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_OmitsTheNetworkPlayTunnelWhenDisabled()
+    {
+        string toml = XemuTomlWriter.Build(CreateSettings());
+
+        Assert.DoesNotContain("[net]", toml, StringComparison.Ordinal);
+        Assert.DoesNotContain("[net.udp]", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_OmitsTheChihiroCabinetLinkWhenDisabled()
     {
         XemuLaunchSettings settings = CreateSettings(128) with

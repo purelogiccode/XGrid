@@ -147,6 +147,18 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the relay's base TCP port.</summary>
     public int ChihiroLinkPort { get; init; } = 9100;
 
+    /// <summary>
+    /// Gets a value indicating whether the guest Ethernet is bridged to the
+    /// shell's network-play tunnel instead of the core's NAT backend.
+    /// </summary>
+    public bool NetplayEnabled { get; init; }
+
+    /// <summary>Gets the loopback UDP port the core receives Ethernet frames on.</summary>
+    public int NetplayBindPort { get; init; }
+
+    /// <summary>Gets the loopback UDP port the shell's netplay bridge listens on.</summary>
+    public int NetplayBridgePort { get; init; }
+
     /// <summary>Gets the guest RAM size in megabytes (64 retail, 128 debug kit).</summary>
     public int RamMb { get; init; } = 64;
 
@@ -409,6 +421,22 @@ public sealed record XemuLaunchSettings
         if (WindowWidth < 64 || WindowHeight < 64)
         {
             errors.Add($"The window must be at least 64x64 pixels (got {WindowWidth}x{WindowHeight}).");
+        }
+
+        if (NetplayEnabled)
+        {
+            if (IsChihiro)
+            {
+                errors.Add("Network play is available for Xbox System Link titles, not Chihiro.");
+            }
+
+            if (NetplayBindPort is < 1 or > 65535
+                || NetplayBridgePort is < 1 or > 65535
+                || NetplayBindPort == NetplayBridgePort)
+            {
+                errors.Add(
+                    $"The network-play ports must be two different UDP ports (got {NetplayBindPort} and {NetplayBridgePort}).");
+            }
         }
 
         if (!string.Equals(Renderer, "OPENGL", StringComparison.Ordinal)
