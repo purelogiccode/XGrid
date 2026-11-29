@@ -41,6 +41,13 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 ## Package
 
 ```powershell
+# First pass publishes the four frontend archives.
+pwsh -File scripts/package.ps1 -Version <version> `
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
+  -CoreRoot wt-data/release-cores -NoVerify
+
+# On each Linux host, extract its frontend archive and build the AppImage.
+# Second pass adds both AppImages to the checksums and manifest.
 pwsh -File scripts/package.ps1 -Version <version> `
   -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
   -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages

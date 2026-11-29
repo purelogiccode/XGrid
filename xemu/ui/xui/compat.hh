@@ -38,4 +38,6 @@ public:
     void Draw();
 };
 
+#if !defined(_M_ARM64) && !defined(__aarch64__)
 extern CompatibilityReporter compatibility_reporter_window;
+#endif

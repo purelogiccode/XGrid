@@ -235,8 +235,10 @@ void ShowMainMenu()
                 SDL_OpenURL("https://xemu.app/docs/getting-started/");
             }
 
+#if !defined(_M_ARM64) && !defined(__aarch64__)
             ImGui::MenuItem("Report Compatibility...", NULL,
                             &compatibility_reporter_window.is_open);
+#endif
 
             ShowReportGitHubIssueMenuItem();
 #if defined(_WIN32)

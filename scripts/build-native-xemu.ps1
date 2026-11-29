@@ -46,6 +46,7 @@ $toolchainBin = if ($isArm64) { '/clangarm64/bin' } else { '/mingw64/bin' }
 $dependencyPrefix = if ($isArm64) { '/clangarm64/bin/' } else { '/mingw64/bin/' }
 $hostTools = if ($isArm64) { '' } else { '/c/ninja:/c/cmake/bin:' }
 $makeCommand = if ($isArm64) { 'ninja' } else { '/c/ninja/ninja.exe' }
+$arm64Flag = if ($isArm64) { '1' } else { '0' }
 
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 
@@ -104,11 +105,21 @@ fi
 cp -f build/subprojects/slirp/libslirp-0.dll dist/ 2>/dev/null || true
 # The packaging step misses transitive dependencies (libcurl pulls brotli,
 # idn2, nghttp2, pcre2, ...); copy the whole closure from the toolchain.
-copy_deps() {
-  ldd "`$1" 2>/dev/null | awk '{print `$3}' | grep -E '$dependencyPrefix' | while read -r dll; do
-    cp -f "`$dll" dist/ 2>/dev/null || true
-  done
-}
+if [ "$arm64Flag" = "1" ]; then
+  # MSYS2 ldd can hang on ARM64 PE files. llvm-objdump is native ARM64 and
+  # reports the import table directly.
+  copy_deps() {
+    llvm-objdump -p "`$1" 2>/dev/null | awk '/DLL Name:/ {print `$3}' | while read -r dll; do
+      cp -f "/clangarm64/bin/`$dll" dist/ 2>/dev/null || true
+    done
+  }
+else
+  copy_deps() {
+    ldd "`$1" 2>/dev/null | awk '{print `$3}' | grep -E '$dependencyPrefix' | while read -r dll; do
+      cp -f "`$dll" dist/ 2>/dev/null || true
+    done
+  }
+fi
 for pass in 1 2 3; do
   copy_deps build/qemu-system-i386w.exe
   for d in dist/*.dll; do

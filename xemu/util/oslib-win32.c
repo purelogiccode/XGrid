@@ -956,8 +956,10 @@ int qemu_shm_alloc(size_t size, Error **errp)
  * point inside this function, whose frame is reused as soon as it returns. A
  * setjmp-style call must resume in its caller instead, so the saved return
  * address and stack pointer are replaced with the caller's. The jump value is
- * delivered in Rax, which is the caller's return value.
+ * delivered in Rax, which is the caller's return value. AArch64 uses the CRT
+ * pair in the header instead.
  */
+#if !defined(_M_ARM64) && !defined(__aarch64__)
 __attribute__((noinline))
 int xgrid_sigsetjmp(XGridSigJmpBuf *buf)
 {
@@ -988,4 +990,5 @@ void xgrid_siglongjmp(XGridSigJmpBuf *buf, int value)
     RtlRestoreContext(&buf->context, NULL);
     abort();
 }
+#endif
 

@@ -241,8 +241,14 @@ try {
     }
 
     function Test-HostCanStrip([string]$Rid) {
-        if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) { return $IsWindows }
-        if ($Rid.StartsWith('linux-', [StringComparison]::Ordinal)) { return $IsLinux }
+        # Strip only the core built for this host's architecture. A cross-staged
+        # ARM64 PE must be stripped with the ARM64 toolchain on its own host;
+        # the x64 GNU strip cannot rewrite it safely.
+        $hostArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+        if ($Rid -eq 'win-x64') { return $IsWindows -and $hostArch -eq 'X64' }
+        if ($Rid -eq 'win-arm64') { return $IsWindows -and $hostArch -eq 'Arm64' }
+        if ($Rid -eq 'linux-x64') { return $IsLinux -and $hostArch -eq 'X64' }
+        if ($Rid -eq 'linux-arm64') { return $IsLinux -and $hostArch -eq 'Arm64' }
         # Apple's strip has different options; a macOS core is packaged as built.
         return $false
     }

@@ -216,4 +216,6 @@ void CompatibilityReporter::Draw()
     ImGui::End();
 }
 
+#if !defined(_M_ARM64) && !defined(__aarch64__)
 CompatibilityReporter compatibility_reporter_window;
+#endif

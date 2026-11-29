@@ -362,7 +362,9 @@ void xemu_hud_update(void)
     monitor_window.Draw();
     apu_window.Draw();
     video_window.Draw();
+#if !defined(_M_ARM64) && !defined(__aarch64__)
     compatibility_reporter_window.Draw();
+#endif
 #if defined(_WIN32)
     update_window.Draw();
 #endif

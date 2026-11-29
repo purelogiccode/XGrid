@@ -29,7 +29,9 @@ builds are not supported by XGrid's scripts.
   meson's dependencies (GLib, zlib, zstd, lz4, SDL3, libepoxy, libusb,
   libpcap, libsamplerate, GMP). Install `mingw-w64-clang-aarch64-meson`,
   `mingw-w64-clang-aarch64-python`, `mingw-w64-clang-aarch64-python-yaml`,
-  `mingw-w64-clang-aarch64-cmake` and the MSYS `diffutils`/`ninja` packages.
+  `mingw-w64-clang-aarch64-cmake`, the CLANGARM64 `vulkan-headers` and
+  `vulkan-loader` packages when Vulkan is wanted, and the MSYS
+  `diffutils`/`ninja` packages.
 - The script finds `C:\msys64` (or `%USERPROFILE%\msys64`) and uses
   `/mingw64` on x64 or `/clangarm64` on ARM64. Pass `-MsysRoot` when MSYS2 lives
   elsewhere.

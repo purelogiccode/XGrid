@@ -1,0 +1,47 @@
+diff --git a/ui/xui/compat.hh b/ui/xui/compat.hh
+--- a/ui/xui/compat.hh
++++ b/ui/xui/compat.hh
+@@ -38,4 +38,6 @@
+     void Draw();
+ };
+ 
++#if !defined(_M_ARM64) && !defined(__aarch64__)
+ extern CompatibilityReporter compatibility_reporter_window;
++#endif
+diff --git a/ui/xui/compat.cc b/ui/xui/compat.cc
+--- a/ui/xui/compat.cc
++++ b/ui/xui/compat.cc
+@@ -216,4 +216,6 @@
+     ImGui::End();
+ }
+ 
++#if !defined(_M_ARM64) && !defined(__aarch64__)
+ CompatibilityReporter compatibility_reporter_window;
++#endif
+diff --git a/ui/xui/menubar.cc b/ui/xui/menubar.cc
+--- a/ui/xui/menubar.cc
++++ b/ui/xui/menubar.cc
+@@ -235,8 +235,10 @@
+                 SDL_OpenURL("https://xemu.app/docs/getting-started/");
+             }
+ 
++#if !defined(_M_ARM64) && !defined(__aarch64__)
+             ImGui::MenuItem("Report Compatibility...", NULL,
+                             &compatibility_reporter_window.is_open);
++#endif
+ 
+             ShowReportGitHubIssueMenuItem();
+ #if defined(_WIN32)
+diff --git a/ui/xui/main.cc b/ui/xui/main.cc
+--- a/ui/xui/main.cc
++++ b/ui/xui/main.cc
+@@ -362,7 +362,9 @@
+     monitor_window.Draw();
+     apu_window.Draw();
+     video_window.Draw();
++#if !defined(_M_ARM64) && !defined(__aarch64__)
+     compatibility_reporter_window.Draw();
++#endif
+ #if defined(_WIN32)
+     update_window.Draw();
+ #endif
