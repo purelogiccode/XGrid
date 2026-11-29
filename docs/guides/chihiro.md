@@ -119,6 +119,9 @@ may have no online cover and can use a local cover file as usual.
   1024 MB; other titles use 128 to 512 MB.
 - **Media board** defaults to Auto. Early Crazy Taxi High Roller and House of the
   Dead III cabinets are Type 1; most others are Type 3.
+- **Gamepad** chooses the pad for each player, the steering and player-2 aim
+  dead zones, the analog trigger threshold and the cabinet button map. See
+  [Chihiro controls](chihiro-controls.md).
 - **Force feedback** sends the drive board's forces to a force-feedback wheel,
   or the first gamepad's rumble when no wheel is found. See
   [Chihiro controls](chihiro-controls.md) for the wheel and feedback options.

@@ -185,6 +185,7 @@ complete file, so two launches cannot inherit each other's state.
 | `[chihiro.card_reader]` | Chihiro only: enable and card-file paths |
 | `[chihiro.jvs]` | Chihiro only: profile and cabinet keys |
 | `[chihiro.jvs_p2]` | Chihiro only: player-2 gun keys |
+| `[chihiro.gamepad]` | Chihiro only: player pad selection, dead zone, trigger threshold and cabinet button map |
 | `[chihiro.settings]` | Chihiro only: free play, region, DIMM, board type, force feedback, pointers |
 | `[chihiro.link]` | Chihiro only: linked-cabinet settings. An online room overrides the host/port/cabinet values for that launch only. |
 | `[net]` | Network play only: `enable = true`, `backend = 'udp'` |

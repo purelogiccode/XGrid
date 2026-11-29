@@ -127,6 +127,38 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_CopiesTheChihiroGamepadMap()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Chihiro.Gamepad = new ChihiroGamepadSettings
+        {
+            Player1 = 2,
+            Player2 = 3,
+            DeadZonePercent = 12,
+            AimDeadZonePercent = 9,
+            TriggerThresholdPercent = 35,
+            Start = ChihiroGamepadSettings.BindingB,
+            Trigger = ChihiroGamepadSettings.BindingLeftTrigger,
+        };
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            Path.Combine(_root, "media", "game.bin"),
+            640,
+            480,
+            Path.Combine(_root, "work"));
+
+        Assert.Equal(2, launch.ChihiroGamepad.Player1);
+        Assert.Equal(3, launch.ChihiroGamepad.Player2);
+        Assert.Equal(12, launch.ChihiroGamepad.DeadZonePercent);
+        Assert.Equal(9, launch.ChihiroGamepad.AimDeadZonePercent);
+        Assert.Equal(35, launch.ChihiroGamepad.TriggerThresholdPercent);
+        Assert.Equal(ChihiroGamepadSettings.BindingB, launch.ChihiroGamepad.Start);
+        Assert.Equal(ChihiroGamepadSettings.BindingLeftTrigger, launch.ChihiroGamepad.Trigger);
+        Assert.NotSame(settings.Chihiro.Gamepad, launch.ChihiroGamepad);
+    }
+
+    [Fact]
     public void Create_DoesNotAttachTheNetplayTunnelToAChihiro()
     {
         XemuLaunchSettings launch = XemuLaunchPlan.Create(

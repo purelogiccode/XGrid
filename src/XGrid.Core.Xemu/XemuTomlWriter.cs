@@ -241,6 +241,36 @@ public static class XemuTomlWriter
             text.Append("pointer_p1 = ").Append(String(settings.ChihiroPointerP1)).Append('\n');
             text.Append("pointer_p2 = ").Append(String(settings.ChihiroPointerP2)).Append('\n');
 
+            ChihiroGamepadSettings gamepad = settings.ChihiroGamepad;
+            text.Append('\n');
+            text.Append("[chihiro.gamepad]\n");
+            AppendInt(text, "p1", gamepad.Player1);
+            AppendInt(text, "p2", gamepad.Player2);
+            AppendInt(text, "deadzone", gamepad.DeadZonePercent);
+            AppendInt(text, "aim_deadzone", gamepad.AimDeadZonePercent);
+            AppendInt(text, "trigger_threshold", gamepad.TriggerThresholdPercent);
+            AppendInt(text, "start", gamepad.Start);
+            AppendInt(text, "service", gamepad.Service);
+            AppendInt(text, "coin", gamepad.Coin);
+            AppendInt(text, "test", gamepad.Test);
+            AppendInt(text, "trigger", gamepad.Trigger);
+            AppendInt(text, "body", gamepad.Body);
+            AppendInt(text, "change", gamepad.Change);
+            AppendInt(text, "reload", gamepad.Reload);
+            AppendInt(text, "card", gamepad.Card);
+            AppendInt(text, "view", gamepad.View);
+            AppendInt(text, "gear_up", gamepad.GearUp);
+            AppendInt(text, "gear_down", gamepad.GearDown);
+            AppendInt(text, "grab_left", gamepad.GrabLeft);
+            AppendInt(text, "grab_right", gamepad.GrabRight);
+            AppendInt(text, "board_front", gamepad.BoardFront);
+            AppendInt(text, "board_rear", gamepad.BoardRear);
+            AppendInt(text, "l_trigger", gamepad.LeftTrigger);
+            AppendInt(text, "l_button", gamepad.LeftButton);
+            AppendInt(text, "r_trigger", gamepad.RightTrigger);
+            AppendInt(text, "r_button", gamepad.RightButton);
+            AppendInt(text, "pedal", gamepad.Pedal);
+
             if (settings.ChihiroLinkEnabled)
             {
                 text.Append('\n');

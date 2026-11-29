@@ -37,6 +37,9 @@ public sealed class ChihiroSettings
     /// </summary>
     public ChihiroLinkSettings Link { get; set; } = new();
 
+    /// <summary>Gets or sets the cabinet gamepad selection and button map.</summary>
+    public ChihiroGamepadSettings Gamepad { get; set; } = new();
+
     /// <summary>
     /// Gets or sets the cabinet key bindings. Values are SDL scancodes; the
     /// Settings input tab edits them.
@@ -158,6 +161,7 @@ public sealed class ChihiroSettings
             Enabled = Enabled,
             FirmwareDirectory = FirmwareDirectory,
             Link = Link.Clone(),
+            Gamepad = (Gamepad ?? new ChihiroGamepadSettings()).Clone(),
             Jvs = Jvs.Clone(),
             JvsP2 = (JvsP2 ?? new ChihiroJvsP2Settings()).Clone(),
             CardReader = (CardReader ?? new ChihiroCardReaderSettings()).Clone(),
@@ -183,6 +187,8 @@ public sealed class ChihiroSettings
         FirmwareDirectory = (FirmwareDirectory ?? string.Empty).Trim();
         Link ??= new ChihiroLinkSettings();
         Link.Normalize();
+        Gamepad ??= new ChihiroGamepadSettings();
+        Gamepad.Normalize();
         Jvs ??= new ChihiroJvsSettings();
         Jvs.Normalize();
         JvsP2 ??= new ChihiroJvsP2Settings();

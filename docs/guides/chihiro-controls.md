@@ -16,10 +16,24 @@ launches so the pad is not attached as an Xbox USB device, where it would
 conflict with the JVS, card-reader and drive-board USB devices. The same pad is
 still visible to the cabinet input path and drives the profile controls below.
 
-The gamepad mapping is fixed by cabinet profile, not rebound in Settings. The
-**Sega Chihiro cabinet keys** rows edit the keyboard and mouse alternatives. A
+Under **Gamepad** on the same Settings page, choose the pad for each player, set
+the steering and player-2 aim dead zones and the trigger threshold, and remap the
+cabinet buttons. The defaults reproduce the original cabinet layout, so an
+untouched profile behaves as before. Analog steering, gas/brake and gun aim stay
+on their SDL axes; the map covers buttons and analog triggers used as buttons. A
 force-feedback wheel exposed as an SDL gamepad uses its sticks and triggers; with
 no wheel, the first gamepad receives the drive-board rumble.
+
+| Setting | Meaning |
+| --- | --- |
+| **Player 1 pad** | Automatic uses the first available SDL gamepad. First to fourth picks one by discovery order. |
+| **Player 2 pad** | Automatic uses the next available pad that is not player 1's. First to fourth pins it explicitly. |
+| **Steering dead zone** | Ignores left-stick steering movement below 0 to 50 percent. Zero passes the raw SDL axis. |
+| **Player 2 aim dead zone** | Ignores right-stick movement below 0 to 50 percent when player 2 aims a gun. |
+| **Trigger threshold** | How far an analog trigger must travel before it counts as pressed, 0 to 100 percent. |
+| **Gamepad buttons** | Map each cabinet action to Unbound, a face/shoulder/stick button, the D-pad, RT or LT. |
+
+A selected pad that is not connected falls back to the automatic choice.
 
 ## Default cabinet controls
 
@@ -35,7 +49,8 @@ no wheel, the first gamepad receives the drive-board rumble.
 | View change | (game-specific) | Y |
 | Card in | `C` | X |
 | Gun trigger / body | (game-specific) | RT / A |
-| Gun change / reload | (game-specific) | B |
+| Gun change | (game-specific) | B |
+| Gun reload | (game-specific) | LT |
 
 Press **5** for a coin and **Enter** to start after the cabinet has focus.
 
@@ -69,9 +84,9 @@ The core selects the cabinet profile from the game's `boot.id`/executable:
 - Crazy Taxi High Roller, OutRun 2 and Maximum Tune use the driving layout.
 - Ollie King and Gundam have their own layouts.
 
-The first detected gamepad drives the cabinet; a second gamepad aims player 2's
-gun in the gun games. A wheel that SDL exposes as a gamepad works through its
-stick and triggers.
+The **Player 1 pad** selector chooses which SDL gamepad drives the cabinet; a
+second gamepad, chosen by **Player 2 pad**, aims player 2's gun in the gun games.
+A wheel that SDL exposes as a gamepad works through its stick and triggers.
 
 If a homebrew or renamed executable is not recognized, choose its cabinet under
 **Undetected game** in the cabinet keys. The core still auto-detects games in its

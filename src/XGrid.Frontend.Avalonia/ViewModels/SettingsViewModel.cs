@@ -398,6 +398,74 @@ public sealed class ChihiroBindingItem : ObservableObject
     }
 }
 
+/// <summary>One Chihiro gamepad button row: an action and its SDL source.</summary>
+public sealed class ChihiroGamepadBindingItem : ObservableObject
+{
+    private readonly Func<int> _get;
+    private readonly Action<int> _set;
+    private KeyedOption _selectedSource;
+
+    /// <summary>Creates a cabinet gamepad binding row.</summary>
+    /// <param name="actionName">Display label.</param>
+    /// <param name="get">Reads the current binding.</param>
+    /// <param name="set">Stores a new binding.</param>
+    /// <param name="sources">Selectable sources.</param>
+    public ChihiroGamepadBindingItem(
+        string actionName,
+        Func<int> get,
+        Action<int> set,
+        IReadOnlyList<KeyedOption> sources)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(sources);
+        if (sources.Count == 0)
+        {
+            throw new ArgumentException("At least one source is required.", nameof(sources));
+        }
+
+        ActionName = actionName;
+        Sources = sources;
+        _get = get;
+        _set = set;
+        _selectedSource = sources.FirstOrDefault(
+            option => string.Equals(option.Key, get().ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))
+            ?? sources[0];
+    }
+
+    /// <summary>Gets the display label.</summary>
+    public string ActionName { get; }
+
+    /// <summary>Gets the selectable sources.</summary>
+    public IReadOnlyList<KeyedOption> Sources { get; }
+
+    /// <summary>Gets or sets the selected source.</summary>
+    public KeyedOption SelectedSource
+    {
+        get => _selectedSource;
+        set
+        {
+            if (value is null || !SetProperty(ref _selectedSource, value))
+            {
+                return;
+            }
+
+            _ = int.TryParse(value.Key, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int code);
+            _set(code);
+        }
+    }
+
+    /// <summary>Reloads the selected source from the underlying settings.</summary>
+    public void Refresh()
+    {
+        string code = _get().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        SelectedSource = Sources.FirstOrDefault(
+            option => string.Equals(option.Key, code, StringComparison.Ordinal)) ?? Sources[0];
+        OnPropertyChanged(nameof(SelectedSource));
+    }
+}
+
 /// <summary>One gamepad binding row: an action and its physical source.</summary>
 public sealed class GamepadBindingItem : ObservableObject
 {
@@ -784,6 +852,31 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private int _chihiroP2AimSpeed = 100;
 
+    /// <summary>Gets the selectable Chihiro gamepad slots.</summary>
+    public IReadOnlyList<KeyedOption> ChihiroGamepadPadOptions { get; } =
+    [
+        new KeyedOption("0", "Automatic"),
+        new KeyedOption("1", "First pad"),
+        new KeyedOption("2", "Second pad"),
+        new KeyedOption("3", "Third pad"),
+        new KeyedOption("4", "Fourth pad"),
+    ];
+
+    [ObservableProperty]
+    private KeyedOption _selectedChihiroGamepadP1 = new("0", "Automatic");
+
+    [ObservableProperty]
+    private KeyedOption _selectedChihiroGamepadP2 = new("0", "Automatic");
+
+    [ObservableProperty]
+    private int _chihiroGamepadDeadZone;
+
+    [ObservableProperty]
+    private int _chihiroGamepadAimDeadZone = 12;
+
+    [ObservableProperty]
+    private int _chihiroGamepadTriggerThreshold = 25;
+
     [ObservableProperty]
     private bool _chihiroCardsEnabled = true;
 
@@ -809,6 +902,29 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private KeyedOption? _selectedChihiroRegion;
+
+    /// <summary>Gets the selectable Chihiro gamepad button sources.</summary>
+    public IReadOnlyList<KeyedOption> ChihiroGamepadSourceOptions { get; } =
+    [
+        new KeyedOption("0", "Unbound"),
+        new KeyedOption("1", "A"),
+        new KeyedOption("2", "B"),
+        new KeyedOption("3", "X"),
+        new KeyedOption("4", "Y"),
+        new KeyedOption("5", "Back"),
+        new KeyedOption("6", "Guide"),
+        new KeyedOption("7", "Start"),
+        new KeyedOption("8", "L3"),
+        new KeyedOption("9", "R3"),
+        new KeyedOption("10", "LB"),
+        new KeyedOption("11", "RB"),
+        new KeyedOption("12", "D-pad up"),
+        new KeyedOption("13", "D-pad down"),
+        new KeyedOption("14", "D-pad left"),
+        new KeyedOption("15", "D-pad right"),
+        new KeyedOption("100", "RT"),
+        new KeyedOption("101", "LT"),
+    ];
 
     [ObservableProperty]
     private KeyedOption? _selectedChihiroProfile;
@@ -864,6 +980,8 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     private ChihiroJvsP2Settings _chihiroJvsP2 = new();
 
+    private ChihiroGamepadSettings _chihiroGamepad = new();
+
     /// <summary>Gets the Chihiro system-key rows.</summary>
     public ObservableCollection<ChihiroBindingItem> ChihiroSystemBindings { get; } = [];
 
@@ -878,6 +996,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets the Gundam cockpit binding rows.</summary>
     public ObservableCollection<ChihiroBindingItem> ChihiroGundamBindings { get; } = [];
+
+    /// <summary>Gets the Chihiro gamepad button rows.</summary>
+    public ObservableCollection<ChihiroGamepadBindingItem> ChihiroGamepadBindings { get; } = [];
 
     /// <summary>Gets the gamepad binding rows.</summary>
     public ObservableCollection<GamepadBindingItem> GamepadBindings { get; } = [];
@@ -1033,6 +1154,23 @@ public sealed partial class SettingsViewModel : PageViewModel
             ?? ChihiroProfileOptions[0];
         _chihiroJvsP2 = (settings.Chihiro.JvsP2 ?? new ChihiroJvsP2Settings()).Clone();
         ChihiroP2AimSpeed = _chihiroJvsP2.AimSpeed;
+        _chihiroGamepad = (settings.Chihiro.Gamepad ?? new ChihiroGamepadSettings()).Clone();
+        SelectedChihiroGamepadP1 = ChihiroGamepadPadOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                _chihiroGamepad.Player1.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? ChihiroGamepadPadOptions[0];
+        SelectedChihiroGamepadP2 = ChihiroGamepadPadOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                _chihiroGamepad.Player2.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? ChihiroGamepadPadOptions[0];
+        ChihiroGamepadDeadZone = _chihiroGamepad.DeadZonePercent;
+        ChihiroGamepadAimDeadZone = _chihiroGamepad.AimDeadZonePercent;
+        ChihiroGamepadTriggerThreshold = _chihiroGamepad.TriggerThresholdPercent;
+        RebuildChihiroGamepadBindings();
         ChihiroCardReaderSettings cards = settings.Chihiro.CardReader ?? new ChihiroCardReaderSettings();
         ChihiroCardsEnabled = cards.Enabled;
         ChihiroCardSlot1 = cards.Hw210Slot1;
@@ -1171,6 +1309,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         ChihiroWheelAutocenterStrength = Math.Clamp(ChihiroWheelAutocenterStrength, 0, 100);
         _chihiroJvs.Profile = SelectedChihiroProfile?.Key ?? "hotd3";
         _chihiroJvsP2.AimSpeed = ChihiroP2AimSpeed;
+        _chihiroGamepad.Player1 = KeyedInt(SelectedChihiroGamepadP1);
+        _chihiroGamepad.Player2 = KeyedInt(SelectedChihiroGamepadP2);
+        _chihiroGamepad.DeadZonePercent = Math.Clamp(ChihiroGamepadDeadZone, 0, 50);
+        _chihiroGamepad.AimDeadZonePercent = Math.Clamp(ChihiroGamepadAimDeadZone, 0, 50);
+        _chihiroGamepad.TriggerThresholdPercent = Math.Clamp(ChihiroGamepadTriggerThreshold, 0, 100);
         var next = new EmulatorSettings
         {
             BiosPath = BiosPath.Trim(),
@@ -1192,6 +1335,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 },
                 Jvs = _chihiroJvs.Clone(),
                 JvsP2 = _chihiroJvsP2.Clone(),
+                Gamepad = _chihiroGamepad.Clone(),
                 CardReader = new ChihiroCardReaderSettings
                 {
                     Enabled = ChihiroCardsEnabled,
@@ -1645,6 +1789,47 @@ public sealed partial class SettingsViewModel : PageViewModel
         rows.Add(new ChihiroBindingItem(name, get, set, BeginChihiroCapture));
     }
 
+    private void RebuildChihiroGamepadBindings()
+    {
+        ChihiroGamepadBindings.Clear();
+        AddChihiroGamepadBinding("Start", () => _chihiroGamepad.Start, value => _chihiroGamepad.Start = value);
+        AddChihiroGamepadBinding("Service", () => _chihiroGamepad.Service, value => _chihiroGamepad.Service = value);
+        AddChihiroGamepadBinding("Coin", () => _chihiroGamepad.Coin, value => _chihiroGamepad.Coin = value);
+        AddChihiroGamepadBinding("Test", () => _chihiroGamepad.Test, value => _chihiroGamepad.Test = value);
+        AddChihiroGamepadBinding("Trigger / fire", () => _chihiroGamepad.Trigger, value => _chihiroGamepad.Trigger = value);
+        AddChihiroGamepadBinding("Body / action", () => _chihiroGamepad.Body, value => _chihiroGamepad.Body = value);
+        AddChihiroGamepadBinding("Change / pedal", () => _chihiroGamepad.Change, value => _chihiroGamepad.Change = value);
+        AddChihiroGamepadBinding("Reload", () => _chihiroGamepad.Reload, value => _chihiroGamepad.Reload = value);
+        AddChihiroGamepadBinding("Card in", () => _chihiroGamepad.Card, value => _chihiroGamepad.Card = value);
+        AddChihiroGamepadBinding("View change", () => _chihiroGamepad.View, value => _chihiroGamepad.View = value);
+        AddChihiroGamepadBinding("Gear up", () => _chihiroGamepad.GearUp, value => _chihiroGamepad.GearUp = value);
+        AddChihiroGamepadBinding("Gear down", () => _chihiroGamepad.GearDown, value => _chihiroGamepad.GearDown = value);
+        AddChihiroGamepadBinding("Grab left", () => _chihiroGamepad.GrabLeft, value => _chihiroGamepad.GrabLeft = value);
+        AddChihiroGamepadBinding("Grab right", () => _chihiroGamepad.GrabRight, value => _chihiroGamepad.GrabRight = value);
+        AddChihiroGamepadBinding("Board front", () => _chihiroGamepad.BoardFront, value => _chihiroGamepad.BoardFront = value);
+        AddChihiroGamepadBinding("Board rear", () => _chihiroGamepad.BoardRear, value => _chihiroGamepad.BoardRear = value);
+        AddChihiroGamepadBinding("Gundam left trigger", () => _chihiroGamepad.LeftTrigger, value => _chihiroGamepad.LeftTrigger = value);
+        AddChihiroGamepadBinding("Gundam left button", () => _chihiroGamepad.LeftButton, value => _chihiroGamepad.LeftButton = value);
+        AddChihiroGamepadBinding("Gundam right trigger", () => _chihiroGamepad.RightTrigger, value => _chihiroGamepad.RightTrigger = value);
+        AddChihiroGamepadBinding("Gundam right button", () => _chihiroGamepad.RightButton, value => _chihiroGamepad.RightButton = value);
+        AddChihiroGamepadBinding("Gundam pedal", () => _chihiroGamepad.Pedal, value => _chihiroGamepad.Pedal = value);
+    }
+
+    private void AddChihiroGamepadBinding(string name, Func<int> get, Action<int> set)
+    {
+        ChihiroGamepadBindings.Add(
+            new ChihiroGamepadBindingItem(name, get, set, ChihiroGamepadSourceOptions));
+    }
+
+    private static int KeyedInt(KeyedOption? option)
+    {
+        return option is not null
+               && int.TryParse(option.Key, System.Globalization.NumberStyles.None,
+                   System.Globalization.CultureInfo.InvariantCulture, out int value)
+            ? value
+            : 0;
+    }
+
     private void BeginChihiroCapture(ChihiroBindingItem item)
     {
         foreach (KeyboardBindingItem binding in KeyboardBindings)
@@ -1666,6 +1851,20 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(CapturingChihiroBinding));
         OnPropertyChanged(nameof(IsCapturingKey));
         Shell.ShowToast("Press a key for " + item.ActionName + ". Esc cancels.");
+    }
+
+    /// <summary>Public command: restores the cabinet gamepad map to its defaults.</summary>
+    [RelayCommand]
+    private void ResetChihiroGamepad()
+    {
+        _chihiroGamepad = new ChihiroGamepadSettings();
+        SelectedChihiroGamepadP1 = ChihiroGamepadPadOptions[0];
+        SelectedChihiroGamepadP2 = ChihiroGamepadPadOptions[0];
+        ChihiroGamepadDeadZone = 0;
+        ChihiroGamepadAimDeadZone = 12;
+        ChihiroGamepadTriggerThreshold = 25;
+        RebuildChihiroGamepadBindings();
+        Shell.ShowToast("Chihiro gamepad map reset.");
     }
 
     /// <summary>Public command: restores the cabinet keys to the core defaults.</summary>

@@ -69,8 +69,8 @@ reads the SDL gamepad directly without attaching it as an Xbox USB pad.
 ## Cabinet settings
 
 Free play, region, DIMM size (Auto/128/256/512/1024 MB), media-board type
-(Auto/Type 1/Type 3), force feedback, separate gun pointers, card files and
-linked cabinets are on the same page.
+(Auto/Type 1/Type 3), force feedback, gamepad selection and mapping, separate gun
+pointers, card files and linked cabinets are on the same page.
 
 ## Linked cabinets
 

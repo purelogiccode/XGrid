@@ -9,8 +9,14 @@ Click the toolbar or a shell page to return focus to XGrid.
 The cabinet reads SDL gamepads directly, not through the Xbox pad map. Xbox pad
 auto-binding is disabled so the pad is not presented as an Xbox USB device and
 cannot conflict with the cabinet USB devices; the pad still reaches the cabinet
-input path. Gamepad buttons are fixed by cabinet profile; the Settings rows edit
-keyboard and mouse alternatives.
+input path. Under **Gamepad** on the same page, choose the pad for each player,
+set the steering and player-2 aim dead zones and the trigger threshold, and remap
+the cabinet buttons. The defaults reproduce the original cabinet layout. Analog
+steering, gas/brake and gun aim stay on their SDL axes.
+
+A selected pad that is not connected falls back to the automatic choice.
+Automatic player 1 uses the first available SDL gamepad; automatic player 2 uses
+the next available pad that is not player 1's.
 
 ## Default controls
 
@@ -26,7 +32,8 @@ keyboard and mouse alternatives.
 | View change | (game-specific) | Y |
 | Card in | `C` | X |
 | Gun trigger / body | (game-specific) | RT / A |
-| Gun change / reload | (game-specific) | B |
+| Gun change | (game-specific) | B |
+| Gun reload | (game-specific) | LT |
 
 Press **5** for a coin and **Enter** to start.
 

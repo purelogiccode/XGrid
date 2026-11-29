@@ -251,6 +251,38 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Build_WritesTheChihiroGamepadMap()
+    {
+        XemuLaunchSettings settings = CreateSettings(128) with
+        {
+            Machine = XemuLaunchSettings.MachineChihiro,
+            ChihiroGamepad = new ChihiroGamepadSettings
+            {
+                Player1 = 2,
+                Player2 = 3,
+                DeadZonePercent = 12,
+                AimDeadZonePercent = 9,
+                TriggerThresholdPercent = 35,
+                Start = ChihiroGamepadSettings.BindingB,
+                Trigger = ChihiroGamepadSettings.BindingLeftTrigger,
+                Body = ChihiroGamepadSettings.BindingDpadRight,
+            },
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[chihiro.gamepad]", toml, StringComparison.Ordinal);
+        Assert.Contains("p1 = 2", toml, StringComparison.Ordinal);
+        Assert.Contains("p2 = 3", toml, StringComparison.Ordinal);
+        Assert.Contains("deadzone = 12", toml, StringComparison.Ordinal);
+        Assert.Contains("aim_deadzone = 9", toml, StringComparison.Ordinal);
+        Assert.Contains("trigger_threshold = 35", toml, StringComparison.Ordinal);
+        Assert.Contains("start = 2", toml, StringComparison.Ordinal);
+        Assert.Contains("trigger = 101", toml, StringComparison.Ordinal);
+        Assert.Contains("body = 15", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_DisablesXboxPadAutoBindForAChihiro()
     {
         XemuLaunchSettings settings = CreateSettings(128) with

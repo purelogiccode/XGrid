@@ -114,6 +114,7 @@ public static class XemuLaunchPlan
             ChihiroPointerP2 = settings.Chihiro.PointerP2,
             ChihiroJvs = (settings.Chihiro.Jvs ?? new ChihiroJvsSettings()).Clone(),
             ChihiroJvsP2 = (settings.Chihiro.JvsP2 ?? new ChihiroJvsP2Settings()).Clone(),
+            ChihiroGamepad = (settings.Chihiro.Gamepad ?? new ChihiroGamepadSettings()).Clone(),
             ChihiroCardReader = (settings.Chihiro.CardReader ?? new ChihiroCardReaderSettings()).Clone(),
             ChihiroLinkEnabled = chihiro && link.Enabled,
             ChihiroLinkCabinets = link.Cabinets,

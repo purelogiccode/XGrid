@@ -1355,6 +1355,96 @@
 
                 <Border Classes="divider" />
 
+                <TextBlock Text="Gamepad" Classes="h3" />
+                <TextBlock Text="The cabinet reads SDL gamepads directly. Choose the pad for each player, tune the steering and player-2 aim dead zones and the trigger threshold, and remap the cabinet buttons. Analog steering, gas/brake and gun aim stay on their SDL axes."
+                           Classes="hint" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="170,*" ColumnSpacing="10">
+                  <TextBlock Text="Player 1 pad" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Left"
+                            ItemsSource="{Binding ChihiroGamepadPadOptions}"
+                            SelectedItem="{Binding SelectedChihiroGamepadP1, Mode=TwoWay}"
+                            ToolTip.Tip="Choose the first player's SDL gamepad">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="170,*" ColumnSpacing="10">
+                  <TextBlock Text="Player 2 pad" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Left"
+                            ItemsSource="{Binding ChihiroGamepadPadOptions}"
+                            SelectedItem="{Binding SelectedChihiroGamepadP2, Mode=TwoWay}"
+                            ToolTip.Tip="Choose the second player's SDL gamepad">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="170,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Steering dead zone" Classes="label" VerticalAlignment="Center" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="50"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding ChihiroGamepadDeadZone, Mode=TwoWay}"
+                          ToolTip.Tip="Ignore small left-stick steering movements below this percentage" />
+                  <TextBlock Grid.Column="2" Classes="mono" FontSize="11" Width="44"
+                             TextAlignment="Right" VerticalAlignment="Center"
+                             Text="{Binding ChihiroGamepadDeadZone, StringFormat={}{0}%}" />
+                </Grid>
+                <Grid ColumnDefinitions="170,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Player 2 aim dead zone" Classes="label" VerticalAlignment="Center" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="50"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding ChihiroGamepadAimDeadZone, Mode=TwoWay}"
+                          ToolTip.Tip="Ignore small right-stick movements when player 2 aims a gun" />
+                  <TextBlock Grid.Column="2" Classes="mono" FontSize="11" Width="44"
+                             TextAlignment="Right" VerticalAlignment="Center"
+                             Text="{Binding ChihiroGamepadAimDeadZone, StringFormat={}{0}%}" />
+                </Grid>
+                <Grid ColumnDefinitions="170,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Trigger threshold" Classes="label" VerticalAlignment="Center" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="100"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding ChihiroGamepadTriggerThreshold, Mode=TwoWay}"
+                          ToolTip.Tip="How far an analog trigger must travel to count as pressed" />
+                  <TextBlock Grid.Column="2" Classes="mono" FontSize="11" Width="44"
+                             TextAlignment="Right" VerticalAlignment="Center"
+                             Text="{Binding ChihiroGamepadTriggerThreshold, StringFormat={}{0}%}" />
+                </Grid>
+
+                <TextBlock Text="Gamepad buttons" Classes="label" />
+                <ItemsControl ItemsSource="{Binding ChihiroGamepadBindings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:ChihiroGamepadBindingItem">
+                      <Grid ColumnDefinitions="170,*" ColumnSpacing="10" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding ActionName}" Classes="caption" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1"
+                                  HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding Sources}"
+                                  SelectedItem="{Binding SelectedSource, Mode=TwoWay}"
+                                  ToolTip.Tip="Choose a button or analog trigger for this cabinet action">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="vm:KeyedOption">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Button Classes="ghost" HorizontalAlignment="Left"
+                        Command="{Binding ResetChihiroGamepadCommand}"
+                        ToolTip.Tip="Restore the cabinet's default gamepad pad selection and button map">
+                  Reset gamepad
+                </Button>
+
+                <Border Classes="divider" />
+
                 <TextBlock Text="Gundam cockpit" Classes="label" />
                 <TextBlock Text="Gundam Battle Operating Simulator's twin-stick cockpit. Defaults are WASD + Q/E on the left, the arrow keys + Right Shift/Ctrl on the right, and Space for the pedal."
                            Classes="hint" TextWrapping="Wrap" />

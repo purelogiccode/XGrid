@@ -596,34 +596,50 @@ static bool chihiro_key_down(const bool *kbd, int scancode)
     return scancode > 0 && scancode < SDL_SCANCODE_COUNT && kbd[scancode];
 }
 
-/* The pad that plays the cabinet. A wheel that SDL exposes as a gamepad works
- * through its sticks/triggers too. */
-static ControllerState *chihiro_gamepad(void)
+static ControllerState *chihiro_gamepad_at(int index)
 {
-    for (int i = 0; i < 4; i++) {
-        ControllerState *pad = bound_controllers[i];
-        if (pad && pad->type == INPUT_DEVICE_SDL_GAMEPAD) {
-            return pad;
-        }
+    if (index < 0) {
+        return NULL;
     }
 
+    int current = 0;
     ControllerState *iter;
     QTAILQ_FOREACH(iter, &available_controllers, entry) {
-        if (iter->type == INPUT_DEVICE_SDL_GAMEPAD) {
+        if (iter->type != INPUT_DEVICE_SDL_GAMEPAD) {
+            continue;
+        }
+        if (current == index) {
             return iter;
         }
+        current++;
     }
     return NULL;
 }
 
-/* The second player's pad. Bound slot 1 goes first; an unbound second pad is
- * otherwise the first available one that is not player 1's. */
+/* The pad that plays the cabinet. A wheel that SDL exposes as a gamepad works
+ * through its sticks/triggers too. p1 selects it by available-pad index (1..4);
+ * zero keeps the first available pad. */
+static ControllerState *chihiro_gamepad(void)
+{
+    int slot = g_config.chihiro.gamepad.p1;
+    if (slot > 0) {
+        ControllerState *selected = chihiro_gamepad_at(slot - 1);
+        if (selected) {
+            return selected;
+        }
+    }
+    return chihiro_gamepad_at(0);
+}
+
+/* The second player's pad. p2 selects it explicitly; zero uses the first
+ * available pad that is not player 1's. */
 static ControllerState *chihiro_gamepad_p2(ControllerState *p1)
 {
-    for (int i = 1; i < 4; i++) {
-        ControllerState *pad = bound_controllers[i];
-        if (pad && pad != p1 && pad->type == INPUT_DEVICE_SDL_GAMEPAD) {
-            return pad;
+    int slot = g_config.chihiro.gamepad.p2;
+    if (slot > 0) {
+        ControllerState *selected = chihiro_gamepad_at(slot - 1);
+        if (selected && selected != p1) {
+            return selected;
         }
     }
 
@@ -634,11 +650,6 @@ static ControllerState *chihiro_gamepad_p2(ControllerState *p1)
         }
     }
     return NULL;
-}
-
-static bool chihiro_pad_down(ControllerState *pad, uint16_t mask)
-{
-    return pad && (pad->buttons & mask);
 }
 
 static bool chihiro_pressed(bool down, bool *was_down)
@@ -653,8 +664,20 @@ static uint16_t chihiro_stick_u16(ControllerState *pad, int axis)
     if (!pad) {
         return 0x8000;
     }
+
     int value = pad->axis[axis];
     value = value < -32768 ? -32768 : value > 32767 ? 32767 : value;
+
+    int deadzone = g_config.chihiro.gamepad.deadzone;
+    deadzone = deadzone < 0 ? 0 : deadzone > 50 ? 50 : deadzone;
+    int limit = deadzone * 32767 / 100;
+    if (value > 0) {
+        value = value <= limit ? 0 : (value - limit) * 32767 / (32767 - limit);
+    } else if (value < 0) {
+        value = value >= -limit ? 0 : (value + limit) * 32767 / (32767 - limit);
+    }
+    value = value < -32768 ? -32768 : value > 32767 ? 32767 : value;
+
     return (uint16_t)(0x8000 + value);
 }
 
@@ -666,6 +689,64 @@ static uint16_t chihiro_trigger_u16(ControllerState *pad, int axis)
     int value = pad->axis[axis];
     value = value < 0 ? 0 : value > 32767 ? 32767 : value;
     return (uint16_t)(value * 2);
+}
+
+/* Resolve a cabinet gamepad binding: 1..15 are SDL buttons, 100/101 are the
+ * analog triggers, and zero is unbound. ControllerState uses Xbox bit order,
+ * so the binding numbers map through this table rather than shifting. */
+static bool chihiro_binding_down(ControllerState *pad, int binding)
+{
+    static const uint32_t button_masks[16] = {
+        0,
+        CONTROLLER_BUTTON_A,
+        CONTROLLER_BUTTON_B,
+        CONTROLLER_BUTTON_X,
+        CONTROLLER_BUTTON_Y,
+        CONTROLLER_BUTTON_BACK,
+        CONTROLLER_BUTTON_GUIDE,
+        CONTROLLER_BUTTON_START,
+        CONTROLLER_BUTTON_LSTICK,
+        CONTROLLER_BUTTON_RSTICK,
+        CONTROLLER_BUTTON_WHITE,
+        CONTROLLER_BUTTON_BLACK,
+        CONTROLLER_BUTTON_DPAD_UP,
+        CONTROLLER_BUTTON_DPAD_DOWN,
+        CONTROLLER_BUTTON_DPAD_LEFT,
+        CONTROLLER_BUTTON_DPAD_RIGHT,
+    };
+
+    if (!pad || binding <= 0) {
+        return false;
+    }
+
+    if (binding <= 15) {
+        return (pad->buttons & button_masks[binding]) != 0;
+    }
+
+    int threshold = g_config.chihiro.gamepad.trigger_threshold;
+    threshold = threshold < 0 ? 0 : threshold > 100 ? 100 : threshold;
+    int value = binding == 100
+        ? chihiro_trigger_u16(pad, CONTROLLER_AXIS_RTRIG)
+        : binding == 101
+            ? chihiro_trigger_u16(pad, CONTROLLER_AXIS_LTRIG)
+            : 0;
+    return value > 0 && value * 100 >= threshold * 65534;
+}
+
+/* Analog pedal: a trigger binding passes the axis through, a button binding
+ * presses the pedal fully. */
+static uint16_t chihiro_binding_analog(ControllerState *pad, int binding)
+{
+    if (!pad || binding <= 0) {
+        return 0;
+    }
+    if (binding == 100) {
+        return chihiro_trigger_u16(pad, CONTROLLER_AXIS_RTRIG);
+    }
+    if (binding == 101) {
+        return chihiro_trigger_u16(pad, CONTROLLER_AXIS_LTRIG);
+    }
+    return chihiro_binding_down(pad, binding) ? 0xFFFF : 0;
 }
 
 /* The renderer publishes where the guest picture sits inside the window. */
@@ -2283,20 +2364,21 @@ static bool chihiro_raw_aim(int player, ChihiroJVSState *jvs, int ax, int ay,
 /* Player 2's gun: the second pad's right stick or the aim keys move a
  * crosshair that stays where it is released. The stick is squared after its
  * deadzone so the middle of the picture is easier to hold. */
-#define CHIHIRO_P2_AIM_DEADZONE       0.12f
 #define CHIHIRO_P2_AIM_ACROSS_SECONDS 0.75f
 #define CHIHIRO_P2_AIM_SAFE           0.01f
 
 static float chihiro_p2_aim_axis(int16_t raw)
 {
+    int deadzone = g_config.chihiro.gamepad.aim_deadzone;
+    deadzone = deadzone < 0 ? 0 : deadzone > 50 ? 50 : deadzone;
+    float zone = deadzone / 100.0f;
     float value = raw / 32767.0f;
     float magnitude = fabsf(value);
-    if (magnitude < CHIHIRO_P2_AIM_DEADZONE) {
+    if (magnitude <= zone) {
         return 0.0f;
     }
 
-    magnitude = (magnitude - CHIHIRO_P2_AIM_DEADZONE) /
-                (1.0f - CHIHIRO_P2_AIM_DEADZONE);
+    magnitude = (magnitude - zone) / (1.0f - zone);
     if (magnitude > 1.0f) {
         magnitude = 1.0f;
     }
@@ -2853,6 +2935,8 @@ static void xemu_input_update_chihiro(void)
     const __typeof__(g_config.chihiro.jvs) *jvs_cfg = &g_config.chihiro.jvs;
     const __typeof__(g_config.chihiro.jvs_p2) *p2_cfg =
         &g_config.chihiro.jvs_p2;
+    const __typeof__(g_config.chihiro.gamepad) *gp =
+        &g_config.chihiro.gamepad;
     int profile = chihiro_detected_game_profile();
     if (profile < 0) {
         profile = jvs_cfg->profile;
@@ -2895,24 +2979,24 @@ static void xemu_input_update_chihiro(void)
 
         if (chihiro_key_down(kbd, trigger) ||
             chihiro_mouse_button(trigger, p1_buttons) ||
-            chihiro_trigger_u16(pad, CONTROLLER_AXIS_RTRIG) > 0x4000) {
+            chihiro_binding_down(pad, gp->trigger)) {
             sw0 |= 0x02;
         }
         if (chihiro_key_down(kbd, body) ||
             chihiro_mouse_button(body, p1_buttons) ||
-            chihiro_pad_down(pad, CONTROLLER_BUTTON_A)) {
+            chihiro_binding_down(pad, gp->body)) {
             sw1 |= 0x80;
         }
         if (chihiro_key_down(kbd, extra) ||
             chihiro_mouse_button(extra, p1_buttons) ||
-            chihiro_pad_down(pad, CONTROLLER_BUTTON_B) ||
+            chihiro_binding_down(pad, gp->change) ||
             (p1_raw && (p1_buttons & 0x02) != 0)) {
             sw1 |= 0x40;
         }
         if (profile == CONFIG_CHIHIRO_JVS_PROFILE_GS) {
             static bool card_was_down;
             bool card = chihiro_key_down(kbd, jvs_cfg->card_in) ||
-                        chihiro_pad_down(pad, CONTROLLER_BUTTON_X);
+                        chihiro_binding_down(pad, gp->card);
             if (chihiro_pressed(card, &card_was_down)) {
                 chihiro_hw210_card_key(0);
             }
@@ -2941,26 +3025,26 @@ static void xemu_input_update_chihiro(void)
 
         if (chihiro_key_down(kbd, p2_trigger) ||
             chihiro_mouse_button(p2_trigger, p2_buttons) ||
-            chihiro_trigger_u16(pad2, CONTROLLER_AXIS_RTRIG) > 0x4000 ||
+            chihiro_binding_down(pad2, gp->trigger) ||
             (p2_raw && (p2_buttons & 0x01) != 0)) {
             p2_sw0 |= 0x02;
         }
         if (chihiro_key_down(kbd, p2_body) ||
             chihiro_mouse_button(p2_body, p2_buttons) ||
-            chihiro_pad_down(pad2, CONTROLLER_BUTTON_A) ||
+            chihiro_binding_down(pad2, gp->body) ||
             (p2_raw && (p2_buttons & 0x04) != 0)) {
             p2_sw1 |= 0x80;
         }
         if (chihiro_key_down(kbd, p2_extra) ||
             chihiro_mouse_button(p2_extra, p2_buttons) ||
-            chihiro_pad_down(pad2, CONTROLLER_BUTTON_B) ||
+            chihiro_binding_down(pad2, gp->change) ||
             (p2_raw && (p2_buttons & 0x02) != 0)) {
             p2_sw1 |= 0x40;
         }
 
         bool p2_reload_down = p2_raw_reload ||
             chihiro_key_down(kbd, p2_reload) ||
-            chihiro_trigger_u16(pad2, CONTROLLER_AXIS_LTRIG) > 0x4000;
+            chihiro_binding_down(pad2, gp->reload);
         if (!chihiro_raw_aim(1, jvs, 2, 3, p2_reload_down)) {
             chihiro_gun_aim_p2(jvs, pad2, p2_cfg, p2_reload_down);
         }
@@ -2968,7 +3052,7 @@ static void xemu_input_update_chihiro(void)
         if (profile == CONFIG_CHIHIRO_JVS_PROFILE_GS) {
             static bool card_was_down_p2;
             bool card = chihiro_key_down(kbd, p2_cfg->card_in) ||
-                        chihiro_pad_down(pad2, CONTROLLER_BUTTON_X);
+                        chihiro_binding_down(pad2, gp->card);
             if (chihiro_pressed(card, &card_was_down_p2)) {
                 chihiro_hw210_card_key(1);
             }
@@ -2996,36 +3080,36 @@ static void xemu_input_update_chihiro(void)
 
         if (profile == CONFIG_CHIHIRO_JVS_PROFILE_CTX) {
             if (chihiro_key_down(kbd, jvs_cfg->ctx.drive_gear) ||
-                chihiro_pad_down(pad, CONTROLLER_BUTTON_X)) {
+                chihiro_binding_down(pad, gp->card)) {
                 sw0 |= 0x20;
             }
             if (chihiro_key_down(kbd, jvs_cfg->ctx.reverse) ||
-                chihiro_pad_down(pad, CONTROLLER_BUTTON_B)) {
+                chihiro_binding_down(pad, gp->change)) {
                 sw0 |= 0x10;
             }
             if (chihiro_key_down(kbd, jvs_cfg->ctx.jump) ||
-                chihiro_pad_down(pad, CONTROLLER_BUTTON_A)) {
+                chihiro_binding_down(pad, gp->body)) {
                 sw0 |= 0x02;
             }
         } else if (profile == CONFIG_CHIHIRO_JVS_PROFILE_OR2) {
             if (chihiro_key_down(kbd, jvs_cfg->or2.view_change) ||
-                chihiro_pad_down(pad, CONTROLLER_BUTTON_Y)) {
+                chihiro_binding_down(pad, gp->view)) {
                 sw0 |= 0x10;
             }
         } else {
             if (chihiro_key_down(kbd, jvs_cfg->wmmt2.view_change) ||
-                chihiro_pad_down(pad, CONTROLLER_BUTTON_Y)) {
+                chihiro_binding_down(pad, gp->view)) {
                 sw1 |= 0x02;
             }
             if (chihiro_key_down(kbd, jvs_cfg->wmmt2.intrude_change) ||
-                chihiro_pad_down(pad, CONTROLLER_BUTTON_B)) {
+                chihiro_binding_down(pad, gp->change)) {
                 sw1 |= 0x01;
             }
         }
         bool gear_up = chihiro_key_down(kbd, jvs_cfg->gear_up) ||
-                       chihiro_pad_down(pad, CONTROLLER_BUTTON_DPAD_UP);
+                       chihiro_binding_down(pad, gp->gear_up);
         bool gear_down = chihiro_key_down(kbd, jvs_cfg->gear_down) ||
-                         chihiro_pad_down(pad, CONTROLLER_BUTTON_DPAD_DOWN);
+                         chihiro_binding_down(pad, gp->gear_down);
         if (gear_up) {
             sw1 |= 0x80;
         }
@@ -3046,7 +3130,7 @@ static void xemu_input_update_chihiro(void)
         if (profile == CONFIG_CHIHIRO_JVS_PROFILE_WMMT2) {
             static bool card_was_down;
             bool card = chihiro_key_down(kbd, jvs_cfg->card_in) ||
-                        chihiro_pad_down(pad, CONTROLLER_BUTTON_X);
+                        chihiro_binding_down(pad, gp->card);
             if (chihiro_pressed(card, &card_was_down)) {
                 chihiro_crp1231_card_key();
             }
@@ -3061,19 +3145,19 @@ static void xemu_input_update_chihiro(void)
             jvs->analog[1] = 0xFFFF;
         }
         if (chihiro_key_down(kbd, jvs_cfg->ok.board_front) ||
-            chihiro_trigger_u16(pad, CONTROLLER_AXIS_RTRIG) > 0x4000) {
+            chihiro_binding_down(pad, gp->board_front)) {
             sw0 |= 0x20;
         }
         if (chihiro_key_down(kbd, jvs_cfg->ok.board_rear) ||
-            chihiro_trigger_u16(pad, CONTROLLER_AXIS_LTRIG) > 0x4000) {
+            chihiro_binding_down(pad, gp->board_rear)) {
             sw0 |= 0x10;
         }
         if (chihiro_key_down(kbd, jvs_cfg->ok.left_grab) ||
-            chihiro_pad_down(pad, CONTROLLER_BUTTON_A)) {
+            chihiro_binding_down(pad, gp->grab_left)) {
             sw0 |= 0x02;
         }
         if (chihiro_key_down(kbd, jvs_cfg->ok.right_grab) ||
-            chihiro_pad_down(pad, CONTROLLER_BUTTON_B)) {
+            chihiro_binding_down(pad, gp->grab_right)) {
             sw0 |= 0x01;
         }
         break;
@@ -3088,23 +3172,23 @@ static void xemu_input_update_chihiro(void)
         if (chihiro_key_down(kbd, jvs_cfg->gundam.l_left) || lx < -0x4000) sw0 |= 0x08;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.l_right) || lx > 0x4000) sw0 |= 0x04;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.l_trigger) ||
-            chihiro_trigger_u16(pad, CONTROLLER_AXIS_RTRIG) > 0x4000) sw0 |= 0x02;
+            chihiro_binding_down(pad, gp->l_trigger)) sw0 |= 0x02;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.l_button) ||
-            chihiro_pad_down(pad, CONTROLLER_BUTTON_A)) sw0 |= 0x01;
+            chihiro_binding_down(pad, gp->l_button)) sw0 |= 0x01;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.r_up) || ry > 0x4000) sw1 |= 0x20;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.r_down) || ry < -0x4000) sw1 |= 0x10;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.r_left) || rx < -0x4000) sw1 |= 0x08;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.r_right) || rx > 0x4000) sw1 |= 0x04;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.r_trigger) ||
-            chihiro_trigger_u16(pad, CONTROLLER_AXIS_LTRIG) > 0x4000) sw1 |= 0x02;
+            chihiro_binding_down(pad, gp->r_trigger)) sw1 |= 0x02;
         if (chihiro_key_down(kbd, jvs_cfg->gundam.r_button) ||
-            chihiro_pad_down(pad, CONTROLLER_BUTTON_B)) sw1 |= 0x01;
+            chihiro_binding_down(pad, gp->r_button)) sw1 |= 0x01;
         jvs->analog[1] = chihiro_key_down(kbd, jvs_cfg->gundam.pedal)
-            ? 0xFFFF : chihiro_trigger_u16(pad, CONTROLLER_AXIS_LTRIG);
+            ? 0xFFFF : chihiro_binding_analog(pad, gp->pedal);
         {
             static bool card_was_down;
             bool card = chihiro_key_down(kbd, jvs_cfg->card_in) ||
-                        chihiro_pad_down(pad, CONTROLLER_BUTTON_X);
+                        chihiro_binding_down(pad, gp->card);
             if (chihiro_pressed(card, &card_was_down)) {
                 chihiro_hw210_card_key(0);
             }
@@ -3119,15 +3203,15 @@ static void xemu_input_update_chihiro(void)
     }
 
     if (chihiro_key_down(kbd, jvs_cfg->start) ||
-        chihiro_pad_down(pad, CONTROLLER_BUTTON_START)) {
+        chihiro_binding_down(pad, gp->start)) {
         sw0 |= 0x80;
     }
     if (chihiro_key_down(kbd, jvs_cfg->service) ||
-        chihiro_pad_down(pad, CONTROLLER_BUTTON_LSTICK)) {
+        chihiro_binding_down(pad, gp->service)) {
         sw0 |= 0x40;
     }
     if (chihiro_key_down(kbd, p2_cfg->start) ||
-        chihiro_pad_down(pad2, CONTROLLER_BUTTON_START)) {
+        chihiro_binding_down(pad2, gp->start)) {
         p2_sw0 |= 0x80;
     }
 
@@ -3137,11 +3221,11 @@ static void xemu_input_update_chihiro(void)
     jvs->player_switches[1][1] = p2_sw1;
     jvs->system_switches =
         (chihiro_key_down(kbd, jvs_cfg->test) ||
-         chihiro_pad_down(pad, CONTROLLER_BUTTON_RSTICK)) ? 0x80 : 0;
+         chihiro_binding_down(pad, gp->test)) ? 0x80 : 0;
 
     static bool coin_was_down;
     bool coin = chihiro_key_down(kbd, jvs_cfg->coin) ||
-                chihiro_pad_down(pad, CONTROLLER_BUTTON_BACK);
+                chihiro_binding_down(pad, gp->coin);
     if (coin && !coin_was_down) {
         jvs->coin_count[0]++;
     }
@@ -3149,7 +3233,7 @@ static void xemu_input_update_chihiro(void)
 
     static bool coin_was_down_p2;
     bool coin_p2 = chihiro_key_down(kbd, p2_cfg->coin) ||
-                   chihiro_pad_down(pad2, CONTROLLER_BUTTON_BACK);
+                   chihiro_binding_down(pad2, gp->coin);
     if (coin_p2 && !coin_was_down_p2) {
         jvs->coin_count[1]++;
     }

@@ -35,6 +35,7 @@ reported when you power on, not silently replaced.
 | **Enable Chihiro** | Boot the Chihiro machine instead of the Xbox. A `.bin` netboot image also selects it for that launch. |
 | **Chihiro firmware folder** | Folder with the Chihiro BIOS, media-board flash and EEPROM files. Empty uses the folder beside the Xbox BIOS. |
 | **Cabinet** | Free play, region, DIMM size, media-board type and force feedback. |
+| **Cabinet keys and gamepad** | Keyboard and mouse bindings, pad selection, stick dead zone, trigger threshold and the cabinet button map. |
 | **Separate gun pointers** | Read each light gun or mouse independently. |
 | **Card files** | Card image per reader; empty creates a blank card on first insert. |
 | **Convert ISO / Convert GD-ROM** | Build a netboot `.bin` from a supported source. |
