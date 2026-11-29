@@ -21,14 +21,16 @@ public partial class NetplayWindow : Window
     /// <param name="owner">Owner window.</param>
     /// <param name="game">Selected game.</param>
     /// <param name="settings">Saved lobby options.</param>
+    /// <param name="kind">System Link or Chihiro cabinet link.</param>
     /// <returns>The launch setup, or null when the user cancelled.</returns>
     public static async Task<NetplayLaunchSetup?> ShowAsync(
         Window owner,
         GameEntry game,
-        NetplaySettings settings)
+        NetplaySettings settings,
+        NetplayKind kind = NetplayKind.XboxSystemLink)
     {
         var window = new NetplayWindow();
-        var model = new NetplayViewModel(game, settings, window);
+        var model = new NetplayViewModel(game, settings, window, kind);
         window.Attach(model);
         return await window.ShowDialog<NetplayLaunchSetup?>(owner);
     }

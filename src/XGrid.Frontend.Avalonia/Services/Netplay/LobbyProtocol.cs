@@ -274,6 +274,39 @@ internal static class LobbyRelayProtocol
         return ConnectSize;
     }
 
+    /// <summary>Attempts to decode a relay connect header.</summary>
+    /// <param name="packet">Candidate header.</param>
+    /// <param name="roomId">Decoded room identifier.</param>
+    /// <param name="token">Decoded room slot token.</param>
+    /// <param name="slot">Decoded player slot.</param>
+    /// <returns><see langword="true"/> when the header is valid.</returns>
+    internal static bool TryDecodeConnect(
+        ReadOnlySpan<byte> packet,
+        out ulong roomId,
+        out Guid token,
+        out byte slot)
+    {
+        roomId = 0;
+        token = default;
+        slot = 0;
+        if (packet.Length != ConnectSize
+            || !packet[..4].SequenceEqual(LobbyProtocol.RelayConnectMagic)
+            || packet[4] != LobbyProtocol.Version)
+        {
+            return false;
+        }
+
+        slot = packet[5];
+        if (slot >= LobbyProtocol.PlayerSlots)
+        {
+            return false;
+        }
+
+        roomId = BinaryPrimitives.ReadUInt64LittleEndian(packet[8..]);
+        token = new Guid(packet.Slice(16, 16));
+        return roomId != 0;
+    }
+
     /// <summary>Checks whether a packet is the paired preamble.</summary>
     /// <param name="packet">Candidate preamble.</param>
     /// <returns><see langword="true"/> when the preamble matches.</returns>

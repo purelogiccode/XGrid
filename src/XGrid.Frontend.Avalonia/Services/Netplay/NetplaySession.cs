@@ -1,7 +1,4 @@
 using System;
-using System.Net.Http;
-using System.Threading;
-using System.Threading.Tasks;
 using XGrid.Core.Xemu;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
@@ -140,31 +137,7 @@ internal sealed class NetplaySession : IDisposable
         _transport.Dispose();
         if (_room.IsHost)
         {
-            _ = CloseRoomAsync();
-        }
-    }
-
-    private async Task CloseRoomAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_room.HostToken))
-        {
-            return;
-        }
-
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        using var client = new LobbyApiClient(_room.LobbyUri);
-        try
-        {
-            await client
-                .CloseRoomAsync(_room.JoinCode, _room.HostToken, cancellation.Token)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is LobbyApiException
-                                              or HttpRequestException
-                                              or TaskCanceledException
-                                              or OperationCanceledException)
-        {
-            // Closing the room is best-effort; the lobby expires it on its own.
+            _ = LobbyRoomCloser.CloseHostedRoomAsync(_room);
         }
     }
 }

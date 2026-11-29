@@ -13,12 +13,23 @@ using XGrid.Frontend.Avalonia.Services.Netplay;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
+/// <summary>The kind of room the dialog is setting up.</summary>
+public enum NetplayKind
+{
+    /// <summary>Xbox System Link over the Ethernet bridge.</summary>
+    XboxSystemLink,
+
+    /// <summary>Chihiro cabinet link over the lobby TCP relay.</summary>
+    ChihiroCabinetLink,
+}
+
 /// <summary>The choices returned by the network-play dialog.</summary>
 public sealed record NetplayLaunchSetup(
     NetplayRoom Room,
     LobbyTransportMode Mode,
     string LobbyUrl,
-    string DisplayName);
+    string DisplayName,
+    NetplayKind Kind);
 
 /// <summary>
 /// Host or join a lobby room for the selected game. The dialog only does the
@@ -37,7 +48,12 @@ public sealed partial class NetplayViewModel : ObservableObject
     /// <param name="game">Selected game; both players must use the same title.</param>
     /// <param name="settings">Saved lobby options.</param>
     /// <param name="window">Dialog window, used for the clipboard.</param>
-    public NetplayViewModel(GameEntry game, NetplaySettings settings, Window window)
+    /// <param name="kind">System Link or Chihiro cabinet link.</param>
+    public NetplayViewModel(
+        GameEntry game,
+        NetplaySettings settings,
+        Window window,
+        NetplayKind kind = NetplayKind.XboxSystemLink)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(settings);
@@ -45,6 +61,7 @@ public sealed partial class NetplayViewModel : ObservableObject
         _game = game;
         _settings = settings.Clone();
         _window = window;
+        Kind = kind;
         ContentId = NetplayContent.ForGame(game);
         _lobbyUrl = _settings.LobbyUrl;
         _displayName = _settings.DisplayName;
@@ -55,6 +72,54 @@ public sealed partial class NetplayViewModel : ObservableObject
             _ => 0,
         };
     }
+
+    /// <summary>Gets the dialog kind.</summary>
+    public NetplayKind Kind { get; }
+
+    /// <summary>Gets a value indicating whether this is a Chihiro cabinet link.</summary>
+    public bool IsChihiro => Kind == NetplayKind.ChihiroCabinetLink;
+
+    /// <summary>Gets the window and header title.</summary>
+    public string DialogTitle => IsChihiro ? "Chihiro Cabinet Link" : "Network Play";
+
+    /// <summary>Gets the dialog description.</summary>
+    public string Description => IsChihiro
+        ? "Link two Chihiro cabinets over the internet. Both players need the same netboot image and the Chihiro firmware configured."
+        : "Play an Xbox System Link title over the internet. Both players need the same game and their Xbox dashboard network setting on Automatic.";
+
+    /// <summary>Gets the host help text.</summary>
+    public string HostHint => IsChihiro
+        ? "Create a room, share the six-character code with cabinet 2, then start the link."
+        : "Create a room, share the six-character code with player 2, then start the game.";
+
+    /// <summary>Gets the join help text.</summary>
+    public string JoinHint => IsChihiro
+        ? "Enter the room code from cabinet 1. The same netboot image must already be selected here."
+        : "Enter the room code from the host. The game must already be selected here.";
+
+    /// <summary>Gets the start button label.</summary>
+    public string StartLabel => IsChihiro ? "Start cabinet link" : "Start network game";
+
+    /// <summary>Gets the peer-selection hint under the room code.</summary>
+    public string PeerHint => IsChihiro
+        ? "Cabinet 2 must select the same netboot image before joining."
+        : "Player 2 must select the same game before joining.";
+
+    /// <summary>Gets the lobby settings section title.</summary>
+    public string LobbySectionTitle => IsChihiro ? "Lobby" : "Lobby and transport";
+
+    /// <summary>Gets the footer hint.</summary>
+    public string FooterHint => IsChihiro
+        ? "The room is closed when you stop the cabinet link."
+        : "The room is closed when you stop the game.";
+
+    /// <summary>Gets the note shown under the room controls.</summary>
+    public string NoteText => IsChihiro
+        ? "Online cabinet link supports two cabinets and uses the lobby's TCP relay. The cabinet link is independent of the Xbox System Link DHCP bridge."
+        : "System Link needs a unique address per console; XGrid's bridge provides DHCP automatically. Set the Xbox dashboard to Automatic. Xbox Live and multiple players per console are not part of this mode.";
+
+    /// <summary>Gets a value indicating whether the UDP transport choice applies.</summary>
+    public bool ShowTransport => !IsChihiro;
 
     /// <summary>Raised when the dialog has a room to start, or when it is cancelled.</summary>
     public event EventHandler<NetplayLaunchSetup?>? Completed;
@@ -156,7 +221,9 @@ public sealed partial class NetplayViewModel : ObservableObject
             _room = NetplayRoom.FromHost(lobbyUri, response);
             RoomCode = _room.JoinCode;
             HasRoom = true;
-            Status = "Share the room code with player 2, then start the game.";
+            Status = IsChihiro
+                ? "Share the room code with cabinet 2, then start the link."
+                : "Share the room code with player 2, then start the game.";
         }
         catch (Exception exception) when (exception is LobbyApiException
                                               or HttpRequestException
@@ -235,7 +302,9 @@ public sealed partial class NetplayViewModel : ObservableObject
             _room = NetplayRoom.FromJoin(lobbyUri, response);
             RoomCode = _room.JoinCode;
             HasRoom = true;
-            Status = "Joined room " + RoomCode + ". Start the game when ready.";
+            Status = IsChihiro
+                ? "Joined room " + RoomCode + ". Start the cabinet link when ready."
+                : "Joined room " + RoomCode + ". Start the game when ready.";
         }
         catch (Exception exception) when (exception is LobbyApiException
                                               or HttpRequestException
@@ -272,7 +341,12 @@ public sealed partial class NetplayViewModel : ObservableObject
         };
         Completed?.Invoke(
             this,
-            new NetplayLaunchSetup(_room, SelectedMode, _settings.LobbyUrl, _settings.DisplayName));
+            new NetplayLaunchSetup(
+                _room,
+                SelectedMode,
+                _settings.LobbyUrl,
+                _settings.DisplayName,
+                Kind));
     }
 
     /// <summary>Public command: closes the room if this dialog created one.</summary>

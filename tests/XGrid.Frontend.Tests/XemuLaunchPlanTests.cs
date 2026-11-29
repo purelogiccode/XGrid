@@ -77,6 +77,35 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_UsesTheOnlineCabinetLinkOverride()
+    {
+        var link = new ChihiroLinkSettings
+        {
+            Enabled = true,
+            Cabinets = 2,
+            Cabinet = 2,
+            Host = "127.0.0.1",
+            Port = 9100,
+        };
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(),
+            Path.Combine(_root, "media", "game.bin"),
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            netplay: null,
+            chihiroLinkOverride: link);
+
+        Assert.True(launch.ChihiroLinkEnabled);
+        Assert.Equal(2, launch.ChihiroLinkCabinets);
+        Assert.Equal(2, launch.ChihiroLinkCabinet);
+        Assert.Equal("127.0.0.1", launch.ChihiroLinkHost);
+        Assert.Equal(9100, launch.ChihiroLinkPort);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
     public void Create_DoesNotAttachTheNetplayTunnelToAChihiro()
     {
         XemuLaunchSettings launch = XemuLaunchPlan.Create(

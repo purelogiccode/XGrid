@@ -40,7 +40,7 @@
         <MenuItem Header="Stop" Click="OnMenuStop"
                   ToolTip.Tip="Stop the running console and return to the game list" />
         <MenuItem Header="Network Play..." Click="OnMenuNetplay"
-                  ToolTip.Tip="Host or join an Xbox System Link room over the internet" />
+                  ToolTip.Tip="Host or join an Xbox System Link or Chihiro cabinet-link room over the internet" />
         <MenuItem Header="{Binding PauseButtonText}" InputGesture="P"
                   Command="{Binding TogglePauseCommand}"
                   ToolTip.Tip="Freeze the running machine and resume it where it stopped." />
@@ -156,7 +156,7 @@
           </Button>
           <Button Classes="toolbar"
                   Command="{Binding OpenNetplayCommand}"
-                  ToolTip.Tip="Host or join an Xbox System Link room over the internet">
+                  ToolTip.Tip="Host or join a System Link or Chihiro cabinet-link room over the internet">
             <StackPanel Spacing="2">
               <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Network}" />
               <TextBlock Text="Netplay" FontSize="10.5" HorizontalAlignment="Center" />

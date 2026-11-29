@@ -81,6 +81,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _saveStateRefreshFailures;
     private CoreCapabilities? _coreCapabilities;
     private NetplaySession? _netplay;
+    private ChihiroLinkSession? _chihiroLink;
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
@@ -1067,9 +1068,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _coreDisplayWidth,
             _coreDisplayHeight,
             workingDirectory,
-            _netplay?.Tunnel);
+            _netplay?.Tunnel,
+            _chihiroLink?.LaunchLink);
         FrontendTrace.Write(
-            $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} netplay={launch.NetplayEnabled}");
+            $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
+            + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled}");
         _core.Start(launch);
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
@@ -1583,8 +1586,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         : Config.IsBiosReady;
 
     /// <summary>
-    /// Public command: hosts or joins a lobby room for the selected Xbox title,
-    /// then launches the game with the Ethernet bridge attached.
+    /// Public command: hosts or joins a lobby room for the selected title and
+    /// launches it with either the System Link Ethernet bridge or the Chihiro
+    /// cabinet-link TCP relay attached.
     /// </summary>
     [RelayCommand]
     private async Task OpenNetplayAsync()
@@ -1603,11 +1607,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (game.IsChihiro)
-        {
-            ShowToast("Network play is for Xbox System Link titles. Chihiro link is in Settings.");
-            return;
-        }
+        NetplayKind kind = game.IsChihiro
+            ? NetplayKind.ChihiroCabinetLink
+            : NetplayKind.XboxSystemLink;
 
         if (!game.IsLaunchable)
         {
@@ -1635,7 +1637,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             setup = await NetplayWindow
-                .ShowAsync(_window, game, settings)
+                .ShowAsync(_window, game, settings, kind)
                 .ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException)
@@ -1651,22 +1653,57 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         ApplyNetplaySettings(setup);
+        if (setup.Kind == NetplayKind.ChihiroCabinetLink)
+        {
+            ChihiroLinkSession link;
+            try
+            {
+                link = new ChihiroLinkSession(setup.Room, setup.Room.IsHost, LogNetplay);
+                link.Start();
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                                                  or System.Net.Sockets.SocketException
+                                                  or ArgumentException)
+            {
+                _ = LobbyRoomCloser.CloseHostedRoomAsync(setup.Room);
+                AddLog(LogLevel.Error, "The cabinet link could not start: " + exception.Message);
+                ShowToast("The cabinet link could not start: " + exception.Message);
+                return;
+            }
+
+            _chihiroLink = link;
+            IsNetplayActive = true;
+            NetplayStatusText = link.StatusText;
+            AddLog(
+                LogLevel.Info,
+                (setup.Room.IsHost ? "Hosting" : "Joined") + " cabinet-link room "
+                + setup.Room.JoinCode + " for " + game.Title + ".");
+            StartGame(game);
+            if (!IsRunning)
+            {
+                EndNetplay();
+            }
+
+            return;
+        }
+
         NetplaySession session;
         try
         {
             session = new NetplaySession(setup.Room, setup.Mode, LogNetplay);
+            session.Start();
         }
         catch (Exception exception) when (exception is InvalidOperationException
                                               or System.Net.Sockets.SocketException
                                               or ArgumentException)
         {
+            _ = LobbyRoomCloser.CloseHostedRoomAsync(setup.Room);
             AddLog(LogLevel.Error, "Network play could not start: " + exception.Message);
             ShowToast("Network play could not start: " + exception.Message);
             return;
         }
 
         _netplay = session;
-        session.Start();
         IsNetplayActive = true;
         NetplayStatusText = session.StatusText;
         AddLog(
@@ -2221,10 +2258,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         NetplaySession? session = _netplay;
         _netplay = null;
+        ChihiroLinkSession? link = _chihiroLink;
+        _chihiroLink = null;
         if (session is not null)
         {
             session.Dispose();
             AddLog(LogLevel.Info, "Network play ended.");
+        }
+
+        if (link is not null)
+        {
+            link.Dispose();
+            AddLog(LogLevel.Info, "Cabinet link ended.");
         }
 
         IsNetplayActive = false;
@@ -2288,13 +2333,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollSaveStates();
         ResumeSessionWhenReady();
         PollDiscChange();
-        if (_netplay is not null)
+        string? status = _netplay?.StatusText ?? _chihiroLink?.StatusText;
+        if (status is not null
+            && !string.Equals(status, NetplayStatusText, StringComparison.Ordinal))
         {
-            string status = _netplay.StatusText;
-            if (!string.Equals(status, NetplayStatusText, StringComparison.Ordinal))
-            {
-                NetplayStatusText = status;
-            }
+            NetplayStatusText = status;
         }
 
         // The core owns the picture, its pacing, filtering and overlay; the

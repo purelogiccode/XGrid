@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using XGrid.Frontend.Avalonia.Models;
@@ -149,6 +150,22 @@ public sealed class NetplayTests
     }
 
     [Fact]
+    public void LobbyRelayConnectHeader_RoundTripsRoomTokenAndSlot()
+    {
+        var token = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+        byte[] header = new byte[LobbyRelayProtocol.ConnectSize];
+
+        int length = LobbyRelayProtocol.EncodeConnect(header, 0x0C47_6A35_B478_A9D0, token, 1);
+
+        Assert.Equal(LobbyRelayProtocol.ConnectSize, length);
+        Assert.True(LobbyRelayProtocol.TryDecodeConnect(header, out ulong roomId, out Guid decoded, out byte slot));
+        Assert.Equal(0x0C47_6A35_B478_A9D0UL, roomId);
+        Assert.Equal(token, decoded);
+        Assert.Equal(1, slot);
+        Assert.True(LobbyRelayProtocol.IsPairedPreamble(LobbyRelayProtocol.PairedPreamble.Span));
+    }
+
+    [Fact]
     public void Settings_NormalizeTheLobbyAndTransport()
     {
         var settings = new NetplaySettings
@@ -257,6 +274,83 @@ public sealed class NetplayTests
         }
 
         Assert.True(gotOffer, "The bridge did not answer DHCP.");
+    }
+
+    [Fact]
+    public async Task ChihiroLink_CarriesBytes_WhenTheLiveProbeIsEnabled()
+    {
+        if (!string.Equals(
+                Environment.GetEnvironmentVariable("XGRID_LOBBY_TEST"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Uri lobbyUri = new("https://lobby.purelogiccode.com");
+        using var api = new LobbyApiClient(lobbyUri);
+        CreateRoomResponse hostRoom = await api.CreateRoomAsync(
+            new CreateRoomRequest
+            {
+                ContentId = "xgrid:chihiro-link-probe",
+                DisplayName = "XGrid cabinet 1",
+            },
+            CancellationToken.None);
+        NetplayRoom hostDescriptor = NetplayRoom.FromHost(lobbyUri, hostRoom);
+        JoinRoomResponse joinRoom = await api.JoinRoomAsync(
+            hostDescriptor.JoinCode,
+            new JoinRoomRequest
+            {
+                ContentId = "xgrid:chihiro-link-probe",
+                DisplayName = "XGrid cabinet 2",
+            },
+            CancellationToken.None);
+        NetplayRoom joinDescriptor = NetplayRoom.FromJoin(lobbyUri, joinRoom);
+        using var host = new ChihiroLinkSession(hostDescriptor, isHost: true);
+        using var join = new ChihiroLinkSession(joinDescriptor, isHost: false);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var hostListener = new System.Net.Sockets.TcpListener(
+            IPAddress.Loopback,
+            host.LaunchLink.Port + 2);
+        hostListener.Start();
+        try
+        {
+            host.Start();
+            join.Start();
+            using TcpClient hostCore = await hostListener
+                .AcceptTcpClientAsync(timeout.Token)
+                .ConfigureAwait(true);
+            using var joinCore = new TcpClient();
+            await joinCore
+                .ConnectAsync(IPAddress.Loopback, join.LaunchLink.Port + 2, timeout.Token)
+                .ConfigureAwait(true);
+            try
+            {
+                NetworkStream hostStream = hostCore.GetStream();
+                NetworkStream joinStream = joinCore.GetStream();
+                byte[] ping = [0x58, 0x47, 0x43, 0x48];
+                await hostStream.WriteAsync(ping, timeout.Token).ConfigureAwait(true);
+                byte[] received = new byte[ping.Length];
+                await joinStream.ReadExactlyAsync(received, timeout.Token).ConfigureAwait(true);
+                Assert.Equal(ping, received);
+
+                byte[] pong = [0x43, 0x41, 0x42, 0x32];
+                await joinStream.WriteAsync(pong, timeout.Token).ConfigureAwait(true);
+                await hostStream.ReadExactlyAsync(received, timeout.Token).ConfigureAwait(true);
+                Assert.Equal(pong, received);
+            }
+            finally
+            {
+                hostListener.Stop();
+            }
+        }
+        finally
+        {
+            await api.CloseRoomAsync(
+                hostRoom.Room.JoinCode,
+                hostRoom.HostToken,
+                CancellationToken.None).ConfigureAwait(true);
+        }
     }
 
     [Fact]

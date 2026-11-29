@@ -4,7 +4,7 @@
         xmlns:local="using:XGrid.Frontend.Avalonia"
         x:Class="XGrid.Frontend.Avalonia.Views.NetplayWindow"
         x:DataType="vm:NetplayViewModel"
-        Title="Network Play"
+        Title="{Binding DialogTitle}"
         Icon="/Assets/xgrid-icon.png"
         Width="680"
         Height="640"
@@ -16,10 +16,10 @@
       <StackPanel Spacing="14">
 
         <StackPanel Spacing="4">
-          <TextBlock Text="Network Play" Classes="h1" />
+          <TextBlock Text="{Binding DialogTitle}" Classes="h1" />
           <TextBlock Classes="body"
                      TextWrapping="Wrap"
-                     Text="Play an Xbox System Link title over the internet. Both players need the same game and their Xbox dashboard network setting on Automatic." />
+                     Text="{Binding Description}" />
         </StackPanel>
 
         <Border Classes="card">
@@ -48,7 +48,7 @@
                 <TextBlock Text="Host" Classes="label" />
                 <TextBlock Classes="hint"
                            TextWrapping="Wrap"
-                           Text="Create a room, share the six-character code with player 2, then start the game." />
+                           Text="{Binding HostHint}" />
                 <Button Classes="primary"
                         Command="{Binding HostCommand}"
                         IsEnabled="{Binding IsNotBusy}"
@@ -71,7 +71,7 @@
                 <TextBlock Text="Join" Classes="label" />
                 <TextBlock Classes="hint"
                            TextWrapping="Wrap"
-                           Text="Enter the room code from the host. The game must already be selected here." />
+                           Text="{Binding JoinHint}" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                   <TextBox Text="{Binding JoinCode, Mode=TwoWay}"
                            MaxLength="6"
@@ -110,12 +110,12 @@
               </Button>
               <TextBlock Classes="hint"
                          VerticalAlignment="Center"
-                         Text="Player 2 must select the same game before joining." />
+                         Text="{Binding PeerHint}" />
             </StackPanel>
           </StackPanel>
         </Border>
 
-        <Expander Header="Lobby and transport" IsExpanded="False">
+        <Expander Header="{Binding LobbySectionTitle}" IsExpanded="False">
           <StackPanel Spacing="10" Margin="0,10,0,0">
             <StackPanel Spacing="4">
               <TextBlock Text="Lobby address" Classes="label" />
@@ -128,7 +128,7 @@
               <TextBox Text="{Binding DisplayName, Mode=TwoWay}"
                        ToolTip.Tip="Name shown to the other player" />
             </StackPanel>
-            <StackPanel Spacing="4">
+            <StackPanel Spacing="4" IsVisible="{Binding ShowTransport}">
               <TextBlock Text="Transport" Classes="label" />
               <ComboBox ItemsSource="{Binding TransportOptions}"
                         SelectedIndex="{Binding TransportIndex, Mode=TwoWay}" />
@@ -147,7 +147,7 @@
         <Border Classes="card tight" Padding="12">
           <TextBlock Classes="hint"
                      TextWrapping="Wrap"
-                     Text="System Link needs a unique address per console; XGrid's bridge provides DHCP automatically. Set the Xbox dashboard to Automatic. Xbox Live and multiple players per console are not part of this mode." />
+                     Text="{Binding NoteText}" />
         </Border>
       </StackPanel>
     </ScrollViewer>
@@ -155,7 +155,7 @@
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
       <TextBlock Classes="hint"
                  VerticalAlignment="Center"
-                 Text="The room is closed when you stop the game." />
+                 Text="{Binding FooterHint}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
         <Button Classes="ghost" Command="{Binding CancelCommand}" Content="Cancel" />
         <Button Classes="primary"
@@ -166,7 +166,7 @@
                       Width="13"
                       Height="13"
                       Foreground="{DynamicResource XgAccentTextBrush}" />
-            <TextBlock Text="Start network game"
+            <TextBlock Text="{Binding StartLabel}"
                        Foreground="{DynamicResource XgAccentTextBrush}"
                        FontWeight="SemiBold" />
           </StackPanel>

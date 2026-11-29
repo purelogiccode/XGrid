@@ -36,6 +36,12 @@ public sealed record NetplayRoom
     /// <summary>Gets the optional content fingerprint.</summary>
     public string? ContentHash { get; init; }
 
+    /// <summary>Gets the lobby TCP control-relay host.</summary>
+    public required string ControlRelayHost { get; init; }
+
+    /// <summary>Gets the lobby TCP control-relay port.</summary>
+    public required int ControlRelayPort { get; init; }
+
     /// <summary>Gets the lobby UDP rendezvous host.</summary>
     public required string RendezvousHost { get; init; }
 
@@ -69,6 +75,8 @@ public sealed record NetplayRoom
             HostToken = response.HostToken,
             ContentId = room.ContentId,
             ContentHash = room.ContentHash,
+            ControlRelayHost = room.ControlRelay.Host,
+            ControlRelayPort = room.ControlRelay.Port,
             RendezvousHost = room.UdpRendezvous.Host,
             RendezvousPort = room.UdpRendezvous.Port,
             RelayHost = room.UdpRelay.Host,
@@ -101,6 +109,8 @@ public sealed record NetplayRoom
             IsHost = false,
             ContentId = room.ContentId,
             ContentHash = room.ContentHash,
+            ControlRelayHost = room.ControlRelay.Host,
+            ControlRelayPort = room.ControlRelay.Port,
             RendezvousHost = room.UdpRendezvous.Host,
             RendezvousPort = room.UdpRendezvous.Port,
             RelayHost = room.UdpRelay.Host,

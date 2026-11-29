@@ -23,13 +23,18 @@ public static class XemuLaunchPlan
     /// <param name="height">Display height in physical pixels.</param>
     /// <param name="workingDirectory">Directory for the generated config and the core log.</param>
     /// <param name="netplay">Network-play tunnel, or null for the core's normal NAT.</param>
+    /// <param name="chihiroLinkOverride">
+    /// Transient cabinet-link settings for an online room, or null for the
+    /// saved direct-link settings.
+    /// </param>
     public static XemuLaunchSettings Create(
         EmulatorSettings settings,
         string? discPath,
         int width,
         int height,
         string workingDirectory,
-        XemuNetplayTunnel? netplay = null)
+        XemuNetplayTunnel? netplay = null,
+        ChihiroLinkSettings? chihiroLinkOverride = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -44,7 +49,9 @@ public static class XemuLaunchPlan
             chihiroDirectory = firmwareDirectory;
         }
 
-        ChihiroLinkSettings link = settings.Chihiro.Link ?? new ChihiroLinkSettings();
+        ChihiroLinkSettings link = chihiroLinkOverride
+                                   ?? settings.Chihiro.Link
+                                   ?? new ChihiroLinkSettings();
 
         // The core owns the picture. The shell only selects the filter and the
         // overlay; it never receives or presents frames. The pad section is a
