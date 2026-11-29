@@ -129,6 +129,13 @@ public static class AppIcons
     public static Geometry FastForward { get; } = Geometry.Parse(
         "M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z");
 
+    /// <summary>Network/globe glyph.</summary>
+    public static Geometry Network { get; } = Geometry.Parse(
+        "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z" +
+        "m-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93z" +
+        "m6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2" +
+        "c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z");
+
     /// <summary>Search glyph.</summary>
     public static Geometry Search { get; } = Geometry.Parse(
         "M10 4a6 6 0 1 0 3.47 10.9l4.3 4.3 1.42-1.42-4.3-4.3A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8z");

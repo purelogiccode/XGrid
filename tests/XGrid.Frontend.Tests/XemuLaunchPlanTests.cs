@@ -60,6 +60,38 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_AttachesTheNetplayTunnelForXbox()
+    {
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(),
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            new XemuNetplayTunnel(9368, 9369));
+
+        Assert.True(launch.NetplayEnabled);
+        Assert.Equal(9368, launch.NetplayBindPort);
+        Assert.Equal(9369, launch.NetplayBridgePort);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_DoesNotAttachTheNetplayTunnelToAChihiro()
+    {
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(),
+            Path.Combine(_root, "media", "game.bin"),
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            new XemuNetplayTunnel(9368, 9369));
+
+        Assert.False(launch.NetplayEnabled);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
     public void Create_DetectsARawHdd()
     {
         string raw = Path.Combine(_root, "firmware", "xbox_hdd.raw");

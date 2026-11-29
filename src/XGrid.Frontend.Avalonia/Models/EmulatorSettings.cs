@@ -97,6 +97,9 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the Sega Chihiro configuration.</summary>
     public ChihiroSettings Chihiro { get; set; } = new();
 
+    /// <summary>Gets or sets the Xbox System Link network-play options.</summary>
+    public NetplaySettings Netplay { get; set; } = new();
+
     /// <summary>Gets or sets the accent palette key.</summary>
     public string Accent { get; set; } = "Blue";
 
@@ -318,6 +321,7 @@ public sealed class EmulatorSettings
             Graphics = NullSafe.Value(Graphics, new GraphicsSettings()).Clone(),
             Audio = NullSafe.Value(Audio, new AudioSettings()).Clone(),
             Chihiro = NullSafe.Value(Chihiro, new ChihiroSettings()).Clone(),
+            Netplay = NullSafe.Value(Netplay, new NetplaySettings()).Clone(),
             LibraryFolders = [.. NullSafe.Value(LibraryFolders, new List<string>())],
             LibraryGridView = LibraryGridView,
             LibraryIconSize = LibraryIconSize,
@@ -392,6 +396,8 @@ public sealed class EmulatorSettings
         Audio.Normalize();
         Chihiro = NullSafe.Value(Chihiro, new ChihiroSettings());
         Chihiro.Normalize();
+        Netplay = NullSafe.Value(Netplay, new NetplaySettings());
+        Netplay.Normalize();
         if (string.IsNullOrWhiteSpace(Accent))
         {
             Accent = "Blue";

@@ -37,6 +37,27 @@
                      HorizontalAlignment="Center"
                      MaxWidth="420"
                      TextTrimming="CharacterEllipsis" />
+          <Border IsVisible="{Binding Shell.IsNetplayActive}"
+                  Background="{DynamicResource XgSurfaceAltBrush}"
+                  BorderBrush="{DynamicResource XgAccentBrush}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="7,2"
+                  Margin="0,2,0,0"
+                  HorizontalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Data="{x:Static local:AppIcons.Network}"
+                        Width="11"
+                        Height="11"
+                        Foreground="{DynamicResource XgAccentBrush}" />
+              <TextBlock Text="{Binding Shell.NetplayStatusText}"
+                         FontSize="10.5"
+                         MaxWidth="420"
+                         TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding Shell.NetplayStatusText}"
+                         Foreground="{DynamicResource XgAccentBrush}" />
+            </StackPanel>
+          </Border>
         </StackPanel>
 
         <StackPanel Grid.Column="2"

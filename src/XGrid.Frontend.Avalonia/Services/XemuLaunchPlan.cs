@@ -22,12 +22,14 @@ public static class XemuLaunchPlan
     /// <param name="width">Display width in physical pixels.</param>
     /// <param name="height">Display height in physical pixels.</param>
     /// <param name="workingDirectory">Directory for the generated config and the core log.</param>
+    /// <param name="netplay">Network-play tunnel, or null for the core's normal NAT.</param>
     public static XemuLaunchSettings Create(
         EmulatorSettings settings,
         string? discPath,
         int width,
         int height,
-        string workingDirectory)
+        string workingDirectory,
+        XemuNetplayTunnel? netplay = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -111,6 +113,9 @@ public static class XemuLaunchPlan
             ChihiroLinkCabinet = link.Cabinet,
             ChihiroLinkHost = link.Host,
             ChihiroLinkPort = link.Port,
+            NetplayEnabled = netplay is not null && !chihiro,
+            NetplayBindPort = netplay?.CorePort ?? 0,
+            NetplayBridgePort = netplay?.BridgePort ?? 0,
             RamMb = chihiro ? 128 : settings.RamMb,
             // The display control publishes 1x1 before its first layout pass.
             WindowWidth = Math.Max(64, width),

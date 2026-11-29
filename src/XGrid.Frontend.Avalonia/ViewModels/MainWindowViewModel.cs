@@ -18,6 +18,7 @@ using XGrid.Core.Xemu;
 using XGrid.Diagnostics.Donations;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Services.Netplay;
 using XGrid.Frontend.Avalonia.Views;
 using XGrid.Input;
 
@@ -79,6 +80,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _saveStatesNeedRefresh;
     private int _saveStateRefreshFailures;
     private CoreCapabilities? _coreCapabilities;
+    private NetplaySession? _netplay;
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
@@ -118,6 +120,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _showLogDock;
+
+    [ObservableProperty]
+    private bool _isNetplayActive;
+
+    [ObservableProperty]
+    private string _netplayStatusText = string.Empty;
 
     [ObservableProperty]
     private bool _isDonationCheckInProgress;
@@ -592,6 +600,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _sessionLoadAttempts = 0;
         _uiTimer.Stop();
         _toastTimer.Stop();
+        EndNetplay();
         _core.Dispose();
         Library.Dispose();
         foreach (XInputGamepadReader? reader in _gamepads)
@@ -1057,8 +1066,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             game?.Path,
             _coreDisplayWidth,
             _coreDisplayHeight,
-            workingDirectory);
-        FrontendTrace.Write($"filter={launch.PresentationFilter} overlay={launch.FpsOverlay}");
+            workingDirectory,
+            _netplay?.Tunnel);
+        FrontendTrace.Write(
+            $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} netplay={launch.NetplayEnabled}");
         _core.Start(launch);
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
@@ -1570,6 +1581,104 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool IsBiosReadyForSession => _launchOptions.BiosPath is { Length: > 0 } path
         ? File.Exists(path)
         : Config.IsBiosReady;
+
+    /// <summary>
+    /// Public command: hosts or joins a lobby room for the selected Xbox title,
+    /// then launches the game with the Ethernet bridge attached.
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenNetplayAsync()
+    {
+        if (IsRunning)
+        {
+            ShowToast("Stop the game before starting network play.");
+            return;
+        }
+
+        GameEntry? game = Library.SelectedGame?.Game;
+        if (game is null)
+        {
+            ShowToast("Select a game in the Library first.");
+            NavigateTo(PageKind.Library);
+            return;
+        }
+
+        if (game.IsChihiro)
+        {
+            ShowToast("Network play is for Xbox System Link titles. Chihiro link is in Settings.");
+            return;
+        }
+
+        if (!game.IsLaunchable)
+        {
+            ShowToast("Loose XBE files must be wrapped in an ISO or CHD image.");
+            return;
+        }
+
+        if (!IsBiosReadyForSession)
+        {
+            ShowToast("Choose a BIOS image first.");
+            NavigateTo(PageKind.Settings);
+            return;
+        }
+
+        if (_window is null)
+        {
+            ShowToast("The window is not ready yet.");
+            return;
+        }
+
+        game.ResolveTitleId();
+        NetplaySettings settings = Config.Netplay.Clone();
+        settings.Normalize();
+        NetplayLaunchSetup? setup;
+        try
+        {
+            setup = await NetplayWindow
+                .ShowAsync(_window, game, settings)
+                .ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException)
+        {
+            AddLog(LogLevel.Error, "Could not open Network Play: " + exception.Message);
+            ShowToast("Could not open Network Play: " + exception.Message);
+            return;
+        }
+
+        if (setup is null)
+        {
+            return;
+        }
+
+        ApplyNetplaySettings(setup);
+        NetplaySession session;
+        try
+        {
+            session = new NetplaySession(setup.Room, setup.Mode, LogNetplay);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+                                              or System.Net.Sockets.SocketException
+                                              or ArgumentException)
+        {
+            AddLog(LogLevel.Error, "Network play could not start: " + exception.Message);
+            ShowToast("Network play could not start: " + exception.Message);
+            return;
+        }
+
+        _netplay = session;
+        session.Start();
+        IsNetplayActive = true;
+        NetplayStatusText = session.StatusText;
+        AddLog(
+            LogLevel.Info,
+            (setup.Room.IsHost ? "Hosting" : "Joined") + " network-play room "
+            + setup.Room.JoinCode + " for " + game.Title + ".");
+        StartGame(game);
+        if (!IsRunning)
+        {
+            EndNetplay();
+        }
+    }
 
     /// <summary>Public command: starts a specific disc entry (or the configured disc).</summary>
     [RelayCommand]
@@ -2083,11 +2192,51 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void ApplyNetplaySettings(NetplayLaunchSetup setup)
+    {
+        Config.Netplay.LobbyUrl = setup.LobbyUrl;
+        Config.Netplay.DisplayName = setup.DisplayName;
+        Config.Netplay.Transport = setup.Mode switch
+        {
+            LobbyTransportMode.Direct => NetplaySettings.TransportDirect,
+            LobbyTransportMode.Relay => NetplaySettings.TransportRelay,
+            _ => NetplaySettings.TransportAuto,
+        };
+        try
+        {
+            _settingsStore.Save(Config);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(LogLevel.Warning, "Could not save the network-play settings: " + exception.Message);
+        }
+    }
+
+    private void LogNetplay(string message)
+    {
+        Dispatcher.UIThread.Post(() => AddLog(LogLevel.Info, message));
+    }
+
+    private void EndNetplay()
+    {
+        NetplaySession? session = _netplay;
+        _netplay = null;
+        if (session is not null)
+        {
+            session.Dispose();
+            AddLog(LogLevel.Info, "Network play ended.");
+        }
+
+        IsNetplayActive = false;
+        NetplayStatusText = string.Empty;
+    }
+
     private void OnCoreStopped(object? sender, XemuCoreStoppedEventArgs e)
     {
         Dispatcher.UIThread.Post(() =>
         {
             Library.CompletePlaySession();
+            EndNetplay();
             IsRunning = false;
             _stopRequested = false;
             _sessionSavePending = false;
@@ -2139,6 +2288,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollSaveStates();
         ResumeSessionWhenReady();
         PollDiscChange();
+        if (_netplay is not null)
+        {
+            string status = _netplay.StatusText;
+            if (!string.Equals(status, NetplayStatusText, StringComparison.Ordinal))
+            {
+                NetplayStatusText = status;
+            }
+        }
 
         // The core owns the picture, its pacing, filtering and overlay; the
         // shell only mirrors liveness so a crash is never silent.

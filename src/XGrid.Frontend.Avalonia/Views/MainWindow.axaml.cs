@@ -107,6 +107,11 @@ public partial class MainWindow : Window
         ExecuteShellCommand(static viewModel => viewModel.StopSessionCommand.Execute(null));
     }
 
+    private void OnMenuNetplay(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => viewModel.OpenNetplayCommand.Execute(null));
+    }
+
     private void OnMenuScreenshot(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.SaveScreenshotCommand.Execute(null));
