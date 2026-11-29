@@ -53,17 +53,24 @@ one.
 | **CRT curved** | The CRT beam/grille plus barrel curvature and corner vignette. |
 | **Bicubic (smooth)** | Four-tap Catmull-Rom scaling for a softer, high-quality picture. |
 | **Lanczos (crisp)** | Four-tap Lanczos-2 scaling with more edge definition. |
+| **Scale2x (pixel art)** | Five-tap edge-aware scaling for crisp pixel-art edges. |
+| **CRT slot mask** | CRT beam with a staggered slot mask. |
+| **CRT shadow mask** | CRT beam with a diagonal RGB dot mask. |
+| **CAS (sharpen)** | Five-tap contrast-adaptive sharpening. |
+| **FSR 1.0 (EASU+RCAS)** | Twelve-tap edge-adaptive upscale followed by RCAS sharpening. |
 
 Every filter is selected by the shell but **executed by the core's GPU final
 blit**. Nearest and bilinear change the GPU sampler; the masks and scalers run
 as a fragment shader. The shell never receives, copies or filters a frame.
 The mask filters use source-resolution coordinates, so the scanline/grille
 pattern stays stable at any window size. The scalers sample the source texture
-with four taps per axis and run entirely in the fragment shader. Nearest,
-bilinear, sharp bilinear and the CRT profiles are cheap; bicubic and Lanczos do
-16 texture fetches per fragment and are the expensive options at high output
-resolutions. The filter is a core setting; the core's **Texture filtering**
-setting is separate.
+with four taps per axis. Scale2x uses the five-neighbour EPX rule and CAS five taps.
+FSR 1.0 is the exception: EASU writes a full-size intermediate texture and RCAS
+sharpens it in a second GPU pass, so the picture never leaves the core.
+Nearest, bilinear, sharp bilinear, CAS and the CRT profiles are cheap; bicubic
+and Lanczos do 16 texture fetches per fragment, and FSR does 12 taps plus a
+five-tap sharpen. The filter is a core setting; the core's **Texture
+filtering** setting is separate.
 
 ## Core rendering settings
 

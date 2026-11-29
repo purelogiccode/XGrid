@@ -24,12 +24,18 @@ swapchain; the shell never copies, filters or redraws a frame.
 | CRT curved | CRT beam/grille plus barrel curvature and vignette. |
 | Bicubic | Four-tap Catmull-Rom high-quality scaling. |
 | Lanczos | Four-tap Lanczos-2 scaling with more edge definition. |
+| Scale2x | Five-tap edge-aware pixel-art scaling. |
+| CRT slot mask | Smooth beam with a staggered slot mask. |
+| CRT shadow mask | Smooth beam with a diagonal RGB dot mask. |
+| CAS | Five-tap contrast-adaptive sharpening. |
+| FSR 1.0 | Twelve-tap EASU upscale plus a second RCAS sharpen pass. |
 
 Every filter is selected by the shell but executed by the core's **GPU final
 blit**. Nearest and bilinear change the sampler; masks and scalers run in a
 fragment shader. The shell never copies or filters a frame. Masks use source
 coordinates so the pattern stays stable; the scalers use four source taps per
-axis. The filter is separate from the core's **Texture filtering** setting.
+axis, Scale2x the five-neighbour EPX rule, CAS five taps and FSR a two-pass EASU/RCAS
+chain. The filter is separate from the core's **Texture filtering** setting.
 
 ## Rendering settings
 

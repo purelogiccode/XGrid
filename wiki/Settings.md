@@ -70,7 +70,7 @@ See [Network play](Network-Play).
 - **Aspect ratio** - Auto, Native, 4:3, 16:9.
 - **Fit mode** — Scale, Center, Stretch.
 - **AV pack** — HDTV, Composite, S-Video, SCART, VGA, RFU, None.
-- **Presentation filter** — Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos; applied by
+- **Presentation filter** — Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0; applied by
   the core.
 
 ## Audio

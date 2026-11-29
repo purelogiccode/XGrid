@@ -13,7 +13,7 @@ per-component copyright lines and attribution live in
 | `GPL-3.0.txt` | GCC runtime (`libgcc_s_seh-1.dll`, `libstdc++-6.dll`) |
 | `GCC-exception-3.1.txt` | GCC runtime library exception |
 | `Apache-2.0.txt` | OpenSSL |
-| `MIT.txt` | Avalonia, CommunityToolkit.Mvvm, Iced, XISOSharp, CHDSharp, Silk.NET.OpenGL, NAudio, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads |
+| `MIT.txt` | Avalonia, CommunityToolkit.Mvvm, Iced, XISOSharp, CHDSharp, Silk.NET.OpenGL, NAudio, AMD FidelityFX FSR 1.0, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads |
 | `BSD-2-Clause.txt` | libsamplerate, LZ4, xxHash |
 | `BSD-3-Clause.txt` | libchdr, PCRE2, libssh2, libslirp, Zstandard, winpthreads |
 | `Zlib.txt` | SDL3, zlib |

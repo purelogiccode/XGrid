@@ -218,7 +218,7 @@ public sealed class XemuCoreSession : IDisposable
     }
 
     /// <summary>Selects the core-side presentation filter for a running core.</summary>
-    /// <param name="filter">Filter key (nearest, bilinear, scanline, crt).</param>
+    /// <param name="filter">Filter key from <see cref="XemuPresentationFilter"/>.</param>
     /// <returns>True when the running core accepted the change.</returns>
     public bool TrySetPresentationFilter(string filter)
     {

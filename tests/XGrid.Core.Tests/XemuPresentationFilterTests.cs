@@ -20,6 +20,11 @@ public sealed class XemuPresentationFilterTests
     [InlineData(XemuPresentationFilter.CrtCurved, 5)]
     [InlineData(XemuPresentationFilter.Bicubic, 6)]
     [InlineData(XemuPresentationFilter.Lanczos, 7)]
+    [InlineData(XemuPresentationFilter.Scale2x, 8)]
+    [InlineData(XemuPresentationFilter.CrtSlot, 9)]
+    [InlineData(XemuPresentationFilter.CrtShadow, 10)]
+    [InlineData(XemuPresentationFilter.Cas, 11)]
+    [InlineData(XemuPresentationFilter.Fsr, 12)]
     public void ToCoreValue_MapsEverySupportedFilter(string key, int expected)
     {
         Assert.Equal(expected, XemuPresentationFilter.ToCoreValue(key));
@@ -39,7 +44,7 @@ public sealed class XemuPresentationFilterTests
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var values = new HashSet<int>();
-        Assert.Equal(8, XemuPresentationFilter.All.Count);
+        Assert.Equal(13, XemuPresentationFilter.All.Count);
         foreach ((string key, string label) in XemuPresentationFilter.All)
         {
             Assert.True(keys.Add(key), "Duplicate filter key: " + key);

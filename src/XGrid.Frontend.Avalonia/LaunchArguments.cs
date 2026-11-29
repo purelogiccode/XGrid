@@ -160,7 +160,9 @@ public sealed record LaunchArguments
           --renderer <name>           D3D11, OPENGL, VULKAN or NULL.
           --scale <1-8>               Internal surface scale.
           --filtering <mode>          Core texture filtering: linear or nearest.
-          --filter <mode>             Presentation filter: nearest, bilinear, scanline, crt, sharp-bilinear, crt-curved, bicubic or lanczos.
+          --filter <mode>             Presentation filter: nearest, bilinear, scanline, crt,
+                                      sharp-bilinear, crt-curved, bicubic, lanczos, scale2x,
+                                      crt-slot, crt-shadow, cas or fsr.
           --aspect <mode>             native, auto, 4x3 or 16x9.
           --fit <mode>                center, scale or stretch.
           --ram <64|128>              Guest RAM in megabytes.
@@ -804,7 +806,7 @@ public sealed record LaunchArguments
                 }
             }
 
-            Errors.Add($"Unknown presentation filter '{value}'. Use nearest, bilinear, scanline, crt, sharp-bilinear, crt-curved, bicubic or lanczos.");
+            Errors.Add($"Unknown presentation filter '{value}'. Use nearest, bilinear, scanline, crt, sharp-bilinear, crt-curved, bicubic, lanczos, scale2x, crt-slot, crt-shadow, cas or fsr.");
         }
 
         private void SetAspectRatio(string value)

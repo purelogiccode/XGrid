@@ -72,7 +72,7 @@ public sealed class TitleOverrideItemTests
             item.FilteringOptions.Select(option => option.Key),
             StringComparer.Ordinal);
         Assert.Equal(
-            ["", "nearest", "bilinear", "scanline", "crt", "sharp-bilinear", "crt-curved", "bicubic", "lanczos"],
+            ["", "nearest", "bilinear", "scanline", "crt", "sharp-bilinear", "crt-curved", "bicubic", "lanczos", "scale2x", "crt-slot", "crt-shadow", "cas", "fsr"],
             item.FilterOptions.Select(option => option.Key),
             StringComparer.Ordinal);
     }

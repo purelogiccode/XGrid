@@ -42,7 +42,7 @@ platform.
 | `--renderer <name>` | `OPENGL`, `VULKAN`, `D3D11` (Windows builds) or `NULL`. |
 | `--scale <1-8>` | Internal surface scale. |
 | `--filtering <mode>` | Core texture filtering: `linear` or `nearest`. |
-| `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic` or `lanczos`. |
+| `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `--aspect <mode>` | `native`, `auto`, `4x3` (or `4:3`) or `16x9` (or `16:9`). |
 | `--fit <mode>` | `center`, `scale` or `stretch`. |
 | `--ram <64\|128>` | Guest RAM in megabytes. |
@@ -133,7 +133,7 @@ The shell writes indented JSON. The main fields are:
 | `SaveStateOnExit` | Write the `xgrid-session` snapshot before stopping the console. |
 | `ResumeStateOnStart` | Restore `xgrid-session` when Power On / Off starts the dashboard. |
 | `CoreHosting` | `in-process` or `process`. |
-| `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic` or `lanczos`. |
+| `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
 | `Input` | Keyboard and gamepad maps, player-to-XInput-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
@@ -228,7 +228,7 @@ fall back.
 | `XGRID_XEMU_CORE` | Override the core executable path. |
 | `XGRID_DISPLAY_SHM` | Display sink name (set by the shell for a separate core process; named file mapping on Windows, POSIX shared memory on Unix). |
 | `XGRID_INPUT_SHM` | Input sink name (set by the shell for the separate process on Windows). |
-| `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`). |
+| `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
 | `XGRID_FPS_OVERLAY` | `1` draws the core FPS/frame-time overlay. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second; `0` or unset is unlimited. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set. |

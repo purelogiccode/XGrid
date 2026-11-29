@@ -332,6 +332,11 @@ public sealed class LaunchArgumentsTests
     [InlineData(XemuPresentationFilter.CrtCurved)]
     [InlineData(XemuPresentationFilter.Bicubic)]
     [InlineData(XemuPresentationFilter.Lanczos)]
+    [InlineData(XemuPresentationFilter.Scale2x)]
+    [InlineData(XemuPresentationFilter.CrtSlot)]
+    [InlineData(XemuPresentationFilter.CrtShadow)]
+    [InlineData(XemuPresentationFilter.Cas)]
+    [InlineData(XemuPresentationFilter.Fsr)]
     public void Parse_AcceptsTheGpuOnlyPresentationFilters(string key)
     {
         LaunchArguments options = LaunchArguments.Parse(["--filter=" + key]);

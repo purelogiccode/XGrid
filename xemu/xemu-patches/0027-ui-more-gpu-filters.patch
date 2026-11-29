@@ -1,0 +1,554 @@
+diff --git a/xemu/ui/xui/gl-helpers.cc b/xemu/ui/xui/gl-helpers.cc
+index 92eb1198..82087d7c 100644
+--- a/xemu/ui/xui/gl-helpers.cc
++++ b/xemu/ui/xui/gl-helpers.cc
+@@ -60,6 +60,7 @@ typedef struct DecalShader_
+     GLint time_loc;
+     GLint scale_loc;
+     GLint present_filter_loc;
++    GLint pass_loc;
+     GLint frame_size_loc;
+     GLint palette_loc[256];
+ } DecalShader;
+@@ -68,6 +69,13 @@ static DecalShader *g_decal_shader,
+                    *g_logo_shader,
+                    *g_framebuffer_shader;
+ 
++/*
++ * FSR 1.0 runs EASU into this full-size intermediate texture, then RCAS draws
++ * the sharpened result to the real framebuffer. Both passes stay on the GPU.
++ */
++static GLuint g_fsr_fbo, g_fsr_tex;
++static int g_fsr_width, g_fsr_height;
++
+ GLint Fbo::vp[4];
+ GLint Fbo::original_fbo;
+ bool Fbo::blend;
+@@ -242,6 +250,7 @@ void main() {
+ uniform sampler2D tex;
+ uniform uint palette[256];
+ uniform int in_PresentFilter;
++uniform int in_Pass;
+ uniform vec2 in_FrameSize;
+ in  vec2 Texcoord;
+ out vec4 out_Color;
+@@ -254,6 +263,11 @@ const int FILTER_SHARP_BILINEAR = 4;
+ const int FILTER_CRT_CURVED = 5;
+ const int FILTER_BICUBIC = 6;
+ const int FILTER_LANCZOS = 7;
++const int FILTER_SCALE2X = 8;
++const int FILTER_CRT_SLOT = 9;
++const int FILTER_CRT_SHADOW = 10;
++const int FILTER_CAS = 11;
++const int FILTER_FSR = 12;
+ const float PI = 3.14159265358979323846;
+ 
+ float gamma_ch(int ch, float col)
+@@ -341,6 +355,263 @@ vec4 sample_scaled(vec2 uv, int mode)
+     return total > 0.0 ? sum / total : texture(tex, clamp_uv(uv));
+ }
+ 
++/*
++ * Fetch the texel at an integer source-pixel coordinate. The +0.5 selects the
++ * texel center; the edge clamp keeps out-of-range neighbours stable.
++ */
++vec4 texel4(vec2 p)
++{
++    return texture(tex, clamp_uv((p + 0.5) / in_FrameSize));
++}
++
++/*
++ * Scale2x/EPX: choose one of the four sub-pixels from the 3x3 neighbourhood.
++ * All comparisons use the raw source colour; gamma is applied afterwards.
++ */
++vec4 scale2x_filter(vec2 uv)
++{
++    vec2 pos = uv * in_FrameSize - 0.5;
++    vec2 base = floor(pos);
++    vec2 fraction = pos - base;
++
++    vec4 b = texel4(base + vec2( 0.0, -1.0));
++    vec4 d = texel4(base + vec2(-1.0,  0.0));
++    vec4 e = texel4(base);
++    vec4 f = texel4(base + vec2( 1.0,  0.0));
++    vec4 h = texel4(base + vec2( 0.0,  1.0));
++
++    bool left = fraction.x < 0.5;
++    bool bottom = fraction.y < 0.5;
++    bool split = any(notEqual(b.rgb, h.rgb)) && any(notEqual(d.rgb, f.rgb));
++
++    if (!split) {
++        return e;
++    }
++
++    if (left && bottom) {
++        return any(notEqual(d.rgb, b.rgb)) ? e : d;
++    }
++    if (!left && bottom) {
++        return any(notEqual(b.rgb, f.rgb)) ? e : f;
++    }
++    if (left && !bottom) {
++        return any(notEqual(d.rgb, h.rgb)) ? e : d;
++    }
++    return any(notEqual(h.rgb, f.rgb)) ? e : f;
++}
++
++/*
++ * Contrast-adaptive sharpening: a five-tap high-pass limited to the local
++ * neighbourhood so edges gain definition without bright or dark halos.
++ */
++vec3 cas_filter(vec2 uv)
++{
++    vec2 texel = 1.0 / in_FrameSize;
++    vec3 center = gamma(texture(tex, uv)).rgb;
++    vec3 north = gamma(texture(tex, clamp_uv(uv + vec2(0.0, texel.y)))).rgb;
++    vec3 south = gamma(texture(tex, clamp_uv(uv - vec2(0.0, texel.y)))).rgb;
++    vec3 east = gamma(texture(tex, clamp_uv(uv + vec2(texel.x, 0.0)))).rgb;
++    vec3 west = gamma(texture(tex, clamp_uv(uv - vec2(texel.x, 0.0)))).rgb;
++
++    vec3 low = min(min(north, south), min(east, west));
++    vec3 high = max(max(north, south), max(east, west));
++    vec3 blur = (north + south + east + west) * 0.25;
++    vec3 sharpened = center + (center - blur) * 0.35;
++    return clamp(sharpened, low, high);
++}
++
++/*
++ * CRT phosphor masks. The aperture grille is vertical RGB stripes, the slot
++ * mask staggers the stripes every other row, and the shadow mask uses a
++ * diagonal RGB dot pattern.
++ */
++vec3 crt_mask(vec2 uv, int filter)
++{
++    ivec2 p = ivec2(uv * in_FrameSize);
++    int column;
++
++    if (filter == FILTER_CRT_SLOT) {
++        column = (p.x + ((p.y & 1) * 2)) % 3;
++    } else if (filter == FILTER_CRT_SHADOW) {
++        column = (p.x + p.y * 2) % 3;
++    } else {
++        column = p.x % 3;
++    }
++
++    if (column == 0) {
++        return vec3(1.0, 1.0, 0.82);
++    }
++    if (column == 1) {
++        return vec3(1.0, 0.82, 1.0);
++    }
++    return vec3(0.82, 1.0, 1.0);
++}
++
++/*
++ * FSR 1.0 EASU/RCAS, adapted from AMD FidelityFX Super Resolution 1.0
++ * (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT license).
++ * See THIRD_PARTY_NOTICES.md and xemu-patches/0027-ui-more-gpu-filters.patch.
++ *
++ * EASU: edge-adaptive spatial upsampling. The 12 source taps are fetched
++ * directly, gamma corrected through the DAC palette, and combined with a
++ * directional approximation of the Lanczos-2 kernel. The result is limited to
++ * the four nearest source texels to suppress ringing.
++ */
++vec3 easu_texel(vec2 p)
++{
++    return gamma(texel4(p)).rgb;
++}
++
++void easu_set(inout vec2 dir, inout float len, vec2 fraction,
++              bool s, bool t, bool u, bool v,
++              float la, float lb, float lc, float ld, float le)
++{
++    float w = 0.0;
++    if (s) {
++        w = (1.0 - fraction.x) * (1.0 - fraction.y);
++    } else if (t) {
++        w = fraction.x * (1.0 - fraction.y);
++    } else if (u) {
++        w = (1.0 - fraction.x) * fraction.y;
++    } else if (v) {
++        w = fraction.x * fraction.y;
++    }
++
++    float dc = ld - lc;
++    float cb = lc - lb;
++    float lenX = max(abs(dc), abs(cb));
++    lenX = lenX > 0.0 ? 1.0 / lenX : 0.0;
++    float dirX = ld - lb;
++    dir.x += dirX * w;
++    lenX = clamp(abs(dirX) * lenX, 0.0, 1.0);
++    len += lenX * lenX * w;
++
++    float ec = le - lc;
++    float ca = lc - la;
++    float lenY = max(abs(ec), abs(ca));
++    lenY = lenY > 0.0 ? 1.0 / lenY : 0.0;
++    float dirY = le - la;
++    dir.y += dirY * w;
++    lenY = clamp(abs(dirY) * lenY, 0.0, 1.0);
++    len += lenY * lenY * w;
++}
++
++void easu_tap(inout vec3 accum, inout float weight, vec2 off, vec2 dir,
++              vec2 len, float lobe, float clip_point, vec3 color)
++{
++    vec2 v;
++    v.x = off.x * dir.x + off.y * dir.y;
++    v.y = off.x * (-dir.y) + off.y * dir.x;
++    v *= len;
++
++    float d2 = min(dot(v, v), clip_point);
++    float wB = (2.0 / 5.0) * d2 - 1.0;
++    float wA = lobe * d2 - 1.0;
++    wB *= wB;
++    wA *= wA;
++    wB = (25.0 / 16.0) * wB - (25.0 / 16.0 - 1.0);
++    float w = wB * wA;
++    accum += color * w;
++    weight += w;
++}
++
++vec3 fsr_easu(vec2 uv)
++{
++    vec2 pp = uv * in_FrameSize - 0.5;
++    vec2 fp = floor(pp);
++    vec2 fraction = pp - fp;
++
++    vec3 b = easu_texel(fp + vec2( 0.0, -1.0));
++    vec3 c = easu_texel(fp + vec2( 1.0, -1.0));
++    vec3 e = easu_texel(fp + vec2(-1.0,  0.0));
++    vec3 f = easu_texel(fp);
++    vec3 g = easu_texel(fp + vec2( 1.0,  0.0));
++    vec3 h = easu_texel(fp + vec2( 2.0,  0.0));
++    vec3 i = easu_texel(fp + vec2(-1.0,  1.0));
++    vec3 j = easu_texel(fp + vec2( 0.0,  1.0));
++    vec3 k = easu_texel(fp + vec2( 1.0,  1.0));
++    vec3 l = easu_texel(fp + vec2( 2.0,  1.0));
++    vec3 n = easu_texel(fp + vec2( 0.0,  2.0));
++    vec3 o = easu_texel(fp + vec2( 1.0,  2.0));
++
++    float bL = dot(b, vec3(0.5, 1.0, 0.5));
++    float cL = dot(c, vec3(0.5, 1.0, 0.5));
++    float eL = dot(e, vec3(0.5, 1.0, 0.5));
++    float fL = dot(f, vec3(0.5, 1.0, 0.5));
++    float gL = dot(g, vec3(0.5, 1.0, 0.5));
++    float hL = dot(h, vec3(0.5, 1.0, 0.5));
++    float iL = dot(i, vec3(0.5, 1.0, 0.5));
++    float jL = dot(j, vec3(0.5, 1.0, 0.5));
++    float kL = dot(k, vec3(0.5, 1.0, 0.5));
++    float lL = dot(l, vec3(0.5, 1.0, 0.5));
++    float nL = dot(n, vec3(0.5, 1.0, 0.5));
++    float oL = dot(o, vec3(0.5, 1.0, 0.5));
++
++    vec2 dir = vec2(0.0);
++    float len = 0.0;
++    easu_set(dir, len, fraction, true,  false, false, false, bL, eL, fL, gL, jL);
++    easu_set(dir, len, fraction, false, true,  false, false, cL, fL, gL, hL, kL);
++    easu_set(dir, len, fraction, false, false, true,  false, fL, iL, jL, kL, nL);
++    easu_set(dir, len, fraction, false, false, false, true,  gL, jL, kL, lL, oL);
++
++    float dirR = dot(dir, dir);
++    vec2 dirN = dirR < 1.0 / 32768.0
++        ? vec2(1.0, 0.0)
++        : dir * inversesqrt(dirR);
++    len *= 0.5;
++    len *= len;
++    float stretch = dot(dirN, dirN) / max(abs(dirN.x), abs(dirN.y));
++    vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
++    float lobe = 0.5 + ((0.25 - 0.04) - 0.5) * len;
++    float clip_point = 1.0 / lobe;
++
++    vec3 min4 = min(min(f, g), min(j, k));
++    vec3 max4 = max(max(f, g), max(j, k));
++    vec3 accum = vec3(0.0);
++    float weight = 0.0;
++
++    easu_tap(accum, weight, vec2( 0.0, -1.0) - fraction, dirN, len2, lobe, clip_point, b);
++    easu_tap(accum, weight, vec2( 1.0, -1.0) - fraction, dirN, len2, lobe, clip_point, c);
++    easu_tap(accum, weight, vec2(-1.0,  1.0) - fraction, dirN, len2, lobe, clip_point, i);
++    easu_tap(accum, weight, vec2( 0.0,  1.0) - fraction, dirN, len2, lobe, clip_point, j);
++    easu_tap(accum, weight, vec2( 0.0,  0.0) - fraction, dirN, len2, lobe, clip_point, f);
++    easu_tap(accum, weight, vec2(-1.0,  0.0) - fraction, dirN, len2, lobe, clip_point, e);
++    easu_tap(accum, weight, vec2( 1.0,  1.0) - fraction, dirN, len2, lobe, clip_point, k);
++    easu_tap(accum, weight, vec2( 2.0,  1.0) - fraction, dirN, len2, lobe, clip_point, l);
++    easu_tap(accum, weight, vec2( 2.0,  0.0) - fraction, dirN, len2, lobe, clip_point, h);
++    easu_tap(accum, weight, vec2( 1.0,  0.0) - fraction, dirN, len2, lobe, clip_point, g);
++    easu_tap(accum, weight, vec2( 1.0,  2.0) - fraction, dirN, len2, lobe, clip_point, o);
++    easu_tap(accum, weight, vec2( 0.0,  2.0) - fraction, dirN, len2, lobe, clip_point, n);
++
++    if (weight <= 0.0) {
++        return f;
++    }
++    return clamp(accum / weight, min4, max4);
++}
++
++/*
++ * FSR 1.0 RCAS: robust contrast-adaptive sharpening. It runs as a second GPU
++ * pass over the EASU result; no picture data leaves the core.
++ */
++vec3 fsr_rcas(vec2 uv)
++{
++    vec2 texel = 1.0 / in_FrameSize;
++    vec3 b = texture(tex, clamp_uv(uv + vec2( 0.0,  texel.y))).rgb;
++    vec3 d = texture(tex, clamp_uv(uv + vec2(-texel.x, 0.0))).rgb;
++    vec3 e = texture(tex, uv).rgb;
++    vec3 f = texture(tex, clamp_uv(uv + vec2( texel.x, 0.0))).rgb;
++    vec3 h = texture(tex, clamp_uv(uv + vec2( 0.0, -texel.y))).rgb;
++
++    vec3 mn4 = min(min(b, d), min(f, h));
++    vec3 mx4 = max(max(b, d), max(f, h));
++    vec3 hitMin = min(mn4, e) / max(4.0 * mx4, vec3(1.0e-6));
++    vec3 hitMax = (1.0 - max(mx4, e)) / min(4.0 * mn4 - 4.0, vec3(-1.0e-6));
++    vec3 lobeRGB = max(-hitMin, hitMax);
++    float lobe = max(-0.1875, min(max(max(lobeRGB.r, lobeRGB.g), lobeRGB.b), 0.0)) * 0.87;
++    float rcpL = 1.0 / (4.0 * lobe + 1.0);
++    return clamp((lobe * (b + d + f + h) + e) * rcpL, 0.0, 1.0);
++}
++
+ vec2 curve_uv(vec2 uv)
+ {
+     vec2 centered = uv * 2.0 - 1.0;
+@@ -359,23 +630,16 @@ vec4 present_filter(vec4 col, vec2 uv)
+     }
+ 
+     /*
+-     * The CRT profile uses a smooth beam rather than a hard every-other-row
+-     * cut, then applies an aperture-grille column mask. It is still a few ALU
+-     * operations and one texture fetch per fragment.
++     * The CRT profiles use a smooth beam rather than a hard every-other-row
++     * cut, then apply an aperture-grille, slot or shadow-mask column pattern.
++     * They are still a few ALU operations and one texture fetch per fragment.
+      */
+-    if (in_PresentFilter == FILTER_CRT || in_PresentFilter == FILTER_CRT_CURVED) {
++    if (in_PresentFilter == FILTER_CRT || in_PresentFilter == FILTER_CRT_CURVED
++        || in_PresentFilter == FILTER_CRT_SLOT
++        || in_PresentFilter == FILTER_CRT_SHADOW) {
+         float beam = fract(uv.y * in_FrameSize.y);
+         col.rgb *= 0.72 + 0.28 * sin(PI * beam);
+-
+-        int x = int(uv.x * in_FrameSize.x);
+-        int column = x % 3;
+-        if (column == 0) {
+-            col.b *= 0.82;
+-        } else if (column == 1) {
+-            col.g *= 0.82;
+-        } else {
+-            col.r *= 0.82;
+-        }
++        col.rgb *= crt_mask(uv, in_PresentFilter);
+ 
+         if (in_PresentFilter == FILTER_CRT_CURVED) {
+             vec2 centered = uv * 2.0 - 1.0;
+@@ -392,6 +656,13 @@ void main()
+     int filter = in_PresentFilter;
+     vec2 uv = Texcoord;
+ 
++    if (filter == FILTER_FSR) {
++        out_Color = in_Pass == 1
++            ? vec4(fsr_rcas(uv), 1.0)
++            : vec4(fsr_easu(uv), 1.0);
++        return;
++    }
++
+     if (filter == FILTER_CRT_CURVED) {
+         uv = curve_uv(uv);
+         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+@@ -400,9 +671,16 @@ void main()
+         }
+     }
+ 
++    if (filter == FILTER_CAS) {
++        out_Color = vec4(cas_filter(uv), 1.0);
++        return;
++    }
++
+     vec4 source;
+     if (filter == FILTER_SHARP_BILINEAR) {
+         source = texture(tex, sharp_bilinear_uv(uv));
++    } else if (filter == FILTER_SCALE2X) {
++        source = scale2x_filter(uv);
+     } else if (filter == FILTER_BICUBIC || filter == FILTER_LANCZOS) {
+         source = sample_scaled(uv, filter);
+     } else {
+@@ -469,6 +747,7 @@ void main() {
+     s->time_loc = glGetUniformLocation(s->prog, "iTime");
+     s->scale_loc = glGetUniformLocation(s->prog, "scale");
+     s->present_filter_loc = glGetUniformLocation(s->prog, "in_PresentFilter");
++    s->pass_loc = glGetUniformLocation(s->prog, "in_Pass");
+     s->frame_size_loc = glGetUniformLocation(s->prog, "in_FrameSize");
+     for (int i = 0; i < 256; i++) {
+         char name[64];
+@@ -1045,6 +1324,45 @@ void ScaleDimensions(int src_width, int src_height, int max_width, int max_heigh
+     }
+ }
+ 
++static void EnsureFsrTarget(int width, int height)
++{
++    if (g_fsr_fbo != 0 && g_fsr_width == width && g_fsr_height == height) {
++        return;
++    }
++
++    if (g_fsr_tex != 0) {
++        glDeleteTextures(1, &g_fsr_tex);
++        g_fsr_tex = 0;
++    }
++    if (g_fsr_fbo != 0) {
++        glDeleteFramebuffers(1, &g_fsr_fbo);
++        g_fsr_fbo = 0;
++    }
++
++    glGenTextures(1, &g_fsr_tex);
++    glBindTexture(GL_TEXTURE_2D, g_fsr_tex);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA,
++                 GL_UNSIGNED_BYTE, NULL);
++
++    glGenFramebuffers(1, &g_fsr_fbo);
++    GLint original = GetCurrentFbo();
++    glBindFramebuffer(GL_FRAMEBUFFER, g_fsr_fbo);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
++                           GL_TEXTURE_2D, g_fsr_tex, 0);
++    GLenum draw_buffers[1] = { GL_COLOR_ATTACHMENT0 };
++    glDrawBuffers(1, draw_buffers);
++    assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
++    glBindFramebuffer(GL_FRAMEBUFFER, original);
++
++    g_fsr_width = width;
++    g_fsr_height = height;
++}
++
+ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
+ {
+     glActiveTexture(GL_TEXTURE0);
+@@ -1097,15 +1415,10 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
+ 
+     DecalShader *s = g_framebuffer_shader;
+     s->flip = flip;
+-    glViewport(0, 0, width, height);
+     glUseProgram(s->prog);
+     glBindVertexArray(s->vao);
+-    glUniform1i(s->flipy_loc, s->flip);
+-    glUniform4f(s->scale_offset_loc, scale[0], scale[1], 0, 0);
+-    glUniform4f(s->tex_scale_offset_loc, 1.0, 1.0, 0, 0);
+     glUniform1i(s->tex_loc, 0);
+     glUniform1i(s->present_filter_loc, filter);
+-    glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+ 
+     const uint8_t *palette = nv2a_get_dac_palette();
+     for (int i = 0; i < 256; i++) {
+@@ -1119,9 +1432,60 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
+     glClearColor(0, 0, 0, 1);
+     glClear(GL_COLOR_BUFFER_BIT);
+ 
+-    if (!nv2a_get_screen_off()) {
++    if (nv2a_get_screen_off()) {
++        return;
++    }
++
++    if (filter == XGRID_FILTER_FSR) {
++        int vp_w = (int)(width * scale[0] + 0.5f);
++        int vp_h = (int)(height * scale[1] + 0.5f);
++        if (vp_w < 1) {
++            vp_w = 1;
++        }
++        if (vp_h < 1) {
++            vp_h = 1;
++        }
++
++        EnsureFsrTarget(vp_w, vp_h);
++        glBindTexture(GL_TEXTURE_2D, tex);
++
++        GLint original_fbo = GetCurrentFbo();
++
++        // EASU: upscale the source into the intermediate texture.
++        glBindFramebuffer(GL_FRAMEBUFFER, g_fsr_fbo);
++        glViewport(0, 0, vp_w, vp_h);
++        glClearColor(0, 0, 0, 1);
++        glClear(GL_COLOR_BUFFER_BIT);
++        glUniform1i(s->flipy_loc, 0);
++        glUniform4f(s->scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
++        glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
++        glUniform1i(s->present_filter_loc, filter);
++        glUniform1i(s->pass_loc, 0);
++        glUniform2f(s->frame_size_loc, (float)tw, (float)th);
++        glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
++
++        // RCAS: sharpen the EASU result while presenting it.
++        glBindFramebuffer(GL_FRAMEBUFFER, original_fbo);
++        glViewport(0, 0, width, height);
++        glActiveTexture(GL_TEXTURE0);
++        glBindTexture(GL_TEXTURE_2D, g_fsr_tex);
++        glUniform1i(s->flipy_loc, s->flip);
++        glUniform4f(s->scale_offset_loc, scale[0], scale[1], 0.0f, 0.0f);
++        glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
++        glUniform1i(s->present_filter_loc, filter);
++        glUniform1i(s->pass_loc, 1);
++        glUniform2f(s->frame_size_loc, (float)vp_w, (float)vp_h);
+         glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
++        return;
+     }
++
++    glViewport(0, 0, width, height);
++    glUniform1i(s->flipy_loc, s->flip);
++    glUniform4f(s->scale_offset_loc, scale[0], scale[1], 0.0f, 0.0f);
++    glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
++    glUniform1i(s->pass_loc, 0);
++    glUniform2f(s->frame_size_loc, (float)tw, (float)th);
++    glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+ }
+ 
+ static float GetDisplayAspectRatio(int width, int height)
+diff --git a/xemu/xgrid-core/display/xgrid-display.c b/xemu/xgrid-core/display/xgrid-display.c
+index 253bb08d..343f24e8 100644
+--- a/xemu/xgrid-core/display/xgrid-display.c
++++ b/xemu/xgrid-core/display/xgrid-display.c
+@@ -77,13 +77,28 @@ static int filter_from_environment(void)
+     if (strcmp(value, "lanczos") == 0) {
+         return XGRID_FILTER_LANCZOS;
+     }
++    if (strcmp(value, "scale2x") == 0) {
++        return XGRID_FILTER_SCALE2X;
++    }
++    if (strcmp(value, "crt-slot") == 0) {
++        return XGRID_FILTER_CRT_SLOT;
++    }
++    if (strcmp(value, "crt-shadow") == 0) {
++        return XGRID_FILTER_CRT_SHADOW;
++    }
++    if (strcmp(value, "cas") == 0) {
++        return XGRID_FILTER_CAS;
++    }
++    if (strcmp(value, "fsr") == 0) {
++        return XGRID_FILTER_FSR;
++    }
+ 
+     return XGRID_FILTER_NEAREST;
+ }
+ 
+ int xgrid_present_set_filter(int filter)
+ {
+-    if (filter < XGRID_FILTER_NEAREST || filter > XGRID_FILTER_LANCZOS) {
++    if (filter < XGRID_FILTER_NEAREST || filter > XGRID_FILTER_FSR) {
+         return -1;
+     }
+ 
+diff --git a/xemu/xgrid-core/display/xgrid-display.h b/xemu/xgrid-core/display/xgrid-display.h
+index 3e64f9ad..f347b6d7 100644
+--- a/xemu/xgrid-core/display/xgrid-display.h
++++ b/xemu/xgrid-core/display/xgrid-display.h
+@@ -38,6 +38,11 @@ typedef enum XGridPresentFilter {
+     XGRID_FILTER_CRT_CURVED = 5,
+     XGRID_FILTER_BICUBIC = 6,
+     XGRID_FILTER_LANCZOS = 7,
++    XGRID_FILTER_SCALE2X = 8,
++    XGRID_FILTER_CRT_SLOT = 9,
++    XGRID_FILTER_CRT_SHADOW = 10,
++    XGRID_FILTER_CAS = 11,
++    XGRID_FILTER_FSR = 12,
+ } XGridPresentFilter;
+ 
+ /**

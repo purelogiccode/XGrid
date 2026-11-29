@@ -33,6 +33,21 @@ public static class XemuPresentationFilter
     /// <summary>Filter key: four-tap Lanczos-2 scaling.</summary>
     public const string Lanczos = "lanczos";
 
+    /// <summary>Filter key: Scale2x/EPX edge-aware pixel-art scaling.</summary>
+    public const string Scale2x = "scale2x";
+
+    /// <summary>Filter key: CRT beam plus a staggered slot mask.</summary>
+    public const string CrtSlot = "crt-slot";
+
+    /// <summary>Filter key: CRT beam plus a shadow-mask dot pattern.</summary>
+    public const string CrtShadow = "crt-shadow";
+
+    /// <summary>Filter key: contrast-adaptive sharpening.</summary>
+    public const string Cas = "cas";
+
+    /// <summary>Filter key: FSR 1.0 EASU upscaling with RCAS sharpening.</summary>
+    public const string Fsr = "fsr";
+
     /// <summary>Gets the selectable filters, in display order.</summary>
     public static IReadOnlyList<(string Key, string Label)> All { get; } =
     [
@@ -44,6 +59,11 @@ public static class XemuPresentationFilter
         (CrtCurved, "CRT curved"),
         (Bicubic, "Bicubic (smooth)"),
         (Lanczos, "Lanczos (crisp)"),
+        (Scale2x, "Scale2x (pixel art)"),
+        (CrtSlot, "CRT slot mask"),
+        (CrtShadow, "CRT shadow mask"),
+        (Cas, "CAS (sharpen)"),
+        (Fsr, "FSR 1.0 (EASU+RCAS)"),
     ];
 
     /// <summary>Repairs a filter key loaded from settings.</summary>
@@ -79,6 +99,11 @@ public static class XemuPresentationFilter
             CrtCurved => 5,
             Bicubic => 6,
             Lanczos => 7,
+            Scale2x => 8,
+            CrtSlot => 9,
+            CrtShadow => 10,
+            Cas => 11,
+            Fsr => 12,
             _ => -1,
         };
     }

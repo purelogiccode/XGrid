@@ -53,7 +53,7 @@ A positional `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or Chihiro `.bin` path is a
 | `--renderer <OPENGL\|VULKAN\|D3D11\|NULL>` | Core renderer. |
 | `--scale <1-8>` | Internal surface scale. |
 | `--filtering <linear\|nearest>` | Core texture filtering. |
-| `--filter <nearest\|bilinear\|scanline\|crt>` | Presentation filter. |
+| `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `--aspect`, `--fit`, `--ram`, `--audio`, `--audio-device` | Display, memory and audio overrides. |
 | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--summary` | Headless controls. |
 | `-h`, `--help`, `--version` | Reference and version. |

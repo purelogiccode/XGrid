@@ -77,13 +77,28 @@ static int filter_from_environment(void)
     if (strcmp(value, "lanczos") == 0) {
         return XGRID_FILTER_LANCZOS;
     }
+    if (strcmp(value, "scale2x") == 0) {
+        return XGRID_FILTER_SCALE2X;
+    }
+    if (strcmp(value, "crt-slot") == 0) {
+        return XGRID_FILTER_CRT_SLOT;
+    }
+    if (strcmp(value, "crt-shadow") == 0) {
+        return XGRID_FILTER_CRT_SHADOW;
+    }
+    if (strcmp(value, "cas") == 0) {
+        return XGRID_FILTER_CAS;
+    }
+    if (strcmp(value, "fsr") == 0) {
+        return XGRID_FILTER_FSR;
+    }
 
     return XGRID_FILTER_NEAREST;
 }
 
 int xgrid_present_set_filter(int filter)
 {
-    if (filter < XGRID_FILTER_NEAREST || filter > XGRID_FILTER_LANCZOS) {
+    if (filter < XGRID_FILTER_NEAREST || filter > XGRID_FILTER_FSR) {
         return -1;
     }
 

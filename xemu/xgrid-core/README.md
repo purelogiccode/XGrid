@@ -40,12 +40,14 @@ ABI is `xgrid_core_start(config, display_sink, input_sink, argv, argc)`,
 ### Presentation filter, overlay and pacing
 
 The shell selects one of nearest, bilinear, scanline, CRT, sharp-bilinear,
-crt-curved, bicubic or Lanczos. The final blit shader in
-`ui/xui/gl-helpers.cc` applies it at source resolution; the shell never
-processes pixels. The frame-rate overlay is drawn by the core's ImGui HUD in
-`ui/xui/main.cc`. They are patch-recorded in
-`xemu-patches/0010-ui-presentation-filter-overlay.patch` and
-`xemu-patches/0026-ui-gpu-filter-expansion.patch`.
+crt-curved, bicubic, Lanczos, Scale2x, crt-slot, crt-shadow, CAS or FSR 1.0.
+The final blit shader in `ui/xui/gl-helpers.cc` applies it at source resolution;
+FSR runs EASU into a full-size GPU texture and RCAS in a second pass. The shell
+never processes pixels. The frame-rate overlay is drawn by the core's ImGui HUD
+in `ui/xui/main.cc`. They are patch-recorded in
+`xemu-patches/0010-ui-presentation-filter-overlay.patch`,
+`xemu-patches/0026-ui-gpu-filter-expansion.patch` and
+`xemu-patches/0027-ui-more-gpu-filters.patch`.
 
 The render loop in `ui/xemu.c` owns presentation pacing. `xgrid_present_frame_limit`
 returns 0 for the historical unlimited pace or a 1..1000 fps cap;

@@ -29,6 +29,7 @@ files are recorded in `xemu/xemu-patches/`.
 | xemu / QEMU | GPL-2.0 family, LGPL, MIT per file | Emulation core. |
 | libchdr | BSD-3-Clause | CHD decoding (`block/xgridchd.c`). |
 | libCCI | GPL-2.0-or-later | CCI header/index and LZ4 sector decoding (`block/xgridcci.c`). |
+| AMD FidelityFX Super Resolution 1.0 | MIT | EASU/RCAS shader algorithms adapted for the GPU final blit. |
 | xemu-Playtest-v2 / XPSemu-Chihiro | GPL-2.0 overall; LGPL-2.0/2.1-or-later and BSD-3-Clause per file | Sega Chihiro machine under `hw/xbox/chihiro/`, the memory-backed block driver and their integration. |
 | LZ4 | BSD-2-Clause | CCI block compression (host library). |
 | xxHash | BSD-2-Clause | Hash tables in the QEMU utility library; `libxxhash.dll` on Windows. |

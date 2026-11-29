@@ -32,7 +32,7 @@ change next.
 | **Shell** | Avalonia 12.2 application with Library, automatic game view, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin`, raw/qcow2 HDD |
-| **Display** | Core-owned picture, nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
+| **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
 | **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |

@@ -80,6 +80,7 @@ hooks.
 | `0024-core-xbox-snapshot-store.patch` | Use a dedicated qcow2 store when the Xbox HDD cannot hold snapshots; read snapshot metadata from the selected store; make the HDD format explicit | `config_spec.yml`, `hw/xbox/xbox.c`, `hw/xbox/xbox.h`, `hw/xbox/chihiro/chihiro.c`, `hw/xbox/chihiro/chihiro.h`, `system/vl.c`, `ui/xemu-snapshots.c` |
 | `0025-core-chihiro-gamepad-map.patch` | Choose each player's cabinet gamepad, tune the steering and player-2 aim dead zones and trigger threshold, and remap cabinet buttons and triggers | `config_spec.yml`, `ui/xemu-input.c` |
 | `0026-ui-gpu-filter-expansion.patch` | Add sharp-bilinear, curved-CRT, bicubic and Lanczos GPU presentation filters; replace the hard CRT mask with a beam/aperture-grille profile | `xgrid-core/display/xgrid-display.c`, `xgrid-core/display/xgrid-display.h`, `ui/xui/gl-helpers.cc` |
+| `0027-ui-more-gpu-filters.patch` | Add Scale2x, slot-mask and shadow-mask CRT profiles, CAS sharpening, and the two-pass FSR 1.0 EASU/RCAS scaler | `xgrid-core/display/xgrid-display.c`, `xgrid-core/display/xgrid-display.h`, `ui/xui/gl-helpers.cc` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -198,8 +199,9 @@ Chihiro launch so the arcade USB bus is not claimed by a shell pad.
 Upstream presents the core's picture directly and has no shell-owned filter
 selection. XGrid keeps the picture in the core and adds:
 
-- nearest, bilinear, scanline, CRT, sharp-bilinear, CRT-curved, bicubic and
-  Lanczos presentation filters in the GPU final blit;
+- nearest, bilinear, scanline, CRT, sharp-bilinear, CRT-curved, bicubic,
+  Lanczos, Scale2x, CRT slot, CRT shadow, CAS and FSR 1.0 presentation
+  filters in the GPU final blit;
 - an ImGui FPS/frame-time overlay drawn by the core;
 - a core-side presentation pacer with an unlimited or fixed frame-rate limit and
   optional skipping of missed presentation deadlines;
