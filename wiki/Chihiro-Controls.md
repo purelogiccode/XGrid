@@ -6,6 +6,12 @@ under **Settings → Input → Sega Chihiro cabinet keys**.
 Click the game picture once after launch so the core receives keyboard focus.
 Click the toolbar or a shell page to return focus to XGrid.
 
+The cabinet reads SDL gamepads directly, not through the Xbox pad map. Xbox pad
+auto-binding is disabled so the pad is not presented as an Xbox USB device and
+cannot conflict with the cabinet USB devices; the pad still reaches the cabinet
+input path. Gamepad buttons are fixed by cabinet profile; the Settings rows edit
+keyboard and mouse alternatives.
+
 ## Default controls
 
 | Action | Keyboard | Gamepad |

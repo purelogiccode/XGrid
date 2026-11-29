@@ -8,6 +8,19 @@ The Xbox pad map does not apply to a Chihiro launch. Configure the cabinet under
 > focus for the cabinet (the Xbox path keeps focus in the shell for its pad
 > sink). Click the toolbar or a shell page to return focus to XGrid.
 
+## How gamepads reach the cabinet
+
+The cabinet input path reads **SDL gamepads directly**. It does not use the Xbox
+pad map or the shell's pad sink. Xbox pad auto-binding is disabled for Chihiro
+launches so the pad is not attached as an Xbox USB device, where it would
+conflict with the JVS, card-reader and drive-board USB devices. The same pad is
+still visible to the cabinet input path and drives the profile controls below.
+
+The gamepad mapping is fixed by cabinet profile, not rebound in Settings. The
+**Sega Chihiro cabinet keys** rows edit the keyboard and mouse alternatives. A
+force-feedback wheel exposed as an SDL gamepad uses its sticks and triggers; with
+no wheel, the first gamepad receives the drive-board rumble.
+
 ## Default cabinet controls
 
 | Action | Keyboard | Gamepad |

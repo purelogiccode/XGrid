@@ -82,7 +82,9 @@ A Chihiro launch uses the Chihiro BIOS, 128 MB of guest RAM and no Xbox hard
 disk. The shell writes `default_machine = 'chihiro'` and the `[chihiro.roms]`
 paths into the generated `xemu.toml`. Xbox gamepad auto-binding is disabled for
 Chihiro launches: the cabinet reads its controls through JVS, and a pad claiming
-the same USB bus can stop the cabinet devices from starting.
+the same USB bus can stop the cabinet devices from starting. This does not disable
+Chihiro gamepad input: the cabinet input path reads the SDL gamepad directly and
+does not attach it as an Xbox USB pad.
 
 ## Linked cabinets and network play
 

@@ -63,7 +63,8 @@ Network titles check `ver1305.bin`: MJ2 needs 12.06, MJ3 13.05, OutRun 2 SP
 
 Chihiro launches use 128 MB and no Xbox HDD. Xbox gamepad auto-binding is
 disabled so a pad cannot claim the USB bus used by the cabinet's JVS, card
-reader and drive-board devices.
+reader and drive-board devices. Cabinet gamepad input still works: the input path
+reads the SDL gamepad directly without attaching it as an Xbox USB pad.
 
 ## Cabinet settings
 

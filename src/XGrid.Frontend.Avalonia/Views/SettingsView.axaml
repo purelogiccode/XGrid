@@ -1234,7 +1234,7 @@
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Sega Chihiro cabinet keys" Classes="h3" />
-                  <TextBlock Text="Keyboard and mouse bindings for the cabinet. Click a key button, then press the new key; Esc cancels. The gun actions show their mouse defaults until changed."
+                  <TextBlock Text="Keyboard and mouse bindings for the cabinet. Gamepads are detected directly by the cabinet input; their profile buttons are fixed, and the rows here edit the keyboard/mouse alternatives. Xbox pad auto-binding is disabled so a pad cannot conflict with the cabinet USB devices."
                              Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
