@@ -147,7 +147,7 @@ The shell writes indented JSON. The main fields are:
 | `LibraryPlayState` | Accumulated seconds, last-played UTC time and launch count per key. |
 | `LibraryTitleIds` | Cached XBE title IDs keyed by image path, populated on launch. |
 | `Covers` | Local cover folder, online toggle, automatic download, catalog URL, fuzzy matching, annotation stripping and fuzzy threshold. |
-| `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms. |
+| `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
 | `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path: RAM, renderer, texture filtering and presentation filter. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
@@ -186,7 +186,7 @@ complete file, so two launches cannot inherit each other's state.
 | `[chihiro.jvs]` | Chihiro only: profile and cabinet keys |
 | `[chihiro.jvs_p2]` | Chihiro only: player-2 gun keys |
 | `[chihiro.settings]` | Chihiro only: free play, region, DIMM, board type, force feedback, pointers |
-| `[chihiro.link]` | Chihiro only: linked-cabinet settings |
+| `[chihiro.link]` | Chihiro only: linked-cabinet settings. An online room overrides the host/port/cabinet values for that launch only. |
 | `[net]` | Network play only: `enable = true`, `backend = 'udp'` |
 | `[net.udp]` | Network play only: loopback `bind_addr` for the core and `remote_addr` for the bridge |
 

@@ -84,10 +84,11 @@ paths into the generated `xemu.toml`.
 
 ## Linked cabinets and network play
 
-The linked-cabinet relay under **Settings → System → Sega Chihiro** is a direct
-TCP connection between XGrid instances and is separate from Xbox System Link
-network play. The lobby's **Network Play** rooms are for Xbox titles; they do not
-join Chihiro cabinets.
+A two-cabinet link can run directly on a LAN (**Settings → System → Sega
+Chihiro**) or through the lobby (**Emulation → Network Play...** with a Chihiro
+`.bin` selected). Both forms carry the same Chihiro network-board Ethernet; the
+lobby form puts the TCP stream through the lobby's relay. See
+[Online cabinet link](#online-cabinet-link) below.
 
 ## Library and covers
 
@@ -149,8 +150,29 @@ Four OutRun 2 instances on one PC have been validated: the host listens on 9102,
 9103 and 9104, each client connects to its own port, and the game reports cabinet
 1 of 4 through cabinet 4 of 4.
 
-Allow TCP 9102–9104 through the host firewall. Each instance needs its own data
+Allow TCP 9102-9104 through the host firewall. Each instance needs its own data
 folder so card files, EEPROMs and snapshots do not collide.
+
+### Online cabinet link
+
+Two cabinets can link over the internet through the same lobby used by Xbox
+System Link:
+
+1. Put the same Chihiro netboot image in both Libraries and select it.
+2. Open **Emulation  Network Play...**. The dialog switches to **Chihiro
+   Cabinet Link**.
+3. Cabinet 1 presses **Create room**; cabinet 2 enters the six-character code
+   and presses **Join room**.
+4. Both press **Start cabinet link**.
+
+The shell starts a loopback TCP endpoint for the core's Chihiro link and pipes
+that stream through the lobby's TCP relay. The lobby only sees opaque bytes. The
+online form supports **two cabinets**; the direct settings still support two to
+four on a LAN. Both players need the Chihiro firmware configured and the same
+`.bin`; the game's own cabinet count and link ID must agree.
+
+The room is closed when the game stops. If the relay cannot connect, the
+Activity log reports it and the game keeps running without a linked cabinet.
 
 ## Converting an Xbox-format Chihiro ISO
 

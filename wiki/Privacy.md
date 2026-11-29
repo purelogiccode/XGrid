@@ -23,7 +23,7 @@ include third-party analytics SDKs.
   logged or attached to bug reports.
 - **Network play:** sends the emulator tag, game content id, display name, player
   count and public UDP endpoint to the lobby. The relay forwards opaque Ethernet
-  frames and does not inspect game data.
+  frames or the Chihiro cabinet-link TCP stream and does not inspect game data.
 - **Covers:** matching runs locally. The catalog host receives the catalog and
   image requests, not your library contents.
 - **Logs:** 14 daily files under the local application-data folder. Delete them

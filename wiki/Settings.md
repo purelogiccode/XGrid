@@ -41,9 +41,10 @@ returns to the Library.
 - **Resume the saved session** — restores it from Power On / Off; launching a
   game from the Library starts fresh.
 
-Network play is configured in **Emulation > Network Play...** under **Lobby and
-transport** (lobby address, display name and auto/direct/relay). See
-[Network play](Network-Play).
+Network play is configured in **Emulation > Network Play...** under **Lobby**
+(lobby address and display name; the UDP transport choice applies to Xbox
+titles). A Chihiro `.bin` uses the same dialog for the two-cabinet online link.
+See [Network play](Network-Play).
 
 **Emulator**
 

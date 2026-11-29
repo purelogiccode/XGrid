@@ -50,7 +50,8 @@ display/input plumbing, screenshots and packaging.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
 - **Network play:** two-player Xbox System Link through the lobby, with local
-  DHCP/ARP bridging and direct-or-relay UDP transport.
+  DHCP/ARP bridging and direct-or-relay UDP transport; a two-cabinet Chihiro
+  link uses the lobby TCP relay.
 - **Automation:** command-line settings overrides and headless runs with JSON
   reports.
 - **Diagnostics:** Serilog rolling logs, warning/error bug reports, startup usage

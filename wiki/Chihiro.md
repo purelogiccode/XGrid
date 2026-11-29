@@ -69,6 +69,17 @@ Free play, region, DIMM size (Auto/128/256/512/1024 MB), media-board type
 (Auto/Type 1/Type 3), force feedback, separate gun pointers, card files and
 linked cabinets are on the same page.
 
+## Linked cabinets
+
+The direct link under **Settings > System > Sega Chihiro** supports two to four
+cabinets on a LAN. For two cabinets over the internet, select the same `.bin` on
+both machines and use **Emulation > Network Play...**: the dialog opens as
+**Chihiro Cabinet Link** and carries the TCP stream through the lobby. Both
+players need the Chihiro firmware and the same netboot image.
+
+The game's cabinet count and link ID must agree. Stopping the game closes the
+online room. See [Network play](Network-Play).
+
 ## Convert an Xbox-format ISO
 
 **Settings → System → Sega Chihiro → Convert ISO...**, or:

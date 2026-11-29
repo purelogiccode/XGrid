@@ -283,9 +283,13 @@ Ethernet frames to a loopback UDP port. The shell's bridge:
 - sends frames through the lobby's direct or relayed UDP path;
 - strips the header and injects peer frames back into the core.
 
+A Chihiro cabinet link uses the same room but the lobby's TCP control relay: the
+shell gives the core a loopback TCP endpoint and pipes the stream through the
+paired relay, so the core still sees its normal point-to-point cabinet link.
+
 The lobby only stores the room, exchanges public endpoints and relays opaque
-datagrams. It has no game images, BIOS files or frame parser. The shell remains
-the owner of the room lifecycle; stopping the core disposes the bridge and
+bytes. It has no game images, BIOS files or frame parser. The shell remains the
+owner of the room lifecycle; stopping the core disposes the bridge or link and
 closes a hosted room.
 
 More: [Network play](../guides/network-play.md).

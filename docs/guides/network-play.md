@@ -1,9 +1,9 @@
 # Network play
 
-Network play connects two XGrid instances over the internet so their emulated
-Xbox consoles share one Ethernet segment. It is meant for **Xbox System Link**
-games: the title's own LAN/System Link menu finds the other console, exactly as
-it would on a home network.
+Network play connects two XGrid instances over the internet. For Xbox titles it
+makes their emulated consoles share one Ethernet segment, so the title's own
+**System Link** menu finds the other console. For a Chihiro netboot image it
+carries the **cabinet link** TCP stream through the lobby instead.
 
 It is **not** Xbox Live, and it is not a deterministic lockstep mode. Each XGrid
 runs its own machine at its own pace and exchanges the game's normal Ethernet
@@ -45,6 +45,26 @@ title's System Link screen.
 
 The room's content id is checked before the join request, so a room for another
 title is rejected without using the host's second slot.
+
+## Chihiro cabinet link
+
+When the selected game is a Chihiro netboot `.bin`, the same dialog becomes
+**Chihiro Cabinet Link**. Host and join create or join a room exactly as above;
+the room is then carried over the lobby's **TCP control relay** instead of the
+UDP Ethernet bridge.
+
+- Cabinet 1 is the host; cabinet 2 joins.
+- Both cabinets need the same `.bin` and the Chihiro firmware configured.
+- The shell gives the core a loopback TCP endpoint and pipes that stream through
+  the lobby. The core still sees its normal point-to-point cabinet link.
+- Online link supports two cabinets. The direct link under
+  **Settings → System → Sega Chihiro** still supports two to four cabinets on a
+  LAN.
+- The game's own cabinet count and link ID must agree, as with the direct link.
+
+The game view badge shows `Cabinet link connected (relay)` when the stream is up.
+Stopping the game closes the room. See [Sega Chihiro](chihiro.md) for the game
+and firmware requirements.
 
 ## What happens in the background
 
@@ -89,11 +109,12 @@ reach the lobby while closing, the room expires on its own.
 
 ## Limitations
 
-- **Two players.** The lobby prototype has two slots.
+- **Two players or two cabinets.** The lobby prototype has two slots.
 - **System Link, not Xbox Live.** Xbox Live replacement services such as
   Insignia are a separate feature.
-- **No Chihiro lobby link.** Chihiro linked cabinets still use the direct
-  cabinet-link settings under **Settings > System > Sega Chihiro**.
+- **Three or four Chihiro cabinets stay on a LAN.** The direct cabinet-link
+  settings under **Settings > System > Sega Chihiro** support them; the online
+  form covers two cabinets.
 - **Game support varies.** A game must expose a System Link/LAN mode and use the
   Xbox network stack.
 - **The relay is bandwidth-limited by the VPS.** Direct paths avoid that cost;

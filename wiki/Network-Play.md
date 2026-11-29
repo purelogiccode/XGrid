@@ -1,9 +1,10 @@
 # Network play
 
-Network play connects two XGrid instances so their emulated Xbox consoles share
-one Ethernet segment. It is for **Xbox System Link** titles: open the game's
-LAN/System Link menu and it finds the other console. It is not Xbox Live and it
-is not a deterministic lockstep mode.
+Network play connects two XGrid instances. For Xbox titles their emulated
+consoles share one Ethernet segment, so the game's **System Link** menu finds the
+other console. For a Chihiro netboot image the **cabinet link** TCP stream is
+carried through the lobby's relay instead. It is not Xbox Live and it is not a
+deterministic lockstep mode.
 
 ## Requirements
 
@@ -15,7 +16,7 @@ is not a deterministic lockstep mode.
 - The default lobby, `https://lobby.purelogiccode.com`, or another compatible
   service.
 
-Two players per room.
+Two players per room for System Link, or two cabinets for a Chihiro link.
 
 ## Host
 
@@ -36,6 +37,19 @@ start before the other player joins.
 
 The room's game is checked before the join request, so a mismatch does not use
 the second slot.
+
+## Chihiro cabinet link
+
+A Chihiro `.bin` makes the same dialog open as **Chihiro Cabinet Link**. Host and
+join use the same room codes, but the shell gives the core a loopback TCP
+endpoint and pipes it through the lobby's TCP relay.
+
+- Cabinet 1 is the host; cabinet 2 joins.
+- Both need the same netboot image and the Chihiro firmware.
+- Online link supports two cabinets; the direct LAN link still supports two to
+  four.
+
+Stopping the game closes the cabinet-link room.
 
 ## How it works
 
@@ -70,9 +84,10 @@ Values are saved in `settings.json` when the game starts.
 Stopping the game ends the room. The host asks the lobby to close it; the join
 leaves its slot. Rooms expire on their own if the lobby cannot be reached.
 
-- Two players per room.
-- Xbox System Link only; no Xbox Live.
-- Chihiro linked cabinets remain under **Settings > System > Sega Chihiro**.
+- Two players or two cabinets per room.
+- No Xbox Live.
+- Three- or four-cabinet Chihiro links remain under **Settings > System > Sega
+  Chihiro** (LAN/direct only).
 - Game support varies.
 - The relay is a prototype and is not encrypted; the join code is the room
   secret.

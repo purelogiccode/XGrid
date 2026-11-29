@@ -58,7 +58,8 @@ saving.
 
 > Network play has its own **Lobby and transport** section in
 > **Emulation > Network Play...**. The lobby address, display name and
-> direct/relay choice are saved there. See [Network play](network-play.md).
+> direct/relay choice are saved there. A Chihiro `.bin` uses the same dialog for
+> the two-cabinet online link. See [Network play](network-play.md).
 
 ### Emulator
 

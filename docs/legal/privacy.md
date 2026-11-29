@@ -78,9 +78,9 @@ receives:
   the relay can carry the session.
 
 The room code and slot tokens are bearer secrets. The relay forwards opaque
-Ethernet frames and does not inspect the game data. The service is not an
-account system and does not receive firmware, disc images or save states. More:
-[Network play](../guides/network-play.md).
+Ethernet frames, or the Chihiro cabinet-link TCP stream, and does not inspect the
+game data. The service is not an account system and does not receive firmware,
+disc images or save states. More: [Network play](../guides/network-play.md).
 
 ## Logs
 

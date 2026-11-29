@@ -13,9 +13,10 @@ to the Library when no game is running).
 ## Network play
 
 **Emulation > Network Play...**, or the toolbar's **Netplay** button, hosts or
-joins a two-player Xbox System Link room for the selected game. Both players
-need the same title and the Xbox dashboard network setting on **Automatic**. The
-game view header shows the room code and the direct/relay path.
+joins a room for the selected game. An Xbox title uses a two-player System Link
+room and needs the dashboard network setting on **Automatic**. A Chihiro `.bin`
+switches the dialog to **Chihiro Cabinet Link** and carries the two-cabinet link
+through the lobby TCP relay. The game view header shows the room code and path.
 
 Stopping the game ends the room. See [Network play](Network-Play).
 

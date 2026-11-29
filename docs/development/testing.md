@@ -64,8 +64,10 @@ Remove-Item Env:\XGRID_LOBBY_TEST
 ```
 
 They create a room on `https://lobby.purelogiccode.com`, exchange a framed
-Ethernet frame between a host and join transport, and run the full bridge with a
-DHCP request. Without the variable they return without touching the network.
+Ethernet frame between a host and join transport, run the full bridge with a
+DHCP request, and pipe bytes through the lobby TCP relay for the Chihiro
+cabinet-link test. Without the variable they return without touching the
+network.
 
 ## Coverage
 

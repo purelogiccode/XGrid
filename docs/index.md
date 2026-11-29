@@ -35,7 +35,7 @@ change next.
 | **Display** | Core-owned picture, nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
 | **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
-| **Network play** | Two-player Xbox System Link over the user's lobby: host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging |
+| **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check |
 | **Automation** | Session overrides and headless runs with JSON reports |
@@ -104,8 +104,9 @@ Known limitations:
 
 - Save states, pause/step and live disc swap need in-process hosting.
   Fast-forward works in both hosting modes on Windows.
-- Network play is for Xbox System Link titles and two players; it is not Xbox
-  Live and does not link Chihiro cabinets.
+- Network play is for two-player Xbox System Link or a two-cabinet Chihiro link;
+  it is not Xbox Live. Three- or four-cabinet Chihiro links remain LAN/direct
+  only.
 - CHD and CCI are read-only. Keep the HDD image writable if you use save states.
 - Chihiro audio and network titles have upstream limitations.
 - macOS archives contain the shell only.

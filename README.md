@@ -41,7 +41,8 @@ upstream xemu releases.
 
 Two XGrid instances can also play **Xbox System Link** titles over the internet
 through a lobby room, with local DHCP/ARP bridging and direct-or-relay UDP
-transport. See [Network play](docs/guides/network-play.md).
+transport. A two-cabinet **Chihiro link** uses the same lobby room flow over the
+TCP relay. See [Network play](docs/guides/network-play.md).
 
 The emulator itself — QEMU TCG, the NV2A and its renderers, MCPX, the APU/ACI,
 IDE, USB and the rest of the Xbox — started from xemu and QEMU. XGrid adds the
@@ -96,7 +97,7 @@ application.
 | **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux/macOS), nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Input** | Keyboard and XInput mapping for players 1–4, radial dead zones, trigger threshold, Y inversion and stick swap |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
-| **Network play** | Two-player Xbox System Link over the internet through the lobby, with local DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback |
+| **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
 | **Platforms** | Windows 10/11 x64 (full integration), Linux x64 (bundled core in its own window), macOS (shell only) |
