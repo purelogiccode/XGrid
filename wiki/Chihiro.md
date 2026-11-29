@@ -61,7 +61,9 @@ Network titles check `ver1305.bin`: MJ2 needs 12.06, MJ3 13.05, OutRun 2 SP
 4. Add the netboot folder to the Library.
 5. Pick the `.bin` and power on.
 
-Chihiro launches use 128 MB and no Xbox HDD.
+Chihiro launches use 128 MB and no Xbox HDD. Xbox gamepad auto-binding is
+disabled so a pad cannot claim the USB bus used by the cabinet's JVS, card
+reader and drive-board devices.
 
 ## Cabinet settings
 

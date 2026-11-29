@@ -255,6 +255,13 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string InputSinkName { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets a value indicating whether the core may auto-bind SDL gamepads to
+    /// the Xbox USB controller ports. Chihiro cabinets disable this because
+    /// their own USB devices occupy the same bus.
+    /// </summary>
+    public bool InputAutoBind { get; init; } = true;
+
 
     /// <summary>Gets the directory that holds the generated config and the core log.</summary>
     public string WorkingDirectory { get; init; } = string.Empty;

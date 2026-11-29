@@ -70,7 +70,25 @@ public static class XemuTomlWriter
         // the pad. The core only binds a controller whose device id matches the
         // port's binding (`port1`), and the shell's sink then replaces that
         // controller's state; `port1_driver` stays at its Duke default.
-        if (!string.IsNullOrWhiteSpace(settings.InputSinkName))
+        if (!settings.InputAutoBind)
+        {
+            // A Chihiro cabinet reads its controls through the JVS/drive
+            // board. Clear the Xbox pad bindings as well as auto-bind: a saved
+            // pad GUID could otherwise claim the same USB port as a cabinet
+            // device.
+            text.Append("[input]\n");
+            text.Append("auto_bind = false\n");
+            text.Append('\n');
+            text.Append("[input.bindings]\n");
+            for (int port = 1; port <= 4; port++)
+            {
+                text.Append("port").Append(port).Append(" = ''\n");
+                text.Append("port").Append(port).Append("_driver = ''\n");
+            }
+
+            text.Append('\n');
+        }
+        else if (!string.IsNullOrWhiteSpace(settings.InputSinkName))
         {
             text.Append("[input.bindings]\n");
             text.Append("port1 = 'keyboard'\n");

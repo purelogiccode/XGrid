@@ -251,6 +251,24 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Build_DisablesXboxPadAutoBindForAChihiro()
+    {
+        XemuLaunchSettings settings = CreateSettings(128) with
+        {
+            Machine = XemuLaunchSettings.MachineChihiro,
+            InputAutoBind = false,
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[input]", toml, StringComparison.Ordinal);
+        Assert.Contains("auto_bind = false", toml, StringComparison.Ordinal);
+        Assert.Contains("[input.bindings]", toml, StringComparison.Ordinal);
+        Assert.Contains("port1 = ''", toml, StringComparison.Ordinal);
+        Assert.Contains("port1_driver = ''", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_OmitsTheChihiroCabinetLinkWhenDisabled()
     {
         XemuLaunchSettings settings = CreateSettings(128) with

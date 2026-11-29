@@ -106,6 +106,27 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_DisablesXboxPadAutoBindForAChihiro()
+    {
+        XemuLaunchSettings chihiro = XemuLaunchPlan.Create(
+            Settings(),
+            Path.Combine(_root, "media", "game.bin"),
+            640,
+            480,
+            Path.Combine(_root, "work"));
+
+        XemuLaunchSettings xbox = XemuLaunchPlan.Create(
+            Settings(),
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"));
+
+        Assert.False(chihiro.InputAutoBind);
+        Assert.True(xbox.InputAutoBind);
+    }
+
+    [Fact]
     public void Create_DoesNotAttachTheNetplayTunnelToAChihiro()
     {
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
