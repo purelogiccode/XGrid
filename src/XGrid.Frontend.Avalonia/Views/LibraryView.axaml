@@ -257,7 +257,7 @@
       </ListBox>
 
       <ListBox x:Name="ListLibraryList"
-               Classes="library libraryList"
+               Classes="library"
                IsVisible="{Binding ShowGameRows}"
                ItemsSource="{Binding Games}"
                SelectedItem="{Binding SelectedGame, Mode=TwoWay}"

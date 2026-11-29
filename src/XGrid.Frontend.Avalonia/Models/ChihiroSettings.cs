@@ -160,11 +160,11 @@ public sealed class ChihiroSettings
         {
             Enabled = Enabled,
             FirmwareDirectory = FirmwareDirectory,
-            Link = Link.Clone(),
-            Gamepad = (Gamepad ?? new ChihiroGamepadSettings()).Clone(),
-            Jvs = Jvs.Clone(),
-            JvsP2 = (JvsP2 ?? new ChihiroJvsP2Settings()).Clone(),
-            CardReader = (CardReader ?? new ChihiroCardReaderSettings()).Clone(),
+            Link = NullSafe.Value(Link, new ChihiroLinkSettings()).Clone(),
+            Gamepad = NullSafe.Value(Gamepad, new ChihiroGamepadSettings()).Clone(),
+            Jvs = NullSafe.Value(Jvs, new ChihiroJvsSettings()).Clone(),
+            JvsP2 = NullSafe.Value(JvsP2, new ChihiroJvsP2Settings()).Clone(),
+            CardReader = NullSafe.Value(CardReader, new ChihiroCardReaderSettings()).Clone(),
             FreePlay = FreePlay,
             Region = Region,
             DimmSize = DimmSize,
@@ -184,16 +184,16 @@ public sealed class ChihiroSettings
     /// <summary>Clamps and repairs values loaded from disk.</summary>
     public void Normalize()
     {
-        FirmwareDirectory = (FirmwareDirectory ?? string.Empty).Trim();
-        Link ??= new ChihiroLinkSettings();
+        FirmwareDirectory = NullSafe.Text(FirmwareDirectory).Trim();
+        Link = NullSafe.Value(Link, new ChihiroLinkSettings());
         Link.Normalize();
-        Gamepad ??= new ChihiroGamepadSettings();
+        Gamepad = NullSafe.Value(Gamepad, new ChihiroGamepadSettings());
         Gamepad.Normalize();
-        Jvs ??= new ChihiroJvsSettings();
+        Jvs = NullSafe.Value(Jvs, new ChihiroJvsSettings());
         Jvs.Normalize();
-        JvsP2 ??= new ChihiroJvsP2Settings();
+        JvsP2 = NullSafe.Value(JvsP2, new ChihiroJvsP2Settings());
         JvsP2.Normalize();
-        CardReader ??= new ChihiroCardReaderSettings();
+        CardReader = NullSafe.Value(CardReader, new ChihiroCardReaderSettings());
         CardReader.Normalize();
         Region = Region is "auto" or "jp" or "us" or "ex" ? Region : "ex";
         DimmSize = DimmSize is "128" or "256" or "512" or "1024" or "auto" ? DimmSize : "auto";
@@ -201,8 +201,8 @@ public sealed class ChihiroSettings
         FfbStrength = Math.Clamp(FfbStrength, 0, 200);
         WheelWeight = Math.Clamp(WheelWeight, 0, 100);
         WheelAutocenterStrength = Math.Clamp(WheelAutocenterStrength, 0, 100);
-        PointerP1 = (PointerP1 ?? string.Empty).Trim();
-        PointerP2 = (PointerP2 ?? string.Empty).Trim();
+        PointerP1 = NullSafe.Text(PointerP1).Trim();
+        PointerP2 = NullSafe.Text(PointerP2).Trim();
     }
 }
 
@@ -249,7 +249,7 @@ public sealed class ChihiroLinkSettings
     {
         Cabinets = Math.Clamp(Cabinets, 2, 4);
         Cabinet = Math.Clamp(Cabinet, 1, Cabinets);
-        Host = (Host ?? string.Empty).Trim();
+        Host = NullSafe.Text(Host).Trim();
         if (Port is < 1 or > 65535)
         {
             Port = 9100;

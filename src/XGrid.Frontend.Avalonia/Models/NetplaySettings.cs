@@ -54,7 +54,7 @@ public sealed class NetplaySettings
         DisplayName = string.IsNullOrWhiteSpace(DisplayName)
             ? DefaultName()
             : DisplayName.Trim();
-        Transport = (Transport ?? string.Empty).ToLowerInvariant() switch
+        Transport = NullSafe.Text(Transport).ToLowerInvariant() switch
         {
             TransportDirect => TransportDirect,
             TransportRelay => TransportRelay,

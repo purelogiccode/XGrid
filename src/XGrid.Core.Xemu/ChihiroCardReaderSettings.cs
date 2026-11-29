@@ -38,10 +38,15 @@ public sealed class ChihiroCardReaderSettings
     /// <summary>Trims paths loaded from disk.</summary>
     public void Normalize()
     {
-        Hw210Slot1 = (Hw210Slot1 ?? string.Empty).Trim();
-        Hw210Slot2 = (Hw210Slot2 ?? string.Empty).Trim();
-        Hw210Gundam = (Hw210Gundam ?? string.Empty).Trim();
-        Crp1231Mt1 = (Crp1231Mt1 ?? string.Empty).Trim();
-        Crp1231Mt2 = (Crp1231Mt2 ?? string.Empty).Trim();
+        Hw210Slot1 = TrimPath(Hw210Slot1);
+        Hw210Slot2 = TrimPath(Hw210Slot2);
+        Hw210Gundam = TrimPath(Hw210Gundam);
+        Crp1231Mt1 = TrimPath(Crp1231Mt1);
+        Crp1231Mt2 = TrimPath(Crp1231Mt2);
+    }
+
+    private static string TrimPath(string? value)
+    {
+        return (value ?? string.Empty).Trim();
     }
 }

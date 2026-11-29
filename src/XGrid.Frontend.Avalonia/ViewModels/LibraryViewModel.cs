@@ -568,6 +568,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     partial void OnStatusTextChanged(string value)
     {
+        _ = value;
         OnPropertyChanged(nameof(StatusTextLocalized));
     }
 

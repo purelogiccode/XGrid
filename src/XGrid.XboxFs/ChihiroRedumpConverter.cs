@@ -456,7 +456,7 @@ public static class ChihiroRedumpConverter
         {
             if (offset < 0 || offset + destination.Length > fileSize)
             {
-                throw new InvalidDataException("The file range is outside the ISO file.");
+                throw new InvalidDataException($"The file range {offset}+{destination.Length} is outside the ISO file ({fileSize} bytes).");
             }
 
             Span<byte> sector = stackalloc byte[IsoSector];
@@ -577,7 +577,7 @@ public static class ChihiroRedumpConverter
         /// <inheritdoc />
         public override void ReadSector(uint lba, Span<byte> destination)
         {
-            long index = (long)lba - _lbaOffset;
+            long index = lba - _lbaOffset;
             if (index < 0 || index >= SectorCount)
             {
                 throw new InvalidDataException($"ISO sector {lba} is outside the data track.");
@@ -672,7 +672,7 @@ public static class ChihiroRedumpConverter
         /// <inheritdoc />
         public override void ReadSector(uint lba, Span<byte> destination)
         {
-            long index = (long)lba - (long)_track.StartFrame;
+            long index = lba - (long)_track.StartFrame;
             if (index < 0 || index >= SectorCount)
             {
                 throw new InvalidDataException($"ISO sector {lba} is outside the data track.");

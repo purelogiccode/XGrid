@@ -431,7 +431,7 @@ public sealed class ChihiroGamepadBindingItem : ObservableObject
         _get = get;
         _set = set;
         _selectedSource = sources.FirstOrDefault(
-            option => string.Equals(option.Key, get().ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))
+            option => string.Equals(option.Key, get().ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
             ?? sources[0];
     }
 
@@ -447,13 +447,13 @@ public sealed class ChihiroGamepadBindingItem : ObservableObject
         get => _selectedSource;
         set
         {
-            if (value is null || !SetProperty(ref _selectedSource, value))
+            if (ReferenceEquals(value, null) || !SetProperty(ref _selectedSource, value))
             {
                 return;
             }
 
-            _ = int.TryParse(value.Key, System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out int code);
+            _ = int.TryParse(value.Key, NumberStyles.None,
+                CultureInfo.InvariantCulture, out int code);
             _set(code);
         }
     }
@@ -461,7 +461,7 @@ public sealed class ChihiroGamepadBindingItem : ObservableObject
     /// <summary>Reloads the selected source from the underlying settings.</summary>
     public void Refresh()
     {
-        string code = _get().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string code = _get().ToString(CultureInfo.InvariantCulture);
         SelectedSource = Sources.FirstOrDefault(
             option => string.Equals(option.Key, code, StringComparison.Ordinal)) ?? Sources[0];
         OnPropertyChanged(nameof(SelectedSource));
@@ -707,10 +707,10 @@ public sealed partial class SettingsViewModel : PageViewModel
         FrameRateLimitOptions =
         [
             .. GraphicsSettings.FrameRateLimits.Select(limit => new KeyedOption(
-                limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                limit.ToString(CultureInfo.InvariantCulture),
                 limit == 0
                     ? "Unlimited"
-                    : limit.ToString(System.Globalization.CultureInfo.InvariantCulture) + " fps")),
+                    : limit.ToString(CultureInfo.InvariantCulture) + " fps")),
         ];
         AspectRatioOptions =
         [
@@ -1153,36 +1153,36 @@ public sealed partial class SettingsViewModel : PageViewModel
         DvdPath = settings.DvdPath;
         ChihiroEnabled = settings.Chihiro.Enabled;
         ChihiroFirmwareDirectory = settings.Chihiro.FirmwareDirectory;
-        ChihiroLinkSettings link = settings.Chihiro.Link ?? new ChihiroLinkSettings();
+        ChihiroLinkSettings link = NullSafe.Value(settings.Chihiro.Link, new ChihiroLinkSettings());
         ChihiroLinkEnabled = link.Enabled;
         ChihiroLinkCabinets = link.Cabinets;
         ChihiroLinkCabinet = link.Cabinet;
         ChihiroLinkHost = link.Host;
         ChihiroLinkPort = link.Port;
-        _chihiroJvs = (settings.Chihiro.Jvs ?? new ChihiroJvsSettings()).Clone();
+        _chihiroJvs = NullSafe.Value(settings.Chihiro.Jvs, new ChihiroJvsSettings()).Clone();
         SelectedChihiroProfile = ChihiroProfileOptions.FirstOrDefault(
             option => string.Equals(option.Key, _chihiroJvs.Profile, StringComparison.Ordinal))
             ?? ChihiroProfileOptions[0];
-        _chihiroJvsP2 = (settings.Chihiro.JvsP2 ?? new ChihiroJvsP2Settings()).Clone();
+        _chihiroJvsP2 = NullSafe.Value(settings.Chihiro.JvsP2, new ChihiroJvsP2Settings()).Clone();
         ChihiroP2AimSpeed = _chihiroJvsP2.AimSpeed;
-        _chihiroGamepad = (settings.Chihiro.Gamepad ?? new ChihiroGamepadSettings()).Clone();
+        _chihiroGamepad = NullSafe.Value(settings.Chihiro.Gamepad, new ChihiroGamepadSettings()).Clone();
         SelectedChihiroGamepadP1 = ChihiroGamepadPadOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
-                _chihiroGamepad.Player1.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _chihiroGamepad.Player1.ToString(CultureInfo.InvariantCulture),
                 StringComparison.Ordinal))
             ?? ChihiroGamepadPadOptions[0];
         SelectedChihiroGamepadP2 = ChihiroGamepadPadOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
-                _chihiroGamepad.Player2.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _chihiroGamepad.Player2.ToString(CultureInfo.InvariantCulture),
                 StringComparison.Ordinal))
             ?? ChihiroGamepadPadOptions[0];
         ChihiroGamepadDeadZone = _chihiroGamepad.DeadZonePercent;
         ChihiroGamepadAimDeadZone = _chihiroGamepad.AimDeadZonePercent;
         ChihiroGamepadTriggerThreshold = _chihiroGamepad.TriggerThresholdPercent;
         RebuildChihiroGamepadBindings();
-        ChihiroCardReaderSettings cards = settings.Chihiro.CardReader ?? new ChihiroCardReaderSettings();
+        ChihiroCardReaderSettings cards = NullSafe.Value(settings.Chihiro.CardReader, new ChihiroCardReaderSettings());
         ChihiroCardsEnabled = cards.Enabled;
         ChihiroCardSlot1 = cards.Hw210Slot1;
         ChihiroCardSlot2 = cards.Hw210Slot2;
@@ -1230,7 +1230,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedFrameRateLimit = FrameRateLimitOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
-                settings.Graphics.FrameRateLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                settings.Graphics.FrameRateLimit.ToString(CultureInfo.InvariantCulture),
                 StringComparison.Ordinal))
             ?? FrameRateLimitOptions[0];
         FrameSkip = settings.Graphics.FrameSkip;
@@ -1588,8 +1588,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             VSync = GraphicsVSync,
             FrameRateLimit = int.TryParse(
                 SelectedFrameRateLimit?.Key,
-                System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
                 out int frameRateLimit)
                 ? frameRateLimit
                 : 0,
@@ -1878,8 +1878,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     private static int KeyedInt(KeyedOption? option)
     {
         return option is not null
-               && int.TryParse(option.Key, System.Globalization.NumberStyles.None,
-                   System.Globalization.CultureInfo.InvariantCulture, out int value)
+               && int.TryParse(option.Key, NumberStyles.None,
+                   CultureInfo.InvariantCulture, out int value)
             ? value
             : 0;
     }
@@ -2386,6 +2386,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     partial void OnBiosPathChanged(string value)
     {
+        _ = value;
         OnPropertyChanged(nameof(BiosStatusText));
         OnPropertyChanged(nameof(BiosPathValid));
         OnPropertyChanged(nameof(ShowBiosWarning));

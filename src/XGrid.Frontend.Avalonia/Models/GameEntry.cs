@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.IO;
 using Serilog;
-using XGrid.Frontend.Avalonia.Services;
 using XGrid.Xbe;
 using XGrid.XboxFs;
 

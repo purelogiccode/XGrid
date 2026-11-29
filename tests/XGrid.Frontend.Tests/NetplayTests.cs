@@ -309,7 +309,7 @@ public sealed class NetplayTests
         using var host = new ChihiroLinkSession(hostDescriptor, isHost: true);
         using var join = new ChihiroLinkSession(joinDescriptor, isHost: false);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var hostListener = new System.Net.Sockets.TcpListener(
+        var hostListener = new TcpListener(
             IPAddress.Loopback,
             host.LaunchLink.Port + 2);
         hostListener.Start();
@@ -512,8 +512,7 @@ public sealed class NetplayTests
         payload[offset++] = 1;
         payload[offset++] = 3;
         payload[offset++] = 6;
-        payload[offset++] = 255;
-        payload[^1] = 255;
+        payload[offset] = 255;
         return EthernetFrame.BuildUdpFrame(
             GuestMac,
             0xFFFF_FFFF_FFFF,
@@ -639,14 +638,14 @@ public sealed class NetplayTests
 
     private sealed class FakeCore : IDisposable
     {
-        private readonly System.Net.Sockets.Socket _socket;
+        private readonly Socket _socket;
 
         public FakeCore(int port)
         {
-            _socket = new System.Net.Sockets.Socket(
-                System.Net.Sockets.AddressFamily.InterNetwork,
-                System.Net.Sockets.SocketType.Dgram,
-                System.Net.Sockets.ProtocolType.Udp);
+            _socket = new Socket(
+                AddressFamily.InterNetwork,
+                SocketType.Dgram,
+                ProtocolType.Udp);
             _socket.Bind(new IPEndPoint(IPAddress.Loopback, port));
             _socket.ReceiveTimeout = 1;
         }
@@ -659,7 +658,7 @@ public sealed class NetplayTests
         public bool TryReceive(byte[] destination, out int length)
         {
             length = 0;
-            if (!_socket.Poll(0, System.Net.Sockets.SelectMode.SelectRead))
+            if (!_socket.Poll(0, SelectMode.SelectRead))
             {
                 return false;
             }

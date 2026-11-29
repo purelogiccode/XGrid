@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Frontend.Avalonia.Services.Covers;
 
 /// <summary>Options for one local cover lookup.</summary>
 public sealed record CoverMatchOptions

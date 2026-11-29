@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Frontend.Avalonia.Services.Covers;
 
 /// <summary>
 /// Normalizes game and cover names and compares them with exact, token, and

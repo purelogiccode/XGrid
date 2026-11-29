@@ -146,10 +146,10 @@ public sealed partial class NetplayViewModel : ObservableObject
     ];
 
     [ObservableProperty]
-    private string _lobbyUrl = NetplaySettings.DefaultLobbyUrl;
+    private string _lobbyUrl;
 
     [ObservableProperty]
-    private string _displayName = string.Empty;
+    private string _displayName;
 
     [ObservableProperty]
     private int _transportIndex;
@@ -195,7 +195,7 @@ public sealed partial class NetplayViewModel : ObservableObject
             return;
         }
 
-        if (!TryGetLobbyUri(out Uri? lobbyUri, out string? problem))
+        if (!TryGetLobbyUri(out Uri lobbyUri, out string? problem))
         {
             SetProblem(problem);
             return;
@@ -258,7 +258,7 @@ public sealed partial class NetplayViewModel : ObservableObject
             return;
         }
 
-        if (!TryGetLobbyUri(out Uri? lobbyUri, out string? problem))
+        if (!TryGetLobbyUri(out Uri lobbyUri, out string? problem))
         {
             SetProblem(problem);
             return;

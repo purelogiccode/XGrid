@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using Serilog;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Frontend.Avalonia.Services.Covers;
 
 /// <summary>
 /// Indexes a local cover directory for exact and fuzzy name matching. Only file

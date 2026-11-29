@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using Serilog;
 using XGrid.Frontend.Avalonia.Models;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Frontend.Avalonia.Services.Covers;
 
 /// <summary>Explicit options for one cover service instance.</summary>
 public sealed class CoverServiceOptions

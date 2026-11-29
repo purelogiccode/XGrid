@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Frontend.Avalonia.Services.Covers;
 
 /// <summary>
 /// Shared defaults for local and online cover art. The online catalog uses the

@@ -428,7 +428,7 @@ public sealed class EmulatorSettings
 
         var favorites = new List<string>();
         var favoriteKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string? favorite in NullSafe.Value(LibraryFavorites, new List<string>()))
+        foreach (string favorite in NullSafe.Value(LibraryFavorites, new List<string>()))
         {
             if (string.IsNullOrWhiteSpace(favorite))
             {

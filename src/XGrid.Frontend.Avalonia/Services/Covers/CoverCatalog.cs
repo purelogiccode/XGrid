@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Serilog;
+using XGrid.Frontend.Avalonia.Models;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Frontend.Avalonia.Services.Covers;
 
 /// <summary>Result of loading and validating a cover catalog.</summary>
 /// <param name="Catalog">Loaded catalog, or null when the document is invalid.</param>
@@ -85,7 +86,7 @@ public sealed class CoverCatalogIndex
             return Failure($"The cover catalog schema {catalog.SchemaVersion} is not supported.");
         }
 
-        catalog.Covers ??= [];
+        catalog.Covers = NullSafe.Value(catalog.Covers, new List<CoverCatalogEntry>());
         if (catalog.Covers.Count == 0)
         {
             return Failure("The cover catalog contains no covers.");
@@ -93,18 +94,18 @@ public sealed class CoverCatalogIndex
 
         var index = new CoverCatalogIndex(stripAnnotations);
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (CoverCatalogEntry? entry in catalog.Covers)
+        foreach (CoverCatalogEntry entry in catalog.Covers)
         {
-            if (entry is null || string.IsNullOrWhiteSpace(entry.Id))
+            if (entry is not { Id: { } rawId } || string.IsNullOrWhiteSpace(rawId))
             {
                 return Failure("The cover catalog contains an entry without an id.");
             }
 
-            entry.Aliases ??= [];
-            entry.GameIds ??= [];
-            entry.Regions ??= [];
+            entry.Aliases = NullSafe.Value(entry.Aliases, new List<string>());
+            entry.GameIds = NullSafe.Value(entry.GameIds, new List<string>());
+            entry.Regions = NullSafe.Value(entry.Regions, new List<string>());
 
-            string id = entry.Id.Trim();
+            string id = rawId.Trim();
             if (id.Length != 64 || !IsHex(id))
             {
                 return Failure($"The cover catalog id '{id}' is not a SHA-256 hash.");
@@ -262,7 +263,7 @@ public sealed class CoverCatalogIndex
 
     private void Add(CoverCatalogEntry entry)
     {
-        foreach (string? rawId in entry.GameIds)
+        foreach (string rawId in entry.GameIds)
         {
             if (!string.IsNullOrWhiteSpace(rawId))
             {
@@ -273,7 +274,7 @@ public sealed class CoverCatalogIndex
         var aliases = new List<string>(entry.Aliases.Count + 2);
         var aliasSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         AddAlias(entry.Name);
-        foreach (string? alias in entry.Aliases)
+        foreach (string alias in entry.Aliases)
         {
             AddAlias(alias);
         }
@@ -536,7 +537,7 @@ public sealed class CoverCatalogIndex
             return 0;
         }
 
-        foreach (string? raw in entry.Regions)
+        foreach (string raw in entry.Regions)
         {
             if (!string.IsNullOrWhiteSpace(raw) && regions.Contains(raw.Trim()))
             {

@@ -161,7 +161,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         // into a separate process that needs no extra shared section.
         uint message = Win32Window.RegisterWindowMessageW("XGrid.SetSpeed");
         return message != 0
-               && Win32Window.PostMessageW(window, message, (IntPtr)multiplier, IntPtr.Zero);
+               && Win32Window.PostMessageW(window, message, multiplier, IntPtr.Zero);
     }
 
     /// <inheritdoc />

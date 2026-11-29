@@ -2590,8 +2590,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // A second close request while the core is still stopping is the
             // user's escape hatch: Dispose applies its bounded timeout and the
             // window closes regardless.
-            Shutdown();
-            return;
         }
 
         Shutdown();

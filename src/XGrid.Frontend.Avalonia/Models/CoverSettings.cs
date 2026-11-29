@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.IO;
 using Serilog;
-using XGrid.Frontend.Avalonia.Services;
 
 namespace XGrid.Frontend.Avalonia.Models;
 
@@ -57,8 +56,8 @@ public sealed class CoverSettings
     /// <summary>Clamps and repairs values loaded from disk.</summary>
     public void Normalize()
     {
-        Directory = Directory?.Trim() ?? string.Empty;
-        ChihiroDirectory = ChihiroDirectory?.Trim() ?? string.Empty;
+        Directory = NullSafe.Text(Directory).Trim();
+        ChihiroDirectory = NullSafe.Text(ChihiroDirectory).Trim();
         CatalogUrl = CoverDefaults.NormalizeCatalogUrl(CatalogUrl);
         FuzzyThreshold = CoverDefaults.ClampThreshold(FuzzyThreshold);
     }

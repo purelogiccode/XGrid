@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Services.Covers;
 using XGrid.Frontend.Avalonia.ViewModels;
 using Xunit;
 
@@ -72,8 +73,7 @@ public sealed class LibraryQueryTests : IDisposable
             _items,
             null,
             LibraryFilter.All,
-            LibrarySort.Title,
-            LibraryPlatform.All).Count);
+            LibrarySort.Title).Count);
         Assert.Single(LibraryQuery.Apply(
             _items,
             null,

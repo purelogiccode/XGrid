@@ -49,9 +49,7 @@ public static class XemuLaunchPlan
             chihiroDirectory = firmwareDirectory;
         }
 
-        ChihiroLinkSettings link = chihiroLinkOverride
-                                   ?? settings.Chihiro.Link
-                                   ?? new ChihiroLinkSettings();
+        ChihiroLinkSettings link = NullSafe.Value(chihiroLinkOverride, settings.Chihiro.Link);
 
         // The core owns the picture. The shell only selects the filter and the
         // overlay; it never receives or presents frames. The pad section is a
@@ -112,10 +110,10 @@ public static class XemuLaunchPlan
             ChihiroPointerDevices = settings.Chihiro.PointerDevices,
             ChihiroPointerP1 = settings.Chihiro.PointerP1,
             ChihiroPointerP2 = settings.Chihiro.PointerP2,
-            ChihiroJvs = (settings.Chihiro.Jvs ?? new ChihiroJvsSettings()).Clone(),
-            ChihiroJvsP2 = (settings.Chihiro.JvsP2 ?? new ChihiroJvsP2Settings()).Clone(),
-            ChihiroGamepad = (settings.Chihiro.Gamepad ?? new ChihiroGamepadSettings()).Clone(),
-            ChihiroCardReader = (settings.Chihiro.CardReader ?? new ChihiroCardReaderSettings()).Clone(),
+            ChihiroJvs = NullSafe.Value(settings.Chihiro.Jvs, new ChihiroJvsSettings()).Clone(),
+            ChihiroJvsP2 = NullSafe.Value(settings.Chihiro.JvsP2, new ChihiroJvsP2Settings()).Clone(),
+            ChihiroGamepad = NullSafe.Value(settings.Chihiro.Gamepad, new ChihiroGamepadSettings()).Clone(),
+            ChihiroCardReader = NullSafe.Value(settings.Chihiro.CardReader, new ChihiroCardReaderSettings()).Clone(),
             ChihiroLinkEnabled = chihiro && link.Enabled,
             ChihiroLinkCabinets = link.Cabinets,
             ChihiroLinkCabinet = link.Cabinet,

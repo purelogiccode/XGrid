@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Serilog;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Frontend.Avalonia.Services.Covers;
 
 /// <summary>
 /// Content-addressed cache for the online cover catalog. Catalog metadata and
@@ -175,15 +175,27 @@ public sealed class CoverStore
             json = File.ReadAllText(CatalogPath);
             if (File.Exists(CatalogMetadataPath))
             {
-                string metaJson = File.ReadAllText(CatalogMetadataPath);
-                metadata = JsonSerializer.Deserialize<CoverCatalogCacheMetadata>(metaJson, JsonOptions)
-                           ?? new CoverCatalogCacheMetadata();
+                try
+                {
+                    string metaJson = File.ReadAllText(CatalogMetadataPath);
+                    metadata = JsonSerializer.Deserialize<CoverCatalogCacheMetadata>(metaJson, JsonOptions)
+                               ?? new CoverCatalogCacheMetadata();
+                }
+                catch (Exception exception) when (exception is IOException
+                                                      or UnauthorizedAccessException
+                                                      or JsonException
+                                                      or NotSupportedException)
+                {
+                    // The catalog is still usable when only the optional ETag
+                    // sidecar is damaged; a later refresh rewrites it.
+                    Log.Debug(exception, "The cached cover catalog metadata could not be read");
+                }
             }
 
             return json.Length > 0;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-                                              or JsonException or NotSupportedException)
+                                              or NotSupportedException)
         {
             Log.Debug(exception, "The cached cover catalog could not be read");
             return false;

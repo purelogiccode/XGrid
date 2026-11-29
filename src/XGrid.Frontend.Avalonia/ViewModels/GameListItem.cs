@@ -16,8 +16,6 @@ namespace XGrid.Frontend.Avalonia.ViewModels;
 /// </summary>
 public sealed class GameListItem : ObservableObject
 {
-    private readonly Action<GameEntry> _launch;
-    private readonly Action<GameListItem> _toggleFavorite;
     private readonly CoverArtCache _covers;
 
     private Bitmap? _cover;
@@ -28,8 +26,8 @@ public sealed class GameListItem : ObservableObject
     private long _playtimeSeconds;
     private DateTime? _lastPlayedUtc;
     private int _launchCount;
-    private string _regions = string.Empty;
-    private string _year = string.Empty;
+    private string _regions;
+    private string _year;
     private string _publisher = string.Empty;
     private string _developer = string.Empty;
     private string _genre = string.Empty;
@@ -55,11 +53,9 @@ public sealed class GameListItem : ObservableObject
         ArgumentNullException.ThrowIfNull(toggleFavorite);
         ArgumentNullException.ThrowIfNull(covers);
         Game = game;
-        _launch = launch;
-        _toggleFavorite = toggleFavorite;
         _covers = covers;
-        LaunchCommand = new RelayCommand(() => _launch(Game));
-        ToggleFavoriteCommand = new RelayCommand(() => _toggleFavorite(this));
+        LaunchCommand = new RelayCommand(() => launch(Game));
+        ToggleFavoriteCommand = new RelayCommand(() => toggleFavorite(this));
 
         CoverAnnotations annotations = CoverMatcher.ParseAnnotations(
             System.IO.Path.GetFileNameWithoutExtension(game.Path));

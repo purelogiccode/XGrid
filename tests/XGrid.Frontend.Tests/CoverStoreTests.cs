@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Services.Covers;
 using Xunit;
 
 namespace XGrid.Frontend.Tests;

@@ -315,7 +315,7 @@ public static class Localizer
             return english;
         }
 
-        return EnglishCatalog.TryFindKey(english, out string? key)
+        return EnglishCatalog.TryFindKey(english, out string key)
             ? current.Get(key) ?? english
             : english;
     }

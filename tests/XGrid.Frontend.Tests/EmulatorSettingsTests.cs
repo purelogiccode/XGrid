@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
-using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Services.Covers;
 using XGrid.Frontend.Avalonia.ViewModels;
+using XGrid.Localization;
 using Xunit;
 
 namespace XGrid.Frontend.Tests;
@@ -464,7 +465,7 @@ public sealed class EmulatorSettingsTests
         settings.Normalize();
 
         Assert.Equal(384, settings.LibraryIconSize);
-        Assert.Equal(XGrid.Localization.Localizer.SystemLocale, settings.Language);
+        Assert.Equal(Localizer.SystemLocale, settings.Language);
         Assert.EndsWith("/catalog.json", settings.Covers.CatalogUrl, StringComparison.Ordinal);
         Assert.Equal(CoverDefaults.MaxFuzzyThreshold, settings.Covers.FuzzyThreshold);
         Assert.Single(settings.LibraryFavorites);
