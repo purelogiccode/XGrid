@@ -396,6 +396,7 @@ public sealed class EmulatorSettingsTests
         var settings = new EmulatorSettings
         {
             LibraryIconSize = 240,
+            Language = "pt-br",
             Covers = new CoverSettings
             {
                 Directory = @"D:\covers",
@@ -421,6 +422,7 @@ public sealed class EmulatorSettingsTests
         EmulatorSettings copy = settings.Clone();
 
         Assert.Equal(240, copy.LibraryIconSize);
+        Assert.Equal("pt-br", copy.Language);
         Assert.Equal(@"D:\covers", copy.Covers.Directory);
         Assert.Equal(@"D:\chihiro-covers", copy.Covers.ChihiroDirectory);
         Assert.False(copy.Covers.UseOnline);
@@ -441,6 +443,7 @@ public sealed class EmulatorSettingsTests
         var settings = new EmulatorSettings
         {
             LibraryIconSize = 1000,
+            Language = "zz-ZZ",
             Covers = new CoverSettings
             {
                 CatalogUrl = "https://example.test/base",
@@ -461,6 +464,7 @@ public sealed class EmulatorSettingsTests
         settings.Normalize();
 
         Assert.Equal(384, settings.LibraryIconSize);
+        Assert.Equal(XGrid.Localization.Localizer.SystemLocale, settings.Language);
         Assert.EndsWith("/catalog.json", settings.Covers.CatalogUrl, StringComparison.Ordinal);
         Assert.Equal(CoverDefaults.MaxFuzzyThreshold, settings.Covers.FuzzyThreshold);
         Assert.Single(settings.LibraryFavorites);

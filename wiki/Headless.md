@@ -48,6 +48,7 @@ A positional `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or Chihiro `.bin` path is a
 | `--disc <path>` | Disc image to insert and boot. |
 | `--core <path>` | Emulator binary for this run. |
 | `--data-dir <path>` | Shell data folder for this run. |
+| `--locale <code>` | UI language for this run (`en`, `de`, `ja`, `pt-br`, ...). |
 | `--bios`, `--mcpx`, `--eeprom`, `--hdd` | Firmware and storage overrides. |
 | `--renderer <OPENGL\|VULKAN\|D3D11\|NULL>` | Core renderer. |
 | `--scale <1-8>` | Internal surface scale. |

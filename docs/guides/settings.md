@@ -180,6 +180,27 @@ fuzzy. The cover source and match confidence appear in the card tooltip.
 
 ## Appearance
 
+### Interface language
+
+Choose the UI language under **Interface language**:
+
+- System default
+- Deutsch
+- English
+- Español
+- Français
+- Italiano
+- 日本語
+- 한국어
+- Português (Brasil)
+- 简体中文
+
+Saving the settings retranslates menus, labels, hints and tooltips immediately.
+Game titles, file names, paths and emulator log lines stay as written. Use
+`--locale <code>` for a one-run override.
+
+### Accent
+
 Choose an accent palette for highlights and controls: **Blue**, **Emerald**,
 **Aqua**, **Violet**, **Amber** or **Crimson**. The dark theme is shared by all
 platforms. **Save settings** persists the choice.

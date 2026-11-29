@@ -393,13 +393,13 @@
                        IsIndeterminate="True"
                        VerticalAlignment="Center"
                        IsVisible="{Binding IsResolvingCovers}" />
-          <TextBlock Text="{Binding StatusText}"
+          <TextBlock Text="{Binding StatusTextLocalized}"
                      Classes="caption"
                      VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <TextBlock Grid.Column="2"
-                   Text="{Binding CoverStatusText}"
+                   Text="{Binding CoverStatusTextLocalized}"
                    Classes="caption"
                    VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis"
@@ -429,7 +429,7 @@
                    Classes="caption"
                    VerticalAlignment="Center"
                    TextWrapping="Wrap"
-                   Text="{Binding Shell.DonationStatus}"
+                   Text="{Binding Shell.DonationStatusLocalized}"
                    ToolTip.Tip="Donation status and what to do next" />
         <Button Grid.Column="2"
                 Classes="chrome"

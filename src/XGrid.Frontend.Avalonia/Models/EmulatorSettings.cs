@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json.Serialization;
 using Serilog;
 using XGrid.Core.Xemu;
+using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia.Models;
 
@@ -102,6 +103,12 @@ public sealed class EmulatorSettings
 
     /// <summary>Gets or sets the accent palette key.</summary>
     public string Accent { get; set; } = "Blue";
+
+    /// <summary>
+    /// Gets or sets the UI locale code, or <c>system</c> to follow the host
+    /// locale. Locale selection never changes emulation settings.
+    /// </summary>
+    public string Language { get; set; } = Localizer.SystemLocale;
 
     /// <summary>
     /// Gets or sets an explicit xemu executable path. Empty resolves the
@@ -309,6 +316,7 @@ public sealed class EmulatorSettings
             DvdPath = DvdPath,
             RamMb = RamMb,
             Accent = Accent,
+            Language = Language,
             XemuCorePath = XemuCorePath,
             ShowFpsOverlay = ShowFpsOverlay,
             PowerOnAtStartup = PowerOnAtStartup,
@@ -401,6 +409,12 @@ public sealed class EmulatorSettings
         if (string.IsNullOrWhiteSpace(Accent))
         {
             Accent = "Blue";
+        }
+
+        Language = NullSafe.Text(Language).Trim();
+        if (Language.Length == 0 || !Localizer.IsSupported(Language))
+        {
+            Language = Localizer.SystemLocale;
         }
 
         LibraryFolders = NullSafe.Value(LibraryFolders, []);

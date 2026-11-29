@@ -30,6 +30,7 @@ dependency or its license changes.
 | nv2a-trace | master | https://github.com/XboxDev/nv2a-trace | MIT | Facts, pushbuffer decoder, texture-format tables. |
 | XboxDevWiki | offline dump 2026-10-12 | https://xboxdevwiki.net | No license declared | Facts only. |
 | Copetti, "Xbox Architecture" | local snapshot | https://www.copetti.org/writings/consoles/xbox/ | CC BY 4.0 (attribution required) | Documentation orientation only. |
+| 5DO | local snapshot (`D:\repos\CSharp_5DO`) | local sibling project | FreeDO modified GNU LGPL-2.1 | The UI locale set and exact shared UI translations used to seed the XGrid locale catalogs. No 5DO emulator code, firmware, BIOS or game data is included. |
 
 ## The emulation core (decision A, 2026-11-23)
 
@@ -73,6 +74,15 @@ Vendored inside the core additions:
 libchdr's source tree also contains miniz 3.1.1 (MIT) and a single-file zstd
 1.5.7 decoder (BSD-3-Clause). The XGrid build compiles only the LZMA decoder and
 uses the host zlib/zstd; the copies remain in the corresponding source tree.
+
+### Localization catalogs
+
+The locale set (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-br`, `zh`) and the
+matching shared UI translations in `src/XGrid.Localization/Locales/` were seeded
+from the sibling 5DO project. XGrid-specific strings were translated separately
+and are maintained in this repository. The catalogs contain UI text only; no 5DO
+source code, firmware or game data is included. 5DO's FreeDO modified GNU LGPL
+notice remains available in that project's `LICENSE` file.
 
 ## Runtime libraries redistributed with the Windows core package
 

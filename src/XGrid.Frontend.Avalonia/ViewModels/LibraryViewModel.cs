@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -86,15 +87,35 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     public bool HasNoFolders => Shell.Config.LibraryFolders.Count == 0;
 
     /// <summary>Gets the empty-state headline.</summary>
-    public string EmptyTitle => _all.Count == 0 ? "No games found" : "No matches";
+    public string EmptyTitle => Localizer.Translate(
+        _all.Count == 0 ? "ui.no_games_found" : "ui.no_matches");
 
     /// <summary>Gets the empty-state supporting text.</summary>
-    public string EmptyDetail => _all.Count == 0
-        ? "Add a folder containing Xbox ISO, CHD, or XBE files. XGrid scans subfolders too."
-        : "Try another search, change the filter, or pick a different sort order.";
+    public string EmptyDetail => Localizer.Translate(
+        _all.Count == 0
+            ? "ui.add_a_folder_for_the_library"
+            : "ui.try_another_search_or_filter");
 
     /// <summary>Gets the total library count label.</summary>
-    public string CountText => _all.Count == 1 ? "1 game" : _all.Count + " games";
+    public string CountText => _all.Count == 1
+        ? Localizer.Translate("ui.one_game")
+        : Localizer.Format("ui.many_games", _all.Count);
+
+    /// <summary>Gets the translated scan status.</summary>
+    public string StatusTextLocalized => Localizer.TranslateText(StatusText);
+
+    /// <summary>Gets the translated cover status.</summary>
+    public string CoverStatusTextLocalized => Localizer.TranslateText(CoverStatusText);
+
+    /// <summary>Refreshes computed text after a locale change.</summary>
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyDetail));
+        OnPropertyChanged(nameof(StatusTextLocalized));
+        OnPropertyChanged(nameof(CoverStatusTextLocalized));
+    }
 
     /// <summary>Gets the tile width used by the grid.</summary>
     public double CardWidth => IconSize;
@@ -134,14 +155,15 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         {
             ClearItems();
             IsScanning = false;
-            StatusText = "No folders configured yet.";
+            StatusText = Localizer.Translate("ui.no_folders_configured_yet");
             CoverStatusText = string.Empty;
             NotifyViewState();
             return;
         }
 
         IsScanning = true;
-        StatusText = useCache ? "Loading game list…" : "Scanning game list…";
+        StatusText = Localizer.Translate(
+            useCache ? "ui.loading_game_list" : "ui.scanning_game_list");
         NotifyViewState();
 
         List<GameEntry>? cachedEntries = null;
@@ -187,8 +209,13 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             ClearItems();
         }
 
-        StatusText = (cachedEntries is null ? "Scanning " : "Refreshing ")
-                     + folders.Length + " folder" + (folders.Length == 1 ? "…" : "s…");
+        StatusText = folders.Length == 1
+            ? Localizer.Translate(cachedEntries is null
+                ? "ui.scanning_one_folder"
+                : "ui.refreshing_one_folder")
+            : Localizer.Format(
+                cachedEntries is null ? "ui.scanning_folders" : "ui.refreshing_folders",
+                folders.Length);
         NotifyViewState();
         try
         {
@@ -213,10 +240,19 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 ApplyView();
             }
 
-            StatusText = scanned.Count == 0
-                ? "No games found. Add another folder or check the image formats."
-                : scanned.Count + " game" + (scanned.Count == 1 ? string.Empty : "s")
-                  + " in " + folders.Length + " folder" + (folders.Length == 1 ? string.Empty : "s");
+            if (scanned.Count == 0)
+            {
+                StatusText = Localizer.Translate("ui.no_games_found_add_folder");
+            }
+            else
+            {
+                string key = scanned.Count == 1
+                    ? folders.Length == 1 ? "ui.one_game_in_one_folder" : "ui.one_game_in_folders"
+                    : folders.Length == 1 ? "ui.many_games_in_one_folder" : "ui.many_games_in_folders";
+                StatusText = folders.Length == 1
+                    ? Localizer.Format(key, scanned.Count)
+                    : Localizer.Format(key, scanned.Count, folders.Length);
+            }
             Shell.AddLog(LogLevel.Info, "Library scan: " + StatusText);
             _cache.Save(folders, coverDirectory, chihiroCoverDirectory, matchOptions, scanned);
             _ = ResolveOnlineCoversAsync(scanned, generation, cts.Token);
@@ -228,7 +264,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                                               or UnauthorizedAccessException or ArgumentException
                                               or NotSupportedException)
         {
-            StatusText = "Scan failed: " + exception.Message;
+            StatusText = Localizer.Format("ui.scan_failed", exception.Message);
             Shell.AddLog(LogLevel.Error, StatusText);
         }
         finally
@@ -523,6 +559,12 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     partial void OnCoverStatusTextChanged(string value)
     {
         OnPropertyChanged(nameof(ShowStatus));
+        OnPropertyChanged(nameof(CoverStatusTextLocalized));
+    }
+
+    partial void OnStatusTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(StatusTextLocalized));
     }
 
     private async Task PersistIconSizeAsync(double value, CancellationToken cancellationToken)
@@ -555,7 +597,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         }
 
         IsResolvingCovers = true;
-        CoverStatusText = "Refreshing cover catalog…";
+        CoverStatusText = Localizer.Translate("ui.refreshing_cover_catalog");
         try
         {
             _coverService = new CoverService(CreateCoverOptions());
@@ -569,12 +611,14 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
             if (!refresh.Success)
             {
-                CoverStatusText = "Online covers unavailable; using local covers.";
+                CoverStatusText = Localizer.Translate("ui.online_covers_unavailable");
                 return;
             }
 
-            CoverStatusText = "Cover catalog " + refresh.PackVersion
-                              + " (" + refresh.CoverCount + " covers)";
+            CoverStatusText = Localizer.Format(
+                "ui.cover_catalog_status",
+                refresh.PackVersion,
+                refresh.CoverCount);
             IReadOnlyList<CoverResolution> resolutions = await _coverService
                 .ResolveAllAsync(entries, cancellationToken)
                 .ConfigureAwait(true);
@@ -589,7 +633,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 .ToList();
             if (missing.Count == 0 || !Shell.Config.Covers.AutoDownload)
             {
-                CoverStatusText = "Covers ready.";
+                CoverStatusText = Localizer.Translate("ui.covers_ready");
                 return;
             }
 
@@ -597,7 +641,10 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             {
                 if (generation == _scanGeneration)
                 {
-                    CoverStatusText = "Downloading covers… " + value.Completed + "/" + value.Total;
+                    CoverStatusText = Localizer.Format(
+                        "ui.downloading_covers",
+                        value.Completed,
+                        value.Total);
                 }
             });
             CoverDownloadResult download = await _coverService
@@ -610,8 +657,14 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
             ApplyDownloadedPaths(download.CoverPaths);
             CoverStatusText = download.Failed == 0
-                ? "Covers: " + download.Downloaded + " downloaded, " + download.Skipped + " cached."
-                : "Covers: " + download.Downloaded + " downloaded, " + download.Failed + " failed.";
+                ? Localizer.Format(
+                    "ui.covers_downloaded_cached",
+                    download.Downloaded,
+                    download.Skipped)
+                : Localizer.Format(
+                    "ui.covers_downloaded_failed",
+                    download.Downloaded,
+                    download.Failed);
             if (download.Failures.Count > 0)
             {
                 Shell.AddLog(
@@ -631,7 +684,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                                               or ObjectDisposedException)
         {
             Shell.AddLog(LogLevel.Warning, "Cover resolution failed; local covers remain available: " + exception.Message);
-            CoverStatusText = "Online covers unavailable; using local covers.";
+            CoverStatusText = Localizer.Translate("ui.online_covers_unavailable");
         }
         finally
         {

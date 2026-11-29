@@ -1,11 +1,14 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Serilog;
+using XGrid.Frontend.Avalonia.Localization;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.ViewModels;
 using XGrid.Frontend.Avalonia.Views;
+using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia;
 
@@ -34,7 +37,29 @@ public class App : Application
     /// <inheritdoc />
     public override void Initialize()
     {
+        // Every control gets the selected locale as soon as it is realized. This
+        // also covers controls created later by a data template or a new dialog.
+        Control.LoadedEvent.AddClassHandler<Control>(
+            static (control, _) => UiLocalizer.ApplySelf(control));
         AvaloniaXamlLoader.Load(this);
+    }
+
+    /// <summary>Selects the UI locale and retranslates every open window.</summary>
+    /// <param name="locale">Locale code, <c>system</c>, or empty for the host locale.</param>
+    public static void ApplyLocale(string? locale)
+    {
+        _ = Localizer.Use(locale);
+        UiLocalizer.RefreshAll();
+        if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            foreach (Window window in desktop.Windows)
+            {
+                if (window.DataContext is MainWindowViewModel viewModel)
+                {
+                    viewModel.RefreshLocalizedText();
+                }
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -46,6 +71,7 @@ public class App : Application
                 Log.Error(args.Exception, "Unhandled UI dispatcher exception");
 
             var viewModel = new MainWindowViewModel();
+            Localizer.Use(LaunchOptions.Locale ?? viewModel.Config.Language);
             var window = new MainWindow { DataContext = viewModel };
             desktop.MainWindow = window;
             viewModel.Attach(window);

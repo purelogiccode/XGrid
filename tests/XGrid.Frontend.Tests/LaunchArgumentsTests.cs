@@ -134,6 +134,25 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_ReadsTheLocaleOverride()
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--locale", "pt-br"]);
+
+        Assert.Equal("pt-br", options.Locale);
+        Assert.False(options.HasErrors);
+    }
+
+    [Fact]
+    public void Parse_RejectsAnUnknownLocale()
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--locale=zz-ZZ", "--fullscreen"]);
+
+        Assert.True(options.HasErrors);
+        Assert.True(options.Fullscreen);
+        Assert.Contains("Unknown locale 'zz-ZZ'", options.Errors[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Parse_ReadsTheSessionOverrides()
     {
         LaunchArguments options = LaunchArguments.Parse(

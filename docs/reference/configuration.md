@@ -138,6 +138,7 @@ The shell writes indented JSON. The main fields are:
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
 | `Input` | Keyboard and gamepad maps, player-to-XInput-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
 | `Accent` | Accent palette key. |
+| `Language` | UI locale code, or `system` for the host locale. |
 | `XemuCorePath` | Explicit core executable, or empty for auto-detect. |
 | `LibraryFolders` | Folders scanned by the Library. |
 | `LibraryGridView` | `true` for tiles, `false` for the detailed list. |

@@ -77,6 +77,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XGrid.Diagnostics", "src\XG
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XGrid.Diagnostics.Tests", "tests\XGrid.Diagnostics.Tests\XGrid.Diagnostics.Tests.csproj", "{F02ECB51-C9A9-4192-BDFE-21E8D69A27AD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XGrid.Localization", "src\XGrid.Localization\XGrid.Localization.csproj", "{F2EFF4B3-834A-446C-B892-9AD39A525180}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -495,6 +497,18 @@ Global
 		{F02ECB51-C9A9-4192-BDFE-21E8D69A27AD}.Release|x64.Build.0 = Release|Any CPU
 		{F02ECB51-C9A9-4192-BDFE-21E8D69A27AD}.Release|x86.ActiveCfg = Release|Any CPU
 		{F02ECB51-C9A9-4192-BDFE-21E8D69A27AD}.Release|x86.Build.0 = Release|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Debug|x64.Build.0 = Debug|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Debug|x86.Build.0 = Debug|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Release|x64.ActiveCfg = Release|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Release|x64.Build.0 = Release|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Release|x86.ActiveCfg = Release|Any CPU
+		{F2EFF4B3-834A-446C-B892-9AD39A525180}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -534,5 +548,6 @@ Global
 		{C4320112-F156-4151-B9AE-25CB4F1C8E4B} = {41384138-844B-B93A-21E0-6987FBD3F2B9}
 		{207BB4B1-5BE8-47F9-BC60-76ADB134370B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{F02ECB51-C9A9-4192-BDFE-21E8D69A27AD} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{F2EFF4B3-834A-446C-B892-9AD39A525180} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

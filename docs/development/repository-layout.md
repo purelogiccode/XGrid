@@ -5,6 +5,7 @@ XGrid.sln                     solution
 Directory.Build.props         shared build settings (warnings as errors, version)
 src/
   XGrid.Frontend.Avalonia/    the desktop shell
+  XGrid.Localization/         embedded locale catalogs and UI text lookup
   XGrid.Core.Xemu/            shell ↔ core integration
   XGrid.Diagnostics/          Serilog, bug reports, statistics, updates, donations
   XGrid.Input/                pad model and mapping
@@ -42,8 +43,11 @@ data/                         local firmware/media (git-ignored)
 
 ## Product layer
 
-- `src/XGrid.Frontend.Avalonia` — the shell. Cover matching, the local index and
-  the online catalog client live in `Services/Covers/`.
+- `src/XGrid.Frontend.Avalonia` - the shell. Cover matching, the local index and
+  the online catalog client live in `Services/Covers/`. The Avalonia tree
+  localization pass lives in `Localization/`.
+- `src/XGrid.Localization` - embedded JSON locale catalogs and the runtime
+  lookup used by the shell and command-line locale override.
 - `src/XGrid.Core.Xemu` — launch planning, generated configuration, process and
   in-process hosting, display/input sinks, playback and save-state wrappers.
 - `src/XGrid.Diagnostics` — Serilog configuration, the warning/error bug-report

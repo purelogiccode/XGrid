@@ -46,6 +46,7 @@
   - [Testing](development/testing.md)
   - [Code inspection](development/inspection.md)
   - [Cover catalog](development/covers.md)
+  - [Localization](development/localization.md)
   - [Platform embedding](development/platform-embedding.md)
   - [Releasing](development/releasing.md)
   - [Contributing](development/contributing.md)

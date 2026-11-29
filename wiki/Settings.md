@@ -105,7 +105,11 @@ covers keep working offline. The cache lives in `<data>/covers-cache/`.
 
 ## Appearance
 
-Choose Blue, Emerald, Aqua, Violet, Amber or Crimson. Save to persist.
+Choose the interface language: system default, German, English, Spanish, French,
+Italian, Japanese, Korean, Brazilian Portuguese or Simplified Chinese. Saving
+updates menus, labels and tooltips immediately; game titles and paths stay as
+written. Choose Blue, Emerald, Aqua, Violet, Amber or Crimson for the accent and
+save to persist.
 
 ## Files
 

@@ -1757,6 +1757,27 @@
                 </StackPanel>
                 <Border Classes="divider" />
 
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Interface language" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1"
+                            Width="280"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding LanguageOptions}"
+                            SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
+                            ToolTip.Tip="Choose the language for XGrid menus, labels and tooltips">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <TextBlock Text="Changing the language updates menus, labels and tooltips. Game titles and file paths are never translated."
+                           Classes="hint"
+                           TextWrapping="Wrap" />
+
+                <Border Classes="divider" />
+
                 <ListBox Classes="swatches"
                          ItemsSource="{Binding AccentOptions}"
                          SelectedItem="{Binding SelectedAccent, Mode=TwoWay}"

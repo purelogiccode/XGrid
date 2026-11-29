@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\XGrid.Frontend.Avalonia\XGrid.Frontend.Avalonia.csproj" />
+    <ProjectReference Include="..\..\src\XGrid.Localization\XGrid.Localization.csproj" />
   </ItemGroup>
 
 </Project>

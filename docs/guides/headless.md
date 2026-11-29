@@ -6,7 +6,8 @@ and XGrid counts them, so a run can be part of a script, a benchmark or a
 regression job without presenting a picture.
 
 The same command line can override settings for one session without changing
-`settings.json`.
+`settings.json`. Use `--locale <code>` to choose the interface language for one
+run, for example `--locale de`, `--locale ja` or `--locale pt-br`.
 
 ## Quick start
 

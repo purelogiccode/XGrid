@@ -6,6 +6,7 @@ using Serilog;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia;
 
@@ -64,6 +65,9 @@ public sealed record LaunchArguments
 
     /// <summary>Gets the shell data folder to use for this run, or null for the default.</summary>
     public string? DataDirectory { get; init; }
+
+    /// <summary>Gets the UI locale override for this run, or null for the saved setting.</summary>
+    public string? Locale { get; init; }
 
     /// <summary>Gets the emulator binary to use for this run, or null for the configured one.</summary>
     public string? CorePath { get; init; }
@@ -146,6 +150,7 @@ public sealed record LaunchArguments
           --disc <path>               Insert this ISO/XISO, CHD or ZAR and power on.
           --core <path>               Use this emulator binary for this run.
           --data-dir <path>           Use this shell data folder for this run.
+          --locale <code>             UI locale for this run, such as en, de, ja or pt-br.
           --bios <path>               Flash ROM image for this run.
           --mcpx <path>               512-byte MCPX boot ROM for this run.
           --eeprom <path>             256-byte EEPROM image for this run.
@@ -308,6 +313,7 @@ public sealed record LaunchArguments
         private long? _frames;
         private string? _summaryPath;
         private string? _dataDirectory;
+        private string? _locale;
         private string? _corePath;
         private string? _biosPath;
         private string? _mcpxRomPath;
@@ -376,6 +382,8 @@ public sealed record LaunchArguments
                     return ReadPath(args, ref index, inline, "--summary", path => _summaryPath = path);
                 case "--data-dir":
                     return ReadPath(args, ref index, inline, "--data-dir", path => _dataDirectory = path);
+                case "--locale":
+                    return ReadLocale(args, ref index, inline);
                 case "--core":
                     return ReadPath(args, ref index, inline, "--core", path => _corePath = path);
                 case "--bios":
@@ -447,6 +455,7 @@ public sealed record LaunchArguments
                 Frames = frames,
                 SummaryPath = _summaryPath,
                 DataDirectory = _dataDirectory,
+                Locale = _locale,
                 CorePath = _corePath,
                 BiosPath = _biosPath,
                 McpxRomPath = _mcpxRomPath,
@@ -595,6 +604,23 @@ public sealed record LaunchArguments
                 apply(path);
             }
 
+            return true;
+        }
+
+        private bool ReadLocale(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--locale", out string value))
+            {
+                return true;
+            }
+
+            if (!Localizer.IsSupported(value))
+            {
+                Errors.Add($"Unknown locale '{value}'.");
+                return true;
+            }
+
+            _locale = value;
             return true;
         }
 

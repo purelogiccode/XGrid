@@ -21,6 +21,7 @@ using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.Services.Netplay;
 using XGrid.Frontend.Avalonia.Views;
 using XGrid.Input;
+using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -326,13 +327,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Gets the current game title (or a console default).</summary>
-    public string CurrentGameTitle => CurrentGame?.Title ?? "Xbox dashboard";
+    public string CurrentGameTitle => CurrentGame?.Title ?? Localizer.Translate("ui.xbox_dashboard");
 
     /// <summary>Gets a value indicating whether a disc is selected.</summary>
     public bool HasCurrentGame => CurrentGame is not null;
 
     /// <summary>Gets the current game format label.</summary>
-    public string CurrentGameFormat => CurrentGame?.FormatText ?? "No disc";
+    public string CurrentGameFormat => CurrentGame?.FormatText ?? Localizer.Translate("ui.no_disc");
 
     /// <summary>Gets the product label for the title bar badge and the status bar.</summary>
     public string AppLabel { get; } =
@@ -363,10 +364,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         : "Ejecting needs the in-process emulator core";
 
     /// <summary>Gets the pause button label for the current state.</summary>
-    public string PauseButtonText => IsPaused ? "Resume" : "Pause";
+    public string PauseButtonText => Localizer.Translate(IsPaused ? "ui.resume" : "ui.pause");
 
     /// <summary>Gets the pause toolbar hint for the current state.</summary>
-    public string PauseHint => IsPaused ? "Resume the console (P)" : "Pause the console (P)";
+    public string PauseHint => Localizer.Translate(IsPaused ? "ui.resume_console" : "ui.pause_console");
+
+    /// <summary>Gets the translated bottom status detail.</summary>
+    public string StatusDetailLocalized => Localizer.TranslateText(StatusDetail);
+
+    /// <summary>Gets the translated donation banner text.</summary>
+    public string DonationStatusLocalized => Localizer.TranslateText(DonationStatus);
 
     /// <summary>Gets the frame-step toolbar hint.</summary>
     public string StepFrameHint => IsPaused
@@ -398,16 +405,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the short run state shown in the status bar.</summary>
     public string RunStateLabel => _sessionSavePending
-        ? "Saving state"
+        ? Localizer.Translate("ui.saving_state")
         : _stopRequested
-            ? "Stopping"
+            ? Localizer.Translate("ui.stopping")
             : IsRunning
                 ? IsPaused
-                    ? "Paused"
+                    ? Localizer.Translate("ui.paused")
                     : IsFastForward
-                        ? $"Running {FastForwardMultiplier}x"
-                        : "Running"
-                : "Ready";
+                        ? Localizer.Format("ui.running_multiplier", FastForwardMultiplier)
+                        : Localizer.Translate("ui.running")
+                : Localizer.Translate("ui.ready");
 
     /// <summary>Maps a keyboard key to the configured player-1 action.</summary>
     /// <param name="key">Pressed key.</param>
@@ -705,6 +712,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool previousFrameSkip = Config.Graphics.FrameSkip;
         string[] previousLibraryFolders = [.. Config.LibraryFolders];
         CoverSettings previousCovers = Config.Covers.Clone();
+        string previousLanguage = Config.Language;
         settings.Normalize();
         Config = settings;
         bool libraryChanged = !previousLibraryFolders.SequenceEqual(
@@ -742,6 +750,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _settingsStore.Save(Config);
             Settings.LoadFrom(Config);
             AccentService.Apply(AccentPalette.Find(Config.Accent));
+            if (!string.Equals(previousLanguage, Config.Language, StringComparison.OrdinalIgnoreCase))
+            {
+                App.ApplyLocale(Config.Language);
+            }
+
             NotifyConfigChanged();
             AddLog(LogLevel.Info, "Settings saved to " + _settingsStore.FilePath);
             ShowToast("Settings saved");
@@ -2216,6 +2229,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnStatusDetailChanged(string value)
     {
         OnPropertyChanged(nameof(GameDetail));
+        OnPropertyChanged(nameof(StatusDetailLocalized));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnDonationStatusChanged(string value)
+    {
+        OnPropertyChanged(nameof(DonationStatusLocalized));
+    }
+
+    /// <summary>Refreshes computed text after a locale change.</summary>
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(CurrentGameTitle));
+        OnPropertyChanged(nameof(CurrentGameFormat));
+        OnPropertyChanged(nameof(StatusDetailLocalized));
+        OnPropertyChanged(nameof(DonationStatusLocalized));
+        OnPropertyChanged(nameof(PauseButtonText));
+        OnPropertyChanged(nameof(PauseHint));
+        OnPropertyChanged(nameof(RunStateLabel));
+        Library.RefreshLocalizedText();
+        _ = Library.RefreshAsync(useCache: true);
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod

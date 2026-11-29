@@ -39,6 +39,7 @@
     <ProjectReference Include="..\XGrid.Input\XGrid.Input.csproj" />
     <ProjectReference Include="..\XGrid.Xbe\XGrid.Xbe.csproj" />
     <ProjectReference Include="..\XGrid.XboxFs\XGrid.XboxFs.csproj" />
+    <ProjectReference Include="..\XGrid.Localization\XGrid.Localization.csproj" />
   </ItemGroup>
 
   <ItemGroup>

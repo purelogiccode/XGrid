@@ -13,6 +13,7 @@ using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
+using XGrid.Localization;
 using XGrid.XboxFs;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
@@ -591,6 +592,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private AccentOption? _selectedAccent;
 
     [ObservableProperty]
+    private KeyedOption? _selectedLanguage;
+
+    [ObservableProperty]
     private double _leftDeadZone = GamepadMappingOptions.DefaultLeftDeadZonePercent;
 
     [ObservableProperty]
@@ -1029,6 +1033,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets the accent swatches.</summary>
     public ObservableCollection<AccentOption> AccentOptions { get; } = [];
 
+    /// <summary>Gets the interface-language choices, including the system locale.</summary>
+    public IReadOnlyList<KeyedOption> LanguageOptions { get; } = CreateLanguageOptions();
+
     /// <summary>Gets the library folders being edited.</summary>
     public ObservableCollection<LibraryFolderItem> LibraryFolders { get; } = [];
 
@@ -1280,6 +1287,10 @@ public sealed partial class SettingsViewModel : PageViewModel
             }
         }
 
+        SelectedLanguage = LanguageOptions.FirstOrDefault(
+            option => string.Equals(option.Key, settings.Language, StringComparison.OrdinalIgnoreCase))
+            ?? LanguageOptions[0];
+
         LibraryFolders.Clear();
         foreach (string folder in settings.LibraryFolders)
         {
@@ -1375,6 +1386,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             ResumeStateOnStart = ResumeStateOnStart,
             Filter = SelectedFilter?.Key ?? XemuPresentationFilter.Nearest,
             Accent = SelectedAccent?.Key ?? "Emerald",
+            Language = SelectedLanguage?.Key ?? Localizer.SystemLocale,
             LibraryFolders = [.. LibraryFolders.Select(item => item.Path)],
             Covers = BuildCoverSettings(),
         };
@@ -1842,6 +1854,24 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         ChihiroGamepadBindings.Add(
             new ChihiroGamepadBindingItem(name, get, set, ChihiroGamepadSourceOptions));
+    }
+
+    private static List<KeyedOption> CreateLanguageOptions()
+    {
+        var options = new List<KeyedOption>
+        {
+            new(
+                Localizer.SystemLocale,
+                "System default (" + Localizer.ResolveSystemLocale() + ")"),
+        };
+        foreach (LocalizationCatalog catalog in Localizer.Available)
+        {
+            options.Add(new KeyedOption(
+                catalog.Locale,
+                catalog.DisplayName + " (" + catalog.Locale + ")"));
+        }
+
+        return options;
     }
 
     private static int KeyedInt(KeyedOption? option)

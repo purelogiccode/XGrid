@@ -68,7 +68,8 @@ application.
   grows.
 - **A real desktop application.** Library-first layout with an automatic game
   view, plus Settings, Activity and About pages, folder scanning, an
-  Xbox/Chihiro platform filter, search, favorites, play time and cover art.
+  Xbox/Chihiro platform filter, search, favorites, play time, cover art and an
+  interface localized in nine languages.
 - **Play compressed media directly.** ISO/XISO, CHD, CCI and ZArchive discs are
   read on demand. There is no extraction or conversion step.
 - **Retail images just work.** Optimized XISOs and full Redump images both boot;

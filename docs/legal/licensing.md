@@ -39,6 +39,7 @@ files are recorded in `xemu/xemu-patches/`.
 | XISOSharp | MIT | XDVDFS reader adapter. |
 | CHDSharp | MIT | Managed CHD reader in the oracle and the Chihiro GD-ROM converter. |
 | chihiro-netboot | MIT | Format reference for the in-tree Chihiro Redump GD-ROM converter. |
+| 5DO | FreeDO modified LGPL-2.1 | Locale set and shared UI translations used to seed the XGrid locale catalogs. No 5DO emulator code is included. |
 | SDL3, GLib, OpenSSL, libcurl, libusb, zstd and other core DLLs | see notices | Redistributed with the Windows core package; linked from the host on Linux. |
 
 The complete list, including every runtime DLL and ported file, is
