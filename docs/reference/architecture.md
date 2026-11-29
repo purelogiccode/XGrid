@@ -272,6 +272,24 @@ OpenGL with a warning. The same rule applies to Direct3D 11: only a Windows core
 that reports `D3D11` offers it, and a saved `D3D11` choice on another build is
 coerced to OpenGL.
 
+## Network play
+
+Network play is a shell service, not a core change. For a room launch the shell
+writes xemu's `[net] backend = 'udp'` block, which makes the core send raw
+Ethernet frames to a loopback UDP port. The shell's bridge:
+
+- answers DHCP and ARP for the virtual LAN (`10.77.0.0/24`);
+- adds a small `XGNP` header to each Ethernet frame;
+- sends frames through the lobby's direct or relayed UDP path;
+- strips the header and injects peer frames back into the core.
+
+The lobby only stores the room, exchanges public endpoints and relays opaque
+datagrams. It has no game images, BIOS files or frame parser. The shell remains
+the owner of the room lifecycle; stopping the core disposes the bridge and
+closes a hosted room.
+
+More: [Network play](../guides/network-play.md).
+
 ## Diagnostics and services
 
 The shell routes logs through Serilog and keeps rolling files beside its data.

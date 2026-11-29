@@ -53,6 +53,17 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
 Live disc insertion needs in-process core hosting. With a separate core process,
 power off before changing the disc.
 
+## Network play
+
+**Emulation > Network Play...**, or the toolbar's **Netplay** button, hosts or
+joins a two-player Xbox System Link room for the selected game. Both players
+need the same title and the Xbox dashboard network setting on **Automatic**.
+While a network game runs, the game view header shows the room code and whether
+the path is direct or relayed.
+
+Stopping the game ends the room. See [Network play](network-play.md) for the
+host/join flow, the DHCP bridge and troubleshooting.
+
 ## Pause and frame step
 
 - **P** or **Emulation → Pause / Resume** pauses the machine on the next frame

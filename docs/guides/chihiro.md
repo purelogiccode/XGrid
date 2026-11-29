@@ -82,6 +82,13 @@ A Chihiro launch uses the Chihiro BIOS, 128 MB of guest RAM and no Xbox hard
 disk. The shell writes `default_machine = 'chihiro'` and the `[chihiro.roms]`
 paths into the generated `xemu.toml`.
 
+## Linked cabinets and network play
+
+The linked-cabinet relay under **Settings → System → Sega Chihiro** is a direct
+TCP connection between XGrid instances and is separate from Xbox System Link
+network play. The lobby's **Network Play** rooms are for Xbox titles; they do not
+join Chihiro cabinets.
+
 ## Library and covers
 
 Chihiro and Xbox images share one Library, one search, one favorites list and

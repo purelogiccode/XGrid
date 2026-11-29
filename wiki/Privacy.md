@@ -10,6 +10,7 @@ include third-party analytics SDKs.
 | Donation email | Donation check | Donation API | Do not check |
 | Cover catalog/images | Online covers enabled | Cloudflare R2 | Settings → Library → Cover art |
 | Update check | Once at launch | GitHub API | `XGRID_DISABLE_UPDATE_CHECK=1` |
+| Network-play room | Only when hosting/joining | Lobby and UDP relay | Do not use Network Play |
 | Logs/settings | Local | Data folder | Delete or change level |
 
 ## Details
@@ -20,6 +21,9 @@ include third-party analytics SDKs.
   exception.
 - **Donation email:** stored locally; sent only to the verification API; never
   logged or attached to bug reports.
+- **Network play:** sends the emulator tag, game content id, display name, player
+  count and public UDP endpoint to the lobby. The relay forwards opaque Ethernet
+  frames and does not inspect game data.
 - **Covers:** matching runs locally. The catalog host receives the catalog and
   image requests, not your library contents.
 - **Logs:** 14 daily files under the local application-data folder. Delete them

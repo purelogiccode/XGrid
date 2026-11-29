@@ -15,6 +15,7 @@ display/input plumbing, screenshots and packaging.
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
 | [Game library](Game-Library) | Scan folders, search, favorites, play time and covers. |
 | [Playing games](Playing-Games) | Power, pause, fast-forward, disc swap and screenshots. |
+| [Network play](Network-Play) | Two-player Xbox System Link over the internet. |
 | [Settings](Settings) | Every tab and option. |
 | [Display and filters](Display-and-Filters) | Embedded window, core filters, FPS overlay, frame-rate limit/skip, fullscreen. |
 | [Input](Input) | Keyboard defaults, XInput players 1–4, dead zones. |
@@ -48,6 +49,8 @@ display/input plumbing, screenshots and packaging.
 - **Input:** keyboard and XInput for players 1–4 on Windows.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
+- **Network play:** two-player Xbox System Link through the lobby, with local
+  DHCP/ARP bridging and direct-or-relay UDP transport.
 - **Automation:** command-line settings overrides and headless runs with JSON
   reports.
 - **Diagnostics:** Serilog rolling logs, warning/error bug reports, startup usage

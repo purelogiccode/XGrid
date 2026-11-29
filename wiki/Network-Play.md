@@ -1,0 +1,91 @@
+# Network play
+
+Network play connects two XGrid instances so their emulated Xbox consoles share
+one Ethernet segment. It is for **Xbox System Link** titles: open the game's
+LAN/System Link menu and it finds the other console. It is not Xbox Live and it
+is not a deterministic lockstep mode.
+
+## Requirements
+
+- The same game on both computers (title ID, or file name when the title has no
+  readable ID).
+- A title with a System Link/LAN mode.
+- The Xbox dashboard network setting on **Automatic**. The local bridge supplies
+  DHCP, the gateway and DNS.
+- The default lobby, `https://lobby.purelogiccode.com`, or another compatible
+  service.
+
+Two players per room.
+
+## Host
+
+1. Select the game in **Library**.
+2. Open **Emulation > Network Play...** or the toolbar's **Netplay** button.
+3. Press **Create room** and share the six-character code.
+4. Press **Start network game**.
+
+The game view header shows the room code and the connection path. The host may
+start before the other player joins.
+
+## Join
+
+1. Select the same game.
+2. Open **Emulation > Network Play...**.
+3. Enter the code and press **Join room**.
+4. Press **Start network game**.
+
+The room's game is checked before the join request, so a mismatch does not use
+the second slot.
+
+## How it works
+
+For a network launch XGrid writes xemu's UDP Ethernet tunnel instead of the
+core's NAT. A local bridge:
+
+- supplies DHCP and ARP on `10.77.0.0/24` (host `.100`, join `.101`, gateway
+  `.1`);
+- wraps each Ethernet frame and sends it through the lobby;
+- tries a direct NAT punch first and falls back to the lobby's UDP relay.
+
+The lobby stores rooms and relays opaque datagrams. It does not inspect the
+Ethernet frames or receive game images, BIOS files or save states. The dashboard
+connection test may report DNS or internet unavailable; the bridge is a private
+LAN for System Link, not a gateway.
+
+
+
+## Settings
+
+The **Lobby and transport** section of the dialog controls the lobby address,
+display name and transport:
+
+- **Auto** - direct first, relay fallback.
+- **Direct only** - never relay.
+- **Relay only** - use the lobby relay immediately.
+
+Values are saved in `settings.json` when the game starts.
+
+## Stopping and limits
+
+Stopping the game ends the room. The host asks the lobby to close it; the join
+leaves its slot. Rooms expire on their own if the lobby cannot be reached.
+
+- Two players per room.
+- Xbox System Link only; no Xbox Live.
+- Chihiro linked cabinets remain under **Settings > System > Sega Chihiro**.
+- Game support varies.
+- The relay is a prototype and is not encrypted; the join code is the room
+  secret.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Room is for another game | Select the exact title the host used. |
+| Waiting for player 2 | Share the code; check the lobby address. |
+| Player 2 joined, waiting for game traffic | Open the game's System Link/LAN screen. |
+| Game cannot find the other console | Set the dashboard network to Automatic and reboot the game. Check the Activity log for the DHCP lease. |
+| Direct never connects | Keep **Auto** or choose **Relay only**. |
+| Too many requests | The lobby rate-limits room creation; wait a minute. |
+
+See also [Privacy](Privacy) and [Diagnostics](Diagnostics).

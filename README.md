@@ -39,6 +39,10 @@ as part of XGrid and **will evolve separately from the original xemu codebase**.
 It is not a stock xemu build, and future XGrid core changes are not tied to
 upstream xemu releases.
 
+Two XGrid instances can also play **Xbox System Link** titles over the internet
+through a lobby room, with local DHCP/ARP bridging and direct-or-relay UDP
+transport. See [Network play](docs/guides/network-play.md).
+
 The emulator itself — QEMU TCG, the NV2A and its renderers, MCPX, the APU/ACI,
 IDE, USB and the rest of the Xbox — started from xemu and QEMU. XGrid adds the
 library, settings, save states, real-time compressed media, per-title
@@ -92,6 +96,7 @@ application.
 | **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux/macOS), nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Input** | Keyboard and XInput mapping for players 1–4, radial dead zones, trigger threshold, Y inversion and stick swap |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
+| **Network play** | Two-player Xbox System Link over the internet through the lobby, with local DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
 | **Platforms** | Windows 10/11 x64 (full integration), Linux x64 (bundled core in its own window), macOS (shell only) |
@@ -276,7 +281,7 @@ The full manual is a multi-page Docsify site in [`docs/`](docs/index.md). Open
 | Section | Start here |
 | --- | --- |
 | **Getting started** | [Quick start](docs/getting-started/quick-start.md) · [Requirements](docs/getting-started/requirements.md) · [Installation](docs/getting-started/installation.md) · [First boot](docs/getting-started/first-boot.md) |
-| **Using XGrid** | [Library](docs/guides/library.md) · [Playing games](docs/guides/playing-games.md) · [Settings](docs/guides/settings.md) · [Display](docs/guides/display.md) · [Input](docs/guides/input.md) · [Audio](docs/guides/audio.md) · [Save states](docs/guides/save-states.md) · [Media](docs/guides/media.md) |
+| **Using XGrid** | [Library](docs/guides/library.md) · [Playing games](docs/guides/playing-games.md) · [Network play](docs/guides/network-play.md) · [Settings](docs/guides/settings.md) · [Display](docs/guides/display.md) · [Input](docs/guides/input.md) · [Audio](docs/guides/audio.md) · [Save states](docs/guides/save-states.md) · [Media](docs/guides/media.md) |
 | **Advanced** | [Sega Chihiro](docs/guides/chihiro.md) · [Chihiro controls](docs/guides/chihiro-controls.md) · [Command line and headless](docs/guides/headless.md) · [Logs and diagnostics](docs/guides/diagnostics.md) · [Accessibility](docs/guides/accessibility.md) · [Supporting XGrid](docs/guides/donations.md) |
 | **Reference** | [Architecture](docs/reference/architecture.md) · [xemu baseline differences](docs/reference/upstream-differences.md) · [Configuration](docs/reference/configuration.md) · [Shortcuts](docs/reference/shortcuts.md) · [Compatibility](docs/reference/compatibility.md) · [Troubleshooting](docs/reference/troubleshooting.md) · [FAQ](docs/reference/faq.md) |
 | **Development** | [Building](docs/development/building.md) · [Repository layout](docs/development/repository-layout.md) · [Native core](docs/development/core.md) · [Core lineage and upstream](docs/development/xemu-upstream.md) · [Updating from upstream](docs/development/xemu-upgrade.md) · [Native dependencies](docs/development/dependencies.md) · [Quality gates](docs/development/quality-gates.md) · [Contributing](docs/development/contributing.md) |

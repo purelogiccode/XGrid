@@ -9,6 +9,7 @@
 - **Using XGrid**
   - [Game library](guides/library.md)
   - [Playing games](guides/playing-games.md)
+  - [Network play](guides/network-play.md)
   - [Settings](guides/settings.md)
   - [Display and filters](guides/display.md)
   - [Controllers and input](guides/input.md)

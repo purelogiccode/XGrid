@@ -39,6 +39,7 @@ point, but XGrid's patches and media drivers can change the result.
 | Core FPS overlay | Supported, in-process live; next launch for a separate process |
 | Per-title override (memory, renderer, filters) | Supported |
 | Disc swap while running | Supported with in-process hosting |
+| Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Console screenshots | Supported core-side with in-process hosting; whole-window fallback otherwise |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported as a separate process with its own window |
@@ -69,7 +70,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | **Pause, frame stepping and disc swap need in-process hosting** | Fast-forward also works in a separate process through the core window on Windows. On Linux, power off before changing a disc and use the core's own window for Space fast-forward. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |
-| **No shell netplay UI** | The core may support netplay, but the shell does not expose it. |
+| **Network play is System Link only** | Two XGrid instances can share one Ethernet segment through the lobby, so a title's System Link/LAN mode can find the other console. This is not Xbox Live, does not provide deterministic lockstep, and supports two players. Chihiro cabinet linking remains separate. |
 | **Chihiro GD-ROMs need conversion** | The ported machine boots FATX netboot `.bin` images. Xbox-format `XBOXOG - Chihiro` ISOs convert in Settings or with `XGrid.Cli chihiro-netboot`; Redump cue/bin sets and MAME `.chd` files convert with the game's MAME key ZIP. Direct GD-ROM emulation is not available. |
 | **Chihiro network titles need the network firmware** | Put `ver1305.bin` in the firmware folder. MJ2, MJ3, MJ3 Evolution and OutRun 2 SP check its version; the MJ titles then wait for their cabinet network. |
 | **Chihiro audio is incomplete** | Upstream xemu's Chihiro audio emulation can produce silence or missing effects. The WAV capture and the Xbox audio path work. |

@@ -96,6 +96,19 @@ See [Sega Chihiro](../guides/chihiro.md#troubleshooting) for firmware file
 errors, SEGABOOT hangs, Error 05/14, linked cabinets and audio. For controls and
 gun pointers, see [Chihiro controls](../guides/chihiro-controls.md).
 
+## Network-play problems
+
+| Symptom | Cause | Action |
+| --- | --- | --- |
+| "Select a game in the Library first." | The Netplay command needs a selected title. | Select the game, then open **Emulation > Network Play...**. |
+| "That room is for ..." | The two players selected different games. | Use the same title; the content id is the XBE title id or the file name. |
+| "Waiting for player 2" | The other player has not joined, or the lobby address is wrong. | Share the code and check **Lobby address** in the dialog. |
+| "Player 2 joined, waiting for game traffic" | The peer is connected but the game has not used the network. | Open the title's System Link/LAN screen. |
+| The console never gets an address | The Xbox dashboard has a manual IP from an earlier setup. | Set the dashboard network to **Automatic**, then reboot the game; the bridge should log `guest 10.77.0.10x configured`. |
+| Direct never connects | NAT or firewall blocks the punched path. | Leave **Transport** on **Auto** or choose **Relay only**. |
+| "Too many requests" | The lobby rate-limits room creation. | Wait a minute and retry. |
+| The room disappears when the game stops | Expected: stopping ends the room. | Host a new room for the next session. |
+
 ## Performance problems
 
 - Set **Internal resolution scale** to 1.

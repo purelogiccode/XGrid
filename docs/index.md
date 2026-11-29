@@ -35,6 +35,7 @@ change next.
 | **Display** | Core-owned picture, nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
 | **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
+| **Network play** | Two-player Xbox System Link over the user's lobby: host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check |
 | **Automation** | Session overrides and headless runs with JSON reports |
@@ -103,7 +104,8 @@ Known limitations:
 
 - Save states, pause/step and live disc swap need in-process hosting.
   Fast-forward works in both hosting modes on Windows.
-- The shell does not expose netplay.
+- Network play is for Xbox System Link titles and two players; it is not Xbox
+  Live and does not link Chihiro cabinets.
 - CHD and CCI are read-only. Keep the HDD image writable if you use save states.
 - Chihiro audio and network titles have upstream limitations.
 - macOS archives contain the shell only.
@@ -113,7 +115,7 @@ Known limitations:
 | Section | Pages |
 | --- | --- |
 | **Getting started** | [Quick start](getting-started/quick-start.md) · [Requirements](getting-started/requirements.md) · [Installation](getting-started/installation.md) · [First boot](getting-started/first-boot.md) |
-| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Media](guides/media.md) |
+| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Media](guides/media.md) |
 | **Advanced use** | [Sega Chihiro](guides/chihiro.md) · [Chihiro controls](guides/chihiro-controls.md) · [Command line and headless](guides/headless.md) · [Logs and diagnostics](guides/diagnostics.md) · [Accessibility](guides/accessibility.md) · [Supporting XGrid](guides/donations.md) |
 | **Reference** | [Architecture](reference/architecture.md) · [xemu baseline differences](reference/upstream-differences.md) · [Configuration](reference/configuration.md) · [Shortcuts](reference/shortcuts.md) · [Compatibility](reference/compatibility.md) · [Troubleshooting](reference/troubleshooting.md) · [FAQ](reference/faq.md) · [Glossary](reference/glossary.md) · [Service endpoints](reference/service-endpoints.md) · [Donation API](reference/donation-api.md) |
 | **Development** | [Building](development/building.md) · [Repository layout](development/repository-layout.md) · [Native core](development/core.md) · [Core lineage](development/xemu-upstream.md) · [Updating from upstream](development/xemu-upgrade.md) · [Native dependencies](development/dependencies.md) · [Quality gates](development/quality-gates.md) · [Testing](development/testing.md) · [Inspection](development/inspection.md) · [Covers](development/covers.md) · [Platform embedding](development/platform-embedding.md) · [Releasing](development/releasing.md) · [Contributing](development/contributing.md) |

@@ -147,6 +147,7 @@ The shell writes indented JSON. The main fields are:
 | `LibraryPlayState` | Accumulated seconds, last-played UTC time and launch count per key. |
 | `LibraryTitleIds` | Cached XBE title IDs keyed by image path, populated on launch. |
 | `Covers` | Local cover folder, online toggle, automatic download, catalog URL, fuzzy matching, annotation stripping and fuzzy threshold. |
+| `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
 | `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path: RAM, renderer, texture filtering and presentation filter. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
@@ -186,9 +187,14 @@ complete file, so two launches cannot inherit each other's state.
 | `[chihiro.jvs_p2]` | Chihiro only: player-2 gun keys |
 | `[chihiro.settings]` | Chihiro only: free play, region, DIMM, board type, force feedback, pointers |
 | `[chihiro.link]` | Chihiro only: linked-cabinet settings |
+| `[net]` | Network play only: `enable = true`, `backend = 'udp'` |
+| `[net.udp]` | Network play only: loopback `bind_addr` for the core and `remote_addr` for the bridge |
 
 `mem_limit` is the core's string enum (`'64'` or `'128'`). `default_machine` is
 `'xbox'` or `'chihiro'`; a Chihiro launch also writes the `[chihiro.*]` sections.
+When network play is active, `[net]` replaces the core's NAT with a loopback UDP
+Ethernet tunnel; the shell's bridge supplies DHCP (`10.77.0.100` or
+`10.77.0.101`), ARP and the gateway, and relays frames through the lobby.
 
 The presentation filter, FPS overlay, frame-rate limit and frame-skip choice are
 selected outside the TOML: through the in-process ABI, or through the

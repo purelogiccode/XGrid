@@ -16,7 +16,9 @@
 | **Input sink** | Shared-memory path where the shell publishes pad records for the core. |
 | **ISO/XISO** | An XDVDFS disc image; optimized or full Redump. |
 | **JVS** | JAMMA Video Standard; the Chihiro cabinet's control and I/O bus. |
+| **Lobby** | The HTTP/WebSocket/UDP room service used for network play; the default is `lobby.purelogiccode.com`. |
 | **MCPX** | The Xbox southbridge/multimedia chip; also the boot ROM. |
+| **Netplay bridge** | The shell service that carries Ethernet frames between xemu's UDP tunnel and the lobby, and supplies DHCP/ARP. |
 | **NV2A** | The Xbox GPU. |
 | **QEMU TCG** | Tiny Code Generator, the dynamic translation CPU core used by xemu. |
 | **Save state** | A QEMU/xemu snapshot of the machine stored in the HDD image or Chihiro snapshot store. |
@@ -24,6 +26,7 @@
 | **Shell** | The XGrid Avalonia desktop application. |
 | **Snapshot** | The core's stored machine state; exposed as slots 1–4 and `xgrid-session`. |
 | **Surface scale** | Multiplier for the core's internal rendering resolution. |
+| **System Link** | The Xbox LAN multiplayer mode; XGrid network play tunnels it between two instances. |
 | **Title ID** | The XBE certificate identifier used to key per-title overrides, favorites and play time. |
 | **XBE** | Xbox executable format. |
 | **XDVDFS** | The Xbox disc file system used by ISO/XISO and synthesized ZArchive file trees. |

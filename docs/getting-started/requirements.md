@@ -102,8 +102,10 @@ dashboard and play.
 ## Network
 
 XGrid works offline. The optional network features are the update check, the
-cover catalog, usage statistics, bug reports and donation verification. Every
-one is best-effort and can be disabled. See
+cover catalog, usage statistics, bug reports, donation verification and
+two-player System Link network play through the lobby. The automatic services
+are best-effort and can be disabled; network play is used only when you host or
+join a room. See [Network play](../guides/network-play.md),
 [Privacy and data](../legal/privacy.md) and
 [Service endpoints](../reference/service-endpoints.md).
 

@@ -51,6 +51,22 @@ dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
 `dotnet test XGrid.sln` builds the test projects if `--no-build` is omitted. Use
 `--no-build` for repeated local runs after a successful build.
 
+### Live lobby probe
+
+The network-play tests that create real rooms are opt-in so the default suite
+never depends on the internet:
+
+```powershell
+$env:XGRID_LOBBY_TEST = '1'
+dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
+  -c Release --filter "FullyQualifiedName~NetplayTests"
+Remove-Item Env:\XGRID_LOBBY_TEST
+```
+
+They create a room on `https://lobby.purelogiccode.com`, exchange a framed
+Ethernet frame between a host and join transport, and run the full bridge with a
+DHCP request. Without the variable they return without touching the network.
+
 ## Coverage
 
 Collect coverage for a focused project:

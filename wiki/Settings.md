@@ -41,9 +41,13 @@ returns to the Library.
 - **Resume the saved session** — restores it from Power On / Off; launching a
   game from the Library starts fresh.
 
+Network play is configured in **Emulation > Network Play...** under **Lobby and
+transport** (lobby address, display name and auto/direct/relay). See
+[Network play](Network-Play).
+
 **Emulator**
 
-- **Emulator binary** — optional explicit core path.
+- **Emulator binary** - optional explicit core path.
 - **Guest memory** — 64 MB retail, 128 MB debug kit.
 - **Core hosting** - **In-process (recommended, Windows)** enables save states,
   pause/step and disc swap, but hosts one machine per shell; **Separate process**

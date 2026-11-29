@@ -3,6 +3,7 @@
   * [Getting started](Getting-Started)
   * [Game library](Game-Library)
   * [Playing games](Playing-Games)
+  * [Network play](Network-Play)
   * [Settings](Settings)
   * [Display and filters](Display-and-Filters)
   * [Input](Input)

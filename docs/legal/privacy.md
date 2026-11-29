@@ -13,6 +13,7 @@ are deliberately small, documented and optional.
 | Donation email | When you check a donation or a saved address is refreshed | Donation verification API | Do not use **I already donated** |
 | Cover catalog and images | When online covers are enabled and the library scans or downloads matched covers | Cloudflare R2 custom domain | Settings → Library → Cover art → **Use the online cover catalog** |
 | Update check | Once at launch | GitHub API | `XGRID_DISABLE_UPDATE_CHECK=1` |
+| Network-play room | Only when you host or join | Lobby service and its UDP relay | Do not use Network Play |
 | Log file | Continuously | Local data folder | Delete the file; set `XGRID_LOG_LEVEL` |
 | Settings | When changed | Local `settings.json` | Delete the file |
 
@@ -64,6 +65,22 @@ Requests go to the configured catalog URL (the default is
 `XGrid-CoverService/1.0` user agent and `If-None-Match` for catalog caching.
 Catalog and image responses are cached under `<data>/covers-cache/` and can be
 cleared at any time.
+
+## Network play
+
+Network play contacts the lobby only when you host or join a room. The lobby
+receives:
+
+- the emulator tag `xgrid` and protocol version;
+- the game content id (XBE title id or file name);
+- your display name and player count;
+- your public IP address and UDP endpoint, so the other player can reach you or
+  the relay can carry the session.
+
+The room code and slot tokens are bearer secrets. The relay forwards opaque
+Ethernet frames and does not inspect the game data. The service is not an
+account system and does not receive firmware, disc images or save states. More:
+[Network play](../guides/network-play.md).
 
 ## Logs
 

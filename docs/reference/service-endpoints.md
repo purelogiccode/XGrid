@@ -15,6 +15,9 @@ never prevents the emulator from starting or a game from running.
 | Tag fallback | `GET https://api.github.com/repos/purelogiccode/XGrid/tags` | Optional token for rate limits | Same as update check |
 | Cover catalog | `GET https://assets.purelogiccode.com/xgrid/v1/catalog.json` | Anonymous | Settings → Library → Cover art |
 | Cover images | `GET https://assets.purelogiccode.com/xgrid/v1/images/<sha256>.webp` | Anonymous | Settings → Library → Cover art |
+| Network-play room | `POST https://lobby.purelogiccode.com/v1/rooms` | Anonymous | Do not host or join |
+| Network-play join/status | `POST/GET https://lobby.purelogiccode.com/v1/rooms/<code>` | Anonymous / slot token | Do not host or join |
+| Network-play UDP | `lobby-direct.purelogiccode.com:5700`, relay ports `41000-41999` | Room slot token | Do not host or join |
 
 The repository is public. The update check works without a token; a token only
 raises GitHub's API rate limit.
@@ -64,6 +67,19 @@ More: [Donation API](donation-api.md).
 WebP files named by the SHA-256 of their bytes. Matching runs locally; only the
 catalog and matched images are requested. The default endpoint is configurable
 under **Settings → Library → Cover art**.
+
+### Network-play lobby
+
+The lobby is only contacted when the user opens **Network Play** and hosts or
+joins a room. Creating a room sends the emulator tag, protocol version, game
+content id (an XBE title id or file name), display name and player count.
+Joining sends the same metadata. The lobby returns a six-character join code and
+UDP rendezvous/relay endpoints.
+
+The UDP path carries opaque XGrid Ethernet frames. The lobby sees the players'
+public IP addresses and packet sizes; it does not inspect the game data. The
+room slot token authenticates a player to the UDP rendezvous and relay. More:
+[Network play](../guides/network-play.md).
 
 ## Timeouts and failure behavior
 

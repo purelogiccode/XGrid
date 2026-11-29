@@ -56,6 +56,10 @@ saving.
 | **Save state before power off** | Write the automatic `xgrid-session` snapshot before Power off, Stop or window close. Needs in-process hosting. |
 | **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. Launching a game from the Library starts it fresh. |
 
+> Network play has its own **Lobby and transport** section in
+> **Emulation > Network Play...**. The lobby address, display name and
+> direct/relay choice are saved there. See [Network play](network-play.md).
+
 ### Emulator
 
 | Setting | Meaning |

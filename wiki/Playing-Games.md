@@ -10,6 +10,15 @@ Settings and Activity can be opened while a game runs. Both have a **Return to
 game** button, and saving Settings returns to the running game automatically (or
 to the Library when no game is running).
 
+## Network play
+
+**Emulation > Network Play...**, or the toolbar's **Netplay** button, hosts or
+joins a two-player Xbox System Link room for the selected game. Both players
+need the same title and the Xbox dashboard network setting on **Automatic**. The
+game view header shows the room code and the direct/relay path.
+
+Stopping the game ends the room. See [Network play](Network-Play).
+
 ## Power and sessions
 
 - **Emulation → Power On / Off** (**F5**) powers the console on or off; there is

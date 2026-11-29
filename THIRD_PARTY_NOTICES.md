@@ -174,6 +174,14 @@ offer is the one described in "The emulation core" above.
 The Apache-2.0 packages are build/test tooling and are not linked into the
 distributed emulator binaries.  Their notices remain in the package sources.
 
+## Network-play lobby compatibility
+
+XGrid's network-play client implements the documented 5DO lobby wire contract:
+the HTTP room API, the fixed 48-byte UDP rendezvous/relay datagrams, and the
+optional TCP relay handshake. No 5DO source code is copied into XGrid. The
+default public lobby is an external service operated separately from XGrid; the
+service is emulator-agnostic and relays opaque bytes.
+
 ## Porting log
 
 | XGrid module | Source | License | Status |
