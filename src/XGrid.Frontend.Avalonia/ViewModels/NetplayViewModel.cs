@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services.Netplay;
 
@@ -231,6 +232,7 @@ public sealed partial class NetplayViewModel : ObservableObject
                                               or OperationCanceledException
                                               or FormatException)
         {
+            Log.Warning(exception, "The network-play room could not be created");
             SetProblem("Could not create the room: " + exception.Message);
             Status = "Room creation failed.";
         }
@@ -312,6 +314,7 @@ public sealed partial class NetplayViewModel : ObservableObject
                                               or OperationCanceledException
                                               or FormatException)
         {
+            Log.Warning(exception, "The network-play room could not be joined");
             SetProblem("Could not join the room: " + exception.Message);
             Status = "Join failed.";
         }
@@ -413,6 +416,7 @@ public sealed partial class NetplayViewModel : ObservableObject
                                               or OperationCanceledException)
         {
             // The lobby expires the room on its own if this best-effort close fails.
+            Log.Debug(exception, "The network-play room could not be closed");
         }
     }
 

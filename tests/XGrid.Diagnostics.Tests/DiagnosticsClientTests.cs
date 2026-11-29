@@ -13,7 +13,7 @@ namespace XGrid.Diagnostics.Tests;
 public sealed class DiagnosticsClientTests
 {
     [Fact]
-    public async Task Statistics_PostsApplicationAndVersionWithBearerKey()
+    public async Task Statistics_PostsApplicationAndVersionWithBearerKeyAsync()
     {
         var handler = new QueueHandler(HttpStatusCode.OK, "{}");
         using var http = new HttpClient(handler);
@@ -33,7 +33,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task Statistics_WhenDisabled_DoesNotSend()
+    public async Task Statistics_WhenDisabled_DoesNotSendAsync()
     {
         var handler = new QueueHandler(HttpStatusCode.OK, "{}");
         using var http = new HttpClient(handler);
@@ -51,7 +51,7 @@ public sealed class DiagnosticsClientTests
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.InternalServerError)]
-    public async Task Statistics_WhenTheServiceRejectsTheHit_ReturnsFalse(HttpStatusCode status)
+    public async Task Statistics_WhenTheServiceRejectsTheHit_ReturnsFalseAsync(HttpStatusCode status)
     {
         using var http = new HttpClient(new QueueHandler(status, "{}"));
 
@@ -64,7 +64,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task Statistics_WhenTransportFails_ReturnsFalse()
+    public async Task Statistics_WhenTransportFails_ReturnsFalseAsync()
     {
         using var http = new HttpClient(new ThrowingHandler());
 
@@ -77,7 +77,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task BugReport_PostsTheApiKeyAndReportFields()
+    public async Task BugReport_PostsTheApiKeyAndReportFieldsAsync()
     {
         var handler = new QueueHandler(HttpStatusCode.Accepted, "{}");
         using var http = new HttpClient(handler);
@@ -106,7 +106,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task BugReport_WhenTheServiceRejectsTheReport_ReturnsFalse()
+    public async Task BugReport_WhenTheServiceRejectsTheReport_ReturnsFalseAsync()
     {
         using var http = new HttpClient(new QueueHandler(HttpStatusCode.BadRequest, "{}"));
 
@@ -120,7 +120,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_UsesTheLatestReleaseAndItsPage()
+    public async Task UpdateCheck_UsesTheLatestReleaseAndItsPageAsync()
     {
         var handler = new QueueHandler(
             HttpStatusCode.OK,
@@ -149,7 +149,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_WhenTheReleaseIsOlder_ReportsNoUpdate()
+    public async Task UpdateCheck_WhenTheReleaseIsOlder_ReportsNoUpdateAsync()
     {
         using var http = new HttpClient(new QueueHandler(
             HttpStatusCode.OK,
@@ -165,7 +165,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_SkipsDraftAndPrereleaseThenFallsBackToTags()
+    public async Task UpdateCheck_SkipsDraftAndPrereleaseThenFallsBackToTagsAsync()
     {
         var handler = new QueueHandler();
         handler.Enqueue(
@@ -186,7 +186,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_WhenTheReleaseRequestFails_UsesTags()
+    public async Task UpdateCheck_WhenTheReleaseRequestFails_UsesTagsAsync()
     {
         var handler = new QueueHandler();
         handler.Enqueue(HttpStatusCode.NotFound, "{}");
@@ -204,7 +204,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_PicksTheHighestTagWhenTheTagListIsNotSorted()
+    public async Task UpdateCheck_PicksTheHighestTagWhenTheTagListIsNotSortedAsync()
     {
         var handler = new QueueHandler();
         handler.Enqueue(HttpStatusCode.NotFound, "{}");
@@ -223,7 +223,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_UsesTheFirstTagWhenNoTagParses()
+    public async Task UpdateCheck_UsesTheFirstTagWhenNoTagParsesAsync()
     {
         var handler = new QueueHandler();
         handler.Enqueue(HttpStatusCode.NotFound, "{}");
@@ -240,7 +240,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_SendsTheOptionalGitHubToken()
+    public async Task UpdateCheck_SendsTheOptionalGitHubTokenAsync()
     {
         var handler = new QueueHandler(HttpStatusCode.OK, """{"tag_name":"v1.2.3"}""");
         using var http = new HttpClient(handler);
@@ -256,7 +256,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_WhenDisabled_DoesNotSend()
+    public async Task UpdateCheck_WhenDisabled_DoesNotSendAsync()
     {
         var handler = new QueueHandler(HttpStatusCode.OK, "{}");
         using var http = new HttpClient(handler);
@@ -271,7 +271,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_WhenJsonIsMalformed_ReturnsNull()
+    public async Task UpdateCheck_WhenJsonIsMalformed_ReturnsNullAsync()
     {
         using var http = new HttpClient(new QueueHandler(HttpStatusCode.OK, "not json"));
 
@@ -284,7 +284,7 @@ public sealed class DiagnosticsClientTests
     }
 
     [Fact]
-    public async Task UpdateCheck_WhenTheTagListIsEmpty_ReturnsNull()
+    public async Task UpdateCheck_WhenTheTagListIsEmpty_ReturnsNullAsync()
     {
         var handler = new QueueHandler();
         handler.Enqueue(HttpStatusCode.NotFound, "{}");

@@ -54,7 +54,9 @@ reach Activity and the rolling log.
 - warning and error events from the shell and the emulator hosting layer.
 
 Hot emulator paths check `Log.IsEnabled` before formatting, so the rolling file
-does not slow down normal execution.
+does not slow down normal execution. A caught exception is logged before it is
+handled: expected shutdown and cancellation paths use `Debug`, recoverable user
+failures use `Warning` or `Error`, and fatal startup failures use `Fatal`.
 
 ## Bug reports
 

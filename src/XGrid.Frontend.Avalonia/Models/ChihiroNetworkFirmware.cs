@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Models;
 
@@ -33,12 +34,14 @@ public static class ChihiroNetworkFirmware
         {
             image = File.ReadAllBytes(path);
         }
-        catch (IOException)
+        catch (IOException exception)
         {
+            Log.Debug(exception, "The Chihiro network firmware could not be read: {Path}", path);
             return null;
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException exception)
         {
+            Log.Debug(exception, "The Chihiro network firmware could not be accessed: {Path}", path);
             return null;
         }
 

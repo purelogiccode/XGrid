@@ -2,6 +2,7 @@ using System;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
@@ -33,6 +34,7 @@ internal static class LobbyRoomCloser
                                               or OperationCanceledException)
         {
             // Closing the room is best-effort; the lobby expires it on its own.
+            Log.Debug(exception, "The hosted room could not be closed: {JoinCode}", room.JoinCode);
         }
     }
 }

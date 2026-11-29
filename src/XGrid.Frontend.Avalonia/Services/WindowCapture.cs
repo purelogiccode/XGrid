@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -115,8 +116,9 @@ internal static partial class WindowCapture
 
                 return capture;
             }
-            catch
+            catch (Exception exception)
             {
+                Log.Debug(exception, "A window capture could not be copied into its bitmap");
                 capture.Dispose();
                 throw;
             }

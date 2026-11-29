@@ -16,7 +16,7 @@ public sealed class CoverStoreTests : IDisposable
         Path.Combine(Path.GetTempPath(), "xgrid-cover-store-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public async Task SaveImageAsync_VerifiesTheHashAndWritesTheFile()
+    public async Task SaveImageAsync_VerifiesTheHashAndWritesTheFileAsync()
     {
         byte[] bytes = [1, 2, 3, 4, 5];
         string id = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
@@ -32,7 +32,7 @@ public sealed class CoverStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveImageAsync_RejectsABadHash()
+    public async Task SaveImageAsync_RejectsABadHashAsync()
     {
         var store = new CoverStore(_root);
         using var stream = new MemoryStream([1, 2, 3]);
@@ -44,7 +44,7 @@ public sealed class CoverStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Catalog_RoundTripsThroughTheServerCache()
+    public async Task Catalog_RoundTripsThroughTheServerCacheAsync()
     {
         var store = new CoverStore(_root);
         const string json = "{\"schemaVersion\":1,\"covers\":[]}";
@@ -60,7 +60,7 @@ public sealed class CoverStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Clear_RemovesImagesAndCatalog()
+    public async Task Clear_RemovesImagesAndCatalogAsync()
     {
         byte[] bytes = Encoding.UTF8.GetBytes("image");
         string id = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();

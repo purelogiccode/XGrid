@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using Serilog;
 using XGrid.Frontend.Avalonia.Services;
 
 namespace XGrid.Frontend.Avalonia.Models;
@@ -99,6 +100,7 @@ public sealed class CoverSettings
                                               or PathTooLongException)
         {
             // An invalid path falls back to the shared folder below.
+            Log.Debug(exception, "The Chihiro cover folder could not be derived from {Directory}", Directory);
         }
 
         return Directory;

@@ -27,7 +27,7 @@ public sealed class BugReportQueueTests
     }
 
     [Fact]
-    public async Task Enqueue_DeliversEveryReportOnTheWorker()
+    public async Task Enqueue_DeliversEveryReportOnTheWorkerAsync()
     {
         var delivered = new List<BugReportRequest>();
         var gate = new SemaphoreSlim(0);
@@ -57,7 +57,7 @@ public sealed class BugReportQueueTests
     }
 
     [Fact]
-    public async Task Worker_ContinuesAfterASenderFailure()
+    public async Task Worker_ContinuesAfterASenderFailureAsync()
     {
         int calls = 0;
         var delivered = new List<string>();

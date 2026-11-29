@@ -3,11 +3,12 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Serilog;
 
 namespace XGrid.Diagnostics;
 
 /// <summary>Submits bug reports to the centralized bug-report API.</summary>
-public static class BugReportClient
+internal static class BugReportClient
 {
     private static readonly HttpClient Client = new()
     {
@@ -24,7 +25,19 @@ public static class BugReportClient
         DiagnosticsOptions options,
         CancellationToken cancellationToken = default)
     {
-        return await SendAsync(request, options, Client, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await SendAsync(request, options, Client, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is HttpRequestException
+                                              or TaskCanceledException
+                                              or InvalidOperationException)
+        {
+            // A bug report is best-effort; the caller must not see a network
+            // failure as an application failure.
+            Log.Debug(exception, "The bug report could not be delivered");
+            return false;
+        }
     }
 
     /// <summary>Sends one report with an injected HTTP client (tests and tools).</summary>

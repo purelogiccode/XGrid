@@ -455,7 +455,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         else
         {
-            window.Opened += OnMainWindowOpened;
+            window.Opened += OnMainWindowOpenedAsync;
         }
 
         // A saved donation email is refreshed silently so a donation completed
@@ -483,11 +483,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = RefreshDonationStatusAsync(showMessages: false);
     }
 
-    private async void OnMainWindowOpened(object? sender, EventArgs e)
+    private async void OnMainWindowOpenedAsync(object? sender, EventArgs e)
     {
         if (sender is Window window)
         {
-            window.Opened -= OnMainWindowOpened;
+            window.Opened -= OnMainWindowOpenedAsync;
             await OnWindowReadyAsync(window);
         }
     }
@@ -1546,6 +1546,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Describes an unavailable donation verification result for the settings UI.</summary>
+    /// <param name="reason">The service failure reason.</param>
+    /// <returns>A user-facing description.</returns>
     internal static string DescribeDonationFailure(DonationVerificationUnavailableReason reason)
     {
         if (reason == DonationVerificationUnavailableReason.ApplicationNotRegistered)

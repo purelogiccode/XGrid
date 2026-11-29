@@ -184,8 +184,9 @@ public sealed class CoverService : IDisposable
                     _catalog?.Covers.Count);
                 return Success(fromCache: false, notModified: false, error: null);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
             {
+                Log.Debug(exception, "The cover catalog refresh was cancelled");
                 throw;
             }
             catch (Exception exception) when (exception is CoverHttpException
@@ -349,8 +350,9 @@ public sealed class CoverService : IDisposable
                         AddPaths(coverPaths, target, path);
                         ReportProgress(target.Name);
                     }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    catch (OperationCanceledException exception) when (token.IsCancellationRequested)
                     {
+                        Log.Debug(exception, "A cover download was cancelled");
                         throw;
                     }
                     catch (Exception exception) when (exception is CoverHttpException

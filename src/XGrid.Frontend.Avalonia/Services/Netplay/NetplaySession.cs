@@ -1,4 +1,5 @@
 using System;
+using Serilog;
 using XGrid.Core.Xemu;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
@@ -47,8 +48,9 @@ internal sealed class NetplaySession : IDisposable
         {
             _bridge = new NetplayEthernetBridge(_corePort, _bridgePort, _transport, log);
         }
-        catch
+        catch (Exception exception)
         {
+            Log.Debug(exception, "The network-play session could not create its bridge");
             _transport.Dispose();
             throw;
         }

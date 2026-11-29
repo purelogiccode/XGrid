@@ -24,7 +24,7 @@ public sealed class BugReportSinkTests
     }
 
     [Fact]
-    public async Task Emit_ForwardsWarningsWithTheSourceContextPrefix()
+    public async Task Emit_ForwardsWarningsWithTheSourceContextPrefixAsync()
     {
         var delivered = new List<BugReportRequest>();
         var gate = new SemaphoreSlim(0);
@@ -42,7 +42,7 @@ public sealed class BugReportSinkTests
     }
 
     [Fact]
-    public async Task Emit_ForwardsErrorsWithTheExceptionText()
+    public async Task Emit_ForwardsErrorsWithTheExceptionTextAsync()
     {
         var delivered = new List<BugReportRequest>();
         var gate = new SemaphoreSlim(0);
@@ -58,7 +58,7 @@ public sealed class BugReportSinkTests
     }
 
     [Fact]
-    public async Task Emit_RendersStructuredValuesWithoutAContext()
+    public async Task Emit_RendersStructuredValuesWithoutAContextAsync()
     {
         var delivered = new List<BugReportRequest>();
         var gate = new SemaphoreSlim(0);

@@ -13,7 +13,7 @@ namespace XGrid.Diagnostics.Tests.Donations;
 public sealed class DonationVerificationClientTests
 {
     [Fact]
-    public async Task VerifyAsync_PostsEmailSlugAndApiKey()
+    public async Task VerifyAsync_PostsEmailSlugAndApiKeyAsync()
     {
         var handler = new RecordingHandler(
             HttpStatusCode.OK,
@@ -38,7 +38,7 @@ public sealed class DonationVerificationClientTests
     }
 
     [Fact]
-    public async Task VerifyAsync_WhenNotDonated_ReturnsNotDonated()
+    public async Task VerifyAsync_WhenNotDonated_ReturnsNotDonatedAsync()
     {
         using var http = new HttpClient(new RecordingHandler(
             HttpStatusCode.OK,
@@ -56,7 +56,7 @@ public sealed class DonationVerificationClientTests
     }
 
     [Fact]
-    public async Task VerifyAsync_WithEmptyEmail_DoesNotSendARequest()
+    public async Task VerifyAsync_WithEmptyEmail_DoesNotSendARequestAsync()
     {
         var handler = new RecordingHandler(HttpStatusCode.OK, """{"donated":true}""");
         using var http = new HttpClient(handler);
@@ -78,7 +78,7 @@ public sealed class DonationVerificationClientTests
     [InlineData(HttpStatusCode.TooManyRequests, DonationVerificationUnavailableReason.ServiceUnavailable)]
     [InlineData(HttpStatusCode.InternalServerError, DonationVerificationUnavailableReason.ServiceUnavailable)]
     [InlineData(HttpStatusCode.BadRequest, DonationVerificationUnavailableReason.ServiceUnavailable)]
-    public async Task VerifyAsync_WhenServiceRejectsRequest_ReturnsTheReason(
+    public async Task VerifyAsync_WhenServiceRejectsRequest_ReturnsTheReasonAsync(
         HttpStatusCode statusCode,
         DonationVerificationUnavailableReason expectedReason)
     {
@@ -95,7 +95,7 @@ public sealed class DonationVerificationClientTests
     }
 
     [Fact]
-    public async Task VerifyAsync_WhenAcknowledgedBodyIsEmpty_ReturnsAnInvalidResponse()
+    public async Task VerifyAsync_WhenAcknowledgedBodyIsEmpty_ReturnsAnInvalidResponseAsync()
     {
         using var http = new HttpClient(new RecordingHandler(HttpStatusCode.OK, "null"));
 
@@ -110,7 +110,7 @@ public sealed class DonationVerificationClientTests
     }
 
     [Fact]
-    public async Task VerifyAsync_WhenResponseJsonIsMalformed_ReturnsAnInvalidResponse()
+    public async Task VerifyAsync_WhenResponseJsonIsMalformed_ReturnsAnInvalidResponseAsync()
     {
         using var http = new HttpClient(new RecordingHandler(HttpStatusCode.OK, "not json"));
 
@@ -125,7 +125,7 @@ public sealed class DonationVerificationClientTests
     }
 
     [Fact]
-    public async Task VerifyAsync_WhenResponseFormatIsUnsupported_ReturnsAnInvalidResponse()
+    public async Task VerifyAsync_WhenResponseFormatIsUnsupported_ReturnsAnInvalidResponseAsync()
     {
         using var http = new HttpClient(new UnsupportedContentHandler());
 
@@ -140,7 +140,7 @@ public sealed class DonationVerificationClientTests
     }
 
     [Fact]
-    public async Task VerifyAsync_WhenTransportFails_ReturnsAConnectionFailure()
+    public async Task VerifyAsync_WhenTransportFails_ReturnsAConnectionFailureAsync()
     {
         using var http = new HttpClient(new ThrowingHandler());
 
@@ -155,7 +155,7 @@ public sealed class DonationVerificationClientTests
     }
 
     [Fact]
-    public async Task VerifyAsync_WhenTheCallerCancels_Throws()
+    public async Task VerifyAsync_WhenTheCallerCancels_ThrowsAsync()
     {
         using var http = new HttpClient(new BlockingHandler());
         using var cancellation = new CancellationTokenSource();

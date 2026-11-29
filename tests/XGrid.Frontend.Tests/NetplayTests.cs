@@ -198,7 +198,7 @@ public sealed class NetplayTests
     }
 
     [Fact]
-    public async Task NetplaySession_BridgesEthernetAndDhcp_WhenTheLiveProbeIsEnabled()
+    public async Task NetplaySession_BridgesEthernetAndDhcp_WhenTheLiveProbeIsEnabledAsync()
     {
         if (!string.Equals(
                 Environment.GetEnvironmentVariable("XGRID_LOBBY_TEST"),
@@ -277,7 +277,7 @@ public sealed class NetplayTests
     }
 
     [Fact]
-    public async Task ChihiroLink_CarriesBytes_WhenTheLiveProbeIsEnabled()
+    public async Task ChihiroLink_CarriesBytes_WhenTheLiveProbeIsEnabledAsync()
     {
         if (!string.Equals(
                 Environment.GetEnvironmentVariable("XGRID_LOBBY_TEST"),
@@ -354,7 +354,7 @@ public sealed class NetplayTests
     }
 
     [Fact]
-    public async Task LobbyTransport_RoundTripsFrames_WhenTheLiveProbeIsEnabled()
+    public async Task LobbyTransport_RoundTripsFrames_WhenTheLiveProbeIsEnabledAsync()
     {
         if (!string.Equals(
                 Environment.GetEnvironmentVariable("XGRID_LOBBY_TEST"),

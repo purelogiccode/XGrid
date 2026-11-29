@@ -35,7 +35,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_UsesAnExactLocalCover()
+    public async Task ResolveAllAsync_UsesAnExactLocalCoverAsync()
     {
         string game = Touch(Path.Combine(_games, "Halo - Combat Evolved.iso"));
         string cover = Touch(Path.Combine(_localCovers, "Halo - Combat Evolved (USA) [!].png"));
@@ -51,7 +51,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_UsesTheChihiroLocalCoverForABinGame()
+    public async Task ResolveAllAsync_UsesTheChihiroLocalCoverForABinGameAsync()
     {
         string game = Touch(Path.Combine(_games, "OutRun 2 (World).bin"));
         string cover = Touch(Path.Combine(_chihiroCovers, "OutRun 2 (World).png"));
@@ -68,7 +68,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_DownloadsAChihiroCatalogCoverWhenLocalIsMissing()
+    public async Task ResolveAllAsync_DownloadsAChihiroCatalogCoverWhenLocalIsMissingAsync()
     {
         string game = Touch(Path.Combine(_games, "OutRun 2 (World).bin"));
         GameEntry entry = CreateEntry(game);
@@ -91,7 +91,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_DoesNotUseAChihiroCoverForAnXboxGame()
+    public async Task ResolveAllAsync_DoesNotUseAChihiroCoverForAnXboxGameAsync()
     {
         string game = Touch(Path.Combine(_games, "Halo.iso"));
         _ = Touch(Path.Combine(_chihiroCovers, "Halo.png"));
@@ -106,7 +106,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_FindsACatalogCoverAndDownloadsIt()
+    public async Task ResolveAllAsync_FindsACatalogCoverAndDownloadsItAsync()
     {
         string game = Touch(Path.Combine(_games, "Halo - Combat Evolved.iso"));
         GameEntry entry = CreateEntry(game);
@@ -133,7 +133,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_PrefersCatalogExactOverLocalFuzzy()
+    public async Task ResolveAllAsync_PrefersCatalogExactOverLocalFuzzyAsync()
     {
         string game = Touch(Path.Combine(_games, "Halo - Combat Evolved.iso"));
         _ = Touch(Path.Combine(_localCovers, "Halo Combat Evolvd.png"));
@@ -150,7 +150,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_ReturnsNoCoverWhenDisabledAndMissing()
+    public async Task ResolveAllAsync_ReturnsNoCoverWhenDisabledAndMissingAsync()
     {
         string game = Touch(Path.Combine(_games, "Halo - Combat Evolved.iso"));
         GameEntry entry = CreateEntry(game);
@@ -164,7 +164,7 @@ public sealed class CoverServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolveAllAsync_RejectsASequelMismatchInTheCatalog()
+    public async Task ResolveAllAsync_RejectsASequelMismatchInTheCatalogAsync()
     {
         string game = Touch(Path.Combine(_games, "Halo.iso"));
         GameEntry entry = CreateEntry(game);

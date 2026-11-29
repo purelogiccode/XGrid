@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
@@ -172,6 +173,7 @@ internal sealed class LobbyApiClient : IDisposable
         }
         catch (JsonException exception)
         {
+            Log.Debug(exception, "The lobby returned an unreadable JSON response");
             throw new LobbyApiException(
                 response.StatusCode,
                 "invalid_response",
@@ -191,9 +193,10 @@ internal sealed class LobbyApiClient : IDisposable
             {
                 error = JsonSerializer.Deserialize<LobbyError>(json, JsonOptions);
             }
-            catch (JsonException)
+            catch (JsonException exception)
             {
                 // Fall through to the generic message.
+                Log.Debug(exception, "The lobby error body was not valid JSON");
             }
         }
 

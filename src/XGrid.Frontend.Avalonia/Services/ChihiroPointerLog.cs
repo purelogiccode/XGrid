@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -86,12 +87,14 @@ public static class ChihiroPointerLog
                 }
             }
         }
-        catch (IOException)
+        catch (IOException exception)
         {
+            Log.Debug(exception, "The core pointer log could not be read: {Path}", path);
             return [];
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException exception)
         {
+            Log.Debug(exception, "The core pointer log could not be accessed: {Path}", path);
             return [];
         }
 

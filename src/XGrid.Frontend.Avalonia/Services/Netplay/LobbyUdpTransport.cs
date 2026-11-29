@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
@@ -147,8 +148,9 @@ internal sealed class LobbyUdpTransport : IDisposable
             SendRegister();
             _lastRegister = _clock.Elapsed;
         }
-        catch
+        catch (Exception exception)
         {
+            Log.Debug(exception, "The lobby UDP transport could not bind its local socket");
             _socket.Dispose();
             throw;
         }
@@ -243,13 +245,15 @@ internal sealed class LobbyUdpTransport : IDisposable
                 return true;
             }
         }
-        catch (SocketException)
+        catch (SocketException exception)
         {
             // Game traffic is best-effort; the game's own transport retries.
+            Log.Verbose(exception, "A lobby UDP game datagram could not be sent");
         }
-        catch (ObjectDisposedException)
+        catch (ObjectDisposedException exception)
         {
             // Shutdown race.
+            Log.Verbose(exception, "The lobby UDP socket was closed while sending");
         }
 
         return false;
@@ -279,12 +283,14 @@ internal sealed class LobbyUdpTransport : IDisposable
             {
                 received = _socket.ReceiveFrom(_receiveBuffer, ref from);
             }
-            catch (SocketException)
+            catch (SocketException exception)
             {
+                Log.Verbose(exception, "A lobby UDP datagram could not be received");
                 return false;
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException exception)
             {
+                Log.Verbose(exception, "The lobby UDP socket was closed while receiving");
                 return false;
             }
 
@@ -473,8 +479,6 @@ internal sealed class LobbyUdpTransport : IDisposable
                 }
 
                 break;
-            default:
-                break;
         }
     }
 
@@ -632,10 +636,12 @@ internal sealed class LobbyUdpTransport : IDisposable
         {
             Volatile.Write(ref _lastSendError, exception.Message);
             // Registration and punching are best-effort; the next interval retries.
+            Log.Verbose(exception, "A lobby control datagram could not be sent");
         }
-        catch (ObjectDisposedException)
+        catch (ObjectDisposedException exception)
         {
             // Shutdown race.
+            Log.Verbose(exception, "The lobby UDP socket was closed while sending control data");
         }
     }
 

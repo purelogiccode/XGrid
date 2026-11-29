@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using Serilog;
 using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
@@ -153,9 +154,10 @@ internal sealed class ChihiroLinkSession : IDisposable
         {
             _listener?.Stop();
         }
-        catch (SocketException)
+        catch (SocketException exception)
         {
             // Already stopped.
+            Log.Debug(exception, "The cabinet-link listener was already stopped");
         }
 
         _xemu?.Dispose();
@@ -169,9 +171,10 @@ internal sealed class ChihiroLinkSession : IDisposable
             {
                 completed = task.Wait(TimeSpan.FromSeconds(2));
             }
-            catch (AggregateException)
+            catch (AggregateException exception)
             {
                 // The task's own catch records the failure.
+                Log.Debug(exception, "The cabinet-link worker ended with an exception");
             }
         }
 
@@ -221,6 +224,7 @@ internal sealed class ChihiroLinkSession : IDisposable
         catch (OperationCanceledException)
         {
             // Normal shutdown.
+            Log.Debug("The cabinet-link session was cancelled");
         }
         catch (Exception exception) when (exception is SocketException
                                               or IOException
@@ -295,6 +299,7 @@ internal sealed class ChihiroLinkSession : IDisposable
             }
             catch (SocketException exception)
             {
+                Log.Verbose(exception, "Waiting for the local cabinet link endpoint");
                 client.Dispose();
                 if (DateTime.UtcNow >= deadline)
                 {
@@ -305,8 +310,9 @@ internal sealed class ChihiroLinkSession : IDisposable
 
                 await Task.Delay(250, cancellationToken).ConfigureAwait(false);
             }
-            catch
+            catch (Exception exception)
             {
+                Log.Debug(exception, "The local cabinet-link connection failed");
                 client.Dispose();
                 throw;
             }
@@ -344,6 +350,7 @@ internal sealed class ChihiroLinkSession : IDisposable
                                               or ObjectDisposedException)
         {
             // Either side closed; the caller reports the end of the session.
+            Log.Debug(exception, "A cabinet-link stream closed");
         }
     }
 
@@ -373,6 +380,7 @@ internal sealed class ChihiroLinkSession : IDisposable
                                               or ObjectDisposedException)
         {
             // The other copy task or the owner closes the stream.
+            Log.Debug(exception, "A cabinet-link copy stopped");
         }
     }
 

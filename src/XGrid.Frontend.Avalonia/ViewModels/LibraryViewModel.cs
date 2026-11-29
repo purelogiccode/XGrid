@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Localization;
@@ -197,8 +198,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                     ApplyView();
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException exception)
             {
+                Log.Debug(exception, "The cached library scan was cancelled");
                 IsScanning = false;
                 return;
             }
@@ -257,8 +259,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             _cache.Save(folders, coverDirectory, chihiroCoverDirectory, matchOptions, scanned);
             _ = ResolveOnlineCoversAsync(scanned, generation, cts.Token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
+            Log.Debug(exception, "The library scan was cancelled");
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
                                               or UnauthorizedAccessException or ArgumentException
@@ -466,8 +469,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         {
             await Task.Delay(150, cancellationToken).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
+            Log.Debug(exception, "The pending library search was superseded");
             return;
         }
 
@@ -573,8 +577,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         {
             await Task.Delay(300, cancellationToken).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
+            Log.Debug(exception, "The pending icon-size write was superseded");
             return;
         }
 
@@ -673,8 +678,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                     + download.Failures[0].Message);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
+            Log.Debug(exception, "Online cover resolution was cancelled");
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException

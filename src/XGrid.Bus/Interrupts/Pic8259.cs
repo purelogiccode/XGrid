@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using Serilog;
 using XGrid.Bus.Io;
 using XGrid.Core.Devices;
 using XGrid.Core.Snapshots;
@@ -185,11 +186,13 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
     private sealed class PortWindow(Pic pic, int basePort, Action changed) : IIoPortDevice
     {
 
+        /// <inheritdoc />
         public uint Read(ushort offset, int size)
         {
             return offset == 0 ? pic.ReadCommand() : pic.ReadData();
         }
 
+        /// <inheritdoc />
         public void Write(ushort offset, int size, uint value)
         {
             if (offset == 0)
@@ -203,7 +206,7 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
 
             if (TraceWrites)
             {
-                Console.Error.WriteLine($"PIC {basePort + offset:X2}<={value:X2} irr={pic.RequestRegister:X2} isr={pic.InServiceRegister:X2} imr={pic.Mask:X2} elcr={pic.Elcr:X2}");
+                Log.Debug("PIC {Port:X2}<={Value:X2} irr={Irr:X2} isr={Isr:X2} imr={Imr:X2} elcr={Elcr:X2}", basePort + offset, value, pic.RequestRegister, pic.InServiceRegister, pic.Mask, pic.Elcr);
             }
 
             changed();
@@ -212,17 +215,19 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
 
     private sealed class ElcrWindow(Pic pic) : IIoPortDevice
     {
+        /// <inheritdoc />
         public uint Read(ushort offset, int size)
         {
             return pic.Elcr;
         }
 
+        /// <inheritdoc />
         public void Write(ushort offset, int size, uint value)
         {
             pic.WriteElcr((byte)value);
             if (TraceWrites)
             {
-                Console.Error.WriteLine($"PIC ELCR<={(byte)value:X2} elcr={pic.Elcr:X2}");
+                Log.Debug("PIC ELCR<={Value:X2} elcr={Elcr:X2}", (byte)value, pic.Elcr);
             }
         }
     }
@@ -250,6 +255,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
         /// <summary>Gets the edge/level control register (a set bit selects level-triggered).</summary>
         public byte Elcr { get; private set; }
 
+        /// <summary>Writes the PIC latches and configuration.</summary>
+        /// <param name="writer">Destination writer.</param>
         public void SaveState(BinaryWriter writer)
         {
             writer.Write(Mask);
@@ -264,6 +271,9 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             writer.Write(Elcr);
         }
 
+        /// <summary>Restores the PIC latches and configuration.</summary>
+        /// <param name="reader">Source reader.</param>
+        /// <param name="version">Snapshot format version.</param>
         public void LoadState(BinaryReader reader, int version)
         {
             Mask = reader.ReadByte();
@@ -278,6 +288,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             Elcr = version >= 2 ? (byte)(reader.ReadByte() & _elcrMask) : (byte)0;
         }
 
+        /// <summary>Resets the PIC and sets its interrupt vector base.</summary>
+        /// <param name="vectorBase">First vector assigned to IRQ 0.</param>
         public void Reset(byte vectorBase)
         {
             VectorBase = vectorBase;
@@ -292,6 +304,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             Elcr = 0;
         }
 
+        /// <summary>Writes the edge/level control register through its mask.</summary>
+        /// <param name="value">The ELCR value.</param>
         public void WriteElcr(byte value)
         {
             Elcr = (byte)(value & _elcrMask);
@@ -303,6 +317,9 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             return _levelMode || (Elcr & (1 << line)) != 0;
         }
 
+        /// <summary>Raises or lowers one interrupt request line.</summary>
+        /// <param name="line">IRQ line number.</param>
+        /// <param name="level">Whether the line is asserted.</param>
         public void SetIrq(int line, bool level)
         {
             if (level)
@@ -315,6 +332,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             }
         }
 
+        /// <summary>Returns the highest-priority pending IRQ line.</summary>
+        /// <returns>The line number, or -1 when no request is pending.</returns>
         public int HighestPending()
         {
             byte pending = (byte)(RequestRegister & ~Mask);
@@ -344,6 +363,9 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             return -1;
         }
 
+        /// <summary>Acknowledges an interrupt and returns its vector.</summary>
+        /// <param name="line">IRQ line being serviced.</param>
+        /// <returns>The vector number for the line.</returns>
         public int AcknowledgeLine(int line)
         {
             // A level line stays latched until the device lowers it (xemu
@@ -361,6 +383,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             return VectorBase | line;
         }
 
+        /// <summary>Decodes a write to the command register (ICW1/OCW2/OCW3).</summary>
+        /// <param name="value">Register value.</param>
         public void WriteCommand(byte value)
         {
             if ((value & InitFlag) != 0)
@@ -403,6 +427,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             }
         }
 
+        /// <summary>Decodes a write to the data register (ICW2-4 or IMR).</summary>
+        /// <param name="value">Register value.</param>
         public void WriteData(byte value)
         {
             switch (_initStep)
@@ -424,6 +450,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             }
         }
 
+        /// <summary>Reads the command register, including poll mode.</summary>
+        /// <returns>The register value.</returns>
         public byte ReadCommand()
         {
             if (_pollPending)
@@ -442,6 +470,8 @@ public sealed class Pic8259 : IXboxDevice, IInterruptSource, ISnapshotable
             return _readInService ? InServiceRegister : RequestRegister;
         }
 
+        /// <summary>Reads the interrupt mask register.</summary>
+        /// <returns>The mask value.</returns>
         public byte ReadData()
         {
             return Mask;

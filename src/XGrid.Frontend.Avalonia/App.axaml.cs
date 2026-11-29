@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -65,36 +66,44 @@ public class App : Application
     /// <inheritdoc />
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        try
         {
-            Dispatcher.UIThread.UnhandledException += (_, args) =>
-                Log.Error(args.Exception, "Unhandled UI dispatcher exception");
-
-            var viewModel = new MainWindowViewModel();
-            Localizer.Use(LaunchOptions.Locale ?? viewModel.Config.Language);
-            var window = new MainWindow { DataContext = viewModel };
-            desktop.MainWindow = window;
-            viewModel.Attach(window);
-
-            // The window is shown before the network work starts, so statistics
-            // and the update check never delay the first frame.
-            window.Opened += async (_, _) => await StartupTasks.RunAsync(window);
-
-            if (Fullscreen)
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                // The window state is only reliable once the platform window
-                // exists, so enter fullscreen after the first open.
-                window.Opened += (_, _) => window.EnterFullscreen();
+                Dispatcher.UIThread.UnhandledException += (_, args) =>
+                    Log.Error(args.Exception, "Unhandled UI dispatcher exception");
+
+                var viewModel = new MainWindowViewModel();
+                Localizer.Use(LaunchOptions.Locale ?? viewModel.Config.Language);
+                var window = new MainWindow { DataContext = viewModel };
+                desktop.MainWindow = window;
+                viewModel.Attach(window);
+
+                // The window is shown before the network work starts, so statistics
+                // and the update check never delay the first frame.
+                window.Opened += async (_, _) => await StartupTasks.RunAsync(window);
+
+                if (Fullscreen)
+                {
+                    // The window state is only reliable once the platform window
+                    // exists, so enter fullscreen after the first open.
+                    window.Opened += (_, _) => window.EnterFullscreen();
+                }
+
+                if (Autostart)
+                {
+                    Dispatcher.UIThread.Post(
+                        viewModel.StartFromCommandLine,
+                        DispatcherPriority.Background);
+                }
             }
 
-            if (Autostart)
-            {
-                Dispatcher.UIThread.Post(
-                    viewModel.StartFromCommandLine,
-                    DispatcherPriority.Background);
-            }
+            base.OnFrameworkInitializationCompleted();
         }
-
-        base.OnFrameworkInitializationCompleted();
+        catch (Exception exception)
+        {
+            Log.Fatal(exception, "The Avalonia shell could not be initialized");
+            throw;
+        }
     }
 }

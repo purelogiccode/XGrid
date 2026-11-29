@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Serilog;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
@@ -2145,6 +2146,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                                               or InvalidDataException or FileNotFoundException
                                               or DirectoryNotFoundException)
         {
+            Log.Error(exception, "The Chihiro ISO conversion failed");
             ChihiroConvertStatus = "Conversion failed: " + exception.Message;
             Shell.ShowToast("Chihiro conversion failed: " + exception.Message);
         }
@@ -2207,6 +2209,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                                               or DirectoryNotFoundException
                                               or CryptographicException)
         {
+            Log.Error(exception, "The Chihiro disc conversion failed");
             ChihiroConvertStatus = "Conversion failed: " + exception.Message;
             Shell.ShowToast("Chihiro conversion failed: " + exception.Message);
         }
@@ -2268,6 +2271,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
         catch (Exception exception)
         {
+            Log.Warning(exception, "The Chihiro cards folder could not be created: {Folder}", folder);
             Shell.ShowToast("Could not create the cards folder: " + exception.Message);
             return;
         }

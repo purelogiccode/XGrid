@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
@@ -74,8 +75,9 @@ internal sealed class NetplayEthernetBridge : IDisposable
             _local.ReceiveBufferSize = 256 * 1024;
             _local.SendBufferSize = 256 * 1024;
         }
-        catch
+        catch (Exception exception)
         {
+            Log.Debug(exception, "The network-play bridge could not bind its loopback socket");
             _local.Dispose();
             throw;
         }
@@ -165,21 +167,24 @@ internal sealed class NetplayEthernetBridge : IDisposable
             {
                 Socket.Select(readable, null, null, 50_000);
             }
-            catch (SocketException)
+            catch (SocketException exception)
             {
                 if (_stopping)
                 {
                     break;
                 }
 
+                Log.Verbose(exception, "The network-play bridge select call failed; retrying");
                 continue;
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException exception)
             {
+                Log.Verbose(exception, "The network-play bridge socket was closed");
                 break;
             }
-            catch (ArgumentException)
+            catch (ArgumentException exception)
             {
+                Log.Debug(exception, "The network-play bridge selected an invalid socket");
                 break;
             }
 
@@ -212,12 +217,14 @@ internal sealed class NetplayEthernetBridge : IDisposable
             {
                 received = _local.ReceiveFrom(_receiveBuffer, ref from);
             }
-            catch (SocketException)
+            catch (SocketException exception)
             {
+                Log.Verbose(exception, "A core network frame could not be received");
                 return;
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException exception)
             {
+                Log.Verbose(exception, "The network-play bridge was closed while receiving a core frame");
                 return;
             }
 
@@ -353,13 +360,15 @@ internal sealed class NetplayEthernetBridge : IDisposable
                 Interlocked.Increment(ref _framesToCore);
             }
         }
-        catch (SocketException)
+        catch (SocketException exception)
         {
             Interlocked.Increment(ref _framesDropped);
+            Log.Verbose(exception, "A network-play frame could not be delivered to the core");
         }
-        catch (ObjectDisposedException)
+        catch (ObjectDisposedException exception)
         {
             // Shutdown race.
+            Log.Verbose(exception, "The network-play bridge was closed while delivering a frame");
         }
     }
 

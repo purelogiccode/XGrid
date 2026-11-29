@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
@@ -58,8 +59,9 @@ internal static class LobbyTcpRelay
 
             return client;
         }
-        catch
+        catch (Exception exception)
         {
+            Log.Debug(exception, "The lobby TCP relay connection failed");
             client.Dispose();
             throw;
         }

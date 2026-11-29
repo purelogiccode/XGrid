@@ -138,8 +138,9 @@ public sealed class XemuInProcessCore : IDisposable
             _discStatus = TryGet<NoArgIntDelegate>("xgrid_core_disc_status");
             _discError = TryGet<NoArgStringDelegate>("xgrid_core_disc_error");
         }
-        catch
+        catch (Exception exception)
         {
+            Log.Debug(exception, "The in-process core exports could not be resolved");
             NativeLibrary.Free(_library);
             _library = IntPtr.Zero;
             throw;

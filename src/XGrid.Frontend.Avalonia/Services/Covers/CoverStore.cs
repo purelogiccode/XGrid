@@ -74,6 +74,7 @@ public sealed class CoverStore
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                                               or ArgumentException)
         {
+            Log.Debug(exception, "The cached cover image could not be inspected: {CoverId}", id);
             return false;
         }
     }
@@ -142,8 +143,9 @@ public sealed class CoverStore
             File.Move(temporary, destination, overwrite: true);
             return destination;
         }
-        catch
+        catch (Exception exception)
         {
+            Log.Debug(exception, "A cover image write was abandoned: {TemporaryPath}", temporary);
             TryDelete(temporary);
             throw;
         }
@@ -224,8 +226,9 @@ public sealed class CoverStore
                 .ConfigureAwait(false);
             File.Move(metaTemporary, CatalogMetadataPath, overwrite: true);
         }
-        catch
+        catch (Exception exception)
         {
+            Log.Debug(exception, "A cover catalog write was abandoned: {TemporaryPath}", temporary);
             TryDelete(temporary);
             throw;
         }
