@@ -341,7 +341,7 @@ try {
             elseif ($archive.Head.ContainsKey($exeName)) {
                 # The binary must actually be built for the archive's platform,
                 # not just named for it.
-                $magic = -join ($archive.Head[$exeName] | ForEach-Object { $_.ToString('x2') })
+                $magic = -join ($archive.Head[$exeName][0..3] | ForEach-Object { $_.ToString('x2') })
                 $matchesPlatform = if ($isWindowsRid) { $magic.StartsWith('4d5a', [StringComparison]::Ordinal) }
                     elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) { $magic -eq '7f454c46' }
                     else { @('cffaedfe', 'cafebabe', 'cefaedfe', 'feedfacf') -contains $magic }
@@ -429,7 +429,7 @@ try {
                         }
                         foreach ($entry in 'core/xemu/xemu.exe', 'core/xemu/xgrid_core.dll') {
                             if ($archive.Head.ContainsKey($entry)) {
-                                $magic = -join ($archive.Head[$entry] | ForEach-Object { $_.ToString('x2') })
+                                $magic = -join ($archive.Head[$entry][0..3] | ForEach-Object { $_.ToString('x2') })
                                 if (-not $magic.StartsWith('4d5a', [StringComparison]::Ordinal)) {
                                     Fail "$file $entry is not a Windows binary"
                                 }
@@ -448,7 +448,7 @@ try {
                         }
                         $coreName = 'core/xemu/xemu'
                         if ($archive.Head.ContainsKey($coreName)) {
-                            $magic = -join ($archive.Head[$coreName] | ForEach-Object { $_.ToString('x2') })
+                            $magic = -join ($archive.Head[$coreName][0..3] | ForEach-Object { $_.ToString('x2') })
                             $matchesPlatform = if ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
                                 $magic -eq '7f454c46'
                             }
