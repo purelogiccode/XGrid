@@ -20,8 +20,8 @@ traffic.
 - The default lobby, `https://lobby.purelogiccode.com`, or another compatible
   lobby service.
 
-Two players per room are supported. A room holds one host and one joining
-console.
+A room holds one host and one joining peer: two players for System Link, or two
+cabinets for a Chihiro link.
 
 ## Host a game
 
