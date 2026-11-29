@@ -85,7 +85,6 @@ public sealed class ChihiroRedumpConverterTests : IDisposable
     public void Convert_RejectsAKeyThatDoesNotDecryptToFatx()
     {
         string cue = WriteFixture();
-        string keyZip = WriteKeyZip();
         string output = Path.Combine(_root, "wrong.bin");
         _key[0] ^= 0xFF;
         string wrongKeyZip = WriteKeyZip("wrong.zip");

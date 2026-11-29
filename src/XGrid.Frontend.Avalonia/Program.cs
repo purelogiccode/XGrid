@@ -9,8 +9,12 @@ using XGrid.Frontend.Avalonia.Services;
 
 namespace XGrid.Frontend.Avalonia;
 
+/// <summary>Process entry point for the Avalonia shell and headless runner.</summary>
 internal static class Program
 {
+    /// <summary>Starts the shell or a headless run and returns the process exit code.</summary>
+    /// <param name="args">Command-line arguments.</param>
+    /// <returns>The process exit code.</returns>
     [STAThread]
     public static int Main(string[] args)
     {

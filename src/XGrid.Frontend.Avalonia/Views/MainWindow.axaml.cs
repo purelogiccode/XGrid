@@ -466,9 +466,6 @@ public partial class MainWindow : Window
                 }
 
                 break;
-
-            default:
-                break;
         }
     }
 

@@ -304,6 +304,9 @@ public sealed class GlPgraphBackend : IPgraphBackend, IDisposable
 
         public bool ConstValid { get; set; }
 
+        /// <summary>Returns the cached shader location for a uniform or attribute.</summary>
+        /// <param name="name">Shader variable name.</param>
+        /// <returns>The location, or -2 when the variable was not found.</returns>
         public int Location(string name)
         {
             if (!Locations.TryGetValue(name, out int location))
@@ -394,6 +397,7 @@ public sealed class GlPgraphBackend : IPgraphBackend, IDisposable
         private readonly int _dim = (int)((slot.Format & 0xC0u) >> 6);
         private readonly int _cube = (slot.Format & 0x04u) != 0 ? 1 : 0;
 
+        /// <inheritdoc />
         public bool Equals(TextureKey other)
         {
             return _offset == other._offset && _color == other._color &&
@@ -402,11 +406,13 @@ public sealed class GlPgraphBackend : IPgraphBackend, IDisposable
                    _levels == other._levels && _dim == other._dim && _cube == other._cube;
         }
 
+        /// <inheritdoc />
         public override bool Equals(object? obj)
         {
             return obj is TextureKey other && Equals(other);
         }
 
+        /// <inheritdoc />
         public override int GetHashCode()
         {
             var hash = new HashCode();

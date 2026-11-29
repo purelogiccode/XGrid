@@ -9,7 +9,7 @@ namespace XGrid.Diagnostics;
 /// Serilog sink that forwards warning and error events to the centralized
 /// bug-report service. The network work happens on a background queue.
 /// </summary>
-public sealed class BugReportSink : ILogEventSink, IDisposable
+internal sealed class BugReportSink : ILogEventSink, IDisposable
 {
     private readonly DiagnosticsOptions _options;
     private readonly BugReportQueue _queue;

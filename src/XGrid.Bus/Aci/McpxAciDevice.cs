@@ -538,6 +538,7 @@ public sealed class McpxAciDevice : IMmioDevice, IXboxDevice, ISnapshotable
 
         public byte Cr { get; set; }
 
+        /// <summary>Clears the scratch register block.</summary>
         public void Clear()
         {
             BdbAr = 0;

@@ -332,6 +332,10 @@ public sealed record LaunchArguments
 
         private List<string> Errors => _errors ??= [];
 
+        /// <summary>Applies one command-line switch at the current index.</summary>
+        /// <param name="args">Command-line arguments.</param>
+        /// <param name="index">Index of the switch; advanced past its value.</param>
+        /// <returns><see langword="true"/> when the argument was recognized.</returns>
         public bool TryApply(string[] args, ref int index)
         {
             string argument = args[index];
@@ -423,6 +427,9 @@ public sealed record LaunchArguments
             return false;
         }
 
+        /// <summary>Builds the immutable launch options from the collected switches.</summary>
+        /// <param name="remaining">Arguments that were not consumed by the parser.</param>
+        /// <returns>The parsed launch options.</returns>
         public LaunchArguments Build(List<string> remaining)
         {
             // A headless limit or report has no meaning in the windowed shell,

@@ -234,6 +234,9 @@ internal static class JitPlanner
         JitKind.XchgRR or
         JitKind.Leave;
 
+    /// <summary>Plans a decoded instruction for native emission, falling back to the static spec handler.</summary>
+    /// <param name="instruction">The instruction to plan.</param>
+    /// <returns>The member plan.</returns>
     public static JitMemberPlan Plan(in DecodedInstruction instruction)
     {
         JitMemberPlan plan = PlanNative(instruction);

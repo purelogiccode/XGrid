@@ -31,6 +31,10 @@ internal static class GlProbe
         "  fragColor = texture(uTex, vec2(0.5));\n" +
         "}\n";
 
+    /// <summary>Runs a small offscreen texture draw to verify the GL context.</summary>
+    /// <param name="gl">The GL bindings to probe.</param>
+    /// <param name="why">A short result or failure description.</param>
+    /// <returns><see langword="true"/> when the probe completed.</returns>
     public static bool TryRun(GL gl, out string why)
     {
         why = "ok";

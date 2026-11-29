@@ -417,6 +417,9 @@ public static class ChihiroRedumpConverter
 
         public abstract uint PvdLba { get; }
 
+        /// <summary>Opens the data track of a CHD or CUE/BIN image.</summary>
+        /// <param name="discPath">Disc image path.</param>
+        /// <returns>A reader for the high-density data track.</returns>
         public static TrackReader Open(string discPath)
         {
             return string.Equals(Path.GetExtension(discPath), ".chd", StringComparison.OrdinalIgnoreCase)
@@ -424,8 +427,14 @@ public static class ChihiroRedumpConverter
                 : GdTrackReader.Open(discPath);
         }
 
+        /// <summary>Reads one 2048-byte ISO sector.</summary>
+        /// <param name="lba">Logical block address.</param>
+        /// <param name="destination">Destination buffer.</param>
         public abstract void ReadSector(uint lba, Span<byte> destination);
 
+        /// <summary>Reads an ISO file into memory.</summary>
+        /// <param name="file">File entry.</param>
+        /// <returns>The file contents.</returns>
         public byte[] ReadFile(IsoFile file)
         {
             if (file.Size > int.MaxValue)
@@ -438,6 +447,11 @@ public static class ChihiroRedumpConverter
             return data;
         }
 
+        /// <summary>Reads a range of an ISO file.</summary>
+        /// <param name="lba">File start LBA.</param>
+        /// <param name="fileSize">File size in bytes.</param>
+        /// <param name="offset">Byte offset within the file.</param>
+        /// <param name="destination">Destination buffer.</param>
         public void ReadFileRange(uint lba, uint fileSize, long offset, Span<byte> destination)
         {
             if (offset < 0 || offset + destination.Length > fileSize)
@@ -466,6 +480,7 @@ public static class ChihiroRedumpConverter
             }
         }
 
+        /// <inheritdoc />
         public abstract void Dispose();
     }
 
@@ -487,6 +502,9 @@ public static class ChihiroRedumpConverter
 
         public override uint PvdLba => (uint)_lbaOffset + 16;
 
+        /// <summary>Opens the data track described by a CUE sheet.</summary>
+        /// <param name="cuePath">CUE sheet path.</param>
+        /// <returns>A reader for the selected BIN track.</returns>
         public static new GdTrackReader Open(string cuePath)
         {
             string fullCue = Path.GetFullPath(cuePath);
@@ -556,6 +574,7 @@ public static class ChihiroRedumpConverter
             return new GdTrackReader(stream, chosen.SectorSize, offset, sectors);
         }
 
+        /// <inheritdoc />
         public override void ReadSector(uint lba, Span<byte> destination)
         {
             long index = (long)lba - _lbaOffset;
@@ -568,6 +587,7 @@ public static class ChihiroRedumpConverter
             _stream.ReadExactly(destination[..IsoSector]);
         }
 
+        /// <inheritdoc />
         public override void Dispose()
         {
             _stream.Dispose();
@@ -594,6 +614,9 @@ public static class ChihiroRedumpConverter
 
         public override uint PvdLba => (uint)_track.StartFrame + 16;
 
+        /// <summary>Opens the data track of a MAME CHD.</summary>
+        /// <param name="chdPath">CHD path.</param>
+        /// <returns>A reader for the largest data track.</returns>
         public static new ChdTrackReader Open(string chdPath)
         {
             ChdError error = ChdFile.Open(chdPath, out ChdFile? chd);
@@ -646,6 +669,7 @@ public static class ChihiroRedumpConverter
             }
         }
 
+        /// <inheritdoc />
         public override void ReadSector(uint lba, Span<byte> destination)
         {
             long index = (long)lba - (long)_track.StartFrame;
@@ -663,6 +687,7 @@ public static class ChihiroRedumpConverter
             _frame.AsSpan(_dataOffset, IsoSector).CopyTo(destination);
         }
 
+        /// <inheritdoc />
         public override void Dispose()
         {
             _chd.Dispose();
@@ -683,6 +708,9 @@ public static class ChihiroRedumpConverter
             _rootSize = rootSize;
         }
 
+        /// <summary>Reads the ISO 9660 primary volume descriptor.</summary>
+        /// <param name="track">Data-track reader.</param>
+        /// <returns>The parsed volume.</returns>
         public static IsoVolume Open(TrackReader track)
         {
             byte[] pvd = new byte[IsoSector];
@@ -697,12 +725,17 @@ public static class ChihiroRedumpConverter
             return new IsoVolume(track, rootLba, rootSize);
         }
 
+        /// <summary>Finds a file by name in the ISO directory tree.</summary>
+        /// <param name="name">File name.</param>
+        /// <returns>The matching entry, or <see langword="null"/>.</returns>
         public IsoFile? FindFile(string name)
         {
             return EnumerateFiles().Find(file =>
                 string.Equals(file.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>Finds the largest file in the ISO directory tree.</summary>
+        /// <returns>The largest entry, or <see langword="null"/>.</returns>
         public IsoFile? FindLargestFile()
         {
             IsoFile? best = null;

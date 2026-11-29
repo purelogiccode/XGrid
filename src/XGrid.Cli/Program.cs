@@ -18,6 +18,7 @@ using XGrid.XboxFs;
 
 namespace XGrid.Cli;
 
+/// <summary>Command-line entry point for the validation and inspection commands.</summary>
 internal static class Program
 {
     /// <summary>
@@ -3155,6 +3156,7 @@ internal static class Program
 
     private sealed class InlineProgress(Action<double> report) : IProgress<double>
     {
+        /// <inheritdoc />
         public void Report(double value) => report(value);
     }
 }

@@ -152,6 +152,16 @@ public static class VshProgram
         outputs[0][3] = ClampAwayZeroInf(outputs[0][3]);
     }
 
+    /// <summary>Executes one vertex-shader token against the register file.</summary>
+    /// <param name="token">Three-word instruction token.</param>
+    /// <param name="mac">MAC opcode.</param>
+    /// <param name="ilu">ILU opcode.</param>
+    /// <param name="constants">Constant register bank.</param>
+    /// <param name="inputs">Vertex input bank.</param>
+    /// <param name="outputs">Output register bank.</param>
+    /// <param name="registers">Temporary register bank.</param>
+    /// <param name="address">Relative-addressing register.</param>
+    /// <param name="fogWritten">Whether oFog was written by this instruction.</param>
     internal static void ExecuteToken(
         uint[] token,
         int mac,
@@ -248,6 +258,12 @@ public static class VshProgram
         }
     }
 
+    /// <summary>Computes the MAC result for the selected opcode.</summary>
+    /// <param name="mac">MAC opcode.</param>
+    /// <param name="a">First source vector.</param>
+    /// <param name="b">Second source vector.</param>
+    /// <param name="c">Addend vector.</param>
+    /// <returns>The result vector, or <see langword="null"/> for an unknown opcode.</returns>
     internal static float[]? ComputeMac(int mac, float[] a, float[] b, float[] c)
     {
         var result = new float[4];
@@ -327,6 +343,10 @@ public static class VshProgram
         return result;
     }
 
+    /// <summary>Computes the ILU result for the selected opcode.</summary>
+    /// <param name="ilu">ILU opcode.</param>
+    /// <param name="c">Source vector.</param>
+    /// <returns>The result vector.</returns>
     internal static float[] ComputeIlu(int ilu, float[] c)
     {
         var result = new float[4];
@@ -394,6 +414,20 @@ public static class VshProgram
         return result;
     }
 
+    /// <summary>Reads and swizzles one vertex-shader source operand.</summary>
+    /// <param name="token">Instruction token.</param>
+    /// <param name="mux">Source mux.</param>
+    /// <param name="registerIndex">Register index.</param>
+    /// <param name="swizzleSubtoken">Subtoken that carries the swizzle.</param>
+    /// <param name="swizzleXBit">First swizzle bit.</param>
+    /// <param name="negateBit">Negate bit.</param>
+    /// <param name="forceScalar">Whether all components read the scalar source.</param>
+    /// <param name="constants">Constant register bank.</param>
+    /// <param name="inputs">Vertex input bank.</param>
+    /// <param name="registers">Temporary register bank.</param>
+    /// <param name="outputs">Output register bank.</param>
+    /// <param name="address">Relative-addressing register.</param>
+    /// <returns>The four-component source vector.</returns>
     internal static float[] ReadInput(
         uint[] token,
         int mux,
@@ -440,6 +474,10 @@ public static class VshProgram
         return result;
     }
 
+    /// <summary>Decodes a constant-bank index with the D3D relative-addressing correction.</summary>
+    /// <param name="token">Instruction token.</param>
+    /// <param name="address">Relative-addressing register.</param>
+    /// <returns>A clamped constant index.</returns>
     internal static int ConstantIndex(uint[] token, int address)
     {
         int raw = Field(token, 1, 13, 8);
@@ -452,11 +490,20 @@ public static class VshProgram
         return Math.Clamp(index, 0, ConstantCount - 1);
     }
 
+    /// <summary>Reads a temporary register or the primary output register.</summary>
+    /// <param name="registers">Temporary register bank.</param>
+    /// <param name="outputs">Output register bank.</param>
+    /// <param name="index">Register index.</param>
+    /// <returns>The selected register vector.</returns>
     internal static float[] ReadRegister(float[][] registers, float[][] outputs, int index)
     {
         return index == 12 ? outputs[0] : registers[index];
     }
 
+    /// <summary>Writes the components selected by the hardware write mask.</summary>
+    /// <param name="destination">Destination vector.</param>
+    /// <param name="value">Source vector.</param>
+    /// <param name="mask">Write mask.</param>
     internal static void WriteMasked(float[] destination, float[] value, int mask)
     {
         // Hardware mask order is bit-reversed against the component index:
@@ -559,6 +606,10 @@ public static class VshProgram
         return float.IsNaN(factor) ? 1f : factor;
     }
 
+    /// <summary>Multiplies two vectors component by component.</summary>
+    /// <param name="a">First vector.</param>
+    /// <param name="b">Second vector.</param>
+    /// <param name="result">Destination vector.</param>
     internal static void Multiply(float[] a, float[] b, float[] result)
     {
         for (int i = 0; i < 4; i++)
@@ -567,6 +618,11 @@ public static class VshProgram
         }
     }
 
+    /// <summary>Computes a dot product and broadcasts it to all components.</summary>
+    /// <param name="a">First vector.</param>
+    /// <param name="b">Second vector.</param>
+    /// <param name="count">Number of components to include.</param>
+    /// <param name="result">Destination vector.</param>
     internal static void Dot(float[] a, float[] b, int count, float[] result)
     {
         float sum = 0.0f;
@@ -581,6 +637,9 @@ public static class VshProgram
         result[3] = sum;
     }
 
+    /// <summary>Fills all four components with one value.</summary>
+    /// <param name="destination">Destination vector.</param>
+    /// <param name="value">Value to write.</param>
     internal static void Fill(float[] destination, float value)
     {
         destination[0] = value;
@@ -589,6 +648,9 @@ public static class VshProgram
         destination[3] = value;
     }
 
+    /// <summary>Clamps a value into the hardware's finite non-zero range.</summary>
+    /// <param name="value">Input value.</param>
+    /// <returns>The clamped value.</returns>
     internal static float ClampAwayZeroInf(float value)
     {
         return value > 0.0f || BitConverter.SingleToUInt32Bits(value) == 0
@@ -598,32 +660,56 @@ public static class VshProgram
             BitConverter.UInt32BitsToSingle(0x9F800000u));
     }
 
+    /// <summary>Returns the smaller of two values using the hardware comparison order.</summary>
+    /// <param name="x">First value.</param>
+    /// <param name="y">Second value.</param>
+    /// <returns>The smaller value.</returns>
     internal static float Min(float x, float y)
     {
         return y < x ? y : x;
     }
 
+    /// <summary>Returns the larger of two values using the hardware comparison order.</summary>
+    /// <param name="x">First value.</param>
+    /// <param name="y">Second value.</param>
+    /// <returns>The larger value.</returns>
     internal static float Max(float x, float y)
     {
         return y > x ? y : x;
     }
 
+    /// <summary>Clamps a value between a minimum and maximum.</summary>
+    /// <param name="value">Input value.</param>
+    /// <param name="minimum">Lower bound.</param>
+    /// <param name="maximum">Upper bound.</param>
+    /// <returns>The clamped value.</returns>
     internal static float Clamp(float value, float minimum, float maximum)
     {
         return Min(Max(value, minimum), maximum);
     }
 
+    /// <summary>Rounds screen-space x and y to the hardware's 1/16-pixel grid.</summary>
+    /// <param name="position">Clip-space position vector.</param>
     internal static void RoundScreenCoords(float[] position)
     {
         position[0] = MathF.Truncate(position[0] * 16.0f) / 16.0f;
         position[1] = MathF.Truncate(position[1] * 16.0f) / 16.0f;
     }
 
+    /// <summary>Returns whether an ILU opcode produces a scalar result.</summary>
+    /// <param name="ilu">ILU opcode.</param>
+    /// <returns><see langword="true"/> for scalar ILU opcodes.</returns>
     internal static bool IsScalarIlu(int ilu)
     {
         return ilu is (int)Ilu.Rcp or (int)Ilu.Rcc or (int)Ilu.Rsq or (int)Ilu.Exp or (int)Ilu.Log;
     }
 
+    /// <summary>Extracts one bit field from an instruction token.</summary>
+    /// <param name="token">Instruction token words.</param>
+    /// <param name="subtoken">Word index.</param>
+    /// <param name="startBit">First bit.</param>
+    /// <param name="bitLength">Field width.</param>
+    /// <returns>The extracted value.</returns>
     internal static int Field(uint[] token, int subtoken, int startBit, int bitLength)
     {
         return (int)((token[subtoken] >> startBit) & ~(0xFFFFFFFFu << bitLength));

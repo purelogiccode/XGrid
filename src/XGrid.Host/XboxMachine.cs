@@ -715,6 +715,7 @@ public sealed class XboxMachine : IIdleSkipHost
         private const uint MachineStateVersion = 1;
 
 
+        /// <inheritdoc />
         public void SaveState(BinaryWriter writer)
         {
             ArgumentNullException.ThrowIfNull(writer);
@@ -728,6 +729,7 @@ public sealed class XboxMachine : IIdleSkipHost
             writer.Write(machine._sevenEosQuirkParkSinceTsc);
         }
 
+        /// <inheritdoc />
         public void LoadState(BinaryReader reader)
         {
             ArgumentNullException.ThrowIfNull(reader);
@@ -757,22 +759,26 @@ public sealed class XboxMachine : IIdleSkipHost
     private sealed class PhysicalApuMemory(AddressSpace memory, XboxCpu cpu) : IApuMemory
     {
 
+        /// <inheritdoc />
         public uint Read32(uint address)
         {
             return memory.Read32(address);
         }
 
+        /// <inheritdoc />
         public byte Read8(uint address)
         {
             return memory.Read8(address);
         }
 
+        /// <inheritdoc />
         public void Write32(uint address, uint value)
         {
             memory.Write32(address, value);
             cpu.InvalidateDecodeCachePage(address);
         }
 
+        /// <inheritdoc />
         public void Write8(uint address, byte value)
         {
             memory.Write8(address, value);
@@ -788,11 +794,13 @@ public sealed class XboxMachine : IIdleSkipHost
     private sealed class PhysicalNvNetMemory(AddressSpace memory, XboxCpu cpu) : INvNetMemory
     {
 
+        /// <inheritdoc />
         public byte ReadPhysical(uint address)
         {
             return memory.Read8(address);
         }
 
+        /// <inheritdoc />
         public void WritePhysical(uint address, byte value)
         {
             memory.Write8(address, value);
@@ -808,33 +816,39 @@ public sealed class XboxMachine : IIdleSkipHost
     private sealed class PhysicalUsbMemory(AddressSpace memory, XboxCpu cpu) : IUsbMemory
     {
 
+        /// <inheritdoc />
         public byte Read8(uint address)
         {
             return memory.Read8(address);
         }
 
+        /// <inheritdoc />
         public ushort Read16(uint address)
         {
             return memory.Read16(address);
         }
 
+        /// <inheritdoc />
         public uint Read32(uint address)
         {
             return memory.Read32(address);
         }
 
+        /// <inheritdoc />
         public void Write8(uint address, byte value)
         {
             memory.Write8(address, value);
             cpu.InvalidateDecodeCachePage(address);
         }
 
+        /// <inheritdoc />
         public void Write16(uint address, ushort value)
         {
             memory.Write16(address, value);
             cpu.InvalidateDecodeCachePage(address);
         }
 
+        /// <inheritdoc />
         public void Write32(uint address, uint value)
         {
             memory.Write32(address, value);
@@ -858,11 +872,13 @@ public sealed class XboxMachine : IIdleSkipHost
 
         public bool PresentDirty => memory.Ram.PresentDirty;
 
+        /// <inheritdoc />
         public uint ReadPhysical(uint address)
         {
             return memory.Read32(address);
         }
 
+        /// <inheritdoc />
         public void WritePhysical(uint address, uint value)
         {
             // Writer identity (§132 finding i): the software twin's own
@@ -895,12 +911,14 @@ public sealed class XboxMachine : IIdleSkipHost
             memory.Ram.BeginGpuWriteSuppression();
         }
 
+        /// <inheritdoc />
         public void EndGpuBatch()
         {
             memory.Ram.EndGpuWriteSuppression();
             _gpuBatch = false;
         }
 
+        /// <inheritdoc />
         public bool TryReadPhysical(uint address, out uint value)
         {
             PhysicalMemory ram = memory.Ram;
@@ -914,6 +932,7 @@ public sealed class XboxMachine : IIdleSkipHost
             return false;
         }
 
+        /// <inheritdoc />
         public bool TryGetRamBytes(out byte[] bytes, out uint size)
         {
             PhysicalMemory ram = memory.Ram;
@@ -931,6 +950,7 @@ public sealed class XboxMachine : IIdleSkipHost
             return true;
         }
 
+        /// <inheritdoc />
         public bool TryWritePhysical(uint address, uint value)
         {
             PhysicalMemory ram = memory.Ram;
@@ -959,31 +979,37 @@ public sealed class XboxMachine : IIdleSkipHost
             return true;
         }
 
+        /// <inheritdoc />
         public void ArmPresentWatch(uint address, uint length)
         {
             memory.Ram.ArmPresentWatch(address, length);
         }
 
+        /// <inheritdoc />
         public void DisarmPresentWatch()
         {
             memory.Ram.DisarmPresentWatch();
         }
 
+        /// <inheritdoc />
         public void MarkPresentDirty()
         {
             memory.Ram.MarkPresentDirty();
         }
 
+        /// <inheritdoc />
         public void ClearPresentDirty()
         {
             memory.Ram.ClearPresentDirty();
         }
 
+        /// <inheritdoc />
         public ulong GetWriteStamp(uint address, uint length)
         {
             return memory.Ram.GetWriteStamp(address, length);
         }
 
+        /// <inheritdoc />
         public void NoteDirectWrite(uint address, uint length)
         {
             memory.Ram.NoteDirectWrite(address, length);
@@ -998,11 +1024,13 @@ public sealed class XboxMachine : IIdleSkipHost
     private sealed class AddressSpaceGuestMemory(AddressSpace memory, XboxCpu cpu) : IGuestMemory
     {
 
+        /// <inheritdoc />
         public byte ReadPhysical(uint address)
         {
             return memory.Read8(address);
         }
 
+        /// <inheritdoc />
         public void WritePhysical(uint address, byte value)
         {
             memory.Write8(address, value);

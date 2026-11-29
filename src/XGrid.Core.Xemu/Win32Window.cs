@@ -52,71 +52,90 @@ internal static partial class Win32Window
 
     internal const uint WmClose = 0x0010;
 
+    /// <summary>Sets the parent window for the embedded core display.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
 
+    /// <summary>Gets the parent window of a window handle.</summary>
     [LibraryImport("user32.dll")]
     internal static partial IntPtr GetParent(IntPtr hWnd);
 
+    /// <summary>Registers a window message name and returns its identifier.</summary>
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     internal static partial uint RegisterWindowMessageW(string name);
 
+    /// <summary>Moves and resizes a window without changing its z-order owner.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetWindowPos(
         IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
+    /// <summary>Marks a rectangle for repainting.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool InvalidateRect(
         IntPtr hWnd, IntPtr rect, [MarshalAs(UnmanagedType.Bool)] bool erase);
 
+    /// <summary>Reads a window style or extended style value.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial int GetWindowLongW(IntPtr hWnd, int index);
 
+    /// <summary>Writes a window style or extended style value.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial int SetWindowLongW(IntPtr hWnd, int index, int value);
 
+    /// <summary>Assigns or removes a window menu.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetMenu(IntPtr hWnd, IntPtr hMenu);
 
+    /// <summary>Shows or hides a window in the requested state.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ShowWindow(IntPtr hWnd, int command);
 
+    /// <summary>Returns whether a handle identifies an existing window.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindow(IntPtr hWnd);
 
+    /// <summary>Returns whether a window and its ancestors are visible.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindowVisible(IntPtr hWnd);
 
+    /// <summary>Posts a message to a window message queue.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool PostMessageW(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
 
+    /// <summary>Gets the thread and process that own a window.</summary>
     [LibraryImport("user32.dll")]
     internal static partial uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
+    /// <summary>Gets the length of a window caption or control text.</summary>
     [LibraryImport("user32.dll", EntryPoint = "GetWindowTextLengthW")]
     internal static partial int GetWindowTextLengthW(IntPtr hWnd);
 
+    /// <summary>Copies a window caption or control text into a buffer.</summary>
     [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW")]
     internal static unsafe partial int GetWindowTextW(IntPtr hWnd, char* text, int maxCount);
 
+    /// <summary>Copies a window class name into a buffer.</summary>
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW")]
     internal static unsafe partial int GetClassNameW(IntPtr hWnd, char* className, int maxCount);
 
+    /// <summary>Gets a window client rectangle in client coordinates.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetClientRect(IntPtr hWnd, out Rect rect);
 
+    /// <summary>Gets a window rectangle in screen coordinates.</summary>
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetWindowRect(IntPtr hWnd, out Rect rect);
 
+    /// <summary>Describes a native rectangle in device units.</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct Rect
     {
@@ -126,6 +145,7 @@ internal static partial class Win32Window
         internal int Bottom;
     }
 
+    /// <summary>Creates a window with the requested class, style and parent.</summary>
     [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true,
         StringMarshalling = StringMarshalling.Utf16)]
     internal static partial IntPtr CreateWindowExW(
@@ -142,10 +162,12 @@ internal static partial class Win32Window
         IntPtr instance,
         IntPtr param);
 
+    /// <summary>Destroys a window and releases its native resources.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool DestroyWindow(IntPtr hWnd);
 
+    /// <summary>Returns whether a window style can be hosted as a child display surface.</summary>
     internal static bool IsEmbeddable(uint style)
     {
         return (style & WsVisible) != 0 && (style & WsChild) == 0;

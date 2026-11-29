@@ -4,7 +4,7 @@ using System.Globalization;
 namespace XGrid.Diagnostics;
 
 /// <summary>Compares simple dotted product versions.</summary>
-public static class VersionComparison
+internal static class VersionComparison
 {
     /// <summary>Returns whether <paramref name="candidate"/> is a newer release than <paramref name="current"/>.</summary>
     /// <param name="candidate">The remote tag or version.</param>

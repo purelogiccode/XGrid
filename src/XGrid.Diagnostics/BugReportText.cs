@@ -5,7 +5,7 @@ using System.Text;
 namespace XGrid.Diagnostics;
 
 /// <summary>Builds the fixed bug-report text layout.</summary>
-public static class BugReportText
+internal static class BugReportText
 {
     /// <summary>The maximum message length accepted by the service.</summary>
     public const int MaxMessageLength = 4000;

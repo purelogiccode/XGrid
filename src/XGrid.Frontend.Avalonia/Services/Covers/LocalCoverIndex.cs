@@ -24,17 +24,13 @@ public sealed class LocalCoverIndex
     private readonly List<Candidate> _candidates = [];
     private readonly bool _stripAnnotations;
 
-    private LocalCoverIndex(string directory, bool stripAnnotations)
+    private LocalCoverIndex(bool stripAnnotations)
     {
-        DirectoryPath = directory;
         _stripAnnotations = stripAnnotations;
     }
 
     /// <summary>An index with no directory; every lookup returns null.</summary>
-    public static LocalCoverIndex Empty { get; } = new(string.Empty, stripAnnotations: true);
-
-    /// <summary>Gets the indexed directory, or an empty string for <see cref="Empty"/>.</summary>
-    public string DirectoryPath { get; }
+    public static LocalCoverIndex Empty { get; } = new(stripAnnotations: true);
 
     /// <summary>Gets the number of indexed images.</summary>
     public int Count => _candidates.Count;
@@ -45,7 +41,7 @@ public sealed class LocalCoverIndex
     /// <returns>The index, which may be empty.</returns>
     public static LocalCoverIndex Create(string? directory, bool stripAnnotations = true)
     {
-        if (string.IsNullOrWhiteSpace(directory) || !System.IO.Directory.Exists(directory))
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
         {
             return Empty;
         }
@@ -61,10 +57,10 @@ public sealed class LocalCoverIndex
             return Empty;
         }
 
-        var index = new LocalCoverIndex(fullPath, stripAnnotations);
+        var index = new LocalCoverIndex(stripAnnotations);
         try
         {
-            foreach (string file in System.IO.Directory.EnumerateFiles(fullPath))
+            foreach (string file in Directory.EnumerateFiles(fullPath))
             {
                 if (IsImage(file))
                 {

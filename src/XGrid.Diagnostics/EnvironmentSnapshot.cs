@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace XGrid.Diagnostics;
 
 /// <summary>Captures the host details every bug report must include.</summary>
-public sealed record EnvironmentSnapshot
+internal sealed record EnvironmentSnapshot
 {
     /// <summary>Gets the capture time.</summary>
     public DateTimeOffset Date { get; init; }

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace XGrid.Diagnostics;
 
 /// <summary>The JSON body accepted by the centralized bug-report endpoint.</summary>
-public sealed record BugReportRequest
+internal sealed record BugReportRequest
 {
     /// <summary>Gets the report message, including environment and error sections.</summary>
     [JsonPropertyName("message")]

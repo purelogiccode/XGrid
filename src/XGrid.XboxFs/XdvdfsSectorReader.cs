@@ -272,6 +272,8 @@ public static class XdvdfsSectorReader
     {
         private int _remaining = remaining;
 
+        /// <summary>Reserves one directory entry from the budget.</summary>
+        /// <returns><see langword="true"/> when an entry is available.</returns>
         public bool Take()
         {
             if (_remaining <= 0)

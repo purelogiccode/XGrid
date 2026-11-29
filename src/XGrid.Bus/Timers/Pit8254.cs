@@ -148,6 +148,7 @@ public sealed class Pit8254 : IXboxDevice, IIoPortDevice, ISnapshotable
         private bool _latched;
         private ushort _latchedValue;
 
+        /// <summary>Resets the counter and its programming state.</summary>
         public void Reset()
         {
             Divisor = 0;
@@ -161,6 +162,9 @@ public sealed class Pit8254 : IXboxDevice, IIoPortDevice, ISnapshotable
             _latchedValue = 0;
         }
 
+        /// <summary>Programs the access width and counting mode.</summary>
+        /// <param name="access">Access mode.</param>
+        /// <param name="mode">Counting mode.</param>
         public void Configure(int access, int mode)
         {
             _access = access;
@@ -172,6 +176,8 @@ public sealed class Pit8254 : IXboxDevice, IIoPortDevice, ISnapshotable
 
         public int Mode { get; private set; }
 
+        /// <summary>Writes the counter state.</summary>
+        /// <param name="writer">Destination writer.</param>
         public void SaveState(BinaryWriter writer)
         {
             writer.Write(_counter);
@@ -186,6 +192,8 @@ public sealed class Pit8254 : IXboxDevice, IIoPortDevice, ISnapshotable
             writer.Write(Mode);
         }
 
+        /// <summary>Restores the counter state.</summary>
+        /// <param name="reader">Source reader.</param>
         public void LoadState(BinaryReader reader)
         {
             _counter = reader.ReadUInt16();
@@ -200,6 +208,8 @@ public sealed class Pit8254 : IXboxDevice, IIoPortDevice, ISnapshotable
             Mode = reader.ReadInt32();
         }
 
+        /// <summary>Writes one counter byte using the programmed access width.</summary>
+        /// <param name="value">Byte value.</param>
         public void WriteCounter(byte value)
         {
             switch (_access)
@@ -227,12 +237,15 @@ public sealed class Pit8254 : IXboxDevice, IIoPortDevice, ISnapshotable
             _running = Divisor != 0;
         }
 
+        /// <summary>Latches the current counter value for a stable read.</summary>
         public void Latch()
         {
             _latchedValue = _counter;
             _latched = true;
         }
 
+        /// <summary>Reads the latched or live counter through the programmed access width.</summary>
+        /// <returns>The next counter byte.</returns>
         public uint ReadCounter()
         {
             ushort value = _latched ? _latchedValue : _counter;

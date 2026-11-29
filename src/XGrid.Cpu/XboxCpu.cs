@@ -3568,29 +3568,35 @@ public sealed partial class XboxCpu
     {
         public static NullIoBus Instance { get; } = new();
 
+        /// <inheritdoc />
         public byte Read8(ushort port)
         {
             return 0xFF;
         }
 
+        /// <inheritdoc />
         public ushort Read16(ushort port)
         {
             return 0xFFFF;
         }
 
+        /// <inheritdoc />
         public uint Read32(ushort port)
         {
             return 0xFFFFFFFFu;
         }
 
+        /// <inheritdoc />
         public void Write8(ushort port, byte value)
         {
         }
 
+        /// <inheritdoc />
         public void Write16(ushort port, ushort value)
         {
         }
 
+        /// <inheritdoc />
         public void Write32(ushort port, uint value)
         {
         }

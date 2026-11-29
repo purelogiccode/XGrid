@@ -141,6 +141,7 @@ public sealed class IoSpace : IIoBus
     {
         private Region? _region = region;
 
+        /// <inheritdoc />
         public void Dispose()
         {
             if (_region is not null)

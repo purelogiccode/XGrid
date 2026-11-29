@@ -256,6 +256,8 @@ internal static unsafe class RawBlockEmitter
         /// <summary>Gets the emitted-region census and the Assemble/emit split (D8).</summary>
         public RawBuildStatics Statics { get; private set; }
 
+        /// <summary>Emits the block into executable memory and returns its entry address.</summary>
+        /// <returns>The native entry point, or zero when emission is unavailable.</returns>
         public nint Build()
         {
             long buildStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -3520,6 +3522,7 @@ internal static unsafe class RawBlockEmitter
 
         public int Position { get; private set; }
 
+        /// <inheritdoc />
         public override void WriteByte(byte value)
         {
             if (Position >= _capacity)

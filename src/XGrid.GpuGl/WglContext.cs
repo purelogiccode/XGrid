@@ -218,6 +218,7 @@ internal sealed partial class WglContext : IDisposable
         return false;
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         if (_disposed)

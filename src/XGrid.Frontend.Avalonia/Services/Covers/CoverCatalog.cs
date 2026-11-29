@@ -42,14 +42,10 @@ public sealed class CoverCatalogIndex
     private readonly Dictionary<string, List<CatalogCandidate>> _byNoSpace = new(StringComparer.Ordinal);
     private readonly List<CatalogCandidate> _candidates = [];
 
-    private CoverCatalogIndex(CoverCatalog catalog, bool stripAnnotations)
+    private CoverCatalogIndex(bool stripAnnotations)
     {
-        Catalog = catalog;
         StripAnnotations = stripAnnotations;
     }
-
-    /// <summary>Gets the catalog this index was built from.</summary>
-    public CoverCatalog Catalog { get; }
 
     /// <summary>Gets a value indicating whether annotation groups are stripped.</summary>
     public bool StripAnnotations { get; }
@@ -95,7 +91,7 @@ public sealed class CoverCatalogIndex
             return Failure("The cover catalog contains no covers.");
         }
 
-        var index = new CoverCatalogIndex(catalog, stripAnnotations);
+        var index = new CoverCatalogIndex(stripAnnotations);
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (CoverCatalogEntry? entry in catalog.Covers)
         {

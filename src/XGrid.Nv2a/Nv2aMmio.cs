@@ -5289,6 +5289,7 @@ public sealed class Nv2AMmio : IMmioDevice, IXboxDevice, ISnapshotable
             fast?.BeginGpuBatch();
         }
 
+        /// <summary>Ends the GPU write batch when the scope exits.</summary>
         public void Dispose() => _fast?.EndGpuBatch();
     }
 
@@ -7798,6 +7799,10 @@ public sealed class Nv2AMmio : IMmioDevice, IXboxDevice, ISnapshotable
         return value;
     }
 
+    /// <summary>Spreads the low bits of a value into the set bits of a mask.</summary>
+    /// <param name="value">Source bits.</param>
+    /// <param name="mask">Destination bit mask.</param>
+    /// <returns>The interleaved value.</returns>
     internal static uint InterleaveBits(uint value, uint mask)
     {
         uint result = 0u;

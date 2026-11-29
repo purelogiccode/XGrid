@@ -377,6 +377,8 @@ public sealed class IdeController : PciDevice
 
         public bool Failed { get; private set; }
 
+        /// <summary>Reads PRDT data into a byte array.</summary>
+        /// <param name="destination">Destination buffer.</param>
         public void Read(byte[] destination)
         {
             Read(destination.AsSpan());
@@ -396,6 +398,8 @@ public sealed class IdeController : PciDevice
             }
         }
 
+        /// <summary>Writes PRDT data from a byte array.</summary>
+        /// <param name="source">Source buffer.</param>
         public void Write(byte[] source)
         {
             Write(source.AsSpan());
@@ -473,6 +477,7 @@ public sealed class IdeController : PciDevice
 
         public int Starts { get; set; }
 
+        /// <summary>Clears the bus-master command, status and PRDT registers.</summary>
         public void Reset()
         {
             Command = 0;
@@ -484,6 +489,7 @@ public sealed class IdeController : PciDevice
     private sealed class BusMasterWindow(IdeController controller) : IIoPortDevice
     {
 
+        /// <inheritdoc />
         public uint Read(ushort offset, int size)
         {
             uint result = (offset & 8) == 0 ? ReadPrimary((ushort)(offset & 7)) : 0;
@@ -496,6 +502,7 @@ public sealed class IdeController : PciDevice
             };
         }
 
+        /// <inheritdoc />
         public void Write(ushort offset, int size, uint value)
         {
             if ((offset & 8) != 0)
@@ -554,6 +561,7 @@ public sealed class IdeController : PciDevice
     private sealed class TaskfileWindow(IdeController controller) : IIoPortDevice
     {
 
+        /// <inheritdoc />
         public uint Read(ushort offset, int size)
         {
             uint result = controller.SelectedDrive.ReadTaskfile(offset, size);
@@ -565,6 +573,7 @@ public sealed class IdeController : PciDevice
             return result;
         }
 
+        /// <inheritdoc />
         public void Write(ushort offset, int size, uint value)
         {
             if (offset == 6)
@@ -601,11 +610,13 @@ public sealed class IdeController : PciDevice
     private sealed class ControlWindow(IdeController controller) : IIoPortDevice
     {
 
+        /// <inheritdoc />
         public uint Read(ushort offset, int size)
         {
             return controller.SelectedDrive.ReadControl();
         }
 
+        /// <inheritdoc />
         public void Write(ushort offset, int size, uint value)
         {
             controller.PrimaryMaster.WriteControl(value);
