@@ -57,11 +57,27 @@ public static class RendererChoices
     /// <returns>The hint text.</returns>
     public static string Hint(CoreCapabilities? capabilities)
     {
-        return capabilities switch
+        if (capabilities is null)
         {
-            { SupportsVulkan: true } => "Direct3D 11, OpenGL and Vulkan are built into this emulator.",
-            { SupportsVulkan: false } => "This emulator build has no Vulkan renderer, so Vulkan is not offered.",
-            _ => "This emulator does not report which renderers it has, so Vulkan is offered but may fall back to OpenGL.",
-        };
+            return "This emulator does not report which renderers it has, so Vulkan is offered but may fall back to OpenGL.";
+        }
+
+        bool hasD3D11 = capabilities.Has(CoreCapabilities.RendererDirect3D11);
+        if (hasD3D11 && capabilities.SupportsVulkan)
+        {
+            return "Direct3D 11, OpenGL and Vulkan are built into this emulator.";
+        }
+
+        if (hasD3D11)
+        {
+            return "Direct3D 11 and OpenGL are built into this emulator; it has no Vulkan renderer.";
+        }
+
+        if (capabilities.SupportsVulkan)
+        {
+            return "OpenGL and Vulkan are built into this emulator.";
+        }
+
+        return "This emulator build has no Vulkan renderer, so Vulkan is not offered.";
     }
 }

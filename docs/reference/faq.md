@@ -33,8 +33,8 @@ supply your own legally obtained files.
 
 Windows 10/11 x64 has the full shell integration. The Linux x64 frontend archive
 bundles the standalone core, which runs in its own window; save states, pause and
-disc swap need the Windows in-process path. The macOS archives contain the shell
-only and need an external xemu 0.8.139 build.
+disc swap need the Windows in-process path. macOS and ARM64 packages are
+deferred until native cores and launch tests exist.
 
 ## Does it need .NET installed?
 
@@ -55,9 +55,9 @@ difference, and it disappears after a confirmed donation.
 
 ## Which renderer should I use?
 
-**OpenGL** is the safe default. **Vulkan** and **Direct3D 11** (Windows preview)
-are offered only when the core build includes them. **NULL** is headless and
-shows no picture.
+**OpenGL** is the safe default. **Vulkan** is offered only when the core build
+includes it. **NULL** is headless and shows no picture. Direct3D 11 is
+development-only and is not offered in 0.1.0.
 
 ## Why is Vulkan missing?
 

@@ -21,16 +21,15 @@ view, whether the core is in-process or a separate process.
   keeps direct focus because the cabinet reads its keyboard, mouse and gamepad
   from the core itself.
 
-### Linux and macOS
+### Linux
 
-Native in-window embedding is Windows-only for now. On Linux and macOS the core
+Native in-window embedding is Windows-only for now. On Linux the core
 opens its own SDL window outside the game view; use that window for the picture,
 filters and input. The shell keeps the library, settings, log and screenshots.
 
-The macOS archives contain the shell only; point **Settings → System → Emulator
-binary** at an external xemu 0.8.139 build. Headless runs use the POSIX
-shared-memory display sink, so the core still renders off-screen with no visible
-window.
+macOS and ARM64 packages are deferred until native cores and launch tests exist.
+Headless Linux runs use the POSIX shared-memory display sink, so the core still
+renders off-screen with no visible window.
 
 ### Headless
 
@@ -76,8 +75,8 @@ filtering** setting is separate.
 
 These belong to the emulator and affect the picture before the final blit:
 
-- **Renderer** — Direct3D 11 (Windows builds, preview), OpenGL, Vulkan (when
-  compiled) or Null.
+- **Renderer** - OpenGL, Vulkan (when compiled) or Null. Direct3D 11 is
+  development-only and is not offered in 0.1.0.
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** — linear or nearest.
@@ -95,8 +94,7 @@ These belong to the emulator and affect the picture before the final blit:
 
 When the core reports that Vulkan is not compiled in, XGrid removes Vulkan from
 the renderer list and coerces a saved Vulkan choice to OpenGL with a warning in
-the Activity log. Direct3D 11 follows the same rule and is offered only when the
-Windows core reports it.
+the Activity log. Direct3D 11 is disabled in the 0.1.0 release core.
 
 ## Fullscreen
 
@@ -170,8 +168,8 @@ effect on the next launch.
 ## Performance notes
 
 - The core's own window is embedded directly; the shell adds no per-frame work.
-- Prefer **OpenGL** unless your build reports Vulkan or Direct3D 11 and that
-  backend is stable for your titles.
+- Prefer **OpenGL** unless your build reports Vulkan and that backend is stable
+  for your titles.
 - Lower **Internal resolution scale** first when frames are slow.
 - Set a **Frame-rate limit** of 60 and turn on **Skip missed frames** when a title
   cannot hold its full speed and the extra presentations only add load.
@@ -183,7 +181,7 @@ effect on the next launch.
 
 1. Check the **Activity** log for a renderer or launch error.
 2. Confirm the core is running and the status bar says **Running**.
-3. On Linux or macOS, look for the core's own window.
+3. On Linux, look for the core's own window.
 4. Try OpenGL and a scale of 1.
 5. Set **Settings → Graphics → AV pack** to **HDTV**. VGA is a valid Xbox
    output, but some titles do not produce a picture with it.

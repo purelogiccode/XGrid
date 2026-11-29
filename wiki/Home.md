@@ -46,7 +46,7 @@ display/input plumbing, screenshots and packaging.
 ## At a glance
 
 - **Core:** XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386;
-  NV2A OpenGL/Vulkan/Direct3D 11 preview/NULL, MCPX, APU/DSP, ACI,
+  NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI,
   IDE/ATAPI, USB/OHCI, SMBus.
 - **Shell:** Library, automatic game view, Settings, Activity, About.
 - **Hosting:** in-process `xgrid_core.dll` on Windows; separate process on Linux
@@ -66,7 +66,7 @@ display/input plumbing, screenshots and packaging.
 - **Donationware:** optional banner and email-based recognition; no feature
   locks.
 - **Platform:** Windows x64 has the full shell integration; Linux x64 ships the
-  standalone core in its own window; macOS ships the shell with an external core.
+  standalone core in its own window; macOS and ARM64 are deferred.
 
 ## Full documentation
 

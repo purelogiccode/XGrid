@@ -11,7 +11,7 @@ bottleneck. A good frame rate with stutter suggests pacing or storage.
 
 ## Renderer
 
-Use **OpenGL** first. **Vulkan** and **Direct3D 11** are offered only when the
+Use **OpenGL** first. **Vulkan** is offered only when the
 core reports them. **NULL** is headless. Missing entries mean the build was
 compiled without that backend.
 

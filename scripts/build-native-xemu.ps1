@@ -6,7 +6,8 @@
 param(
     [int]$Jobs = 12,
     [switch]$Clean,
-    [switch]$NoVulkan
+    [switch]$NoVulkan,
+    [switch]$EnableD3D11
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +31,10 @@ $rootPosix = "/$drive$rest"
 
 $cleanStep = if ($Clean) { 'rm -rf build' } else { '' }
 # Vulkan is part of the release build. Use -NoVulkan for an OpenGL-only core.
+# Direct3D 11 is a development-only backend for 0.1.0: it is disabled unless
+# -EnableD3D11 is passed, so the release manifest does not offer it.
 $vulkanOption = if ($NoVulkan) { '-Dxgrid_vulkan=false' } else { '-Dxgrid_vulkan=true' }
+$d3d11Option = if ($EnableD3D11) { '-Dxgrid_d3d11=true' } else { '-Dxgrid_d3d11=false' }
 $script = @"
 export MSYSTEM=MINGW64
 # xemu's build.sh drives `make`; this host has ninja but no make, so provide a
@@ -47,7 +51,7 @@ echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.l
 # a Rust-less build host works and the option list stays stable.
 ./build.sh -j$Jobs --disable-werror --disable-docs --disable-guest-agent \
   --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
-  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl $vulkanOption 2>&1 \
+  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl $vulkanOption $d3d11Option 2>&1 \
   | tee $rootPosix/wt-data/xemu-build.log \
   | grep --line-buffered -E '^\[[0-9]+/[0-9]+\]|^Configuring|^Building|^Linking|^Compiling|^Generating|^ERROR|^FAILED|error:|no work to do'
 status=`${PIPESTATUS[0]}

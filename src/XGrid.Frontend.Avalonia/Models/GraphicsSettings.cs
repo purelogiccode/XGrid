@@ -6,8 +6,9 @@ namespace XGrid.Frontend.Avalonia.Models;
 
 /// <summary>Graphics options written into the xemu core configuration.</summary>
 /// <remarks>
-/// xemu has OpenGL, Vulkan, Direct3D 11 and a null renderer. Direct3D 11 is
-/// Windows-only; the shell only offers it when the core manifest lists it.
+/// xemu has OpenGL, Vulkan, Direct3D 11 and a null renderer. Direct3D 11 is a
+/// development-only Windows backend; the shell only offers it when the core
+/// manifest lists it, and release cores are built without it.
 /// </remarks>
 public sealed class GraphicsSettings
 {

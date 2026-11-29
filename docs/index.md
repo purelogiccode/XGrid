@@ -28,7 +28,7 @@ change next.
 
 | Area | Details |
 | --- | --- |
-| **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/Direct3D 11 preview/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
+| **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 application with Library, automatic game view, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin`, raw/qcow2 HDD |
@@ -93,7 +93,7 @@ Read [Sega Chihiro](guides/chihiro.md).
 | --- | --- |
 | **Windows 10/11 x64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap and shell-mapped pads |
 | **Linux x64** | Frontend archive bundles the standalone core. The core presents and reads input in its own SDL window; shell save states, pause/step and disc swap are unavailable |
-| **macOS** | Shell only. Point **Settings → System → Emulator binary** at an xemu 0.8.139 build |
+| **macOS** | Deferred to a later release; a full package needs a native core and launch test. |
 
 ## Project status
 
@@ -111,7 +111,7 @@ Known limitations:
   only.
 - CHD and CCI are read-only. Keep the HDD image writable if you use save states.
 - Chihiro audio and network titles have upstream limitations.
-- macOS archives contain the shell only.
+- macOS and ARM64 packages are deferred until native cores and launch tests exist.
 
 ## Documentation map
 

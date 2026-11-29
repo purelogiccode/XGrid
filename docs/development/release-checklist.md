@@ -27,7 +27,7 @@ bash scripts/build-native-xemu.sh          # Linux
 
 - [ ] Windows `win-x64` core built.
 - [ ] Linux `linux-x64` core built and stripped.
-- [ ] macOS archives are shell-only unless a core was staged deliberately.
+- [ ] macOS and ARM64 are not part of the 0.1.0 release matrix.
 - [ ] `xgrid-core.json` is present beside each core.
 - [ ] Native dependency records are current.
 
@@ -63,12 +63,12 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 
 ```powershell
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,linux-x64,osx-x64,osx-arm64 `
+  -Rids win-x64,linux-x64 `
   -CoreRoot wt-data/release-cores
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Eight archives: CLI and frontend for four RIDs.
+- [ ] Four archives: CLI and frontend for two RIDs.
 - [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
 - [ ] SHA-256 files match the archives.
 - [ ] License files, notices and source-availability text are present.

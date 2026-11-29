@@ -9,7 +9,7 @@ name: Release
 #
 # Manual only: enable the tag trigger when releases are ready. The jobs run on
 # the organization self-hosted runners; macOS verification is skipped, but the
-# publish job cross-publishes osx-x64/osx-arm64 from Linux.
+# publish job runs on the Linux x64 self-hosted runner.
 on:
   workflow_dispatch:
 
@@ -135,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rid: [win-x64, linux-x64, osx-x64, osx-arm64]
+        rid: [win-x64, linux-x64]
     steps:
       - uses: actions/checkout@v7
 

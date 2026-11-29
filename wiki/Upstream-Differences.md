@@ -15,7 +15,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Process | Standalone `xemu` | Standalone **plus** `xgrid_core.dll` in-process |
 | Shell integration | None | Embedding, 4-pad input sink, filter/overlay, screenshots, playback, disc requests |
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
-| Renderers | OpenGL, Vulkan, NULL | Plus Direct3D 11 preview |
+| Renderers | OpenGL, Vulkan, NULL | Direct3D 11 development backend, disabled in release |
 | Input | SDL | Plus shell pads; Chihiro JVS, guns, cards |
 | Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock |
 | Save states | Core snapshot UI | Shell slots + session state over ABI |
@@ -34,7 +34,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `xemu/xgrid-core/thirdparty/` — libchdr 0.3.0 and libCCI 0.1.
 - `xemu/hw/xbox/chihiro/` — 34-file Chihiro port: machine, media board, DIMM,
   JVS, card readers, drive boards, netboard, 8051/MIPS/V850/PIC/AN2131/DES.
-- `xemu/hw/xbox/nv2a/pgraph/d3d11/` and `hlsl/` — 24-file Direct3D 11 preview.
+- `xemu/hw/xbox/nv2a/pgraph/d3d11/` and `hlsl/` — 24-file Direct3D 11 development backend, disabled in release.
 - `block/blkmemory.c` — Chihiro DIMM memory-backed block driver.
 
 ## Upstream files changed
@@ -65,7 +65,7 @@ gun, card and force-feedback input.
 
 - The Xbox machine, QEMU TCG, MCPX/APU/ACI, IDE, USB, SMBus and retail boot chain
   remain upstream except for the Chihiro hooks.
-- OpenGL and Vulkan keep their upstream paths; D3D11 is an additional preview.
+- OpenGL and Vulkan keep their upstream paths; D3D11 remains an opt-in development backend and is disabled in the 0.1.0 release.
 - XBE, XDVDFS, FATX and the upstream snapshot format are unchanged.
 - The standalone `xemu` still exists and uses its own UI.
 

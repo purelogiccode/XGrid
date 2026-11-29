@@ -15,8 +15,8 @@ notes.
   [Compatibility](../reference/compatibility.md) page tracks the current
   supported surface.
 - **Downloads** lists the archives produced by the release tree. Windows and
-  Linux x64 frontend archives include the core; macOS archives contain the shell
-  only.
+  Linux x64 frontend archives include the core; macOS is deferred until a
+  native core and launch test exist.
 
 ## Release process
 

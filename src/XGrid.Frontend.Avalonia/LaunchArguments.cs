@@ -157,7 +157,7 @@ public sealed record LaunchArguments
           --hdd <path>                Hard-disk image for this run.
 
         Graphics and audio:
-          --renderer <name>           D3D11, OPENGL, VULKAN or NULL.
+          --renderer <name>           OPENGL, VULKAN or NULL.
           --scale <1-8>               Internal surface scale.
           --filtering <mode>          Core texture filtering: linear or nearest.
           --filter <mode>             Presentation filter: nearest, bilinear, scanline, crt,
@@ -762,7 +762,7 @@ public sealed record LaunchArguments
                     _renderer = GraphicsSettings.RendererNull;
                     break;
                 default:
-                    Errors.Add($"Unknown renderer '{value}'. Use OPENGL, VULKAN, D3D11 or NULL.");
+                    Errors.Add($"Unknown renderer '{value}'. Use OPENGL, VULKAN or NULL.");
                     break;
             }
         }

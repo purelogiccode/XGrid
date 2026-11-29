@@ -61,13 +61,14 @@ The NV2A has four renderer backends:
 | --- | --- | --- |
 | OpenGL | `hw/xbox/nv2a/pgraph/gl/`, shaders in `pgraph/glsl/` | All |
 | Vulkan | `hw/xbox/nv2a/pgraph/vk/`, shaders in `pgraph/glsl/` | Builds with Vulkan |
-| Direct3D 11 | `hw/xbox/nv2a/pgraph/d3d11/`, shaders in `pgraph/hlsl/` (preview) | Windows |
+| Direct3D 11 | `hw/xbox/nv2a/pgraph/d3d11/`, shaders in `pgraph/hlsl/` (development only) | Windows, opt-in |
 | NULL | `hw/xbox/nv2a/pgraph/null/` | All |
 
 Each backend registers a `PGRAPHRenderer`; PGRAPH owns state extraction and
-calls the selected backend's operations. The Direct3D 11 backend is built when
-`xgrid_d3d11` is enabled and the Windows toolchain provides `d3d11` and
-`d3dcompiler`; only then is `D3D11` listed in `xgrid-core.json`. It has its own
+calls the selected backend's operations. The Direct3D 11 backend is built only
+when `xgrid_d3d11` is enabled (the release build script leaves it disabled) and
+the Windows toolchain provides `d3d11` and `d3dcompiler`; only then is `D3D11`
+listed in `xgrid-core.json`. It has its own
 device/context, surface and zeta caches, HLSL vertex/pixel shader translation, a
 CPU vertex decoder, pipeline state objects, occlusion-query reporting and a
 texture cache; presentation is a D3D11 readback into the core GL display

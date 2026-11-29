@@ -8,14 +8,14 @@ fewest steps. The detailed versions are
 
 You need:
 
-- a Windows 10/11 x64, Linux x64 or macOS machine;
+- a Windows 10/11 x64 or Linux x64 machine;
 - your own legally obtained Xbox **BIOS**, **MCPX boot ROM**, **EEPROM** and
   **hard-disk image**;
 - at least one game image (ISO/XISO, CHD, CCI or ZArchive), or the HDD dashboard
   is enough to start.
 
-XGrid ships no firmware or game data. The Windows and Linux x64 frontend
-archives include the emulator; the macOS archives contain the shell only.
+XGrid ships no firmware or game data. The 0.1.0 Windows and Linux x64 frontend
+archives include the emulator; macOS and ARM64 are deferred.
 
 ## 1. Download and extract
 
@@ -29,7 +29,7 @@ published yet, build the tree with
 | --- | --- |
 | Windows | `XGrid.Frontend.Avalonia.exe` |
 | Linux | `./XGrid.Frontend.Avalonia` |
-| macOS | the `XGrid.Frontend.Avalonia` executable inside the archive |
+| macOS | Deferred to a later release. |
 
 Keep the extracted folder together. The packaged core lives under `core/xemu/`.
 

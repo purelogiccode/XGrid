@@ -39,7 +39,7 @@ platform.
 | `--mcpx <path>` | 512-byte MCPX boot ROM for the session. |
 | `--eeprom <path>` | 256-byte EEPROM image for the session. |
 | `--hdd <path>` | Raw or qcow2 hard-disk image for the session. |
-| `--renderer <name>` | `OPENGL`, `VULKAN`, `D3D11` (Windows builds) or `NULL`. |
+| `--renderer <name>` | `OPENGL`, `VULKAN` or `NULL`. |
 | `--scale <1-8>` | Internal surface scale. |
 | `--filtering <mode>` | Core texture filtering: `linear` or `nearest`. |
 | `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
@@ -211,7 +211,7 @@ selected outside the TOML: through the in-process ABI, or through the
 {
   "core": "xemu",
   "version": "0.8.139",
-  "renderers": ["D3D11", "OPENGL", "VULKAN", "NULL"],
+  "renderers": ["OPENGL", "VULKAN", "NULL"],
   "audioDrivers": ["dsound", "none"]
 }
 ```

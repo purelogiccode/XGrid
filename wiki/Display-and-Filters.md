@@ -39,7 +39,7 @@ chain. The filter is separate from the core's **Texture filtering** setting.
 
 ## Rendering settings
 
-- **Renderer** — OpenGL, Vulkan (if compiled), Direct3D 11 (Windows preview) or
+- **Renderer** — OpenGL, Vulkan (if compiled) or
   Null.
 - **Internal resolution scale** — 1–6 or 8×.
 - **Texture filtering** — linear or nearest.

@@ -116,10 +116,12 @@ OpenGL-only core, pass `-NoVulkan` (smaller binary and faster build). The first
 Vulkan build fetches the `glslang`, `volk` and `SPIRV-Reflect` subprojects and
 takes longer.
 
-Windows builds also compile the Direct3D 11 renderer when the toolchain provides
-`d3d11` and `d3dcompiler`; the manifest reports whether it did. The D3D11 backend
-compiles HLSL at runtime through `d3dcompiler_47.dll`, a Windows system
-component. The release does not bundle a private copy.
+The release build script disables the Direct3D 11 renderer by default:
+`xgrid_d3d11=false`. For development, pass `-EnableD3D11` to
+`scripts/build-native-xemu.ps1`; the manifest then reports it and the shell
+offers it. The D3D11 backend compiles HLSL at runtime through
+`d3dcompiler_47.dll`, a Windows system component. The release does not bundle a
+private copy.
 
 The build is also wired into the solution anchor:
 
@@ -237,7 +239,7 @@ core on its own host or stage per-RID builds with `-CoreRoot`, or pass
   Windows-only for the normal shell UI. On Linux the core handles presentation
   and input through SDL; the shell still owns the library, settings and
   diagnostics. Headless runs use the POSIX display sink on Linux and macOS.
-- macOS has no XGrid core build script. The macOS archives contain the shell
+- macOS has no XGrid core build script; the macOS package is deferred until one exists. The shell
   only; point the shell at an upstream xemu 0.8.139 build with **Emulator
   binary**. For a local core with the XGrid additions, build the tracked tree
   with Homebrew dependencies:

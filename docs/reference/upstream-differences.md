@@ -48,7 +48,7 @@ hooks.
 | **Process model** | Standalone `xemu.exe` / `xemu` | Standalone binary **plus** `xgrid_core.dll` for in-process hosting |
 | **Shell integration** | None | Embedding, four-pad input sink, core-side filter/overlay, screenshots, playback and disc requests |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
-| **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL **plus** Direct3D 11 preview |
+| **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL **plus** the Direct3D 11 development backend, disabled in release |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
 | **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace and guest virtual-clock scale; the shell uses 4× and can reach both hosting modes |
 | **Save states** | Core snapshot UI | Core snapshots exposed through the shell ABI as four slots and a session state |
@@ -148,7 +148,7 @@ LGPL-2.1-or-later and DES BSD-3-Clause); provenance is in
 - presentation through a D3D11 readback into the core's GL display texture.
 
 It is a **preview** backend. It is compiled only on Windows and only offered when
-`xgrid-core.json` lists `D3D11`. Upstream has OpenGL, Vulkan and NULL only.
+`xgrid-core.json` lists `D3D11` only in development builds. Release 0.1.0 builds the core with `xgrid_d3d11=false`; upstream has OpenGL, Vulkan and NULL only.
 
 ### Other new files
 
@@ -343,7 +343,7 @@ because they carry more than one feature.
 - Vulkan is gated by `xgrid_vulkan` (default off) instead of always probed. The
   Windows release build script turns it on; a Linux build only gets Vulkan when
   the build passes `-Dxgrid_vulkan=true` and the dependencies are present.
-- Direct3D 11 is gated by `xgrid_d3d11` (default on, Windows only).
+- Direct3D 11 is gated by `xgrid_d3d11` (Meson default on, Windows only); the release build script passes it disabled.
 - The `dsp56300` downloader verifies the release archive SHA-256 for the host
   target before unpacking it.
 - The Windows DLL keeps SEH unwind data, uses image base `0x150000000` and a

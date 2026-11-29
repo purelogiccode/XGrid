@@ -57,7 +57,7 @@ See [Network play](Network-Play).
 
 ## Graphics
 
-- **Renderer** — Direct3D 11 (Windows preview), OpenGL, Vulkan (if compiled),
+- **Renderer** — OpenGL, Vulkan (if compiled),
   Null. Only what the core reports is offered.
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8.
 - **Texture filtering** — Linear or Nearest.

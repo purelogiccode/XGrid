@@ -24,7 +24,7 @@ The overlay is a core feature. It is not a shell overlay and adds no frame copy.
 | --- | --- |
 | **OpenGL** | Default and most compatible. Start here. |
 | **Vulkan** | Only when the core reports it and the title is stable. |
-| **Direct3D 11** | Windows preview. Useful for testing; some titles still show texture artifacts. |
+| **Direct3D 11** | Development-only backend; not enabled in 0.1.0. |
 | **NULL** | Headless or diagnostic runs with no picture. |
 
 If a renderer is missing from the list, the core build was compiled without it.

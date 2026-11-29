@@ -29,8 +29,8 @@ evolves separately from the original xemu codebase. It is the native emulator,
 not a managed port. It provides:
 
 - the QEMU TCG i386 CPU core;
-- the NV2A GPU and its OpenGL/Vulkan/Direct3D 11/NULL renderers (Direct3D 11 is
-  Windows-only and a preview backend);
+- the NV2A GPU and its OpenGL/Vulkan/NULL renderers (the Direct3D 11 development
+  backend is not built for release);
 - MCPX, APU/ACI, IDE/ATAPI, USB/OHCI, SMBus/SMC, PCI and the rest of the Xbox;
 - the retail boot chain (MCPX ROM → 1BL → 2BL → kernel → dashboard);
 - xemu's own configuration, snapshot and input infrastructure.
@@ -103,7 +103,7 @@ a **reference oracle** for validation. They are not the product path.
 - Save states, pause/step, fast-forward and live disc swap are not exposed,
   because the shell has no ABI to call.
 
-### Linux and macOS
+### Linux
 
 The packaged `linux-x64` frontend archive carries the standalone core under
 `core/xemu/`. The shell starts it as a separate process, and the core owns its
@@ -111,8 +111,8 @@ SDL window: presentation, filters, overlay, keyboard and gamepad input stay
 inside the core. The shell keeps the library, settings, logs and screenshots.
 
 Native in-window embedding and the host pad sink are Windows-only, so save
-states, pause/step and disc swap are unavailable there. macOS archives carry the
-shell only; point **Emulator binary** at an upstream xemu 0.8.139 build.
+states, pause/step and disc swap are unavailable there. macOS and ARM64 packages
+are deferred until native cores and launch tests exist.
 
 On Unix, `RequestStop` sends `SIGTERM`, which QEMU handles as a shutdown request,
 so the core flushes storage instead of being killed.
@@ -264,16 +264,15 @@ The core build scripts (`scripts/build-native-xemu.ps1` on Windows and
 {
   "core": "xemu",
   "version": "0.8.139",
-  "renderers": ["D3D11", "OPENGL", "VULKAN", "NULL"],
+  "renderers": ["OPENGL", "VULKAN", "NULL"],
   "audioDrivers": ["dsound", "none"]
 }
 ```
 
 The shell reads it to decide which renderers and audio backends to offer. A build
 without Vulkan does not show Vulkan, and a saved Vulkan choice is coerced to
-OpenGL with a warning. The same rule applies to Direct3D 11: only a Windows core
-that reports `D3D11` offers it, and a saved `D3D11` choice on another build is
-coerced to OpenGL.
+OpenGL with a warning. Direct3D 11 is a development-only backend; release cores
+omit it, so a saved `D3D11` choice is coerced to OpenGL.
 
 ## Network play
 

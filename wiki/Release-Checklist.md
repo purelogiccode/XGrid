@@ -41,12 +41,12 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 
 ```powershell
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,linux-x64,osx-x64,osx-arm64 `
+  -Rids win-x64,linux-x64 `
   -CoreRoot wt-data/release-cores
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Eight archives.
+- [ ] Four archives: CLI and frontend for two RIDs.
 - [ ] Manifest commit matches the tag and `dirty: false`.
 - [ ] Checksums match.
 - [ ] Licenses, notices and source availability present.

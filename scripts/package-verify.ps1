@@ -45,7 +45,7 @@ pwsh -File scripts/package-verify.ps1 -Rids win-x64,linux-x64
 param(
     [string]$Dist = 'dist',
     [string]$Version = '',
-    [string[]]$Rids = @('win-x64', 'linux-x64', 'osx-x64', 'osx-arm64'),
+    [string[]]$Rids = @('win-x64', 'linux-x64'),
     [switch]$SkipSmoke,
     [switch]$SkipCoreCheck
 )

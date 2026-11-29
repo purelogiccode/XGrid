@@ -35,7 +35,7 @@ Bare semantic version written to every `VERSION` file. Defaults to the
 binaries cannot disagree.
 
 .PARAMETER Rids
-Runtime identifiers to publish (default: all four release RIDs).
+Runtime identifiers to publish (default: the two release RIDs).
 
 .PARAMETER Output
 Release-tree directory, relative to the repository root (default `dist`).
@@ -44,8 +44,7 @@ Release-tree directory, relative to the repository root (default `dist`).
 Intermediate publish directory (default `publish`, already git-ignored).
 
 .PARAMETER CoreRoot
-Directory that holds per-RID core build folders (`win-x64/`, `linux-x64/`,
-`osx-x64/`, `osx-arm64/`). A Windows or Linux folder is that host's `xemu/dist`
+Directory that holds per-RID core build folders (`win-x64/`, `linux-x64/`). A Windows or Linux folder is that host's `xemu/dist`
 output; a macOS folder must be a flat `xemu` binary with `xgrid-core.json` and
 `LICENSE.txt`. Use it when one host packages several RIDs and the cores were
 built on their own platforms. Without it, the host's `xemu/dist` is used when
@@ -66,7 +65,7 @@ pwsh -File scripts/package.ps1 -CoreRoot cores
 [CmdletBinding()]
 param(
     [string]$Version = '',
-    [string[]]$Rids = @('win-x64', 'linux-x64', 'osx-x64', 'osx-arm64'),
+    [string[]]$Rids = @('win-x64', 'linux-x64'),
     [string]$Output = 'dist',
     [string]$Work = 'publish',
     [string]$CoreRoot = '',
@@ -80,7 +79,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 Push-Location $repo
 try {
-    $supportedRids = @('win-x64', 'linux-x64', 'osx-x64', 'osx-arm64')
+    $supportedRids = @('win-x64', 'linux-x64')
     # `pwsh -File` passes "-Rids win-x64,linux-x64" as one literal string, so
     # split commas here instead of surprising the caller with a bad RID.
     $Rids = @($Rids | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })

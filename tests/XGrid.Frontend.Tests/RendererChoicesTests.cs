@@ -63,9 +63,12 @@ public sealed class RendererChoicesTests : IDisposable
     {
         CoreCapabilities without = Read("""{"renderers":["OPENGL","NULL"]}""");
         CoreCapabilities with = Read("""{"renderers":["OPENGL","VULKAN","NULL"]}""");
+        CoreCapabilities d3d11 = Read("""{"renderers":["D3D11","OPENGL","VULKAN","NULL"]}""");
 
         Assert.Contains("no Vulkan", RendererChoices.Hint(without), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Direct3D 11", RendererChoices.Hint(with), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Direct3D 11", RendererChoices.Hint(without), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Direct3D 11", RendererChoices.Hint(with), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Direct3D 11", RendererChoices.Hint(d3d11), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("may fall back", RendererChoices.Hint(null), StringComparison.OrdinalIgnoreCase);
     }
 

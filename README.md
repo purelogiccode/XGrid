@@ -21,7 +21,7 @@
   <img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4">
   <img alt="Avalonia 12.2" src="https://img.shields.io/badge/Avalonia-12.2-8B44AC">
   <a href="xemu/XEMU_VERSION"><img alt="Core: XGrid custom / xemu 0.8.139 lineage" src="https://img.shields.io/badge/core-XGrid%20custom%20%2F%20xemu%200.8.139%20lineage-2E7D32"></a>
-  <img alt="Platforms: Windows, Linux, macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey">
+  <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey">
 </p>
 
 <p align="center">
@@ -90,18 +90,18 @@ application.
 
 | Area | What you get |
 | --- | --- |
-| **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/Direct3D 11 preview/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
+| **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 desktop app: Library, automatic game view, Settings, Activity, About |
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin`, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
-| **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux/macOS), nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay |
+| **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux), nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Input** | Keyboard and XInput mapping for players 1–4, radial dead zones, trigger threshold, Y inversion and stick swap |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
-| **Platforms** | Windows 10/11 x64 (full integration), Linux x64 (bundled core in its own window), macOS (shell only) |
+| **Platforms** | Windows 10/11 x64 (full integration), Linux x64 (bundled core in its own window). macOS and ARM64 are deferred. |
 
 ## The XGrid core
 
@@ -120,7 +120,7 @@ Starting from the xemu 0.8.139 baseline, XGrid has added:
 - **pause, frame step and 1–8× fast-forward** driven from the shell (the UI
   exposes 4×);
 - four **save-state slots** and the automatic session state;
-- a native **Direct3D 11 preview renderer** for Windows;
+- a native Direct3D 11 backend retained for development; release cores are built without it;
 - the ported **Sega Chihiro** machine and cabinet devices.
 
 The file-level comparison with pristine xemu 0.8.139 remains available in
@@ -130,15 +130,15 @@ release-for-release.
 
 ## Requirements
 
-XGrid is a portable application: download, extract and run. The Windows and
-Linux x64 frontend archives include the XGrid core. The macOS archives contain
-the shell only and need an external xemu 0.8.139-compatible core.
+XGrid is a portable application: download, extract and run. The 0.1.0 release
+ships Windows and Linux x64 frontend archives with the XGrid core. macOS and the
+ARM64 targets are deferred until native cores and launch tests exist.
 
 ### Host
 
 | Host | Requirement |
 | --- | --- |
-| **OS** | Windows 10/11 x64, or Linux x64, or macOS (shell only) |
+| **OS** | Windows 10/11 x64 or Linux x64. macOS and ARM64 are deferred. |
 | **CPU** | A modern x64 processor; QEMU TCG is CPU-intensive |
 | **GPU** | OpenGL-capable GPU with current drivers; Vulkan only when the core was built with it |
 | **RAM** | 4 GB or more recommended (the guest uses 64 MB or 128 MB) |
@@ -188,11 +188,10 @@ version; MJ2/MJ3, OutRun 2 SP and Gundam need it. See the
 [Sega Chihiro guide](docs/guides/chihiro.md) for conversion, cabinet, light-gun
 and linked-cabinet setup.
 
-### macOS and Linux
+### Linux
 
-The macOS archives contain the shell only; point **Settings → System → Emulator
-binary** at an xemu 0.8.139-compatible core. The Linux archive bundles the
-standalone core. Its runtime packages are listed in the release notes and
+The Linux archive bundles the standalone core. Its runtime packages are listed
+in the release notes and
 [Installation](docs/getting-started/installation.md#linux-runtime-packages).
 
 ## Quick start
@@ -218,8 +217,8 @@ Full walkthrough: [Quick start](docs/getting-started/quick-start.md) ·
 [Installation](docs/getting-started/installation.md) ·
 [First boot](docs/getting-started/first-boot.md).
 
-> The binaries are not code-signed. Windows SmartScreen may warn; macOS may
-> quarantine the archive. Verify the published checksum and only run archives
+
+> Verify the published checksum and only run archives
 > from the official release page. See
 > [Installation](docs/getting-started/installation.md#first-launch-warnings).
 
@@ -265,7 +264,7 @@ notes.
 | --- | --- |
 | **Windows 10/11 x64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap, mapped pads |
 | **Linux x64** | Frontend archive bundles the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
-| **macOS** | Shell only. Point **Settings → System → Emulator binary** at an xemu 0.8.139-compatible core |
+| **macOS** | Deferred to a later release. |
 
 XGrid is **alpha software**. The core is mature; the shell, media drivers and
 compatibility work are still evolving. Read

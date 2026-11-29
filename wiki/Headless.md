@@ -50,7 +50,7 @@ A positional `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or Chihiro `.bin` path is a
 | `--data-dir <path>` | Shell data folder for this run. |
 | `--locale <code>` | UI language for this run (`en`, `de`, `ja`, `pt-br`, ...). |
 | `--bios`, `--mcpx`, `--eeprom`, `--hdd` | Firmware and storage overrides. |
-| `--renderer <OPENGL\|VULKAN\|D3D11\|NULL>` | Core renderer. |
+| `--renderer <OPENGL\|VULKAN\|NULL>` | Core renderer. |
 | `--scale <1-8>` | Internal surface scale. |
 | `--filtering <linear\|nearest>` | Core texture filtering. |
 | `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |

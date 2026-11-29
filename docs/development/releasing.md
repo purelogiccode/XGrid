@@ -34,8 +34,6 @@ The script publishes the CLI and frontend self-contained for:
 
 - `win-x64`
 - `linux-x64`
-- `osx-x64`
-- `osx-arm64`
 
 It writes deterministic archives with fixed timestamps, sorted entries, the
 license set, release notes, `VERSION`, per-RID checksums and
@@ -95,9 +93,8 @@ The packager refuses a requested `win-x64` or `linux-x64` archive without its
 core. `-SkipCore` is a development escape and produces archives that cannot
 emulate; `package-verify.ps1` accepts that tree only with `-SkipCoreCheck`.
 
-The macOS archives are shell-only: there is no XGrid core build script for macOS
-yet. A flat Mach-O core staged under `cores/osx-x64/` or `cores/osx-arm64/` is
-packaged and verified when supplied.
+macOS is deferred until a native core and launch test exist. A flat Mach-O
+core staged under `cores/osx-arm64/` can be packaged later.
 
 The packager strips Windows and Linux cores when the packaging host matches
 their platform. A cross-staged or macOS core is packaged as supplied; strip it
@@ -111,8 +108,8 @@ pwsh -File scripts/package-verify.ps1
 ```
 
 The same gate runs at the end of `scripts/package.ps1`. A release host runs it
-for all four RIDs; the tree carries eight archives, the per-RID and combined
-checksum files and `package-manifest.json`.
+for the two release RIDs; the tree carries four archives, the per-RID and
+combined checksum files and `package-manifest.json`.
 
 The gate checks:
 
