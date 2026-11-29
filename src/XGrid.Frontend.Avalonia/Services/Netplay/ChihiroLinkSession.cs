@@ -96,11 +96,18 @@ internal sealed class ChihiroLinkSession : IDisposable
                 return "Cabinet link closed";
             }
 
+            if (!_xemuConnected && !_relayConnected)
+            {
+                return IsHost
+                    ? "Room " + RoomCode + " - waiting for cabinet 2 and the local cabinet"
+                    : "Room " + RoomCode + " - waiting for cabinet 1 and the local cabinet";
+            }
+
             if (!_relayConnected)
             {
                 return IsHost
-                    ? "Room " + RoomCode + " - waiting for cabinet 2"
-                    : "Room " + RoomCode + " - waiting for cabinet 1";
+                    ? "Room " + RoomCode + " - local cabinet ready, waiting for cabinet 2"
+                    : "Room " + RoomCode + " - local cabinet ready, waiting for cabinet 1";
             }
 
             if (!_xemuConnected)
