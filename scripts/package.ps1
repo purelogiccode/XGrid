@@ -4,22 +4,22 @@ Builds the reproducible release tree for the CLI and the Avalonia frontend.
 
 .DESCRIPTION
 This is the local, cross-platform replacement for the dormant `release.yml`
-publish job (`docs/ci.md`). For every runtime identifier it publishes the two
-applications self-contained and single-file, strips symbols and XML docs, adds
-the files a GPL-2.0-or-later binary distribution must carry (`COPYING`, `LICENSE`,
+publish job (`docs/ci.md`). For every runtime identifier it publishes the
+frontend and the validation CLI self-contained and single-file, bundles both
+into one archive, strips symbols and XML docs, adds the files a
+GPL-2.0-or-later binary distribution must carry (`COPYING`, `LICENSE`,
 `THIRD_PARTY_NOTICES.md`, the release notes), writes `VERSION`, archives with
 fixed timestamps, sorted entries and executable modes, and records SHA-256 sums
 plus a manifest.
 
-The frontend archive for a RID carries the core when a build for that RID is
-available. Windows and Linux cores are produced by the tracked build scripts;
-stage them per RID with `-CoreRoot` when one host packages both.
+The bundle for a RID carries the core when a build for that RID is available.
+Windows, Linux and macOS cores are produced by the tracked build scripts; stage
+them per RID with `-CoreRoot` when one host packages several platforms.
 
 The output is a *release tree*:
 
     dist/
-      XGrid-cli-<rid>.zip|.tar.gz
-      XGrid-frontend-<rid>.zip|.tar.gz
+      XGrid-<rid>.zip|.tar.gz
       SHA256SUMS-<rid>.txt
       SHA256SUMS.txt
       package-manifest.json
@@ -64,15 +64,15 @@ and the package manifest.
 .PARAMETER Installer
 Build the per-user Windows installers with Inno Setup. The compiler is read
 from `-InnoSetup`, `INNO_SETUP`, or the standard Inno Setup install paths.
-Each Windows frontend directory becomes `XGrid-Setup-<rid>.exe` in the release
+Each Windows bundle directory becomes `XGrid-Setup-<rid>.exe` in the release
 tree and in that RID's checksums.
 
 .PARAMETER InnoSetup
 Path to `ISCC.exe`. Only used with `-Installer`.
 
 .PARAMETER SkipCore
-Do not bundle the xemu core into any frontend archive. Development only: a
-release archive without the core cannot emulate anything.
+Do not bundle the xemu core into any bundle. Development only: a release
+bundle without the core cannot emulate anything.
 
 .PARAMETER NoVerify
 Do not run `scripts/package-verify.ps1` at the end.
@@ -417,6 +417,10 @@ try {
         $extension = if ($isWindowsRid) { '.zip' } else { '.tar.gz' }
         $sums = [System.Collections.Generic.List[string]]::new()
 
+        # Publish both applications, but ship one bundle for the RID. The CLI
+        # executable sits beside the frontend and the core; the frontend publish
+        # directory also carries the shared license and notes files.
+        $publishRoots = @{}
         foreach ($app in $apps) {
             $publishDirectory = Join-Path $workPath "$($app.Name)/$rid"
             if (Test-Path $publishDirectory) { Remove-Item -Recurse -Force $publishDirectory }
@@ -430,36 +434,45 @@ try {
             foreach ($symbol in Get-ChildItem $publishDirectory -Recurse -File | Where-Object { $_.Extension -in '.pdb', '.xml' }) {
                 Remove-Item -Force $symbol.FullName
             }
-            Copy-Item (Join-Path $repo 'LICENSE'), (Join-Path $repo 'COPYING'), (Join-Path $repo 'THIRD_PARTY_NOTICES.md'), (Join-Path $repo 'README.md') -Destination $publishDirectory -Force
-            Copy-Item (Join-Path $repo 'licenses') -Destination $publishDirectory -Recurse -Force
-            Copy-Item $notesPath (Join-Path $publishDirectory 'RELEASE-NOTES.md') -Force
-            Set-Content -Path (Join-Path $publishDirectory 'VERSION') -Value $Version -NoNewline -Encoding utf8NoBOM
 
             $exeName = if ($isWindowsRid) { "$($app.Exe).exe" } else { $app.Exe }
-            $exePath = Join-Path $publishDirectory $exeName
-            if (-not (Test-Path $exePath)) { throw "publish output has no $exeName for $($app.Name) $rid" }
-
-            $executables = [System.Collections.Generic.List[string]]::new()
-            $executables.Add($exeName)
-            if ($coreSources.ContainsKey($rid) -and $app.Name -eq 'frontend') {
-                Copy-XemuCore -Source $coreSources[$rid] -Destination $publishDirectory -Rid $rid
-                if ($isWindowsRid) {
-                    $coreLibraryRecords[$rid] = Get-CoreLibraryRecord (Join-Path $publishDirectory 'core/xemu')
-                }
-                $executables.Add("core/xemu/$(Get-CoreExecutable $rid)")
+            if (-not (Test-Path (Join-Path $publishDirectory $exeName))) {
+                throw "publish output has no $exeName for $($app.Name) $rid"
             }
-
-            $file = "XGrid-$($app.Name)-$rid$extension"
-            $archivePath = Join-Path $outputPath $file
-            if ($isWindowsRid) { New-DeterministicZip $publishDirectory $archivePath }
-            else { New-DeterministicTarGz $publishDirectory $archivePath $executables.ToArray() }
-
-            $hash = (Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
-            $bytes = (Get-Item $archivePath).Length
-            $sums.Add("$hash  $file")
-            $archives.Add([pscustomobject]@{ file = $file; app = $app.Name; rid = $rid; bytes = $bytes; sha256 = $hash })
-            Write-Host ("  {0}  {1:N1} MB  {2}" -f $file, ($bytes / 1MB), $hash.Substring(0, 16))
+            $publishRoots[$app.Name] = $publishDirectory
         }
+
+        $publishDirectory = $publishRoots['frontend']
+        $cliName = if ($isWindowsRid) { 'XGrid.Cli.exe' } else { 'XGrid.Cli' }
+        Copy-Item (Join-Path $publishRoots['cli'] $cliName) (Join-Path $publishDirectory $cliName) -Force
+
+        Copy-Item (Join-Path $repo 'LICENSE'), (Join-Path $repo 'COPYING'), (Join-Path $repo 'THIRD_PARTY_NOTICES.md'), (Join-Path $repo 'README.md') -Destination $publishDirectory -Force
+        Copy-Item (Join-Path $repo 'licenses') -Destination $publishDirectory -Recurse -Force
+        Copy-Item $notesPath (Join-Path $publishDirectory 'RELEASE-NOTES.md') -Force
+        Set-Content -Path (Join-Path $publishDirectory 'VERSION') -Value $Version -NoNewline -Encoding utf8NoBOM
+
+        $frontendName = if ($isWindowsRid) { 'XGrid.exe' } else { 'XGrid' }
+        $executables = [System.Collections.Generic.List[string]]::new()
+        $executables.Add($frontendName)
+        $executables.Add($cliName)
+        if ($coreSources.ContainsKey($rid)) {
+            Copy-XemuCore -Source $coreSources[$rid] -Destination $publishDirectory -Rid $rid
+            if ($isWindowsRid) {
+                $coreLibraryRecords[$rid] = Get-CoreLibraryRecord (Join-Path $publishDirectory 'core/xemu')
+            }
+            $executables.Add("core/xemu/$(Get-CoreExecutable $rid)")
+        }
+
+        $file = "XGrid-$rid$extension"
+        $archivePath = Join-Path $outputPath $file
+        if ($isWindowsRid) { New-DeterministicZip $publishDirectory $archivePath }
+        else { New-DeterministicTarGz $publishDirectory $archivePath $executables.ToArray() }
+
+        $hash = (Get-FileHash $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $bytes = (Get-Item $archivePath).Length
+        $sums.Add("$hash  $file")
+        $archives.Add([pscustomobject]@{ file = $file; app = 'bundle'; rid = $rid; bytes = $bytes; sha256 = $hash })
+        Write-Host ("  {0}  {1:N1} MB  {2}" -f $file, ($bytes / 1MB), $hash.Substring(0, 16))
 
         if ($Installer -and $isWindowsRid) {
             $frontendDirectory = Join-Path $workPath "frontend/$rid"

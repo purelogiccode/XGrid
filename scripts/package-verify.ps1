@@ -9,11 +9,11 @@ things a GPL-2.0-or-later binary distribution can get wrong without anyone notic
   1. license completeness - every archive carries COPYING, LICENSE and
      THIRD_PARTY_NOTICES.md, the repo's COPYING really is the GPL-2.0 text, and
      every source file that declares itself ported is recorded in the notices;
-  2. package integrity - the expected archives exist for every RID, contain the
-     executable and the release metadata, carry no symbols or firmware/game
-     data, and match their SHA-256 sum and the package manifest. Each frontend
-     archive that has a core build carries the emulator (core/xemu/), and every
-     Unix executable entry is mode 0755 so the extracted archive can run.
+  2. package integrity - one bundle exists for every RID, contains the frontend,
+     the validation CLI, the release metadata and (when built) the emulator under
+     core/xemu/, carries no symbols or firmware/game data, and matches its
+     SHA-256 sum and the package manifest. Every Unix executable entry is mode
+     0755 so the extracted bundle can run.
 
 It also smoke-runs the Windows CLI from its archive (`--version` must equal the
 version in the archive's VERSION file). That leg is skipped on other hosts.
@@ -34,7 +34,7 @@ Runtime identifiers the tree must contain.
 Skip the Windows CLI smoke run (for a host without PowerShell on Windows).
 
 .PARAMETER SkipCoreCheck
-Accept a development tree without the Windows or Linux core (the matching
+Accept a development tree without the native core (the matching
 `scripts/package.ps1 -SkipCore`). A release tree must not use this.
 
 .EXAMPLE
@@ -323,32 +323,33 @@ try {
             }
         }
 
-        foreach ($app in @('cli', 'frontend')) {
-            $file = "XGrid-$app-$rid$extension"
-            $path = Join-Path $distPath $file
-            if (-not (Test-Path $path)) { Fail "missing archive $file"; continue }
+        $file = "XGrid-$rid$extension"
+        $path = Join-Path $distPath $file
+        if (-not (Test-Path $path)) { Fail "missing archive $file"; continue }
 
-            $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
-            if (-not $sums.ContainsKey($file)) { Fail "SHA256SUMS-$rid.txt does not list $file" }
-            elseif ($sums[$file] -ne $actual) { Fail "$file hash $actual does not match the recorded $($sums[$file])" }
-            if ($manifest) {
-                $row = @($manifest.archives | Where-Object { $_.file -eq $file })
-                if ($row.Count -ne 1) { Fail "package-manifest.json does not describe $file" }
-                elseif ($row[0].sha256 -ne $actual) { Fail "package-manifest.json hash for $file is stale" }
-            }
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (-not $sums.ContainsKey($file)) { Fail "SHA256SUMS-$rid.txt does not list $file" }
+        elseif ($sums[$file] -ne $actual) { Fail "$file hash $actual does not match the recorded $($sums[$file])" }
+        if ($manifest) {
+            $row = @($manifest.archives | Where-Object { $_.file -eq $file })
+            if ($row.Count -ne 1) { Fail "package-manifest.json does not describe $file" }
+            elseif ($row[0].sha256 -ne $actual) { Fail "package-manifest.json hash for $file is stale" }
+        }
 
-            $archive = Read-Archive $path
-            if ($archive.Names.Count -eq 0) { Fail "$file is empty" }
-            foreach ($entry in $required) {
-                if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+        $archive = Read-Archive $path
+        if ($archive.Names.Count -eq 0) { Fail "$file is empty" }
+        foreach ($entry in $required) {
+            if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+        }
+        foreach ($text in $licenseTexts) {
+            if (-not $archive.Names.ContainsKey("licenses/$text")) {
+                Fail "$file is missing licenses/$text"
             }
-            foreach ($text in $licenseTexts) {
-                if (-not $archive.Names.ContainsKey("licenses/$text")) {
-                    Fail "$file is missing licenses/$text"
-                }
-            }
-            $exe = if ($app -eq 'cli') { 'XGrid.Cli' } else { 'XGrid' }
-            $exeName = if ($isWindowsRid) { "$exe.exe" } else { $exe }
+        }
+
+        $frontendName = if ($isWindowsRid) { 'XGrid.exe' } else { 'XGrid' }
+        $cliName = if ($isWindowsRid) { 'XGrid.Cli.exe' } else { 'XGrid.Cli' }
+        foreach ($exeName in @($frontendName, $cliName)) {
             if (-not $archive.Names.ContainsKey($exeName)) { Fail "$file is missing $exeName" }
             elseif ($archive.Head.ContainsKey($exeName)) {
                 # The binary must actually be built for the archive's platform,
@@ -378,8 +379,7 @@ try {
                 }
             }
             if (-not $isWindowsRid -and $archive.Names.ContainsKey($exeName)) {
-                # A Unix archive that loses the execute bit cannot start. The
-                # packager writes 0755 for the CLI, the frontend and a core.
+                # A Unix archive that loses the execute bit cannot start.
                 if (-not $archive.Modes.ContainsKey($exeName)) {
                     Fail "$file does not record a mode for $exeName"
                 }
@@ -387,137 +387,133 @@ try {
                     Fail "$file $exeName has mode $($archive.Modes[$exeName]), not executable"
                 }
             }
-            if ($archive.Names.ContainsKey('VERSION') -and $Version) {
-                $declared = $archive.Text['VERSION'].Trim()
-                if ($declared -ne $Version) { Fail "$file VERSION is '$declared', expected '$Version'" }
+        }
+
+        if ($archive.Names.ContainsKey('VERSION') -and $Version) {
+            $declared = $archive.Text['VERSION'].Trim()
+            if ($declared -ne $Version) { Fail "$file VERSION is '$declared', expected '$Version'" }
+        }
+        foreach ($name in $archive.Names.Keys) {
+            if ($name -match '(^|/)References2(/|$)' -or $name -match 'dsp-oracle') {
+                Fail "$file ships a development-only path: $name"
             }
-            foreach ($name in $archive.Names.Keys) {
-                if ($name -match '(^|/)References2(/|$)' -or $name -match 'dsp-oracle') {
-                    Fail "$file ships a development-only path: $name"
+            foreach ($ext in $forbiddenExtension) {
+                if ($name.EndsWith($ext, [StringComparison]::OrdinalIgnoreCase)) {
+                    Fail "$file ships a forbidden file: $name"
                 }
-                foreach ($ext in $forbiddenExtension) {
-                    if ($name.EndsWith($ext, [StringComparison]::OrdinalIgnoreCase)) {
-                        Fail "$file ships a forbidden file: $name"
+            }
+        }
+
+        $coreEntries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xemu/*' })
+        $hasCore = $coreRids -contains $rid
+        if (-not $hasCore -and $coreEntries.Count -gt 0) {
+            Fail "$file carries core files but package-manifest.json does not list $rid"
+        }
+        elseif ($hasCore) {
+            # The bundle carries the emulator itself; a frontend without it can
+            # present nothing.
+            if ($rid.StartsWith('win-', [StringComparison]::Ordinal)) {
+                foreach ($entry in 'core/xemu/xemu.exe', 'core/xemu/xgrid_core.dll', 'core/xemu/xgrid-core.json') {
+                    if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+                }
+                $coreLibraries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xemu/*.dll' })
+                if ($coreLibraries.Count -lt 5) {
+                    Fail "$file ships $($coreLibraries.Count) files under core/xemu; the core needs its runtime DLLs"
+                }
+                $recordedLibraries = @()
+                if ($manifest -and $manifest.core -and
+                    $manifest.core.PSObject.Properties.Name -contains 'libraries') {
+                    $recordedLibraries = @($manifest.core.libraries | Where-Object { $_.rid -eq $rid })
+                }
+                if ($recordedLibraries.Count -eq 0) {
+                    Fail "$file ships core libraries but package-manifest.json has no core.libraries rows for $rid"
+                }
+                else {
+                    $actualNames = @($coreLibraries | ForEach-Object { ($_ -split '/')[-1] } | Sort-Object)
+                    $recordedNames = @($recordedLibraries | ForEach-Object { [string]$_.name } | Sort-Object)
+                    foreach ($name in $actualNames) {
+                        if ($recordedNames -notcontains $name) {
+                            Fail "$file ships core/xemu/$name but package-manifest.json does not record it"
+                        }
+                    }
+                    foreach ($name in $recordedNames) {
+                        if ($actualNames -notcontains $name) {
+                            Fail "package-manifest.json records core/xemu/$name but $file does not ship it"
+                        }
                     }
                 }
-            }
-
-            $coreEntries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xemu/*' })
-            $hasCore = $coreRids -contains $rid
-            if ($app -eq 'cli' -and $coreEntries.Count -gt 0) {
-                Fail "$file carries core files; the core belongs in the frontend archive"
-            }
-            if ($app -eq 'frontend') {
-                if (-not $hasCore -and $coreEntries.Count -gt 0) {
-                    Fail "$file carries core files but package-manifest.json does not list $rid"
-                }
-                elseif ($hasCore) {
-                    # The archive carries the emulator itself; a frontend without
-                    # it can present nothing.
-                    if ($rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-                        foreach ($entry in 'core/xemu/xemu.exe', 'core/xemu/xgrid_core.dll', 'core/xemu/xgrid-core.json') {
-                            if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
-                        }
-                        $coreLibraries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xemu/*.dll' })
-                        if ($coreLibraries.Count -lt 5) {
-                            Fail "$file ships $($coreLibraries.Count) files under core/xemu; the core needs its runtime DLLs"
-                        }
-                        $recordedLibraries = @()
-                        if ($manifest -and $manifest.core -and
-                            $manifest.core.PSObject.Properties.Name -contains 'libraries') {
-                            $recordedLibraries = @($manifest.core.libraries | Where-Object { $_.rid -eq $rid })
-                        }
-                        if ($recordedLibraries.Count -eq 0) {
-                            Fail "$file ships core libraries but package-manifest.json has no core.libraries rows for $rid"
+                foreach ($entry in 'core/xemu/xemu.exe', 'core/xemu/xgrid_core.dll') {
+                    if ($archive.Head.ContainsKey($entry)) {
+                        $magic = -join ($archive.Head[$entry][0..3] | ForEach-Object { $_.ToString('x2') })
+                        if (-not $magic.StartsWith('4d5a', [StringComparison]::Ordinal)) {
+                            Fail "$file $entry is not a Windows binary"
                         }
                         else {
-                            $actualNames = @($coreLibraries | ForEach-Object { ($_ -split '/')[-1] } | Sort-Object)
-                            $recordedNames = @($recordedLibraries | ForEach-Object { [string]$_.name } | Sort-Object)
-                            foreach ($name in $actualNames) {
-                                if ($recordedNames -notcontains $name) {
-                                    Fail "$file ships core/xemu/$name but package-manifest.json does not record it"
-                                }
-                            }
-                            foreach ($name in $recordedNames) {
-                                if ($actualNames -notcontains $name) {
-                                    Fail "package-manifest.json records core/xemu/$name but $file does not ship it"
-                                }
+                            $expectedPe = Get-ExpectedPeMachine $rid
+                            if (-not (Test-PeMachine $archive.Head[$entry] $expectedPe)) {
+                                Fail "$file $entry is not a $rid PE binary"
                             }
                         }
-                        foreach ($entry in 'core/xemu/xemu.exe', 'core/xemu/xgrid_core.dll') {
-                            if ($archive.Head.ContainsKey($entry)) {
-                                $magic = -join ($archive.Head[$entry][0..3] | ForEach-Object { $_.ToString('x2') })
-                                if (-not $magic.StartsWith('4d5a', [StringComparison]::Ordinal)) {
-                                    Fail "$file $entry is not a Windows binary"
-                                }
-                                else {
-                                    $expectedPe = Get-ExpectedPeMachine $rid
-                                    if (-not (Test-PeMachine $archive.Head[$entry] $expectedPe)) {
-                                        Fail "$file $entry is not a $rid PE binary"
-                                    }
-                                }
-                            }
-                        }
+                    }
+                }
+            }
+            else {
+                foreach ($entry in 'core/xemu/xemu', 'core/xemu/xgrid-core.json', 'core/xemu/LICENSE.txt') {
+                    if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+                }
+                $coreName = 'core/xemu/xemu'
+                if ($archive.Head.ContainsKey($coreName)) {
+                    $magic = -join ($archive.Head[$coreName][0..3] | ForEach-Object { $_.ToString('x2') })
+                    $matchesPlatform = if ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+                        $magic -eq '7f454c46'
                     }
                     else {
-                        foreach ($entry in 'core/xemu/xemu', 'core/xemu/xgrid-core.json', 'core/xemu/LICENSE.txt') {
-                            if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+                        @('cffaedfe', 'cafebabe', 'cefaedfe', 'feedfacf') -contains $magic
+                    }
+                    if (-not $matchesPlatform) {
+                        Fail "$file $coreName has magic $magic, not a $rid executable"
+                    }
+                    elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+                        $actualMachine = Get-ElfMachine $archive.Head[$coreName]
+                        $expectedElf = Get-ExpectedElfMachine $rid
+                        if ($actualMachine -ne $expectedElf) {
+                            Fail "$file $coreName has ELF machine 0x$($actualMachine.ToString('x2')), expected 0x$($expectedElf.ToString('x2'))"
                         }
-                        $coreName = 'core/xemu/xemu'
-                        if ($archive.Head.ContainsKey($coreName)) {
-                            $magic = -join ($archive.Head[$coreName][0..3] | ForEach-Object { $_.ToString('x2') })
-                            $matchesPlatform = if ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
-                                $magic -eq '7f454c46'
-                            }
-                            else {
-                                @('cffaedfe', 'cafebabe', 'cefaedfe', 'feedfacf') -contains $magic
-                            }
-                            if (-not $matchesPlatform) {
-                                Fail "$file $coreName has magic $magic, not a $rid executable"
-                            }
-                            elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
-                                $actualMachine = Get-ElfMachine $archive.Head[$coreName]
-                                $expectedElf = Get-ExpectedElfMachine $rid
-                                if ($actualMachine -ne $expectedElf) {
-                                    Fail "$file $coreName has ELF machine 0x$($actualMachine.ToString('x2')), expected 0x$($expectedElf.ToString('x2'))"
-                                }
-                            }
-                            elseif ($rid -eq 'osx-arm64') {
-                                if ((Get-MachOMachine $archive.Head[$coreName]) -ne 0x0100000c) {
-                                    Fail "$file $coreName is not an arm64 Mach-O executable"
-                                }
-                            }
-                        }
-                        if (-not $archive.Modes.ContainsKey($coreName)) {
-                            Fail "$file does not record a mode for $coreName"
-                        }
-                        elseif (-not (Test-ExecutableMode ($archive.Modes[$coreName]))) {
-                            Fail "$file $coreName has mode $($archive.Modes[$coreName]), not executable"
+                    }
+                    elseif ($rid -eq 'osx-arm64') {
+                        if ((Get-MachOMachine $archive.Head[$coreName]) -ne 0x0100000c) {
+                            Fail "$file $coreName is not an arm64 Mach-O executable"
                         }
                     }
                 }
+                if (-not $archive.Modes.ContainsKey($coreName)) {
+                    Fail "$file does not record a mode for $coreName"
+                }
+                elseif (-not (Test-ExecutableMode ($archive.Modes[$coreName]))) {
+                    Fail "$file $coreName has mode $($archive.Modes[$coreName]), not executable"
+                }
             }
+        }
 
-            $bytes = (Get-Item $path).Length
-            $archiveRows.Add([pscustomobject]@{ File = $file; Bytes = $bytes; Sha256 = $actual; Entries = $archive.Names.Count })
-            Write-Host ("  {0,-30} {1,8:N1} MB  {2} entries  {3}" -f $file, ($bytes / 1MB), $archive.Names.Count, $actual.Substring(0, 16))
+        $bytes = (Get-Item $path).Length
+        $archiveRows.Add([pscustomobject]@{ File = $file; Bytes = $bytes; Sha256 = $actual; Entries = $archive.Names.Count })
+        Write-Host ("  {0,-30} {1,8:N1} MB  {2} entries  {3}" -f $file, ($bytes / 1MB), $archive.Names.Count, $actual.Substring(0, 16))
 
-            if ($app -eq 'cli' -and $rid -eq 'win-x64' -and -not $SkipSmoke -and $IsWindows) {
-                $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("xgrid-smoke-" + [guid]::NewGuid().ToString('N'))
-                New-Item -ItemType Directory -Path $temp | Out-Null
+        if ($rid -eq 'win-x64' -and -not $SkipSmoke -and $IsWindows) {
+            $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("xgrid-smoke-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $temp | Out-Null
+            try {
+                $zip = [System.IO.Compression.ZipFile]::OpenRead($path)
                 try {
-                    $zip = [System.IO.Compression.ZipFile]::OpenRead($path)
-                    try {
-                        $entry = $zip.GetEntry($exeName)
-                        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $temp $exeName), $true)
-                    }
-                    finally { $zip.Dispose() }
-                    $reported = (& (Join-Path $temp $exeName) --version | Out-String).Trim()
-                    if ($reported -ne "XGrid $Version") { Fail "packaged CLI reports '$reported', expected 'XGrid $Version'" }
-                    else { Write-Host "  smoke        $reported" }
+                    $entry = $zip.GetEntry($cliName)
+                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $temp $cliName), $true)
                 }
-                finally { Remove-Item -Recurse -Force $temp }
+                finally { $zip.Dispose() }
+                $reported = (& (Join-Path $temp $cliName) --version | Out-String).Trim()
+                if ($reported -ne "XGrid $Version") { Fail "packaged CLI reports '$reported', expected 'XGrid $Version'" }
+                else { Write-Host "  smoke        $reported" }
             }
+            finally { Remove-Item -Recurse -Force $temp }
         }
     }
 

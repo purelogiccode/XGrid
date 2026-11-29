@@ -48,7 +48,7 @@ The complete list, including every runtime DLL and ported file, is
 
 ## Combined Windows package
 
-The Windows frontend archive redistributes the core's runtime DLLs. Some of them
+The Windows bundle redistributes the validation CLI and the core's runtime DLLs. Some of them
 are LGPL-3.0-or-later (`libidn2`, `libunistring`). Because XGrid's own code is
 GPL-2.0-or-later, the combined distribution is made under GPL-3.0-or-later where
 those libraries are included; the GPL-2.0-only xemu/QEMU files are used under
@@ -57,14 +57,14 @@ which is compatible with the same GPL-3.0-or-later combination.
 
 ## Linux core package
 
-The Linux AppImage and the macOS application bundle redistribute the standalone
-`xemu` core and its non-system libraries. Those libraries keep their own
+The Linux AppImage and the macOS application bundle redistribute the validation
+CLI, the standalone `xemu` core and its non-system libraries. Those libraries keep their own
 licenses; the combined distribution remains GPL-2.0-or-later.
 
 ## Linux archive
 
-The Linux frontend archive redistributes the standalone `xemu` core and its
-generated `LICENSE.txt`. The core links the host's system libraries rather than
+The Linux archive redistributes the standalone `XGrid.Cli` validation CLI, the
+`xemu` core and its generated `LICENSE.txt`. The core links the host's system libraries rather than
 bundling them, so those libraries are not part of the archive. The core source is
 the tracked `xemu/` tree; the GPL-2.0-or-later terms cover XGrid's additions and
 the xemu/QEMU files keep their per-file notices.

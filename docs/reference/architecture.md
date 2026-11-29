@@ -105,9 +105,8 @@ a **reference oracle** for validation. They are not the product path.
 
 ### Linux
 
-The packaged `linux-x64` and `linux-arm64` frontend archives, the Linux
-AppImages and the macOS app bundle carry the standalone core under
-`core/xemu/`. The shell starts it as a separate process, and the core owns its
+The packaged `linux-x64` and `linux-arm64` archives, the Linux AppImages and the
+macOS app bundle carry the shell, the validation CLI and the standalone core. The shell starts it as a separate process, and the core owns its
 SDL window: presentation, filters, overlay, keyboard and gamepad input stay
 inside the core. The shell keeps the library, settings, logs and screenshots.
 

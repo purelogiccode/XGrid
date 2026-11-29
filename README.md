@@ -264,7 +264,7 @@ notes.
 | Platform | Status |
 | --- | --- |
 | **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap, mapped pads |
-| **Linux x64 and ARM64** | Frontend archive and AppImage bundle the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
+| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
 | **macOS Apple Silicon** | DMG with the standalone core in its own SDL window; shell save states, pause/step and disc swap are not available |
 
 XGrid is **alpha software**. The core is mature; the shell, media drivers and

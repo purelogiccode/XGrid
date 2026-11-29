@@ -68,7 +68,8 @@ cp "$core_dir/xgrid-core.json" "$app/Contents/MacOS/core/xemu/xgrid-core.json"
 if [ -f "$core_dir/LICENSE.txt" ]; then
     cp "$core_dir/LICENSE.txt" "$app/Contents/MacOS/core/xemu/LICENSE.txt"
 fi
-chmod 0755 "$app/Contents/MacOS/XGrid" "$app/Contents/MacOS/core/xemu/xemu"
+chmod 0755 "$app/Contents/MacOS/XGrid" "$app/Contents/MacOS/XGrid.Cli" \
+    "$app/Contents/MacOS/core/xemu/xemu"
 
 # Keep source and third-party notices in Resources as well as beside the app.
 for name in COPYING LICENSE README.md THIRD_PARTY_NOTICES.md RELEASE-NOTES.md VERSION; do

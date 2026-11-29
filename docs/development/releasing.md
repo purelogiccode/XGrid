@@ -30,7 +30,7 @@ Optional:
 pwsh -File scripts/package.ps1 -Version 0.3.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
 ```
 
-The script publishes the CLI and frontend self-contained for:
+The script publishes the frontend and CLI as one self-contained bundle for:
 
 - `win-x64`
 - `win-arm64`
@@ -51,18 +51,23 @@ The release workflow also generates `sbom-native.cdx.json` from the native
 manifest and host lock, runs `osv-scanner` against it, and attaches both files
 to the release. See [Native dependencies](dependencies.md).
 
-### Frontend core
+### Bundled core and CLI
 
-A frontend archive carries the core when a build for that RID is available:
+A bundle carries the validation CLI and the core when a build for that RID is
+available:
 
 ```text
 # win-x64
+XGrid.exe
+XGrid.Cli.exe
 core/xemu/xemu.exe
 core/xemu/xgrid_core.dll
 core/xemu/xgrid-core.json
 <runtime DLLs>
 
 # linux-x64 and osx-arm64
+XGrid
+XGrid.Cli
 core/xemu/xemu
 core/xemu/xgrid-core.json
 core/xemu/LICENSE.txt
@@ -96,15 +101,15 @@ cores/
 pwsh -File scripts/package.ps1 -CoreRoot cores
 ```
 
-The packager refuses a requested `win-*`, `linux-*` or `osx-*` archive without
-its core. `-SkipCore` is a development escape and produces archives that cannot
+The packager refuses a requested `win-*`, `linux-*` or `osx-*` bundle without
+its core. `-SkipCore` is a development escape and produces bundles that cannot
 emulate; `package-verify.ps1` accepts that tree only with `-SkipCoreCheck`.
 
 ### Linux AppImage
 
 Build the AppImage on the Linux host that also built the core, using the
 published frontend directory from `publish/frontend/<rid>/` or the extracted
-`XGrid-frontend-linux-<arch>.tar.gz` when packaging on another host:
+`XGrid-linux-<arch>.tar.gz` bundle when packaging on another host:
 
 ```bash
 bash scripts/build-linux-appimage.sh \
@@ -169,7 +174,7 @@ pwsh -File scripts/package-verify.ps1
 ```
 
 The same gate runs at the end of `scripts/package.ps1`. A release host runs it
-for the five release RIDs; the tree carries ten archives, two Windows
+for the five release RIDs; the tree carries five bundles, two Windows
 installers, two Linux AppImages, the macOS DMG, the per-RID and combined
 checksum files and `package-manifest.json`.
 
@@ -199,8 +204,7 @@ because it is the path that bundles and verifies the per-platform cores.
 
 ```text
 dist/
-  XGrid-cli-<rid>.zip|.tar.gz
-  XGrid-frontend-<rid>.zip|.tar.gz
+  XGrid-<rid>.zip|.tar.gz
   XGrid-Setup-win-<arch>.exe
   XGrid-linux-<arch>.AppImage
   XGrid-osx-arm64.dmg

@@ -92,7 +92,7 @@ Read [Sega Chihiro](guides/chihiro.md).
 | Platform | Status |
 | --- | --- |
 | **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap and shell-mapped pads |
-| **Linux x64 and ARM64** | Frontend archive and AppImage bundle the standalone core. The core presents and reads input in its own SDL window; shell save states, pause/step and disc swap are unavailable |
+| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core presents and reads input in its own SDL window; shell save states, pause/step and disc swap are unavailable |
 | **macOS Apple Silicon** | DMG with a native shell and core; the core runs in its own SDL window. macOS Intel is not produced |
 
 ## Project status

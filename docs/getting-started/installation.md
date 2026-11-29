@@ -15,17 +15,16 @@ archive is published yet, build the tree with
 | --- | --- | --- |
 | `XGrid-Setup-win-x64.exe` | Windows 10/11 x64 | Per-user installer with the shell and core |
 | `XGrid-Setup-win-arm64.exe` | Windows 11 ARM64 | Per-user installer with the shell and core |
-| `XGrid-frontend-win-x64.zip` | Windows 10/11 x64 | Portable shell **and** the emulator core under `core/xemu/` |
-| `XGrid-frontend-win-arm64.zip` | Windows 11 ARM64 | Portable shell **and** the emulator core under `core/xemu/` |
-| `XGrid-frontend-linux-x64.tar.gz` | Linux x64 | Shell **and** the standalone core under `core/xemu/` |
-| `XGrid-frontend-linux-arm64.tar.gz` | Linux ARM64 | Shell **and** the standalone core under `core/xemu/` |
-| `XGrid-linux-x64.AppImage` | Linux x64 | Single-file application with the shell and core |
-| `XGrid-linux-arm64.AppImage` | Linux ARM64 | Single-file application with the shell and core |
-| `XGrid-osx-arm64.dmg` | macOS Apple Silicon | Application bundle with the native shell and core |
-| `XGrid-frontend-osx-arm64.tar.gz` | macOS Apple Silicon | Portable shell tree with the core (developer fallback) |
-| `XGrid-cli-<rid>.zip` / `.tar.gz` | all RIDs | Validation CLI and managed reference harness |
+| `XGrid-win-x64.zip` | Windows 10/11 x64 | Portable shell, validation CLI **and** the emulator core |
+| `XGrid-win-arm64.zip` | Windows 11 ARM64 | Portable shell, validation CLI **and** the emulator core |
+| `XGrid-linux-x64.tar.gz` | Linux x64 | Shell, validation CLI **and** the standalone core |
+| `XGrid-linux-arm64.tar.gz` | Linux ARM64 | Shell, validation CLI **and** the standalone core |
+| `XGrid-linux-x64.AppImage` | Linux x64 | Single-file application with the shell, CLI and core |
+| `XGrid-linux-arm64.AppImage` | Linux ARM64 | Single-file application with the shell, CLI and core |
+| `XGrid-osx-arm64.dmg` | macOS Apple Silicon | Application bundle with the native shell, CLI and core |
+| `XGrid-osx-arm64.tar.gz` | macOS Apple Silicon | Portable bundle with the shell, CLI and core |
 
-The archives are self-contained: you do not need to install .NET.
+The archives are self-contained: you do not need to install .NET. Each one carries `XGrid.Cli` beside the `XGrid` frontend.
 
 Every release tree also contains the license set, a `VERSION` file,
 `RELEASE-NOTES.md`, per-RID `SHA256SUMS-<rid>.txt`, a combined
@@ -41,7 +40,7 @@ Every release tree also contains the license set, a `VERSION` file,
 Windows PowerShell:
 
 ```powershell
-Get-FileHash .\XGrid-frontend-win-x64.zip -Algorithm SHA256
+Get-FileHash .\XGrid-win-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS-win-x64.txt
 ```
 

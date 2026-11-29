@@ -241,9 +241,9 @@ pwsh -File scripts/package.ps1
 pwsh -File scripts/package-verify.ps1
 ```
 
-The Windows and Linux frontend archives must contain `core/xemu/`; build the
-core on its own host or stage per-RID builds with `-CoreRoot`, or pass
-`-SkipCore` for a development-only archive. See [Releasing](releasing.md).
+The Windows, Linux and macOS bundles must contain `core/xemu/`; build the core
+on its own host or stage per-RID builds with `-CoreRoot`, or pass `-SkipCore`
+for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Releasing](releasing.md).
 
 ## Linux and macOS notes
 

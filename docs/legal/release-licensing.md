@@ -14,8 +14,9 @@ Checksums and `package-manifest.json` are published beside the archives.
 
 ## The Windows core package
 
-The `win-x64` frontend archive also redistributes:
+The `win-x64` bundle also redistributes:
 
+- `XGrid.Cli.exe` - the validation CLI;
 - `xemu.exe`;
 - `xgrid_core.dll`;
 - `xgrid-core.json`;
@@ -27,8 +28,9 @@ GPL-3.0-or-later where included.
 
 ## The Linux core package
 
-The `linux-x64` frontend archive also redistributes:
+The `linux-x64` archive also redistributes:
 
+- `XGrid.Cli` — the validation CLI;
 - `xemu` — the standalone core;
 - `xgrid-core.json` — the renderer/audio capability manifest;
 - `LICENSE.txt` — the core's generated component license summary.
@@ -47,7 +49,8 @@ audio and udev libraries are not bundled.
 
 ## The macOS application
 
-The DMG redistributes the shell and core inside `XGrid.app`, including the
+The DMG redistributes the shell, the `XGrid.Cli` validation CLI and the core
+inside `XGrid.app`, including the
 core's non-system libraries under `Contents/MacOS/core/xemu/libs`. Those
 libraries keep their upstream licenses, which `THIRD_PARTY_NOTICES.md` records.
 The bundle is ad-hoc signed and not notarized.

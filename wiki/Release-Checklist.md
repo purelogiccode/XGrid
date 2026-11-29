@@ -41,12 +41,12 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 ## Package
 
 ```powershell
-# First pass publishes the five frontend archives.
+# First pass publishes the five bundles (frontend, CLI and core).
 pwsh -File scripts/package.ps1 -Version <version> `
   -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64 `
   -CoreRoot wt-data/release-cores -NoVerify
 
-# On each Linux host, extract its frontend archive and build the AppImage.
+# On each Linux host, extract XGrid-linux-<arch>.tar.gz and build the AppImage.
 # On the Apple Silicon host, build the DMG. The second pass adds the
 # installers, both AppImages and the DMG to the checksums and manifest.
 pwsh -File scripts/package.ps1 -Version <version> `
@@ -56,7 +56,7 @@ pwsh -File scripts/package.ps1 -Version <version> `
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Ten archives: CLI and frontend for five RIDs, plus two installers and the DMG.
+- [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core, plus two installers and the DMG.
 - [ ] Two Linux AppImages with the matching ELF machine.
 - [ ] Manifest commit matches the tag and `dirty: false`.
 - [ ] Checksums match.
