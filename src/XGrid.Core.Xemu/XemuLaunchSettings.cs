@@ -513,10 +513,7 @@ public sealed record XemuLaunchSettings
             errors.Add("The audio device name cannot contain a comma or a line break.");
         }
 
-        if (!string.Equals(PresentationFilter, XemuPresentationFilter.Nearest, StringComparison.Ordinal)
-            && !string.Equals(PresentationFilter, XemuPresentationFilter.Bilinear, StringComparison.Ordinal)
-            && !string.Equals(PresentationFilter, XemuPresentationFilter.Scanline, StringComparison.Ordinal)
-            && !string.Equals(PresentationFilter, XemuPresentationFilter.Crt, StringComparison.Ordinal))
+        if (XemuPresentationFilter.ToCoreValue(PresentationFilter) < 0)
         {
             errors.Add($"Unknown presentation filter '{PresentationFilter}'.");
         }

@@ -97,7 +97,7 @@ saving.
 
 | Setting | Options | Meaning |
 | --- | --- | --- |
-| **Presentation filter** | Nearest, Bilinear, Scanlines, CRT mask | Applied by the core's final blit shader. |
+| **Presentation filter** | Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos | Applied by the core's GPU final blit shader. |
 
 The presentation filter is independent of the core's texture filtering and is
 implemented in the core. See [Display and filters](display.md).

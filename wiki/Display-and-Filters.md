@@ -18,11 +18,18 @@ swapchain; the shell never copies, filters or redraws a frame.
 | --- | --- |
 | Nearest | Crisp pixels, cheapest. |
 | Bilinear | Softer edges. |
-| Scanlines | Every-other-row light reduction. |
-| CRT mask | Scanlines plus an R/G/B phosphor triad. |
+| Scanlines | Hard every-other-row light reduction. |
+| CRT mask | Smooth CRT beam and aperture-grille R/G/B triad. |
+| Sharp bilinear | Crisp source edges with a little bilinear smoothing. |
+| CRT curved | CRT beam/grille plus barrel curvature and vignette. |
+| Bicubic | Four-tap Catmull-Rom high-quality scaling. |
+| Lanczos | Four-tap Lanczos-2 scaling with more edge definition. |
 
-The filter is applied by the core at source resolution before scaling. It is
-separate from the core's **Texture filtering** setting.
+Every filter is selected by the shell but executed by the core's **GPU final
+blit**. Nearest and bilinear change the sampler; masks and scalers run in a
+fragment shader. The shell never copies or filters a frame. Masks use source
+coordinates so the pattern stays stable; the scalers use four source taps per
+axis. The filter is separate from the core's **Texture filtering** setting.
 
 ## Rendering settings
 

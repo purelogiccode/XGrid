@@ -417,6 +417,7 @@ public sealed class XemuTomlWriterTests
             VolumeLimit = 2.0,
             VoiceWorkers = 99,
             AudioBackend = "asio",
+            PresentationFilter = "vhs",
         };
 
         IReadOnlyList<string> errors = settings.Validate();
@@ -430,6 +431,7 @@ public sealed class XemuTomlWriterTests
         Assert.Contains(errors, error => error.Contains("volume", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("worker", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("audio backend", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("presentation filter", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

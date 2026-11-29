@@ -65,13 +65,25 @@ static int filter_from_environment(void)
     if (strcmp(value, "crt") == 0) {
         return XGRID_FILTER_CRT;
     }
+    if (strcmp(value, "sharp-bilinear") == 0) {
+        return XGRID_FILTER_SHARP_BILINEAR;
+    }
+    if (strcmp(value, "crt-curved") == 0) {
+        return XGRID_FILTER_CRT_CURVED;
+    }
+    if (strcmp(value, "bicubic") == 0) {
+        return XGRID_FILTER_BICUBIC;
+    }
+    if (strcmp(value, "lanczos") == 0) {
+        return XGRID_FILTER_LANCZOS;
+    }
 
     return XGRID_FILTER_NEAREST;
 }
 
 int xgrid_present_set_filter(int filter)
 {
-    if (filter < XGRID_FILTER_NEAREST || filter > XGRID_FILTER_CRT) {
+    if (filter < XGRID_FILTER_NEAREST || filter > XGRID_FILTER_LANCZOS) {
         return -1;
     }
 

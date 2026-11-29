@@ -34,6 +34,10 @@ typedef enum XGridPresentFilter {
     XGRID_FILTER_BILINEAR = 1,
     XGRID_FILTER_SCANLINE = 2,
     XGRID_FILTER_CRT = 3,
+    XGRID_FILTER_SHARP_BILINEAR = 4,
+    XGRID_FILTER_CRT_CURVED = 5,
+    XGRID_FILTER_BICUBIC = 6,
+    XGRID_FILTER_LANCZOS = 7,
 } XGridPresentFilter;
 
 /**

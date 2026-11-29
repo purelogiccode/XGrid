@@ -18,8 +18,20 @@ public static class XemuPresentationFilter
     /// <summary>Filter key: nearest plus a scanline mask.</summary>
     public const string Scanline = "scanline";
 
-    /// <summary>Filter key: scanline plus a CRT phosphor mask.</summary>
+    /// <summary>Filter key: smooth CRT beam and aperture-grille mask.</summary>
     public const string Crt = "crt";
+
+    /// <summary>Filter key: crisp source-pixel transitions with bilinear smoothing.</summary>
+    public const string SharpBilinear = "sharp-bilinear";
+
+    /// <summary>Filter key: CRT beam/grille plus tube curvature and vignette.</summary>
+    public const string CrtCurved = "crt-curved";
+
+    /// <summary>Filter key: four-tap Catmull-Rom bicubic scaling.</summary>
+    public const string Bicubic = "bicubic";
+
+    /// <summary>Filter key: four-tap Lanczos-2 scaling.</summary>
+    public const string Lanczos = "lanczos";
 
     /// <summary>Gets the selectable filters, in display order.</summary>
     public static IReadOnlyList<(string Key, string Label)> All { get; } =
@@ -28,6 +40,10 @@ public static class XemuPresentationFilter
         (Bilinear, "Bilinear (smooth)"),
         (Scanline, "Scanlines"),
         (Crt, "CRT mask"),
+        (SharpBilinear, "Sharp bilinear"),
+        (CrtCurved, "CRT curved"),
+        (Bicubic, "Bicubic (smooth)"),
+        (Lanczos, "Lanczos (crisp)"),
     ];
 
     /// <summary>Repairs a filter key loaded from settings.</summary>
@@ -59,6 +75,10 @@ public static class XemuPresentationFilter
             Bilinear => 1,
             Scanline => 2,
             Crt => 3,
+            SharpBilinear => 4,
+            CrtCurved => 5,
+            Bicubic => 6,
+            Lanczos => 7,
             _ => -1,
         };
     }

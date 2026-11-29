@@ -327,6 +327,19 @@ public sealed class LaunchArgumentsTests
         Assert.Equal(AudioSettings.BackendWav, options.AudioBackend);
     }
 
+    [Theory]
+    [InlineData(XemuPresentationFilter.SharpBilinear)]
+    [InlineData(XemuPresentationFilter.CrtCurved)]
+    [InlineData(XemuPresentationFilter.Bicubic)]
+    [InlineData(XemuPresentationFilter.Lanczos)]
+    public void Parse_AcceptsTheGpuOnlyPresentationFilters(string key)
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--filter=" + key]);
+
+        Assert.False(options.HasErrors);
+        Assert.Equal(key, options.PresentationFilter);
+    }
+
     [Fact]
     public void Parse_RejectsAnEmptyInlineValue()
     {

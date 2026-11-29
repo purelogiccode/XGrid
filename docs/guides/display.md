@@ -47,12 +47,23 @@ one.
 | --- | --- |
 | **Nearest (sharp)** | Nearest-neighbor sampling. Crisp pixels, cheapest. |
 | **Bilinear (smooth)** | Bilinear upscale. Softer edges. |
-| **Scanlines** | Nearest sampling plus an every-other-row light reduction. |
-| **CRT mask** | Scanlines plus a repeating R/G/B phosphor triad. |
+| **Scanlines** | Nearest sampling plus a hard every-other-row light reduction. |
+| **CRT mask** | Smooth CRT beam and aperture-grille R/G/B triad. |
+| **Sharp bilinear** | Crisp source-pixel edges with a little bilinear smoothing. |
+| **CRT curved** | The CRT beam/grille plus barrel curvature and corner vignette. |
+| **Bicubic (smooth)** | Four-tap Catmull-Rom scaling for a softer, high-quality picture. |
+| **Lanczos (crisp)** | Four-tap Lanczos-2 scaling with more edge definition. |
 
-Filters are applied by the core at the source resolution before scaling, so the
-mask stays stable at any window size. The filter is a core setting; the core's
-**Texture filtering** setting is separate.
+Every filter is selected by the shell but **executed by the core's GPU final
+blit**. Nearest and bilinear change the GPU sampler; the masks and scalers run
+as a fragment shader. The shell never receives, copies or filters a frame.
+The mask filters use source-resolution coordinates, so the scanline/grille
+pattern stays stable at any window size. The scalers sample the source texture
+with four taps per axis and run entirely in the fragment shader. Nearest,
+bilinear, sharp bilinear and the CRT profiles are cheap; bicubic and Lanczos do
+16 texture fetches per fragment and are the expensive options at high output
+resolutions. The filter is a core setting; the core's **Texture filtering**
+setting is separate.
 
 ## Core rendering settings
 

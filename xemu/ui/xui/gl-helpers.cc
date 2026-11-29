@@ -245,40 +245,171 @@ uniform int in_PresentFilter;
 uniform vec2 in_FrameSize;
 in  vec2 Texcoord;
 out vec4 out_Color;
+
+const int FILTER_NEAREST = 0;
+const int FILTER_BILINEAR = 1;
+const int FILTER_SCANLINE = 2;
+const int FILTER_CRT = 3;
+const int FILTER_SHARP_BILINEAR = 4;
+const int FILTER_CRT_CURVED = 5;
+const int FILTER_BICUBIC = 6;
+const int FILTER_LANCZOS = 7;
+const float PI = 3.14159265358979323846;
+
 float gamma_ch(int ch, float col)
 {
-    return float(bitfieldExtract(palette[uint(col * 255.0)], ch*8, 8)) / 255.0;
+    float clamped = clamp(col, 0.0, 1.0);
+    return float(bitfieldExtract(palette[uint(clamped * 255.0)], ch*8, 8)) / 255.0;
 }
 
 vec4 gamma(vec4 col)
 {
     return vec4(gamma_ch(0, col.r), gamma_ch(1, col.g), gamma_ch(2, col.b), col.a);
 }
-vec4 present_filter(vec4 col)
+
+vec2 clamp_uv(vec2 uv)
 {
-    if (in_PresentFilter == 2 || in_PresentFilter == 3) {
-        int y = int(Texcoord.y * in_FrameSize.y);
+    vec2 half_texel = vec2(0.5) / in_FrameSize;
+    return clamp(uv, half_texel, vec2(1.0) - half_texel);
+}
+
+/*
+ * Sharp bilinear: keep a crisp transition at source-pixel boundaries while
+ * retaining a little bilinear smoothing inside each source pixel. This is a
+ * single texture fetch, so it costs about the same as bilinear.
+ */
+vec2 sharp_bilinear_uv(vec2 uv)
+{
+    vec2 texel = uv * in_FrameSize;
+    vec2 center = floor(texel) + 0.5;
+    vec2 offset = clamp((texel - center) * 1.5, vec2(-0.5), vec2(0.5));
+    return clamp_uv((center + offset) / in_FrameSize);
+}
+
+float bicubic_weight(float x)
+{
+    x = abs(x);
+    if (x <= 1.0) {
+        return (1.5 * x - 2.5) * x * x + 1.0;
+    }
+    if (x < 2.0) {
+        return ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0;
+    }
+    return 0.0;
+}
+
+float lanczos_weight(float x)
+{
+    const float a = 2.0;
+    x = abs(x);
+    if (x < 0.0001) {
+        return 1.0;
+    }
+    if (x >= a) {
+        return 0.0;
+    }
+    float px = PI * x;
+    return a * sin(px) * sin(px / a) / (px * px);
+}
+
+/*
+ * Four-tap separable scaling for the optional high-quality filters. The
+ * filters are GPU-only: every tap is a texture fetch and the weighted sum is
+ * computed in the fragment shader. No part of the picture reaches the CPU.
+ */
+vec4 sample_scaled(vec2 uv, int mode)
+{
+    vec2 pos = uv * in_FrameSize - 0.5;
+    vec2 base = floor(pos);
+    vec2 fraction = pos - base;
+    vec4 sum = vec4(0.0);
+    float total = 0.0;
+
+    for (int y = 0; y < 4; ++y) {
+        float dy = fraction.y - float(y - 1);
+        float wy = mode == FILTER_BICUBIC ? bicubic_weight(dy) : lanczos_weight(dy);
+        for (int x = 0; x < 4; ++x) {
+            float dx = fraction.x - float(x - 1);
+            float wx = mode == FILTER_BICUBIC ? bicubic_weight(dx) : lanczos_weight(dx);
+            float weight = wx * wy;
+            vec2 sample_uv = (base + vec2(float(x - 1), float(y - 1)) + 0.5) / in_FrameSize;
+            sum += texture(tex, clamp_uv(sample_uv)) * weight;
+            total += weight;
+        }
+    }
+
+    return total > 0.0 ? sum / total : texture(tex, clamp_uv(uv));
+}
+
+vec2 curve_uv(vec2 uv)
+{
+    vec2 centered = uv * 2.0 - 1.0;
+    float radius = dot(centered, centered);
+    centered *= 1.0 + 0.05 * radius;
+    return centered * 0.5 + 0.5;
+}
+
+vec4 present_filter(vec4 col, vec2 uv)
+{
+    if (in_PresentFilter == FILTER_SCANLINE) {
+        int y = int(uv.y * in_FrameSize.y);
         if ((y & 1) != 0) {
             col.rgb *= 0.6;
         }
     }
 
-    if (in_PresentFilter == 3) {
-        int x = int(Texcoord.x * in_FrameSize.x);
+    /*
+     * The CRT profile uses a smooth beam rather than a hard every-other-row
+     * cut, then applies an aperture-grille column mask. It is still a few ALU
+     * operations and one texture fetch per fragment.
+     */
+    if (in_PresentFilter == FILTER_CRT || in_PresentFilter == FILTER_CRT_CURVED) {
+        float beam = fract(uv.y * in_FrameSize.y);
+        col.rgb *= 0.72 + 0.28 * sin(PI * beam);
+
+        int x = int(uv.x * in_FrameSize.x);
         int column = x % 3;
         if (column == 0) {
-            col.b *= 0.8;
+            col.b *= 0.82;
         } else if (column == 1) {
-            col.g *= 0.8;
+            col.g *= 0.82;
         } else {
-            col.r *= 0.8;
+            col.r *= 0.82;
+        }
+
+        if (in_PresentFilter == FILTER_CRT_CURVED) {
+            vec2 centered = uv * 2.0 - 1.0;
+            float radius = dot(centered, centered);
+            col.rgb *= 1.0 - 0.18 * smoothstep(0.35, 1.45, radius);
         }
     }
 
     return col;
 }
-void main() {
-    out_Color.rgba = present_filter(gamma(texture(tex, Texcoord)));
+
+void main()
+{
+    int filter = in_PresentFilter;
+    vec2 uv = Texcoord;
+
+    if (filter == FILTER_CRT_CURVED) {
+        uv = curve_uv(uv);
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+            out_Color = vec4(0.0, 0.0, 0.0, 1.0);
+            return;
+        }
+    }
+
+    vec4 source;
+    if (filter == FILTER_SHARP_BILINEAR) {
+        source = texture(tex, sharp_bilinear_uv(uv));
+    } else if (filter == FILTER_BICUBIC || filter == FILTER_LANCZOS) {
+        source = sample_scaled(uv, filter);
+    } else {
+        source = texture(tex, uv);
+    }
+
+    out_Color.rgba = present_filter(gamma(source), uv);
 }
 )";
 
@@ -940,6 +1071,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
 
     switch (filter) {
     case XGRID_FILTER_BILINEAR:
+    case XGRID_FILTER_SHARP_BILINEAR:
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     break;

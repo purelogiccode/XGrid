@@ -35,7 +35,7 @@ point, but XGrid's patches and media drivers can change the result.
 | Automatic session save/resume | Supported with in-process hosting; one `xgrid-session` snapshot |
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
-| Core filters (nearest, bilinear, scanlines, CRT) | Supported in the core blit |
+| Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos) | Supported in the GPU core blit |
 | Core FPS overlay | Supported, in-process live; next launch for a separate process |
 | Per-title override (memory, renderer, filters) | Supported |
 | Disc swap while running | Supported with in-process hosting |
