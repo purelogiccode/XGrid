@@ -288,6 +288,8 @@ is where `xemu.toml`, `xemu.log` and `audio.wav` live.
 ## Related pages
 
 - [Architecture](architecture.md)
+- [Data folders](data-folders.md)
+- [Error and status codes](error-codes.md)
 - [Settings](../guides/settings.md)
 - [Troubleshooting](troubleshooting.md)
 - [Command line and headless](../guides/headless.md)

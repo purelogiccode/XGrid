@@ -107,7 +107,8 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 - When no console runs, or with separate-process hosting, the shell captures the
   whole window (`screenshot-YYYYMMDD-HHMMSS.png`).
 
-Open the folder with **View → Open screenshots folder**.
+Open the folder with **View → Open screenshots folder**. See
+[Screenshots](screenshots.md) for file names and sharing notes.
 
 ## Pause, frame step and fast-forward
 

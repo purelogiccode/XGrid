@@ -1,0 +1,117 @@
+# Release checklist
+
+Use this checklist for every public build. The release tree must be built from
+the clean commit that will be tagged; a later documentation or packaging change
+means a new commit and a new package.
+
+## 1. Prepare the version
+
+- [ ] Set `<Version>` in `Directory.Build.props`.
+- [ ] Add or update `docs/release-notes/v<version>.md`.
+- [ ] Update `docs/release-notes/index.md`.
+- [ ] Confirm the About page, CLI `--version` and package all read the same
+      version.
+- [ ] Update the wiki pages that describe user-visible behaviour.
+
+## 2. Build the native cores
+
+Build each core on its own host:
+
+```powershell
+pwsh -File scripts/build-native-xemu.ps1   # Windows
+```
+
+```bash
+bash scripts/build-native-xemu.sh          # Linux
+```
+
+- [ ] Windows `win-x64` core built.
+- [ ] Linux `linux-x64` core built and stripped.
+- [ ] macOS archives are shell-only unless a core was staged deliberately.
+- [ ] `xgrid-core.json` is present beside each core.
+- [ ] Native dependency records are current.
+
+## 3. Run the managed gates
+
+```powershell
+dotnet restore XGrid.sln
+dotnet build XGrid.sln -c Release --no-restore --nologo
+dotnet test XGrid.sln -c Release --nologo --no-build
+dotnet format XGrid.sln --no-restore --verify-no-changes
+jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
+  --severity=WARNING --no-swea
+```
+
+- [ ] Release build: 0 warnings, 0 errors.
+- [ ] Full suite passes on the release host.
+- [ ] Formatting is clean.
+- [ ] InspectCode has no warnings in managed projects.
+- [ ] Native core smoke or headless check passes for the changed platform.
+
+## 4. Check the product surface
+
+- [ ] First run reaches the library.
+- [ ] Settings save and reload.
+- [ ] A game boots with the packaged core.
+- [ ] Save state write/load works on the changed platform.
+- [ ] Network play room create/join works when the lobby is reachable.
+- [ ] Chihiro launch works when the firmware is available.
+- [ ] Screenshots land in `<data>/screenshots`.
+- [ ] Activity and the rolling log contain no unexpected errors.
+
+## 5. Package and verify
+
+```powershell
+pwsh -File scripts/package.ps1 -Version <version> `
+  -Rids win-x64,linux-x64,osx-x64,osx-arm64 `
+  -CoreRoot wt-data/release-cores
+pwsh -File scripts/package-verify.ps1
+```
+
+- [ ] Eight archives: CLI and frontend for four RIDs.
+- [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
+- [ ] SHA-256 files match the archives.
+- [ ] License files, notices and source-availability text are present.
+- [ ] No firmware, HDD image, game data, PDB or symbol files are included.
+- [ ] Windows CLI `--version` matches the release.
+- [ ] Linux/macOS execute bits are present.
+
+## 6. Review legal and privacy
+
+- [ ] `THIRD_PARTY_NOTICES.md` covers new dependencies or ported files.
+- [ ] `docs/legal/release-licensing.md` and `source-availability.md` are current.
+- [ ] New UI text is translated in all nine catalogs, or explicitly falls back.
+- [ ] Telemetry and bug-report changes are reflected in the privacy page.
+- [ ] Donation or service endpoint changes are reflected in the reference.
+
+## 7. Tag and publish
+
+Only after the tree is clean and verified:
+
+```powershell
+git status --short
+git tag -a v<version> -m "XGrid <version>"
+git push origin master --tags
+```
+
+- [ ] Tag points at the commit recorded in `package-manifest.json`.
+- [ ] Release notes are attached.
+- [ ] Archives, checksums and `package-manifest.json` are uploaded together.
+- [ ] The release workflow attaches the native SBOM and OSV scan.
+- [ ] The announcement links the compatibility page and known limitations.
+
+## 8. After publishing
+
+- [ ] Smoke-download one archive and verify its checksum.
+- [ ] Start the downloaded build on a clean data folder.
+- [ ] Watch the issue tracker and the ApplicationStats dashboard for a spike in
+      startup or bug-report failures.
+- [ ] Record the release date and any follow-up fixes.
+
+## Related pages
+
+- [Releasing](releasing.md)
+- [Quality gates](quality-gates.md)
+- [Testing](testing.md)
+- [Native dependencies](dependencies.md)
+- [Source availability](../legal/source-availability.md)

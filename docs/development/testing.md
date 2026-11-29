@@ -116,7 +116,7 @@ smoke and headless scripts, not by unit tests.
 ## Static analysis
 
 The solution also runs `dotnet format --verify-no-changes` and
-`jb inspectcode`. See [Code inspection](inspection.md) and
+`jb inspectcode`. See [Test matrix](test-matrix.md), [Code inspection](inspection.md) and
 [Quality gates](quality-gates.md).
 
 ## Related pages

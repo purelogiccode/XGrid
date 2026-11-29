@@ -1,0 +1,111 @@
+# Performance and frame pacing
+
+XGrid's performance is mostly the core's performance. The Avalonia shell does
+not receive, copy, filter or redraw the console picture, so shell tuning cannot
+recover a slow emulator frame. The useful controls are renderer choice, internal
+resolution, presentation pacing and host storage.
+
+## Start with the frame-rate overlay
+
+Turn on **Settings → Graphics → Frame-rate overlay** (or **View → FPS Overlay**).
+The core draws the present rate and average frame time over the picture.
+
+- A steady frame rate with low frame time means the host is keeping up.
+- A frame rate below the title's target with high frame time means the renderer
+  or host is the bottleneck.
+- A high frame rate with stutter can be a pacing or storage problem rather than
+  a rendering problem.
+
+The overlay is a core feature. It is not a shell overlay and adds no frame copy.
+
+## Renderer
+
+| Renderer | When to use it |
+| --- | --- |
+| **OpenGL** | Default and most compatible. Start here. |
+| **Vulkan** | Only when the core reports it and the title is stable. |
+| **Direct3D 11** | Windows preview. Useful for testing; some titles still show texture artifacts. |
+| **NULL** | Headless or diagnostic runs with no picture. |
+
+If a renderer is missing from the list, the core build was compiled without it.
+XGrid records the effective choice in Activity. See
+[Display and filters](display.md).
+
+## Internal resolution
+
+**Internal resolution scale** multiplies the guest resolution before the final
+blit. It is the first setting to lower when frames are slow.
+
+- **1x** is the safe troubleshooting value.
+- **2x** is a good quality/performance balance on a mid-range GPU.
+- **4x and above** need a fast GPU and more VRAM, especially with CRT filters.
+
+The shell only passes the choice to the core. The core owns the render target.
+
+## Presentation pacing
+
+**Frame-rate limit** caps presented frames without changing the emulated
+machine's clock. Use **60 fps** for a fixed real-time target on a 60 Hz display;
+use **Unlimited** only when you want the historical "present as fast as
+possible" behaviour.
+
+**Skip missed frames** drops late presentation deadlines instead of showing a
+burst of catch-up frames. Turn it on when a title cannot quite hold the chosen
+limit and the burst makes stutter worse. It has no effect while the limit is
+Unlimited.
+
+**Vertical sync** is off by default for latency. Turn it on only if you see
+tearing and prefer a stable scanout to the lowest input latency.
+
+The game view badge and Activity page show the active limit and skip state. A
+separate core process receives these values at launch, so relaunch after
+changing them; in-process hosting applies them live.
+
+## Fast-forward
+
+`Space` toggles 4× fast-forward while a game runs. It works in both hosting
+modes. Fast-forward scales the presentation limit with the multiplier; it does
+not change the guest clock.
+
+If fast-forward feels slow, the host is already at its rendering limit. Lower
+the internal resolution before increasing the multiplier.
+
+## Storage
+
+- Keep the HDD image, game images and screenshot folder on local storage.
+- A network share or a sleeping USB drive can stall a save, a dashboard load or
+  a snapshot write.
+- A compressed image (CHD, CCI, ZAR) costs CPU during reads. Keep an ISO copy for
+  performance comparisons.
+- Save states write to the HDD image when it is writable, or to
+  `xbox_snapshots.qcow2` otherwise. Keep free space available.
+
+## Network play
+
+Network play adds lobby and bridge work but does not change the core's rendering
+cost. If only the network session stutters:
+
+- prefer **Direct** when both peers allow it;
+- use **Relay only** when a direct path is unstable;
+- check the Activity log for packet loss, DHCP or peer-frame errors.
+
+See [Network play](network-play.md).
+
+## Symptom guide
+
+| Symptom | First action |
+| --- | --- |
+| Low frame rate everywhere | Lower internal resolution to 1x; try OpenGL. |
+| Frame rate is fine but the picture stutters | Set 60 fps and enable **Skip missed frames**. |
+| Tearing | Enable vertical sync, or accept the latency trade-off. |
+| Long dashboard or save-state loads | Move the HDD image to an SSD. |
+| Fast-forward is slower than expected | The host is already GPU-bound; lower the resolution. |
+| Only compressed images are slow | Compare with an ISO to isolate the decoder. |
+| Only network play stutters | Try Direct or Relay only and inspect Activity. |
+
+## Related pages
+
+- [Display and filters](display.md)
+- [Audio](audio.md)
+- [Save states](save-states.md)
+- [Troubleshooting](../reference/troubleshooting.md)

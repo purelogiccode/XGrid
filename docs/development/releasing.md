@@ -4,6 +4,9 @@ XGrid releases are portable archives built from one versioned source tree.
 
 ## Version
 
+For the end-to-end sequence, use the
+[release checklist](release-checklist.md).
+
 The product version has one source: `Directory.Build.props` (`<Version>`). The
 CLI, the frontend About page and the release packages read the same value.
 

@@ -117,6 +117,8 @@ The binaries are **not code-signed or notarized**.
 2. Replace the application folder with the new release.
 3. Start XGrid. Your settings and save states remain.
 
+See [Updating](updating.md) for the automatic check, rollback and portable installs.
+
 Save states live inside the HDD image (or the Chihiro snapshot store), not in
 the application folder. Replacing the application does not remove them.
 

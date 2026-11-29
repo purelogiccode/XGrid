@@ -1,0 +1,39 @@
+# Screenshots
+
+XGrid writes PNG captures to `<data>/screenshots/`.
+
+## Capture
+
+| Action | Shortcut | Menu |
+| --- | --- | --- |
+| Save a screenshot | `F8` | **View → Save Screenshot** |
+| Open the folder | - | **View → Open Screenshots Folder** |
+
+With the in-process core, the core captures its own picture and writes
+`xemu-YYYY-MM-DD-HH-MM-SS.png`. With a separate core process, or when no console
+is running, the shell captures the window and writes
+`screenshot-YYYYMMDD-HHMMSS.png`. Same-second captures get `-1`, `-2` and so on.
+
+The core capture includes the selected presentation filter and the FPS overlay
+when enabled. The shell capture includes the whole XGrid window.
+
+## Privacy
+
+Screenshots stay local. XGrid does not upload, scan or attach them to
+diagnostics. Game artwork may be copyrighted; share only what you have the right
+to publish.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| `F8` does nothing | Close dialogs and try again. |
+| The whole window is captured | The console is off or the core is separate; this is the fallback. |
+| The folder is empty | Check the data folder override (`--data-dir` or `XGRID_FRONTEND_DATA_DIR`). |
+| The capture is black | Check the game view first. |
+
+## More
+
+- [Display and filters](Display-and-Filters)
+- [Data folders](Data-Folders)
+- [Screenshots guide](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/screenshots.md)

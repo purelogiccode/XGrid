@@ -13,11 +13,14 @@ display/input plumbing, screenshots and packaging.
 | Page | What it covers |
 | --- | --- |
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
+| [Updating](Updating) | Automatic/manual update, rollback and portable data. |
 | [Game library](Game-Library) | Scan folders, search, favorites, play time and covers. |
 | [Playing games](Playing-Games) | Power, pause, fast-forward, disc swap and screenshots. |
 | [Network play](Network-Play) | Two-player Xbox System Link over the internet. |
 | [Settings](Settings) | Every tab and option. |
 | [Display and filters](Display-and-Filters) | Embedded window, core filters, FPS overlay, frame-rate limit/skip, fullscreen. |
+| [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
+| [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
 | [Input](Input) | Keyboard defaults, XInput players 1–4, dead zones. |
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
 | [Save states](Save-States) | Four slots, F6/F7 and the in-process requirement. |
@@ -29,11 +32,15 @@ display/input plumbing, screenshots and packaging.
 | [Donations](Donations) | The donation banner, verification and privacy. |
 | [Accessibility](Accessibility) | Tooltips, keyboard navigation and screen readers. |
 | [Privacy and data](Privacy) | What is local, what is sent and how to opt out. |
+| [Data folders](Data-Folders) | Settings, covers, screenshots, logs, caches and save stores. |
+| [Error and status codes](Error-Codes) | Exit codes, startup, Chihiro and lobby statuses. |
 | [Troubleshooting](Troubleshooting) | Common failures and fixes. |
 | [FAQ](FAQ) | Short answers. |
 | [Building from source](Building-from-Source) | Shell, native core and gates. |
 | [xemu baseline differences](Upstream-Differences) | The historical delta from pristine xemu 0.8.139. |
 | [Testing](Testing) | Test projects, commands and conventions. |
+| [Test matrix](Test-Matrix) | Suites, scenario matrix and focused commands. |
+| [Release checklist](Release-Checklist) | Gates, packaging, publishing and post-release checks. |
 | [Licensing](Licensing) | GPL, xemu/QEMU and third-party notices. |
 
 ## At a glance

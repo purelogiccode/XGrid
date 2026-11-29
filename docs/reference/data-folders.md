@@ -1,0 +1,115 @@
+# Data folders
+
+XGrid keeps its own data separate from the application folder, the emulator core
+and your game library. This page is the map used for backups, portable installs
+and troubleshooting.
+
+## Default locations
+
+| Platform | Shell data | Rolling logs |
+| --- | --- | --- |
+| Windows | `%APPDATA%\XGrid\` | `%LOCALAPPDATA%\XGrid\logs\` |
+| Linux | `~/.config/XGrid/` (platform application-data folder) | `~/.local/share/XGrid/logs/` (platform local application-data folder) |
+| macOS | `~/Library/Application Support/XGrid/` | the .NET local application-data folder under `XGrid/logs` |
+
+`%APPDATA%` is the roaming application-data folder. The log folder intentionally
+uses local application data so a roaming profile does not carry machine-specific
+diagnostics.
+
+Override the shell data folder for one session:
+
+```text
+XGRID_FRONTEND_DATA_DIR=/path/to/folder
+XGrid.Frontend.Avalonia --data-dir /path/to/folder
+```
+
+Override the log folder with `XGRID_LOG_DIRECTORY`. See
+[Configuration](configuration.md) and [Logs and diagnostics](../guides/diagnostics.md).
+
+## Shell data tree
+
+```text
+<data>/
+  settings.json                 user settings
+  settings.json.bak             previous file after a corrupt load
+  covers/                       local cover art
+  covers-cache/                 online catalog and downloaded covers
+    catalog.json
+    catalog.meta.json
+    images/
+  screenshots/                  F8 captures
+  xemu/
+    xemu.toml                   generated core configuration
+    xemu.log                    core log in separate-process mode
+    audio.wav                   WAV capture, when selected
+    d3d11-shader-cache/         compiled HLSL blobs
+    xbox_snapshots.qcow2        Xbox snapshot store when the HDD cannot hold them
+    chihiro_snapshots.qcow2     Chihiro snapshot store
+```
+
+| Path | Safe to delete? | Notes |
+| --- | --- | --- |
+| `settings.json` | Yes, resets settings | Back it up before a major update. |
+| `settings.json.bak` | Yes | Kept after a corrupt settings load. |
+| `covers-cache/` | Yes | Rebuilt on the next catalog refresh. |
+| `covers/` | Only if you have copies | Local cover art is not downloaded again automatically. |
+| `screenshots/` | Only if you do not need the captures | PNG files only. |
+| `xemu/xemu.toml` | Yes | Regenerated on every launch. |
+| `xemu/xemu.log` | Yes | Separate-process core log. |
+| `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
+| `xemu/d3d11-shader-cache/` | Yes | Rebuilt by the core. |
+| `xemu/*_snapshots.qcow2` | No, unless you accept losing save states | Contains the snapshot store. |
+
+## Save states
+
+Save states are QEMU/xemu snapshots, not files in the shell data folder:
+
+- when the HDD image is writable, snapshots live inside the HDD qcow2 image;
+- when the HDD is raw, read-only or absent, they live in
+  `xemu/xbox_snapshots.qcow2`;
+- a Chihiro launch uses `xemu/chihiro_snapshots.qcow2`.
+
+The slot names are `xgrid-slot-1` to `xgrid-slot-4` plus `xgrid-session`. See
+[Save states](../guides/save-states.md).
+
+## Firmware, HDD and games
+
+XGrid never copies or moves firmware, HDD images or game images into its data
+folder. Those stay at the paths you choose in Settings. The shell records only
+the paths in `settings.json`.
+
+A portable install therefore needs:
+
+1. the application folder;
+2. the data folder (or a portable `--data-dir` folder);
+3. your firmware and HDD images;
+4. your game folders.
+
+## Backup and restore
+
+Back up:
+
+- `settings.json` for configuration;
+- the HDD image and its snapshot store for save states;
+- `covers/` if you curated local artwork;
+- `screenshots/` if you want the captures.
+
+You do not need to back up `xemu.toml`, the shader cache or `covers-cache/`.
+
+To restore, put the files back in the same layout and start XGrid. A missing
+cache or generated core file is recreated. A corrupt settings file is moved to
+`settings.json.bak` and defaults are used.
+
+## Permissions
+
+The shell needs read and write access to the data folder, the HDD image and the
+snapshot store. A read-only application folder is fine; a read-only data folder
+prevents settings, screenshots and cache writes. On Linux, check ownership and
+the Unix execute bit on the application and core binaries.
+
+## Related pages
+
+- [Configuration](configuration.md)
+- [Installation](../getting-started/installation.md)
+- [Updating](../getting-started/updating.md)
+- [Troubleshooting](troubleshooting.md)

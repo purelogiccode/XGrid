@@ -1,11 +1,14 @@
 * [Home](Home)
 * **Using XGrid**
   * [Getting started](Getting-Started)
+  * [Updating](Updating)
   * [Game library](Game-Library)
   * [Playing games](Playing-Games)
   * [Network play](Network-Play)
   * [Settings](Settings)
   * [Display and filters](Display-and-Filters)
+  * [Performance and pacing](Performance)
+  * [Screenshots](Screenshots)
   * [Input](Input)
   * [Audio](Audio)
   * [Save states](Save-States)
@@ -18,12 +21,16 @@
   * [Accessibility](Accessibility)
   * [Privacy and data](Privacy)
 * **Help**
+  * [Data folders](Data-Folders)
+  * [Error and status codes](Error-Codes)
   * [Troubleshooting](Troubleshooting)
   * [FAQ](FAQ)
 * **Development**
   * [Building from source](Building-from-Source)
   * [xemu baseline differences](Upstream-Differences)
   * [Testing](Testing)
+  * [Test matrix](Test-Matrix)
+  * [Release checklist](Release-Checklist)
   * [Licensing](Licensing)
 * **Repository**
   * [Documentation](https://github.com/purelogiccode/XGrid/tree/master/docs)
