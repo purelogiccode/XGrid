@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0024`; 18 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0025`; 19 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -78,6 +78,7 @@ hooks.
 | `0022-repo-ignore-xemu-patches.patch` | Keep the patch record tracked and ignore generated Meson wrap-hash files | `.gitignore` |
 | `0023-core-dsp56300-hash.patch` | Verify the dsp56300 release archive SHA-256 before unpacking | `subprojects/dsp56300/meson.build` |
 | `0024-core-xbox-snapshot-store.patch` | Use a dedicated qcow2 store when the Xbox HDD cannot hold snapshots; read snapshot metadata from the selected store; make the HDD format explicit | `config_spec.yml`, `hw/xbox/xbox.c`, `hw/xbox/xbox.h`, `hw/xbox/chihiro/chihiro.c`, `hw/xbox/chihiro/chihiro.h`, `system/vl.c`, `ui/xemu-snapshots.c` |
+| `0025-core-chihiro-gamepad-map.patch` | Choose each player's cabinet gamepad, tune the steering and player-2 aim dead zones and trigger threshold, and remap cabinet buttons and triggers | `config_spec.yml`, `ui/xemu-input.c` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -130,7 +131,9 @@ HDD.
 
 Chihiro source keeps its original licenses (LGPL-2.0-or-later, with the PIC
 LGPL-2.1-or-later and DES BSD-3-Clause); provenance is in
-`xemu/xemu-patches/0018-core-chihiro.patch` and `THIRD_PARTY_NOTICES.md`.
+`xemu/xemu-patches/0018-core-chihiro.patch`,
+`xemu/xemu-patches/0025-core-chihiro-gamepad-map.patch` and
+`THIRD_PARTY_NOTICES.md`.
 
 ### Direct3D 11
 
