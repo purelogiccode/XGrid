@@ -161,10 +161,10 @@ index 887daeeb..92eb1198 100644
 +
 +void main()
 +{
-+    int filter = in_PresentFilter;
++    int filter_mode = in_PresentFilter;
 +    vec2 uv = Texcoord;
 +
-+    if (filter == FILTER_CRT_CURVED) {
++    if (filter_mode == FILTER_CRT_CURVED) {
 +        uv = curve_uv(uv);
 +        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
 +            out_Color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -173,10 +173,10 @@ index 887daeeb..92eb1198 100644
 +    }
 +
 +    vec4 source;
-+    if (filter == FILTER_SHARP_BILINEAR) {
++    if (filter_mode == FILTER_SHARP_BILINEAR) {
 +        source = texture(tex, sharp_bilinear_uv(uv));
-+    } else if (filter == FILTER_BICUBIC || filter == FILTER_LANCZOS) {
-+        source = sample_scaled(uv, filter);
++    } else if (filter_mode == FILTER_BICUBIC || filter_mode == FILTER_LANCZOS) {
++        source = sample_scaled(uv, filter_mode);
 +    } else {
 +        source = texture(tex, uv);
 +    }

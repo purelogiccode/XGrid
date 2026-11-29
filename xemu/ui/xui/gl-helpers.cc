@@ -425,14 +425,14 @@ vec3 cas_filter(vec2 uv)
  * mask staggers the stripes every other row, and the shadow mask uses a
  * diagonal RGB dot pattern.
  */
-vec3 crt_mask(vec2 uv, int filter)
+vec3 crt_mask(vec2 uv, int mask_mode)
 {
     ivec2 p = ivec2(uv * in_FrameSize);
     int column;
 
-    if (filter == FILTER_CRT_SLOT) {
+    if (mask_mode == FILTER_CRT_SLOT) {
         column = (p.x + ((p.y & 1) * 2)) % 3;
-    } else if (filter == FILTER_CRT_SHADOW) {
+    } else if (mask_mode == FILTER_CRT_SHADOW) {
         column = (p.x + p.y * 2) % 3;
     } else {
         column = p.x % 3;
@@ -653,17 +653,17 @@ vec4 present_filter(vec4 col, vec2 uv)
 
 void main()
 {
-    int filter = in_PresentFilter;
+    int filter_mode = in_PresentFilter;
     vec2 uv = Texcoord;
 
-    if (filter == FILTER_FSR) {
+    if (filter_mode == FILTER_FSR) {
         out_Color = in_Pass == 1
             ? vec4(fsr_rcas(uv), 1.0)
             : vec4(fsr_easu(uv), 1.0);
         return;
     }
 
-    if (filter == FILTER_CRT_CURVED) {
+    if (filter_mode == FILTER_CRT_CURVED) {
         uv = curve_uv(uv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
             out_Color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -671,18 +671,18 @@ void main()
         }
     }
 
-    if (filter == FILTER_CAS) {
+    if (filter_mode == FILTER_CAS) {
         out_Color = vec4(cas_filter(uv), 1.0);
         return;
     }
 
     vec4 source;
-    if (filter == FILTER_SHARP_BILINEAR) {
+    if (filter_mode == FILTER_SHARP_BILINEAR) {
         source = texture(tex, sharp_bilinear_uv(uv));
-    } else if (filter == FILTER_SCALE2X) {
+    } else if (filter_mode == FILTER_SCALE2X) {
         source = scale2x_filter(uv);
-    } else if (filter == FILTER_BICUBIC || filter == FILTER_LANCZOS) {
-        source = sample_scaled(uv, filter);
+    } else if (filter_mode == FILTER_BICUBIC || filter_mode == FILTER_LANCZOS) {
+        source = sample_scaled(uv, filter_mode);
     } else {
         source = texture(tex, uv);
     }
