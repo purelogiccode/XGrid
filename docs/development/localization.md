@@ -49,7 +49,8 @@ translated.
 
 1. Add the English literal to the Avalonia view or to the key list in
    `Locales/en.json`. Static view strings are checked by
-   `LocalizationCoverageTests`.
+   `LocalizationCoverageTests`, and every interactive control is checked for a
+   tooltip by `TooltipCoverageTests`.
 2. Keep the same key in every locale catalog. `LocalizationTests` checks key
    coverage and non-empty values.
 3. For generated text, use `Localizer.Translate` or `Localizer.Format` at the

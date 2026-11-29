@@ -660,6 +660,14 @@
     "ui.donation_thank_you": "感谢您对XGrid的支持！",
     "ui.donation_could_not_check": "无法检查捐赠状态。请稍后重试。",
     "ui.ready": "准备好",
-    "ui.running_multiplier": "正在运行 {0}x"
+    "ui.running_multiplier": "正在运行 {0}x",
+    "ui.scroll_to_see_all_room_options": "滚动以查看所有房间选项。",
+    "ui.create_a_room_and_wait_for_the_other_player": "创建房间并等待另一位玩家。",
+    "ui.join_the_room_with_the_code_on_the_left": "使用左侧的代码加入房间。",
+    "ui.copy_the_room_code_to_the_clipboard": "将房间代码复制到剪贴板。",
+    "ui.change_the_lobby_server_display_name_and_transport": "更改大厅服务器、显示名称和传输方式。",
+    "ui.choose_how_the_two_players_connect_through_the_lobby": "选择两位玩家通过大厅连接的方式。",
+    "ui.close_network_play_without_starting_the_game": "关闭网络游戏而不启动游戏。",
+    "ui.start_the_selected_game_in_this_room": "在此房间中启动所选游戏。"
   }
 }

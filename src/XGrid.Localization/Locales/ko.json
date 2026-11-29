@@ -660,6 +660,14 @@
     "ui.donation_thank_you": "XGrid를 지원해 주셔서 감사합니다!",
     "ui.donation_could_not_check": "기부현황을 확인할 수 없습니다. 나중에 다시 시도해 주세요.",
     "ui.ready": "준비가 된",
-    "ui.running_multiplier": "{0}x 실행 중"
+    "ui.running_multiplier": "{0}x 실행 중",
+    "ui.scroll_to_see_all_room_options": "모든 방 옵션을 보려면 스크롤하세요.",
+    "ui.create_a_room_and_wait_for_the_other_player": "방을 만들고 상대 플레이어를 기다립니다.",
+    "ui.join_the_room_with_the_code_on_the_left": "왼쪽의 코드로 방에 참가합니다.",
+    "ui.copy_the_room_code_to_the_clipboard": "방 코드를 클립보드에 복사합니다.",
+    "ui.change_the_lobby_server_display_name_and_transport": "로비 서버, 표시 이름 및 전송 방식을 변경합니다.",
+    "ui.choose_how_the_two_players_connect_through_the_lobby": "로비를 통해 두 플레이어가 연결되는 방식을 선택합니다.",
+    "ui.close_network_play_without_starting_the_game": "게임을 시작하지 않고 네트워크 플레이를 닫습니다.",
+    "ui.start_the_selected_game_in_this_room": "이 방에서 선택한 게임을 시작합니다."
   }
 }

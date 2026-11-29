@@ -660,6 +660,14 @@
     "ui.donation_thank_you": "¡Gracias por apoyar a XGrid!",
     "ui.donation_could_not_check": "No se pudo verificar el estado de la donación. Inténtelo de nuevo más tarde.",
     "ui.ready": "Listo",
-    "ui.running_multiplier": "Ejecutando {0}x"
+    "ui.running_multiplier": "Ejecutando {0}x",
+    "ui.scroll_to_see_all_room_options": "Desplázate para ver todas las opciones de la sala.",
+    "ui.create_a_room_and_wait_for_the_other_player": "Crea una sala y espera al otro jugador.",
+    "ui.join_the_room_with_the_code_on_the_left": "Únete a la sala con el código de la izquierda.",
+    "ui.copy_the_room_code_to_the_clipboard": "Copia el código de la sala al portapapeles.",
+    "ui.change_the_lobby_server_display_name_and_transport": "Cambia el servidor del lobby, el nombre visible y el transporte.",
+    "ui.choose_how_the_two_players_connect_through_the_lobby": "Elige cómo se conectan los dos jugadores a través del lobby.",
+    "ui.close_network_play_without_starting_the_game": "Cierra el juego en red sin iniciar la partida.",
+    "ui.start_the_selected_game_in_this_room": "Inicia el juego seleccionado en esta sala."
   }
 }

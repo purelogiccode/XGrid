@@ -12,7 +12,7 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource XgBackgroundBrush}">
   <Grid RowDefinitions="*,Auto" Margin="24">
-    <ScrollViewer>
+    <ScrollViewer ToolTip.Tip="Scroll to see all room options.">
       <StackPanel Spacing="14">
 
         <StackPanel Spacing="4">
@@ -52,7 +52,8 @@
                 <Button Classes="primary"
                         Command="{Binding HostCommand}"
                         IsEnabled="{Binding IsNotBusy}"
-                        HorizontalAlignment="Left">
+                        HorizontalAlignment="Left"
+                        ToolTip.Tip="Create a room and wait for the other player.">
                   <StackPanel Orientation="Horizontal" Spacing="7">
                     <PathIcon Data="{x:Static local:AppIcons.Play}"
                               Width="13"
@@ -82,7 +83,8 @@
                           Classes="primary"
                           Command="{Binding JoinCommand}"
                           IsEnabled="{Binding IsNotBusy}"
-                          Content="Join room" />
+                          Content="Join room"
+                          ToolTip.Tip="Join the room with the code on the left." />
                 </Grid>
               </StackPanel>
             </Grid>
@@ -102,7 +104,9 @@
             </StackPanel>
             <TextBlock Text="{Binding Status}" Classes="body" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Classes="ghost" Command="{Binding CopyCodeCommand}">
+              <Button Classes="ghost"
+                      Command="{Binding CopyCodeCommand}"
+                      ToolTip.Tip="Copy the room code to the clipboard.">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <PathIcon Data="{x:Static local:AppIcons.Copy}" Width="13" Height="13" />
                   <TextBlock Text="Copy code" />
@@ -115,7 +119,9 @@
           </StackPanel>
         </Border>
 
-        <Expander Header="{Binding LobbySectionTitle}" IsExpanded="False">
+        <Expander Header="{Binding LobbySectionTitle}"
+                  IsExpanded="False"
+                  ToolTip.Tip="Change the lobby server, display name and transport.">
           <StackPanel Spacing="10" Margin="0,10,0,0">
             <StackPanel Spacing="4">
               <TextBlock Text="Lobby address" Classes="label" />
@@ -131,7 +137,8 @@
             <StackPanel Spacing="4" IsVisible="{Binding ShowTransport}">
               <TextBlock Text="Transport" Classes="label" />
               <ComboBox ItemsSource="{Binding TransportOptions}"
-                        SelectedIndex="{Binding TransportIndex, Mode=TwoWay}" />
+                        SelectedIndex="{Binding TransportIndex, Mode=TwoWay}"
+                        ToolTip.Tip="Choose how the two players connect through the lobby." />
               <TextBlock Classes="hint"
                          TextWrapping="Wrap"
                          Text="Auto tries a direct NAT path first and falls back to the lobby relay after a few seconds." />
@@ -157,10 +164,14 @@
                  VerticalAlignment="Center"
                  Text="{Binding FooterHint}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <Button Classes="ghost" Command="{Binding CancelCommand}" Content="Cancel" />
+        <Button Classes="ghost"
+                Command="{Binding CancelCommand}"
+                Content="Cancel"
+                ToolTip.Tip="Close network play without starting the game." />
         <Button Classes="primary"
                 Command="{Binding StartGameCommand}"
-                IsEnabled="{Binding HasRoom}">
+                IsEnabled="{Binding HasRoom}"
+                ToolTip.Tip="Start the selected game in this room.">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <PathIcon Data="{x:Static local:AppIcons.Play}"
                       Width="13"
