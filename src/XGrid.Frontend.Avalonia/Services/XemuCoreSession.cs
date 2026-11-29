@@ -137,6 +137,26 @@ public sealed class XemuCoreSession : IDisposable
         _input?.Write(port, buttons, lx, ly, rx, ry, lt, rt);
     }
 
+    /// <summary>
+    /// Gets the embedded core picture window for a canvas-only screenshot.
+    /// </summary>
+    /// <param name="window">Receives the native core window handle.</param>
+    /// <param name="width">Receives the client width in physical pixels.</param>
+    /// <param name="height">Receives the client height in physical pixels.</param>
+    /// <returns><c>true</c> when the core picture is embedded and visible.</returns>
+    public bool TryGetDisplayWindow(out IntPtr window, out int width, out int height)
+    {
+        if (_embedder is { IsEmbedded: true } embedder)
+        {
+            return embedder.TryGetDisplayWindow(out window, out width, out height);
+        }
+
+        window = IntPtr.Zero;
+        width = 0;
+        height = 0;
+        return false;
+    }
+
     /// <summary>Shows or hides the core picture without stopping the core.</summary>
     /// <param name="visible">True on the console page, false on any other page.</param>
     public void SetDisplayVisible(bool visible)

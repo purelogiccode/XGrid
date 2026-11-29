@@ -65,7 +65,9 @@ XGrid from the library.
 ## Screenshots and FPS overlay
 
 **F8** saves a PNG to `<data>/screenshots/`. With in-process hosting the core
-captures its own picture; otherwise the shell captures the whole window.
+captures its own picture; on Windows with separate-process hosting the shell
+captures the embedded canvas. With no console running, or on Linux, it captures
+the whole window.
 
 **Settings → Graphics → Frame-rate overlay** (also **View → FPS Overlay**) draws
 present rate and average frame time. The same tab sets the presented frame-rate

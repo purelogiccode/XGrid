@@ -9,13 +9,18 @@ XGrid writes PNG captures to `<data>/screenshots/`.
 | Save a screenshot | `F8` | **View → Save Screenshot** |
 | Open the folder | - | **View → Open Screenshots Folder** |
 
-With the in-process core, the core captures its own picture and writes
-`xemu-YYYY-MM-DD-HH-MM-SS.png`. With a separate core process, or when no console
-is running, the shell captures the window and writes
-`screenshot-YYYYMMDD-HHMMSS.png`. Same-second captures get `-1`, `-2` and so on.
+In fullscreen the toolbar is hidden, so the confirmation toast is not visible;
+the file is still written to the screenshots folder.
 
-The core capture includes the selected presentation filter and the FPS overlay
-when enabled. The shell capture includes the whole XGrid window.
+With the in-process core, the core captures its own picture and writes
+`xemu-YYYY-MM-DD-HH-MM-SS.png`. On Windows with a separate core process, the
+shell captures the embedded core canvas and writes
+`screenshot-YYYYMMDD-HHMMSS.png`. When no console is running, or on Linux, the
+whole window is captured instead. Same-second captures get `-1`, `-2` and so on.
+
+The capture includes the selected presentation filter and the FPS overlay when
+enabled. The shell canvas capture excludes the XGrid toolbar, log dock and
+status bar; the no-console fallback includes the whole window.
 
 ## Privacy
 
@@ -28,7 +33,7 @@ to publish.
 | Symptom | Check |
 | --- | --- |
 | `F8` does nothing | Close dialogs and try again. |
-| The whole window is captured | The console is off or the core is separate; this is the fallback. |
+| The whole window is captured | The console is off or the embedded canvas could not be read; this is the fallback. |
 | The folder is empty | Check the data folder override (`--data-dir` or `XGRID_FRONTEND_DATA_DIR`). |
 | The capture is black | Check the game view first. |
 

@@ -111,8 +111,9 @@ the toolbar, or the **Emulation** menu. See [Save states](save-states.md).
 
 Press `F8`, use **Shot** in the game view header, or use
 **View → Save Screenshot**. With in-process hosting the core writes a PNG of the
-console picture to `<data>/screenshots/`. With no running console, or with a
-separate core process, the shell captures the whole window instead.
+console picture to `<data>/screenshots/`. On Windows with a separate core
+process the shell captures the embedded core canvas. With no running console,
+or on Linux, it captures the whole window instead.
 
 Open the folder with **View → Open screenshots folder** or **File → Open
 Screenshots Folder**.

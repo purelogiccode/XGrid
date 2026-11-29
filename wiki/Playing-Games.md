@@ -56,7 +56,8 @@ not take keyboard focus. Space is reserved for this shortcut.
 
 - **F6** / **F7** quick save / quick load the selected slot.
 - **F8** saves a PNG. With in-process hosting the core captures its own picture;
-  otherwise the shell captures the whole window.
+  on Windows with a separate core process the shell captures the embedded
+  canvas. With no console running, or on Linux, it captures the whole window.
 - Screenshots go to `<data>/screenshots/`.
 
 ## Fullscreen

@@ -41,7 +41,7 @@ point, but XGrid's patches and media drivers can change the result.
 | Disc swap while running | Supported with in-process hosting |
 | Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
-| Console screenshots | Supported core-side with in-process hosting; whole-window fallback otherwise |
+| Console screenshots | Core-side with in-process hosting; canvas-only shell capture in a Windows separate process; whole-window fallback when no console or on Linux |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported as a separate process with its own window |
 | macOS core | Bring your own upstream xemu 0.8.139 build |

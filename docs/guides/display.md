@@ -122,8 +122,9 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 - With in-process hosting the core writes the capture itself
   (`xemu-YYYY-MM-DD-HH-MM-SS.png`), so the embedded picture is included without
   the shell reading frames.
-- When no console runs, or with separate-process hosting, the shell captures the
-  whole window (`screenshot-YYYYMMDD-HHMMSS.png`).
+- On Windows with separate-process hosting the shell captures the embedded core
+  canvas (`screenshot-YYYYMMDD-HHMMSS.png`); with no console running, or on
+  Linux, it falls back to the whole window.
 
 Open the folder with **View → Open screenshots folder**. See
 [Screenshots](screenshots.md) for file names and sharing notes.

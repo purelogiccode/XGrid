@@ -139,9 +139,12 @@ rows below a guest surface that is shorter than the video mode. This keeps a
 stale, uninitialized or stretched band from appearing at the bottom of a
 resized embedded window.
 
-The only shell-side picture work is native window hosting (Windows). In-process
-screenshots are written by the core on request; the shell never reads the frame.
-Separate-process hosting falls back to a whole-window capture.
+The only shell-side picture work during presentation is native window hosting
+(Windows). In-process screenshots are written by the core on request; the shell
+never reads the frame. Separate-process screenshots are an explicit
+user-requested capture of the embedded core window, so the shell chrome is
+excluded. The shell-only fallback is used when no console is running or the
+canvas cannot be read.
 
 ## Input sink
 

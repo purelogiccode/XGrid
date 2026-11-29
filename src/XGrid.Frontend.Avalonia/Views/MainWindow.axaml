@@ -232,6 +232,25 @@
           </Button>
         </StackPanel>
 
+        <Border Grid.Column="1"
+                Classes="toast"
+                IsVisible="{Binding IsToastVisible}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Margin="12,0"
+                MaxWidth="720">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <PathIcon Data="{x:Static local:AppIcons.Check}"
+                      Width="15"
+                      Height="15"
+                      Foreground="{DynamicResource XgAccentBrush}" />
+            <TextBlock Text="{Binding ToastMessage}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       MaxWidth="650" />
+          </StackPanel>
+        </Border>
+
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
           <Button Classes="toolbar"
                   Classes.active="{Binding Library.IsListView}"
@@ -322,20 +341,5 @@
       </Grid>
     </Border>
 
-    <!-- ===================== Toast ===================== -->
-    <Border Grid.Row="0" Grid.RowSpan="5"
-            Classes="toast"
-            IsVisible="{Binding IsToastVisible}"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Bottom"
-            Margin="0,0,24,24">
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <PathIcon Data="{x:Static local:AppIcons.Check}"
-                  Width="15"
-                  Height="15"
-                  Foreground="{DynamicResource XgAccentBrush}" />
-        <TextBlock Text="{Binding ToastMessage}" VerticalAlignment="Center" />
-      </StackPanel>
-    </Border>
   </Grid>
 </Window>

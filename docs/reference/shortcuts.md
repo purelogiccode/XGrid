@@ -9,7 +9,7 @@
 | `F10` | Step one frame while paused |
 | `F6` | Quick save to the selected slot |
 | `F7` | Quick load from the selected slot |
-| `F8` | Save a screenshot (core picture in-process, whole window otherwise) |
+| `F8` | Save a screenshot (core picture in-process, core canvas otherwise; whole window only with no console) |
 | `F11` | Toggle fullscreen |
 | `Space` | Toggle 4× fast-forward while a game is running |
 | `Esc` | Pause and leave fullscreen; stop the game and show the library; close XGrid |

@@ -1299,31 +1299,59 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = Directory.CreateDirectory(directory);
             string path = ScreenshotNaming.NextPath(directory, DateTimeOffset.Now);
 
-            // Render the window's own visual tree, so the capture does not depend
-            // on the window being unobstructed and matches the display scaling.
+            // Render the window's own visual tree, so the fallback does not
+            // depend on the window being unobstructed and matches the display
+            // scaling.
             double scaling = _window.RenderScaling > 0 ? _window.RenderScaling : 1.0;
-            var size = new PixelSize(
+            var windowSize = new PixelSize(
                 Math.Max(1, (int)Math.Ceiling(_window.ClientSize.Width * scaling)),
                 Math.Max(1, (int)Math.Ceiling(_window.ClientSize.Height * scaling)));
 
-            // A native child window (the embedded core) is invisible to the
-            // visual-tree renderer, so read the composed desktop instead while
-            // a console is running.
-            IntPtr handle = WindowCapture.IsSupported
+            IntPtr windowHandle = WindowCapture.IsSupported
                 ? _window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero
                 : IntPtr.Zero;
-            using WriteableBitmap? captured = IsRunning && handle != IntPtr.Zero
-                ? WindowCapture.CaptureClient(handle, size)
-                : null;
-            if (captured is not null)
+
+            // The core picture is a native child window. Capture that child
+            // directly so a screenshot contains only the emulated canvas and
+            // never the shell toolbar, log dock or status bar.
+            int width = 0;
+            int height = 0;
+            IntPtr canvasHandle = IntPtr.Zero;
+            bool canvasOnly = IsRunning
+                && _core.TryGetDisplayWindow(out canvasHandle, out width, out height);
+            PixelSize size = canvasOnly
+                ? new PixelSize(width, height)
+                : windowSize;
+            IntPtr captureHandle = canvasOnly ? canvasHandle : windowHandle;
+
+            WriteableBitmap? captured = null;
+            try
             {
-                captured.Save(path, PngBitmapEncoderOptions.Default);
+                if (IsRunning && captureHandle != IntPtr.Zero)
+                {
+                    captured = WindowCapture.CaptureClient(captureHandle, size);
+                    if (captured is null && canvasOnly && windowHandle != IntPtr.Zero)
+                    {
+                        // A compositor or driver may refuse the child capture;
+                        // keep the screenshot useful rather than failing.
+                        captured = WindowCapture.CaptureClient(windowHandle, windowSize);
+                    }
+                }
+
+                if (captured is not null)
+                {
+                    captured.Save(path, PngBitmapEncoderOptions.Default);
+                }
+                else
+                {
+                    using var target = new RenderTargetBitmap(windowSize, new Vector(96 * scaling, 96 * scaling));
+                    target.Render(_window);
+                    target.Save(path, PngBitmapEncoderOptions.Default);
+                }
             }
-            else
+            finally
             {
-                using var target = new RenderTargetBitmap(size, new Vector(96 * scaling, 96 * scaling));
-                target.Render(_window);
-                target.Save(path, PngBitmapEncoderOptions.Default);
+                captured?.Dispose();
             }
 
             AddLog(LogLevel.Info, "Screenshot saved to " + path);

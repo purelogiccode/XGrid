@@ -23,7 +23,7 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Local cover art from the user covers folder, keyed by title ID or title.
 - [x] First-run wizard with a shortcut sheet.
 - [x] Controller assignment for players 1–4, with all four pad records published to the core.
-- [x] Whole-window screenshots (F8).
+- [x] Canvas-only screenshots (F8/Shot); whole-window fallback only when no console is running.
 - [x] Power, stop, fullscreen, disc-open and settings shortcuts.
 - [x] Command-line settings overrides and headless runs with console and JSON
       reports for automation and benchmarks.

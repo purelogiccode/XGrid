@@ -271,8 +271,9 @@ captures its own picture:
 xemu-YYYY-MM-DD-HH-MM-SS.png
 ```
 
-When no console runs, or with separate-process hosting, the shell captures the
-whole window:
+On Windows with separate-process hosting the shell captures the embedded console
+canvas; when no console runs, on Linux, or when the canvas cannot be read, it
+captures the whole window:
 
 ```text
 screenshot-YYYYMMDD-HHMMSS.png

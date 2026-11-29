@@ -62,9 +62,11 @@ Read [Media formats](guides/media.md).
 ### A picture the core owns
 
 The emulator renders and presents every frame with its own swapchain. On Windows
-the core window is embedded in the game view; the shell never copies, filters or
-redraws the picture. Presentation filters, the FPS overlay and screenshots are
-core features selected by the shell.
+the core window is embedded in the game view; during presentation the shell
+never copies, filters or redraws the picture. Presentation filters and the FPS
+overlay are core features selected by the shell. In-process screenshots are
+written by the core; a separate process is captured only when the user asks for
+a screenshot.
 
 Read [Display and filters](guides/display.md) and
 [Architecture](reference/architecture.md).

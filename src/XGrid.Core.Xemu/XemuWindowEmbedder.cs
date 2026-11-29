@@ -48,6 +48,30 @@ public sealed class XemuWindowEmbedder : IDisposable
     public bool IsEmbeddedIn(IntPtr host) => _child != IntPtr.Zero && _host == host;
 
     /// <summary>
+    /// Gets the embedded core window and its current client size.
+    /// </summary>
+    /// <param name="window">Receives the native core window handle.</param>
+    /// <param name="width">Receives the client width in physical pixels.</param>
+    /// <param name="height">Receives the client height in physical pixels.</param>
+    /// <returns><c>true</c> when a live embedded window is available.</returns>
+    public bool TryGetDisplayWindow(out IntPtr window, out int width, out int height)
+    {
+        window = _child;
+        width = 0;
+        height = 0;
+        if (_child == IntPtr.Zero || !Win32Window.IsWindow(_child)
+            || !Win32Window.IsWindowVisible(_child)
+            || !Win32Window.GetClientRect(_child, out Win32Window.Rect rect))
+        {
+            return false;
+        }
+
+        width = Math.Max(1, rect.Right - rect.Left);
+        height = Math.Max(1, rect.Bottom - rect.Top);
+        return true;
+    }
+
+    /// <summary>
     /// Reparents <paramref name="child"/> into <paramref name="host"/> and
     /// makes it fill the host's client area.
     /// </summary>
