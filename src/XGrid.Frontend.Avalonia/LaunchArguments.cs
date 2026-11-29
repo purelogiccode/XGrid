@@ -473,8 +473,71 @@ public sealed record LaunchArguments
                 return true;
             }
 
+            // Windows launchers and shortcuts sometimes drop the quotes around
+            // a path with spaces, leaving "--disc E:\Microsoft Xbox\game.chd"
+            // as several process arguments. Rejoin tokens until they form a
+            // supported image so the launch does not fail on the first word.
+            value = JoinDiscTokens(args, ref index, value);
             SetDisc(value);
             return true;
+        }
+
+        private static string JoinExistingPathTokens(string[] args, ref int index, string value)
+        {
+            if (File.Exists(value) || Directory.Exists(value))
+            {
+                return value;
+            }
+
+            string candidate = value;
+            int scan = index;
+            while (scan + 1 < args.Length)
+            {
+                string next = args[scan + 1];
+                if (next.Length > 1 && next[0] == '-')
+                {
+                    break;
+                }
+
+                candidate += " " + next;
+                scan++;
+                if (File.Exists(candidate) || Directory.Exists(candidate))
+                {
+                    index = scan;
+                    return candidate;
+                }
+            }
+
+            return value;
+        }
+
+        private static string JoinDiscTokens(string[] args, ref int index, string value)
+        {
+            if (GameLibraryService.IsGameCandidate(value))
+            {
+                return value;
+            }
+
+            string candidate = value;
+            int scan = index;
+            while (scan + 1 < args.Length)
+            {
+                string next = args[scan + 1];
+                if (next.Length > 1 && next[0] == '-')
+                {
+                    break;
+                }
+
+                candidate += " " + next;
+                scan++;
+                if (GameLibraryService.IsGameCandidate(candidate))
+                {
+                    index = scan;
+                    return candidate;
+                }
+            }
+
+            return value;
         }
 
         private bool ReadSeconds(string[] args, ref int index, string? inline)
@@ -525,6 +588,7 @@ public sealed record LaunchArguments
                 return true;
             }
 
+            value = JoinExistingPathTokens(args, ref index, value);
             string? path = ResolvePath(value, name);
             if (path is not null)
             {

@@ -72,6 +72,68 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_JoinsAnUnquotedDiscPathAcrossArguments()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid launch " + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(directory);
+        try
+        {
+            string path = Path.Combine(directory, "007 - Agent Under Fire (USA).chd");
+            File.WriteAllBytes(path, []);
+            string[] parts = path.Split(' ');
+            Assert.True(parts.Length > 3);
+
+            LaunchArguments options = LaunchArguments.Parse(["--disc", .. parts]);
+
+            Assert.False(options.HasErrors);
+            Assert.Equal(path, options.DiscPath);
+            Assert.True(options.Autostart);
+            Assert.Empty(options.Remaining);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Parse_JoinsAnUnquotedExistingPathAcrossArguments()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid hdd " + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(directory);
+        try
+        {
+            string path = Path.Combine(directory, "My HDD.qcow2");
+            File.WriteAllBytes(path, []);
+            string[] parts = path.Split(' ');
+
+            LaunchArguments options = LaunchArguments.Parse(["--hdd", .. parts]);
+
+            Assert.False(options.HasErrors);
+            Assert.Equal(path, options.HddPath);
+            Assert.Empty(options.Remaining);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Parse_DoesNotJoinAcrossTheNextSwitch()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--disc", "missing", "--fullscreen"]);
+
+        Assert.True(options.HasErrors);
+        Assert.True(options.Fullscreen);
+    }
+
+    [Fact]
     public void Parse_ReadsTheSessionOverrides()
     {
         LaunchArguments options = LaunchArguments.Parse(
