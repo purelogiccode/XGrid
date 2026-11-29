@@ -20,7 +20,7 @@ Override the shell data folder for one session:
 
 ```text
 XGRID_FRONTEND_DATA_DIR=/path/to/folder
-XGrid.Frontend.Avalonia --data-dir /path/to/folder
+XGrid --data-dir /path/to/folder
 ```
 
 Override the log folder with `XGRID_LOG_DIRECTORY`. See

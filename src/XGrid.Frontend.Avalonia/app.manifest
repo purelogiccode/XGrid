@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.0.0.0" name="XGrid.Frontend.Avalonia" />
+  <assemblyIdentity version="1.0.0.0" name="XGrid" />
 
   <!-- Avalonia's Win32 native-control host creates a child window, which needs
        the process to declare the operating systems it supports; without this

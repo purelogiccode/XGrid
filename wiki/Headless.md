@@ -1,6 +1,6 @@
 # Headless and command line
 
-`XGrid.Frontend.Avalonia` accepts settings overrides and can run the console
+`XGrid` accepts settings overrides and can run the console
 without opening the shell window. The core still boots and renders off-screen;
 the run counts published frames for scripts and benchmarks.
 
@@ -9,25 +9,25 @@ the run counts published frames for scripts and benchmarks.
 Boot a disc for 30 seconds:
 
 ```text
-XGrid.Frontend.Avalonia.exe --headless --seconds 30 --disc "D:\Games\Halo.iso"
+XGrid.exe --headless --seconds 30 --disc "D:\Games\Halo.iso"
 ```
 
 Stop after 1,800 frames and write the JSON report:
 
 ```text
-XGrid.Frontend.Avalonia.exe --headless --frames 1800 --summary run.json --disc "D:\Games\Halo.iso"
+XGrid.exe --headless --frames 1800 --summary run.json --disc "D:\Games\Halo.iso"
 ```
 
 Benchmark with a fixed frame budget (600 frames by default):
 
 ```text
-XGrid.Frontend.Avalonia.exe --benchmark --summary bench.json --disc "D:\Games\Halo.iso"
+XGrid.exe --benchmark --summary bench.json --disc "D:\Games\Halo.iso"
 ```
 
 Use explicit firmware and an isolated data folder:
 
 ```text
-XGrid.Frontend.Avalonia.exe --headless --seconds 20 ^
+XGrid.exe --headless --seconds 20 ^
   --data-dir D:\Bench\data ^
   --core xemu\dist\xemu.exe ^
   --bios data\xemu\Complex_4627.bin ^

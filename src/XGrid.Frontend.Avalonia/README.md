@@ -2,7 +2,7 @@
 
 Cross-platform desktop shell for the maintained xemu core. The same project
 builds for Windows, Linux and macOS. Windows and Linux release archives bundle
-the core; macOS archives carry the shell only.
+the core; macOS and ARM64 are deferred.
 
 ## Run
 

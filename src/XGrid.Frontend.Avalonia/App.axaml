@@ -7,7 +7,7 @@
              RequestedThemeVariant="Dark">
   <Application.Styles>
     <FluentTheme />
-    <StyleInclude Source="avares://XGrid.Frontend.Avalonia/Styles/Theme.axaml" />
+    <StyleInclude Source="avares://XGrid/Styles/Theme.axaml" />
   </Application.Styles>
 
   <Application.DataTemplates>

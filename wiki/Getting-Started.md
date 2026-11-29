@@ -28,7 +28,7 @@
 1. Download the release archive. The **Windows and Linux x64 frontend** archives
    include the emulator under `core/xemu/`; macOS and ARM64 are deferred.
 2. Extract it anywhere. The application is portable.
-3. Run `XGrid.Frontend.Avalonia` (`./XGrid.Frontend.Avalonia` on Linux).
+3. Run `XGrid` (`./XGrid` on Linux).
 
 Release archives are self-contained; no .NET runtime is needed. Verify the
 published SHA-256 checksum before running.

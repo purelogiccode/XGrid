@@ -50,8 +50,8 @@ beside the archive. Do not run archives from a mirror you do not trust.
 
 1. Extract the archive into a folder you can write to.
 2. Start the application:
-   - **Windows:** `XGrid.Frontend.Avalonia.exe`
-   - **Linux:** `./XGrid.Frontend.Avalonia`
+   - **Windows:** `XGrid.exe`
+   - **Linux:** `./XGrid`
  3. On first run, XGrid creates its data folder, an empty configuration file and
    the generated core working directory.
 

@@ -44,7 +44,7 @@ $qemuImg = @(
     (Join-Path $root 'xemu/dist/qemu-img.exe'),
     (Join-Path $root 'xemu/build/qemu-img.exe')
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-$frontend = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.Frontend.Avalonia.exe'
+$frontend = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.exe'
 $firmware = Join-Path $root 'data/xemu'
 
 if ($null -eq $qemuImg) {

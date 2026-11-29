@@ -60,7 +60,7 @@ A positional argument that ends in `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or
 `.bin` is treated as `--disc` and implies `--autostart`:
 
 ```text
-XGrid.Frontend.Avalonia.exe -f "D:\Games\Halo.iso"
+XGrid.exe -f "D:\Games\Halo.iso"
 ```
 
 Use `--` to stop parsing; every following argument is passed to Avalonia
@@ -80,7 +80,7 @@ time limit runs until that many frames, so combine both when the guest might
 never reach the limit. `Ctrl+C` also stops it cleanly.
 
 ```text
-XGrid.Frontend.Avalonia.exe --headless --seconds 30 --disc "D:\Games\Halo.iso"
+XGrid.exe --headless --seconds 30 --disc "D:\Games\Halo.iso"
 ```
 
 The console output and JSON report are documented in

@@ -14,13 +14,13 @@ run, for example `--locale de`, `--locale ja` or `--locale pt-br`.
 Boot a disc for 30 seconds and write a JSON report:
 
 ```text
-XGrid.Frontend.Avalonia.exe --headless --seconds 30 --summary run.json --disc "D:\Games\Halo.iso"
+XGrid.exe --headless --seconds 30 --summary run.json --disc "D:\Games\Halo.iso"
 ```
 
 Stop after 1,800 published frames instead of a wall-clock limit:
 
 ```text
-XGrid.Frontend.Avalonia.exe --headless --frames 1800 --disc "D:\Games\Halo.iso"
+XGrid.exe --headless --frames 1800 --disc "D:\Games\Halo.iso"
 ```
 
 On Linux and macOS, use the executable name without `.exe`.
@@ -32,7 +32,7 @@ comparable. With no limit it stops after 600 presented frames; `--frames` or
 `--seconds` still takes precedence.
 
 ```text
-XGrid.Frontend.Avalonia.exe --benchmark --disc "D:\Games\Halo.iso" --summary bench.json
+XGrid.exe --benchmark --disc "D:\Games\Halo.iso" --summary bench.json
 ```
 
 Keep the renderer, scale, filtering and host identical between runs, and use a
@@ -51,7 +51,7 @@ Run against explicit firmware and a scratch hard disk, using an isolated data
 folder:
 
 ```text
-XGrid.Frontend.Avalonia.exe --headless --seconds 20 ^
+XGrid.exe --headless --seconds 20 ^
   --data-dir D:\Bench\data ^
   --core xemu\dist\xemu.exe ^
   --bios data\xemu\Complex_4627.bin ^
@@ -161,7 +161,7 @@ folder:
 ```powershell
 $env:XGRID_DISABLE_STATISTICS = '1'
 $env:XGRID_DISABLE_UPDATE_CHECK = '1'
-XGrid.Frontend.Avalonia.exe --headless --seconds 15 `
+XGrid.exe --headless --seconds 15 `
   --data-dir C:\ci\xgrid-data `
   --disc C:\ci\games\smoke.iso `
   --summary C:\ci\artifacts\smoke.json

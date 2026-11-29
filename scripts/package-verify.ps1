@@ -306,7 +306,7 @@ try {
                     Fail "$file is missing licenses/$text"
                 }
             }
-            $exe = if ($app -eq 'cli') { 'XGrid.Cli' } else { 'XGrid.Frontend.Avalonia' }
+            $exe = if ($app -eq 'cli') { 'XGrid.Cli' } else { 'XGrid' }
             $exeName = if ($isWindowsRid) { "$exe.exe" } else { $exe }
             if (-not $archive.Names.ContainsKey($exeName)) { Fail "$file is missing $exeName" }
             elseif ($archive.Head.ContainsKey($exeName)) {

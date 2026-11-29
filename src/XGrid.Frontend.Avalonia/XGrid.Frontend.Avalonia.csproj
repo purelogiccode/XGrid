@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>XGrid.Frontend.Avalonia</RootNamespace>
-    <AssemblyName>XGrid.Frontend.Avalonia</AssemblyName>
+    <AssemblyName>XGrid</AssemblyName>
     <IsPackable>false</IsPackable>
     <!-- The source-generated LibraryImport marshalling for the host console
          attachment uses unsafe code. -->

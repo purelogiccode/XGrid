@@ -5,7 +5,7 @@ game.
 
 ## 1. Start the shell
 
-Launch `XGrid.Frontend.Avalonia`. The Library page opens with the console
+Launch `XGrid`. The Library page opens with the console
 powered off. On a fresh install, a **first-run wizard** asks for the BIOS, EEPROM
 and hard-disk images and an optional game folder.
 

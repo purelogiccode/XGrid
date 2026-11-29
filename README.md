@@ -200,7 +200,7 @@ in the release notes and
    Windows and Linux x64 frontend archives include the XGrid core under
    `core/xemu/`.
 2. **Extract** the archive anywhere you can write to. There is no installer.
-3. **Run** `XGrid.Frontend.Avalonia` (`XGrid.Frontend.Avalonia.exe` on Windows).
+3. **Run** `XGrid` (`XGrid.exe` on Windows).
 4. **Finish the first-run wizard** with your BIOS, EEPROM and HDD image, then add
    a folder of games.
 5. **Pick a game** in **Library**, or use **Emulation → Power On / Off** (`F5`)

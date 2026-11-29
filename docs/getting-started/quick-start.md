@@ -27,8 +27,8 @@ published yet, build the tree with
 
 | Platform | Run |
 | --- | --- |
-| Windows | `XGrid.Frontend.Avalonia.exe` |
-| Linux | `./XGrid.Frontend.Avalonia` |
+| Windows | `XGrid.exe` |
+| Linux | `./XGrid` |
 | macOS | Deferred to a later release. |
 
 Keep the extracted folder together. The packaged core lives under `core/xemu/`.

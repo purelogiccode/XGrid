@@ -3,7 +3,7 @@
 param([int]$Seconds = 20)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.Frontend.Avalonia.exe'
+$exe = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.exe'
 $env:XGRID_FRONTEND_DATA_DIR = (Join-Path $env:TEMP 'xgrid-a0-shell')
 $env:XGRID_FRONTEND_TRACE = '1'
 

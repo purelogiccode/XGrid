@@ -142,7 +142,7 @@ public sealed record LaunchArguments
         XGrid - Xbox emulator shell
 
         Usage:
-          XGrid.Frontend.Avalonia [options] [disc-image]
+          XGrid [options] [disc-image]
 
         Session:
           --autostart                 Power on as soon as the shell is ready.
