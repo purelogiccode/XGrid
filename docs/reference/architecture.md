@@ -105,14 +105,14 @@ a **reference oracle** for validation. They are not the product path.
 
 ### Linux
 
-The packaged `linux-x64` frontend archive carries the standalone core under
-`core/xemu/`. The shell starts it as a separate process, and the core owns its
+The packaged `linux-x64` and `linux-arm64` frontend archives and AppImages carry
+the standalone core under `core/xemu/`. The shell starts it as a separate process, and the core owns its
 SDL window: presentation, filters, overlay, keyboard and gamepad input stay
 inside the core. The shell keeps the library, settings, logs and screenshots.
 
 Native in-window embedding and the host pad sink are Windows-only, so save
-states, pause/step and disc swap are unavailable there. macOS and ARM64 packages
-are deferred until native cores and launch tests exist.
+states, pause/step and disc swap are unavailable there. macOS is deferred until
+a native core and launch test exist.
 
 On Unix, `RequestStop` sends `SIGTERM`, which QEMU handles as a shutdown request,
 so the core flushes storage instead of being killed.

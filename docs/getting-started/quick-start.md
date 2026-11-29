@@ -8,14 +8,15 @@ fewest steps. The detailed versions are
 
 You need:
 
-- a Windows 10/11 x64 or Linux x64 machine;
+- a Windows 10/11 x64/ARM64 or Linux x64/ARM64 machine;
 - your own legally obtained Xbox **BIOS**, **MCPX boot ROM**, **EEPROM** and
   **hard-disk image**;
 - at least one game image (ISO/XISO, CHD, CCI or ZArchive), or the HDD dashboard
   is enough to start.
 
-XGrid ships no firmware or game data. The 0.1.0 Windows and Linux x64 frontend
-archives include the emulator; macOS and ARM64 are deferred.
+XGrid ships no firmware or game data. The 0.2.0 Windows and Linux x64/ARM64
+frontend archives include the emulator; Linux AppImages bundle the same tree.
+macOS is deferred.
 
 ## 1. Download and extract
 
@@ -27,8 +28,9 @@ published yet, build the tree with
 
 | Platform | Run |
 | --- | --- |
-| Windows | `XGrid.exe` |
-| Linux | `./XGrid` |
+| Windows x64/ARM64 | `XGrid.exe` |
+| Linux archive | `./XGrid` |
+| Linux AppImage | `chmod +x XGrid-linux-*.AppImage`, then run it |
 | macOS | Deferred to a later release. |
 
 Keep the extracted folder together. The packaged core lives under `core/xemu/`.

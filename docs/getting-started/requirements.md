@@ -7,11 +7,11 @@ This page lists what XGrid needs to run. For building XGrid itself, see
 
 | Item | Requirement |
 | --- | --- |
-| **Windows** | Windows 10 or 11, x64. This is the fully integrated target. |
-| **Linux** | Linux x64. The frontend archive bundles the standalone core, which presents in its own SDL window. Shell save states, pause/step and live disc swap need the Windows in-process core; the core's own window handles Space fast-forward. |
-| **macOS** | Not part of 0.1.0; a full package needs a native core and launch test first. |
-| **CPU** | A modern x64 processor. QEMU TCG is CPU-intensive; faster single-core performance matters most. |
-| **GPU** | An OpenGL-capable GPU with current drivers. Vulkan is offered only when the core build includes it. Direct3D 11 is not enabled in 0.1.0. |
+| **Windows** | Windows 10 or 11, x64 or ARM64. This is the fully integrated target; ARM64 is tested on Windows 11. |
+| **Linux** | Linux x64 or ARM64. The frontend archive and AppImage bundle the standalone core, which presents in its own SDL window. Shell save states, pause/step and live disc swap need the Windows in-process core; the core's own window handles Space fast-forward. |
+| **macOS** | Not part of 0.2.0; a full package needs a native core and launch test first. |
+| **CPU** | A modern x64 or ARM64 processor. QEMU TCG is CPU-intensive; faster single-core performance matters most. |
+| **GPU** | An OpenGL-capable GPU with current drivers. Vulkan is offered only when the core build includes it. Direct3D 11 is not enabled in 0.2.0. |
 | **RAM** | 4 GB or more recommended. The emulated Xbox uses 64 MB (retail) or 128 MB (debug kit). |
 | **Disk** | Space for the application, firmware, HDD image, cover cache and your disc images. Save states live inside the HDD image and need free space there. |
 

@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.1.0.md"><img alt="Version: 0.1.0 alpha" src="https://img.shields.io/badge/version-0.1.0-blue"></a>
+  <a href="docs/release-notes/v0.2.0.md"><img alt="Version: 0.2.0 alpha" src="https://img.shields.io/badge/version-0.2.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
 </p>
@@ -101,7 +101,7 @@ application.
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
-| **Platforms** | Windows 10/11 x64 (full integration), Linux x64 (bundled core in its own window). macOS and ARM64 are deferred. |
+| **Platforms** | Windows 10/11 x64 and ARM64 (full integration), Linux x64 and ARM64 (bundled core in its own window), Linux AppImages. macOS is deferred. |
 
 ## The XGrid core
 
@@ -130,16 +130,17 @@ release-for-release.
 
 ## Requirements
 
-XGrid is a portable application: download, extract and run. The 0.1.0 release
-ships Windows and Linux x64 frontend archives with the XGrid core. macOS and the
-ARM64 targets are deferred until native cores and launch tests exist.
+XGrid is a portable application: download, extract and run. The 0.2.0 release
+ships Windows and Linux x64/ARM64 frontend archives with the XGrid core, plus
+Linux x64 and ARM64 AppImages. macOS is deferred until a native core and launch
+test exist.
 
 ### Host
 
 | Host | Requirement |
 | --- | --- |
-| **OS** | Windows 10/11 x64 or Linux x64. macOS and ARM64 are deferred. |
-| **CPU** | A modern x64 processor; QEMU TCG is CPU-intensive |
+| **OS** | Windows 10/11 x64 or ARM64; Linux x64 or ARM64. macOS is deferred. |
+| **CPU** | A modern x64 or ARM64 processor; QEMU TCG is CPU-intensive |
 | **GPU** | OpenGL-capable GPU with current drivers; Vulkan only when the core was built with it |
 | **RAM** | 4 GB or more recommended (the guest uses 64 MB or 128 MB) |
 | **Storage** | Space for the app, firmware, HDD image and your disc images |
@@ -197,8 +198,8 @@ in the release notes and
 ## Quick start
 
 1. **Download** the [latest release](https://github.com/purelogiccode/XGrid/releases).
-   Windows and Linux x64 frontend archives include the XGrid core under
-   `core/xemu/`.
+   Windows and Linux x64/ARM64 frontend archives include the XGrid core under
+   `core/xemu/`; the Linux AppImages bundle the same tree.
 2. **Extract** the archive anywhere you can write to. There is no installer.
 3. **Run** `XGrid` (`XGrid.exe` on Windows).
 4. **Finish the first-run wizard** with your BIOS, EEPROM and HDD image, then add
@@ -262,8 +263,8 @@ notes.
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap, mapped pads |
-| **Linux x64** | Frontend archive bundles the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap, mapped pads |
+| **Linux x64 and ARM64** | Frontend archive and AppImage bundle the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
 | **macOS** | Deferred to a later release. |
 
 XGrid is **alpha software**. The core is mature; the shell, media drivers and

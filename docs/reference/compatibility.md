@@ -22,7 +22,7 @@ point, but XGrid's patches and media drivers can change the result.
 | 64 MB and 128 MB guest RAM | Supported |
 | OpenGL renderer | Supported |
 | Vulkan renderer | Only when the core build includes it |
-| Direct3D 11 renderer | Not enabled in 0.1.0; development-only source |
+| Direct3D 11 renderer | Not enabled in 0.2.0; development-only source |
 | NULL/headless renderer | Supported, no picture |
 | Keyboard input | Supported |
 | XInput controllers, players 1–4 | Supported on Windows |
@@ -43,8 +43,8 @@ point, but XGrid's patches and media drivers can change the result.
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
 | Console screenshots | Core-side with in-process hosting; canvas-only shell capture in a Windows separate process; whole-window fallback when no console or on Linux |
 | Headless runs and CLI overrides | Supported with the XGrid core |
-| Linux core from the tracked tree | Supported as a separate process with its own window |
-| macOS core | Not part of 0.1.0; deferred until a native core and launch test exist |
+| Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process with its own window |
+| macOS core | Not part of 0.2.0; deferred until a native core and launch test exist |
 
 ## Sega Chihiro
 
@@ -66,7 +66,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the integrated emulation host** | In-process hosting, embedded picture, save states, pause/step, live disc swap and shell-mapped pads are Windows-only. The `linux-x64` archive bundles the standalone core, which presents and reads input through its own window; headless runs use the shared-memory sink there too. macOS and ARM64 packages are deferred until native cores and launch tests exist. |
+| **Windows is the integrated emulation host** | In-process hosting, embedded picture, save states, pause/step, live disc swap and shell-mapped pads are Windows-only. The `linux-x64` and `linux-arm64` archives and AppImages bundle the standalone core, which presents and reads input through its own window; headless runs use the shared-memory sink there too. macOS is deferred until a native core and launch test exist. |
 | **Save states are in-process only** | The separate-process host has no ABI for snapshot control, so manual slots and automatic session save/resume require in-process hosting. |
 | **Pause, frame stepping and disc swap need in-process hosting** | Fast-forward also works in a separate process through the core window on Windows. On Linux, power off before changing a disc and use the core's own window for Space fast-forward. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |
@@ -75,7 +75,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | **Chihiro GD-ROMs need conversion** | The ported machine boots FATX netboot `.bin` images. Xbox-format `XBOXOG - Chihiro` ISOs convert in Settings or with `XGrid.Cli chihiro-netboot`; Redump cue/bin sets and MAME `.chd` files convert with the game's MAME key ZIP. Direct GD-ROM emulation is not available. |
 | **Chihiro network titles need the network firmware** | Put `ver1305.bin` in the firmware folder. MJ2, MJ3, MJ3 Evolution and OutRun 2 SP check its version; the MJ titles then wait for their cabinet network. |
 | **Chihiro audio is incomplete** | Upstream xemu's Chihiro audio emulation can produce silence or missing effects. The WAV capture and the Xbox audio path work. |
-| **Direct3D 11 is disabled in 0.1.0** | The source tree keeps the development backend, but release cores are built without it. OpenGL is the compatibility default. |
+| **Direct3D 11 is disabled in 0.2.0** | The source tree keeps the development backend, but release cores are built without it. OpenGL is the compatibility default. |
 | **No firmware or games** | Everything copyrighted must come from the user. |
 | **Alpha shell** | UI and settings may change between releases. |
 
@@ -84,7 +84,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 - The build writes `xgrid-core.json` with the renderers it compiled.
 - A build without Vulkan hides Vulkan in Settings and coerces a saved Vulkan
   choice to OpenGL.
-- Direct3D 11 is development-only in 0.1.0: release cores are built without it,
+- Direct3D 11 is development-only in 0.2.0: release cores are built without it,
   and a saved `D3D11` choice is coerced to OpenGL.
 - The NULL renderer runs the machine with no picture; use it for diagnostics.
 

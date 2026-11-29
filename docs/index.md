@@ -91,8 +91,8 @@ Read [Sega Chihiro](guides/chihiro.md).
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap and shell-mapped pads |
-| **Linux x64** | Frontend archive bundles the standalone core. The core presents and reads input in its own SDL window; shell save states, pause/step and disc swap are unavailable |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap and shell-mapped pads |
+| **Linux x64 and ARM64** | Frontend archive and AppImage bundle the standalone core. The core presents and reads input in its own SDL window; shell save states, pause/step and disc swap are unavailable |
 | **macOS** | Deferred to a later release; a full package needs a native core and launch test. |
 
 ## Project status
@@ -111,7 +111,7 @@ Known limitations:
   only.
 - CHD and CCI are read-only. Keep the HDD image writable if you use save states.
 - Chihiro audio and network titles have upstream limitations.
-- macOS and ARM64 packages are deferred until native cores and launch tests exist.
+- macOS is deferred until a native core and launch test exist.
 
 ## Documentation map
 

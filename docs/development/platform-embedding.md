@@ -9,7 +9,7 @@ surface is attached to the Avalonia window**.
 | Target | Presentation | Status |
 | --- | --- | --- |
 | Windows x64 | Core window reparented into the game view (Win32 child HWND) | Implemented |
-| Windows ARM64 | Same Win32 path | Code path ready; needs an ARM64 core build and `win-arm64` packaging |
+| Windows ARM64 | Same Win32 path | Native ARM64 core and `win-arm64` packaging are in place |
 | Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Not implemented; core opens its own window |
 | Linux x64/ARM64, Wayland | Core creates a `wl_subsurface` under the Avalonia surface (or a DMA-BUF texture bridge) | Not implemented; core opens its own window |
 | macOS Apple Silicon | Core's `NSView` added as a subview of the Avalonia host view | Not implemented; core opens its own window |

@@ -27,7 +27,7 @@ Native in-window embedding is Windows-only for now. On Linux the core
 opens its own SDL window outside the game view; use that window for the picture,
 filters and input. The shell keeps the library, settings, log and screenshots.
 
-macOS and ARM64 packages are deferred until native cores and launch tests exist.
+macOS is deferred until a native core and launch test exist.
 Headless Linux runs use the POSIX shared-memory display sink, so the core still
 renders off-screen with no visible window.
 
@@ -76,7 +76,7 @@ filtering** setting is separate.
 These belong to the emulator and affect the picture before the final blit:
 
 - **Renderer** - OpenGL, Vulkan (when compiled) or Null. Direct3D 11 is
-  development-only and is not offered in 0.1.0.
+  development-only and is not offered in 0.2.0.
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** — linear or nearest.
@@ -94,7 +94,7 @@ These belong to the emulator and affect the picture before the final blit:
 
 When the core reports that Vulkan is not compiled in, XGrid removes Vulkan from
 the renderer list and coerces a saved Vulkan choice to OpenGL with a warning in
-the Activity log. Direct3D 11 is disabled in the 0.1.0 release core.
+the Activity log. Direct3D 11 is disabled in the 0.2.0 release core.
 
 ## Fullscreen
 

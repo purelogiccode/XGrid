@@ -13,7 +13,11 @@ archive is published yet, build the tree with
 | Archive | Platform | Contains |
 | --- | --- | --- |
 | `XGrid-frontend-win-x64.zip` | Windows 10/11 x64 | Avalonia shell **and** the emulator core under `core/xemu/` |
+| `XGrid-frontend-win-arm64.zip` | Windows 11 ARM64 | Avalonia shell **and** the emulator core under `core/xemu/` |
 | `XGrid-frontend-linux-x64.tar.gz` | Linux x64 | Avalonia shell **and** the standalone core under `core/xemu/` |
+| `XGrid-frontend-linux-arm64.tar.gz` | Linux ARM64 | Avalonia shell **and** the standalone core under `core/xemu/` |
+| `XGrid-linux-x64.AppImage` | Linux x64 | Single-file application with the shell and core |
+| `XGrid-linux-arm64.AppImage` | Linux ARM64 | Single-file application with the shell and core |
 | `XGrid-cli-<rid>.zip` / `.tar.gz` | all RIDs | Validation CLI and managed reference harness |
 
 The archives are self-contained: you do not need to install .NET.
@@ -22,10 +26,11 @@ Every release tree also contains the license set, a `VERSION` file,
 `RELEASE-NOTES.md`, per-RID `SHA256SUMS-<rid>.txt`, a combined
 `SHA256SUMS.txt` and `package-manifest.json`.
 
-> **Platform note.** Windows has the full shell integration. The Linux frontend
-> archive bundles the standalone core, which presents and reads input through
-> SDL in its own window; save states, pause/step, fast-forward and live disc
-> swap need the Windows in-process core. macOS, Windows ARM64 and Linux ARM64 are deferred until native cores and launch tests are available.
+> **Platform note.** Windows x64 and ARM64 have the full shell integration. The
+> Linux frontend archives and AppImages bundle the standalone core, which
+> presents and reads input through SDL in its own window; save states,
+> pause/step, fast-forward and live disc swap need the Windows in-process core.
+> macOS is deferred until a native core and launch test are available.
 
 ## Verify the download
 
@@ -40,7 +45,8 @@ Linux:
 
 ```bash
 sha256sum -c SHA256SUMS-linux-x64.txt
-# or
+# or verify an AppImage directly
+sha256sum XGrid-linux-x64.AppImage
 ```
 
 Compare the value with the official release page or the checksum file published
@@ -50,22 +56,24 @@ beside the archive. Do not run archives from a mirror you do not trust.
 
 1. Extract the archive into a folder you can write to.
 2. Start the application:
-   - **Windows:** `XGrid.exe`
-   - **Linux:** `./XGrid`
- 3. On first run, XGrid creates its data folder, an empty configuration file and
+   - **Windows x64 or ARM64:** `XGrid.exe`
+   - **Linux archive:** `./XGrid`
+   - **Linux AppImage:** `chmod +x XGrid-linux-*.AppImage`, then run it
+3. On first run, XGrid creates its data folder, an empty configuration file and
    the generated core working directory.
 
 ### Linux runtime packages
 
-The Linux core is built against the host's system libraries rather than
-bundling them. The release notes list the exact set; install the runtime
-packages if they are missing. Typical names include SDL3, GLib, libepoxy, zstd,
-lz4 and the usual X11/Wayland client libraries.
+The Linux tar.gz core is built against the host's system libraries rather than
+bundling them. The AppImage bundles the core's non-system libraries, but still
+uses the host OpenGL driver, X11/Wayland client libraries and audio stack.
+Typical runtime packages include SDL3, GLib, libepoxy, zstd, lz4 and the usual
+X11/Wayland client libraries.
 
-### macOS and ARM64
+### macOS
 
-macOS and Windows/Linux ARM64 packages are deferred until native cores and
-launch tests exist. The 0.1.0 release ships Windows and Linux x64 only.
+macOS remains deferred until a native core and launch test exist. It is not part
+of 0.2.0.
 
 ## Data folder
 
@@ -73,7 +81,7 @@ launch tests exist. The 0.1.0 release ships Windows and Linux x64 only.
 | --- | --- |
 | Windows | `%APPDATA%\XGrid\` |
 | Linux | `~/.config/XGrid/` (the platform application-data folder) |
-| macOS | Deferred; not part of 0.1.0. |
+| macOS | Deferred; not part of 0.2.0. |
 
 Set `XGRID_FRONTEND_DATA_DIR` to use a portable or test-specific folder, or pass
 `--data-dir <path>` for a single session. The application folder is never
@@ -85,7 +93,7 @@ Logs live separately under the per-user local application-data folder:
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\XGrid\logs` |
 | Linux | `~/.local/share/XGrid/logs` |
-| macOS | Deferred; not part of 0.1.0. |
+| macOS | Deferred; not part of 0.2.0. |
 
 ## First launch warnings
 

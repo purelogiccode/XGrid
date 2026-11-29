@@ -148,7 +148,7 @@ LGPL-2.1-or-later and DES BSD-3-Clause); provenance is in
 - presentation through a D3D11 readback into the core's GL display texture.
 
 It is a **preview** backend. It is compiled only on Windows and only offered when
-`xgrid-core.json` lists `D3D11` only in development builds. Release 0.1.0 builds the core with `xgrid_d3d11=false`; upstream has OpenGL, Vulkan and NULL only.
+`xgrid-core.json` lists `D3D11` only in development builds. Release 0.2.0 builds the core with `xgrid_d3d11=false`; upstream has OpenGL, Vulkan and NULL only.
 
 ### Other new files
 
