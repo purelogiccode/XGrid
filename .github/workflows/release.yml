@@ -3,13 +3,14 @@ name: Release
 # Verify the tree on Windows and Linux, publish shell-only binaries for every
 # platform, generate an SBOM, attest build provenance and create a DRAFT
 # GitHub release. The release artifact is the local `dist/` tree produced by
-# scripts/package.ps1: it bundles the Windows and Linux cores. Upload that tree
-# over the draft before publishing; do not publish these shell-only archives
-# as-is.
+# scripts/package.ps1: it bundles the Windows and Linux core for both x64 and
+# ARM64. Upload that tree over the draft before publishing; do not publish
+# these shell-only archives as-is.
 #
 # Manual only: enable the tag trigger when releases are ready. The jobs run on
 # the organization self-hosted runners; macOS verification is skipped, but the
-# publish job runs on the Linux x64 self-hosted runner.
+# publish job runs on the Linux x64 self-hosted runner and cross-publishes all
+# four release RIDs.
 on:
   workflow_dispatch:
 
@@ -135,7 +136,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rid: [win-x64, linux-x64]
+        rid: [win-x64, win-arm64, linux-x64, linux-arm64]
     steps:
       - uses: actions/checkout@v7
 

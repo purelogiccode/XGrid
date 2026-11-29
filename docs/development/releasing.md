@@ -27,13 +27,15 @@ pwsh -File scripts/package.ps1
 Optional:
 
 ```powershell
-pwsh -File scripts/package.ps1 -Version 0.1.0 -Rids win-x64,linux-x64
+pwsh -File scripts/package.ps1 -Version 0.2.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64
 ```
 
 The script publishes the CLI and frontend self-contained for:
 
 - `win-x64`
+- `win-arm64`
 - `linux-x64`
+- `linux-arm64`
 
 It writes deterministic archives with fixed timestamps, sorted entries, the
 license set, release notes, `VERSION`, per-RID checksums and
@@ -81,17 +83,48 @@ outputs in per-RID folders, then pass the parent directory:
 
 ```text
 cores/
-  win-x64/       # xemu/dist from Windows
-  linux-x64/     # xemu/dist from Linux
+  win-x64/       # xemu/dist from Windows x64
+  win-arm64/     # xemu/dist from Windows ARM64
+  linux-x64/     # xemu/dist from Linux x64
+  linux-arm64/   # xemu/dist from Linux ARM64
 ```
 
 ```powershell
 pwsh -File scripts/package.ps1 -CoreRoot cores
 ```
 
-The packager refuses a requested `win-x64` or `linux-x64` archive without its
+The packager refuses a requested `win-*` or `linux-*` archive without its
 core. `-SkipCore` is a development escape and produces archives that cannot
 emulate; `package-verify.ps1` accepts that tree only with `-SkipCoreCheck`.
+
+### Linux AppImage
+
+Build the AppImage on the Linux host that also built the core, using the
+published frontend directory from `publish/frontend/<rid>/` or the extracted
+`XGrid-frontend-linux-<arch>.tar.gz` when packaging on another host:
+
+```bash
+bash scripts/build-linux-appimage.sh \
+  --source publish/frontend/linux-x64 \
+  --output /tmp/XGrid-linux-x64.AppImage
+```
+
+Set `APPIMAGETOOL` or pass `--tool` when `appimagetool` is not in `PATH`.
+Repeat on the ARM64 host for `linux-arm64`. Stage the results under the
+parent directory passed to `-AppImageRoot`:
+
+```text
+appimages/
+  linux-x64/XGrid-linux-x64.AppImage
+  linux-arm64/XGrid-linux-arm64.AppImage
+```
+
+```powershell
+pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages
+```
+
+The package verifier checks the AppImage ELF machine, SHA-256 sum, per-RID
+checksum file and manifest row.
 
 macOS is deferred until a native core and launch test exist. A flat Mach-O
 core staged under `cores/osx-arm64/` can be packaged later.
@@ -108,8 +141,8 @@ pwsh -File scripts/package-verify.ps1
 ```
 
 The same gate runs at the end of `scripts/package.ps1`. A release host runs it
-for the two release RIDs; the tree carries four archives, the per-RID and
-combined checksum files and `package-manifest.json`.
+for the four release RIDs; the tree carries eight archives, two Linux
+AppImages, the per-RID and combined checksum files and `package-manifest.json`.
 
 The gate checks:
 
@@ -139,6 +172,7 @@ because it is the path that bundles and verifies the per-platform cores.
 dist/
   XGrid-cli-<rid>.zip|.tar.gz
   XGrid-frontend-<rid>.zip|.tar.gz
+  XGrid-linux-<arch>.AppImage
   SHA256SUMS-<rid>.txt
   SHA256SUMS.txt
   package-manifest.json
@@ -146,12 +180,12 @@ dist/
 
 When the tree is final:
 
-1. Tag the clean commit (`git tag -a v0.1.0 -m "XGrid 0.1.0"`).
+1. Tag the clean commit (`git tag -a v0.2.0 -m "XGrid 0.2.0"`).
 2. Create a draft release and upload the verified tree:
 
    ```powershell
-   gh release create v0.1.0 dist/* --draft --title "XGrid 0.1.0" `
-     --notes-file docs/release-notes/v0.1.0.md
+   gh release create v0.2.0 dist/* --draft --title "XGrid 0.2.0" `
+     --notes-file docs/release-notes/v0.2.0.md
    ```
 
 3. Inspect the assets and checksums, then publish the draft.

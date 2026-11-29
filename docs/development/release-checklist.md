@@ -18,16 +18,19 @@ means a new commit and a new package.
 Build each core on its own host:
 
 ```powershell
-pwsh -File scripts/build-native-xemu.ps1   # Windows
+pwsh -File scripts/build-native-xemu.ps1                        # Windows x64
+pwsh -File scripts/build-native-xemu.ps1 -Architecture arm64    # Windows ARM64
 ```
 
 ```bash
-bash scripts/build-native-xemu.sh          # Linux
+bash scripts/build-native-xemu.sh          # Linux x64 and Linux ARM64
 ```
 
 - [ ] Windows `win-x64` core built.
+- [ ] Windows `win-arm64` core built.
 - [ ] Linux `linux-x64` core built and stripped.
-- [ ] macOS and ARM64 are not part of the 0.1.0 release matrix.
+- [ ] Linux `linux-arm64` core built and stripped.
+- [ ] macOS remains outside the release matrix.
 - [ ] `xgrid-core.json` is present beside each core.
 - [ ] Native dependency records are current.
 
@@ -62,19 +65,30 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 ## 5. Package and verify
 
 ```powershell
+# First pass produces the per-RID frontend archives.
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,linux-x64 `
-  -CoreRoot wt-data/release-cores
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
+  -CoreRoot wt-data/release-cores -NoVerify
+
+# On the matching Linux host, extract XGrid-frontend-linux-<arch>.tar.gz and:
+# bash scripts/build-linux-appimage.sh --source <extracted> `
+#   --output wt-data/appimages/linux-<arch>/XGrid-linux-<arch>.AppImage
+
+# Second pass adds the AppImages to the checksums and manifest.
+pwsh -File scripts/package.ps1 -Version <version> `
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
+  -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Four archives: CLI and frontend for two RIDs.
+- [ ] Eight archives: CLI and frontend for four RIDs.
+- [ ] Two Linux AppImages with the matching ELF machine.
 - [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
 - [ ] SHA-256 files match the archives.
 - [ ] License files, notices and source-availability text are present.
 - [ ] No firmware, HDD image, game data, PDB or symbol files are included.
 - [ ] Windows CLI `--version` matches the release.
-- [ ] Linux/macOS execute bits are present.
+- [ ] Linux execute bits are present.
 
 ## 6. Review legal and privacy
 

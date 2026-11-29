@@ -38,14 +38,14 @@ Accept a development tree without the Windows or Linux core (the matching
 `scripts/package.ps1 -SkipCore`). A release tree must not use this.
 
 .EXAMPLE
-pwsh -File scripts/package.ps1 -Rids win-x64,linux-x64
-pwsh -File scripts/package-verify.ps1 -Rids win-x64,linux-x64
+pwsh -File scripts/package.ps1 -Rids win-x64,win-arm64,linux-x64,linux-arm64
+pwsh -File scripts/package-verify.ps1 -Rids win-x64,win-arm64,linux-x64,linux-arm64
 #>
 [CmdletBinding()]
 param(
     [string]$Dist = 'dist',
     [string]$Version = '',
-    [string[]]$Rids = @('win-x64', 'linux-x64'),
+    [string[]]$Rids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64'),
     [switch]$SkipSmoke,
     [switch]$SkipCoreCheck
 )
@@ -126,7 +126,8 @@ try {
     }
     if (-not $SkipCoreCheck) {
         foreach ($rid in $Rids) {
-            if (($rid -eq 'win-x64' -or $rid -eq 'linux-x64') -and $coreRids -notcontains $rid) {
+            if (($rid.StartsWith('win-', [StringComparison]::Ordinal) -or
+                    $rid.StartsWith('linux-', [StringComparison]::Ordinal)) -and $coreRids -notcontains $rid) {
                 Fail "package-manifest.json does not describe a core for $rid (pass -SkipCoreCheck for a development tree)"
             }
         }
@@ -203,8 +204,8 @@ try {
         $head = [System.Collections.Generic.Dictionary[string, byte[]]]::new([StringComparer]::Ordinal)
         $modes = [System.Collections.Generic.Dictionary[string, System.IO.UnixFileMode]]::new([StringComparer]::Ordinal)
 
-        # A small entry is read whole (prefix + text); a large one only needs its
-        # first four bytes, so it is never decompressed to the end.
+        # A small entry is read whole (prefix + text); a large entry keeps only
+        # its first bytes, enough for the PE/ELF machine header.
         function Add-Entry([string]$Name, [long]$Length, [System.IO.Stream]$Stream) {
             if ($Length -lt 1048576) {
                 $buffer = [System.IO.MemoryStream]::new()
@@ -212,14 +213,14 @@ try {
                     $Stream.CopyTo($buffer)
                     $bytes = $buffer.ToArray()
                     $text[$Name] = [System.Text.Encoding]::UTF8.GetString($bytes)
-                    $take = [Math]::Min(4, $bytes.Length)
+                    $take = [Math]::Min(1024, $bytes.Length)
                     $head[$Name] = if ($take -gt 0) { $bytes[0..($take - 1)] } else { [byte[]]@() }
                 }
                 finally { $buffer.Dispose() }
             }
             else {
-                $prefix = [byte[]]::new(4)
-                $read = $Stream.Read($prefix, 0, 4)
+                $prefix = [byte[]]::new(1024)
+                $read = $Stream.Read($prefix, 0, $prefix.Length)
                 $head[$Name] = if ($read -gt 0) { $prefix[0..($read - 1)] } else { [byte[]]@() }
             }
             $names[$Name] = $Length
@@ -265,6 +266,34 @@ try {
         return (($Mode -band [System.IO.UnixFileMode]::UserExecute) -ne 0) -or
                (($Mode -band [System.IO.UnixFileMode]::GroupExecute) -ne 0) -or
                (($Mode -band [System.IO.UnixFileMode]::OtherExecute) -ne 0)
+    }
+
+    # The archive's first 1 KB is enough for the executable header. The machine
+    # check catches an x64 core that was accidentally staged for an ARM64 RID.
+    function Test-PeMachine([byte[]]$Head, [int]$Expected) {
+        if ($null -eq $Head -or $Head.Length -lt 0x40) { return $false }
+        $pe = [BitConverter]::ToInt32($Head, 0x3c)
+        if ($pe -lt 0 -or ($pe + 6) -gt $Head.Length) { return $false }
+        if ($Head[$pe] -ne 0x50 -or $Head[$pe + 1] -ne 0x45 -or
+            $Head[$pe + 2] -ne 0 -or $Head[$pe + 3] -ne 0) { return $false }
+        return ([BitConverter]::ToUInt16($Head, $pe + 4) -eq $Expected)
+    }
+
+    function Get-ElfMachine([byte[]]$Head) {
+        if ($null -eq $Head -or $Head.Length -lt 20 -or
+            $Head[0] -ne 0x7f -or $Head[1] -ne 0x45 -or
+            $Head[2] -ne 0x4c -or $Head[3] -ne 0x46) { return -1 }
+        return [int]$Head[18] -bor ([int]$Head[19] -shl 8)
+    }
+
+    function Get-ExpectedPeMachine([string]$Rid) {
+        if ($Rid -eq 'win-arm64') { return 0xaa64 }
+        return 0x8664
+    }
+
+    function Get-ExpectedElfMachine([string]$Rid) {
+        if ($Rid -eq 'linux-arm64') { return 0xb7 }
+        return 0x3e
     }
 
     foreach ($rid in $Rids) {
@@ -317,6 +346,19 @@ try {
                     elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) { $magic -eq '7f454c46' }
                     else { @('cffaedfe', 'cafebabe', 'cefaedfe', 'feedfacf') -contains $magic }
                 if (-not $matchesPlatform) { Fail "$file $exeName has magic $magic, not a $rid executable" }
+                elseif ($isWindowsRid) {
+                    $expectedPe = Get-ExpectedPeMachine $rid
+                    if (-not (Test-PeMachine $archive.Head[$exeName] $expectedPe)) {
+                        Fail "$file $exeName is not a $rid PE executable"
+                    }
+                }
+                elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+                    $actualMachine = Get-ElfMachine $archive.Head[$exeName]
+                    $expectedElf = Get-ExpectedElfMachine $rid
+                    if ($actualMachine -ne $expectedElf) {
+                        Fail "$file $exeName has ELF machine 0x$($actualMachine.ToString('x2')), expected 0x$($expectedElf.ToString('x2'))"
+                    }
+                }
             }
             if (-not $isWindowsRid -and $archive.Names.ContainsKey($exeName)) {
                 # A Unix archive that loses the execute bit cannot start. The
@@ -391,6 +433,12 @@ try {
                                 if (-not $magic.StartsWith('4d5a', [StringComparison]::Ordinal)) {
                                     Fail "$file $entry is not a Windows binary"
                                 }
+                                else {
+                                    $expectedPe = Get-ExpectedPeMachine $rid
+                                    if (-not (Test-PeMachine $archive.Head[$entry] $expectedPe)) {
+                                        Fail "$file $entry is not a $rid PE binary"
+                                    }
+                                }
                             }
                         }
                     }
@@ -409,6 +457,13 @@ try {
                             }
                             if (-not $matchesPlatform) {
                                 Fail "$file $coreName has magic $magic, not a $rid executable"
+                            }
+                            elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+                                $actualMachine = Get-ElfMachine $archive.Head[$coreName]
+                                $expectedElf = Get-ExpectedElfMachine $rid
+                                if ($actualMachine -ne $expectedElf) {
+                                    Fail "$file $coreName has ELF machine 0x$($actualMachine.ToString('x2')), expected 0x$($expectedElf.ToString('x2'))"
+                                }
                             }
                         }
                         if (-not $archive.Modes.ContainsKey($coreName)) {
@@ -442,6 +497,55 @@ try {
                 finally { Remove-Item -Recurse -Force $temp }
             }
         }
+    }
+
+    # --- AppImage -------------------------------------------------------------
+    $appImageRows = @()
+    if ($manifest -and $manifest.PSObject.Properties.Name -contains 'archives') {
+        $appImageRows = @($manifest.archives | Where-Object { $_.app -eq 'appimage' })
+    }
+    foreach ($row in $appImageRows) {
+        $rid = [string]$row.rid
+        $file = [string]$row.file
+        if ($Rids -notcontains $rid) { Fail "package-manifest.json names an AppImage for $rid, which is not in the requested RIDs"; continue }
+        if (-not $rid.StartsWith('linux-', [StringComparison]::Ordinal)) { Fail "AppImage row $file is not a Linux RID"; continue }
+        $path = Join-Path $distPath $file
+        if (-not (Test-Path $path)) { Fail "missing AppImage $file"; continue }
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ([string]$row.sha256 -ne $actual) { Fail "package-manifest.json hash for $file is stale" }
+        $sumsPath = Join-Path $distPath "SHA256SUMS-$rid.txt"
+        if (-not (Test-Path $sumsPath)) { Fail "missing SHA256SUMS-$rid.txt for $file" }
+        else {
+            $sums = @{}
+            foreach ($line in Get-Content $sumsPath) {
+                if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') { $sums[$Matches[2].Trim()] = $Matches[1].ToLowerInvariant() }
+            }
+            if (-not $sums.ContainsKey($file)) { Fail "SHA256SUMS-$rid.txt does not list $file" }
+            elseif ($sums[$file] -ne $actual) { Fail "$file hash does not match SHA256SUMS-$rid.txt" }
+        }
+        $stream = [System.IO.File]::OpenRead($path)
+        try {
+            $head = [byte[]]::new(20)
+            $read = $stream.Read($head, 0, $head.Length)
+            if ($read -lt 20 -or $head[0] -ne 0x7f -or $head[1] -ne 0x45 -or $head[2] -ne 0x4c -or $head[3] -ne 0x46) {
+                Fail "$file is not an ELF AppImage"
+            }
+            else {
+                $machine = [int]$head[18] -bor ([int]$head[19] -shl 8)
+                $expectedMachine = if ($rid -eq 'linux-x64') { 0x3e } else { 0xb7 }
+                if ($machine -ne $expectedMachine) {
+                    Fail "$file has ELF machine 0x$($machine.ToString('x2')), expected 0x$($expectedMachine.ToString('x2')) for $rid"
+                }
+            }
+        }
+        finally { $stream.Dispose() }
+        $bytes = (Get-Item $path).Length
+        Write-Host ("  {0,-38} {1,8:N1} MB  {2}" -f $file, ($bytes / 1MB), $actual.Substring(0, 16))
+        $archiveRows.Add([pscustomobject]@{ File = $file; Bytes = $bytes; Sha256 = $actual; Entries = 0 })
+    }
+    if ($manifest -and $appImageRows.Count -eq 0) {
+        $stray = @(Get-ChildItem $distPath -File -Filter '*.AppImage' -ErrorAction SilentlyContinue)
+        if ($stray.Count -gt 0) { Fail "the tree carries AppImage files that package-manifest.json does not describe" }
     }
 
     # --- release notes --------------------------------------------------------

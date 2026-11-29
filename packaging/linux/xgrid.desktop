@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=XGrid
+GenericName=Xbox Emulator
+Comment=Play original Xbox games with the XGrid core
+Exec=XGrid %f
+Icon=xgrid
+Terminal=false
+Categories=Game;Emulator;
+Keywords=xbox;emulator;xemu;
+StartupNotify=true
+StartupWMClass=XGrid

@@ -35,7 +35,7 @@ Bare semantic version written to every `VERSION` file. Defaults to the
 binaries cannot disagree.
 
 .PARAMETER Rids
-Runtime identifiers to publish (default: the two release RIDs).
+Runtime identifiers to publish (default: the four release RIDs).
 
 .PARAMETER Output
 Release-tree directory, relative to the repository root (default `dist`).
@@ -44,11 +44,17 @@ Release-tree directory, relative to the repository root (default `dist`).
 Intermediate publish directory (default `publish`, already git-ignored).
 
 .PARAMETER CoreRoot
-Directory that holds per-RID core build folders (`win-x64/`, `linux-x64/`). A Windows or Linux folder is that host's `xemu/dist`
+Directory that holds per-RID core build folders (`win-x64/`, `win-arm64/`, `linux-x64/`, `linux-arm64/`). A Windows or Linux folder is that host's `xemu/dist`
 output; a macOS folder must be a flat `xemu` binary with `xgrid-core.json` and
 `LICENSE.txt`. Use it when one host packages several RIDs and the cores were
 built on their own platforms. Without it, the host's `xemu/dist` is used when
 it matches the RID being packaged.
+
+.PARAMETER AppImageRoot
+Directory that holds per-RID Linux AppImage files (`linux-x64/XGrid-linux-x64.AppImage`,
+`linux-arm64/XGrid-linux-arm64.AppImage`). Build each on its Linux host with
+`scripts/build-linux-appimage.sh`; when supplied, the AppImage joins that RID's
+checksums and the package manifest.
 
 .PARAMETER SkipCore
 Do not bundle the xemu core into any frontend archive. Development only: a
@@ -59,16 +65,18 @@ Do not run `scripts/package-verify.ps1` at the end.
 
 .EXAMPLE
 pwsh -File scripts/package.ps1
-pwsh -File scripts/package.ps1 -Version 0.1.0 -Rids win-x64,linux-x64
+pwsh -File scripts/package.ps1 -Version 0.1.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64
 pwsh -File scripts/package.ps1 -CoreRoot cores
+pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages
 #>
 [CmdletBinding()]
 param(
     [string]$Version = '',
-    [string[]]$Rids = @('win-x64', 'linux-x64'),
+    [string[]]$Rids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64'),
     [string]$Output = 'dist',
     [string]$Work = 'publish',
     [string]$CoreRoot = '',
+    [string]$AppImageRoot = '',
     [switch]$SkipCore,
     [switch]$NoVerify
 )
@@ -79,7 +87,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 Push-Location $repo
 try {
-    $supportedRids = @('win-x64', 'linux-x64')
+    $supportedRids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64')
     # `pwsh -File` passes "-Rids win-x64,linux-x64" as one literal string, so
     # split commas here instead of surprising the caller with a bad RID.
     $Rids = @($Rids | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -200,6 +208,11 @@ try {
     }
     elseif ([System.IO.Path]::IsPathRooted($CoreRoot)) { $CoreRoot }
     else { Join-Path $repo $CoreRoot }
+    $appImageRootPath = if ([string]::IsNullOrWhiteSpace($AppImageRoot)) {
+        ''
+    }
+    elseif ([System.IO.Path]::IsPathRooted($AppImageRoot)) { $AppImageRoot }
+    else { Join-Path $repo $AppImageRoot }
 
     function Get-CoreExecutable([string]$Rid) {
         if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) {
@@ -314,7 +327,8 @@ try {
     $coreLibraryRecords = @{}
     if (-not $SkipCore) {
         $requiredCoreRids = @($Rids | Where-Object {
-                $_ -eq 'win-x64' -or $_ -eq 'linux-x64'
+                $_.StartsWith('win-', [StringComparison]::Ordinal) -or
+                $_.StartsWith('linux-', [StringComparison]::Ordinal)
             })
         $missing = [System.Collections.Generic.List[string]]::new()
         foreach ($rid in $Rids) {
@@ -394,6 +408,36 @@ try {
             $sums.Add("$hash  $file")
             $archives.Add([pscustomobject]@{ file = $file; app = $app.Name; rid = $rid; bytes = $bytes; sha256 = $hash })
             Write-Host ("  {0}  {1:N1} MB  {2}" -f $file, ($bytes / 1MB), $hash.Substring(0, 16))
+        }
+
+        if ($appImageRootPath -and $rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+            $appImageName = "XGrid-$rid.AppImage"
+            $candidates = @(
+                (Join-Path $appImageRootPath "$rid/$appImageName"),
+                (Join-Path $appImageRootPath $appImageName)
+            )
+            $appImageSource = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $appImageSource) {
+                throw "missing the $rid AppImage at $($candidates -join ' or '); build it with scripts/build-linux-appimage.sh"
+            }
+            $appImagePath = Join-Path $outputPath $appImageName
+            Copy-Item $appImageSource $appImagePath -Force
+
+            $magic = [System.IO.File]::ReadAllBytes($appImagePath)[0..19]
+            if (-not ($magic[0] -eq 0x7f -and $magic[1] -eq 0x45 -and $magic[2] -eq 0x4c -and $magic[3] -eq 0x46)) {
+                throw "$appImageSource is not an ELF AppImage"
+            }
+            $machine = [int]$magic[18] -bor ([int]$magic[19] -shl 8)
+            $expectedMachine = if ($rid -eq 'linux-x64') { 0x3e } else { 0xb7 }
+            if ($machine -ne $expectedMachine) {
+                throw "$appImageSource has ELF machine 0x$($machine.ToString('x2')), expected 0x$($expectedMachine.ToString('x2')) for $rid"
+            }
+
+            $hash = (Get-FileHash $appImagePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $bytes = (Get-Item $appImagePath).Length
+            $sums.Add("$hash  $appImageName")
+            $archives.Add([pscustomobject]@{ file = $appImageName; app = 'appimage'; rid = $rid; bytes = $bytes; sha256 = $hash })
+            Write-Host ("  {0}  {1:N1} MB  {2}" -f $appImageName, ($bytes / 1MB), $hash.Substring(0, 16))
         }
 
         $sums | Set-Content -Path (Join-Path $outputPath "SHA256SUMS-$rid.txt") -Encoding utf8NoBOM

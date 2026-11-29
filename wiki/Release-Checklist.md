@@ -7,7 +7,8 @@ Build the release tree from the clean commit that will be tagged.
 - [ ] Bump `Directory.Build.props`.
 - [ ] Add/update `docs/release-notes/v<version>.md`.
 - [ ] Update the release-notes index, docs and wiki.
-- [ ] Build the Windows and Linux cores on their own hosts.
+- [ ] Build the Windows x64/ARM64 and Linux x64/ARM64 cores on their own hosts.
+- [ ] Build the two Linux AppImages with `appimagetool`.
 - [ ] Verify `xgrid-core.json` beside each core.
 
 ## Gates
@@ -41,17 +42,18 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 
 ```powershell
 pwsh -File scripts/package.ps1 -Version <version> `
-  -Rids win-x64,linux-x64 `
-  -CoreRoot wt-data/release-cores
+  -Rids win-x64,win-arm64,linux-x64,linux-arm64 `
+  -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Four archives: CLI and frontend for two RIDs.
+- [ ] Eight archives: CLI and frontend for four RIDs.
+- [ ] Two Linux AppImages with the matching ELF machine.
 - [ ] Manifest commit matches the tag and `dirty: false`.
 - [ ] Checksums match.
 - [ ] Licenses, notices and source availability present.
 - [ ] No firmware, games, symbols or PDBs.
-- [ ] Linux/macOS execute bits present.
+- [ ] Linux execute bits present.
 
 ## Publish
 
