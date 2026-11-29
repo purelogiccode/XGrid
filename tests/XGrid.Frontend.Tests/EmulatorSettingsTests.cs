@@ -399,6 +399,7 @@ public sealed class EmulatorSettingsTests
             Covers = new CoverSettings
             {
                 Directory = @"D:\covers",
+                ChihiroDirectory = @"D:\chihiro-covers",
                 UseOnline = false,
                 AutoDownload = false,
                 CatalogUrl = "https://example.test/catalog.json",
@@ -421,6 +422,7 @@ public sealed class EmulatorSettingsTests
 
         Assert.Equal(240, copy.LibraryIconSize);
         Assert.Equal(@"D:\covers", copy.Covers.Directory);
+        Assert.Equal(@"D:\chihiro-covers", copy.Covers.ChihiroDirectory);
         Assert.False(copy.Covers.UseOnline);
         Assert.Equal(0.91, copy.Covers.FuzzyThreshold);
         Assert.Contains(image, copy.LibraryFavorites, StringComparer.OrdinalIgnoreCase);

@@ -21,11 +21,15 @@ public static class GameLibraryService
     /// is resolved when a game launches.
     /// </param>
     /// <param name="coverOptions">Cover matching options, or null for the defaults.</param>
+    /// <param name="chihiroCoversDirectory">
+    /// Chihiro cover folder, or null to reuse <paramref name="coversDirectory"/>.
+    /// </param>
     public static List<GameEntry> Scan(
         IEnumerable<string> folders,
         string? coversDirectory = null,
         bool resolveTitleIds = true,
-        CoverMatchOptions? coverOptions = null)
+        CoverMatchOptions? coverOptions = null,
+        string? chihiroCoversDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(folders);
         StringComparer pathComparer = OperatingSystem.IsWindows()
@@ -36,6 +40,13 @@ public static class GameLibraryService
         LocalCoverIndex covers = LocalCoverIndex.Create(
             coversDirectory,
             coverOptions?.StripAnnotations ?? true);
+        LocalCoverIndex chihiroCovers =
+            string.IsNullOrWhiteSpace(chihiroCoversDirectory)
+            || pathComparer.Equals(chihiroCoversDirectory, coversDirectory)
+                ? covers
+                : LocalCoverIndex.Create(
+                    chihiroCoversDirectory,
+                    coverOptions?.StripAnnotations ?? true);
         foreach (string folder in folders)
         {
             if (entries.Count >= MaxEntries)
@@ -69,7 +80,15 @@ public static class GameLibraryService
                         continue;
                     }
 
-                    GameEntry? entry = GameEntry.FromFile(file, covers, resolveTitleIds, coverOptions);
+                    LocalCoverIndex fileCovers =
+                        Path.GetExtension(file).Equals(".bin", StringComparison.OrdinalIgnoreCase)
+                            ? chihiroCovers
+                            : covers;
+                    GameEntry? entry = GameEntry.FromFile(
+                        file,
+                        fileCovers,
+                        resolveTitleIds,
+                        coverOptions);
                     if (entry is not null)
                     {
                         entries.Add(entry);

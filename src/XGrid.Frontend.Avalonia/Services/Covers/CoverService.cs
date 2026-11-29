@@ -34,6 +34,12 @@ public sealed class CoverServiceOptions
     /// <summary>Gets the local cover directory, or an empty string to use the default.</summary>
     public string CoverDirectory { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets the Chihiro cover directory, or an empty string to reuse
+    /// <see cref="CoverDirectory"/>.
+    /// </summary>
+    public string ChihiroCoverDirectory { get; init; } = string.Empty;
+
     /// <summary>Gets the cache directory override, or an empty string to use the default.</summary>
     public string CacheDirectory { get; init; } = string.Empty;
 
@@ -56,6 +62,7 @@ public sealed class CoverService : IDisposable
     private readonly SemaphoreSlim _catalogGate = new(1, 1);
     private readonly Lock _localGate = new();
     private LocalCoverIndex? _localIndex;
+    private LocalCoverIndex? _chihiroLocalIndex;
     private CoverCatalog? _catalog;
     private CoverCatalogIndex? _index;
     private CoverCatalogCacheMetadata _metadata = new();
@@ -225,12 +232,20 @@ public sealed class CoverService : IDisposable
         return await Task.Run<IReadOnlyList<CoverResolution>>(
                 () =>
                 {
-                    LocalCoverIndex local = GetLocalIndex();
+                    LocalCoverIndex local = GetLocalIndex(chihiro: false);
+                    StringComparer comparer = OperatingSystem.IsWindows()
+                        ? StringComparer.OrdinalIgnoreCase
+                        : StringComparer.Ordinal;
+                    LocalCoverIndex chihiro = comparer.Equals(
+                        ResolveChihiroCoverDirectory(),
+                        ResolveCoverDirectory())
+                        ? local
+                        : GetLocalIndex(chihiro: true);
                     var results = new List<CoverResolution>(entries.Count);
                     foreach (GameEntry entry in entries)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        results.Add(ResolveEntry(entry, local));
+                        results.Add(ResolveEntry(entry, entry.IsChihiro ? chihiro : local));
                     }
 
                     return results;
@@ -401,16 +416,18 @@ public sealed class CoverService : IDisposable
         lock (_localGate)
         {
             _localIndex = null;
+            _chihiroLocalIndex = null;
         }
     }
 
-    /// <summary>Clears the cached local-cover index so the next resolution rescans the directory.</summary>
+    /// <summary>Clears the cached local-cover indexes so the next resolution rescans the directories.</summary>
     public void ReloadLocalCovers()
     {
         ThrowIfDisposed();
         lock (_localGate)
         {
             _localIndex = null;
+            _chihiroLocalIndex = null;
         }
     }
 
@@ -538,21 +555,45 @@ public sealed class CoverService : IDisposable
         return CatalogResolution(entry, match.Entry, match.Score, source, match.MatchedName);
     }
 
-    private LocalCoverIndex GetLocalIndex()
+    private LocalCoverIndex GetLocalIndex(bool chihiro)
     {
         lock (_localGate)
         {
+            if (chihiro)
+            {
+                if (_chihiroLocalIndex is not null)
+                {
+                    return _chihiroLocalIndex;
+                }
+
+                _chihiroLocalIndex = LocalCoverIndex.Create(
+                    ResolveChihiroCoverDirectory(),
+                    _options.AnnotationStripping);
+                return _chihiroLocalIndex;
+            }
+
             if (_localIndex is not null)
             {
                 return _localIndex;
             }
 
-            string directory = string.IsNullOrWhiteSpace(_options.CoverDirectory)
-                ? CoverDefaults.LocalDirectory
-                : _options.CoverDirectory;
-            _localIndex = LocalCoverIndex.Create(directory, _options.AnnotationStripping);
+            _localIndex = LocalCoverIndex.Create(ResolveCoverDirectory(), _options.AnnotationStripping);
             return _localIndex;
         }
+    }
+
+    private string ResolveCoverDirectory()
+    {
+        return string.IsNullOrWhiteSpace(_options.CoverDirectory)
+            ? CoverDefaults.LocalDirectory
+            : _options.CoverDirectory;
+    }
+
+    private string ResolveChihiroCoverDirectory()
+    {
+        return string.IsNullOrWhiteSpace(_options.ChihiroCoverDirectory)
+            ? ResolveCoverDirectory()
+            : _options.ChihiroCoverDirectory;
     }
 
     private void TryLoadCachedCatalog()

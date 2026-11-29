@@ -97,10 +97,11 @@ image path. Unset values inherit the global configuration.
 
 **Folders** are scanned by the Library. See [Game library](Game-Library).
 
-**Cover art** controls the local covers folder, online catalog, automatic
-downloads, catalog URL, fuzzy matching, annotation stripping and the fuzzy
-threshold (0.70–0.95, default 0.85). Local covers keep working offline. The cache
-lives in `<data>/covers-cache/`.
+**Cover art** controls the local covers folder, the Chihiro covers folder, online
+catalog, automatic downloads, catalog URL, fuzzy matching, annotation stripping
+and the fuzzy threshold (0.70-0.95, default 0.85). An empty Chihiro folder
+auto-detects `Sega Chiriro` or `Sega Chihiro` beside the local folder. Local
+covers keep working offline. The cache lives in `<data>/covers-cache/`.
 
 ## Appearance
 

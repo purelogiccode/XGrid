@@ -27,6 +27,7 @@ public sealed class LibraryCacheTests : IDisposable
         Assert.NotNull(entry);
         var cache = new LibraryCache(_root);
         string coverDirectory = Path.Combine(_root, "covers");
+        string chihiroCoverDirectory = Path.Combine(_root, "chihiro-covers");
         CoverMatchOptions options = new()
         {
             Fuzzy = true,
@@ -34,9 +35,14 @@ public sealed class LibraryCacheTests : IDisposable
             Threshold = 0.8,
         };
 
-        cache.Save([_root], coverDirectory, options, [entry]);
+        cache.Save([_root], coverDirectory, chihiroCoverDirectory, options, [entry]);
 
-        Assert.True(cache.TryLoad([_root], coverDirectory, options, out List<GameEntry> loaded));
+        Assert.True(cache.TryLoad(
+            [_root],
+            coverDirectory,
+            chihiroCoverDirectory,
+            options,
+            out List<GameEntry> loaded));
         GameEntry copy = Assert.Single(loaded);
         Assert.Equal(entry.Path, copy.Path);
         Assert.Equal(entry.Title, copy.Title);
@@ -53,22 +59,32 @@ public sealed class LibraryCacheTests : IDisposable
         GameEntry? entry = GameEntry.FromFile(image, LocalCoverIndex.Empty, resolveTitleId: false);
         Assert.NotNull(entry);
         var cache = new LibraryCache(_root);
+        string chihiroCoverDirectory = Path.Combine(_root, "chihiro-covers");
         CoverMatchOptions options = new() { Fuzzy = true, Threshold = 0.8 };
-        cache.Save([_root], _root, options, [entry]);
+        cache.Save([_root], _root, chihiroCoverDirectory, options, [entry]);
 
         Assert.False(cache.TryLoad(
             [Path.Combine(_root, "other")],
             _root,
+            chihiroCoverDirectory,
             options,
             out _));
         Assert.False(cache.TryLoad(
             [_root],
             _root,
+            chihiroCoverDirectory,
             options with { Fuzzy = false },
             out _));
         Assert.False(cache.TryLoad(
             [_root],
             Path.Combine(_root, "covers"),
+            chihiroCoverDirectory,
+            options,
+            out _));
+        Assert.False(cache.TryLoad(
+            [_root],
+            _root,
+            Path.Combine(_root, "other-chihiro-covers"),
             options,
             out _));
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using XGrid.Frontend.Avalonia.Services;
 
 namespace XGrid.Frontend.Avalonia.Models;
@@ -9,6 +10,13 @@ public sealed class CoverSettings
 {
     /// <summary>Gets or sets the local covers folder, or empty for the default.</summary>
     public string Directory { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the local folder for Chihiro netboot covers. Empty
+    /// auto-detects a <c>Sega Chiriro</c> or <c>Sega Chihiro</c> folder beside
+    /// <see cref="Directory"/>, then falls back to the same folder.
+    /// </summary>
+    public string ChihiroDirectory { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether the online catalog may be used.</summary>
     public bool UseOnline { get; set; } = true;
@@ -35,6 +43,7 @@ public sealed class CoverSettings
         return new CoverSettings
         {
             Directory = Directory,
+            ChihiroDirectory = ChihiroDirectory,
             UseOnline = UseOnline,
             AutoDownload = AutoDownload,
             CatalogUrl = CatalogUrl,
@@ -48,8 +57,51 @@ public sealed class CoverSettings
     public void Normalize()
     {
         Directory = Directory?.Trim() ?? string.Empty;
+        ChihiroDirectory = ChihiroDirectory?.Trim() ?? string.Empty;
         CatalogUrl = CoverDefaults.NormalizeCatalogUrl(CatalogUrl);
         FuzzyThreshold = CoverDefaults.ClampThreshold(FuzzyThreshold);
+    }
+
+    /// <summary>
+    /// Resolves the Chihiro covers folder: the explicit setting first, then a
+    /// sibling Sega Chiriro or Sega Chihiro folder, then the shared folder.
+    /// </summary>
+    /// <returns>The cover folder to index, or an empty string for the default.</returns>
+    public string ResolveChihiroDirectory()
+    {
+        if (!string.IsNullOrWhiteSpace(ChihiroDirectory))
+        {
+            return ChihiroDirectory;
+        }
+
+        if (string.IsNullOrWhiteSpace(Directory))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            string? parent = Path.GetDirectoryName(Directory);
+            if (!string.IsNullOrWhiteSpace(parent))
+            {
+                foreach (string name in CoverDefaults.ChihiroDirectoryNames)
+                {
+                    string candidate = Path.Combine(parent, name);
+                    if (System.IO.Directory.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException
+                                              or NotSupportedException
+                                              or PathTooLongException)
+        {
+            // An invalid path falls back to the shared folder below.
+        }
+
+        return Directory;
     }
 }
 

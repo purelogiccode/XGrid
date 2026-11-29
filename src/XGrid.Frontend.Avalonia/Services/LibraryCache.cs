@@ -44,6 +44,7 @@ internal sealed class LibraryCache
     internal bool TryLoad(
         IReadOnlyList<string> folders,
         string coverDirectory,
+        string chihiroCoverDirectory,
         CoverMatchOptions options,
         out List<GameEntry> entries)
     {
@@ -63,6 +64,10 @@ internal sealed class LibraryCache
                 || document.Version != FormatVersion
                 || !SameFolders(document.Folders, folders)
                 || !string.Equals(document.CoverDirectory, coverDirectory, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(
+                    document.ChihiroCoverDirectory,
+                    chihiroCoverDirectory,
+                    StringComparison.OrdinalIgnoreCase)
                 || document.Fuzzy != options.Fuzzy
                 || document.StripAnnotations != options.StripAnnotations
                 || Math.Abs(document.Threshold - options.Threshold) > 0.0001)
@@ -97,6 +102,7 @@ internal sealed class LibraryCache
     internal void Save(
         IReadOnlyList<string> folders,
         string coverDirectory,
+        string chihiroCoverDirectory,
         CoverMatchOptions options,
         IReadOnlyList<GameEntry> entries)
     {
@@ -111,6 +117,7 @@ internal sealed class LibraryCache
                 Version = FormatVersion,
                 Folders = [.. folders],
                 CoverDirectory = coverDirectory,
+                ChihiroCoverDirectory = chihiroCoverDirectory,
                 Fuzzy = options.Fuzzy,
                 StripAnnotations = options.StripAnnotations,
                 Threshold = options.Threshold,
@@ -169,6 +176,8 @@ internal sealed class LibraryCache
         public List<string> Folders { get; set; } = [];
 
         public string CoverDirectory { get; set; } = string.Empty;
+
+        public string ChihiroCoverDirectory { get; set; } = string.Empty;
 
         public bool Fuzzy { get; set; }
 

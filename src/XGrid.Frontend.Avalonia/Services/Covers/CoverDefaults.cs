@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace XGrid.Frontend.Avalonia.Services;
@@ -36,6 +37,13 @@ public static class CoverDefaults
 
     /// <summary>The maximum accepted bulk-pack size.</summary>
     public const long MaxPackBytes = 512L * 1024 * 1024;
+
+    /// <summary>
+    /// Gets the sibling folder names used to find a Chihiro collection beside a
+    /// configured Xbox cover folder.
+    /// </summary>
+    public static IReadOnlyList<string> ChihiroDirectoryNames { get; } =
+        ["Sega Chiriro", "Sega Chihiro"];
 
     /// <summary>Gets the default local covers folder under the shell data directory.</summary>
     public static string LocalDirectory => Path.Combine(SettingsStore.ResolveDirectory(), "covers");

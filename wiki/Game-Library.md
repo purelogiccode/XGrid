@@ -49,9 +49,12 @@ by image path; the first launch resolves the ID and migrates the entry.
 
 ## Covers
 
-Local covers live in `<data>/covers/` by default. XGrid matches a title-ID file
-(`4D530002.png`), exact name, annotation-stripped name, token forms, fuzzy
-Jaro-Winkler (default 0.85) and subtitle aliases. PNG, JPEG, WebP and BMP work.
+Local covers live in `<data>/covers/` by default. Chihiro `.bin` entries can use
+a separate **Chihiro covers folder**; empty auto-detects `Sega Chiriro` or
+`Sega Chihiro` beside the local covers folder, then reuses it. XGrid matches a
+title-ID file (`4D530002.png`), exact name, annotation-stripped name, token
+forms, fuzzy Jaro-Winkler (default 0.85) and subtitle aliases. PNG, JPEG, WebP
+and BMP work.
 
 The optional online catalog is content-addressed WebP on Cloudflare R2. It
 downloads only matched covers, verifies each SHA-256, and keeps local covers

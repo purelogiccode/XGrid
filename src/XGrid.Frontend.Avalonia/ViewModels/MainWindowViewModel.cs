@@ -1362,6 +1362,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OpenFolder(directory, "covers");
     }
 
+    /// <summary>Public command: opens the Chihiro cover folder.</summary>
+    [RelayCommand]
+    private void OpenChihiroCoversFolder()
+    {
+        string directory = Config.Covers.ResolveChihiroDirectory();
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            directory = CoverDefaults.LocalDirectory;
+        }
+
+        OpenFolder(directory, "Chihiro covers");
+    }
+
     private void OpenFolder(string path, string description)
     {
         try
@@ -2489,6 +2502,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private static bool CoverSettingsChanged(CoverSettings previous, CoverSettings current)
     {
         return !string.Equals(previous.Directory, current.Directory, StringComparison.OrdinalIgnoreCase)
+               || !string.Equals(
+                   previous.ChihiroDirectory,
+                   current.ChihiroDirectory,
+                   StringComparison.OrdinalIgnoreCase)
                || previous.UseOnline != current.UseOnline
                || previous.AutoDownload != current.AutoDownload
                || !string.Equals(previous.CatalogUrl, current.CatalogUrl, StringComparison.OrdinalIgnoreCase)

@@ -164,6 +164,7 @@ Manage the folders scanned by the Library. See
 | Setting | Meaning |
 | --- | --- |
 | **Local covers folder** | Folder containing PNG, JPEG, WebP or BMP covers. Empty uses `<data>/covers`. |
+| **Chihiro covers folder** | Covers for Chihiro `.bin` entries. Empty auto-detects a `Sega Chiriro` or `Sega Chihiro` folder beside the local covers folder, then reuses that folder. |
 | **Use the online cover catalog** | Resolve covers from the XGrid catalog. Local covers keep working offline. |
 | **Download missing covers automatically** | Fetch only covers matched to games in the library after a scan. |
 | **Catalog URL** | Full `catalog.json` URL or a base URL. The default is the XGrid catalog. |

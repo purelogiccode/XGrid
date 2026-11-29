@@ -17,6 +17,7 @@ public sealed class CoverServiceTests : IDisposable
 
     private readonly string _games;
     private readonly string _localCovers;
+    private readonly string _chihiroCovers;
     private readonly string _cache;
     private readonly string _catalogRoot;
 
@@ -24,10 +25,12 @@ public sealed class CoverServiceTests : IDisposable
     {
         _games = Path.Combine(_root, "games");
         _localCovers = Path.Combine(_root, "covers");
+        _chihiroCovers = Path.Combine(_root, "chihiro-covers");
         _cache = Path.Combine(_root, "cache");
         _catalogRoot = Path.Combine(_root, "catalog");
         _ = Directory.CreateDirectory(_games);
         _ = Directory.CreateDirectory(_localCovers);
+        _ = Directory.CreateDirectory(_chihiroCovers);
         _ = Directory.CreateDirectory(_catalogRoot);
     }
 
@@ -45,6 +48,61 @@ public sealed class CoverServiceTests : IDisposable
         Assert.Equal(cover, resolutions[0].CoverPath);
         Assert.Equal("local-exact", resolutions[0].CoverSource);
         Assert.False(resolutions[0].NeedsDownload);
+    }
+
+    [Fact]
+    public async Task ResolveAllAsync_UsesTheChihiroLocalCoverForABinGame()
+    {
+        string game = Touch(Path.Combine(_games, "OutRun 2 (World).bin"));
+        string cover = Touch(Path.Combine(_chihiroCovers, "OutRun 2 (World).png"));
+        GameEntry entry = CreateEntry(game);
+        using var service = new CoverService(Options(useOnline: false));
+
+        IReadOnlyList<CoverResolution> resolutions = await service.ResolveAllAsync([entry]);
+
+        Assert.Single(resolutions);
+        Assert.True(entry.IsChihiro);
+        Assert.Equal(cover, resolutions[0].CoverPath);
+        Assert.Equal("local-exact", resolutions[0].CoverSource);
+        Assert.False(resolutions[0].NeedsDownload);
+    }
+
+    [Fact]
+    public async Task ResolveAllAsync_DownloadsAChihiroCatalogCoverWhenLocalIsMissing()
+    {
+        string game = Touch(Path.Combine(_games, "OutRun 2 (World).bin"));
+        GameEntry entry = CreateEntry(game);
+        (string catalogPath, string id) = CreateCatalog("OutRun 2");
+        using var service = new CoverService(Options(true, catalogPath));
+        _ = await service.RefreshCatalogAsync(force: true);
+
+        IReadOnlyList<CoverResolution> resolutions = await service.ResolveAllAsync([entry]);
+
+        Assert.Single(resolutions);
+        Assert.True(entry.IsChihiro);
+        Assert.Equal("catalog-exact", resolutions[0].CoverSource);
+        Assert.Equal(id, resolutions[0].CoverId);
+        Assert.True(resolutions[0].NeedsDownload);
+
+        CoverDownloadResult download = await service.DownloadMissingAsync(resolutions);
+
+        Assert.Equal(1, download.Downloaded);
+        Assert.True(download.CoverPaths.ContainsKey(entry.Path));
+    }
+
+    [Fact]
+    public async Task ResolveAllAsync_DoesNotUseAChihiroCoverForAnXboxGame()
+    {
+        string game = Touch(Path.Combine(_games, "Halo.iso"));
+        _ = Touch(Path.Combine(_chihiroCovers, "Halo.png"));
+        GameEntry entry = CreateEntry(game);
+        using var service = new CoverService(Options(useOnline: false));
+
+        IReadOnlyList<CoverResolution> resolutions = await service.ResolveAllAsync([entry]);
+
+        Assert.Single(resolutions);
+        Assert.Equal("none", resolutions[0].CoverSource);
+        Assert.Null(resolutions[0].CoverPath);
     }
 
     [Fact]
@@ -143,6 +201,7 @@ public sealed class CoverServiceTests : IDisposable
             AnnotationStripping = true,
             FuzzyThreshold = CoverDefaults.DefaultFuzzyThreshold,
             CoverDirectory = _localCovers,
+            ChihiroCoverDirectory = _chihiroCovers,
             CacheDirectory = _cache,
         };
     }

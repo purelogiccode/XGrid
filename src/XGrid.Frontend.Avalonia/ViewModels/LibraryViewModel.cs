@@ -127,6 +127,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         IsResolvingCovers = false;
         CoverStatusText = string.Empty;
         string coverDirectory = ResolveCoverDirectory();
+        string chihiroCoverDirectory = ResolveChihiroCoverDirectory();
         CoverMatchOptions matchOptions = CreateMatchOptions();
 
         if (folders.Length == 0)
@@ -154,6 +155,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                             bool loaded = _cache.TryLoad(
                                 folders,
                                 coverDirectory,
+                                chihiroCoverDirectory,
                                 matchOptions,
                                 out List<GameEntry> cached);
                             return (loaded, cached);
@@ -195,7 +197,8 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                         folders,
                         coverDirectory,
                         resolveTitleIds: false,
-                        matchOptions),
+                        matchOptions,
+                        chihiroCoverDirectory),
                     cts.Token)
                 .ConfigureAwait(true);
             if (cts.IsCancellationRequested || generation != _scanGeneration)
@@ -215,7 +218,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 : scanned.Count + " game" + (scanned.Count == 1 ? string.Empty : "s")
                   + " in " + folders.Length + " folder" + (folders.Length == 1 ? string.Empty : "s");
             Shell.AddLog(LogLevel.Info, "Library scan: " + StatusText);
-            _cache.Save(folders, coverDirectory, matchOptions, scanned);
+            _cache.Save(folders, coverDirectory, chihiroCoverDirectory, matchOptions, scanned);
             _ = ResolveOnlineCoversAsync(scanned, generation, cts.Token);
         }
         catch (OperationCanceledException)
@@ -650,6 +653,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             AnnotationStripping = Shell.Config.Covers.StripAnnotations,
             FuzzyThreshold = Shell.Config.Covers.FuzzyThreshold,
             CoverDirectory = ResolveCoverDirectory(),
+            ChihiroCoverDirectory = ResolveChihiroCoverDirectory(),
             CacheDirectory = CoverDefaults.CacheDirectory,
         };
     }
@@ -659,6 +663,14 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         return string.IsNullOrWhiteSpace(Shell.Config.Covers.Directory)
             ? CoverDefaults.LocalDirectory
             : Shell.Config.Covers.Directory;
+    }
+
+    private string ResolveChihiroCoverDirectory()
+    {
+        string directory = Shell.Config.Covers.ResolveChihiroDirectory();
+        return string.IsNullOrWhiteSpace(directory)
+            ? CoverDefaults.LocalDirectory
+            : directory;
     }
 
     private void ReplaceItems(IReadOnlyList<GameEntry> entries)

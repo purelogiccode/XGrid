@@ -103,10 +103,12 @@ one play-time history. The **Platform** list at the top of the Library filters i
 - **Xbox** hides Chihiro netboot images.
 - **Chihiro** shows only FATX netboot `.bin` images.
 
-Chihiro cards carry a **Chihiro** badge. Cover art uses the same local covers
-folder and online catalog as Xbox games. Matching is by title, so a Chihiro
-release that shares an Xbox title can use the same cover; Chihiro-only titles
-may have no online cover and can use a local cover file as usual.
+Chihiro cards carry a **Chihiro** badge. Chihiro `.bin` entries use the
+**Chihiro covers folder** under **Settings  Library  Cover art**. Empty
+auto-detects a `Sega Chiriro` or `Sega Chihiro` folder beside the Xbox covers
+folder, then reuses the shared folder. The same online catalog is used after
+local matching. Chihiro-only titles may have no online cover and use the local
+cover file.
 
 ## Cabinet settings
 

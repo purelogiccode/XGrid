@@ -111,7 +111,16 @@ Covers live in a folder you choose, never beside the disc. The default is:
 ```
 
 Set a different folder under **Settings → Library → Cover art → Local covers
-folder**, or use **Browse**. The library matches covers in this order:
+folder**, or use **Browse**.
+
+Chihiro `.bin` entries use **Chihiro covers folder** on the same page. Leave it
+empty to auto-detect a `Sega Chiriro` or `Sega Chihiro` folder beside the local
+covers folder, which matches the Simple Launcher layout; if neither exists, the
+shared local folder is reused. This keeps a Simple Launcher collection such as
+`images\Microsoft Xbox` and `images\Sega Chiriro` separate without extra
+configuration.
+
+The library matches covers in this order:
 
 1. A file named with the XBE title ID: `4D530002.png`.
 2. An exact file base name: `Halo - Combat Evolved.png`.

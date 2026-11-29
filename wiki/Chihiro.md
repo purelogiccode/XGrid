@@ -66,6 +66,13 @@ disabled so a pad cannot claim the USB bus used by the cabinet's JVS, card
 reader and drive-board devices. Cabinet gamepad input still works: the input path
 reads the SDL gamepad directly without attaching it as an Xbox USB pad.
 
+## Library and covers
+
+Chihiro `.bin` images share the Xbox Library. Give them a **Chihiro covers
+folder** under **Settings  Library  Cover art**; an empty value auto-detects a
+`Sega Chiriro` or `Sega Chihiro` folder beside the local covers folder, then
+reuses that folder. The same online catalog is used after local matching.
+
 ## Cabinet settings
 
 Free play, region, DIMM size (Auto/128/256/512/1024 MB), media-board type

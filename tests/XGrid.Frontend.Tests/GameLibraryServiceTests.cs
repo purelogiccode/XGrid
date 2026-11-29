@@ -56,6 +56,36 @@ public sealed class GameLibraryServiceTests : IDisposable
     }
 
     [Fact]
+    public void Scan_UsesTheChihiroCoverFolderForBinEntries()
+    {
+        string games = Path.Combine(_root, "games");
+        string xboxCovers = Path.Combine(_root, "xbox-covers");
+        string chihiroCovers = Path.Combine(_root, "chihiro-covers");
+        _ = Directory.CreateDirectory(games);
+        _ = Directory.CreateDirectory(xboxCovers);
+        _ = Directory.CreateDirectory(chihiroCovers);
+        string xboxGame = Path.Combine(games, "Halo.iso");
+        string chihiroGame = Path.Combine(games, "OutRun 2 (World).bin");
+        File.WriteAllBytes(xboxGame, [0]);
+        File.WriteAllBytes(chihiroGame, [0]);
+        string xboxCover = Path.Combine(xboxCovers, "Halo.png");
+        string chihiroCover = Path.Combine(chihiroCovers, "OutRun 2 (World).png");
+        File.WriteAllBytes(xboxCover, [0]);
+        File.WriteAllBytes(chihiroCover, [0]);
+
+        List<GameEntry> entries = GameLibraryService.Scan(
+            [games],
+            xboxCovers,
+            resolveTitleIds: false,
+            chihiroCoversDirectory: chihiroCovers);
+
+        GameEntry xbox = Assert.Single(entries, entry => !entry.IsChihiro);
+        GameEntry chihiro = Assert.Single(entries, entry => entry.IsChihiro);
+        Assert.Equal(xboxCover, xbox.CoverPath);
+        Assert.Equal(chihiroCover, chihiro.CoverPath);
+    }
+
+    [Fact]
     public void Scan_DeduplicatesTheSameImageReachedThroughOverlappingFolders()
     {
         File.WriteAllBytes(Path.Combine(_root, "game.iso"), [0]);

@@ -1036,6 +1036,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private string _coverDirectory = string.Empty;
 
     [ObservableProperty]
+    private string _chihiroCoverDirectory = string.Empty;
+
+    [ObservableProperty]
     private bool _useOnlineCovers = true;
 
     [ObservableProperty]
@@ -1284,6 +1287,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         CoverDirectory = settings.Covers.Directory;
+        ChihiroCoverDirectory = settings.Covers.ChihiroDirectory;
         UseOnlineCovers = settings.Covers.UseOnline;
         AutoDownloadCovers = settings.Covers.AutoDownload;
         CoverCatalogUrl = settings.Covers.CatalogUrl;
@@ -1416,6 +1420,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         return new CoverSettings
         {
             Directory = CoverDirectory.Trim(),
+            ChihiroDirectory = ChihiroCoverDirectory.Trim(),
             UseOnline = UseOnlineCovers,
             AutoDownload = AutoDownloadCovers,
             CatalogUrl = CoverDefaults.NormalizeCatalogUrl(CoverCatalogUrl),
@@ -1434,6 +1439,24 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             CoverDirectory = folder;
         }
+    }
+
+    /// <summary>Public command: chooses the Chihiro local cover folder.</summary>
+    [RelayCommand]
+    private async Task BrowseChihiroCoverDirectoryAsync()
+    {
+        string? folder = await Shell.Dialogs.PickFolderAsync("Choose the folder containing Chihiro cover images");
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            ChihiroCoverDirectory = folder;
+        }
+    }
+
+    /// <summary>Public command: restores automatic Chihiro cover-folder detection.</summary>
+    [RelayCommand]
+    private void ResetChihiroCoverDirectory()
+    {
+        ChihiroCoverDirectory = string.Empty;
     }
 
     /// <summary>Public command: restores the default local cover folder.</summary>

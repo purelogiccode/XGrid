@@ -1669,6 +1669,26 @@
                            Classes="hint"
                            TextWrapping="Wrap" />
 
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Chihiro covers folder" Classes="label" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1"
+                           Text="{Binding ChihiroCoverDirectory, Mode=TwoWay}"
+                           PlaceholderText="Empty auto-detects Sega Chiriro beside the local covers folder"
+                           Classes="mono"
+                           ToolTip.Tip="Folder containing PNG, JPEG, WebP or BMP covers for Chihiro .bin netboot images." />
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                    <Button Classes="ghost" Command="{Binding Shell.OpenChihiroCoversFolderCommand}" Content="Open"
+                            ToolTip.Tip="Show the folder used for Chihiro cover images" />
+                    <Button Classes="ghost" Command="{Binding BrowseChihiroCoverDirectoryCommand}" Content="Browse"
+                            ToolTip.Tip="Choose a folder containing Chihiro cover images" />
+                    <Button Classes="ghost" Command="{Binding ResetChihiroCoverDirectoryCommand}" Content="Auto"
+                            ToolTip.Tip="Auto-detect a Sega Chiriro or Sega Chihiro folder, then reuse the local covers folder" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock Text="Chihiro covers are used for .bin netboot entries. Empty looks for a Sega Chiriro or Sega Chihiro folder beside the local covers folder, then reuses that folder."
+                           Classes="hint"
+                           TextWrapping="Wrap" />
+
                 <CheckBox IsChecked="{Binding UseOnlineCovers, Mode=TwoWay}"
                           Content="Use the online cover catalog"
                           ToolTip.Tip="Resolve missing covers from the R2 catalog. Local covers keep working offline." />
