@@ -964,16 +964,27 @@ int xgrid_sigsetjmp(XGridSigJmpBuf *buf)
     char *frame = (char *)__builtin_frame_address(0);
 
     RtlCaptureContext(&buf->context);
+#if defined(_M_ARM64) || defined(__aarch64__)
+    buf->context.Pc = *(DWORD64 *)(frame + 8);
+    buf->context.Sp = (DWORD64)(frame + 16);
+    buf->context.Fp = *(DWORD64 *)frame;
+    buf->context.X0 = 0;
+#else
     buf->context.Rip = *(DWORD64 *)(frame + 8);
     buf->context.Rsp = (DWORD64)(frame + 16);
     buf->context.Rbp = *(DWORD64 *)frame;
     buf->context.Rax = 0;
+#endif
     return 0;
 }
 
 void xgrid_siglongjmp(XGridSigJmpBuf *buf, int value)
 {
+#if defined(_M_ARM64) || defined(__aarch64__)
+    buf->context.X0 = (DWORD64)(value != 0 ? value : 1);
+#else
     buf->context.Rax = (DWORD64)(value != 0 ? value : 1);
+#endif
     RtlRestoreContext(&buf->context, NULL);
     abort();
 }

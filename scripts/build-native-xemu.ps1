@@ -7,7 +7,10 @@ param(
     [int]$Jobs = 12,
     [switch]$Clean,
     [switch]$NoVulkan,
-    [switch]$EnableD3D11
+    [switch]$EnableD3D11,
+    [ValidateSet('auto', 'x64', 'arm64')]
+    [string]$Architecture = 'auto',
+    [string]$MsysRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,9 +21,35 @@ if (-not (Test-Path $tree)) {
     throw "Missing $tree; the vendored tree is part of this repository."
 }
 
+if ([string]::IsNullOrWhiteSpace($MsysRoot)) {
+    $MsysRoot = @(
+        'C:\msys64',
+        (Join-Path $env:USERPROFILE 'msys64')
+    ) | Where-Object { Test-Path (Join-Path $_ 'usr/bin/bash.exe') } | Select-Object -First 1
+}
+if ([string]::IsNullOrWhiteSpace($MsysRoot) -or -not (Test-Path (Join-Path $MsysRoot 'usr/bin/bash.exe'))) {
+    throw "MSYS2 was not found; install it or pass -MsysRoot <path>"
+}
+$MsysRoot = (Resolve-Path $MsysRoot).Path
+$msysBash = Join-Path $MsysRoot 'usr/bin/bash.exe'
+
+# The Windows ARM64 build runs natively in the MSYS2 CLANGARM64 environment.
+# x64 keeps the existing MINGW64 environment and its host-installed ninja/cmake.
+$isArm64 = if ($Architecture -eq 'auto') {
+    $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
+}
+else {
+    $Architecture -eq 'arm64'
+}
+$msystem = if ($isArm64) { 'CLANGARM64' } else { 'MINGW64' }
+$toolchainBin = if ($isArm64) { '/clangarm64/bin' } else { '/mingw64/bin' }
+$dependencyPrefix = if ($isArm64) { '/clangarm64/bin/' } else { '/mingw64/bin/' }
+$hostTools = if ($isArm64) { '' } else { '/c/ninja:/c/cmake/bin:' }
+$makeCommand = if ($isArm64) { 'ninja' } else { '/c/ninja/ninja.exe' }
+
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 
-Write-Host "Building native xemu core (MSYS2 MINGW64)..."
+Write-Host "Building native xemu core (MSYS2 $msystem)..."
 Write-Host "  log: $log"
 $buildStarted = Get-Date
 
@@ -36,14 +65,14 @@ $cleanStep = if ($Clean) { 'rm -rf build' } else { '' }
 $vulkanOption = if ($NoVulkan) { '-Dxgrid_vulkan=false' } else { '-Dxgrid_vulkan=true' }
 $d3d11Option = if ($EnableD3D11) { '-Dxgrid_d3d11=true' } else { '-Dxgrid_d3d11=false' }
 $script = @"
-export MSYSTEM=MINGW64
+export MSYSTEM=$msystem
 # xemu's build.sh drives `make`; this host has ninja but no make, so provide a
-# repo-local shim that forwards the same targets/options to ninja. The host
-# tool folders are C:\ninja and C:\cmake; both are used when present.
+# repo-local shim that forwards the same targets/options to ninja. The x64 host
+# keeps ninja and cmake outside MSYS2; ARM64 uses the CLANGARM64 toolchain.
 mkdir -p $rootPosix/wt-data/bin
-printf '#!/bin/sh\nexec /c/ninja/ninja.exe -C build "`$@"\n' > $rootPosix/wt-data/bin/make
+printf '#!/bin/sh\nexec $makeCommand -C build "`$@"\n' > $rootPosix/wt-data/bin/make
 chmod +x $rootPosix/wt-data/bin/make
-export PATH=$rootPosix/wt-data/bin:/c/ninja:/c/cmake/bin:/mingw64/bin:/usr/bin:`$PATH
+export PATH=$rootPosix/wt-data/bin:${hostTools}${toolchainBin}:/usr/bin:`$PATH
 cd $rootPosix/xemu
 $cleanStep
 echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.log)"
@@ -70,13 +99,13 @@ fi
 if [ `$status -eq 0 ]; then
   cp -f build/xgrid_core.dll dist/
 fi
-# The packaging step copies DLLs it finds under /mingw64/bin; the slirp
+# The packaging step copies DLLs it finds under the MSYS2 toolchain; the slirp
 # subproject builds its own, so ship it beside the executable.
 cp -f build/subprojects/slirp/libslirp-0.dll dist/ 2>/dev/null || true
 # The packaging step misses transitive dependencies (libcurl pulls brotli,
-# idn2, nghttp2, pcre2, ...); copy the whole closure from the MinGW tree.
+# idn2, nghttp2, pcre2, ...); copy the whole closure from the toolchain.
 copy_deps() {
-  ldd "`$1" 2>/dev/null | awk '{print `$3}' | grep -E '/mingw64/bin/' | while read -r dll; do
+  ldd "`$1" 2>/dev/null | awk '{print `$3}' | grep -E '$dependencyPrefix' | while read -r dll; do
     cp -f "`$dll" dist/ 2>/dev/null || true
   done
 }
@@ -92,7 +121,7 @@ exit `$status
 "@
 $scriptPath = Join-Path $root 'wt-data/build-xemu.sh'
 Set-Content -Path $scriptPath -Value $script -NoNewline
-& 'C:\msys64\usr\bin\bash.exe' -lc "bash '$rootPosix/wt-data/build-xemu.sh'"
+& $msysBash -lc "bash '$rootPosix/wt-data/build-xemu.sh'"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Native core build FAILED. Last log lines:" -ForegroundColor Red
     Get-Content $log -Tail 40

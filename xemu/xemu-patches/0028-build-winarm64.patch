@@ -1,0 +1,46 @@
+diff --git a/build.sh b/build.sh
+--- a/build.sh
++++ b/build.sh
+@@ -235,7 +235,10 @@
+     CYGWIN*|MINGW*|MSYS*)
+         echo 'Compiling for Windows...'
+         sys_cflags='-Wno-error'
+-        CFLAGS="${CFLAGS} -lIphlpapi -lCrypt32" # workaround for linking libs on mingw
++        # Keep the MinGW system libraries on the link line. Putting them in
++        # CFLAGS makes clang treat them as unused compile arguments, which is
++        # fatal for the Windows ARM64 CLANGARM64 build.
++        sys_ldflags='-lIphlpapi -lCrypt32'
+         opts="$opts"
+         postbuild='package_windows' # set the above function to be called after build
+         target="qemu-system-i386w.exe"
+diff --git a/util/oslib-win32.c b/util/oslib-win32.c
+--- a/util/oslib-win32.c
++++ b/util/oslib-win32.c
+@@ -964,16 +964,27 @@
+     char *frame = (char *)__builtin_frame_address(0);
+ 
+     RtlCaptureContext(&buf->context);
++#if defined(_M_ARM64) || defined(__aarch64__)
++    buf->context.Pc = *(DWORD64 *)(frame + 8);
++    buf->context.Sp = (DWORD64)(frame + 16);
++    buf->context.Fp = *(DWORD64 *)frame;
++    buf->context.X0 = 0;
++#else
+     buf->context.Rip = *(DWORD64 *)(frame + 8);
+     buf->context.Rsp = (DWORD64)(frame + 16);
+     buf->context.Rbp = *(DWORD64 *)frame;
+     buf->context.Rax = 0;
++#endif
+     return 0;
+ }
+ 
+ void xgrid_siglongjmp(XGridSigJmpBuf *buf, int value)
+ {
++#if defined(_M_ARM64) || defined(__aarch64__)
++    buf->context.X0 = (DWORD64)(value != 0 ? value : 1);
++#else
+     buf->context.Rax = (DWORD64)(value != 0 ? value : 1);
++#endif
+     RtlRestoreContext(&buf->context, NULL);
+     abort();
+ }

@@ -20,12 +20,19 @@ builds are not supported by XGrid's scripts.
 ### Core (Windows)
 
 - PowerShell 7 (`pwsh`).
-- **MSYS2** with the MINGW64 toolchain. The default install path is `C:\msys64`.
-- MINGW64 packages: GCC, meson, ninja, CMake, Python, pkg-config, GLib, pixman,
+- **MSYS2** with the toolchain for the target. On x64 use MINGW64; on Windows
+  ARM64 use CLANGARM64 from the same MSYS2 installation. The default install
+  path is `C:\msys64`.
+- x64 packages: GCC, meson, ninja, CMake, Python, pkg-config, GLib, pixman,
   zlib, zstd, lz4, SDL3 and libepoxy.
-- The repository's build script expects `C:\msys64\usr\bin\bash.exe` and uses
-  `C:\cmake\bin` and `/mingw64/bin` on `PATH`; adjust the script if your install
-  lives elsewhere.
+- ARM64 packages: `mingw-w64-clang-aarch64-clang` and the CLANGARM64 variants of
+  meson's dependencies (GLib, zlib, zstd, lz4, SDL3, libepoxy, libusb,
+  libpcap, libsamplerate, GMP). Install `mingw-w64-clang-aarch64-meson`,
+  `mingw-w64-clang-aarch64-python`, `mingw-w64-clang-aarch64-python-yaml`,
+  `mingw-w64-clang-aarch64-cmake` and the MSYS `diffutils`/`ninja` packages.
+- The script finds `C:\msys64` (or `%USERPROFILE%\msys64`) and uses
+  `/mingw64` on x64 or `/clangarm64` on ARM64. Pass `-MsysRoot` when MSYS2 lives
+  elsewhere.
 
 The core vendors libchdr and libCCI and uses system zlib/zstd/lz4. A clean QEMU
 tree may still let meson fetch its own subprojects on the first build.
@@ -109,6 +116,15 @@ A clean rebuild:
 ```powershell
 pwsh -File scripts/build-native-xemu.ps1 -Clean
 ```
+
+On Windows ARM64 the same script builds a native ARM64 core in CLANGARM64:
+
+```powershell
+pwsh -File scripts/build-native-xemu.ps1 -Architecture arm64 -Jobs 2
+```
+
+MSYS2's Unix tools run under x64 emulation on Windows ARM64; the compiler,
+libraries and produced binaries are native ARM64.
 
 The Windows script opts into Vulkan. A bare Meson configure defaults
 `xgrid_vulkan` off; pass `-Dxgrid_vulkan=true` if you build manually. For an
@@ -233,8 +249,12 @@ core on its own host or stage per-RID builds with `-CoreRoot`, or pass
 - On Linux, build the core with `bash scripts/build-native-xemu.sh`. The shell
   finds `xemu/dist/xemu` automatically, or point it there with
   `XGRID_XEMU_CORE` or **Emulator binary**.
-- The `linux-x64` release archive carries the Linux core under `core/xemu/`. The
-  shell runs it as a separate process with its own window.
+- The `linux-x64` and `linux-arm64` release archives carry the Linux core under
+  `core/xemu/`. The shell runs it as a separate process with its own window.
+  Build on the matching architecture; the script has no cross-compiler mode.
+- `scripts/build-linux-appimage.sh` turns a published Linux frontend directory
+  into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
+  Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
 - The in-process core, host sinks, save states and embedded display are
   Windows-only for the normal shell UI. On Linux the core handles presentation
   and input through SDL; the shell still owns the library, settings and

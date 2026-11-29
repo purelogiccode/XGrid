@@ -235,7 +235,10 @@ case "$platform" in # Adjust compilation options based on platform
     CYGWIN*|MINGW*|MSYS*)
         echo 'Compiling for Windows...'
         sys_cflags='-Wno-error'
-        CFLAGS="${CFLAGS} -lIphlpapi -lCrypt32" # workaround for linking libs on mingw
+        # Keep the MinGW system libraries on the link line. Putting them in
+        # CFLAGS makes clang treat them as unused compile arguments, which is
+        # fatal for the Windows ARM64 CLANGARM64 build.
+        sys_ldflags='-lIphlpapi -lCrypt32'
         opts="$opts"
         postbuild='package_windows' # set the above function to be called after build
         target="qemu-system-i386w.exe"
