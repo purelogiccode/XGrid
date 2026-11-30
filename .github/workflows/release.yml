@@ -1,29 +1,36 @@
 name: Release
 
-# Verify the tree on Windows and Linux, publish shell-only binaries for every
-# platform, generate an SBOM, attest build provenance and create a DRAFT
-# GitHub release. The release artifact is the local `dist/` tree produced by
-# scripts/package.ps1: it bundles the Windows and Linux core for both x64 and
-# ARM64. Upload that tree over the draft before publishing; do not publish
-# these shell-only archives as-is.
-#
-# Manual only: enable the tag trigger when releases are ready. The jobs run on
-# the organization self-hosted runners; macOS verification is skipped, but the
-# publish job runs on the Linux x64 self-hosted runner and cross-publishes all
-# four release RIDs.
+# Build and verify the real single-bundle release tree. The native hosts build
+# the five cores, the two Linux AppImages and the macOS DMG and upload them as
+# run artifacts. This workflow consumes those artifacts, repackages every
+# frontend+CLI+core bundle with scripts/package.ps1, runs package-verify.ps1,
+# smoke-tests the installers, AppImages and DMG on their native runners, and
+# drafts or publishes the release.
 on:
   workflow_dispatch:
-
-# --- Enable this block to release on tags ---
-# on:
-#   push:
-#     tags: ["v*"]
+    inputs:
+      tag:
+        description: Release tag that already exists (for example v0.3.1)
+        required: true
+      cores_run_id:
+        description: Run ID whose xgrid-cores artifact has the five core folders
+        required: true
+      appimage_run_id:
+        description: Run ID whose xgrid-appimages artifact has both AppImages
+        required: true
+      dmg_run_id:
+        description: Run ID whose xgrid-dmg artifact has the macOS DMG
+        required: true
+      publish:
+        description: Publish the release instead of leaving a draft
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag }}
   cancel-in-progress: false
 
 env:
@@ -126,17 +133,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-  # Self-contained CLI + frontend for each release platform. These archives do
-  # not carry the core; scripts/package.ps1 is the release artifact path.
-  publish:
-    name: Publish (${{ matrix.rid }})
+  # Consume the native media artifacts and produce the real release tree.
+  package:
+    name: Package release tree
     needs: verify
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [win-x64, win-arm64, linux-x64, linux-arm64]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
 
@@ -148,119 +153,169 @@ jobs:
             Directory.Packages.props
             **/*.csproj
 
-      - name: Publish CLI
-        run: >
-          dotnet publish src/XGrid.Cli/XGrid.Cli.csproj -c Release -r ${{ matrix.rid }}
-          --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=None -p:DebugSymbols=false
-          -p:Version="${GITHUB_REF_NAME#v}"
-          -o "publish/cli/${{ matrix.rid }}"
+      - name: Download native cores
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.cores_run_id }} -n xgrid-cores -D "$env:RUNNER_TEMP\cores"
 
-      - name: Publish frontend
-        run: >
-          dotnet publish src/XGrid.Frontend.Avalonia/XGrid.Frontend.Avalonia.csproj -c Release -r ${{ matrix.rid }}
-          --self-contained true
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=None -p:DebugSymbols=false
-          -p:Version="${GITHUB_REF_NAME#v}"
-          -o "publish/frontend/${{ matrix.rid }}"
+      - name: Download Linux AppImages
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.appimage_run_id }} -n xgrid-appimages -D "$env:RUNNER_TEMP\appimages"
 
-      - name: Archive
+      - name: Download macOS DMG
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.dmg_run_id }} -n xgrid-dmg -D "$env:RUNNER_TEMP\dmg"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Package every single bundle, installer and media file
+        shell: pwsh
         run: |
-          set -euo pipefail
-          mkdir -p dist
-          for app in cli frontend; do
-            dir="publish/$app/${{ matrix.rid }}"
-            find "$dir" -type f \( -name '*.pdb' -o -name '*.xml' \) -delete
-            # GPL-2.0: the license text, the project notice and the third-party
-            # notices must travel with every binary (docs/release-licensing-review.md).
-            cp LICENSE COPYING THIRD_PARTY_NOTICES.md README.md "$dir/"
-            notes="docs/release-notes/${GITHUB_REF_NAME}.md"
-            if [[ -f "$notes" ]]; then cp "$notes" "$dir/RELEASE-NOTES.md"; fi
-            printf '%s\n' "${GITHUB_REF_NAME#v}" > "$dir/VERSION"
-            if [[ "${{ matrix.rid }}" == win-* ]]; then
-              (cd "$dir" && zip -qr "$GITHUB_WORKSPACE/dist/XGrid-$app-${{ matrix.rid }}.zip" .)
-            else
-              tar -czf "dist/XGrid-$app-${{ matrix.rid }}.tar.gz" -C "$dir" .
-            fi
-          done
-          cd dist
-          find . -maxdepth 1 -type f \( -name "*.zip" -o -name "*.tar.gz" \) -print0 \
-            | sort -z | xargs -0 sha256sum > "SHA256SUMS-${{ matrix.rid }}.txt"
+          $version = "${{ inputs.tag }}".TrimStart('v')
+          pwsh -File scripts/package.ps1 `
+            -Version $version `
+            -CoreRoot "$env:RUNNER_TEMP\cores" `
+            -AppImageRoot "$env:RUNNER_TEMP\appimages" `
+            -MacDmgRoot "$env:RUNNER_TEMP\dmg" `
+            -Installer
 
-      - name: Upload package
+      - name: Smoke-test the x64 installer
+        shell: pwsh
+        run: pwsh -File scripts/package-smoke.ps1 -Dist dist -Rid win-x64
+
+      - name: Upload release tree
         uses: actions/upload-artifact@v7
         with:
-          name: xgrid-${{ matrix.rid }}
-          path: dist/*
+          name: xgrid-release-dist
+          path: dist
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
+
+  smoke-linux-x64:
+    name: Smoke (Linux x64 AppImage)
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xgrid-release-dist
+          path: dist
+      - name: Run the packaged AppImage
+        run: |
+          set -euo pipefail
+          test -f dist/XGrid-linux-x64.AppImage
+          chmod +x dist/XGrid-linux-x64.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 dist/XGrid-linux-x64.AppImage --version
+
+  smoke-linux-arm64:
+    name: Smoke (Linux ARM64 AppImage)
+    needs: package
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xgrid-release-dist
+          path: dist
+      - name: Run the packaged AppImage
+        run: |
+          set -euo pipefail
+          test -f dist/XGrid-linux-arm64.AppImage
+          chmod +x dist/XGrid-linux-arm64.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 dist/XGrid-linux-arm64.AppImage --version
+
+  smoke-macos:
+    name: Smoke (macOS DMG)
+    needs: package
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xgrid-release-dist
+          path: dist
+      - name: Mount, verify and run the DMG
+        run: |
+          set -euo pipefail
+          dmg=dist/XGrid-osx-arm64.dmg
+          test -f "$dmg"
+          mount="$RUNNER_TEMP/xgrid-dmg"
+          mkdir -p "$mount"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount" -quiet || true' EXIT
+          app="$mount/XGrid.app"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/XGrid.Cli" --version
+
+  smoke-win-arm64:
+    name: Smoke (Windows ARM64 installer)
+    needs: package
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/package-smoke.ps1
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: xgrid-release-dist
+          path: dist
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: pwsh -File scripts/package-smoke.ps1 -Dist dist -Rid win-arm64
 
   release:
-    name: Create GitHub draft release
-    needs: [publish, sbom]
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    name: Draft or publish the release
+    needs: [package, sbom, smoke-linux-x64, smoke-linux-arm64, smoke-macos, smoke-win-arm64]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: release
     permissions:
       contents: write
       id-token: write
       attestations: write
     steps:
-      - name: Download packages
+      - uses: actions/checkout@v7
+
+      - name: Download release tree
         uses: actions/download-artifact@v8
         with:
-          pattern: xgrid-*
+          name: xgrid-release-dist
+          path: dist
+
+      - name: Download SBOMs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: sbom-*
           path: dist
           merge-multiple: true
-
-      - name: Download SBOM
-        uses: actions/download-artifact@v8
-        with:
-          name: sbom-spdx
-          path: dist
-
-      - name: Download native SBOM
-        uses: actions/download-artifact@v8
-        with:
-          name: sbom-native
-          path: dist
-
-      - name: Generate checksums
-        run: |
-          set -euo pipefail
-          cd dist
-          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' \
-            | sort \
-            | xargs sha256sum > SHA256SUMS.txt
-          cat SHA256SUMS.txt
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: "dist/*"
 
-      - name: Publish release
+      - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
+          notes="docs/release-notes/$TAG.md"
+          args=(--title "XGrid ${TAG#v}" --verify-tag)
+          if [ -f "$notes" ]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
+          if [ "$PUBLISH" != "true" ]; then args+=(--draft); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            notes=()
-            if [[ -f "docs/release-notes/$TAG.md" ]]; then
-              notes=(--notes-file "docs/release-notes/$TAG.md")
-            else
-              notes=(--generate-notes)
-            fi
-            gh release create "$TAG" dist/* \
-              --title "XGrid $TAG" \
-              --draft \
-              "${notes[@]}" \
-              --verify-tag
+            gh release create "$TAG" dist/* "${args[@]}"
           fi

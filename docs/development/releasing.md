@@ -179,6 +179,7 @@ core.
 
 ```powershell
 pwsh -File scripts/package-verify.ps1
+pwsh -File scripts/package-smoke.ps1 -Dist dist -Rid win-x64
 ```
 
 The same gate runs at the end of `scripts/package.ps1`. A release host runs it
@@ -233,12 +234,47 @@ When the tree is final:
 
 3. Inspect the assets and checksums, then publish the draft.
 
-The manual `release.yml` workflow verifies the source on Windows and Linux,
-generates the SPDX and native SBOMs, scans the native SBOM and can create a
-**draft** release with the SBOM and attestation assets. Its `publish` job builds
-shell-only archives and does not bundle the Windows or Linux core; never publish
-those archives as-is. Upload the local `dist/*` tree over the draft and add the
-SBOM assets before publishing.
+### CI release workflow
+
+The manual `release.yml` workflow is the CI path for the same single bundles. It
+verifies the source on Windows and Linux, generates the SPDX and native SBOMs,
+consumes three native media artifacts, repackages every bundle with
+`scripts/package.ps1`, runs `package-verify.ps1`, smoke-tests the Windows x64
+and ARM64 installers, both AppImages and the DMG, then drafts or publishes the
+release.
+
+Upload these artifacts from the native hosts before dispatching the workflow:
+
+```text
+xgrid-cores/
+  win-x64/       # xemu/dist: xemu.exe, xgrid_core.dll, xgrid-core.json, DLLs
+  win-arm64/     # same layout
+  linux-x64/     # xemu, xgrid-core.json, LICENSE.txt
+  linux-arm64/   # same layout
+  osx-arm64/     # xemu, xgrid-core.json, LICENSE.txt
+
+xgrid-appimages/
+  linux-x64/XGrid-linux-x64.AppImage
+  linux-arm64/XGrid-linux-arm64.AppImage
+
+xgrid-dmg/
+  osx-arm64/XGrid-osx-arm64.dmg
+```
+
+Dispatch with the tag and the three workflow run IDs that own those artifacts:
+
+```powershell
+gh workflow run release.yml `
+  -f tag=v0.3.1 `
+  -f cores_run_id=<run> `
+  -f appimage_run_id=<run> `
+  -f dmg_run_id=<run> `
+  -f publish=false
+```
+
+The workflow repackages the managed bundles, so the artifact names and layout
+are the same as the local `dist/` tree. The installers, AppImages and DMG are
+checked on their native runners before the release job can run.
 
 ## Licensing checklist
 

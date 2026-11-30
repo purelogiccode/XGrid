@@ -95,6 +95,8 @@ pwsh -File scripts/package-verify.ps1
 - [ ] License files, notices and source-availability text are present.
 - [ ] No firmware, HDD image, game data, PDB or symbol files are included.
 - [ ] Windows CLI `--version` matches the release.
+- [ ] `scripts/package-smoke.ps1` installs, runs and uninstalls the x64 setup;
+      repeat on an ARM64 host for the ARM64 setup.
 - [ ] Linux execute bits are present.
 
 ## 6. Review legal and privacy
