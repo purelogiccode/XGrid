@@ -70,6 +70,50 @@ current product roadmap; user documentation lives in `docs/`.
 
 ## 2. Next
 
+### Release engineering
+
+0.3.0 shipped the single frontend + CLI + core bundle on five RIDs, the
+per-user Windows installers and the Apple Silicon DMG. The release workflow now
+consumes native media artifacts instead of publishing shell-only archives. The
+remaining release work is:
+
+- [x] Align `release.yml` with `scripts/package.ps1`: package the real bundles,
+      run `package-verify.ps1`, and smoke-test the x64/ARM64 installers, both
+      AppImages and the DMG on native runners.
+- [ ] Add the native media producer: a workflow (or per-host artifact-upload
+      jobs) that builds and uploads `xgrid-cores`, `xgrid-appimages` and
+      `xgrid-dmg` for the run IDs the release workflow consumes.
+- [ ] Dry-run the release workflow with `publish=false` against 0.3.1 media and
+      confirm every smoke job before enabling a published release.
+- [ ] Ship 0.3.1 with the false bug-report fix (`630ab1c9`), the compatibility
+      matrix, the release-workflow fixes and any installer/DMG follow-ups.
+- [ ] Automate the ARM64 installer smoke in the release workflow (hosted
+      `windows-11-arm` or a self-hosted ARM runner) and keep the x64 smoke.
+
+### Validation and compatibility
+
+- [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
+      three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
+      and save states on both Windows architectures.
+- [ ] Validate on real Windows ARM64 hardware with a vendor OpenGL 4.x driver.
+      The Azure Cobalt test VM required Mesa llvmpipe, so it cannot prove the
+      hardware GPU path.
+- [ ] Extend the ARM64 and macOS columns to all ten titles.
+- [ ] Add in-game scene checks, not only publisher/title frames, for the matrix.
+- [ ] Reproduce the Linux x64 matrix on the LAN host when a faster GPU/CPU is
+      available; WSL2 with llvmpipe was used for the 0.3.0 pass.
+
+### 0.4.0: single-window platforms
+
+The next product milestone is native presentation embedding on the
+separate-process hosts. See `docs/development/platform-embedding.md`.
+
+- [ ] macOS: attach the core's `NSView` under the Avalonia host.
+- [ ] Linux X11: reparent the core window with `XReparentWindow`.
+- [ ] Keep Wayland on the separate-window path until a subsurface bridge exists.
+- [ ] Verify resize, fullscreen, filters, the FPS overlay, screenshots and input
+      on the embedded surface.
+
 ### Graphics
 
 The core has OpenGL, Vulkan, Direct3D 11 and NULL render backends plus DXGI
@@ -98,8 +142,9 @@ preview while parity, performance and packaging work continues; see
 
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
-- [ ] Native display embedding on Linux/macOS.
-- [ ] Verify save states on non-Windows hosts.
+- [ ] Native display embedding on Linux/macOS (the 0.4.0 milestone above).
+- [ ] Verify save states on non-Windows hosts once the in-process ABI is
+      available there.
 
 ## 3. Upstream watchlist
 
