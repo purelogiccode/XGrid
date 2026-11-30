@@ -162,6 +162,14 @@ pwsh -File scripts/package.ps1 -CoreRoot cores -MacDmgRoot dmg
 The package verifier checks the DMG SHA-256, its per-RID checksum file, the
 manifest row and the `koly` trailer.
 
+### Compatibility gate
+
+Run the packaged bundles through the
+[compatibility matrix](../reference/compatibility-matrix.md) on their native
+hosts before a release. The matrix covers boot, picture, input and save-state
+evidence; record each tested title and any `No frame` result in the release
+checklist or notes.
+
 The packager strips Windows and Linux cores when the packaging host matches
 their platform. A cross-staged or macOS core is packaged as supplied; strip it
 on its own host first if size matters. The gate warns but accepts an unstripped

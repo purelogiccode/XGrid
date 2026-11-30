@@ -34,6 +34,7 @@
   - [Error and status codes](reference/error-codes.md)
   - [Keyboard shortcuts](reference/shortcuts.md)
   - [Compatibility](reference/compatibility.md)
+  - [Compatibility matrix](reference/compatibility-matrix.md)
   - [Troubleshooting](reference/troubleshooting.md)
   - [FAQ](reference/faq.md)
   - [Glossary](reference/glossary.md)

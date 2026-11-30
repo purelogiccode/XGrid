@@ -21,6 +21,7 @@
   * [Accessibility](Accessibility)
   * [Privacy and data](Privacy)
 * **Help**
+  * [Compatibility](Compatibility)
   * [Data folders](Data-Folders)
   * [Error and status codes](Error-Codes)
   * [Troubleshooting](Troubleshooting)

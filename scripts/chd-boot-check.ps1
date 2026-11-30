@@ -4,7 +4,8 @@
 param(
     [string]$Disc = 'E:\Microsoft Xbox\Smashing Drive (USA).chd',
     [int]$Seconds = 30,
-    [string]$Shot = 'wt-data/chd-boot.png'
+    [string]$Shot = 'wt-data/chd-boot.png',
+    [string]$Hdd = ''
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -17,6 +18,7 @@ if (-not [System.IO.Path]::IsPathRooted($Disc)) {
 }
 if (-not (Test-Path -LiteralPath $Disc)) { throw "Missing disc: $Disc" }
 $fw = Join-Path $root 'data/xemu'
+$hddPath = if ([string]::IsNullOrWhiteSpace($Hdd)) { Join-Path $fw 'xbox_hdd.qcow2' } else { (Resolve-Path -LiteralPath $Hdd).Path }
 $dir = Join-Path $root 'wt-data/chd-boot'
 New-Item -ItemType Directory -Force $dir | Out-Null
 
@@ -48,7 +50,7 @@ avpack = 'hdtv'
 bootrom_path = '$fw\mcpx_1.0.bin'
 flashrom_path = '$fw\Complex_4627.bin'
 eeprom_path = '$fw\eeprom.bin'
-hdd_path = '$fw\xbox_hdd.qcow2'
+hdd_path = '$hddPath'
 dvd_path = '$Disc'
 "@
 $configPath = Join-Path $dir 'xemu.toml'
