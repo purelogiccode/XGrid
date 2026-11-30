@@ -22,8 +22,8 @@ llvmpipe is placed beside the packaged app for this test only; the release core
 and its renderer selection are unchanged. Real ARM64 hardware with a vendor
 OpenGL 4.x driver was not available for this pass.
 
-Each run uses the same 128 MB-capable boot chain: `Complex_4627.bin`,
-`mcpx_1.0.bin`, `eeprom.bin` and the standard dashboard HDD image. The title is
+Each run uses the same standard boot chain: `Complex_4627.bin`,
+`mcpx_1.0.bin`, `eeprom.bin` and the dashboard HDD image. The title is
 started from its CHD image. Evidence is a screenshot of the core's own picture
 after 45–60 seconds, not a shell canvas or a window thumbnail.
 
