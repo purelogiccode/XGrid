@@ -41,6 +41,12 @@ internal sealed class BugReportSink : ILogEventSink, IDisposable
             return;
         }
 
+        if (logEvent.Properties.TryGetValue(DiagnosticsOptions.SuppressBugReportProperty, out LogEventPropertyValue? suppress)
+            && suppress is ScalarValue { Value: true })
+        {
+            return;
+        }
+
         string message = logEvent.RenderMessage(CultureInfo.InvariantCulture);
         if (logEvent.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? source)
             && source is ScalarValue { Value: string context }

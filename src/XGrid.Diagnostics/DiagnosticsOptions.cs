@@ -17,6 +17,9 @@ public sealed record DiagnosticsOptions
     /// <summary>The API key used by the ApplicationStats service.</summary>
     public const string DefaultStatisticsApiKey = DefaultBugReportApiKey;
 
+    /// <summary>Log property that keeps an expected warning out of bug reports.</summary>
+    public const string SuppressBugReportProperty = "NoBugReport";
+
     /// <summary>Gets or sets the display name sent with diagnostics.</summary>
     public string ApplicationName { get; init; } = "XGrid";
 

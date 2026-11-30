@@ -15,6 +15,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
 using XGrid.Core.Xemu;
+using XGrid.Diagnostics;
 using XGrid.Diagnostics.Donations;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
@@ -440,7 +441,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsBiosReadyForSession ? LogLevel.Info : LogLevel.Warning,
             IsBiosReadyForSession
                 ? "Firmware configured: " + (_launchOptions.BiosPath ?? Config.BiosPath)
-                : "Firmware is not configured yet. Open Settings and choose a BIOS image.");
+                : "Firmware is not configured yet. Open Settings and choose a BIOS image.",
+            reportBug: IsBiosReadyForSession);
 
         _uiTimer.Start();
         // Let the first frame render before the cache and folder scan work
@@ -643,21 +645,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     /// <param name="level">The severity shown in the activity page.</param>
     /// <param name="message">The message text.</param>
-    public void AddLog(LogLevel level, string message)
+    /// <param name="reportBug">Whether a warning or error may become a bug report.</param>
+    public void AddLog(LogLevel level, string message, bool reportBug = true)
     {
+        ILogger logger = reportBug
+            ? Log.Logger
+            : Log.ForContext(DiagnosticsOptions.SuppressBugReportProperty, true);
         switch (level)
         {
             case LogLevel.Warning:
-                Log.Warning("{Message}", message);
+                logger.Warning("{Message}", message);
                 break;
             case LogLevel.Error:
-                Log.Error("{Message}", message);
+                logger.Error("{Message}", message);
                 break;
             case LogLevel.Debug:
-                Log.Debug("{Message}", message);
+                logger.Debug("{Message}", message);
                 break;
             default:
-                Log.Information("{Message}", message);
+                logger.Information("{Message}", message);
                 break;
         }
 
