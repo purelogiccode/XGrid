@@ -5,7 +5,7 @@
   <ItemGroup>
     <PackageVersion Include="Iced" Version="1.22.0" />
     <PackageVersion Include="NAudio" Version="3.3.0" />
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.342" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.343" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
@@ -15,7 +15,7 @@
     <PackageVersion Include="XISOSharp" Version="2.1.0" />
     <PackageVersion Include="CHDSharp" Version="1.7.3" />
     <PackageVersion Include="Silk.NET.OpenGL" Version="2.23.0" />
-    <PackageVersion Include="Serilog" Version="4.4.0" />
+    <PackageVersion Include="Serilog" Version="4.4.1" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageVersion Include="Serilog.Sinks.Debug" Version="3.0.0" />
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
