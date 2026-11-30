@@ -109,19 +109,28 @@ The core lives under [`xemu/`](xemu/), a directory name kept for provenance. It
 is **not a pristine upstream checkout**: it is the XGrid-maintained core, and it
 is free to evolve independently from xemu from this point forward.
 
-Starting from the xemu 0.8.139 baseline, XGrid has added:
+Starting from the xemu 0.8.139 baseline, XGrid has changed the core in these
+areas:
 
-- an in-process **`xgrid_core.dll` ABI** for embedding, input, playback, disc and
-  snapshots;
-- real-time **ISO/XISO, CHD, CCI and ZArchive** block drivers with XGD partition
-  detection;
-- core-side **presentation filters, FPS overlay, frame-rate limit, frame skip,
-  screenshots and a headless display sink**;
-- **pause, frame step and 1–8× fast-forward** driven from the shell (the UI
-  exposes 4×);
-- four **save-state slots** and the automatic session state;
-- a native Direct3D 11 backend retained for development; release cores are built without it;
-- the ported **Sega Chihiro** machine and cabinet devices.
+| Area | Stock xemu 0.8.139 | XGrid core |
+| --- | --- | --- |
+| **Hosting** | Standalone `xemu` with its own SDL window | Same standalone binary **plus** an in-process `xgrid_core.dll` with a C ABI for start/stop, embedding, picture settings, playback, disc changes and snapshots |
+| **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
+| **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together |
+| **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the ABI; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
+| **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), FPS overlay, frame-rate cap and frame skip, core-side screenshots and a headless frame sink |
+| **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink for the shell; Chihiro JVS, light guns, card readers and force feedback |
+| **Machines** | Xbox | Xbox plus the Sega Chihiro media board, DIMM, JVS, card readers, drive boards and netboard |
+| **Renderers** | OpenGL, Vulkan and NULL | Plus a Direct3D 11/HLSL backend for Windows development; release cores are built without it |
+| **Audio** | QEMU audio backends | Plus DirectSound device GUID selection and an `-audio-drivers` probe |
+| **Build** | Upstream Meson options | `xgrid_vulkan`/`xgrid_d3d11` switches, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
+
+The delta is recorded as 24 patches in
+[`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
+[`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 45 existing source/build
+files (about +5,400/−130 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
+files and 82 files under `xgrid-core/`, including the vendored libchdr and
+libCCI trees.
 
 The file-level comparison with pristine xemu 0.8.139 remains available in
 [xemu baseline differences](docs/reference/upstream-differences.md). It records

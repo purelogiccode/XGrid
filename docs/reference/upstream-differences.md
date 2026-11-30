@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0025`; 19 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0030`; 24 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,14 +30,14 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 40 |
-| Lines added/removed in those files | about +4,400 / −120 |
-| Patch files in the current record | 16 |
+| Existing upstream source/build files changed | 45 |
+| Lines added/removed in those files | about +5,400 / −130 |
+| Patch files in the current record | 24 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
 | Files under `xemu/xgrid-core/` (including vendored libchdr/libCCI) | 82 |
 
-`ui/xemu-input.c` alone accounts for 2,636 added lines because it carries the
+`ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
 hooks.
 
@@ -54,7 +54,7 @@ hooks.
 | **Save states** | Core snapshot UI | Core snapshots exposed through the shell ABI as four slots and a session state |
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
 | **Audio** | QEMU audio backends | Backends **plus** DirectSound device GUIDs and the `-audio-drivers` probe |
-| **Build** | Upstream Meson options | `xgrid_vulkan`, `xgrid_d3d11`, the `xgrid-core` subdir and the Windows DLL |
+| **Build** | Upstream Meson options | `xgrid_vulkan`, `xgrid_d3d11`, the `xgrid-core` subdir, the Windows DLL and Windows ARM64 build fixes |
 
 ## Current patch record
 
@@ -81,6 +81,9 @@ hooks.
 | `0025-core-chihiro-gamepad-map.patch` | Choose each player's cabinet gamepad, tune the steering and player-2 aim dead zones and trigger threshold, and remap cabinet buttons and triggers | `config_spec.yml`, `ui/xemu-input.c` |
 | `0026-ui-gpu-filter-expansion.patch` | Add sharp-bilinear, curved-CRT, bicubic and Lanczos GPU presentation filters; replace the hard CRT mask with a beam/aperture-grille profile | `xgrid-core/display/xgrid-display.c`, `xgrid-core/display/xgrid-display.h`, `ui/xui/gl-helpers.cc` |
 | `0027-ui-more-gpu-filters.patch` | Add Scale2x, slot-mask and shadow-mask CRT profiles, CAS sharpening, and the two-pass FSR 1.0 EASU/RCAS scaler | `xgrid-core/display/xgrid-display.c`, `xgrid-core/display/xgrid-display.h`, `ui/xui/gl-helpers.cc` |
+| `0028-build-winarm64.patch` | Move the MinGW system libraries to the link line and add the AArch64 context save/restore path | `build.sh`, `util/oslib-win32.c` |
+| `0029-winarm64-setjmp.patch` | Use the MinGW-w64 CRT `setjmp`/`longjmp` pair on AArch64 | `include/system/os-win32.h`, `util/oslib-win32.c` |
+| `0030-winarm64-disable-compat-reporter.patch` | Omit the compatibility reporter from the Windows ARM64 build | `ui/xui/compat.cc`, `ui/xui/compat.hh`, `ui/xui/main.cc`, `ui/xui/menubar.cc` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -297,15 +300,18 @@ because they carry more than one feature.
 
 | File | Change |
 | --- | --- |
+| `.gitignore` | Keep the patch record tracked and ignore generated Meson wrap-hash sidecars. |
 | `audio/dsoundaudio.c` | Parse a DirectSound device GUID and pass it to `IDirectSound_Initialize`. |
 | `block/meson.build` | Build `blkmemory.c` into the system sources. |
 | `block/snapshot.c` | Skip non-snapshot-capable devices in the all-device path; keep the strict check for explicit lists. |
+| `build.sh` | Keep the MinGW system libraries on the link line instead of in `CFLAGS`, so the Windows ARM64 build does not treat them as unused compile arguments. |
 | `config_spec.yml` | Add `general.shader_cache_dir`, the `D3D11` renderer value, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |
 | `hw/xbox/nv2a/nv2a.c` | Renderer `post_load` hook; Chihiro shader-cache game-name hook (currently a no-op). |
 | `hw/xbox/nv2a/nv2a.h` | Declares the hooks above. |
+| `hw/xbox/nv2a/pgraph/gl/display.c` | Black out rows below the guest surface and clamp presentation edge sampling. |
 | `hw/xbox/nv2a/pgraph/meson.build` | Add the D3D11/HLSL subdirectories when D3D11 is compiled. |
 | `hw/xbox/nv2a/pgraph/pgraph.c` | Register/select the D3D11 renderer. |
 | `hw/xbox/nv2a/pgraph/pgraph.h` | Add the D3D11 renderer state and `post_load` operation. |
@@ -314,7 +320,8 @@ because they carry more than one feature.
 | `hw/xbox/xbox.h` | Add the Chihiro machine flag. |
 | `include/qemu/thread.h` | Add the host-controlled QEMU thread stack size. |
 | `include/system/cpu-timers.h` | Declare the virtual-clock scale. |
-| `include/system/os-win32.h` | Replace the Win32 `sigsetjmp` pair with the XGrid context shim. |
+| `include/system/os-win32.h` | Replace the Win32 `sigsetjmp` pair with the XGrid context shim; use the CRT pair on AArch64. |
+| `Makefile` | Read Meson build options from the configured build directory. |
 | `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, `xgrid_d3d11`, the D3D11 config and `xgrid_core.dll`. |
 | `meson_options.txt` | Add `xgrid_vulkan` (off by default) and `xgrid_d3d11` (Windows, on by default). |
 | `qapi/audio.json` | Add the DirectSound `device` string option. |
@@ -326,10 +333,14 @@ because they carry more than one feature.
 | `ui/xemu-notifications.h` | Add a warning notification entry point. |
 | `ui/xemu-settings.cc` | Add Chihiro machine detection/settings and media probing. |
 | `ui/xemu-settings.h` | Declare the Chihiro helpers. |
+| `ui/xemu-snapshots.c` | Open the dedicated snapshot store and read its metadata instead of the HDD. |
 | `ui/xemu-snapshots.h` | Declare the core-side screenshot request. |
 | `ui/xemu.c` | Add library mode, the audio probe, fast-forward, the display sink and the standalone run split. |
+| `ui/xui/compat.cc` | Compile the compatibility reporter only on non-ARM64 Windows. |
+| `ui/xui/compat.hh` | Keep the compatibility reporter declaration off the Windows ARM64 build. |
 | `ui/xui/gl-helpers.cc` | Add the presentation filter shader, filter uniforms and the Chihiro gun viewport mapping. |
-| `ui/xui/main.cc` | Draw the FPS overlay, honor gun-mode menu suppression, handle screenshot requests and Chihiro state. |
+| `ui/xui/main.cc` | Draw the FPS overlay, honor gun-mode menu suppression, handle screenshot requests and Chihiro state; omit the ARM64 compatibility reporter. |
+| `ui/xui/menubar.cc` | Hide the compatibility-reporter menu item on Windows ARM64. |
 | `ui/xui/notifications.cc` | Implement the warning notification. |
 | `ui/xui/win32-dxgi-present.cc` | Exit cleanup and WGL/DXGI interop presentation fixes. |
 | `util/oslib-win32.c` | Implement the context capture/restore shim. |
@@ -348,6 +359,11 @@ because they carry more than one feature.
   target before unpacking it.
 - The Windows DLL keeps SEH unwind data, uses image base `0x150000000` and a
   16 MB stack, because QEMU TCG needs both in a host process.
+- Windows ARM64 uses the MinGW-w64 CRT `setjmp`/`longjmp` pair because the
+  fixed-frame `RtlCaptureContext` shim cannot recover the caller stack there;
+  the compatibility reporter is omitted from that build. `0028` also keeps the
+  MinGW system libraries on the link line so clang does not reject them as
+  unused compile arguments.
 - `.gitignore` keeps `xemu-patches/*.patch` tracked and ignores Meson wrap-hash
   sidecars.
 - The Rust dependency wraps present in the pristine 0.8.139 subproject set are

@@ -21,6 +21,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Save states | Core snapshot UI | Shell slots + session state over ABI |
 | Machines | Xbox | Plus Sega Chihiro |
 | Audio | QEMU backends | Plus DirectSound GUIDs and `-audio-drivers` probe |
+| Build | Upstream Meson tree | In-process DLL, `xgrid_vulkan`/`xgrid_d3d11` options and Windows ARM64 fixes |
 
 ## Native additions
 
@@ -39,7 +40,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`–`0019`:
+The current patch record is `xemu/xemu-patches/0007`–`0030`:
 
 | Patch | Area |
 | --- | --- |
@@ -56,9 +57,20 @@ The current patch record is `xemu/xemu-patches/0007`–`0019`:
 | 0017 | DirectSound device GUID and audio probe |
 | 0018 | Sega Chihiro machine and cabinet devices |
 | 0019 | Snapshot path skips non-snapshot devices |
+| 0020 | Frame pacing, full-target clear and presentation edge clamp |
+| 0021 | Meson option introspection from the build directory |
+| 0022 | Keep the patch record tracked and ignore wrap-hash sidecars |
+| 0023 | Verify the `dsp56300` release archive SHA-256 |
+| 0024 | Dedicated Xbox/Chihiro snapshot store |
+| 0025 | Chihiro gamepad map and dead zones |
+| 0026 | Sharp-bilinear, curved-CRT, bicubic and Lanczos filters |
+| 0027 | Scale2x, CRT masks, CAS and FSR 1.0 |
+| 0028 | Windows ARM64 link line and AArch64 context path |
+| 0029 | Windows ARM64 CRT `setjmp`/`longjmp` |
+| 0030 | Omit the compatibility reporter on Windows ARM64 |
 
-Thirty-seven existing source/build files are changed, about +4,200/−100 lines.
-`ui/xemu-input.c` carries the largest share (2,636 lines) because of Chihiro JVS,
+Forty-five existing source/build files are changed, about +5,400/−130 lines.
+`ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
 gun, card and force-feedback input.
 
 ## What did not change
