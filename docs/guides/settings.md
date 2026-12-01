@@ -96,7 +96,7 @@ saving.
 
 | Setting | Options | Meaning |
 | --- | --- | --- |
-| **Renderer** | OpenGL, Vulkan (when compiled), Null | The core renderer. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. Direct3D 11 is development-only and not offered in 0.3.0. |
+| **Renderer** | OpenGL, Vulkan (when compiled), Null | The core renderer. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. Direct3D 11 is development-only and not offered in 0.4.0. |
 | **Internal resolution scale** | 1, 2, 3, 4, 5, 6, 8 | Renders the guest at a multiple of its native resolution. Higher values cost GPU time and memory. |
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
 | **Window startup size** | various | Used when the core starts in a window; the shell still embeds it. |

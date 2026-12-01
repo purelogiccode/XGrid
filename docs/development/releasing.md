@@ -27,7 +27,7 @@ pwsh -File scripts/package.ps1
 Optional:
 
 ```powershell
-pwsh -File scripts/package.ps1 -Version 0.3.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
+pwsh -File scripts/package.ps1 -Version 0.4.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
 ```
 
 The script publishes the frontend and CLI as one self-contained bundle for:
@@ -224,12 +224,12 @@ dist/
 
 When the tree is final:
 
-1. Tag the clean commit (`git tag -a v0.3.0 -m "XGrid 0.3.0"`).
+1. Tag the clean commit (`git tag -a v0.4.0 -m "XGrid 0.4.0"`).
 2. Create a draft release and upload the verified tree:
 
    ```powershell
-   gh release create v0.3.0 dist/* --draft --title "XGrid 0.3.0" `
-     --notes-file docs/release-notes/v0.3.0.md
+   gh release create v0.4.0 dist/* --draft --title "XGrid 0.4.0" `
+     --notes-file docs/release-notes/v0.4.0.md
    ```
 
 3. Inspect the assets and checksums, then publish the draft.

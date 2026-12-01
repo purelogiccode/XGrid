@@ -14,7 +14,7 @@ You need:
 - at least one game image (ISO/XISO, CHD, CCI or ZArchive), or the HDD dashboard
   is enough to start.
 
-XGrid ships no firmware or game data. The 0.3.0 Windows and Linux x64/ARM64
+XGrid ships no firmware or game data. The 0.4.0 Windows and Linux x64/ARM64
 packages include the emulator; the macOS DMG includes a native Apple Silicon
 core. Windows users can choose the installer or the portable zip.
 

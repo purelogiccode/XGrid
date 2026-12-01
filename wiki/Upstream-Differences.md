@@ -101,7 +101,7 @@ gun, card and force-feedback input.
 
 - The Xbox machine, QEMU TCG, MCPX/APU/ACI, IDE, USB, SMBus and retail boot chain
   remain upstream except for the Chihiro hooks.
-- OpenGL and Vulkan keep their upstream paths; D3D11 remains an opt-in development backend and is disabled in the 0.3.0 release.
+- OpenGL and Vulkan keep their upstream paths; D3D11 remains an opt-in development backend and is disabled in the 0.4.0 release.
 - XBE, XDVDFS, FATX and the upstream snapshot format are unchanged.
 - The standalone `xemu` still exists and uses its own UI.
 
