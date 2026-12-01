@@ -76,7 +76,12 @@ ninja -C build -j "$jobs" "$target"
 mkdir -p dist
 if [ "$target" = qemu-system-i386-unsigned ]; then
     cp -f build/qemu-system-i386-unsigned dist/xemu
-    codesign --force --sign - dist/xemu
+    echo "xgrid: ad-hoc signing dist/xemu"
+    if codesign --force --sign - dist/xemu; then
+        echo "xgrid: core signed"
+    else
+        echo "xgrid: codesign failed; the linker signature is kept"
+    fi
 else
     cp -f build/qemu-system-i386 dist/xemu
 fi
