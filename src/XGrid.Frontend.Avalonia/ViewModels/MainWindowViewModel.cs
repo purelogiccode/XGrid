@@ -3404,7 +3404,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsAboutPage));
         OnPropertyChanged(nameof(PageMargin));
 
-        if (value?.Kind == PageKind.MemoryCards)
+        if (value?.Kind == PageKind.Settings)
+        {
+            Settings.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.MemoryCards)
         {
             MemoryCards.OnNavigatedTo();
         }

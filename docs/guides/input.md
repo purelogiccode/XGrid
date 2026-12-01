@@ -57,6 +57,8 @@ defaults** restores the shipped map; save the settings to apply it.
   when the shell hosts the picture. A Windows slot is an XInput user index; on
   Linux X11 it is SDL's connected-pad index. The default maps slot 1 to player
   1, slot 2 to player 2, and so on; choose **No gamepad** to leave a port empty.
+- **Detected controllers** lists the backend names the shell can see in slot
+  order; **Refresh** re-enumerates after a controller is plugged in.
 - A reader remembers the device GUID when it first connects, so unplugging and
   reconnecting the same controller keeps its player. A controller added while a
   game runs fills its assigned slot.

@@ -1410,6 +1410,29 @@
                   </ItemsControl>
                 </StackPanel>
 
+                <Border Classes="divider" />
+
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Detected controllers" Classes="label" VerticalAlignment="Center" />
+                    <Button Grid.Column="1"
+                            Content="Refresh"
+                            Command="{Binding RefreshControllersCommand}"
+                            ToolTip.Tip="Refresh" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding DetectedPads}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:DetectedPadItem">
+                        <TextBlock Text="{Binding DisplayName}" Classes="hint" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding ControllerDetectionStatus}"
+                             Classes="hint"
+                             TextWrapping="Wrap"
+                             IsVisible="{Binding !HasDetectedPads}" />
+                </StackPanel>
+
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Left stick dead zone" Classes="label" />

@@ -173,6 +173,39 @@ public sealed class SdlGamepadReader : IHostPadReader
         }
     }
 
+    /// <summary>Lists connected SDL gamepads without opening them.</summary>
+    /// <returns>The pads in SDL slot order, or an empty list when SDL is unavailable.</returns>
+    internal static IReadOnlyList<HostPadDevice> EnumerateDevices()
+    {
+        if (!TryLoadApi(out SdlApi? api, out _) || api is null)
+        {
+            return [];
+        }
+
+        if (!api.InitSubSystem(GamepadSubsystem))
+        {
+            return [];
+        }
+
+        try
+        {
+            api.UpdateGamepads();
+            int[] ids = api.Enumerate();
+            var devices = new List<HostPadDevice>(ids.Length);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                string name = api.GetNameForId(ids[i]) ?? $"SDL pad {i + 1}";
+                devices.Add(new HostPadDevice(i, name, "SDL"));
+            }
+
+            return devices;
+        }
+        finally
+        {
+            api.QuitSubSystem(GamepadSubsystem);
+        }
+    }
+
     private bool EnsureOpen()
     {
         if (_api is null)
@@ -274,6 +307,7 @@ public sealed class SdlGamepadReader : IHostPadReader
             CloseGamepadDelegate closeGamepad,
             GamepadConnectedDelegate gamepadConnected,
             GetGamepadNameDelegate getGamepadName,
+            GetGamepadNameForIDDelegate getGamepadNameForId,
             GetGamepadGUIDForIDDelegate getGamepadGuidForId,
             GuidToStringDelegate guidToString,
             GetGamepadButtonDelegate getGamepadButton,
@@ -290,6 +324,7 @@ public sealed class SdlGamepadReader : IHostPadReader
             CloseGamepad = closeGamepad;
             GamepadConnected = gamepadConnected;
             GetGamepadName = getGamepadName;
+            GetGamepadNameForId = getGamepadNameForId;
             GetGamepadGuidForId = getGamepadGuidForId;
             GuidToString = guidToString;
             GetGamepadButton = getGamepadButton;
@@ -313,6 +348,8 @@ public sealed class SdlGamepadReader : IHostPadReader
         public GamepadConnectedDelegate GamepadConnected { get; }
 
         public GetGamepadNameDelegate GetGamepadName { get; }
+
+        public GetGamepadNameForIDDelegate GetGamepadNameForId { get; }
 
         public GetGamepadGUIDForIDDelegate GetGamepadGuidForId { get; }
 
@@ -363,6 +400,12 @@ public sealed class SdlGamepadReader : IHostPadReader
         public string? GetName(IntPtr gamepad)
         {
             IntPtr text = GetGamepadName(gamepad);
+            return text == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(text);
+        }
+
+        public string? GetNameForId(int instanceId)
+        {
+            IntPtr text = GetGamepadNameForId(instanceId);
             return text == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(text);
         }
 
@@ -452,6 +495,7 @@ public sealed class SdlGamepadReader : IHostPadReader
                 || !NativeLibrary.TryGetExport(library, "SDL_CloseGamepad", out IntPtr closeGamepad)
                 || !NativeLibrary.TryGetExport(library, "SDL_GamepadConnected", out IntPtr gamepadConnected)
                 || !NativeLibrary.TryGetExport(library, "SDL_GetGamepadName", out IntPtr getGamepadName)
+                || !NativeLibrary.TryGetExport(library, "SDL_GetGamepadNameForID", out IntPtr getGamepadNameForId)
                 || !NativeLibrary.TryGetExport(library, "SDL_GetGamepadGUIDForID", out IntPtr getGamepadGuidForId)
                 || !NativeLibrary.TryGetExport(library, "SDL_GUIDToString", out IntPtr guidToString)
                 || !NativeLibrary.TryGetExport(library, "SDL_GetGamepadButton", out IntPtr getGamepadButton)
@@ -473,6 +517,7 @@ public sealed class SdlGamepadReader : IHostPadReader
                 Marshal.GetDelegateForFunctionPointer<CloseGamepadDelegate>(closeGamepad),
                 Marshal.GetDelegateForFunctionPointer<GamepadConnectedDelegate>(gamepadConnected),
                 Marshal.GetDelegateForFunctionPointer<GetGamepadNameDelegate>(getGamepadName),
+                Marshal.GetDelegateForFunctionPointer<GetGamepadNameForIDDelegate>(getGamepadNameForId),
                 Marshal.GetDelegateForFunctionPointer<GetGamepadGUIDForIDDelegate>(getGamepadGuidForId),
                 Marshal.GetDelegateForFunctionPointer<GuidToStringDelegate>(guidToString),
                 Marshal.GetDelegateForFunctionPointer<GetGamepadButtonDelegate>(getGamepadButton),
@@ -533,6 +578,9 @@ public sealed class SdlGamepadReader : IHostPadReader
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate IntPtr GetGamepadNameDelegate(IntPtr gamepad);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate IntPtr GetGamepadNameForIDDelegate(int instanceId);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate SdlGuid GetGamepadGUIDForIDDelegate(int instanceId);

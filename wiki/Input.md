@@ -31,6 +31,8 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 - **Players** assigns one controller slot per Xbox port; **No gamepad** leaves a
   port empty. A Windows slot is an XInput user index; elsewhere it is SDL's
   connected-pad index.
+- **Detected controllers** lists the backend names in slot order; **Refresh**
+  re-enumerates after a pad is connected.
 - A reader remembers the device GUID, so reconnecting the same pad keeps its
   player; a pad added during play fills its assigned slot.
 - Player 1 merges keyboard and gamepad; players 2-4 use their gamepad only.

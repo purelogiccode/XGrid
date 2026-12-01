@@ -1,4 +1,5 @@
 using XGrid.Frontend.Avalonia.ViewModels;
+using XGrid.Input;
 using Xunit;
 
 namespace XGrid.Frontend.Tests;
@@ -36,5 +37,13 @@ public sealed class PlayerPadItemTests
 
         Assert.Equal("No gamepad", item.Selected.Label);
         Assert.Equal(-1, item.ToSlot());
+    }
+
+    [Fact]
+    public void ADetectedPadShowsItsPlayerSlotAndFriendlyName()
+    {
+        var item = new DetectedPadItem(new HostPadDevice(1, "Xbox 360 Controller", "SDL"));
+
+        Assert.Equal("Controller 2 - Xbox 360 Controller", item.DisplayName);
     }
 }

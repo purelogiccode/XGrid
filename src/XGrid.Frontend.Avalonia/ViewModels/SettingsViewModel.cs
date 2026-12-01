@@ -249,6 +249,24 @@ public sealed class PlayerPadItem : ObservableObject
     }
 }
 
+/// <summary>One host controller the settings page can see.</summary>
+public sealed class DetectedPadItem
+{
+    /// <summary>Creates a row from an enumerated backend device.</summary>
+    /// <param name="device">Device reported by the active host backend.</param>
+    public DetectedPadItem(HostPadDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        DisplayName = "Controller "
+            + (device.Slot + 1).ToString(CultureInfo.InvariantCulture)
+            + " - "
+            + device.Name;
+    }
+
+    /// <summary>Gets the display label with the slot and friendly name.</summary>
+    public string DisplayName { get; }
+}
+
 /// <summary>One keyboard binding row: an action and its comma-separated keys.</summary>
 public sealed class KeyboardBindingItem : ObservableObject
 {
@@ -1070,6 +1088,12 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     private ChihiroGamepadSettings _chihiroGamepad = new();
 
+    [ObservableProperty]
+    private bool _hasDetectedPads;
+
+    [ObservableProperty]
+    private string _controllerDetectionStatus = string.Empty;
+
     /// <summary>Gets the Chihiro system-key rows.</summary>
     public ObservableCollection<ChihiroBindingItem> ChihiroSystemBindings { get; } = [];
 
@@ -1091,8 +1115,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets the gamepad binding rows.</summary>
     public ObservableCollection<GamepadBindingItem> GamepadBindings { get; } = [];
 
-    /// <summary>Gets the four player-to-XInput-slot assignments.</summary>
+    /// <summary>Gets the four player-to-controller-slot assignments.</summary>
     public ObservableCollection<PlayerPadItem> PlayerPads { get; } = [];
+
+    /// <summary>Gets the controllers the active host backend can see.</summary>
+    public ObservableCollection<DetectedPadItem> DetectedPads { get; } = [];
 
     /// <summary>Gets the row currently waiting for a key, or null.</summary>
     public KeyboardBindingItem? CapturingBinding => KeyboardBindings.FirstOrDefault(item => item.IsCapturing);
@@ -1224,6 +1251,36 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets a value indicating whether any library folders are configured.</summary>
     public bool HasLibraryFolders => LibraryFolders.Count > 0;
+
+    /// <summary>Refreshes host controller detection when the settings page opens.</summary>
+    public void OnNavigatedTo()
+    {
+        RefreshControllers();
+    }
+
+    /// <summary>Re-enumerates the controllers the active host backend can see.</summary>
+    [RelayCommand]
+    private void RefreshControllers()
+    {
+        DetectedPads.Clear();
+        if (!XemuWindowEmbedder.IsSupported)
+        {
+            HasDetectedPads = false;
+            ControllerDetectionStatus = Localizer.Translate(
+                "ui.controllers_are_read_by_the_core_window_on_this_host");
+            return;
+        }
+
+        foreach (HostPadDevice device in HostPadReaders.Enumerate())
+        {
+            DetectedPads.Add(new DetectedPadItem(device));
+        }
+
+        HasDetectedPads = DetectedPads.Count > 0;
+        ControllerDetectionStatus = HasDetectedPads
+            ? string.Empty
+            : Localizer.Translate("ui.no_controllers_detected");
+    }
 
     /// <summary>Loads a settings snapshot into the edit surface.</summary>
     public void LoadFrom(EmulatorSettings settings)
