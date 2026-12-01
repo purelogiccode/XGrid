@@ -10,7 +10,7 @@ surface is attached to the Avalonia window**.
 | --- | --- | --- |
 | Windows x64 | Core window reparented into the game view (Win32 child HWND) | Implemented |
 | Windows ARM64 | Same Win32 path | Native ARM64 core and `win-arm64` packaging are in place |
-| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented; runtime verification pending on a real X11 host |
+| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented and validated on linuxgpu (attach, resize, fullscreen, focus); filters/overlay/screenshot checks pending |
 | Linux x64/ARM64, Wayland | Core creates a `wl_subsurface` under the Avalonia surface (or a DMA-BUF texture bridge) | Not implemented; core opens its own window |
 | macOS Apple Silicon | Core's `NSView` added as a subview of the Avalonia host view | Not implemented; needs in-process core hosting (an `NSView` cannot cross processes) |
 
@@ -88,6 +88,12 @@ attach the SDL view inside the same process.
 3. Keep keyboard focus on the shell and retain the pad sink.
 
 ## Verification
+
+Linux X11 (2026-12-01, `linuxgpu`, Mesa Intel HD 4000, 1920x1080): the shell
+attached the `XGridCore` window as a child of its native host, the picture
+rendered in the game view, windowed and fullscreen resizes propagated, and the
+X input focus was on the core window so SDL receives the keyboard. Filters, the
+FPS overlay and screenshots on the embedded surface are still to be checked.
 
 Each backend must pass the same acceptance checks:
 

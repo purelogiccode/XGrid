@@ -188,8 +188,22 @@ internal static class X11Window
 
         lock (Sync)
         {
-            _ = XSetInputFocus(_display, window, RevertToParent, 0);
-            _ = XFlush(_display);
+            // XMapWindow is asynchronous; a focus request before the server
+            // marks the window viewable fails with BadMatch and is lost.
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                _ = XSync(_display, 0);
+                _ = XSetInputFocus(_display, window, RevertToParent, 0);
+                _ = XSync(_display, 0);
+                if (XGetInputFocus(_display, out IntPtr focus, out _) != 0 && focus == window)
+                {
+                    return;
+                }
+
+                Thread.Sleep(50);
+            }
+
+            Log.Debug("The core window did not take keyboard focus");
         }
     }
 
@@ -439,4 +453,10 @@ internal static class X11Window
 
     [DllImport(LibX11)]
     private static extern int XSetInputFocus(IntPtr display, IntPtr focus, int revertTo, nuint time);
+
+    [DllImport(LibX11)]
+    private static extern int XGetInputFocus(IntPtr display, out IntPtr focus, out int revertTo);
+
+    [DllImport(LibX11)]
+    private static extern int XSync(IntPtr display, int discard);
 }
