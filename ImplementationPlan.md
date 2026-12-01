@@ -84,20 +84,21 @@ release work is:
 - [x] Align `release.yml` with `scripts/package.ps1`: package the real bundles,
       run `package-verify.ps1`, and smoke-test the x64/ARM64 installers, both
       AppImages and the DMG on native runners.
-- [ ] Add the native media producer: a workflow (or per-host artifact-upload
+- [x] Add the native media producer: a workflow (or per-host artifact-upload
       jobs) that builds and uploads `xgrid-cores`, `xgrid-appimages` and
       `xgrid-dmg` for the run IDs the release workflow consumes.
-- [ ] Add native-core CI jobs for Windows x64 and ARM64: build the tracked
-      `xemu/` tree under MSYS2, run the `-audio-drivers` probe and a short
-      headless null run. Linux already builds the core in CI; Windows is still
-      built only on local machines.
-- [ ] Complete the update flow. `GitHubUpdateChecker` reports that a version
+- [x] Add native-core CI jobs for Windows x64 and ARM64: build the tracked
+      `xemu/` tree under MSYS2 and run the `-audio-drivers` probe on both. The
+      x64 null run follows on the self-hosted GPU host on manual and nightly
+      runs; the ARM64 null run stays a release-host check because hosted
+      runners have no OpenGL 4.0 context.
+- [x] Complete the update flow. `GitHubUpdateChecker` reports that a version
       exists but cannot fetch it; add an explicit Download action that retrieves
       the release asset, verifies the published SHA-256 and opens the installer
       or archive. Never install silently.
-- [ ] Dry-run the release workflow with `publish=false` against 0.3.1 media and
+- [ ] Dry-run the release workflow with `publish=false` against 0.4.0 media and
       confirm every smoke job before enabling a published release.
-- [ ] Ship 0.3.1 with the false bug-report fix (`630ab1c9`), the compatibility
+- [ ] Ship 0.4.0 with the false bug-report fix (`630ab1c9`), the compatibility
       matrix, the release-workflow fixes and any installer/DMG follow-ups.
 - [x] Automate the ARM64 installer smoke in the release workflow alongside the
       x64 smoke. The `smoke-win-arm64` job runs on `windows-11-arm`.
@@ -496,7 +497,7 @@ logical change with tests, docs and provenance.
    disc/video accuracy, APU/Chihiro audio, CPU clock, rewind research.
 
 Release engineering runs alongside the list: the native media producer and the
-0.3.1 work are independent of steps 3-8, and 0.4.0 needs step 4.
+0.4.0 release work are independent of the renderer and audio milestones.
 
 ## 6. Non-goals
 
