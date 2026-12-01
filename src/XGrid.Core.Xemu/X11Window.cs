@@ -278,8 +278,8 @@ internal static class X11Window
     {
         // SDL sets _NET_WM_NAME (UTF-8) for modern window managers and WM_NAME
         // for the rest; accept either.
-        IntPtr netWmName = XInternAtom(_display, "_NET_WM_NAME", false);
-        IntPtr utf8 = XInternAtom(_display, "UTF8_STRING", false);
+        IntPtr netWmName = XInternAtom(_display, "_NET_WM_NAME", 0);
+        IntPtr utf8 = XInternAtom(_display, "UTF8_STRING", 0);
         if (netWmName != IntPtr.Zero && utf8 != IntPtr.Zero
             && XGetWindowProperty(
                 _display,
