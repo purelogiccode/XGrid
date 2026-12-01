@@ -45,6 +45,19 @@ for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap sample
     fi
 done
 
+# GitHub's macOS image no longer carries working Carbon icon tools. QEMU's
+# entitlement step appends a resource-fork icon with Rez and SetFile; the icon
+# is cosmetic (the DMG supplies the application icon), and SetFile aborts the
+# build there. Provide no-op shims on CI hosts so codesign still runs.
+if [ "${CI:-}" = "true" ]; then
+    shim_dir=$(mktemp -d "${TMPDIR:-/tmp}/xgrid-tools.XXXXXX")
+    trap 'rm -rf "$shim_dir"' EXIT
+    printf '#!/bin/sh\nexit 0\n' > "$shim_dir/Rez"
+    printf '#!/bin/sh\nexit 0\n' > "$shim_dir/SetFile"
+    chmod 0755 "$shim_dir/Rez" "$shim_dir/SetFile"
+    export PATH="$shim_dir:$PATH"
+fi
+
 export CFLAGS="-DXBOX=1 -I$brew_prefix/include"
 export CXXFLAGS="-DXBOX=1 -I$brew_prefix/include"
 export LDFLAGS="-L$brew_prefix/lib -Wl,-rpath,$brew_prefix/lib"
