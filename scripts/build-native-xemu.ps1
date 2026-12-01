@@ -22,10 +22,16 @@ if (-not (Test-Path $tree)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($MsysRoot)) {
+    # A CI runner can carry an unrelated C:\msys64 while the setup action
+    # installs its own root elsewhere; MSYS2_ROOT names the one with the
+    # toolchain.
     $MsysRoot = @(
+        $env:MSYS2_ROOT,
         'C:\msys64',
         (Join-Path $env:USERPROFILE 'msys64')
-    ) | Where-Object { Test-Path (Join-Path $_ 'usr/bin/bash.exe') } | Select-Object -First 1
+    ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Where-Object { Test-Path (Join-Path $_ 'usr/bin/bash.exe') } |
+        Select-Object -First 1
 }
 if ([string]::IsNullOrWhiteSpace($MsysRoot) -or -not (Test-Path (Join-Path $MsysRoot 'usr/bin/bash.exe'))) {
     throw "MSYS2 was not found; install it or pass -MsysRoot <path>"

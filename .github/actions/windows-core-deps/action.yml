@@ -10,6 +10,7 @@ runs:
   using: composite
   steps:
     - name: Install MSYS2 MINGW64
+      id: msys2-x64
       if: inputs.arch != 'arm64'
       uses: msys2/setup-msys2@v2
       with:
@@ -28,28 +29,8 @@ runs:
           mingw-w64-x86_64-vulkan-headers mingw-w64-x86_64-vulkan-loader
           diffutils make tar gzip
 
-    - name: Restore the MINGW64 libusb package
-      # MSYS2 dropped mingw-w64-x86_64-libusb from the MINGW64 database but
-      # still publishes the signed package file. Pin it so the release core
-      # keeps QEMU's USB passthrough until the Windows build moves to UCRT64.
-      if: inputs.arch != 'arm64'
-      shell: pwsh
-      run: |
-        $name = 'mingw-w64-x86_64-libusb-1.0.30-1-any.pkg.tar.zst'
-        $expected = '124edc26b009678a4c5e759481a364abf63ed7f2f49a53092e8bd0a47c0c0740'
-        $path = Join-Path $env:RUNNER_TEMP $name
-        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name" -OutFile $path
-        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name.sig" -OutFile "$path.sig"
-        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne $expected) {
-          throw "libusb package hash mismatch: $actual"
-        }
-        & 'C:\msys64\usr\bin\pacman.exe' --noconfirm -U $path
-        if ($LASTEXITCODE -ne 0) {
-          throw 'pacman could not install the pinned libusb package'
-        }
-
     - name: Install MSYS2 CLANGARM64
+      id: msys2-arm64
       if: inputs.arch == 'arm64'
       uses: msys2/setup-msys2@v2
       with:
@@ -69,3 +50,38 @@ runs:
           mingw-w64-clang-aarch64-vulkan-headers
           mingw-w64-clang-aarch64-vulkan-loader
           diffutils make ninja tar gzip
+
+    # The action installs MSYS2 under RUNNER_TEMP by default. The build script
+    # must use that root, not an unrelated C:\msys64 a runner image may carry.
+    - name: Export the MSYS2 root
+      shell: pwsh
+      run: |
+        $root = '${{ steps.msys2-x64.outputs.msys2-location }}'
+        if ([string]::IsNullOrWhiteSpace($root)) {
+          $root = '${{ steps.msys2-arm64.outputs.msys2-location }}'
+        }
+        if ([string]::IsNullOrWhiteSpace($root)) {
+          throw 'The MSYS2 setup action did not report its location.'
+        }
+        "MSYS2_ROOT=$root" >> $env:GITHUB_ENV
+
+    - name: Restore the MINGW64 libusb package
+      # MSYS2 dropped mingw-w64-x86_64-libusb from the MINGW64 database but
+      # still publishes the signed package file. Pin it so the release core
+      # keeps QEMU's USB passthrough until the Windows build moves to UCRT64.
+      if: inputs.arch != 'arm64'
+      shell: pwsh
+      run: |
+        $name = 'mingw-w64-x86_64-libusb-1.0.30-1-any.pkg.tar.zst'
+        $expected = '124edc26b009678a4c5e759481a364abf63ed7f2f49a53092e8bd0a47c0c0740'
+        $path = Join-Path $env:RUNNER_TEMP $name
+        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name" -OutFile $path
+        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name.sig" -OutFile "$path.sig"
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+          throw "libusb package hash mismatch: $actual"
+        }
+        & (Join-Path $env:MSYS2_ROOT 'usr/bin/pacman.exe') --noconfirm -U $path
+        if ($LASTEXITCODE -ne 0) {
+          throw 'pacman could not install the pinned libusb package'
+        }
