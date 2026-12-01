@@ -48,8 +48,11 @@ typedef struct Wasapi {
     IMMDeviceEnumerator *enumerator;
     IMMDevice *device;
     IAudioClient *client;
+    struct WasapiNotify *notify;
+    char *device_id;
     bool exclusive;
     bool com_initialized;
+    int device_changed;
     AudioFormat format;
     int freq;
     int channels;
@@ -61,6 +64,7 @@ typedef struct WasapiVoiceOut {
     UINT32 buffer_frames;
     bool started;
     uint64_t underruns;
+    struct audsettings settings;
     Wasapi *s;
 } WasapiVoiceOut;
 
@@ -76,6 +80,113 @@ static void wasapi_logerr(HRESULT hr, const char *fmt, ...)
     dolog("%s (0x%08lx)\n", message, (unsigned long)hr);
     g_free(message);
 }
+
+typedef struct WasapiNotify {
+    IMMNotificationClientVtbl *lpVtbl;
+    LONG refs;
+    Wasapi *owner;
+} WasapiNotify;
+
+static void wasapi_note_device_change(WasapiNotify *notify)
+{
+    if (notify != NULL && notify->owner != NULL) {
+        qatomic_set(&notify->owner->device_changed, 1);
+    }
+}
+
+static HRESULT STDMETHODCALLTYPE wasapi_notify_query_interface(
+    IMMNotificationClient *iface, REFIID riid, void **object)
+{
+    if (object == NULL) {
+        return E_POINTER;
+    }
+
+    if (IsEqualIID(riid, &IID_IUnknown) ||
+        IsEqualIID(riid, &IID_IMMNotificationClient)) {
+        *object = iface;
+        iface->lpVtbl->AddRef(iface);
+        return S_OK;
+    }
+
+    *object = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG STDMETHODCALLTYPE wasapi_notify_add_ref(
+    IMMNotificationClient *iface)
+{
+    WasapiNotify *notify = (WasapiNotify *)iface;
+    return (ULONG)InterlockedIncrement(&notify->refs);
+}
+
+static ULONG STDMETHODCALLTYPE wasapi_notify_release(
+    IMMNotificationClient *iface)
+{
+    WasapiNotify *notify = (WasapiNotify *)iface;
+    LONG refs = InterlockedDecrement(&notify->refs);
+    if (refs == 0) {
+        g_free(notify);
+    }
+    return (ULONG)refs;
+}
+
+static HRESULT STDMETHODCALLTYPE wasapi_notify_device_state(
+    IMMNotificationClient *iface, LPCWSTR device_id, DWORD new_state)
+{
+    (void)device_id;
+    (void)new_state;
+    wasapi_note_device_change((WasapiNotify *)iface);
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE wasapi_notify_device_added(
+    IMMNotificationClient *iface, LPCWSTR device_id)
+{
+    (void)device_id;
+    wasapi_note_device_change((WasapiNotify *)iface);
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE wasapi_notify_device_removed(
+    IMMNotificationClient *iface, LPCWSTR device_id)
+{
+    (void)device_id;
+    wasapi_note_device_change((WasapiNotify *)iface);
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE wasapi_notify_default_device(
+    IMMNotificationClient *iface, EDataFlow flow, ERole role,
+    LPCWSTR default_device_id)
+{
+    (void)role;
+    (void)default_device_id;
+    if (flow == eRender) {
+        wasapi_note_device_change((WasapiNotify *)iface);
+    }
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE wasapi_notify_property_changed(
+    IMMNotificationClient *iface, LPCWSTR device_id,
+    const PROPERTYKEY key)
+{
+    (void)iface;
+    (void)device_id;
+    (void)key;
+    return S_OK;
+}
+
+static const IMMNotificationClientVtbl wasapi_notify_vtbl = {
+    .QueryInterface = wasapi_notify_query_interface,
+    .AddRef = wasapi_notify_add_ref,
+    .Release = wasapi_notify_release,
+    .OnDeviceStateChanged = wasapi_notify_device_state,
+    .OnDeviceAdded = wasapi_notify_device_added,
+    .OnDeviceRemoved = wasapi_notify_device_removed,
+    .OnDefaultDeviceChanged = wasapi_notify_default_device,
+    .OnPropertyValueChanged = wasapi_notify_property_changed,
+};
 
 static WAVEFORMATEXTENSIBLE *wasapi_create_format(Wasapi *s,
                                                   struct audsettings *as,
@@ -154,12 +265,64 @@ static int wasapi_initialize_client(Wasapi *s, struct audsettings *as,
 
 static void wasapi_audio_fini(void *opaque);
 
+/*
+ * Resolves and activates the configured endpoint, falling back to the system
+ * default and finally to a silent driver. Returns 0 with a client, 1 when no
+ * endpoint exists (audio is discarded) and -1 on a hard activation error.
+ */
+static int wasapi_open_device(Wasapi *s, Error **errp)
+{
+    HRESULT hr;
+
+    if (s->device != NULL) {
+        IMMDevice_Release(s->device);
+        s->device = NULL;
+    }
+
+    if (s->device_id != NULL && s->device_id[0] != '\0') {
+        gunichar2 *wide = g_utf8_to_utf16(s->device_id, -1, NULL, NULL, NULL);
+        if (wide != NULL) {
+            hr = IMMDeviceEnumerator_GetDevice(s->enumerator,
+                                               (LPCWSTR)wide, &s->device);
+            g_free(wide);
+            if (FAILED(hr)) {
+                warn_report("WASAPI endpoint unavailable; using the default device");
+                s->device = NULL;
+            }
+        }
+    }
+
+    if (s->device == NULL) {
+        hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(
+            s->enumerator, eRender, eConsole, &s->device);
+        if (FAILED(hr)) {
+            hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(
+                s->enumerator, eRender, eMultimedia, &s->device);
+        }
+        if (FAILED(hr)) {
+            wasapi_logerr(hr, "no audio output endpoint is available");
+            warn_report("WASAPI found no audio output endpoint; audio will be discarded");
+            return 1;
+        }
+    }
+
+    hr = IMMDevice_Activate(s->device, &IID_IAudioClient, CLSCTX_ALL, NULL,
+                            (void **)&s->client);
+    if (FAILED(hr)) {
+        wasapi_logerr(hr, "could not activate the audio client");
+        error_setg(errp, "WASAPI could not activate the audio client");
+        return -1;
+    }
+
+    return 0;
+}
+
 static void *wasapi_audio_init(Audiodev *dev, Error **errp)
 {
     AudiodevWasapiOptions *wo;
     Wasapi *s = g_new0(Wasapi, 1);
     HRESULT hr;
-    const char *device_id = NULL;
+    int opened;
 
     assert(dev->driver == AUDIODEV_DRIVER_WASAPI);
     wo = &dev->u.wasapi;
@@ -185,47 +348,24 @@ static void *wasapi_audio_init(Audiodev *dev, Error **errp)
         goto fail;
     }
 
-    device_id = wo->device;
-    if (device_id != NULL && device_id[0] != '\0') {
-        gunichar2 *wide = g_utf8_to_utf16(device_id, -1, NULL, NULL, NULL);
-        if (wide != NULL) {
-            hr = IMMDeviceEnumerator_GetDevice(s->enumerator,
-                                               (LPCWSTR)wide, &s->device);
-            g_free(wide);
-            if (FAILED(hr)) {
-                warn_report("WASAPI endpoint unavailable; using the default device");
-                s->device = NULL;
-            }
-        }
-    }
-
-    if (s->device == NULL) {
-        hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(
-            s->enumerator, eRender, eConsole, &s->device);
-        if (FAILED(hr)) {
-            hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(
-                s->enumerator, eRender, eMultimedia, &s->device);
-        }
-        if (FAILED(hr)) {
-            /*
-             * A headless host or a machine with no speakers still needs to
-             * run the guest. Keep the driver alive without a client so the
-             * mixer discards its output instead of aborting the launch.
-             */
-            wasapi_logerr(hr, "no audio output endpoint is available");
-            warn_report("WASAPI found no audio output endpoint; audio will be discarded");
-            return s;
-        }
-    }
-
-    hr = IMMDevice_Activate(s->device, &IID_IAudioClient, CLSCTX_ALL, NULL,
-                            (void **)&s->client);
+    WasapiNotify *notify = g_new0(WasapiNotify, 1);
+    notify->lpVtbl = (IMMNotificationClientVtbl *)&wasapi_notify_vtbl;
+    notify->refs = 1;
+    notify->owner = s;
+    s->notify = notify;
+    hr = IMMDeviceEnumerator_RegisterEndpointNotificationCallback(
+        s->enumerator, (IMMNotificationClient *)notify);
     if (FAILED(hr)) {
-        wasapi_logerr(hr, "could not activate the audio client");
-        error_setg(errp, "WASAPI could not activate the audio client");
+        wasapi_logerr(hr, "could not watch the audio endpoints");
+        notify->lpVtbl->Release((IMMNotificationClient *)notify);
+        s->notify = NULL;
+    }
+
+    s->device_id = g_strdup(wo->device);
+    opened = wasapi_open_device(s, errp);
+    if (opened < 0) {
         goto fail;
     }
-
     return s;
 
 fail:
@@ -241,6 +381,14 @@ static void wasapi_audio_fini(void *opaque)
         return;
     }
 
+    if (s->notify != NULL) {
+        if (s->enumerator != NULL) {
+            IMMDeviceEnumerator_UnregisterEndpointNotificationCallback(
+                s->enumerator, (IMMNotificationClient *)s->notify);
+        }
+        s->notify->lpVtbl->Release((IMMNotificationClient *)s->notify);
+        s->notify = NULL;
+    }
     if (s->client != NULL) {
         IAudioClient_Release(s->client);
         s->client = NULL;
@@ -256,7 +404,106 @@ static void wasapi_audio_fini(void *opaque)
     if (s->com_initialized) {
         CoUninitialize();
     }
+    g_free(s->device_id);
     g_free(s);
+}
+
+static void wasapi_close_client(WasapiVoiceOut *w)
+{
+    Wasapi *s = w->s;
+
+    if (w->render != NULL) {
+        IAudioRenderClient_Release(w->render);
+        w->render = NULL;
+    }
+    if (s->client != NULL) {
+        if (w->started) {
+            IAudioClient_Stop(s->client);
+        }
+        IAudioClient_Reset(s->client);
+        IAudioClient_Release(s->client);
+        s->client = NULL;
+    }
+    if (s->device != NULL) {
+        IMMDevice_Release(s->device);
+        s->device = NULL;
+    }
+    w->started = false;
+}
+
+/*
+ * Re-resolves the endpoint after a device change. If the host has no endpoint
+ * left the voice keeps running silently; the next notification can reopen it.
+ */
+static bool wasapi_reopen_out(WasapiVoiceOut *w)
+{
+    Wasapi *s = w->s;
+    Error *err = NULL;
+    HRESULT hr;
+    bool was_started = w->started;
+
+    qatomic_set(&s->device_changed, 0);
+    wasapi_close_client(w);
+
+    int opened = wasapi_open_device(s, &err);
+    if (opened > 0) {
+        warn_report("WASAPI lost its endpoint; audio will be discarded");
+        return false;
+    }
+    if (opened < 0) {
+        error_report_err(err);
+        return false;
+    }
+
+    if (wasapi_initialize_client(s, &w->settings, false, &err) < 0) {
+        error_report_err(err);
+        wasapi_close_client(w);
+        return false;
+    }
+
+    hr = IAudioClient_GetBufferSize(s->client, &w->buffer_frames);
+    if (FAILED(hr) || w->buffer_frames == 0) {
+        wasapi_logerr(hr, "could not read the audio buffer size");
+        wasapi_close_client(w);
+        return false;
+    }
+
+    hr = IAudioClient_GetService(s->client, &IID_IAudioRenderClient,
+                                 (void **)&w->render);
+    if (FAILED(hr)) {
+        wasapi_logerr(hr, "could not obtain the render client");
+        wasapi_close_client(w);
+        return false;
+    }
+
+    w->hw.samples = w->buffer_frames;
+    w->hw.size_emul = w->buffer_frames * w->hw.info.bytes_per_frame;
+
+    if (was_started) {
+        hr = IAudioClient_Start(s->client);
+        if (FAILED(hr)) {
+            wasapi_logerr(hr, "could not restart audio playback");
+        } else {
+            w->started = true;
+        }
+    }
+
+    dolog("wasapi: endpoint reopened (%s, %u frames)\n",
+          s->exclusive ? "exclusive" : "shared", w->buffer_frames);
+    return true;
+}
+
+static bool wasapi_has_client(WasapiVoiceOut *w)
+{
+    if (w->s == NULL) {
+        return false;
+    }
+
+    if (qatomic_read(&w->s->device_changed)) {
+        wasapi_reopen_out(w);
+    }
+
+    return w->s->client != NULL;
 }
 
 static int wasapi_init_out(HWVoiceOut *hw, struct audsettings *as,
@@ -268,11 +515,12 @@ static int wasapi_init_out(HWVoiceOut *hw, struct audsettings *as,
     HRESULT hr;
 
     audio_pcm_init_info(&hw->info, as);
+    w->settings = *as;
 
     w->s = s;
     w->started = false;
 
-    if (s->client == NULL) {
+    if (!wasapi_has_client(w)) {
         /* No endpoint: accept the voice and discard everything written. */
         hw->samples = 1024;
         hw->size_emul = hw->samples * hw->info.bytes_per_frame;
@@ -328,7 +576,7 @@ static void wasapi_enable_out(HWVoiceOut *hw, bool enable)
     Wasapi *s = w->s;
     HRESULT hr;
 
-    if (s == NULL || s->client == NULL) {
+    if (!wasapi_has_client(w)) {
         return;
     }
 
@@ -351,6 +599,11 @@ static void wasapi_enable_out(HWVoiceOut *hw, bool enable)
 
         hr = IAudioClient_Start(s->client);
         if (FAILED(hr)) {
+            if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
+                qatomic_set(&s->device_changed, 1);
+                wasapi_reopen_out(w);
+                return;
+            }
             wasapi_logerr(hr, "could not start audio playback");
             return;
         }
@@ -371,12 +624,16 @@ static size_t wasapi_buffer_get_free(HWVoiceOut *hw)
     UINT32 padding;
     HRESULT hr;
 
-    if (w->s == NULL || w->s->client == NULL) {
+    if (!wasapi_has_client(w)) {
         return 0;
     }
 
     hr = IAudioClient_GetCurrentPadding(w->s->client, &padding);
     if (FAILED(hr)) {
+        if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
+            qatomic_set(&w->s->device_changed, 1);
+            wasapi_reopen_out(w);
+        }
         return 0;
     }
 
@@ -395,13 +652,21 @@ static void *wasapi_get_buffer_out(HWVoiceOut *hw, size_t *size)
     BYTE *data;
     HRESULT hr;
 
-    if (w->s == NULL || w->s->client == NULL || w->render == NULL) {
+    if (!wasapi_has_client(w) || w->render == NULL) {
         *size = 0;
         return NULL;
     }
 
     hr = IAudioClient_GetCurrentPadding(w->s->client, &padding);
-    if (FAILED(hr) || padding >= w->buffer_frames) {
+    if (FAILED(hr)) {
+        if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
+            qatomic_set(&w->s->device_changed, 1);
+            wasapi_reopen_out(w);
+        }
+        *size = 0;
+        return NULL;
+    }
+    if (padding >= w->buffer_frames) {
         *size = 0;
         return NULL;
     }
@@ -415,7 +680,12 @@ static void *wasapi_get_buffer_out(HWVoiceOut *hw, size_t *size)
 
     hr = IAudioRenderClient_GetBuffer(w->render, (UINT32)frames, &data);
     if (FAILED(hr)) {
-        wasapi_logerr(hr, "could not obtain a render buffer");
+        if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
+            qatomic_set(&w->s->device_changed, 1);
+            wasapi_reopen_out(w);
+        } else {
+            wasapi_logerr(hr, "could not obtain a render buffer");
+        }
         *size = 0;
         return NULL;
     }
@@ -444,7 +714,11 @@ static size_t wasapi_put_buffer_out(HWVoiceOut *hw, void *buf, size_t len)
 
     hr = IAudioRenderClient_ReleaseBuffer(w->render, (UINT32)frames, 0);
     if (FAILED(hr)) {
-        wasapi_logerr(hr, "could not release a render buffer");
+        if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
+            qatomic_set(&w->s->device_changed, 1);
+        } else {
+            wasapi_logerr(hr, "could not release a render buffer");
+        }
         return 0;
     }
 

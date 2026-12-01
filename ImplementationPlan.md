@@ -242,10 +242,13 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
 - [x] Keep the core running when no render endpoint exists: log one warning
       and discard host audio instead of failing the launch. `core-smoke.ps1`
       starts a WASAPI run on Windows.
-- [ ] Handle device loss while running: register `IMMNotificationClient`, reopen
+- [x] Handle device loss while running: register `IMMNotificationClient`, reopen
       the default endpoint on `AUDCLNT_E_DEVICE_INVALIDATED`, removal or a
       default-device change, and keep the guest audio path alive. A launch with
       a missing endpoint falls back to the default with one warning.
+- [ ] Validate a physical endpoint unplug, replug and default-device change on
+      a Windows host with audio; the notification registration and the silent
+      no-endpoint fallback are covered by `core-smoke.ps1`.
 - [ ] Track buffer duration, padding and underruns. Expose mode, endpoint,
       buffer duration and underrun count through the statistics ABI and the
       Activity page, and write them to the core log.
