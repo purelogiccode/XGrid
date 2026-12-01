@@ -277,8 +277,9 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
 - The in-process core and the Windows display sink are Windows-only for the
   normal shell UI. Linux X11 embeds the separate core window; Wayland and macOS
-  keep a separate window. Host pads travel through the portable input sink, so
-  the shell keeps mapping and rumble on every desktop host. The shell still owns
+  keep a separate window. Host pads travel through the portable input sink when
+  the shell hosts the picture (Windows and Linux X11); Wayland and macOS use
+  the core's SDL input. The shell still owns
   the library, settings and diagnostics. Pause/step, speed, save states, disc
   changes and screenshots use the loopback control channel on every host;
   video/input recording and guest memory remain in-process-only. Headless runs

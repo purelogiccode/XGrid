@@ -7,8 +7,9 @@ swapchain; the shell never copies, filters or redraws a frame.
 
 - **Windows:** the core's window is reparented into the game view, in-process or
   separate process. The core paints directly into the child surface.
-- **Linux/macOS:** the core opens its own SDL window. Native in-window embedding
-  is Windows-only for now.
+- **Linux X11:** the core's SDL window is reparented into the game view like
+  Windows. **Wayland/macOS:** the core opens its own SDL window until a
+  subsurface bridge or in-process macOS hosting exists.
 - **Headless:** the core renders off-screen into a shared-memory display sink for
   frame counting. See [Headless](Headless).
 

@@ -63,7 +63,7 @@ display/input plumbing, screenshots and packaging.
   recording/replay.
 - **Console profile:** EEPROM region, language and video standard without hand
   editing; auto region from the disc certificate.
-- **Input:** keyboard and controllers for players 1-4 (XInput on Windows, SDL3 on Linux/macOS), including XID rumble return.
+- **Input:** keyboard and controllers for players 1-4 (XInput on Windows, SDL3 on Linux X11; core SDL on Wayland/macOS), including XID rumble return.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
 - **Save data:** Xbox memory units in controller expansion slots, with card

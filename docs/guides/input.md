@@ -2,8 +2,10 @@
 
 XGrid exposes up to four Xbox controllers, one per port. The keyboard always
 drives **player 1**; a host controller can drive any player. The shell remaps
-and forwards pads on Windows (XInput) and Linux/macOS (SDL3), so player
-assignment, dead zones and rumble behave the same on every desktop host.
+and forwards pads on Windows (XInput) and Linux X11 (SDL3), so player
+assignment, dead zones and rumble behave the same wherever the shell hosts the
+picture. On Wayland and macOS the core keeps its own SDL window and reads pads
+there until native embedding lands.
 
 ## Default keyboard map
 
@@ -46,8 +48,9 @@ defaults** restores the shipped map; save the settings to apply it.
 
 ## Controllers
 
-- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`. Linux and
-  macOS load SDL3 from the system or from the packaged core directory.
+- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`. Linux X11
+  loads SDL3 from the system or from the packaged core directory; Wayland and
+  macOS use the core's SDL input in its own window.
 - If the host backend is unavailable, the keyboard still works and the Activity
   log reports why the pad backend did not load.
 - **Settings → Input → Players** assigns one controller slot to each Xbox port.
@@ -82,7 +85,8 @@ SDL path, so one physical pad is never fed to both paths.
 ### Rumble
 
 The core sends the game's XID actuator strengths back to the shell, and the
-shell applies them to the assigned host pad on Windows, Linux and macOS. Rumble
+shell applies them to the assigned host pad on Windows and Linux X11. On
+Wayland and macOS the core's SDL path drives rumble in its own window. Rumble
 stops when the machine is paused, a port is rebound, the shell window is
 inactive or XGrid exits. SDL rumble is re-issued while it runs, so a game that
 holds a long vibration does not lose it between updates.
@@ -139,7 +143,7 @@ including the Gundam cockpit and player 2 in gun games. See
 | **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers, on Linux check that SDL3 sees it, and on macOS check System Settings. |
 | **Wrong button** | Remap the action or reset defaults. |
 | **Stick drifts** | Raise the dead zone. |
-| **No input in game** | Confirm the console is running and the shell window is focused; if the Activity log reports a pad backend error, install or repair the host SDL3/XInput runtime. |
+| **No input in game** | Confirm the console is running. On Windows and Linux X11 focus the shell window and check the Activity log for a pad backend error; on Wayland and macOS focus the core's own window. |
 | **Keyboard goes to the game field** | Click the console picture; the shell ignores pad input while a text control has focus. |
 | **Player 2-4 does nothing** | Assign a controller slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
 | **No rumble** | The game must send an XID output report, the window must be active and the machine running, and the host driver must support rumble for that pad. |

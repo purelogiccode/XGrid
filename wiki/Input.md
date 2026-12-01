@@ -2,8 +2,9 @@
 
 XGrid exposes up to four Xbox controllers. The keyboard always drives player 1;
 a host controller can drive any player. The shell remaps and forwards all four
-ports on Windows (XInput) and Linux/macOS (SDL3), with the same player
-assignment, dead zones and rumble on every desktop host.
+ports on Windows (XInput) and Linux X11 (SDL3), with the same player assignment,
+dead zones and rumble wherever the shell hosts the picture. Wayland and macOS
+keep the core's separate SDL window and read pads there.
 
 ## Default keyboard map
 
@@ -25,8 +26,8 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 
 ## Controllers
 
-- Windows loads `xinput1_4`, `xinput1_3`, then `xinput9_1_0`; Linux and macOS
-  load SDL3.
+- Windows loads `xinput1_4`, `xinput1_3`, then `xinput9_1_0`; Linux X11 loads
+  SDL3. Wayland and macOS use the core's own SDL window.
 - **Players** assigns one controller slot per Xbox port; **No gamepad** leaves a
   port empty. A Windows slot is an XInput user index; elsewhere it is SDL's
   connected-pad index.
@@ -47,8 +48,9 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 ## Rumble
 
 The core returns XID actuator strengths to the shell, which applies them to the
-assigned host pad on Windows, Linux and macOS. Vibration stops when the machine
-is paused, a port is rebound, the window is inactive or XGrid exits.
+assigned host pad on Windows and Linux X11. On Wayland and macOS the core's SDL
+path drives rumble. Vibration stops when the machine is paused, a port is
+rebound, the window is inactive or XGrid exits.
 
 ## Input recording and replay
 
@@ -75,7 +77,8 @@ See [Playing games](Playing-Games) and
 - Drift: raise the dead zone.
 - No rumble: confirm the game sends an XID output report, the XGrid window is
   active, and the host driver supports rumble for that pad.
-- No input: focus the shell window; a backend error in the Activity log means
-  the host SDL3/XInput runtime is unavailable.
+- No input: on Windows/Linux X11 focus the shell window; on Wayland/macOS focus
+  the core window. A backend error in the Activity log means the host
+  SDL3/XInput runtime is unavailable.
 
 Full guide: [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md).

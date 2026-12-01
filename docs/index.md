@@ -34,7 +34,7 @@ change next.
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
-| **Input** | Keyboard and host-pad mapping for players 1–4 (XInput on Windows, SDL3 on Linux/macOS), dead zones, trigger threshold, stick options, shell-pad rumble |
+| **Input** | Keyboard and host-pad mapping for players 1–4 (XInput on Windows, SDL3 on Linux X11; core SDL on Wayland/macOS), dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |

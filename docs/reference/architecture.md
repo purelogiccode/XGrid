@@ -125,10 +125,12 @@ The packaged `linux-x64` and `linux-arm64` archives, the Linux AppImages and the
 macOS app bundle carry the shell, the validation CLI and the standalone core.
 The shell starts it as a separate process. On X11 the core's SDL window is
 reparented into the game view; on Wayland the core keeps its own window.
-Presentation, filters and overlay stay inside the core. Xbox keyboard and pad
-records travel from the shell through the portable input sink, so focus stays
-with the shell; a Chihiro launch reads its cabinet controls in the core instead.
-The shell keeps the library, settings, logs, screenshots and recordings.
+Presentation, filters and overlay stay inside the core. On X11 Xbox keyboard
+and pad records travel from the shell through the portable input sink, so focus
+stays with the shell and the picture is input-transparent. Wayland and macOS
+keep the core's own SDL input because their window is not hosted by the shell;
+a Chihiro launch reads its cabinet controls in the core on every host. The
+shell keeps the library, settings, logs, screenshots and recordings.
 
 In-window embedding covers Windows and Linux X11. Pause/step, save states, speed
 and disc changes work through the control channel on Linux and macOS too;
@@ -201,8 +203,9 @@ focus.
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the
 guest; the bindings are not persisted. The sink is used in both presentation
-modes on Windows, Linux and macOS. A Chihiro launch leaves the sink empty
-because the cabinet reads its controls through the core's SDL path.
+modes on Windows and on Linux X11. Wayland and macOS keep the core's own SDL
+input because the shell does not host that window. A Chihiro launch leaves the
+sink empty because the cabinet reads its controls through the core's SDL path.
 
 When input recording is enabled, the core samples the four records it reads and
 writes a changed sample with a QEMU virtual-time offset and guest frame number.

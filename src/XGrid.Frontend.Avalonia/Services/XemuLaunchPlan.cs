@@ -58,9 +58,11 @@ public static class XemuLaunchPlan
         ChihiroLinkSettings link = NullSafe.Value(chihiroLinkOverride, settings.Chihiro.Link);
 
         // The core owns the picture. The shell only selects the filter and the
-        // overlay; it never receives or presents frames. The pad section is a
-        // portable shell input integration used in both presentation modes.
-        bool hostInput = XemuInputSink.IsSupported;
+        // overlay; it never receives or presents frames. Shell pads need the
+        // shell to stay active, which only works when it hosts the picture.
+        // Wayland and macOS keep the core's separate window, so the core reads
+        // its own SDL pads there until native embedding lands.
+        bool hostInput = XemuInputSink.IsSupported && XemuWindowEmbedder.IsSupported;
 
         // The disc's XBE certificate carries a region mask. Auto resolves it
         // here, before launch, because the core writes the EEPROM before the

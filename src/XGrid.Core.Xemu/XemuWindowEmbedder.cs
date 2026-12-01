@@ -115,6 +115,10 @@ public sealed class XemuWindowEmbedder : IDisposable
             }
             else
             {
+                // SDL grabs the keyboard when its window is clicked. Make the
+                // picture input-transparent so the shell keeps focus and its
+                // pad poll, then pin focus to the shell.
+                X11Window.SetInputTransparent(child);
                 X11Window.FocusHost(host);
             }
             return;

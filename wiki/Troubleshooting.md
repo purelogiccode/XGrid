@@ -46,7 +46,7 @@ Separate-process mode also writes `<data>/xemu/xemu.log`.
 | Wrong button | Remap in Settings → Input. |
 | Drift | Raise the dead zone. |
 | Player 2-4 does nothing | Assign a controller slot to that port. |
-| No input on Linux/macOS | Focus the shell window; check the Activity log for an SDL3 backend error. |
+| No input on Linux/macOS | On X11 focus the shell window; on Wayland/macOS focus the core window. Check the Activity log for an SDL3 backend error. |
 
 ## Audio
 

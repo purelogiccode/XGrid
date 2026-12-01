@@ -646,14 +646,11 @@ public sealed class XemuLaunchPlanTests : IDisposable
 
         // The shell never requests a frame section: the core owns the picture.
         Assert.Empty(launch.DisplaySinkName);
-        if (XemuInputSink.IsSupported)
-        {
-            Assert.NotEmpty(launch.InputSinkName);
-        }
-        else
-        {
-            Assert.Empty(launch.InputSinkName);
-        }
+
+        // Shell pads are only used when the shell hosts the picture; a
+        // headless or Wayland/macOS launch keeps the core's SDL input.
+        bool shellHost = XemuInputSink.IsSupported && XemuWindowEmbedder.IsSupported;
+        Assert.Equal(shellHost, !string.IsNullOrEmpty(launch.InputSinkName));
     }
 
     [Fact]

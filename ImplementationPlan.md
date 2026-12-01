@@ -284,7 +284,9 @@ The shell now has one host-pad interface with an XInput backend on Windows and
 an SDL3 backend on Linux and macOS. Both publish the same `HostPad` records,
 player slots and rumble output, so remapping and player assignment stay in the
 shell. The input sink is portable: a named section on Windows and a
-shared-memory file on Linux/macOS.
+shared-memory file on Linux/macOS. It is selected when the shell hosts the
+picture (Windows and Linux X11); Wayland and macOS keep the core's own SDL
+input until the subsurface bridge or in-process macOS hosting exists.
 
 - [x] Put XInput behind a small host-pad interface and add an SDL3 backend
       that publishes the same `HostPad` records, player slots and rumble output.
@@ -293,15 +295,16 @@ shared-memory file on Linux/macOS.
 - [x] Enumerate pads with stable IDs, friendly names and hot-plug handling;
       keep the keyboard overlay and the per-port rumble refresh.
 - [x] Select exactly one input path per launch: shell pads when the input sink
-      is active, and the core's SDL pads only for a launch that bypasses the
-      sink (Chihiro), so a physical pad never appears twice.
+      is active, and the core's SDL pads for a launch that bypasses the sink
+      (Chihiro, Wayland, macOS), so a physical pad never appears twice.
 - [ ] Test players 1-4, keyboard merge, rumble, disconnect/reconnect and a
       controller added while the game runs on Windows, Linux and macOS. Linux
-      SDL enumeration, mapping and hot-plug are covered; Windows rumble needs a
-      physical pad and macOS needs a Mac host.
+      X11 SDL enumeration, keyboard merge, focus and hot-plug are covered;
+      Windows rumble needs a physical pad and macOS needs a Mac host with
+      in-process hosting.
 
-Acceptance: the same pad mapping, player assignment and rumble work on all
-three hosts, and no host feeds one physical pad to two paths.
+Acceptance: the same pad mapping, player assignment and rumble work wherever
+the shell hosts the picture, and no host feeds one physical pad to two paths.
 Likely files: `src/XGrid.Input/`,
 `src/XGrid.Frontend.Avalonia/ViewModels/MainWindowViewModel.cs`,
 `XemuInputSink.cs`, `xemu/ui/xemu-input.c`, the Input settings page and docs.

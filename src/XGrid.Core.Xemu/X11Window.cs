@@ -19,11 +19,17 @@ namespace XGrid.Core.Xemu;
 internal static class X11Window
 {
     private const int RevertToParent = 2;
+    private const int ShapeInput = 2;
+    private const int ShapeSet = 0;
+    private const int Unsorted = 0;
     private const string LibX11 = "libX11.so.6";
+    private const string LibXext = "libXext.so.6";
 
     private static readonly Lock Sync = new();
     private static bool _openAttempted;
+    private static bool _shapeLoadAttempted;
     private static IntPtr _display;
+    private static XShapeCombineRectanglesDelegate? _shapeCombineRectangles;
 
     /// <summary>Gets a value indicating whether X11 embedding is available.</summary>
     internal static bool IsSupported =>
@@ -232,6 +238,61 @@ internal static class X11Window
         }
     }
 
+    /// <summary>
+    /// Makes the core window ignore pointer input so clicks reach the shell.
+    /// </summary>
+    /// <param name="window">The embedded core window.</param>
+    /// <remarks>
+    /// SDL grabs the keyboard when its window is clicked. On an Xbox launch the
+    /// shell publishes the pads and handles the shortcuts, so keeping the core
+    /// window input-transparent is the X11 counterpart of the Windows
+    /// <c>WS_EX_TRANSPARENT</c> style. Chihiro launches keep the default input
+    /// shape because the cabinet controls live in the core.
+    /// </remarks>
+    internal static void SetInputTransparent(IntPtr window)
+    {
+        if (window == IntPtr.Zero || Display == IntPtr.Zero)
+        {
+            return;
+        }
+
+        lock (Sync)
+        {
+            XShapeCombineRectanglesDelegate? shape = ShapeCombineRectangles;
+            if (shape is null)
+            {
+                Log.Debug("libXext has no XShapeCombineRectangles; the picture can still take a click");
+                return;
+            }
+
+            // An empty input region makes the window transparent to pointer
+            // events without changing what it paints.
+            shape(_display, window, ShapeInput, 0, 0, IntPtr.Zero, 0, Unsorted, ShapeSet);
+            _ = XFlush(_display);
+        }
+    }
+
+    private static XShapeCombineRectanglesDelegate? ShapeCombineRectangles
+    {
+        get
+        {
+            if (_shapeLoadAttempted)
+            {
+                return _shapeCombineRectangles;
+            }
+
+            _shapeLoadAttempted = true;
+            if (NativeLibrary.TryLoad(LibXext, out IntPtr library)
+                && NativeLibrary.TryGetExport(library, "XShapeCombineRectangles", out IntPtr export))
+            {
+                _shapeCombineRectangles =
+                    Marshal.GetDelegateForFunctionPointer<XShapeCombineRectanglesDelegate>(export);
+            }
+
+            return _shapeCombineRectangles;
+        }
+    }
+
     /// <summary>Finds the core's top-level X11 window by its title.</summary>
     /// <param name="title">Window title to match.</param>
     /// <returns>The window, or zero when it has not appeared yet.</returns>
@@ -396,6 +457,18 @@ internal static class X11Window
 
     [DllImport(LibX11)]
     private static extern int XRaiseWindow(IntPtr display, IntPtr window);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void XShapeCombineRectanglesDelegate(
+        IntPtr display,
+        IntPtr window,
+        int destinationKind,
+        int xOffset,
+        int yOffset,
+        IntPtr rectangles,
+        int count,
+        int ordering,
+        int operation);
 
     [DllImport(LibX11)]
     private static extern int XReparentWindow(IntPtr display, IntPtr window, IntPtr parent, int x, int y);
