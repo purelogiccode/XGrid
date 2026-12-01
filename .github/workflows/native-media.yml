@@ -307,8 +307,10 @@ jobs:
           name: xgrid-core-osx-arm64
           path: cores
 
-      - name: Install dylibbundler
-        run: brew install dylibbundler
+      - name: Install the Homebrew runtime libraries
+        run: >-
+          brew install dylibbundler sdl3 glib pixman zstd lz4 libepoxy libusb
+          libpcap libsamplerate gmp x264 gettext
 
       - name: Stage the bundle
         run: |

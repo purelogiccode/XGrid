@@ -81,18 +81,34 @@ if [ -d "$app/Contents/MacOS/licenses" ]; then
     mv "$app/Contents/MacOS/licenses" "$app/Contents/Resources/licenses"
 fi
 
-# Bundle the core's Homebrew dependencies and rewrite its install names.
+# Bundle the core's Homebrew dependencies and rewrite its install names. The
+# keg-only formulae are not linked into the Homebrew prefix, and dylibbundler
+# prompts for a missing library when it has nowhere left to search; the
+# explicit search list and closed stdin keep a CI run from waiting forever.
 libs="$app/Contents/MacOS/core/xemu/libs"
 mkdir -p "$libs"
+brew_prefix=$(brew --prefix)
+search_args=(-s "$core_dir" -s "$brew_prefix/lib")
+for keg in gettext libpcap libusb sdl3 x264; do
+    if keg_prefix=$(brew --prefix "$keg" 2>/dev/null); then
+        search_args+=(-s "$keg_prefix/lib")
+    fi
+done
 dylibbundler -of -b -x "$app/Contents/MacOS/core/xemu/xemu" -d "$libs" \
-    -p "@executable_path/libs/" -s "$core_dir" >/dev/null
+    -p "@executable_path/libs/" "${search_args[@]}" >/dev/null < /dev/null
 
 # dylibbundler can emit the same LC_RPATH several times; dyld rejects a
 # duplicate rpath. Keep exactly one on the core and every bundled library.
 dedupe_rpath() {
     local file="$1"
     local rpath="@executable_path/libs/"
+    local attempt=0
     while otool -l "$file" | grep -q "path $rpath"; do
+        attempt=$((attempt + 1))
+        if [ "$attempt" -gt 16 ]; then
+            echo "dmg: could not remove duplicate rpaths from $file" >&2
+            break
+        fi
         install_name_tool -delete_rpath "$rpath" "$file" 2>/dev/null || break
     done
     install_name_tool -add_rpath "$rpath" "$file" 2>/dev/null || true
