@@ -71,6 +71,17 @@ jobs:
         shell: pwsh
         run: pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly
 
+      - name: Upload the build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-core-log-${{ matrix.rid }}
+          path: |
+            wt-data/xemu-build.log
+            xemu/build/meson-logs/meson-log.txt
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Stage the core
         shell: pwsh
         run: |

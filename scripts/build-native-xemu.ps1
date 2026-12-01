@@ -100,7 +100,7 @@ echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.l
   --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
   --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl $vulkanOption $d3d11Option 2>&1 \
   | tee $rootPosix/wt-data/xemu-build.log \
-  | grep --line-buffered -E '^\[[0-9]+/[0-9]+\]|^Configuring|^Building|^Linking|^Compiling|^Generating|^ERROR|^FAILED|error:|no work to do'
+  | grep --line-buffered -E '^\[[0-9]+/[0-9]+\]|^Configuring|^Building|^Linking|^Compiling|^Generating|^Program |^\[xemu\]|^ERROR|^FAILED|error:|no work to do'
 status=`${PIPESTATUS[0]}
 # The shell loads the core as a DLL so the loader initialises its CRT.
 if [ `$status -eq 0 ]; then
@@ -151,6 +151,9 @@ $scriptPath = Join-Path $root 'wt-data/build-xemu.sh'
 Set-Content -Path $scriptPath -Value $script -NoNewline
 & $msysBash -lc "bash '$rootPosix/wt-data/build-xemu.sh'"
 if ($LASTEXITCODE -ne 0) {
+    Write-Host "Native core build FAILED. Error lines:" -ForegroundColor Red
+    Select-String -Path $log -Pattern 'error|Error|ERROR|FAILED|not found|No such|Traceback' |
+        Select-Object -Last 40 | ForEach-Object { Write-Host $_.Line }
     Write-Host "Native core build FAILED. Last log lines:" -ForegroundColor Red
     Get-Content $log -Tail 40
     throw "Core build failed (see $log)."
