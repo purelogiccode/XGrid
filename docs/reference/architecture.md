@@ -203,9 +203,10 @@ focus.
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the
 guest; the bindings are not persisted. The sink is used in both presentation
-modes on Windows and on Linux X11. Wayland and macOS keep the core's own SDL
-input because the shell does not host that window. A Chihiro launch leaves the
-sink empty because the cabinet reads its controls through the core's SDL path.
+modes on Windows and on Linux X11 while the shell hosts the window. Wayland and
+macOS keep the core's own SDL input because the shell does not host that window.
+A Chihiro launch leaves the sink empty because the cabinet reads its controls
+through the core's SDL path.
 
 When input recording is enabled, the core samples the four records it reads and
 writes a changed sample with a QEMU virtual-time offset and guest frame number.
