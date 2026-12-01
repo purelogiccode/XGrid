@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0043`; 37 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0044`; 40 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | --- | --- |
 | Existing upstream source/build files changed | 60 |
 | Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 35 |
+| Patch files in the current record | 36 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
@@ -101,6 +101,7 @@ hooks.
 | `0041-core-recording-audio.patch` | Feed the APU's mixed frame buffer to the video recorder | `hw/xbox/mcpx/apu/monitor.c` |
 | `0042-core-version-sh.patch` | Use a POSIX shell and test for the version header so Windows CI does not resolve the WSL bash stub | `scripts/xemu-version.sh` |
 | `0043-core-wasapi.patch` | Add a WASAPI audio backend, its QAPI options and its default priority | `meson.build`, `meson_options.txt`, `qapi/audio.json`, `audio/meson.build`, `audio/audio.c`, `audio/audio_template.h` |
+| `0044-core-snapshot-reload.patch` | Capture the XBE title before the save holds the pgraph lock and rebuild GL surfaces/textures after a snapshot load | `ui/xemu-snapshots.c`, `hw/xbox/nv2a/pgraph/gl/renderer.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/surface.c` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing

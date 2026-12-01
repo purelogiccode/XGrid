@@ -132,8 +132,8 @@ separate-process hosts. See `docs/development/platform-embedding.md`.
 - [ ] macOS: build the core as a dylib and attach its `NSView` under the Avalonia host (a view cannot cross processes).
 - [x] Linux X11: reparent the core window with `XReparentWindow`; validated on linuxgpu (attach, resize, fullscreen, focus, filters, FPS overlay, core-side screenshots).
 - [ ] Keep Wayland on the separate-window path until a subsurface bridge exists.
-- [ ] Verify resize, fullscreen, filters, the FPS overlay, screenshots and input
-      on the embedded surface.
+- [x] Verify resize, fullscreen, filters, the FPS overlay, screenshots and
+      keyboard focus on the embedded surface.
 - [ ] Verify shell pad input, rumble and audio device changes on the embedded
       surface. This depends on the cross-platform pad backend and WASAPI below.
 
@@ -168,8 +168,11 @@ preview while parity, performance and packaging work continues; see
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
 - [ ] Native display embedding on macOS and Wayland (Linux X11 is implemented; the 0.5.0 milestone above).
-- [ ] Verify save states on Linux and macOS through the control channel, which
-      already exposes snapshots in separate-process hosting.
+- [x] Verify save states on Linux through the control channel (save, load and
+      save again on linuxgpu with the audio DSP disabled).
+- [ ] Verify save states on macOS through the control channel.
+- [ ] Quiesce the APU promptly with the DSP enabled, so save and load complete
+      on slower hosts instead of stalling on the audio thread.
 - [ ] Optional: validate a handheld/Steam Deck profile on the Linux AppImage
       (gamescope, suspend/resume, shell pads and audio device changes).
 

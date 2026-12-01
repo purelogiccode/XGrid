@@ -1507,3 +1507,25 @@ void pgraph_gl_surface_flush(NV2AState *d)
         pgraph_gl_surface_update(d, true, true, true);
     }
 }
+
+/*
+ * A snapshot restores guest VRAM and the pgraph registers, but the GL surface
+ * bindings and textures still describe the pre-load picture. Drop them without
+ * downloading (that would overwrite the restored VRAM) and mark every texture
+ * for re-upload so the next guest draw rebuilds the picture.
+ */
+void pgraph_gl_reset_after_load(NV2AState *d)
+{
+    PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
+
+    glo_set_current(g_nv2a_context_render);
+    glBindFramebuffer(GL_FRAMEBUFFER, r->gl_framebuffer);
+
+    flush_surfaces(d);
+
+    qatomic_set(&r->downloads_pending, false);
+    qatomic_set(&r->download_dirty_surfaces_pending, false);
+    pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
+    pgraph_gl_update_entire_memory_buffer(d);
+}

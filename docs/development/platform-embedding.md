@@ -97,7 +97,11 @@ X input focus was on the core window so SDL receives the keyboard. A CRT filter
 and the FPS overlay rendered inside the embedded picture, and **F8** captured
 the core picture (640x480 PNG) through the control channel rather than the
 shell canvas. With no console running, **F8** fell back to a whole-window
-capture.
+capture. Save states over the control channel were exercised on the same host:
+save, load and save again completed without restarting the shell, and the GL
+picture resumed after the load. That run used the null audio backend and the
+audio DSP disabled; with the DSP enabled on this slow host, the APU quiesce
+before a snapshot delayed the request, which still needs tuning.
 
 Each backend must pass the same acceptance checks:
 

@@ -43,7 +43,9 @@ Use any of:
 
 A request is queued and executed on the core's main loop. The shell polls for
 completion and shows a toast plus an Activity log line. Only one request runs at
-a time; a second request is refused while the first is in flight.
+a time; a second request is refused while the first is in flight. Loading
+rebuilds the core's display surfaces, so the picture resumes in the game view
+without restarting the core.
 
 ## What is captured
 

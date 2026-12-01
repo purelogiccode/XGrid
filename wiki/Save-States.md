@@ -32,7 +32,9 @@ unavailable.
 | 4 | `xgrid-slot-4` |
 
 **F6** saves to the selected slot, **F7** loads it. The Emulation menu and game
-view buttons do the same. Requests run one at a time on the core's main loop.
+view buttons do the same. Requests run one at a time on the core's main loop;
+loading rebuilds the display surfaces and resumes the picture without restarting
+the core.
 
 ## Automatic session state
 

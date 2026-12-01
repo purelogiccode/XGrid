@@ -165,6 +165,11 @@ static void pgraph_gl_pre_savevm_wait(NV2AState *d)
     qemu_event_wait(&r->dirty_surfaces_download_complete);
 }
 
+static void pgraph_gl_post_load(NV2AState *d)
+{
+    pgraph_gl_reset_after_load(d);
+}
+
 static void pgraph_gl_pre_shutdown_trigger(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
@@ -199,6 +204,7 @@ static PGRAPHRenderer pgraph_gl_renderer = {
         .image_blit = pgraph_gl_image_blit,
         .pre_savevm_trigger = pgraph_gl_pre_savevm_trigger,
         .pre_savevm_wait = pgraph_gl_pre_savevm_wait,
+        .post_load = pgraph_gl_post_load,
         .pre_shutdown_trigger = pgraph_gl_pre_shutdown_trigger,
         .pre_shutdown_wait = pgraph_gl_pre_shutdown_wait,
         .process_pending = pgraph_gl_process_pending,

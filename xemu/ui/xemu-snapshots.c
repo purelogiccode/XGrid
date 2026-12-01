@@ -48,6 +48,28 @@ static int xemu_snapshots_len = 0;
 static bool xemu_snapshots_dirty = true;
 
 /*
+ * The XBE header lives in guest memory. Reading it needs a DMA access, which
+ * can take the pgraph lock through the surface access callback. A snapshot
+ * save already holds that lock, so the title is captured before the save
+ * starts and reused by xemu_snapshots_save_extra_data().
+ */
+static char *xemu_snapshot_xbe_title;
+
+static void xemu_snapshots_capture_xbe_title(void)
+{
+    g_free(xemu_snapshot_xbe_title);
+    xemu_snapshot_xbe_title = NULL;
+
+    struct xbe *xbe_data = xemu_get_xbe_info();
+    if (xbe_data == NULL || xbe_data->cert == NULL) {
+        return;
+    }
+
+    xemu_snapshot_xbe_title =
+        g_utf16_to_utf8(xbe_data->cert->m_title_name, 40, NULL, NULL, NULL);
+}
+
+/*
  * A dedicated qcow2 store is opened only for a save-state request, so no
  * long-lived block node remains at shutdown. Without one, the HDD's internal
  * snapshots are used.
@@ -348,6 +370,9 @@ void xemu_snapshots_load(const char *vm_name, Error **err)
 void xemu_snapshots_save(const char *vm_name, Error **err)
 {
     const char *store_path = xemu_snapshot_store_path();
+
+    xemu_snapshots_capture_xbe_title();
+
     if (store_path != NULL) {
         BlockDriverState *store = xemu_snapshot_store_open(store_path, err);
         if (store != NULL) {
@@ -385,16 +410,8 @@ void xemu_snapshots_save_extra_data(QEMUFile *f)
     char *path = xemu_get_currently_loaded_disc_path();
     size_t path_size = path ? strlen(path) : 0;
 
-    size_t xbe_title_name_size = 0;
-    char *xbe_title_name = NULL;
-    struct xbe *xbe_data = xemu_get_xbe_info();
-    if (xbe_data && xbe_data->cert) {
-        glong items_written = 0;
-        xbe_title_name = g_utf16_to_utf8(xbe_data->cert->m_title_name, 40, NULL, &items_written, NULL);
-        if (xbe_title_name) {
-            xbe_title_name_size = items_written;
-        }
-    }
+    size_t xbe_title_name_size =
+        xemu_snapshot_xbe_title ? strlen(xemu_snapshot_xbe_title) : 0;
 
     size_t thumbnail_size = 0;
     void *thumbnail_buf = xemu_snapshots_create_framebuffer_thumbnail_png(&thumbnail_size);
@@ -411,8 +428,8 @@ void xemu_snapshots_save_extra_data(QEMUFile *f)
 
     qemu_put_byte(f, xbe_title_name_size);
     if (xbe_title_name_size) {
-        qemu_put_buffer(f, (const uint8_t *)xbe_title_name, xbe_title_name_size);
-        g_free(xbe_title_name);
+        qemu_put_buffer(f, (const uint8_t *)xemu_snapshot_xbe_title,
+                        xbe_title_name_size);
     }
 
     qemu_put_be32(f, thumbnail_size);
