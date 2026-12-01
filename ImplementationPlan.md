@@ -253,6 +253,10 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
       underruns are exposed through the statistics ABI and the Activity page;
       the endpoint and buffer duration are written to the core log. Endpoint
       and padding still need a dedicated audio detail view.
+- [ ] Audit the APU monitor's SDL playback against the selected audio backend.
+      The monitor opens its own SDL stream even for `-audio none`; verify whether
+      it duplicates the QEMU path on a host with audio and gate it so the
+      selected backend is the only host output.
 - [ ] Add the instrumented soak: at least 10 minutes of a known 48 kHz stereo
       mix with zero underruns, plus a forced-stall run that proves the counter
       fires. Hosted Windows runners have no audio endpoint, so the soak runs on
@@ -490,14 +494,15 @@ logical change with tests, docs and provenance.
 1. **Close the input ABI** - finish the shell-pad rumble manual test. It proves
    the 48-byte pad record and the output tail before a second input backend is
    added.
-2. **Native-core CI on Windows** - add x64 and ARM64 jobs that build the tracked
-   tree and smoke `-audio-drivers` plus a headless null run. WASAPI and D3D11
-   cannot be regression-tested until this exists.
-3. **WASAPI** - driver, priority, endpoint selection and fallback, telemetry,
-   soak, shell and docs. This closes the active audio milestone.
-4. **0.5.0 embedding** - macOS `NSView`, X11 reparent, and input/audio parity on
-   the embedded surface. Start cross-platform shell pad input in parallel; the
-   embedded hosts are where it matters.
+2. **Native-core CI on Windows** - done for x64 and ARM64: build the tracked
+   tree and smoke `-audio-drivers`, the null run and the WASAPI run.
+3. **WASAPI** - driver, priority, endpoint selection and silent fallback,
+   device-loss recovery, telemetry, shell and docs are in place. Remaining:
+   the instrumented soak and a physical hot-plug/default-change validation on a
+   host with audio.
+4. **0.5.0 embedding** - Linux X11 is implemented and validated; macOS `NSView`
+   and the Wayland subsurface are pending. Start cross-platform shell pad input
+   in parallel; the embedded hosts are where it matters.
 5. **Hardening** - Quick Resume and snapshot sidecars, crash dumps and safe
    mode, settings migration and card backups. These are independent of the
    renderer work and can land in any order.
