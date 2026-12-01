@@ -1,10 +1,9 @@
 # Controllers and input
 
 XGrid exposes up to four Xbox controllers, one per port. The keyboard always
-drives **player 1**; an XInput controller can drive any player.
-
-> On Windows the shell's remapping and pad forwarding work in both presentation
-> modes. On Linux and macOS the core reads its own SDL input in its window.
+drives **player 1**; a host controller can drive any player. The shell remaps
+and forwards pads on Windows (XInput) and Linux/macOS (SDL3), so player
+assignment, dead zones and rumble behave the same on every desktop host.
 
 ## Default keyboard map
 
@@ -45,19 +44,29 @@ A keyboard action can hold several comma-separated keys. **Space** is owned by
 the shell, so it is removed from captured and stored bindings. **Reset input
 defaults** restores the shipped map; save the settings to apply it.
 
-## XInput controllers
+## Controllers
 
-- XGrid loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`.
-- If no XInput library is present, the keyboard still works.
-- **Settings → Input → Players** assigns one XInput slot to each Xbox port. The
-  default maps slot 1 to player 1, slot 2 to player 2, and so on; choose
-  **No gamepad** to leave a port empty.
-- Player 1 merges the keyboard and its assigned gamepad; players 2–4 use their
+- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`. Linux and
+  macOS load SDL3 from the system or from the packaged core directory.
+- If the host backend is unavailable, the keyboard still works and the Activity
+  log reports why the pad backend did not load.
+- **Settings → Input → Players** assigns one controller slot to each Xbox port.
+  A Windows slot is an XInput user index; elsewhere it is SDL's connected-pad
+  index. The default maps slot 1 to player 1, slot 2 to player 2, and so on;
+  choose **No gamepad** to leave a port empty.
+- A reader remembers the device GUID when it first connects, so unplugging and
+  reconnecting the same controller keeps its player. A controller added while a
+  game runs fills its assigned slot.
+- Player 1 merges the keyboard and its assigned gamepad; players 2-4 use their
   gamepad only.
 - The physical source for each action is selected in **Settings → Input** and
   applies to every player.
 - Triggers use a configurable threshold; sticks use radial dead zones so
   diagonals survive.
+
+The shell owns host input whenever it publishes the four pad records. A Chihiro
+launch bypasses that sink and reads its cabinet controls through the core's own
+SDL path, so one physical pad is never fed to both paths.
 
 ### Stick and trigger options
 
@@ -73,10 +82,10 @@ defaults** restores the shipped map; save the settings to apply it.
 ### Rumble
 
 The core sends the game's XID actuator strengths back to the shell, and the
-shell applies them to the assigned XInput pad. Rumble stops when the machine is
-paused, a port is rebound, the shell window is inactive or XGrid exits. The
-separate-process path uses the same shared section; on Linux and macOS the core
-keeps using its own SDL gamepad rumble.
+shell applies them to the assigned host pad on Windows, Linux and macOS. Rumble
+stops when the machine is paused, a port is rebound, the shell window is
+inactive or XGrid exits. SDL rumble is re-issued while it runs, so a game that
+holds a long vibration does not lose it between updates.
 
 ## Application shortcuts
 
@@ -127,10 +136,10 @@ including the Gundam cockpit and player 2 in gun games. See
 
 | Problem | Check |
 | --- | --- |
-| **Controller not detected** | Connect it before starting XGrid, check Windows Game Controllers, and watch the Activity log. |
+| **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers, on Linux check that SDL3 sees it, and on macOS check System Settings. |
 | **Wrong button** | Remap the action or reset defaults. |
 | **Stick drifts** | Raise the dead zone. |
-| **No input in game** | Confirm the console is running, the shell window is focused, and you are on Windows (the mapped-pad sink is Windows-only). |
+| **No input in game** | Confirm the console is running and the shell window is focused; if the Activity log reports a pad backend error, install or repair the host SDL3/XInput runtime. |
 | **Keyboard goes to the game field** | Click the console picture; the shell ignores pad input while a text control has focus. |
-| **Player 2-4 does nothing** | Assign an XInput slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
-| **No rumble** | Shell-mapped pads need Windows XInput and the game must send an XID output report; the window must be active and the machine running. |
+| **Player 2-4 does nothing** | Assign a controller slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
+| **No rumble** | The game must send an XID output report, the window must be active and the machine running, and the host driver must support rumble for that pad. |

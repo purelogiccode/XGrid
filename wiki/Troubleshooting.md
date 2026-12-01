@@ -42,11 +42,11 @@ Separate-process mode also writes `<data>/xemu/xemu.log`.
 | Symptom | Fix |
 | --- | --- |
 | Keyboard ignored | Focus the window; leave text fields; power on. |
-| Controller not found | Connect before start; check Windows Game Controllers. |
+| Controller not found | Connect it; check the Activity log and the OS device list. |
 | Wrong button | Remap in Settings → Input. |
 | Drift | Raise the dead zone. |
-| Player 2–4 does nothing | Assign an XInput slot to that port. |
-| No input on Linux/macOS | Use the core's SDL input in its window. |
+| Player 2-4 does nothing | Assign a controller slot to that port. |
+| No input on Linux/macOS | Focus the shell window; check the Activity log for an SDL3 backend error. |
 
 ## Audio
 

@@ -100,7 +100,8 @@ a **reference oracle** for validation. They are not the product path.
 
 - The shell starts `xemu.exe` (or `xemu` on Linux) with
   `-config_path <generated xemu.toml>`.
-- On Windows the process gets the input sink name through `XGRID_INPUT_SHM`.
+- The process gets the input sink name (Windows) or shared-memory file path
+  (Linux/macOS) through `XGRID_INPUT_SHM`.
 - `XGRID_EMBED=1` asks the core to create its window hidden and titled
   `XGridCore`, ready for the shell to reparent without a flash.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`, `XGRID_FPS_LIMIT` and
@@ -121,15 +122,18 @@ a **reference oracle** for validation. They are not the product path.
 ### Linux
 
 The packaged `linux-x64` and `linux-arm64` archives, the Linux AppImages and the
-macOS app bundle carry the shell, the validation CLI and the standalone core. The shell starts it as a separate process. On X11 the core's SDL window is
+macOS app bundle carry the shell, the validation CLI and the standalone core.
+The shell starts it as a separate process. On X11 the core's SDL window is
 reparented into the game view; on Wayland the core keeps its own window.
-Presentation, filters, overlay, keyboard and gamepad input stay inside the core. The shell keeps the library, settings, logs, screenshots and
-recordings.
+Presentation, filters and overlay stay inside the core. Xbox keyboard and pad
+records travel from the shell through the portable input sink, so focus stays
+with the shell; a Chihiro launch reads its cabinet controls in the core instead.
+The shell keeps the library, settings, logs, screenshots and recordings.
 
-Native in-window embedding and the host pad sink are Windows-only. Pause/step,
-save states, speed and disc changes work through the control channel on Linux
-and macOS too; video/input recording and guest memory access remain in-process
-features. The macOS app uses the same separate-process path.
+In-window embedding covers Windows and Linux X11. Pause/step, save states, speed
+and disc changes work through the control channel on Linux and macOS too;
+video/input recording and guest memory access remain in-process features. The
+macOS app uses the same separate-process path.
 
 On Unix, `RequestStop` sends `SIGTERM` when the control channel is unavailable,
 which QEMU handles as a shutdown request, so the core flushes storage instead of
@@ -164,8 +168,8 @@ when no console is running or the core does not answer the request.
 
 ## Input sink
 
-On Windows the shell publishes a 208-byte section with one 48-byte record per
-Xbox pad:
+The shell publishes a 208-byte shared section (a Windows named section, or a
+shared-memory file on Linux and macOS) with one 48-byte record per Xbox pad:
 
 ```text
 uint32 magic   'XGDI'
@@ -190,13 +194,15 @@ core never reads uninitialized state. The core writes the speed multiplier in
 the header so the shell can mirror a pace changed by the core's own `Space`
 handling, not only one requested by the shell. The core also writes each XID
 output report's left and right actuator strengths into the pad's output tail;
-the shell applies them to the matching XInput slot and stops vibration when the
-machine pauses, the binding changes or the window loses focus.
+the shell applies them to the matching host pad (XInput or SDL) and stops
+vibration when the machine pauses, the binding changes or the window loses
+focus.
 
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the
 guest; the bindings are not persisted. The sink is used in both presentation
-modes on Windows. Elsewhere the core uses SDL input instead.
+modes on Windows, Linux and macOS. A Chihiro launch leaves the sink empty
+because the cabinet reads its controls through the core's SDL path.
 
 When input recording is enabled, the core samples the four records it reads and
 writes a changed sample with a QEMU virtual-time offset and guest frame number.

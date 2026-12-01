@@ -143,7 +143,7 @@ The shell writes indented JSON. The main fields are:
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
 | `Recording` | Instant-replay switch, recording/replay frame rate, video quality and replay length. |
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
-| `Input` | Keyboard and gamepad maps, player-to-XInput-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
+| `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
 | `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
 | `Accent` | Accent palette key. |
 | `Language` | UI locale code, or `system` for the host locale. |
@@ -249,7 +249,7 @@ fall back.
 | `XGRID_FRONTEND_DATA_DIR` | Override the shell data folder (equivalent to `--data-dir`). |
 | `XGRID_XEMU_CORE` | Override the core executable path. |
 | `XGRID_DISPLAY_SHM` | Display sink name (set by the shell for a separate core process; named file mapping on Windows, POSIX shared memory on Unix). |
-| `XGRID_INPUT_SHM` | Input sink name (set by the shell for the separate process on Windows). |
+| `XGRID_INPUT_SHM` | Input sink name or shared-memory file path (set by the shell for the separate process). |
 | `XGRID_CONTROL_FILE` | File that receives the separate core's loopback control port. |
 | `XGRID_CONTROL_TOKEN` | Per-launch token the shell uses to authenticate to the control channel. |
 | `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |

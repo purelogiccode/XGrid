@@ -28,8 +28,8 @@ and renderers.
 | Direct3D 11 renderer | Not enabled in 0.4.0; development-only source |
 | NULL/headless renderer | Supported, no picture |
 | Keyboard input | Supported |
-| XInput controllers, players 1–4 | Supported on Windows |
-| Shell-mapped XInput rumble | Supported on Windows (XID output reports) |
+| Controllers, players 1-4 | Supported on Windows through XInput and on Linux/macOS through SDL3 |
+| Shell-mapped rumble | Supported on all desktop hosts (XID output reports) |
 | Live host audio and WAV capture | Supported through the core |
 | Audio backend and device selection | Supported; the list comes from the core. WASAPI endpoints and DirectSound devices are enumerated, a missing selection falls back to the default, a host with no render endpoint discards audio instead of failing the launch, and WASAPI reopens the endpoint after a removal or default change |
 | Null audio sink for headless runs | Supported (automatic) |
@@ -78,7 +78,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the fully integrated host** | In-process hosting, core-side video/input recording, guest memory and shell-mapped pads are Windows-only. Linux X11 embeds the separate core picture and macOS/Wayland keep their own window; headless Linux runs use the shared-memory sink. |
+| **Windows is the fully integrated host** | In-process hosting, core-side video/input recording and guest memory are Windows-only. Linux X11 embeds the separate core picture and macOS/Wayland keep their own window; shell-mapped pads and rumble work on all desktop hosts. |
 | **Control-channel features** | Pause/step, speed, save states, disc changes and screenshots work in-process and in the separate process through the local control channel. Video/input recording, instant replay and guest memory access still require in-process hosting. |
 | **Separate-process presentation settings** | Presentation filters, colour/geometry, the FPS overlay and pacing are selected at launch through the generated configuration. Changing them live needs in-process hosting; pause/step, speed, snapshots and disc changes are live in both modes. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |

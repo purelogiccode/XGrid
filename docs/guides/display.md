@@ -23,9 +23,10 @@ view, whether the core is in-process or a separate process.
 
 ### Linux
 
-Native in-window embedding is Windows-only for now. On Linux the core
-opens its own SDL window outside the game view; use that window for the picture,
-filters and input. The shell keeps the library, settings, log and screenshots.
+On Linux X11 the core's SDL window is reparented into the game view, so the
+picture, filters and overlay appear in place. Wayland cannot reparent a foreign
+surface; the core keeps its own window there. The shell keeps the library,
+settings, log and screenshots.
 
 The macOS app uses the same separate-process SDL window.
 Headless Linux runs use the POSIX shared-memory display sink, so the core still

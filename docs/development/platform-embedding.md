@@ -55,10 +55,11 @@ update; a busy core must never block the UI.
    `XFetchName`; never copy a frame.
 4. [x] Force `SDL_VIDEODRIVER=x11` for the core when the shell embeds, and keep
    the desktop session on the separate-window path when it is Wayland.
-5. [x] Give the core keyboard focus while the picture is active: the Linux core
-   reads SDL input itself, so focus is handed to the reparented window instead
-   of the shell. `XSetInputFocus` is followed by `XSync` and an
-   `XGetInputFocus` check because the map is asynchronous.
+5. [x] Keep keyboard focus on the shell while the picture is active: Xbox pads
+   and the keyboard travel through the portable input sink. Give focus to the
+   reparented core window only for a Chihiro launch, which reads SDL input
+   directly. `XSetInputFocus` is followed by `XSync` and an `XGetInputFocus`
+   check because the map is asynchronous.
 
 ### Linux Wayland
 

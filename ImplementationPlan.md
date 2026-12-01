@@ -280,23 +280,25 @@ endpoint falls back cleanly; null and WAV capture are unchanged.
 
 #### Cross-platform shell pad input
 
-Shell remapping, player assignment and rumble are Windows XInput only
-(`XInputGamepadReader`). On Linux and macOS the core reads its own SDL input, so
-the shell cannot remap pads, assign players or drive rumble. Native embedding in
-0.4.0 makes the gap visible.
+The shell now has one host-pad interface with an XInput backend on Windows and
+an SDL3 backend on Linux and macOS. Both publish the same `HostPad` records,
+player slots and rumble output, so remapping and player assignment stay in the
+shell. The input sink is portable: a named section on Windows and a
+shared-memory file on Linux/macOS.
 
-- [ ] Put XInput behind a small host-pad interface and add an SDL3/HID backend
+- [x] Put XInput behind a small host-pad interface and add an SDL3 backend
       that publishes the same `HostPad` records, player slots and rumble output.
       Mapping and assignment stay in the shell; P/Invoke is limited to the host
-      API. If SDL3 in the shell proves too heavy, extend the core input ABI
-      instead.
-- [ ] Enumerate pads with stable IDs, friendly names and hot-plug handling;
-      keep the keyboard overlay and the per-port rumble neutral write.
-- [ ] Select exactly one input path per launch: shell pads where the backend is
-      available, and the core's SDL pads only on separate-window hosts that do
-      not use the shell sink, so a physical pad never appears twice.
+      API.
+- [x] Enumerate pads with stable IDs, friendly names and hot-plug handling;
+      keep the keyboard overlay and the per-port rumble refresh.
+- [x] Select exactly one input path per launch: shell pads when the input sink
+      is active, and the core's SDL pads only for a launch that bypasses the
+      sink (Chihiro), so a physical pad never appears twice.
 - [ ] Test players 1-4, keyboard merge, rumble, disconnect/reconnect and a
-      controller added while the game runs on Windows, Linux and macOS.
+      controller added while the game runs on Windows, Linux and macOS. Linux
+      SDL enumeration, mapping and hot-plug are covered; Windows rumble needs a
+      physical pad and macOS needs a Mac host.
 
 Acceptance: the same pad mapping, player assignment and rumble work on all
 three hosts, and no host feeds one physical pad to two paths.

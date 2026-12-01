@@ -154,12 +154,12 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
-    public void HostSharedSections_AreWindowsOnly()
+    public void HostSharedSections_CoverTheDesktopHosts()
     {
-        // The core's display and input sinks use Windows named sections. Other
-        // hosts must not advertise them, because the core keeps its SDL window.
+        // The display sink still needs Windows named sections, but the input
+        // sink also has a shared-memory file on Linux and macOS.
         Assert.Equal(OperatingSystem.IsWindows(), XemuDisplaySink.IsSupported);
-        Assert.Equal(OperatingSystem.IsWindows(), XemuInputSink.IsSupported);
+        Assert.True(XemuInputSink.IsSupported);
     }
 
     [Fact]
@@ -177,23 +177,18 @@ public sealed class XemuCoreHostingTests : IDisposable
         // a valid record even when no gamepad is assigned to it.
         Assert.Equal(4, XemuInputSink.PadCount);
 
-        using var sink = new XemuInputSink("Local\\XGridPadTest-" + Guid.NewGuid().ToString("N"));
+        using var sink = new XemuInputSink(XemuInputSink.CreateName());
         sink.Write(3, 0, 0, 0, 0, 0, 0, 0);
     }
 
     [Fact]
     public void InputSection_CarriesTheCoreSpeedForTheShell()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        string name = "Local\\XGridSpeedTest-" + Guid.NewGuid().ToString("N");
+        string name = XemuInputSink.CreateName();
         using var sink = new XemuInputSink(name);
         sink.WriteNeutral();
 
-        using MemoryMappedFile mapping = MemoryMappedFile.OpenExisting(name);
+        using MemoryMappedFile mapping = OpenSink(name);
         using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 16);
         view.Write(12, 4u);
         Assert.Equal(4, sink.ReadSpeed());
@@ -207,16 +202,11 @@ public sealed class XemuCoreHostingTests : IDisposable
     [Fact]
     public void InputSection_CarriesRumbleOutputForTheShell()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        string name = "Local\\XGridRumbleTest-" + Guid.NewGuid().ToString("N");
+        string name = XemuInputSink.CreateName();
         using var sink = new XemuInputSink(name);
         sink.WriteNeutral();
 
-        using MemoryMappedFile mapping = MemoryMappedFile.OpenExisting(name);
+        using MemoryMappedFile mapping = OpenSink(name);
         using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 208);
         const uint pad = 2;
         const uint output = 16 + (pad * 48) + 32;
@@ -266,6 +256,18 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Equal(48000u, stats.AudioFrequency);
         Assert.Equal(96u, stats.AudioPaddingFrames);
         Assert.Equal(2ul, stats.AudioUnderruns);
+    }
+
+    private static MemoryMappedFile OpenSink(string name)
+    {
+        return OperatingSystem.IsWindows()
+            ? MemoryMappedFile.OpenExisting(name)
+            : MemoryMappedFile.CreateFromFile(
+                name,
+                FileMode.Open,
+                mapName: null,
+                capacity: 208,
+                MemoryMappedFileAccess.ReadWrite);
     }
 
     public void Dispose()

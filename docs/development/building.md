@@ -179,9 +179,10 @@ renderer/audio manifest beside the core. Use `-j N` to set the job count and
 `-Dxgrid_vulkan=true` to the underlying Meson configure when the Vulkan
 dependencies are installed.
 
-The Linux build is the standalone core. The in-process `xgrid_core` library,
-four save-state slots and embedded display remain Windows-only; on Linux the
-shell launches the core as a separate process with its own window, while
+The Linux build is the standalone core. The in-process `xgrid_core` library and
+four save-state slots remain Windows-only; on Linux the shell launches the core
+as a separate process. X11 can embed the core's window, Wayland keeps it as a
+separate window, and host pad input uses the portable shared input sink.
 `--headless` uses the POSIX display sink. The recipe is tested on Ubuntu 22.04
 with SDL3 3.4.20, also under WSL2/WSLg.
 
@@ -274,10 +275,12 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 - `scripts/build-linux-appimage.sh` turns a published Linux frontend directory
   into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
-- The in-process core, host sinks and embedded display are Windows-only for the
-  normal shell UI. On Linux the core handles presentation and input through SDL;
-  the shell still owns the library, settings and diagnostics. Pause/step, speed,
-  save states, disc changes and screenshots use the loopback control channel on every host;
+- The in-process core and the Windows display sink are Windows-only for the
+  normal shell UI. Linux X11 embeds the separate core window; Wayland and macOS
+  keep a separate window. Host pads travel through the portable input sink, so
+  the shell keeps mapping and rumble on every desktop host. The shell still owns
+  the library, settings and diagnostics. Pause/step, speed, save states, disc
+  changes and screenshots use the loopback control channel on every host;
   video/input recording and guest memory remain in-process-only. Headless runs
   use the POSIX display sink on Linux and macOS.
 - On Apple Silicon, build the native core with

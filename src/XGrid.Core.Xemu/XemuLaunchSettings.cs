@@ -293,8 +293,8 @@ public sealed record XemuLaunchSettings
     public string DisplaySinkName { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets the shared-section name the core should read port 1 from, or an
-    /// empty string to use SDL input.
+    /// Gets the shared-section name (Windows) or file path (POSIX) the core
+    /// should read its pads from, or an empty string to use SDL input.
     /// </summary>
     public string InputSinkName { get; init; } = string.Empty;
 

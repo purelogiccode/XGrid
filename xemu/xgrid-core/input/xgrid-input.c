@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * See input/xgrid-input.h. The shell publishes the pad; the core publishes
- * rumble output in the same shared section.
+ * rumble output in the same shared section. Windows uses a named section and
+ * POSIX hosts use a shared-memory file created by the shell.
  */
 
 #include "xgrid-input.h"
@@ -14,12 +15,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' little endian */
 #define XGRID_INPUT_SIZE \
     (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
@@ -27,7 +22,23 @@
 _Static_assert(XGRID_INPUT_STRIDE == 48, "XGDI pad record layout");
 _Static_assert(XGRID_INPUT_SIZE == 208, "XGDI section layout");
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
 static HANDLE g_mapping;
+#else
+
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int g_fd = -1;
+#endif
+
 static uint8_t *g_view;
 static bool g_announced;
 static bool g_layout_warned;
@@ -70,16 +81,18 @@ bool xgrid_input_enabled(void)
 
 static bool ensure_open(void)
 {
-    const char *name = source_name();
+    const char *name;
 
     if (g_view != NULL) {
         return true;
     }
 
+    name = source_name();
     if (name == NULL) {
         return false;
     }
 
+#ifdef _WIN32
     g_mapping = OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
     if (g_mapping == NULL) {
         return false;
@@ -92,6 +105,31 @@ static bool ensure_open(void)
         g_mapping = NULL;
         return false;
     }
+#else
+    struct stat status;
+
+    g_fd = open(name, O_RDWR | O_CLOEXEC);
+    if (g_fd < 0) {
+        return false;
+    }
+
+    if (fstat(g_fd, &status) != 0 ||
+        status.st_size < (off_t)XGRID_INPUT_SIZE) {
+        close(g_fd);
+        g_fd = -1;
+        return false;
+    }
+
+    void *view = mmap(NULL, XGRID_INPUT_SIZE, PROT_READ | PROT_WRITE,
+                      MAP_SHARED, g_fd, 0);
+    if (view == MAP_FAILED) {
+        close(g_fd);
+        g_fd = -1;
+        return false;
+    }
+
+    g_view = (uint8_t *)view;
+#endif
 
     return true;
 }
@@ -110,8 +148,7 @@ static bool header_valid(void)
         g_layout_warned = true;
         fprintf(stderr,
                 "xgrid input: layout version %u does not match the core's "
-                "version %u\n",
-                header[1], XGRID_INPUT_VERSION);
+                "version %u\n", header[1], XGRID_INPUT_VERSION);
     }
 
     return false;
@@ -220,44 +257,3 @@ bool xgrid_input_write_rumble(int pad, uint16_t left, uint16_t right)
     __atomic_store_n((uint32_t *)(output + 4), sequence, __ATOMIC_RELEASE);
     return true;
 }
-
-#else
-
-void xgrid_input_set_sink(const char *name)
-{
-    (void)name;
-}
-
-bool xgrid_input_enabled(void)
-{
-    return false;
-}
-
-bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
-                      int32_t *rx, int32_t *ry, int32_t *lt, int32_t *rt)
-{
-    (void)pad;
-    (void)buttons;
-    (void)lx;
-    (void)ly;
-    (void)rx;
-    (void)ry;
-    (void)lt;
-    (void)rt;
-    return false;
-}
-
-void xgrid_input_set_speed(int multiplier)
-{
-    (void)multiplier;
-}
-
-bool xgrid_input_write_rumble(int pad, uint16_t left, uint16_t right)
-{
-    (void)pad;
-    (void)left;
-    (void)right;
-    return false;
-}
-
-#endif /* _WIN32 */

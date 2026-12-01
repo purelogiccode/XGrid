@@ -93,10 +93,9 @@ See [Media formats](../guides/media.md).
 ## Controller
 
 - **Keyboard** — always available; bindings are configurable.
-- **XInput controllers** - supported on Windows for players 1-4. The shell
-  publishes all four ports to the core through its input sink.
-- **Linux** - the core reads its own SDL input in its window. The
-  shell's XInput mapping is a Windows integration.
+- **Controllers** - supported for players 1-4. Windows uses XInput; Linux and
+  macOS use SDL3. In both cases the shell maps the pads and publishes all four
+  ports to the core through its input sink.
 
 A controller is optional. The default keyboard map is enough to reach the
 dashboard and play.

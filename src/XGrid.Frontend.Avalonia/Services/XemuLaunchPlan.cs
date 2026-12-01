@@ -59,7 +59,7 @@ public static class XemuLaunchPlan
 
         // The core owns the picture. The shell only selects the filter and the
         // overlay; it never receives or presents frames. The pad section is a
-        // Windows integration used in both presentation modes.
+        // portable shell input integration used in both presentation modes.
         bool hostInput = XemuInputSink.IsSupported;
 
         // The disc's XBE certificate carries a region mask. Auto resolves it

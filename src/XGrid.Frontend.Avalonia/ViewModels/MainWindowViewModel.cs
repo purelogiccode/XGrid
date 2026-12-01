@@ -62,9 +62,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private const int SessionResumeDelayMs = 12_000;
 
     private GamepadMappingOptions _gamepadOptions;
-    private readonly XInputGamepadReader?[] _gamepads = new XInputGamepadReader?[XemuInputSink.PadCount];
-    private readonly int[] _rumbleLeft = new int[XemuInputSink.PadCount];
-    private readonly int[] _rumbleRight = new int[XemuInputSink.PadCount];
+    private readonly IHostPadReader?[] _gamepads = new IHostPadReader?[XemuInputSink.PadCount];
     private readonly HostPad[] _gamepadPads = CreateNeutralPads();
     private readonly bool[] _gamepadLogged = new bool[XemuInputSink.PadCount];
     private IReadOnlyList<Key> _pressedKeys = [];
@@ -673,7 +671,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StopGamepadVibration();
         _core.Dispose();
         Library.Dispose();
-        foreach (XInputGamepadReader? reader in _gamepads)
+        foreach (IHostPadReader? reader in _gamepads)
         {
             reader?.Dispose();
         }
@@ -1010,7 +1008,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="active">True while the shell window is focused.</param>
     public void PollGamepads(bool active)
     {
-        if (!IsRunning)
+        // A launch without the shell sink (Chihiro) reads pads in the core.
+        // Polling here would open the same device twice and zero its rumble.
+        if (!IsRunning || !_core.HasInputSink)
         {
             return;
         }
@@ -1018,16 +1018,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         for (int port = 0; port < _gamepads.Length; port++)
         {
             HostPad pad = HostPad.Neutral;
-            XInputGamepadReader? reader = _gamepads[port];
+            IHostPadReader? reader = _gamepads[port];
             if (active && reader is not null && reader.TryRead(out HostPad read, _gamepadOptions))
             {
                 pad = read;
                 if (!_gamepadLogged[port])
                 {
                     _gamepadLogged[port] = true;
-                    AddLog(
-                        LogLevel.Info,
-                        $"XInput slot {reader.AssignedSlot + 1} drives player {port + 1}.");
+                    string device = string.IsNullOrWhiteSpace(reader.DeviceName)
+                        ? $"{reader.BackendName} slot {reader.AssignedSlot + 1}"
+                        : reader.DeviceName;
+                    AddLog(LogLevel.Info, $"{device} drives player {port + 1}.");
                 }
             }
             else
@@ -1041,11 +1042,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Applies the core's rumble output to one assigned XInput pad.</summary>
+    /// <summary>Applies the core's rumble output to one assigned host pad.</summary>
     /// <param name="port">Xbox port index.</param>
-    /// <param name="reader">Assigned XInput slot, or null when the port is empty.</param>
+    /// <param name="reader">Assigned host pad reader, or null when the port is empty.</param>
     /// <param name="active">True while the shell window is focused.</param>
-    private void ApplyRumble(int port, XInputGamepadReader? reader, bool active)
+    private void ApplyRumble(int port, IHostPadReader? reader, bool active)
     {
         int left = 0;
         int right = 0;
@@ -1056,14 +1057,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             right = report.Right;
         }
 
-        if (_rumbleLeft[port] == left && _rumbleRight[port] == right)
-        {
-            return;
-        }
-
+        // SDL rumble needs a periodic refresh: the backend re-issues a running
+        // effect every 500 ms so it does not expire between core updates.
         reader?.TrySetVibration(left, right);
-        _rumbleLeft[port] = left;
-        _rumbleRight[port] = right;
     }
 
     /// <summary>Stops every assigned pad's rumble motors.</summary>
@@ -1073,9 +1069,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _gamepads[port]?.StopVibration();
         }
-
-        Array.Clear(_rumbleLeft);
-        Array.Clear(_rumbleRight);
     }
 
     /// <summary>Stores the pressed keyboard keys and republishes player 1.</summary>
@@ -1112,9 +1105,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int[] slots = Config.Input.PlayerGamepads;
         for (int port = 0; port < _gamepads.Length && port < slots.Length; port++)
         {
-            if (slots[port] is >= 0 and < XInputGamepadReader.MaxUsers)
+            if (slots[port] is >= 0 and < HostPadReaders.MaxSlots)
             {
-                _gamepads[port] = new XInputGamepadReader(slots[port]);
+                _gamepads[port] = HostPadReaders.Create(slots[port], out string? problem);
+                if (_gamepads[port] is null && !string.IsNullOrWhiteSpace(problem))
+                {
+                    AddLog(LogLevel.Warning, $"Player {port + 1} gamepad unavailable: {problem}");
+                }
             }
         }
     }

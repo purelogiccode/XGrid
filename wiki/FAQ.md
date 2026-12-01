@@ -106,7 +106,8 @@ off first.
 
 ## Does it support multiple controllers or netplay?
 
-Up to four XInput players are supported on Windows, with keyboard on player 1.
+Up to four players are supported (XInput on Windows, SDL3 on Linux and macOS),
+with keyboard on player 1.
 Two XGrid instances can also host or join an Xbox System Link room over the
 internet through **Emulation > Network Play...**. Both players need the same
 game and the dashboard network setting on **Automatic**. It is not Xbox Live.

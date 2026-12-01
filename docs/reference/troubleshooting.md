@@ -53,11 +53,11 @@ per-user local application-data folder elsewhere). See
 | Symptom | Cause | Action |
 | --- | --- | --- |
 | Keyboard does nothing | Window not focused, console off, or typing in a text field. | Click the display, power on, leave text fields. |
-| Controller not detected | Not connected before start, or driver issue. | Connect, restart, check Windows Game Controllers. |
+| Controller not detected | Driver or host backend issue. | Connect it, check the Activity log, and verify the OS sees it (Windows Game Controllers or the host SDL3 list). |
 | Wrong button | Binding mismatch. | Remap in **Settings → Input**. |
 | Sticks drift | Dead zone too low. | Raise the radial dead zone. |
-| Player 2–4 does nothing | No XInput slot assigned to that port. | Assign a slot in **Settings → Input → Players**. |
-| No input on Linux or macOS | The mapped-pad sink is Windows-only. | Use the core's own SDL input in its window. |
+| Player 2–4 does nothing | No controller slot assigned to that port. | Assign a slot in **Settings → Input → Players**. |
+| No input on Linux or macOS | Shell window not focused, or SDL3 could not load. | Click the shell window and check the Activity log for a pad backend error. |
 | Space does not fast-forward | A text field has focus, the game is paused, or the core window has not appeared yet. | Leave the text field and resume the game; the embedded Xbox picture no longer takes keyboard focus. |
 
 ## Audio problems

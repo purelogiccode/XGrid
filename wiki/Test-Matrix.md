@@ -18,7 +18,7 @@ to validate.
 | `XGrid.Graphics.Tests` | Frames and frame diffing |
 | `XGrid.Nv2a.Tests` | PFIFO, PGRAPH, shaders, textures, scanout |
 | `XGrid.GpuGl.Tests` | GL state, shaders, presentation; live paths opt-in |
-| `XGrid.Input.Tests` | Pad mapping and XInput |
+| `XGrid.Input.Tests` | Pad mapping, XInput and SDL3 |
 | `XGrid.Xbe.Tests` | XBE headers, sections, libraries, TLS |
 | `XGrid.XboxFs.Tests` | FATX, XDVDFS, Chihiro conversion |
 | `XGrid.Integration.Tests` | Machine boot, discs, EEPROM, snapshots, NVNet |

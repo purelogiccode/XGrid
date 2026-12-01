@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 
@@ -6,9 +7,10 @@ namespace XGrid.Core.Xemu;
 
 /// <summary>
 /// Publishes the shell's pad states to the core and reads the core's rumble
-/// output. The core reads one record per Xbox port from this section when it is
-/// started with <c>XGRID_INPUT_SHM</c>, which is the only input path that works
-/// while the shell owns presentation (no SDL window).
+/// output. The core reads one record per Xbox port from a Windows named section
+/// or a POSIX shared-memory file when it is started with
+/// <c>XGRID_INPUT_SHM</c>, which is the only input path that works while the
+/// shell owns presentation (no SDL window).
 /// </summary>
 /// <remarks>
 /// Layout is defined in <c>xemu/xgrid-core/input/xgrid-input.h</c>: a 16-byte
@@ -39,9 +41,11 @@ public sealed class XemuInputSink : IDisposable
 
     /// <summary>
     /// Gets a value indicating whether the host shared-section input path is
-    /// available on this platform. The core's input sink is Windows-only.
+    /// available on this platform: a named section on Windows or a shared
+    /// memory file on Linux and macOS.
     /// </summary>
-    public static bool IsSupported => OperatingSystem.IsWindows();
+    public static bool IsSupported =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
 
     /// <summary>Creates a writer for a named section.</summary>
     /// <param name="name">Section name the core was started with.</param>
@@ -52,10 +56,23 @@ public sealed class XemuInputSink : IDisposable
     }
 
     /// <summary>Creates a section name for one launch.</summary>
-    /// <returns>A session-local name the core and shell agree on.</returns>
+    /// <returns>
+    /// A session-local Windows section name, or a shared-memory file path on
+    /// Linux and macOS, that the core and shell agree on.
+    /// </returns>
     public static string CreateName()
     {
-        return "Local\\XGridInput-" + Guid.NewGuid().ToString("N");
+        string name = "XGridInput-" + Guid.NewGuid().ToString("N");
+        if (OperatingSystem.IsWindows())
+        {
+            return "Local\\" + name;
+        }
+
+        string? runtimeDirectory = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+        string directory = !string.IsNullOrWhiteSpace(runtimeDirectory) && Directory.Exists(runtimeDirectory)
+            ? runtimeDirectory
+            : Path.GetTempPath();
+        return Path.Combine(directory, name + ".shm");
     }
 
     /// <summary>Publishes one pad state.</summary>
@@ -156,13 +173,28 @@ public sealed class XemuInputSink : IDisposable
         _view = null;
         _mapping?.Dispose();
         _mapping = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.Delete(_name);
+            }
+            catch (IOException)
+            {
+                // The core may still hold the file open on a stalled exit;
+                // the runtime directory cleans it up later.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Same as above: the mapping is already closed, so a leftover
+                // file is harmless.
+            }
+        }
     }
 
     private bool EnsureOpen()
     {
-        // Keep the platform check inline so the analyzer can see that the
-        // Windows-only mapping APIs below are guarded.
-        if (!OperatingSystem.IsWindows())
+        if (!IsSupported)
         {
             return false;
         }
@@ -172,7 +204,20 @@ public sealed class XemuInputSink : IDisposable
             return true;
         }
 
-        _mapping = MemoryMappedFile.CreateNew(_name, Size);
+        if (OperatingSystem.IsWindows())
+        {
+            _mapping = MemoryMappedFile.CreateNew(_name, Size);
+        }
+        else
+        {
+            _mapping = MemoryMappedFile.CreateFromFile(
+                _name,
+                FileMode.OpenOrCreate,
+                mapName: null,
+                capacity: Size,
+                MemoryMappedFileAccess.ReadWrite);
+        }
+
         _view = _mapping.CreateViewAccessor(0, Size, MemoryMappedFileAccess.ReadWrite);
         return true;
     }

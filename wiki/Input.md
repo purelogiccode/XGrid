@@ -1,8 +1,9 @@
 # Input
 
 XGrid exposes up to four Xbox controllers. The keyboard always drives player 1;
-an XInput controller can drive any player. On Windows the shell maps and forwards
-all four ports. On Linux/macOS the core reads its own SDL input.
+a host controller can drive any player. The shell remaps and forwards all four
+ports on Windows (XInput) and Linux/macOS (SDL3), with the same player
+assignment, dead zones and rumble on every desktop host.
 
 ## Default keyboard map
 
@@ -22,13 +23,19 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 **Esc** to cancel capture. A keyboard action can hold comma-separated keys.
 **Reset input defaults** restores the shipped map.
 
-## XInput
+## Controllers
 
-- Load order: `xinput1_4`, `xinput1_3`, `xinput9_1_0`.
-- **Players** assigns one XInput slot per Xbox port; **No gamepad** leaves a port
-  empty.
-- Player 1 merges keyboard and gamepad; players 2–4 use their gamepad only.
+- Windows loads `xinput1_4`, `xinput1_3`, then `xinput9_1_0`; Linux and macOS
+  load SDL3.
+- **Players** assigns one controller slot per Xbox port; **No gamepad** leaves a
+  port empty. A Windows slot is an XInput user index; elsewhere it is SDL's
+  connected-pad index.
+- A reader remembers the device GUID, so reconnecting the same pad keeps its
+  player; a pad added during play fills its assigned slot.
+- Player 1 merges keyboard and gamepad; players 2-4 use their gamepad only.
 - The gamepad source per action applies to every player.
+- A Chihiro launch reads cabinet controls through the core's own SDL path
+  instead of the shell sink.
 
 ## Sticks and triggers
 
@@ -40,8 +47,8 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 ## Rumble
 
 The core returns XID actuator strengths to the shell, which applies them to the
-assigned XInput pad. Vibration stops when the machine is paused, a port is
-rebound, the window is inactive or XGrid exits.
+assigned host pad on Windows, Linux and macOS. Vibration stops when the machine
+is paused, a port is rebound, the window is inactive or XGrid exits.
 
 ## Input recording and replay
 
@@ -62,12 +69,13 @@ See [Playing games](Playing-Games) and
 
 ## Troubleshooting
 
-- Controller missing: connect it before starting XGrid and check Windows Game
-  Controllers.
+- Controller missing: connect it and check the Activity log, Windows Game
+  Controllers, or the host SDL3 device list.
 - Wrong button: remap or reset defaults.
 - Drift: raise the dead zone.
-- No rumble: confirm the game sends an XID output report and the XGrid window is
-  active; shell-mapped rumble needs Windows XInput.
-- No input on Linux/macOS: use the core's own SDL input in its window.
+- No rumble: confirm the game sends an XID output report, the XGrid window is
+  active, and the host driver supports rumble for that pad.
+- No input: focus the shell window; a backend error in the Activity log means
+  the host SDL3/XInput runtime is unavailable.
 
 Full guide: [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md).

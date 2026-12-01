@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * When XGRID_INPUT_SHM is set, each bound controller reads its state from a
- * named shared section that the shell writes, instead of SDL. The shell owns
- * the window (and with the display sink there is no SDL window at all), so this
- * is the only path that works in both presentation modes. The core writes
- * rumble output back into the same records.
+ * shared section that the shell writes, instead of SDL: a named section on
+ * Windows or a shared-memory file on POSIX hosts. The shell owns the window
+ * (and with the display sink there is no SDL window at all), so this is the
+ * only path that works in both presentation modes. The core writes rumble
+ * output back into the same records.
  *
  * Layout (little endian, 208 bytes):
  *   uint32 magic   'XGDI'

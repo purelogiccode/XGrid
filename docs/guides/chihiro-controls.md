@@ -189,5 +189,5 @@ force-feedback wheel, the event channel rumbles the first gamepad instead.
 
 - [Sega Chihiro setup](chihiro.md) — firmware, conversion, linked cabinets and
   limits.
-- [Controllers and input](input.md) — the Xbox pad map and XInput setup.
+- [Controllers and input](input.md) — the Xbox pad map and controller setup.
 - [Settings](settings.md) — the full Settings reference.

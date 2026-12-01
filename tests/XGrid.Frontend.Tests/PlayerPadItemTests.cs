@@ -6,6 +6,7 @@ namespace XGrid.Frontend.Tests;
 /// <summary>
 /// Pins the Settings → Input player rows: a persisted XInput slot maps to one
 /// choice, "No gamepad" is -1, and an unknown slot falls back to no gamepad.
+/// The slot is an XInput user index on Windows and an SDL gamepad index elsewhere.
 /// </summary>
 public sealed class PlayerPadItemTests
 {

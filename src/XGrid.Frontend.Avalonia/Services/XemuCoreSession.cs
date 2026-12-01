@@ -79,6 +79,13 @@ public sealed class XemuCoreSession : IDisposable
         return _input?.ReadRumble(port) ?? default;
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the shell publishes pads to this launch.
+    /// A Chihiro launch reads its cabinet controls through the core's SDL
+    /// path, so the shell must not also poll or rumble host pads.
+    /// </summary>
+    public bool HasInputSink => _input is not null;
+
     /// <summary>Gets a value indicating whether the core shares the shell's process.</summary>
     public bool IsInProcess => _runtime?.IsInProcess == true;
 
@@ -244,10 +251,10 @@ public sealed class XemuCoreSession : IDisposable
             throw new InvalidOperationException("The core is already running.");
         }
 
-        // The Linux core reads SDL input itself, so the embedded surface must
-        // keep keyboard focus; Windows keeps focus on the shell, which publishes
-        // the mapped pad state.
-        _takeFocus = launch.IsChihiro || OperatingSystem.IsLinux();
+        // Xbox pads and the keyboard travel through the portable shell input
+        // sink, so the shell keeps focus. A Chihiro cabinet reads its controls
+        // through the core's SDL path and needs focus in the core window.
+        _takeFocus = launch.IsChihiro;
 
         // The core owns the picture. The shell never creates a frame reader;
         // filters and the overlay are selected through the core ABI/env.

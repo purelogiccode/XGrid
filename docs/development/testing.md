@@ -19,7 +19,7 @@ condition.
 | `XGrid.Graphics.Tests` | Display frames and frame diffing. |
 | `XGrid.Nv2a.Tests` | PFIFO, PGRAPH, shaders, textures, scanout and register reports. |
 | `XGrid.GpuGl.Tests` | OpenGL state mapping, shader generation, presentation and live GPU paths. |
-| `XGrid.Input.Tests` | Pad mapping and XInput translation. |
+| `XGrid.Input.Tests` | Pad mapping, XInput and SDL3 translation. |
 | `XGrid.Xbe.Tests` | XBE headers, sections, libraries, TLS and malformed files. |
 | `XGrid.XboxFs.Tests` | FATX and XDVDFS readers. |
 | `XGrid.Integration.Tests` | Machine boot, discs, EEPROM, snapshots and network integration. |

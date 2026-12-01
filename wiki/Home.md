@@ -23,7 +23,7 @@ display/input plumbing, screenshots and packaging.
 | [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
 | [Video recording and replay](Recording) | F9 MP4 recording (AVI fallback), instant replay and the recordings folder. |
 | [Input recording and replay](Input-Recording) | `.xgin` pad capture and virtual-time replay over a save state. |
-| [Input](Input) | Keyboard defaults, XInput players 1-4, dead zones and shell-pad rumble. |
+| [Input](Input) | Keyboard defaults, controller players 1-4, dead zones and shell-pad rumble. |
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
 | [Save states](Save-States) | Four slots, F6/F7 and resume in both hosting modes. |
 | [Memory cards and save data](Memory-Cards) | Create/attach XMU cards, browse and export saves. |
@@ -63,7 +63,7 @@ display/input plumbing, screenshots and packaging.
   recording/replay.
 - **Console profile:** EEPROM region, language and video standard without hand
   editing; auto region from the disc certificate.
-- **Input:** keyboard and XInput for players 1-4 on Windows, including XID rumble return.
+- **Input:** keyboard and controllers for players 1-4 (XInput on Windows, SDL3 on Linux/macOS), including XID rumble return.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
 - **Save data:** Xbox memory units in controller expansion slots, with card

@@ -200,23 +200,23 @@ public sealed class TitleOverrideItem : ObservableObject
     }
 }
 
-/// <summary>One player's XInput slot assignment in Settings → Input.</summary>
+/// <summary>One player's host-pad slot assignment in Settings → Input.</summary>
 public sealed class PlayerPadItem : ObservableObject
 {
     private static readonly KeyedOption[] Choices =
     [
         new("-1", "No gamepad"),
-        new("0", "XInput slot 1"),
-        new("1", "XInput slot 2"),
-        new("2", "XInput slot 3"),
-        new("3", "XInput slot 4"),
+        new("0", "Controller 1"),
+        new("1", "Controller 2"),
+        new("2", "Controller 3"),
+        new("3", "Controller 4"),
     ];
 
     private KeyedOption _selected;
 
     /// <summary>Creates an assignment row.</summary>
     /// <param name="player">Player number, 1 to 4.</param>
-    /// <param name="slot">XInput user slot, or -1 for none.</param>
+    /// <param name="slot">Host pad slot, or -1 for none.</param>
     public PlayerPadItem(int player, int slot)
     {
         Label = "Player " + player.ToString(CultureInfo.InvariantCulture);

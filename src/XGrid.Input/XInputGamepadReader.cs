@@ -17,7 +17,7 @@ namespace XGrid.Input;
 /// <c>xinput9_1_0.dll</c>, because which one exists depends on the Windows
 /// version. Nothing here throws when the platform cannot provide it.
 /// </remarks>
-public sealed class XInputGamepadReader : IDisposable
+public sealed class XInputGamepadReader : IHostPadReader
 {
     private const uint ErrorSuccess = 0;
 
@@ -54,6 +54,18 @@ public sealed class XInputGamepadReader : IDisposable
 
     /// <summary>Gets whether an XInput runtime was loaded.</summary>
     public bool IsAvailable => _getState is not null && _library != IntPtr.Zero;
+
+    /// <inheritdoc />
+    public string BackendName => "XInput";
+
+    /// <inheritdoc />
+    public string? DeviceName => null;
+
+    /// <inheritdoc />
+    public string? Problem => IsAvailable ? null : "The XInput runtime is not installed.";
+
+    /// <inheritdoc />
+    public int Slot => _fixedUser;
 
     /// <summary>Gets the user slot of the last connected controller, or -1.</summary>
     public int UserIndex { get; private set; } = -1;
