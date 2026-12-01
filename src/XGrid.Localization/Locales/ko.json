@@ -478,6 +478,7 @@
     "ui.reset_cabinet_keys": "캐비닛 키 재설정",
     "ui.reset_input_defaults": "입력 기본값 재설정",
     "ui.resolve_missing_covers_from_the_r2_catalog_local_covers_keep_working_off": "R2 카탈로그에서 누락된 표지를 해결합니다. 지역 표지는 오프라인에서 계속 작동합니다.",
+    "ui.restore_backup": "백업 복원",
     "ui.restore_the_automatic_session_snapshot_on_power_on": "전원을 켤 때 자동 세션 스냅샷 복원",
     "ui.restore_the_cabinet_s_default_gamepad_pad_selection_and_button_map": "캐비닛의 기본 게임패드 패드 선택 및 버튼 맵 복원",
     "ui.restore_the_default_chihiro_cabinet_bindings": "기본 Chihiro 캐비닛 바인딩 복원",

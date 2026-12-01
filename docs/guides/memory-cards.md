@@ -38,7 +38,8 @@ parent. Select a file and choose **Export...** to copy it to the host.
   the game stop finding that save; rename files inside a save folder instead
   unless you know the title tolerates a new folder name.
 - **Delete** prompts for confirmation. Deleting a folder also deletes
-  everything inside it. Deletion is permanent.
+  everything inside it. The previous image remains in the card's backup, so a
+  mistaken deletion can be undone until the next edit replaces that backup.
 
 Every change requires the card to be **ejected**. The buttons are disabled while
 a running console has the card attached, because the emulated device must
@@ -46,6 +47,12 @@ release the image before its file can be replaced. Each edit is written to a
 temporary copy, read back to verify it and only then moved over the original, so
 a failed edit leaves the card unchanged. The browser does not overwrite an
 existing name.
+
+Before the verified copy replaces the image, XGrid saves the previous image
+beside it as `<image>.bak`. After the first successful edit, **Restore backup**
+appears next to the card path. It asks for confirmation, validates the backup as
+FATX and swaps it in, keeping the backup so the restore can be repeated. A
+failed or interrupted restore leaves the current card intact.
 
 A card may be read while the console runs, but a file being written at that
 moment may be incomplete. Export after the game has finished saving.
@@ -91,6 +98,7 @@ as it would a real memory unit; XGrid only creates the initial FATX volume.
 | "The memory card does not have enough free space" | The imported file is larger than the card's free clusters. |
 | "The file name is longer than 42 characters" or "contains characters FATX cannot store" | Rename the host file to printable ASCII of at most 42 characters. |
 | Import, rename, delete or new folder is disabled | Eject the card first; a mounted card cannot be rewritten. |
+| Restore backup is not shown | The card has not had a successful edit since it was attached, so no backup exists yet. |
 | "An entry named ... already exists" | Choose a different name; the browser never overwrites. |
 | "Directory nesting is too deep to delete safely" | The card's FATX tree is damaged. Export anything readable and use a fresh image. |
 

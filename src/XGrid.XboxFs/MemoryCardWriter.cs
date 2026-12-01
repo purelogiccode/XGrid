@@ -123,6 +123,61 @@ public static class MemoryCardWriter
             temporary => VerifyDeleted(temporary, directory, entryName));
     }
 
+    /// <summary>Gets the backup path used by the writer for a card image.</summary>
+    /// <param name="imagePath">FATX memory-unit image.</param>
+    /// <returns>The sidecar path that holds the previous image.</returns>
+    public static string BackupPath(string imagePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(imagePath);
+        return imagePath + ".bak";
+    }
+
+    /// <summary>Returns true when an edit backup exists for a card image.</summary>
+    /// <param name="imagePath">FATX memory-unit image.</param>
+    public static bool HasBackup(string imagePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(imagePath);
+        return File.Exists(BackupPath(imagePath));
+    }
+
+    /// <summary>
+    /// Replaces a card with the backup written before its last successful edit.
+    /// </summary>
+    /// <param name="imagePath">FATX memory-unit image to restore.</param>
+    /// <remarks>
+    /// The backup is copied to a temporary file, validated as FATX, and renamed
+    /// over the live image, so an interrupted restore leaves the current card
+    /// intact. The backup itself is kept, which makes a restore repeatable.
+    /// </remarks>
+    /// <exception cref="FileNotFoundException">No backup exists for the image.</exception>
+    /// <exception cref="InvalidDataException">The backup is not a FATX card.</exception>
+    public static void Restore(string imagePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(imagePath);
+        string backup = BackupPath(imagePath);
+        if (!File.Exists(backup))
+        {
+            throw new FileNotFoundException("No backup exists for this memory card.", backup);
+        }
+
+        string temporary = imagePath + ".xgrid-restore-" + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(backup, temporary, overwrite: false);
+            using (MemoryCardImage card = MemoryCardImage.Open(temporary))
+            {
+                _ = card.ListDirectory();
+            }
+
+            File.Move(temporary, imagePath, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temporary);
+            throw;
+        }
+    }
+
     private static void Mutate(
         string imagePath,
         Action<RawDiskImage, FatxFileSystem, FatxLayout> mutate,
@@ -139,7 +194,27 @@ public static class MemoryCardWriter
             }
 
             verify(temporary);
+
+            // Keep the verified previous image only once the new one is ready
+            // to commit. A failed edit never replaces the last good backup.
+            CreateBackup(imagePath);
             File.Move(temporary, imagePath, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temporary);
+            throw;
+        }
+    }
+
+    private static void CreateBackup(string imagePath)
+    {
+        string backup = BackupPath(imagePath);
+        string temporary = backup + ".xgrid-backup-" + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(imagePath, temporary, overwrite: false);
+            File.Move(temporary, backup, overwrite: true);
         }
         catch
         {

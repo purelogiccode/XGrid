@@ -478,6 +478,7 @@
     "ui.reset_cabinet_keys": "Schrankschlüssel zurücksetzen",
     "ui.reset_input_defaults": "Eingabestandards zurücksetzen",
     "ui.resolve_missing_covers_from_the_r2_catalog_local_covers_keep_working_off": "Fehlende Cover aus dem R2-Katalog beheben. Lokale Cover funktionieren weiterhin offline.",
+    "ui.restore_backup": "Backup wiederherstellen",
     "ui.restore_the_automatic_session_snapshot_on_power_on": "Stellen Sie den automatischen Sitzungs-Snapshot beim Einschalten wieder her",
     "ui.restore_the_cabinet_s_default_gamepad_pad_selection_and_button_map": "Stellen Sie die Standard-Gamepad-Pad-Auswahl und Tastenbelegung des Schranks wieder her",
     "ui.restore_the_default_chihiro_cabinet_bindings": "Stellen Sie die standardmäßigen Schrankbindungen Chihiro wieder her",

@@ -475,8 +475,10 @@ care.
 - [ ] Add an explicit settings schema version and a migration chain. Refuse a
       file from a newer schema with a readable message instead of silently
       normalizing unknown fields.
-- [ ] Back up a memory-card image before a rewrite and offer Restore in the
-      card page. Use temp + rename for card and cache writes.
+- [x] Back up a memory-card image before a rewrite and offer Restore in the
+      card page. Card edits already use temp + verify + rename and now keep the
+      previous image as `<image>.bak`.
+- [ ] Use the same temp + rename discipline for cache writes.
 - [ ] Test corrupt JSON, a read-only folder, a full disk and an interrupted
       write.
 

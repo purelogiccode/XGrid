@@ -478,6 +478,7 @@
     "ui.reset_cabinet_keys": "Redefinir chaves do gabinete",
     "ui.reset_input_defaults": "Redefinir padrões de entrada",
     "ui.resolve_missing_covers_from_the_r2_catalog_local_covers_keep_working_off": "Resolva as capas ausentes do catálogo R2. As capas locais continuam funcionando off-line.",
+    "ui.restore_backup": "Restaurar backup",
     "ui.restore_the_automatic_session_snapshot_on_power_on": "Restaure o instantâneo da sessão automática ao ligar",
     "ui.restore_the_cabinet_s_default_gamepad_pad_selection_and_button_map": "Restaure a seleção padrão do gamepad e o mapa de botões do gabinete",
     "ui.restore_the_default_chihiro_cabinet_bindings": "Restaure as ligações de gabinete Chihiro padrão",

@@ -147,6 +147,15 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     private bool _hasEntries;
 
     [ObservableProperty]
+    private bool _hasBackup;
+
+    [ObservableProperty]
+    private bool _isRestorePending;
+
+    [ObservableProperty]
+    private string _restorePrompt = string.Empty;
+
+    [ObservableProperty]
     private bool _isRenameOpen;
 
     [ObservableProperty]
@@ -207,6 +216,16 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     /// </summary>
     public bool CanEdit => SelectedSlot is { HasImage: true, IsAttached: false } && !IsBusy;
 
+    /// <summary>Gets a value indicating whether the selected card can be restored from its backup.</summary>
+    public bool CanRestoreBackup => CanEdit && HasBackup;
+
+    partial void OnHasBackupChanged(bool value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(CanRestoreBackup));
+        RestoreBackupCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>Refreshes the slot states from the saved configuration and the core.</summary>
     public void OnNavigatedTo()
     {
@@ -226,7 +245,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         NewFolderCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanAttach));
         OnPropertyChanged(nameof(CanEject));
-        OnPropertyChanged(nameof(CanEdit));
+        NotifyEditState();
     }
 
     [RelayCommand(CanExecute = nameof(CanAttach))]
@@ -328,6 +347,49 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         ReloadEntries();
     }
 
+    [RelayCommand(CanExecute = nameof(CanRestoreBackup))]
+    private void RestoreBackup()
+    {
+        if (!EnsureEditable(out _))
+        {
+            return;
+        }
+
+        IsRestorePending = true;
+        IsRenameOpen = false;
+        IsDeletePending = false;
+        IsNewFolderOpen = false;
+        RestorePrompt = "Restore this card from the backup? Its current contents will be replaced.";
+    }
+
+    [RelayCommand]
+    private void CommitRestoreBackup()
+    {
+        if (!IsRestorePending || !EnsureEditable(out string cardPath))
+        {
+            return;
+        }
+
+        try
+        {
+            MemoryCardWriter.Restore(cardPath);
+            IsRestorePending = false;
+            Report("Restored the memory card from its backup.", error: false);
+            ReloadEntries();
+        }
+        catch (Exception exception) when (
+            exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Report("The memory card could not be restored: " + exception.Message, error: true);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelRestoreBackup()
+    {
+        IsRestorePending = false;
+    }
+
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private async Task ImportAsync()
     {
@@ -365,6 +427,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         IsNewFolderOpen = true;
         IsRenameOpen = false;
         IsDeletePending = false;
+        IsRestorePending = false;
         NewFolderText = string.Empty;
     }
 
@@ -408,6 +471,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         IsRenameOpen = true;
         IsDeletePending = false;
         IsNewFolderOpen = false;
+        IsRestorePending = false;
         return Task.CompletedTask;
     }
 
@@ -454,6 +518,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         IsDeletePending = true;
         IsRenameOpen = false;
         IsNewFolderOpen = false;
+        IsRestorePending = false;
         return Task.CompletedTask;
     }
 
@@ -491,6 +556,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         IsRenameOpen = false;
         IsDeletePending = false;
         IsNewFolderOpen = false;
+        IsRestorePending = false;
         _renameEntry = null;
         _deleteEntry = null;
     }
@@ -584,7 +650,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         NewFolderCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanAttach));
         OnPropertyChanged(nameof(CanEject));
-        OnPropertyChanged(nameof(CanEdit));
+        NotifyEditState();
         _timer.Start();
     }
 
@@ -644,11 +710,20 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
         OnPropertyChanged(nameof(CanAttach));
         OnPropertyChanged(nameof(CanEject));
-        OnPropertyChanged(nameof(CanEdit));
+        NotifyEditState();
         AttachCommand.NotifyCanExecuteChanged();
         EjectCommand.NotifyCanExecuteChanged();
         ImportCommand.NotifyCanExecuteChanged();
         NewFolderCommand.NotifyCanExecuteChanged();
+    }
+
+    private void NotifyEditState()
+    {
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanRestoreBackup));
+        ImportCommand.NotifyCanExecuteChanged();
+        NewFolderCommand.NotifyCanExecuteChanged();
+        RestoreBackupCommand.NotifyCanExecuteChanged();
     }
 
     private void ReloadEntries()
@@ -657,6 +732,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         CurrentPath = _browserPath;
         CanGoUp = !string.Equals(_browserPath, "\\", StringComparison.Ordinal);
         HasEntries = false;
+        HasBackup = false;
 
         MemoryCardSlotItem? slot = SelectedSlot;
         if (slot is null)
@@ -674,6 +750,8 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
             BrowserStatus = "This slot is empty.";
             return;
         }
+
+        HasBackup = MemoryCardWriter.HasBackup(path);
 
         try
         {

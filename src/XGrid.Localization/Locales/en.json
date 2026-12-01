@@ -478,6 +478,7 @@
     "ui.reset_cabinet_keys": "Reset cabinet keys",
     "ui.reset_input_defaults": "Reset input defaults",
     "ui.resolve_missing_covers_from_the_r2_catalog_local_covers_keep_working_off": "Resolve missing covers from the R2 catalog. Local covers keep working offline.",
+    "ui.restore_backup": "Restore backup",
     "ui.restore_the_automatic_session_snapshot_on_power_on": "Restore the automatic session snapshot on power-on",
     "ui.restore_the_cabinet_s_default_gamepad_pad_selection_and_button_map": "Restore the cabinet's default gamepad pad selection and button map",
     "ui.restore_the_default_chihiro_cabinet_bindings": "Restore the default Chihiro cabinet bindings",

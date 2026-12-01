@@ -54,7 +54,7 @@
       </Border>
 
       <Border Grid.Column="1" Classes="card">
-        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowSpacing="10">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
           <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
             <TextBlock Text="Card contents" Classes="h3" VerticalAlignment="Center" />
             <Button Grid.Column="1"
@@ -76,11 +76,18 @@
                     ToolTip.Tip="Re-read the card and its saves" />
           </Grid>
 
-          <TextBlock Grid.Row="1"
-                     Text="{Binding CurrentPath}"
-                     Classes="mono"
-                     FontSize="11"
-                     TextTrimming="CharacterEllipsis" />
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{Binding CurrentPath}"
+                       Classes="mono"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1"
+                    Content="Restore backup"
+                    Command="{Binding RestoreBackupCommand}"
+                    IsVisible="{Binding HasBackup}"
+                    ToolTip.Tip="Restore backup" />
+          </Grid>
 
           <ListBox Grid.Row="2" ItemsSource="{Binding Entries}" ToolTip.Tip="Select a save or folder">
             <ListBox.ItemTemplate>
@@ -187,6 +194,24 @@
                     Content="Cancel"
                     Command="{Binding CancelDeleteCommand}"
                     ToolTip.Tip="Cancel delete" />
+          </Grid>
+
+          <Grid Grid.Row="6"
+                ColumnDefinitions="*,Auto,Auto"
+                ColumnSpacing="8"
+                IsVisible="{Binding IsRestorePending}">
+            <TextBlock Text="{Binding RestorePrompt}"
+                       Classes="label"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+            <Button Grid.Column="1"
+                    Content="Restore backup"
+                    Command="{Binding CommitRestoreBackupCommand}"
+                    ToolTip.Tip="Restore backup" />
+            <Button Grid.Column="2"
+                    Content="Cancel"
+                    Command="{Binding CancelRestoreBackupCommand}"
+                    ToolTip.Tip="Cancel" />
           </Grid>
         </Grid>
       </Border>

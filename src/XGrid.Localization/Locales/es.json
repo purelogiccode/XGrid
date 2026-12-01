@@ -478,6 +478,7 @@
     "ui.reset_cabinet_keys": "Restablecer las llaves del gabinete",
     "ui.reset_input_defaults": "Restablecer valores predeterminados de entrada",
     "ui.resolve_missing_covers_from_the_r2_catalog_local_covers_keep_working_off": "Resolver portadas faltantes del catálogo R2. Las coberturas locales siguen funcionando sin conexión.",
+    "ui.restore_backup": "Restaurar copia de seguridad",
     "ui.restore_the_automatic_session_snapshot_on_power_on": "Restaurar la instantánea de la sesión automática al encender",
     "ui.restore_the_cabinet_s_default_gamepad_pad_selection_and_button_map": "Restaurar la selección de pad de gamepad y el mapa de botones predeterminados del gabinete",
     "ui.restore_the_default_chihiro_cabinet_bindings": "Restaurar las vinculaciones del gabinete Chihiro predeterminadas",

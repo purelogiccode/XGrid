@@ -478,6 +478,7 @@
     "ui.reset_cabinet_keys": "Ripristina le chiavi dell'armadio",
     "ui.reset_input_defaults": "Ripristina le impostazioni predefinite degli ingressi",
     "ui.resolve_missing_covers_from_the_r2_catalog_local_covers_keep_working_off": "Risolvi le copertine mancanti dal catalogo R2. Le coperture locali continuano a funzionare offline.",
+    "ui.restore_backup": "Ripristina backup",
     "ui.restore_the_automatic_session_snapshot_on_power_on": "Ripristina l'istantanea della sessione automatica all'accensione",
     "ui.restore_the_cabinet_s_default_gamepad_pad_selection_and_button_map": "Ripristina la selezione del gamepad e la mappa dei pulsanti predefiniti del cabinet",
     "ui.restore_the_default_chihiro_cabinet_bindings": "Ripristina i collegamenti del cabinet Chihiro predefiniti",

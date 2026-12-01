@@ -33,13 +33,18 @@ Select a slot to browse its folders. **Up** returns to the parent folder, and
 - **Rename...** changes an entry's name. Renaming a game's save folder can make
   the game stop finding that save.
 - **Delete** asks for confirmation. Deleting a folder removes everything inside
-  it and cannot be undone.
+  it; the previous image stays in the card's backup until the next edit.
 
 Every edit writes a temporary copy, reads it back to verify it, and only then
 replaces the original image, so a failed edit leaves the card unchanged. The
 card must be ejected for any edit; the buttons are disabled while the running
 console has it attached. A card can be read while the console runs, but a file
 being written at that moment may be incomplete.
+
+Before the verified copy replaces the image, XGrid saves the previous image as
+`<image>.bak`. After the first successful edit, **Restore backup** appears next
+to the card path; it asks for confirmation and swaps the validated backup in.
+The backup is kept, so the restore can be repeated.
 
 ## Hosting modes
 
@@ -67,6 +72,7 @@ volume; the guest formats and writes the card like a real memory unit.
 | Not enough free space | The imported file is larger than the card's free clusters. |
 | Name too long or has unsupported characters | Use printable ASCII of at most 42 characters. |
 | Import, rename, delete or new folder is disabled | Eject the card first; a mounted card cannot be rewritten. |
+| Restore backup is not shown | No successful edit has created a backup yet. |
 | An entry named ... already exists | Choose a different name; nothing is overwritten. |
 | Directory nesting is too deep | The FATX tree is damaged; export what is readable and use a fresh image. |
 

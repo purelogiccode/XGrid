@@ -132,6 +132,58 @@ public sealed class MemoryCardWriterTests : IDisposable
     }
 
     [Fact]
+    public void SuccessfulEdit_KeepsThePreviousImageAsABackup()
+    {
+        string card = Card("backup.img");
+        byte[] original = File.ReadAllBytes(card);
+        string source = Source("backup.dat", "new save");
+
+        MemoryCardWriter.Import(card, "\\", source);
+
+        Assert.True(MemoryCardWriter.HasBackup(card));
+        Assert.Equal(original, File.ReadAllBytes(MemoryCardWriter.BackupPath(card)));
+    }
+
+    [Fact]
+    public void FailedEdit_DoesNotReplaceTheGoodBackup()
+    {
+        string card = Card("backup-failed.img");
+        string source = Source("backup-failed.dat", "first");
+        MemoryCardWriter.Import(card, "\\", source);
+        byte[] backup = File.ReadAllBytes(MemoryCardWriter.BackupPath(card));
+
+        Assert.Throws<IOException>(() => MemoryCardWriter.Import(card, "\\", source));
+
+        Assert.Equal(backup, File.ReadAllBytes(MemoryCardWriter.BackupPath(card)));
+    }
+
+    [Fact]
+    public void Restore_ReplacesTheCardWithThePreEditBackup()
+    {
+        string card = Card("restore.img");
+        MemoryCardWriter.CreateDirectory(card, "\\", "KEEP");
+        byte[] afterFolder = File.ReadAllBytes(card);
+        MemoryCardWriter.Import(card, "\\", Source("restore.dat", "round trip"));
+
+        MemoryCardWriter.Restore(card);
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory());
+        Assert.Equal("KEEP", entry.Name);
+        Assert.True(entry.IsDirectory);
+        Assert.Equal(afterFolder, File.ReadAllBytes(card));
+    }
+
+    [Fact]
+    public void Restore_WithoutABackupIsRefused()
+    {
+        string card = Card("restore-missing.img");
+
+        Assert.False(MemoryCardWriter.HasBackup(card));
+        Assert.Throws<FileNotFoundException>(() => MemoryCardWriter.Restore(card));
+    }
+
+    [Fact]
     public void Import_GrowsAFullRootDirectory()
     {
         string card = Card("full-root.img");
