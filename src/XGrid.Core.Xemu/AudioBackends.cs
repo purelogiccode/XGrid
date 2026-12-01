@@ -113,6 +113,7 @@ public static class AudioBackends
     {
         return backend?.ToLowerInvariant() switch
         {
+            Wasapi => "device",
             DirectSound => "device",
             PulseAudio => "out.name",
             PipeWire => "out.name",

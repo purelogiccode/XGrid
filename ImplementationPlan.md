@@ -229,7 +229,7 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
       `audio_drv_list` choices in `xemu/meson_options.txt`, so `auto` selects it.
       Verify `-audio wasapi`, `dsound`, `none` and `wav` on builds with and
       without the driver.
-- [ ] Select endpoints by WASAPI endpoint ID, not the DirectSound GUID.
+- [x] Select endpoints by WASAPI endpoint ID, not the DirectSound GUID.
       Enumerate with `IPropertyStore` for friendly names, add a Refresh path to
       Settings, store the endpoint ID, and use `GetDefaultAudioEndpoint` when it
       is unset or stale. Keep the shell model in step: `AudioBackends.Wasapi`,

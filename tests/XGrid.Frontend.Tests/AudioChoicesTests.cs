@@ -87,6 +87,7 @@ public sealed class AudioChoicesTests : IDisposable
     }
 
     [Theory]
+    [InlineData(AudioBackends.Wasapi, "device")]
     [InlineData(AudioBackends.DirectSound, "device")]
     [InlineData(AudioBackends.PulseAudio, "out.name")]
     [InlineData(AudioBackends.PipeWire, "out.name")]
@@ -106,6 +107,7 @@ public sealed class AudioChoicesTests : IDisposable
     {
         Assert.Contains("discards", AudioChoices.DeviceHint(AudioBackends.None), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("DirectSound", AudioChoices.DeviceHint(AudioBackends.DirectSound), StringComparison.Ordinal);
+        Assert.Contains("WASAPI", AudioChoices.DeviceHint(AudioBackends.Wasapi), StringComparison.Ordinal);
         Assert.Contains("sink", AudioChoices.DeviceHint(AudioBackends.PulseAudio), StringComparison.OrdinalIgnoreCase);
     }
 

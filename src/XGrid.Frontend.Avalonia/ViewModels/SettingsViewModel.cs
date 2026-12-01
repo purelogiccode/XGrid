@@ -1036,12 +1036,18 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets a value indicating whether the device is a DirectSound selector.</summary>
     public bool ShowAudioDeviceList =>
         OperatingSystem.IsWindows()
-        && string.Equals(SelectedAudioBackend?.Key, AudioBackends.DirectSound, StringComparison.Ordinal);
+        && IsDeviceListBackend(SelectedAudioBackend?.Key);
 
     /// <summary>Gets a value indicating whether the device is a free-form backend name.</summary>
     public bool ShowAudioDeviceText => SelectedAudioBackend?.Key is
         AudioBackends.PulseAudio or AudioBackends.Alsa or AudioBackends.Jack
         or AudioBackends.PipeWire or AudioBackends.Oss or AudioBackends.Sndio;
+
+    private static bool IsDeviceListBackend(string? backend)
+    {
+        return string.Equals(backend, AudioBackends.DirectSound, StringComparison.Ordinal)
+               || string.Equals(backend, AudioBackends.Wasapi, StringComparison.Ordinal);
+    }
 
     /// <summary>Gets a value indicating whether the device row is informational only.</summary>
     public bool ShowAudioDeviceHint => !ShowAudioDeviceList && !ShowAudioDeviceText;
@@ -1728,11 +1734,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     private AudioSettings BuildAudioSettings()
     {
         string backend = SelectedAudioBackend?.Key ?? AudioBackends.Auto;
-        string device = AudioBackends.SupportsDevice(backend)
-            ? string.Equals(backend, AudioBackends.DirectSound, StringComparison.Ordinal)
-                ? SelectedAudioDevice?.Key ?? string.Empty
-                : AudioDevice.Trim()
-            : string.Empty;
+        string device = IsDeviceListBackend(backend)
+            ? SelectedAudioDevice?.Key ?? string.Empty
+            : AudioBackends.SupportsDevice(backend)
+                ? AudioDevice.Trim()
+                : string.Empty;
         var audio = new AudioSettings
         {
             UseDsp = UseDsp,
@@ -2582,14 +2588,21 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowAudioDeviceHint));
     }
 
-    /// <summary>Public command: re-reads the DirectSound output devices.</summary>
+    /// <summary>Public command: re-reads the output devices of the selected backend.</summary>
     [RelayCommand]
     private void RefreshAudioDevices()
     {
+        string? backend = SelectedAudioBackend?.Key;
         string current = SelectedAudioDevice?.Key ?? AudioDevice;
         AudioDeviceOptions.Clear();
         AudioDeviceOptions.Add(new KeyedOption(string.Empty, "System default"));
-        foreach (AudioDeviceInfo device in AudioDeviceService.Enumerate())
+        IReadOnlyList<AudioDeviceInfo> devices = string.Equals(
+                backend,
+                AudioBackends.Wasapi,
+                StringComparison.Ordinal)
+            ? AudioDeviceService.EnumerateWasapi()
+            : AudioDeviceService.Enumerate();
+        foreach (AudioDeviceInfo device in devices)
         {
             AudioDeviceOptions.Add(new KeyedOption(device.Id, device.Name));
         }
@@ -2598,7 +2611,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             option => string.Equals(option.Key, current, StringComparison.OrdinalIgnoreCase));
         if (match is null
             && !string.IsNullOrWhiteSpace(current)
-            && string.Equals(SelectedAudioBackend?.Key, AudioBackends.DirectSound, StringComparison.Ordinal))
+            && IsDeviceListBackend(backend))
         {
             // Keep a saved device visible when it was unplugged, so the user
             // can see why the launch will fall back to the system default.
@@ -2667,22 +2680,16 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         string? backend = value?.Key;
-        if (string.Equals(_lastAudioBackend, AudioBackends.DirectSound, StringComparison.Ordinal)
-            && !string.Equals(backend, AudioBackends.DirectSound, StringComparison.Ordinal))
+        if (!string.Equals(_lastAudioBackend, backend, StringComparison.Ordinal)
+            && (IsDeviceListBackend(_lastAudioBackend) || IsDeviceListBackend(backend)))
         {
-            // A DirectSound device is a GUID; it is not a PulseAudio/ALSA name.
-            AudioDevice = string.Empty;
-        }
-
-        if (string.Equals(backend, AudioBackends.DirectSound, StringComparison.Ordinal)
-            && !string.Equals(_lastAudioBackend, AudioBackends.DirectSound, StringComparison.Ordinal))
-        {
-            // A backend name is not a DirectSound GUID; start on the default.
+            // DirectSound GUIDs and WASAPI endpoint IDs are not interchangeable,
+            // and neither is a PulseAudio/ALSA name; start on the default.
             AudioDevice = string.Empty;
         }
 
         _lastAudioBackend = backend;
-        if (string.Equals(backend, AudioBackends.DirectSound, StringComparison.Ordinal))
+        if (IsDeviceListBackend(backend))
         {
             RefreshAudioDevices();
         }

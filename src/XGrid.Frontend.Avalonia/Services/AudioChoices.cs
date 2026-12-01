@@ -101,6 +101,7 @@ public static class AudioChoices
     {
         return backend?.ToLowerInvariant() switch
         {
+            AudioBackends.Wasapi => "Choose the WASAPI output endpoint. System default follows Windows.",
             AudioBackends.DirectSound => "Choose the DirectSound output device. System default follows Windows.",
             AudioBackends.PulseAudio or AudioBackends.PipeWire =>
                 "Optional sink name. Empty follows the system default.",
