@@ -33,6 +33,7 @@
 #include "qemu/audio.h"
 #include "qemu/main-loop.h"
 #include "qemu/thread.h"
+#include "qemu/timer.h"
 #include "system/runstate.h"
 #include "ui/xemu-settings.h"
 
@@ -122,6 +123,12 @@ typedef struct MCPXAPUState {
         SDL_AudioStream *stream;
         int queued_bytes_low, queued_bytes_high;
         bool muted;
+        AudioBackend *audio_be;
+        SWVoiceOut *audio_voice;
+        QemuMutex audio_lock;
+        int16_t audio_ring[32][256][2];
+        unsigned int audio_head, audio_tail;
+        uint64_t audio_dropped;
     } monitor;
 } MCPXAPUState;
 

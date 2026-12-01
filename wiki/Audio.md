@@ -1,7 +1,9 @@
 # Audio
 
 The core emulates the MCPX APU, voice processor and guest DSP. XGrid exposes the
-host sink, backend and output device.
+host sink, backend and output device. The APU mix feeds the selected QEMU
+backend; the monitor's SDL stream is a muted pacing clock when that voice opens
+and an audio fallback only if it cannot.
 
 ## Backends
 
@@ -19,8 +21,8 @@ The list is read from the core, so an uncompiled backend is not offered.
 | WAV capture | all |
 
 Null discards host audio; headless runs use it automatically. WAV capture writes
-`<data>/xemu/audio.wav`. Both mute the APU monitor's SDL playback stream so they
-cannot leak sound through a second path.
+`<data>/xemu/audio.wav`. Neither leaks through the SDL monitor, which is a muted
+pacing clock while the QEMU voice is active.
 
 ## Output device
 

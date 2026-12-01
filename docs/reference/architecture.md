@@ -329,6 +329,16 @@ and only then replace the image; a card mounted on a running core cannot be
 edited. Creating a blank card is likewise a host-side image write before
 attachment.
 
+## Audio path
+
+The MCPX APU mixes the guest voices and DSP output. The monitor stores each
+5.3 ms frame in a small ring buffer; QEMU audio drains it on the main loop and
+writes it to the selected backend (WASAPI, DirectSound, PulseAudio and so on).
+The monitor's SDL stream stays open as a pacing clock and is muted while the
+QEMU voice is active, so the selected backend is the only host output. If the
+QEMU voice cannot open, the SDL stream is the fallback. Null and WAV never open
+a speaker path; WAV receives the same mix.
+
 ## Headless display sink
 
 Headless runs and benchmarks request the core's display sink, which writes a
