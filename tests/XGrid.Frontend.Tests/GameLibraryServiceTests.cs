@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.ViewModels;
 using Xunit;
 
 namespace XGrid.Frontend.Tests;
@@ -170,6 +171,10 @@ public sealed class GameLibraryServiceTests : IDisposable
         Assert.Equal(2, entry.DiscCount);
         Assert.Equal(disc1, entry.LaunchPath);
         Assert.Equal(5, entry.SizeBytesValue);
+
+        using var covers = new CoverArtCache();
+        var item = new GameListItem(entry, static _ => { }, static _ => { }, covers);
+        Assert.Contains("2 discs", item.MetadataText, StringComparison.Ordinal);
     }
 
     [Fact]
