@@ -50,9 +50,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            runner: [self-hosted, Linux, X64, repofleet-ci]
+            runner: ubuntu-latest
           - os: windows-latest
-            runner: [self-hosted, Windows, X64, repofleet-ci]
+            runner: windows-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -88,7 +88,7 @@ jobs:
   # SBOM for the tagged source tree (SPDX JSON).
   sbom:
     name: SBOM
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
