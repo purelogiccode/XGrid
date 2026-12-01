@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Stage one Linux or macOS release bundle for scripts/build-linux-appimage.sh
+# and scripts/build-macos-dmg.sh.
+#
+# The layout is the one scripts/package.ps1 writes before it archives a bundle:
+# the single-file frontend, XGrid.Cli, the license files, the release notes and
+# the core under core/xemu. The native media workflow uses this on a Linux or
+# macOS runner, where package.ps1 would also need PowerShell.
+#
+# Usage:
+#   bash scripts/stage-release-bundle.sh \
+#       --rid linux-x64 --core cores/linux-x64 --version 0.4.0 \
+#       --output stage/linux-x64
+set -euo pipefail
+
+rid=''
+core=''
+version=''
+output=''
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+usage() {
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --rid) rid=${2:-}; shift 2 ;;
+        --core) core=${2:-}; shift 2 ;;
+        --version) version=${2:-}; shift 2 ;;
+        --output) output=${2:-}; shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+if [ -z "$rid" ] || [ -z "$core" ] || [ -z "$version" ] || [ -z "$output" ]; then
+    echo "--rid, --core, --version and --output are required" >&2
+    usage >&2
+    exit 2
+fi
+case "$rid" in
+    linux-x64|linux-arm64|osx-arm64) ;;
+    *) echo "unsupported RID for this script: $rid" >&2; exit 2 ;;
+esac
+if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+    echo "version '$version' is not a bare semantic version (no leading 'v')" >&2
+    exit 2
+fi
+if [ ! -f "$core/xemu" ] || [ ! -f "$core/xgrid-core.json" ]; then
+    echo "the $rid core at $core is missing xemu or xgrid-core.json" >&2
+    exit 1
+fi
+if ! command -v dotnet >/dev/null 2>&1; then
+    echo "dotnet was not found" >&2
+    exit 1
+fi
+
+abs() { case "$1" in /*|[A-Za-z]:*) printf '%s' "$1" ;; *) printf '%s/%s' "$repo_root" "$1" ;; esac; }
+core=$(abs "$core")
+output=$(abs "$output")
+
+rm -rf "$output"
+mkdir -p "$output"
+cli_stage=$(mktemp -d "${TMPDIR:-/tmp}/xgrid-cli.XXXXXX")
+trap 'rm -rf "$cli_stage"' EXIT
+
+publish_args=(
+    -c Release
+    -r "$rid"
+    --self-contained true
+    -p:PublishSingleFile=true
+    -p:IncludeNativeLibrariesForSelfExtract=true
+    -p:DebugType=None
+    -p:DebugSymbols=false
+    -p:Version="$version"
+    --nologo
+)
+
+echo "staging frontend $rid"
+dotnet publish "$repo_root/src/XGrid.Frontend.Avalonia/XGrid.Frontend.Avalonia.csproj" \
+    "${publish_args[@]}" -o "$output"
+echo "staging CLI $rid"
+dotnet publish "$repo_root/src/XGrid.Cli/XGrid.Cli.csproj" \
+    "${publish_args[@]}" -o "$cli_stage"
+
+find "$output" -type f \( -name '*.pdb' -o -name '*.xml' \) -delete
+cp "$cli_stage/XGrid.Cli" "$output/XGrid.Cli"
+cp "$repo_root/LICENSE" "$repo_root/COPYING" "$repo_root/THIRD_PARTY_NOTICES.md" \
+    "$repo_root/README.md" "$output/"
+cp -R "$repo_root/licenses" "$output/licenses"
+notes="$repo_root/docs/release-notes/v$version.md"
+if [ -f "$notes" ]; then
+    cp "$notes" "$output/RELEASE-NOTES.md"
+fi
+printf '%s' "$version" > "$output/VERSION"
+
+mkdir -p "$output/core/xemu"
+cp "$core/xemu" "$output/core/xemu/xemu"
+cp "$core/xgrid-core.json" "$output/core/xemu/xgrid-core.json"
+if [ -f "$core/LICENSE.txt" ]; then
+    cp "$core/LICENSE.txt" "$output/core/xemu/LICENSE.txt"
+fi
+chmod 0755 "$output/XGrid" "$output/XGrid.Cli" "$output/core/xemu/xemu"
+
+printf 'staged: %s (%s core, %s)\n' "$output" "$rid" "$version"

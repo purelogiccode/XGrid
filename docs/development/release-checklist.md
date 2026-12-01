@@ -27,12 +27,26 @@ bash scripts/build-native-xemu.sh          # Linux x64 and Linux ARM64
 bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
+The same products come from the manual `native-media.yml` workflow, which builds
+them on hosted runners and uploads `xgrid-cores`, `xgrid-appimages` and
+`xgrid-dmg`. Use it when a release host is unavailable; the [Releasing](releasing.md)
+runbook lists the dispatch and the run IDs `release.yml` consumes.
+
+Run the firmware-free smoke on every built core:
+
+```powershell
+pwsh -File scripts/core-smoke.ps1                        # GPU host: probe + null run
+pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly      # build host without OpenGL
+```
+
 - [ ] Windows `win-x64` core built.
 - [ ] Windows `win-arm64` core built.
 - [ ] Linux `linux-x64` core built and stripped.
 - [ ] Linux `linux-arm64` core built and stripped.
 - [ ] macOS `osx-arm64` core built and its DMG assembled and signed ad-hoc.
 - [ ] `xgrid-core.json` is present beside each core.
+- [ ] The native core smoke passes for each built core; the Windows ARM64 null
+      run runs on the ARM64 release host.
 - [ ] Native dependency records are current.
 
 ## 3. Run the managed gates

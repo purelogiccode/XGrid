@@ -151,6 +151,21 @@ dotnet build XGrid.sln -c Release -p:BuildXemuCore=true
 
 A normal solution build only builds the empty anchor, so it stays fast.
 
+CI builds the same tree under MSYS2 on Windows x64 (MINGW64) and Windows ARM64
+(CLANGARM64) and runs the `-audio-drivers` probe. The script finds MSYS2's
+`ninja` and `cmake` when the host has no `C:\ninja` and `C:\cmake` (the CI
+layout), and still prefers the local tools on the development host.
+
+A firmware-free smoke check verifies a fresh build:
+
+```powershell
+pwsh -File scripts/core-smoke.ps1
+```
+
+It probes the audio drivers and starts the machine with the NULL renderer
+until the core reports that it is ready. See
+[Quality gates](quality-gates.md#native-core-smoke).
+
 ### Linux
 
 ```bash

@@ -1,7 +1,7 @@
 name: Release
 
-# Build and verify the real single-bundle release tree. The native hosts build
-# the five cores, the two Linux AppImages and the macOS DMG and upload them as
+# Build and verify the real single-bundle release tree. native-media.yml builds
+# the five cores, the two Linux AppImages and the macOS DMG and uploads them as
 # run artifacts. This workflow consumes those artifacts, repackages every
 # frontend+CLI+core bundle with scripts/package.ps1, runs package-verify.ps1,
 # smoke-tests the installers, AppImages and DMG on their native runners, and
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag that already exists (for example v0.3.1)
+        description: Release tag that already exists (for example v0.4.0)
         required: true
       cores_run_id:
         description: Run ID whose xgrid-cores artifact has the five core folders

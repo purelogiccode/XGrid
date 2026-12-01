@@ -243,7 +243,16 @@ consumes three native media artifacts, repackages every bundle with
 and ARM64 installers, both AppImages and the DMG, then drafts or publishes the
 release.
 
-Upload these artifacts from the native hosts before dispatching the workflow:
+The artifacts come from `native-media.yml`, which builds every native product on
+hosted runners. Dispatch it from the commit that will be tagged and keep its run
+ID:
+
+```powershell
+gh workflow run native-media.yml -f version=0.4.0
+gh run list --workflow native-media.yml --limit 1
+```
+
+It uploads:
 
 ```text
 xgrid-cores/
@@ -261,11 +270,18 @@ xgrid-dmg/
   osx-arm64/XGrid-osx-arm64.dmg
 ```
 
-Dispatch with the tag and the three workflow run IDs that own those artifacts:
+The producer builds the Windows cores under MSYS2 (MINGW64 and CLANGARM64), the
+Linux cores against SDL3 3.4.x, and the macOS core with Homebrew. It runs the
+`-audio-drivers` probe on every core. Hosted runners have no OpenGL 4.0 context,
+so the null run is a GPU-host check (see
+[Quality gates](quality-gates.md#native-core-smoke)). The same run ID owns all
+three artifacts.
+
+Dispatch the release with the tag and the producer's run ID:
 
 ```powershell
 gh workflow run release.yml `
-  -f tag=v0.3.1 `
+  -f tag=v0.4.0 `
   -f cores_run_id=<run> `
   -f appimage_run_id=<run> `
   -f dmg_run_id=<run> `

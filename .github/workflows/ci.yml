@@ -111,8 +111,8 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Native core: compile the product emulator from the vendored xemu tree.
-  # Linux has the full toolchain and SDL3 on the LAN runner; the Windows core
-  # is still built locally by scripts/build-native-xemu.ps1 for packaging.
+  # Linux builds on the LAN runner; the Windows jobs use the same MSYS2
+  # toolchain as the release and run on manual and nightly dispatch.
   # ---------------------------------------------------------------------------
   native-core:
     name: Native core (Linux)
@@ -126,6 +126,93 @@ jobs:
 
       - name: Build xemu core
         run: bash scripts/build-native-xemu.sh -j"$(nproc)"
+
+      - name: Probe the registered audio drivers
+        run: |
+          set -euo pipefail
+          if command -v pwsh >/dev/null 2>&1; then
+            pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/xemu -AudioDriversOnly
+          else
+            ./xemu/dist/xemu -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
+            grep -qx none "$RUNNER_TEMP/audio.txt"
+            grep -qx wav "$RUNNER_TEMP/audio.txt"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Native core on Windows: the MSYS2 toolchain the release builds use. Hosted
+  # runners have no OpenGL 4.0 context, so the job builds the core and runs the
+  # -audio-drivers probe; the null run follows on the self-hosted GPU host.
+  # The Windows ARM64 null run runs in the release checklist on real hardware.
+  # The build takes about an hour per architecture, so it runs on manual and
+  # nightly dispatch instead of holding up every pull request; the Linux core
+  # job still covers each push.
+  # ---------------------------------------------------------------------------
+  native-core-windows:
+    name: Native core (Windows ${{ matrix.arch }})
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/windows-core-deps
+        with:
+          arch: ${{ matrix.arch }}
+
+      - name: Build the core
+        shell: pwsh
+        run: pwsh -File scripts/build-native-xemu.ps1 -Architecture ${{ matrix.arch }} -Jobs 4
+
+      - name: Probe the registered audio drivers
+        shell: pwsh
+        run: pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly
+
+      - name: Stage the x64 core for the null run
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force native-core | Out-Null
+          Get-ChildItem xemu/dist -File |
+            Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' } |
+            Copy-Item -Destination native-core
+
+      - name: Upload the x64 core
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-core-win-x64
+          path: native-core
+          if-no-files-found: error
+          retention-days: 3
+
+  # The null run needs an OpenGL 4.0 context. It runs on the self-hosted
+  # Windows host on manual and nightly runs so an offline runner cannot hold up
+  # a pull request.
+  native-core-windows-null-run:
+    name: Native core null run (Windows x64)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    needs: [native-core-windows]
+    runs-on: [self-hosted, Windows, X64, repofleet-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-core-win-x64
+          path: native-core
+
+      - name: Start the machine with the NULL renderer
+        shell: pwsh
+        run: pwsh -File scripts/core-smoke.ps1 -Exe native-core/xemu.exe -TimeoutSeconds 90
 
   # ---------------------------------------------------------------------------
   # Deterministic build: two clean builds must produce identical assemblies.

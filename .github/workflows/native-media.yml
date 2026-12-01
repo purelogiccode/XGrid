@@ -1,0 +1,325 @@
+name: Native media
+
+# Build the native artefacts the release workflow consumes: the five cores
+# (`xgrid-cores`), both Linux AppImages (`xgrid-appimages`) and the macOS DMG
+# (`xgrid-dmg`). Dispatch it from the commit that will be tagged, then pass its
+# run ID to release.yml.
+#
+# The jobs run on GitHub-hosted runners so the media does not depend on a local
+# machine being online. Windows cores build under MSYS2 (MINGW64 and
+# CLANGARM64); Linux cores build against SDL3 3.4.x built by the composite
+# action; the macOS core and DMG build on Apple Silicon.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Bare release version that names the notes and the DMG (for example 0.4.0)"
+        required: true
+      ref:
+        description: "Branch, tag or commit to build (default: the dispatched ref)"
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-media-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  CI: "true"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Windows cores: MSYS2 MINGW64 for x64 and CLANGARM64 for native ARM64.
+  # Hosted runners have no OpenGL 4.0 context, so the smoke check runs the
+  # audio-drivers probe only; the release checklist adds the null run on a GPU
+  # host.
+  # ---------------------------------------------------------------------------
+  core-windows:
+    name: Core (Windows ${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            arch: x64
+            runner: windows-latest
+          - rid: win-arm64
+            arch: arm64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: ./.github/actions/windows-core-deps
+        with:
+          arch: ${{ matrix.arch }}
+
+      - name: Build the core
+        shell: pwsh
+        run: pwsh -File scripts/build-native-xemu.ps1 -Architecture ${{ matrix.arch }} -Jobs 4
+
+      - name: Probe the audio drivers
+        shell: pwsh
+        run: pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly
+
+      - name: Stage the core
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "cores/${{ matrix.rid }}" | Out-Null
+          Get-ChildItem xemu/dist -File |
+            Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' } |
+            Copy-Item -Destination "cores/${{ matrix.rid }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-core-${{ matrix.rid }}
+          path: cores
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Linux cores: hosted runners, system or cached SDL3 3.4.x.
+  # ---------------------------------------------------------------------------
+  core-linux:
+    name: Core (Linux ${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: ./.github/actions/linux-core-deps
+
+      - name: Build the core
+        run: bash scripts/build-native-xemu.sh -j"$(nproc)"
+
+      - name: Probe the audio drivers
+        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/xemu -AudioDriversOnly
+
+      - name: Stage the core
+        run: |
+          set -euo pipefail
+          mkdir -p "cores/${{ matrix.rid }}"
+          cp xemu/dist/xemu xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
+            "cores/${{ matrix.rid }}/"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-core-${{ matrix.rid }}
+          path: cores
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # macOS core: Homebrew dependencies, Apple Silicon only.
+  # ---------------------------------------------------------------------------
+  core-macos:
+    name: Core (macOS osx-arm64)
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install the Homebrew dependencies
+        run: brew install meson ninja pkg-config glib pixman zstd lz4 libepoxy libusb libpcap libsamplerate gmp sdl3 x264
+
+      - name: Build the core
+        run: bash scripts/build-native-xemu-macos.sh
+
+      - name: Probe the audio drivers
+        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/xemu -AudioDriversOnly
+
+      - name: Stage the core
+        run: |
+          set -euo pipefail
+          mkdir -p cores/osx-arm64
+          cp xemu/dist/xemu xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
+            cores/osx-arm64/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-core-osx-arm64
+          path: cores
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Publish the merged core artifact the release workflow downloads.
+  # ---------------------------------------------------------------------------
+  cores:
+    name: Publish xgrid-cores
+    needs: [core-windows, core-linux, core-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: xgrid-core-*
+          path: cores
+          merge-multiple: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-cores
+          path: cores
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Linux AppImages from the published frontend and the matching core.
+  # ---------------------------------------------------------------------------
+  appimage:
+    name: AppImage (${{ matrix.rid }})
+    needs: [core-linux]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+            tool: appimagetool-x86_64.AppImage
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            tool: appimagetool-aarch64.AppImage
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: xgrid-core-${{ matrix.rid }}
+          path: cores
+
+      - uses: ./.github/actions/linux-core-deps
+
+      - name: Publish the runtime libraries to the linker cache
+        run: |
+          set -euo pipefail
+          if [ -d "$RUNNER_TEMP/sdl3-prefix/lib" ]; then
+            sudo cp -a "$RUNNER_TEMP"/sdl3-prefix/lib/libSDL3.so* /usr/local/lib/
+            sudo ldconfig
+          fi
+
+      - name: Stage the bundle
+        run: |
+          set -euo pipefail
+          chmod +x "cores/${{ matrix.rid }}/xemu"
+          bash scripts/stage-release-bundle.sh \
+            --rid "${{ matrix.rid }}" \
+            --core "cores/${{ matrix.rid }}" \
+            --version "${{ inputs.version }}" \
+            --output "stage/${{ matrix.rid }}"
+
+      - name: Build the AppImage
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/${{ matrix.tool }}"
+          curl -fsSL -o "$tool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/${{ matrix.tool }}"
+          chmod +x "$tool"
+          bash scripts/build-linux-appimage.sh \
+            --source "stage/${{ matrix.rid }}" \
+            --output "appimages/${{ matrix.rid }}/XGrid-${{ matrix.rid }}.AppImage" \
+            --tool "$tool"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-appimage-${{ matrix.rid }}
+          path: appimages
+          if-no-files-found: error
+          retention-days: 7
+
+  appimages:
+    name: Publish xgrid-appimages
+    needs: [appimage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: xgrid-appimage-*
+          path: appimages
+          merge-multiple: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-appimages
+          path: appimages
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # macOS DMG from the published frontend, the core and its Homebrew dylibs.
+  # ---------------------------------------------------------------------------
+  dmg:
+    name: DMG (osx-arm64)
+    needs: [core-macos]
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: xgrid-core-osx-arm64
+          path: cores
+
+      - name: Install dylibbundler
+        run: brew install dylibbundler
+
+      - name: Stage the bundle
+        run: |
+          set -euo pipefail
+          chmod +x cores/osx-arm64/xemu
+          bash scripts/stage-release-bundle.sh \
+            --rid osx-arm64 \
+            --core cores/osx-arm64 \
+            --version "${{ inputs.version }}" \
+            --output stage/osx-arm64
+
+      - name: Build the DMG
+        run: |
+          set -euo pipefail
+          bash scripts/build-macos-dmg.sh \
+            --source stage/osx-arm64 \
+            --core cores/osx-arm64 \
+            --output dmg/osx-arm64/XGrid-osx-arm64.dmg \
+            --version "${{ inputs.version }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-dmg
+          path: dmg
+          if-no-files-found: error
+          retention-days: 7

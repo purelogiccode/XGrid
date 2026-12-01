@@ -41,7 +41,11 @@ manual dispatch:
 - Release build with warnings as errors.
 - Full test suite on Linux and Windows. Linux collects coverage and enforces a
   60% line / 50% branch floor.
-- Native core build on Linux from the tracked `xemu/` tree.
+- Native core build on Linux from the tracked `xemu/` tree, with the
+  `-audio-drivers` probe.
+- Native core build on Windows x64 and ARM64 under MSYS2 (MINGW64 and
+  CLANGARM64), with the same probe, on manual and nightly runs. The x64 null run
+  follows on the self-hosted Windows host.
 - Deterministic build check: two clean builds must produce identical assemblies.
 - `dotnet format --verify-no-changes`.
 - InspectCode gate on warnings. Accepted findings live in
@@ -55,6 +59,7 @@ Other workflows:
 | --- | --- | --- |
 | `codeql.yml` | push, pull request, weekly, manual | CodeQL C# security analysis (`security-extended`). |
 | `dependency-review.yml` | pull request, manual | Dependency review on pull requests. |
+| `native-media.yml` | manual | Build the five cores, both AppImages and the DMG the release workflow consumes. |
 | `release.yml` | manual | Release publish/attestation pipeline. |
 | `xemu-upstream-report.yml` | weekly, manual | Opens or updates one issue when upstream xemu, a release-tagged dependency or the dependency manifest is behind. |
 
@@ -136,6 +141,23 @@ with both the x264 MP4 build and the MJPEG AVI fallback.
 
 The core baseline and disc boot checks are in
 [The native core](core.md#build-and-validation).
+
+### Native core smoke
+
+`scripts/core-smoke.ps1` verifies a freshly built core without firmware, a game
+or a hard-disk image:
+
+```powershell
+pwsh -File scripts/core-smoke.ps1
+pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly   # build hosts without OpenGL
+```
+
+It runs the `-audio-drivers` probe, requires `none`, `wav` and (on Windows)
+`dsound`, then starts the Xbox machine with the NULL renderer and no guest
+firmware until the core reports `xgrid-core: machine ready`. The null run still
+needs an OpenGL 4.0 context, so hosted CI runs only the probe; the null run is a
+self-hosted or release-host check. Windows ARM64 is covered on the release host
+when the hosted runner cannot provide a context.
 
 ## Documentation gate
 

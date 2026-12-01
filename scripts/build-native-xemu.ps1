@@ -44,8 +44,19 @@ else {
 $msystem = if ($isArm64) { 'CLANGARM64' } else { 'MINGW64' }
 $toolchainBin = if ($isArm64) { '/clangarm64/bin' } else { '/mingw64/bin' }
 $dependencyPrefix = if ($isArm64) { '/clangarm64/bin/' } else { '/mingw64/bin/' }
-$hostTools = if ($isArm64) { '' } else { '/c/ninja:/c/cmake/bin:' }
-$makeCommand = if ($isArm64) { 'ninja' } else { '/c/ninja/ninja.exe' }
+# The development host keeps ninja and cmake outside MSYS2; a CI host installs
+# them as MSYS2 packages instead. Prefer the local tools when they exist and
+# fall back to PATH so the same script builds on both.
+$hostNinja = Test-Path 'C:\ninja\ninja.exe'
+$hostCmake = Test-Path 'C:\cmake\bin\cmake.exe'
+$hostTools = ''
+if (-not $isArm64 -and ($hostNinja -or $hostCmake)) {
+    $hostParts = @()
+    if ($hostNinja) { $hostParts += '/c/ninja' }
+    if ($hostCmake) { $hostParts += '/c/cmake/bin' }
+    $hostTools = ($hostParts -join ':') + ':'
+}
+$makeCommand = if ($isArm64) { 'ninja' } elseif ($hostNinja) { '/c/ninja/ninja.exe' } else { 'ninja' }
 $arm64Flag = if ($isArm64) { '1' } else { '0' }
 
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null

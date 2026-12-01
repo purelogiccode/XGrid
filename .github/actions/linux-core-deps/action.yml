@@ -1,0 +1,76 @@
+name: Linux core dependencies
+description: Install the xemu core build dependencies, meson and SDL3 3.4.x.
+
+inputs:
+  sdl3-version:
+    description: SDL3 release to build when the runner has no system SDL3.
+    required: false
+    default: 3.4.20
+
+runs:
+  using: composite
+  steps:
+    - name: Install build packages
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          binutils build-essential bison cmake flex gettext ninja-build \
+          pkg-config python3 python3-pip python3-venv python3-yaml \
+          libasound2-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev \
+          libgmp-dev liblz4-dev libpcap-dev libpixman-1-dev libpulse-dev \
+          libsamplerate0-dev libslirp-dev libssl-dev libusb-1.0-0-dev \
+          libx11-dev libx264-dev libxcursor-dev libxext-dev libxfixes-dev \
+          libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev libxtst-dev \
+          libzstd-dev zlib1g-dev
+
+    - name: Install meson
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/meson-venv"
+        "$RUNNER_TEMP/meson-venv/bin/pip" install --upgrade pip
+        "$RUNNER_TEMP/meson-venv/bin/pip" install 'meson>=1.5' pyyaml tomli
+        echo "$RUNNER_TEMP/meson-venv/bin" >> "$GITHUB_PATH"
+
+    - name: Find SDL3
+      id: sdl3
+      shell: bash
+      run: |
+        if pkg-config --exists sdl3; then
+          echo "system=1" >> "$GITHUB_OUTPUT"
+          echo "using the runner's SDL3"
+        else
+          echo "system=0" >> "$GITHUB_OUTPUT"
+          echo "key=sdl3-${{ inputs.sdl3-version }}-$(uname -m)" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Restore SDL3
+      if: steps.sdl3.outputs.system != '1'
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/sdl3-prefix
+        key: ${{ steps.sdl3.outputs.key }}
+
+    - name: Build SDL3
+      if: steps.sdl3.outputs.system != '1' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="${{ inputs.sdl3-version }}"
+        curl -fsSL -o "$RUNNER_TEMP/SDL3.tar.gz" \
+          "https://github.com/libsdl-org/SDL/releases/download/release-$version/SDL3-$version.tar.gz"
+        tar -xzf "$RUNNER_TEMP/SDL3.tar.gz" -C "$RUNNER_TEMP"
+        cmake -S "$RUNNER_TEMP/SDL3-$version" -B "$RUNNER_TEMP/SDL3-build" -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3-prefix" \
+          -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+          -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF -DSDL_X11=ON
+        cmake --build "$RUNNER_TEMP/SDL3-build" --target install -j"$(nproc)"
+
+    - name: Export SDL3
+      if: steps.sdl3.outputs.system != '1'
+      shell: bash
+      run: |
+        echo "PKG_CONFIG_PATH=$RUNNER_TEMP/sdl3-prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$RUNNER_TEMP/sdl3-prefix/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
