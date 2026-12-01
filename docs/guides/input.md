@@ -53,10 +53,10 @@ defaults** restores the shipped map; save the settings to apply it.
   macOS use the core's SDL input in its own window.
 - If the host backend is unavailable, the keyboard still works and the Activity
   log reports why the pad backend did not load.
-- **Settings → Input → Players** assigns one controller slot to each Xbox port.
-  A Windows slot is an XInput user index; elsewhere it is SDL's connected-pad
-  index. The default maps slot 1 to player 1, slot 2 to player 2, and so on;
-  choose **No gamepad** to leave a port empty.
+- **Settings → Input → Players** assigns one controller slot to each Xbox port
+  when the shell hosts the picture. A Windows slot is an XInput user index; on
+  Linux X11 it is SDL's connected-pad index. The default maps slot 1 to player
+  1, slot 2 to player 2, and so on; choose **No gamepad** to leave a port empty.
 - A reader remembers the device GUID when it first connects, so unplugging and
   reconnecting the same controller keeps its player. A controller added while a
   game runs fills its assigned slot.

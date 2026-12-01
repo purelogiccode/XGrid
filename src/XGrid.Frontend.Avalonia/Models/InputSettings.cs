@@ -24,9 +24,10 @@ public sealed class InputSettings
     public Dictionary<string, string> Gamepad { get; set; } = InputDefaults.Gamepad();
 
     /// <summary>
-    /// Gets or sets the host pad slot assigned to each Xbox port (player 1 to 4):
-    /// an XInput user index on Windows, or an SDL gamepad index elsewhere. A
-    /// value of -1 leaves the port to the keyboard or to no controller.
+    /// Gets or sets the host pad slot assigned to each Xbox port (player 1 to 4)
+    /// when the shell hosts the picture: an XInput user index on Windows or an
+    /// SDL gamepad index on Linux X11. A value of -1 leaves the port to the
+    /// keyboard or to no controller. Wayland and macOS read pads in the core.
     /// </summary>
     public int[] PlayerGamepads { get; set; } = [0, 1, 2, 3];
 
