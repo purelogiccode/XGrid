@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "스크린샷 폴더 열기",
     "ui.open_screenshots_folder_2": "스크린샷 폴더 열기",
     "ui.screenshots": "스크린샷",
+    "ui.next_disc": "다음 디스크",
+    "ui.insert_the_next_disc_from_the_running_playlist": "실행 중인 재생목록의 다음 디스크 삽입",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "최근 캡처(F8). 이미지를 클릭하여 엽니다.",
     "ui.re_read_the_screenshots_folder": "스크린샷 폴더 다시 읽기",
     "ui.show_the_screenshots_folder_in_the_file_manager": "파일 관리자에서 스크린샷 폴더 표시",

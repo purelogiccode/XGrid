@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "スクリーンショットフォルダーを開く",
     "ui.open_screenshots_folder_2": "スクリーンショットフォルダーを開く",
     "ui.screenshots": "スクリーンショット",
+    "ui.next_disc": "次のディスク",
+    "ui.insert_the_next_disc_from_the_running_playlist": "実行中のプレイリストの次のディスクを挿入",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "最近のキャプチャ (F8)。画像をクリックして開きます。",
     "ui.re_read_the_screenshots_folder": "スクリーンショットフォルダーを再読み込み",
     "ui.show_the_screenshots_folder_in_the_file_manager": "ファイルマネージャーでスクリーンショットフォルダーを表示",

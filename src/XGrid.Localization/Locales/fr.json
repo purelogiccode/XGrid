@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "Ouvrir le dossier des captures d'écran",
     "ui.open_screenshots_folder_2": "Ouvrir le dossier des captures d'écran",
     "ui.screenshots": "Captures d'écran",
+    "ui.next_disc": "Disque suivant",
+    "ui.insert_the_next_disc_from_the_running_playlist": "Insérer le disque suivant de la liste de lecture en cours",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Captures récentes (F8). Cliquez sur une image pour l'ouvrir.",
     "ui.re_read_the_screenshots_folder": "Relire le dossier des captures",
     "ui.show_the_screenshots_folder_in_the_file_manager": "Afficher le dossier des captures dans le gestionnaire de fichiers",

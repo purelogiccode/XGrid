@@ -82,6 +82,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private SaveStateRunner? _saveStates;
     private PlaybackController? _playback;
     private DiscChangeRunner? _discs;
+    private GameEntry? _playlistEntry;
+    private int _playlistDiscIndex;
     private bool _firstRunPending;
     private bool _saveStatesNeedRefresh;
     private int _saveStateRefreshFailures;
@@ -371,6 +373,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether a disc is selected.</summary>
     public bool HasCurrentGame => CurrentGame is not null;
+
+    /// <summary>Gets a value indicating whether the running title is a multi-disc playlist.</summary>
+    public bool IsPlaylistRunning => _playlistEntry is { DiscCount: > 0 };
+
+    /// <summary>Gets the current playlist position, or an empty string.</summary>
+    public string PlaylistDiscText => _playlistEntry is { DiscCount: > 0 } playlist
+        ? "Disc " + (_playlistDiscIndex + 1).ToString(CultureInfo.InvariantCulture)
+          + " of " + playlist.DiscCount.ToString(CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    /// <summary>Gets a value indicating whether another disc can be inserted.</summary>
+    public bool CanAdvanceDisc => IsRunning
+        && _discs?.IsSupported == true
+        && _playlistEntry is { } playlist
+        && _playlistDiscIndex + 1 < playlist.DiscCount;
 
     /// <summary>Gets the current game format label.</summary>
     public string CurrentGameFormat => CurrentGame?.FormatText ?? Localizer.Translate("ui.no_disc");
@@ -2673,6 +2690,40 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Updates the playlist context shown in the game view.</summary>
+    /// <param name="playlist">Running playlist, or null for a single disc.</param>
+    /// <param name="index">Zero-based current disc index.</param>
+    private void SetPlaylistContext(GameEntry? playlist, int index)
+    {
+        _playlistEntry = playlist is { Format: GameFormat.M3u, DiscCount: > 0 }
+            ? playlist
+            : null;
+        _playlistDiscIndex = _playlistEntry is { } current
+            ? Math.Clamp(index, 0, current.DiscCount - 1)
+            : 0;
+        OnPropertyChanged(nameof(IsPlaylistRunning));
+        OnPropertyChanged(nameof(PlaylistDiscText));
+        OnPropertyChanged(nameof(CanAdvanceDisc));
+        NextDiscCommand.NotifyCanExecuteChanged();
+    }
+
+    private static int FindDisc(GameEntry playlist, string path)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        IReadOnlyList<string> discs = playlist.Discs;
+        for (int index = 0; index < discs.Count; index++)
+        {
+            if (string.Equals(discs[index], path, comparison))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>Public command: starts a specific disc entry (or the configured disc).</summary>
     [RelayCommand]
     private void StartGame(GameEntry? game)
@@ -2715,7 +2766,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // Clicking another game in the Library is a disc swap, not a launch.
             if (game is not null && _discs?.IsSupported == true)
             {
-                InsertDisc(game.LaunchPath);
+                if (InsertDisc(game.LaunchPath))
+                {
+                    SetPlaylistContext(game, 0);
+                }
+
                 return;
             }
 
@@ -2735,6 +2790,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             CurrentGame = game;
             StartCore(game);
+            SetPlaylistContext(game, 0);
             if (game is not null)
             {
                 RememberRecentGame(game);
@@ -3132,29 +3188,57 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return IsRunning && _discs?.IsSupported == true;
     }
 
+    /// <summary>Public command: inserts the next disc of the running playlist.</summary>
+    [RelayCommand(CanExecute = nameof(CanAdvanceDisc))]
+    private void NextDisc()
+    {
+        GameEntry? playlist = _playlistEntry;
+        if (playlist is null)
+        {
+            return;
+        }
+
+        int next = _playlistDiscIndex + 1;
+        if (next >= playlist.DiscCount)
+        {
+            return;
+        }
+
+        if (!InsertDisc(playlist.Discs[next]))
+        {
+            return;
+        }
+
+        SetPlaylistContext(playlist, next);
+        StatusDetail = playlist.Title + " - " + PlaylistDiscText;
+        AddLog(LogLevel.Info, "Inserting " + PlaylistDiscText + " of " + playlist.Title + ".");
+    }
+
     /// <summary>Inserts a disc into the running console through the core ABI.</summary>
     /// <param name="path">ISO/XISO, CHD or ZArchive image.</param>
-    private void InsertDisc(string path)
+    /// <returns>True when the core accepted the request.</returns>
+    private bool InsertDisc(string path)
     {
         CancelPendingSessionResume();
         DiscChangeRunner? discs = _discs;
         if (discs is null || !discs.IsSupported)
         {
             ShowToast("Disc control is not available for this core.");
-            return;
+            return false;
         }
 
         if (!discs.TryLoad(path, out string problem))
         {
             AddLog(LogLevel.Warning, "Disc change refused: " + problem);
             ShowToast(problem);
-            return;
+            return false;
         }
 
         StatusText = "Changing disc";
         StatusDetail = "Inserting " + Path.GetFileName(path);
         AddLog(LogLevel.Info, "Changing disc to " + Path.GetFileName(path) + "...");
         NavigateTo(PageKind.Game);
+        return true;
     }
 
     /// <summary>
@@ -3185,16 +3269,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : CurrentGame?.Title ?? "Xbox dashboard";
         if (result.Succeeded && result.Operation == DiscChangeOperation.Load)
         {
-            CurrentGame = GameEntry.FromFile(result.Path);
-            if (CurrentGame is not null)
+            GameEntry? playlist = _playlistEntry;
+            int index = playlist is null ? -1 : FindDisc(playlist, result.Path);
+            if (playlist is not null && index >= 0)
             {
-                Library.RecordLaunch(CurrentGame);
+                SetPlaylistContext(playlist, index);
+                CurrentGame = playlist;
+                detail = playlist.Title + " - " + PlaylistDiscText;
             }
+            else
+            {
+                SetPlaylistContext(null, 0);
+                CurrentGame = GameEntry.FromFile(result.Path);
+                if (CurrentGame is not null)
+                {
+                    Library.RecordLaunch(CurrentGame);
+                }
 
-            detail = (CurrentGame?.Title ?? "Xbox dashboard") + " - disc changed";
+                detail = (CurrentGame?.Title ?? "Xbox dashboard") + " - disc changed";
+            }
         }
         else if (result.Succeeded)
         {
+            SetPlaylistContext(null, 0);
             CurrentGame = null;
         }
 
@@ -3225,6 +3322,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(OpenDiscHint));
+        OnPropertyChanged(nameof(CanAdvanceDisc));
+        NextDiscCommand.NotifyCanExecuteChanged();
         NotifyRecordingState();
         NotifyInputRecordingState();
         StopSessionCommand.NotifyCanExecuteChanged();
@@ -3443,6 +3542,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _playback = null;
             IsPaused = false;
             _discs = null;
+            SetPlaylistContext(null, 0);
             OnPropertyChanged(nameof(HasSaveStates));
             OnPropertyChanged(nameof(HasPlayback));
             OnPropertyChanged(nameof(HasDiscChange));

@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "Open Screenshots Folder",
     "ui.open_screenshots_folder_2": "Open screenshots folder",
     "ui.screenshots": "Screenshots",
+    "ui.next_disc": "Next disc",
+    "ui.insert_the_next_disc_from_the_running_playlist": "Insert the next disc from the running playlist",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Recent captures (F8). Click a picture to open it.",
     "ui.re_read_the_screenshots_folder": "Re-read the screenshots folder",
     "ui.show_the_screenshots_folder_in_the_file_manager": "Show the screenshots folder in the file manager",

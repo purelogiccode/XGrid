@@ -162,6 +162,8 @@ preview while parity, performance and packaging work continues; see
       `<data>/covers-cache/`.
 - [x] Add multi-disc playlists (`.m3u`/`.m3u8`): one library entry, relative or
       absolute discs, first disc on launch and referenced discs hidden.
+- [x] Add the **Next disc** command and a **Disc N of M** indicator for the
+      running playlist; the playlist entry stays selected across the swap.
 - [ ] Add the automatic "insert disc" prompt for the next playlist disc. The
       manual swap through the ABI remains the fallback.
 

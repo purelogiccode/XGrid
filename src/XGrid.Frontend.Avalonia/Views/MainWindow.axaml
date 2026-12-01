@@ -28,6 +28,10 @@
         <MenuItem Header="Eject Disc" InputGesture="Ctrl+E"
                   Command="{Binding EjectDiscCommand}"
                   ToolTip.Tip="{Binding EjectDiscHint}" />
+        <MenuItem Header="Next disc"
+                  Command="{Binding NextDiscCommand}"
+                  IsEnabled="{Binding CanAdvanceDisc}"
+                  ToolTip.Tip="Insert the next disc from the running playlist" />
         <Separator />
         <MenuItem Header="Open Config Folder" Click="OnMenuOpenConfigFolder"
                   ToolTip.Tip="Show the folder with settings.json and the generated core configuration." />

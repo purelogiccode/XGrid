@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "Apri la cartella Screenshot",
     "ui.open_screenshots_folder_2": "Apri la cartella degli screenshot",
     "ui.screenshots": "Screenshot",
+    "ui.next_disc": "Disco successivo",
+    "ui.insert_the_next_disc_from_the_running_playlist": "Inserisci il disco successivo della playlist in esecuzione",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Acquisizioni recenti (F8). Fai clic su un'immagine per aprirla.",
     "ui.re_read_the_screenshots_folder": "Rileggi la cartella degli screenshot",
     "ui.show_the_screenshots_folder_in_the_file_manager": "Mostra la cartella degli screenshot nel gestore file",

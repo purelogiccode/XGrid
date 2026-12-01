@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "Abrir carpeta de capturas de pantalla",
     "ui.open_screenshots_folder_2": "Abrir carpeta de capturas de pantalla",
     "ui.screenshots": "Capturas de pantalla",
+    "ui.next_disc": "Siguiente disco",
+    "ui.insert_the_next_disc_from_the_running_playlist": "Insertar el siguiente disco de la lista de reproducción en ejecución",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Capturas recientes (F8). Haz clic en una imagen para abrirla.",
     "ui.re_read_the_screenshots_folder": "Volver a leer la carpeta de capturas",
     "ui.show_the_screenshots_folder_in_the_file_manager": "Mostrar la carpeta de capturas en el explorador de archivos",

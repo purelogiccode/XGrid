@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "Abra a pasta de capturas de tela",
     "ui.open_screenshots_folder_2": "Abra a pasta de capturas de tela",
     "ui.screenshots": "Capturas de tela",
+    "ui.next_disc": "Próximo disco",
+    "ui.insert_the_next_disc_from_the_running_playlist": "Inserir o próximo disco da playlist em execução",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Capturas recentes (F8). Clique em uma imagem para abri-la.",
     "ui.re_read_the_screenshots_folder": "Ler novamente a pasta de capturas",
     "ui.show_the_screenshots_folder_in_the_file_manager": "Mostrar a pasta de capturas no gerenciador de arquivos",

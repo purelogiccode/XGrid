@@ -392,6 +392,8 @@
     "ui.open_screenshots_folder": "Öffnen Sie den Ordner „Screenshots“.",
     "ui.open_screenshots_folder_2": "Öffnen Sie den Ordner „Screenshots“.",
     "ui.screenshots": "Screenshots",
+    "ui.next_disc": "Nächste Disc",
+    "ui.insert_the_next_disc_from_the_running_playlist": "Die nächste Disc der laufenden Playlist einlegen",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Letzte Aufnahmen (F8). Klicke auf ein Bild, um es zu öffnen.",
     "ui.re_read_the_screenshots_folder": "Screenshot-Ordner neu einlesen",
     "ui.show_the_screenshots_folder_in_the_file_manager": "Den Screenshot-Ordner im Dateimanager anzeigen",

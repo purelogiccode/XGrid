@@ -37,6 +37,11 @@
                      HorizontalAlignment="Center"
                      MaxWidth="420"
                      TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Shell.PlaylistDiscText}"
+                     IsVisible="{Binding Shell.IsPlaylistRunning}"
+                     Classes="caption"
+                     HorizontalAlignment="Center"
+                     Foreground="{DynamicResource XgAccentBrush}" />
           <Border IsVisible="{Binding Shell.IsNetplayActive}"
                   Background="{DynamicResource XgSurfaceAltBrush}"
                   BorderBrush="{DynamicResource XgAccentBrush}"
@@ -83,6 +88,15 @@
 
           <Border Width="1" Margin="4,3" Background="{DynamicResource XgBorderBrush}" />
 
+          <Button Classes="chrome"
+                  Command="{Binding Shell.NextDiscCommand}"
+                  IsVisible="{Binding Shell.IsPlaylistRunning}"
+                  ToolTip.Tip="Insert the next disc from the running playlist">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Disc}" />
+              <TextBlock Text="Next disc" FontSize="12" />
+            </StackPanel>
+          </Button>
           <Button Classes="chrome"
                   Command="{Binding Shell.QuickSaveCommand}"
                   IsEnabled="{Binding Shell.HasSaveStates}"

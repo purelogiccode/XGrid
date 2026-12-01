@@ -24,9 +24,9 @@ scan.
 
 A `.m3u` or `.m3u8` playlist is one **M3U** entry. Relative or absolute disc
 paths, comments and blank lines are accepted; discs referenced by a playlist are
-hidden from the main list. Launch boots the first disc; use **File → Open Disc**
-or **Ctrl+O** to insert another disc. The automatic insert prompt is still
-pending.
+hidden from the main list. Launch boots the first disc; the game view shows
+**Disc N of M** with a **Next disc** button, and **File → Next disc** does the
+same. The automatic insert prompt is still pending.
 
 ## Search, filters and sorts
 
