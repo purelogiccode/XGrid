@@ -51,6 +51,8 @@ then handles Space and the shell mirrors the reported pace.
 - **Ctrl+O** or **File → Open Disc…** inserts a new disc.
 - **Ctrl+E** ejects and leaves the tray empty.
 - Clicking another Library game swaps to it.
+- A multi-disc playlist shows **Disc N of M**; **Next disc** inserts the next
+  disc from the playlist.
 - Live swap works in-process and through the separate-process control channel.
   If the channel is unavailable, power off first.
 

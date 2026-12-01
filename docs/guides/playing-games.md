@@ -99,6 +99,8 @@ While the console runs:
 - **File → Open Disc…** (`Ctrl+O`) chooses a new disc and inserts it.
 - **File → Eject Disc** (`Ctrl+E`) opens the tray and leaves it empty.
 - Clicking another game in the Library swaps to that disc.
+- A multi-disc playlist shows **Disc N of M** and a **Next disc** button; the
+  same command is in the File menu.
 
 The core changes the block medium on its own loop, so the guest sees a tray
 cycle rather than a reboot. Multi-disc games that ask for the next disc accept
