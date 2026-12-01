@@ -30,6 +30,8 @@ public sealed class GameLibraryServiceTests : IDisposable
     [InlineData("game.01.cci", true)]
     [InlineData("game.zar", true)]
     [InlineData("game.xbe", true)]
+    [InlineData("game.m3u", true)]
+    [InlineData("game.m3u8", true)]
     [InlineData("game.zip", false)]
     [InlineData("game.txt", false)]
     [InlineData("game", false)]
@@ -139,6 +141,69 @@ public sealed class GameLibraryServiceTests : IDisposable
     public void Scan_RejectsANullFolderSequence()
     {
         Assert.Throws<ArgumentNullException>(() => GameLibraryService.Scan(null!));
+    }
+
+    [Fact]
+    public void Scan_ListsAPlaylistOnceAndHidesItsDiscs()
+    {
+        string disc1 = Path.Combine(_root, "disc one.iso");
+        string disc2 = Path.Combine(_root, "disc two.chd");
+        File.WriteAllBytes(disc1, [1, 2]);
+        File.WriteAllBytes(disc2, [3, 4, 5]);
+        string playlist = Path.Combine(_root, "collection.m3u");
+        File.WriteAllLines(
+            playlist,
+            [
+                "#EXTM3U",
+                "\"disc one.iso\"",
+                "missing.iso",
+                "disc two.chd",
+                "disc one.iso",
+            ]);
+
+        List<GameEntry> entries = GameLibraryService.Scan([_root], resolveTitleIds: false);
+
+        GameEntry entry = Assert.Single(entries);
+        Assert.Equal(GameFormat.M3u, entry.Format);
+        Assert.Equal("collection", entry.Title);
+        Assert.Equal(playlist, entry.Path);
+        Assert.Equal(2, entry.DiscCount);
+        Assert.Equal(disc1, entry.LaunchPath);
+        Assert.Equal(5, entry.SizeBytesValue);
+    }
+
+    [Fact]
+    public void Playlist_FromCacheResolvesDiscsLazily()
+    {
+        string disc1 = Path.Combine(_root, "first.iso");
+        string disc2 = Path.Combine(_root, "second.iso");
+        File.WriteAllBytes(disc1, [1]);
+        File.WriteAllBytes(disc2, [2]);
+        string playlist = Path.Combine(_root, "trilogy.m3u8");
+        File.WriteAllLines(playlist, ["first.iso", "second.iso"]);
+
+        GameEntry entry = GameEntry.FromCache(
+            playlist,
+            "Trilogy",
+            GameFormat.M3u,
+            0,
+            null,
+            0);
+
+        Assert.Equal(2, entry.DiscCount);
+        Assert.Equal(disc1, entry.LaunchPath);
+        Assert.True(entry.IsLaunchable);
+    }
+
+    [Fact]
+    public void Playlist_WithNoReadableDiscsIsNotListed()
+    {
+        string playlist = Path.Combine(_root, "empty.m3u");
+        File.WriteAllLines(playlist, ["#EXTM3U", "missing.iso", "notes.txt"]);
+        File.WriteAllText(Path.Combine(_root, "notes.txt"), "not a disc");
+
+        Assert.Null(GameEntry.FromFile(playlist, resolveTitleId: false));
+        Assert.Empty(GameLibraryService.Scan([_root], resolveTitleIds: false));
     }
 
     /// <inheritdoc />

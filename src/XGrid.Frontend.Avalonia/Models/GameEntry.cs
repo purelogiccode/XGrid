@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using Serilog;
@@ -27,22 +28,53 @@ public enum GameFormat
 
     /// <summary>A loose Xbox executable (inspectable, not bootable on its own).</summary>
     Xbe,
+
+    /// <summary>A multi-disc playlist (.m3u or .m3u8).</summary>
+    M3u,
 }
 
 /// <summary>A game or executable discovered by the library scanner.</summary>
 public sealed class GameEntry
 {
-    private GameEntry(string path, string title, GameFormat format, long sizeBytes, string? coverPath)
+    private List<string>? _discs;
+
+    private GameEntry(
+        string path,
+        string title,
+        GameFormat format,
+        long sizeBytes,
+        string? coverPath,
+        IReadOnlyList<string>? discs = null)
     {
         Path = path;
         Title = title;
         Format = format;
         SizeBytes = sizeBytes;
         CoverPath = coverPath;
+        if (discs is not null)
+        {
+            _discs = [.. discs];
+        }
     }
 
     /// <summary>Gets the full path to the image.</summary>
     public string Path { get; }
+
+    /// <summary>Gets the disc images in a playlist, in play order.</summary>
+    public IReadOnlyList<string> Discs
+    {
+        get
+        {
+            EnsureDiscs();
+            return _discs ?? [];
+        }
+    }
+
+    /// <summary>Gets the number of disc images in a playlist.</summary>
+    public int DiscCount => Discs.Count;
+
+    /// <summary>Gets the image the core should boot: the first disc of a playlist.</summary>
+    public string LaunchPath => DiscCount > 0 ? Discs[0] : Path;
 
     /// <summary>Gets the display title.</summary>
     public string Title { get; }
@@ -60,8 +92,10 @@ public sealed class GameEntry
     internal long SizeBytesValue => SizeBytes;
 
     /// <summary>Gets a value indicating whether the entry can be inserted as a disc.</summary>
-    public bool IsLaunchable => Format is GameFormat.Iso or GameFormat.Chd or GameFormat.Cci
-        or GameFormat.Zar or GameFormat.Bin;
+    public bool IsLaunchable => Format == GameFormat.M3u
+        ? DiscCount > 0
+        : Format is GameFormat.Iso or GameFormat.Chd or GameFormat.Cci
+            or GameFormat.Zar or GameFormat.Bin;
 
     /// <summary>Gets a value indicating whether this entry is a Chihiro netboot image.</summary>
     public bool IsChihiro => Format == GameFormat.Bin;
@@ -74,6 +108,7 @@ public sealed class GameEntry
         GameFormat.Cci => "CCI",
         GameFormat.Zar => "ZAR",
         GameFormat.Bin => "BIN",
+        GameFormat.M3u => "M3U",
         _ => "XBE",
     };
 
@@ -165,8 +200,14 @@ public sealed class GameEntry
                 ".zar" => GameFormat.Zar,
                 ".bin" => GameFormat.Bin,
                 ".xbe" => GameFormat.Xbe,
+                ".m3u" or ".m3u8" => GameFormat.M3u,
                 _ => GameFormat.Iso,
             };
+
+            if (format == GameFormat.M3u)
+            {
+                return CreatePlaylistEntry(path, covers, coverOptions, titleOverride);
+            }
 
             string baseName = BaseName(path, format);
             string title = string.IsNullOrWhiteSpace(titleOverride)
@@ -232,6 +273,11 @@ public sealed class GameEntry
     /// <returns>The resolved title id, or 0 when the image has none.</returns>
     internal uint ResolveTitleId()
     {
+        if (Format == GameFormat.M3u)
+        {
+            return 0;
+        }
+
         if ((TitleId == 0 || GameRegion == 0 || XbeVersion == 0)
             && DiscTitleId.TryRead(
                 Path,
@@ -275,6 +321,138 @@ public sealed class GameEntry
         {
             TitleId = titleId,
         };
+    }
+
+    private static GameEntry? CreatePlaylistEntry(
+        string path,
+        LocalCoverIndex? covers,
+        CoverMatchOptions? coverOptions,
+        string? titleOverride)
+    {
+        List<string> discs = ReadPlaylist(path);
+        if (discs.Count == 0)
+        {
+            Log.Debug("The playlist has no readable disc images: {Path}", path);
+            return null;
+        }
+
+        string baseName = BaseName(path, GameFormat.M3u);
+        string title = string.IsNullOrWhiteSpace(titleOverride)
+            ? Prettify(baseName)
+            : titleOverride.Trim();
+
+        long size = 0;
+        foreach (string disc in discs)
+        {
+            try
+            {
+                size += new FileInfo(disc).Length;
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or ArgumentException
+                                                  or NotSupportedException)
+            {
+                Log.Debug(exception, "Could not measure playlist disc {Path}", disc);
+            }
+        }
+
+        LocalCoverIndex coverIndex = covers ?? LocalCoverIndex.Empty;
+        CoverMatch? cover = coverIndex.Find(title, baseName, 0, coverOptions);
+        return new GameEntry(path, title, GameFormat.M3u, size, cover?.Path, discs);
+    }
+
+    private void EnsureDiscs()
+    {
+        if (_discs is not null || Format != GameFormat.M3u)
+        {
+            return;
+        }
+
+        _discs = ReadPlaylist(Path);
+    }
+
+    private static List<string> ReadPlaylist(string path)
+    {
+        var discs = new List<string>();
+        StringComparer comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var seen = new HashSet<string>(comparer);
+        string directory = System.IO.Path.GetDirectoryName(path) ?? string.Empty;
+
+        try
+        {
+            foreach (string rawLine in File.ReadLines(path))
+            {
+                string line = rawLine.Trim();
+                if (line.Length == 0 || line[0] == '#')
+                {
+                    continue;
+                }
+
+                if (line.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || line.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (line.Length >= 2
+                    && ((line[0] == '"' && line[^1] == '"')
+                        || (line[0] == '\'' && line[^1] == '\'')))
+                {
+                    line = line[1..^1].Trim();
+                }
+
+                string candidate;
+                try
+                {
+                    candidate = System.IO.Path.IsPathRooted(line)
+                        ? line
+                        : System.IO.Path.Combine(directory, line);
+                    candidate = System.IO.Path.GetFullPath(candidate);
+                }
+                catch (Exception exception) when (exception is ArgumentException
+                                                      or NotSupportedException
+                                                      or PathTooLongException)
+                {
+                    Log.Debug(exception, "Ignoring playlist entry {Entry}", line);
+                    continue;
+                }
+
+                if (!IsDiscPath(candidate)
+                    || !File.Exists(candidate)
+                    || !seen.Add(candidate))
+                {
+                    continue;
+                }
+
+                discs.Add(candidate);
+                if (discs.Count >= 64)
+                {
+                    break;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not read playlist {Path}", path);
+        }
+
+        return discs;
+    }
+
+    private static bool IsDiscPath(string path)
+    {
+        string extension = System.IO.Path.GetExtension(path);
+        return extension.Equals(".iso", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".xiso", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".chd", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".cci", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".zar", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? ReadXbeTitle(string path)

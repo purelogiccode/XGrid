@@ -18,8 +18,15 @@ scan.
 | `.chd` | Yes | Real-time decode. |
 | `.cci` | Yes | Single or split set; list shows the first part once. |
 | `.zar` | Yes | Entry form or file-tree form. |
+| `.m3u`, `.m3u8` | Yes | Multi-disc playlist; referenced discs are hidden under the entry. |
 | `.bin` | Chihiro | Sega Chihiro netboot image. |
 | `.xbe` | No | Inspection only; wrap it in an image. |
+
+A `.m3u` or `.m3u8` playlist is one **M3U** entry. Relative or absolute disc
+paths, comments and blank lines are accepted; discs referenced by a playlist are
+hidden from the main list. Launch boots the first disc; use **File → Open Disc**
+or **Ctrl+O** to insert another disc. The automatic insert prompt is still
+pending.
 
 ## Search, filters and sorts
 

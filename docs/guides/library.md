@@ -32,12 +32,20 @@ anything on disk.
 | `.chd` | Yes | Yes | Compressed disc image, decoded on demand. |
 | `.cci` | Yes | Yes | Single part or split set; listed once under the base name. |
 | `.zar` | Yes | Yes | Entry-form archive or synthesized file tree. |
+| `.m3u` / `.m3u8` | Yes | Yes | Multi-disc playlist; the discs it references are shown under the playlist entry. |
 | `.bin` | Yes | Chihiro | Sega Chihiro netboot image; see [Sega Chihiro](chihiro.md). GD-ROM sources launch from **File → Open Chihiro GD-ROM...**. |
 | `.xbe` | Yes | No | Shown for inspection; wrap it in an image to boot. |
 
 A split CCI set (`game.1.cci`, `game.2.cci`, …) is listed once under `game`.
 Open the first part and the core discovers the rest. A later part on its own is
 not a complete library entry.
+
+A `.m3u` or `.m3u8` file becomes one **M3U** entry. It accepts relative or
+absolute disc paths, comments and blank lines; unsupported or missing files are
+ignored. Discs referenced by a playlist are hidden from the main list so the
+playlist is the single entry. Launching it boots the first disc; use
+**File → Open Disc** or **Ctrl+O** to insert another disc while the console runs.
+The automatic "insert disc" prompt is not implemented yet.
 
 The library is capped at 4,096 entries per scan. If you have a very large
 collection, split it across multiple roots.

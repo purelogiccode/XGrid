@@ -170,6 +170,10 @@ public sealed class GameListItem : ObservableObject
         get
         {
             var parts = new List<string>(5);
+            if (Game.Format == GameFormat.M3u)
+            {
+                Add(parts, Game.DiscCount + (Game.DiscCount == 1 ? " disc" : " discs"));
+            }
             Add(parts, _year);
             Add(parts, _publisher);
             Add(parts, _developer);

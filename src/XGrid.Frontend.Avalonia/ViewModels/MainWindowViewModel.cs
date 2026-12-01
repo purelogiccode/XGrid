@@ -1213,7 +1213,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        string? problem = XemuLaunchPlan.DescribeProblem(effective, game?.Path, workingDirectory);
+        string? problem = XemuLaunchPlan.DescribeProblem(effective, game?.LaunchPath, workingDirectory);
         if (problem is not null)
         {
             throw new InvalidOperationException(problem);
@@ -1221,7 +1221,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             effective,
-            game?.Path,
+            game?.LaunchPath,
             _coreDisplayWidth,
             _coreDisplayHeight,
             workingDirectory,
@@ -2715,7 +2715,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // Clicking another game in the Library is a disc swap, not a launch.
             if (game is not null && _discs?.IsSupported == true)
             {
-                InsertDisc(game.Path);
+                InsertDisc(game.LaunchPath);
                 return;
             }
 

@@ -160,8 +160,10 @@ preview while parity, performance and packaging work continues; see
       Local and R2 covers share annotation stripping and Jaro-Winkler
       matching; the catalog is content-addressed and cached under
       `<data>/covers-cache/`.
-- [ ] Add multi-disc playlists (`.m3u`) and an automatic "insert disc" prompt.
-      The manual swap through the ABI remains the fallback.
+- [x] Add multi-disc playlists (`.m3u`/`.m3u8`): one library entry, relative or
+      absolute discs, first disc on launch and referenced discs hidden.
+- [ ] Add the automatic "insert disc" prompt for the next playlist disc. The
+      manual swap through the ABI remains the fallback.
 
 ### Platform
 
@@ -508,7 +510,7 @@ logical change with tests, docs and provenance.
    renderer work and can land in any order.
 6. **Services and performance** - netplay end-to-end/lobby version, benchmark
    baselines, update download and verification.
-7. **Polish** - multi-disc playlists, handheld/Steam Deck validation.
+7. **Polish** - automatic multi-disc prompt, handheld/Steam Deck validation.
 8. **Backlog** - texture packs, D3D11 zero-copy, core-native Chihiro mount,
    disc/video accuracy, APU/Chihiro audio, CPU clock, rewind research.
 

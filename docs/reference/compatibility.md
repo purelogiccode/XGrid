@@ -21,6 +21,7 @@ and renderers.
 | Compressed CHD disc images | Supported (real-time decode, optimized or full Redump) |
 | Compressed CCI disc images | Supported (single part or split set, real-time LZ4 decode) |
 | ZArchive discs | Supported, entry form or synthesized file tree |
+| Multi-disc `.m3u` playlists | Supported as one library entry; launch uses the first disc and later discs use the existing disc swap |
 | 64 MB, 128 MB and experimental 256 MB guest RAM | Supported; 256 MB is outside the default compatibility matrix |
 | OpenGL renderer | Supported |
 | Vulkan renderer | Only when the core build includes it |

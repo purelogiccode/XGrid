@@ -105,6 +105,24 @@ public static class GameLibraryService
             }
         }
 
+        var playlistDiscs = new HashSet<string>(pathComparer);
+        foreach (GameEntry entry in entries)
+        {
+            if (entry.Format == GameFormat.M3u)
+            {
+                foreach (string disc in entry.Discs)
+                {
+                    playlistDiscs.Add(disc);
+                }
+            }
+        }
+
+        if (playlistDiscs.Count > 0)
+        {
+            entries.RemoveAll(entry => entry.Format != GameFormat.M3u
+                                       && playlistDiscs.Contains(entry.Path));
+        }
+
         entries.Sort(static (left, right) =>
             string.Compare(left.Title, right.Title, StringComparison.CurrentCultureIgnoreCase));
         return entries;
@@ -126,7 +144,9 @@ public static class GameLibraryService
                || extension.Equals(".chd", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".zar", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".bin", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".xbe", StringComparison.OrdinalIgnoreCase);
+               || extension.Equals(".xbe", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".m3u", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".m3u8", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsPrimaryCciPart(string path)
