@@ -81,10 +81,10 @@ taskbar; switching to another window releases it.
 
 ## Screenshots and FPS overlay
 
-**F8** saves a PNG to `<data>/screenshots/`. With in-process hosting the core
-captures its own picture; on Windows with separate-process hosting the shell
-captures the embedded canvas. With no console running, or on Linux, it captures
-the whole window.
+**F8** saves a PNG to `<data>/screenshots/`. The core captures its own picture
+in both hosting modes, through the ABI in-process and the control channel in a
+separate process. Only when no console is running does the shell capture its own
+window.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264), and
 **Ctrl+F9** saves the last moments from the in-memory replay buffer. The picture

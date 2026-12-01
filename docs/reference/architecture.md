@@ -115,8 +115,8 @@ a **reference oracle** for validation. They are not the product path.
   uses in-process.
 - The core writes `xemu.log` in its working directory.
 - Video/input recording and guest memory access still need the in-process core;
-  the control channel currently carries pause/step, speed, snapshots and disc
-  changes.
+  the control channel currently carries pause/step, speed, snapshots, disc
+  changes, memory units and screenshot requests.
 
 ### Linux
 
@@ -158,11 +158,9 @@ stale, uninitialized or stretched band from appearing at the bottom of a
 resized embedded window.
 
 The only shell-side picture work during presentation is native window hosting
-(Windows). In-process screenshots are written by the core on request; the shell
-never reads the frame. Separate-process screenshots are an explicit
-user-requested capture of the embedded core window, so the shell chrome is
-excluded. The shell-only fallback is used when no console is running or the
-canvas cannot be read.
+(Windows and X11). Screenshots are written by the core on request in both
+hosting modes; the shell never reads the frame. The shell-only fallback is used
+when no console is running or the core does not answer the request.
 
 ## Input sink
 
@@ -280,8 +278,9 @@ random port, writes the port to the file and accepts one token-authenticated
 connection. Commands are LF-terminated lines; snapshot names, disc paths and
 error text use base64 so any path can be carried without escaping. The channel
 covers pause/resume, frame step, speed, snapshot save/load/delete/refresh/list,
-disc load/eject/status and memory-unit attach/detach/status/path. It never
-carries the picture or guest memory. The port file is removed when the core
+disc load/eject/status, memory-unit attach/detach/status/path and screenshot
+requests. It never carries the picture or guest memory; a screenshot request
+only asks the core to write its own frame to its screenshot folder. The port file is removed when the core
 stops; the token stays in the process environment and is not written to disk.
 
 ## Disc change

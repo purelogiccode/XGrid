@@ -229,9 +229,24 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <inheritdoc />
     public bool TryRequestScreenshot()
     {
-        // The separate process has no live ABI; the shell falls back to its
-        // window capture.
-        return false;
+        try
+        {
+            ControlResponse response = _control.Send("SCREENSHOT");
+            if (!response.Ok)
+            {
+                Serilog.Log.Debug(
+                    "The core refused the screenshot request: {Problem}",
+                    response.Problem);
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+        {
+            Serilog.Log.Debug(exception, "The screenshot request could not be sent");
+            return false;
+        }
     }
 
     /// <summary>Gets a value indicating whether the core process is alive.</summary>

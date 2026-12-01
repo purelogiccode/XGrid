@@ -1462,12 +1462,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         // only path that includes the embedded GL child window.
         if (IsRunning)
         {
-            _ = Directory.CreateDirectory(ScreenshotNaming.Directory(SettingsStore.ResolveDirectory()));
+            string coreDirectory = ScreenshotNaming.Directory(SettingsStore.ResolveDirectory());
+            _ = Directory.CreateDirectory(coreDirectory);
+            DateTime requestedAt = DateTime.UtcNow;
             if (_core.TryRequestScreenshot())
             {
                 AddLog(LogLevel.Info, "Screenshot requested from the core.");
                 ShowToast("Saving screenshot...");
-                _ = RefreshScreenshotsSoonAsync();
+                _ = RefreshScreenshotsSoonAsync(coreDirectory, requestedAt);
                 return;
             }
         }
@@ -1546,12 +1548,47 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RefreshScreenshotsSoonAsync()
+    /// <summary>
+    /// Waits for the core to write its screenshot, then reports the exact file.
+    /// The core captures on its next rendered frame, so the file is not present
+    /// when the request returns.
+    /// </summary>
+    /// <param name="directory">The screenshots folder.</param>
+    /// <param name="requestedAt">When the request was sent, in UTC.</param>
+    private async Task RefreshScreenshotsSoonAsync(string directory, DateTime requestedAt)
     {
-        await Task.Delay(500).ConfigureAwait(false);
+        DateTime deadline = requestedAt.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(250).ConfigureAwait(false);
+            string? newest = null;
+            DateTime newestTime = DateTime.MinValue;
+            foreach (string file in Directory.EnumerateFiles(directory, "xemu-*.png"))
+            {
+                DateTime written = File.GetLastWriteTimeUtc(file);
+                if (written >= requestedAt.AddSeconds(-1) && written > newestTime)
+                {
+                    newest = file;
+                    newestTime = written;
+                }
+            }
+
+            if (newest is not null)
+            {
+                string name = Path.GetFileName(newest);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    AddLog(LogLevel.Info, "Screenshot saved to " + newest);
+                    ShowToast("Screenshot saved: " + name);
+                });
+                return;
+            }
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
-            ShowToast("Screenshot saved to the screenshots folder.");
+            AddLog(LogLevel.Warning, "The core did not write a screenshot in time.");
+            ShowToast("The core did not write a screenshot.");
         });
     }
 

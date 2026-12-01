@@ -517,6 +517,10 @@ static bool control_command(ControlClient *client, char *line)
         keep_going = control_disc_command(client, parts, count);
     } else if (strcmp(parts[0], "XMU") == 0) {
         keep_going = control_xmu_command(client, parts, count);
+    } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {
+        int status = xgrid_core_request_screenshot();
+        keep_going = status == 0 ? control_write_ok(client) :
+                                   control_write_error(client, status);
     } else {
         keep_going = control_write_error(client, -2);
     }

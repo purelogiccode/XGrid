@@ -3,12 +3,10 @@
 XGrid saves console screenshots as PNG files in the shell's data folder. The
 capture path depends on who owns the picture:
 
-- with the **in-process core**, the core captures its own frame and writes the
-  PNG without the shell reading or copying pixels;
-- on Windows with a **separate core process**, the shell captures the embedded
-  core canvas directly, so the shell chrome is not included; on Linux the core
-  owns its own window, so the shell falls back to the window capture;
-- when no console is running, the shell captures the window instead.
+- the **core** captures its own frame and writes the PNG in both hosting modes
+  (through the ABI in-process and the control channel in a separate process),
+  without the shell reading or copying pixels;
+- when no console is running, the shell captures the whole window instead.
 
 Either way the file is a normal PNG that opens in any image viewer.
 
@@ -22,8 +20,8 @@ Either way the file is a normal PNG that opens in any image viewer.
 
 `F8` works while a game is running. With no console powered on, the shell
 captures the window so the library, settings and Activity pages can be included
-in a bug report. If the embedded canvas cannot be read, the shell falls back to
-the window capture and records the saved path in Activity.
+in a bug report. If the core does not answer the screenshot request, the shell
+falls back to the window capture and records the saved path in Activity.
 
 The confirmation toast is shown in the toolbar. In fullscreen the toolbar is
 hidden, so the capture is still written and logged but no toast is visible.
@@ -44,7 +42,7 @@ log is under `%LOCALAPPDATA%\XGrid\logs`.
 
 | Capture path | Pattern |
 | --- | --- |
-| In-process core picture | `xemu-YYYY-MM-DD-HH-MM-SS.png` |
+| Core picture (both hosting modes) | `xemu-YYYY-MM-DD-HH-MM-SS.png` |
 | Shell canvas/window capture | `screenshot-YYYYMMDD-HHMMSS.png` |
 
 Two shell captures taken in the same second get `-1`, `-2` and so on. The
@@ -55,9 +53,8 @@ patterns sort chronologically in a file browser.
 - The core capture includes the emulated picture, the selected presentation
   filter, the colour and overscan adjustments and the core's FPS overlay if it
   is enabled.
-- On Windows the shell capture includes the embedded core canvas only while a
-  console is running. With no console, on Linux, or if the native canvas cannot
-  be read, it includes the whole XGrid window.
+- The shell capture is used only when no console is running (or the core does
+  not answer), and then includes the whole XGrid window.
 - The shell never invents a frame for the core capture. If the core cannot
   service a request, XGrid falls back to the window capture and records that in
   Activity.
@@ -76,7 +73,7 @@ never contains screenshots or game data.
 | Symptom | Check |
 | --- | --- |
 | `F8` does nothing | A dialog may have focus. Close it and press `F8` again. |
-| The file is the whole window | The console is off, or the embedded canvas could not be read; both use the window fallback. |
+| The file is the whole window | The console is off, or the core did not answer the screenshot request; both use the window fallback. |
 | The folder is empty | Check **View → Open Screenshots Folder**; the data folder may be overridden by `XGRID_FRONTEND_DATA_DIR` or `--data-dir`. |
 | The capture is black | Check the core's renderer and the game view first. A black game view produces a black capture. |
 | The folder is not writable | Fix permissions on the data folder and check the Activity log. |

@@ -277,7 +277,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 - The in-process core, host sinks and embedded display are Windows-only for the
   normal shell UI. On Linux the core handles presentation and input through SDL;
   the shell still owns the library, settings and diagnostics. Pause/step, speed,
-  save states and disc changes use the loopback control channel on every host;
+  save states, disc changes and screenshots use the loopback control channel on every host;
   video/input recording and guest memory remain in-process-only. Headless runs
   use the POSIX display sink on Linux and macOS.
 - On Apple Silicon, build the native core with

@@ -142,12 +142,12 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 **F8** (or **View → Save Screenshot**) saves a PNG of the console picture to
 `<data>/screenshots/`.
 
-- With in-process hosting the core writes the capture itself
-  (`xemu-YYYY-MM-DD-HH-MM-SS.png`), so the embedded picture is included without
-  the shell reading frames.
-- On Windows with separate-process hosting the shell captures the embedded core
-  canvas (`screenshot-YYYYMMDD-HHMMSS.png`); with no console running, or on
-  Linux, it falls back to the whole window.
+- The core writes the capture itself (`xemu-YYYY-MM-DD-HH-MM-SS.png`): through
+  the ABI with in-process hosting, and through the control channel when the core
+  runs as its own process. The embedded picture is included without the shell
+  reading frames.
+- Only when no console is running does the shell capture its own window
+  (`screenshot-YYYYMMDD-HHMMSS.png`).
 
 Open the folder with **View → Open screenshots folder**. See
 [Screenshots](screenshots.md) for file names and sharing notes.

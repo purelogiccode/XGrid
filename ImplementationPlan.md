@@ -24,7 +24,7 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Local cover art from the user covers folder, keyed by title ID or title.
 - [x] First-run wizard with a shortcut sheet.
 - [x] Controller assignment for players 1–4, with all four pad records published to the core.
-- [x] Canvas-only screenshots (F8/Shot); whole-window fallback only when no console is running.
+- [x] Core-side screenshots (F8/Shot) in both hosting modes; whole-window fallback only when no console is running.
 - [x] Power, stop, fullscreen, disc-open and settings shortcuts.
 - [x] Command-line settings overrides and headless runs with console and JSON
       reports for automation and benchmarks.
@@ -130,7 +130,7 @@ The next product milestone is native presentation embedding on the
 separate-process hosts. See `docs/development/platform-embedding.md`.
 
 - [ ] macOS: build the core as a dylib and attach its `NSView` under the Avalonia host (a view cannot cross processes).
-- [x] Linux X11: reparent the core window with `XReparentWindow` (runtime validation on the X11 host is still pending).
+- [x] Linux X11: reparent the core window with `XReparentWindow`; validated on linuxgpu (attach, resize, fullscreen, focus, filters, FPS overlay, core-side screenshots).
 - [ ] Keep Wayland on the separate-window path until a subsurface bridge exists.
 - [ ] Verify resize, fullscreen, filters, the FPS overlay, screenshots and input
       on the embedded surface.

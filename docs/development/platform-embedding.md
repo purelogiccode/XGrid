@@ -10,7 +10,7 @@ surface is attached to the Avalonia window**.
 | --- | --- | --- |
 | Windows x64 | Core window reparented into the game view (Win32 child HWND) | Implemented |
 | Windows ARM64 | Same Win32 path | Native ARM64 core and `win-arm64` packaging are in place |
-| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented and validated on linuxgpu (attach, resize, fullscreen, focus); filters/overlay/screenshot checks pending |
+| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented and validated on linuxgpu (attach, resize, fullscreen, focus, filters, FPS overlay, core-side screenshots) |
 | Linux x64/ARM64, Wayland | Core creates a `wl_subsurface` under the Avalonia surface (or a DMA-BUF texture bridge) | Not implemented; core opens its own window |
 | macOS Apple Silicon | Core's `NSView` added as a subview of the Avalonia host view | Not implemented; needs in-process core hosting (an `NSView` cannot cross processes) |
 
@@ -55,9 +55,10 @@ update; a busy core must never block the UI.
    `XFetchName`; never copy a frame.
 4. [x] Force `SDL_VIDEODRIVER=x11` for the core when the shell embeds, and keep
    the desktop session on the separate-window path when it is Wayland.
-5. [ ] Give the core keyboard focus while the picture is active: the Linux core
+5. [x] Give the core keyboard focus while the picture is active: the Linux core
    reads SDL input itself, so focus is handed to the reparented window instead
-   of the shell (verify on linuxgpu).
+   of the shell. `XSetInputFocus` is followed by `XSync` and an
+   `XGetInputFocus` check because the map is asynchronous.
 
 ### Linux Wayland
 
@@ -92,8 +93,11 @@ attach the SDL view inside the same process.
 Linux X11 (2026-12-01, `linuxgpu`, Mesa Intel HD 4000, 1920x1080): the shell
 attached the `XGridCore` window as a child of its native host, the picture
 rendered in the game view, windowed and fullscreen resizes propagated, and the
-X input focus was on the core window so SDL receives the keyboard. Filters, the
-FPS overlay and screenshots on the embedded surface are still to be checked.
+X input focus was on the core window so SDL receives the keyboard. A CRT filter
+and the FPS overlay rendered inside the embedded picture, and **F8** captured
+the core picture (640x480 PNG) through the control channel rather than the
+shell canvas. With no console running, **F8** fell back to a whole-window
+capture.
 
 Each backend must pass the same acceptance checks:
 
