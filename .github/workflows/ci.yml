@@ -1,8 +1,8 @@
 name: CI
 
-# Runs the Linux jobs on GitHub-hosted runners and Windows on a
-# GitHub-hosted runner. Public-repository Windows minutes are free; the
-# self-hosted Windows runner is not always online.
+# Runs the Linux and Windows build/test jobs on GitHub-hosted runners. The
+# Windows GPU null run stays on the self-hosted host because hosted runners
+# have no OpenGL 4.0 context.
 on:
   push:
     branches: [master]
