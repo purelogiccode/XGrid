@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0041`; 35 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0042`; 36 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,8 +30,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 56 |
-| Lines added/removed in those files | about +6,170 / -205 |
+| Existing upstream source/build files changed | 57 |
+| Lines added/removed in those files | about +6,172 / -207 |
 | Patch files in the current record | 35 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
@@ -99,6 +99,7 @@ hooks.
 | `0039-core-256mb-mem.patch` | Allow and map the experimental 256 MB `sys.mem_limit` value | `config_spec.yml`, `system/vl.c` |
 | `0040-ui-xmu-manager.patch` | Report memory-unit bind/unbind to the manager and restore cards on shell-bound pads | `ui/xemu-input.c` |
 | `0041-core-recording-audio.patch` | Feed the APU's mixed frame buffer to the video recorder | `hw/xbox/mcpx/apu/monitor.c` |
+| `0042-core-version-sh.patch` | Use a POSIX shell and test for the version header so Windows CI does not resolve the WSL bash stub | `scripts/xemu-version.sh` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -381,6 +382,7 @@ because they carry more than one feature.
 | `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, `xgrid_d3d11`, the D3D11 config and `xgrid_core.dll`. |
 | `meson_options.txt` | Add `xgrid_vulkan` (off by default) and `xgrid_d3d11` (Windows, on by default). |
 | `qapi/audio.json` | Add the DirectSound `device` string option. |
+| `scripts/xemu-version.sh` | Use a POSIX shell and a POSIX version test so a Windows host cannot resolve `bash` to the WSL stub. |
 | `system/cpus.c` | Apply the virtual-clock scale. |
 | `system/vl.c` | Select Xbox/Chihiro, choose Chihiro firmware/EEPROM, skip the HDD/DVD for Chihiro and select XGrid disc drivers. |
 | `ui/meson.build` | Link CoreFoundation/IOKit on macOS for Chihiro pointer input. |

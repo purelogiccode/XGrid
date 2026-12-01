@@ -52,7 +52,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0041`:
+The current patch record is `xemu/xemu-patches/0007`-`0042`:
 
 | Patch | Area |
 | --- | --- |
@@ -91,8 +91,9 @@ The current patch record is `xemu/xemu-patches/0007`-`0041`:
 | 0039 | Allow the experimental 256 MB `sys.mem_limit` value |
 | 0040 | Report memory-unit bind/unbind and restore cards on shell-bound pads |
 | 0041 | Feed the APU's mixed audio to the video recorder |
+| 0042 | POSIX shell for the xemu version header |
 
-Fifty-six existing source/build files are changed, about +6,170/-205 lines.
+Fifty-seven existing source/build files are changed, about +6,172/-207 lines.
 `ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
 gun, card and force-feedback input.
 

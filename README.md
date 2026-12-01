@@ -134,10 +134,10 @@ areas:
 | **Audio** | QEMU audio backends | Plus DirectSound device GUID selection and an `-audio-drivers` probe |
 | **Build** | Upstream Meson options | `xgrid_vulkan`/`xgrid_d3d11` switches, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
-The delta is recorded as 35 patches in
+The delta is recorded as 36 patches in
 [`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
 [`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 56 existing source/build
-files (about +6,170/-205 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
+files (about +6,172/-207 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
 files and 97 files under `xgrid-core/`, including the vendored libchdr, libCCI
 and stb_image_write trees.
 
