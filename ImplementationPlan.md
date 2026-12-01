@@ -7,7 +7,8 @@ current product roadmap; user documentation lives in `docs/`.
 
 ### Application
 
-- [x] Avalonia desktop shell: Home, Library, Settings, Activity, About.
+- [x] Avalonia desktop shell: Game, Library, Settings, Memory cards, Activity
+      and About.
 - [x] Dark theme with accent palettes.
 - [x] Menu, toolbar, log dock, status bar and toast messages.
 - [x] Library scan of ISO/CHD/ZAR/XBE with title parsing and launch.
@@ -35,6 +36,8 @@ current product roadmap; user documentation lives in `docs/`.
       exception details, startup usage statistics and a GitHub update check.
 - [x] Donationware banner with email-based donation verification; it hides only
       after the service confirms a donation.
+- [x] Memory cards page for Xbox memory units, including FATX card creation,
+      attach/eject, browsing, import/export, folders, rename and delete.
 - [x] Multi-page documentation for donations, accessibility, privacy, service
       endpoints, testing and code inspection, mirrored in `wiki/`.
 - [x] XML documentation required for every public type and member.
@@ -61,8 +64,9 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] XDVDFS synthesis for file-tree ZArchive discs.
 - [x] Entry-form ZArchive creation documented and covered by directory tests.
 - [x] `win-x64` frontend archive carries the core under `core/xemu/`.
-- [x] Package gate: licenses, archive contents, checksums, manifest, CLI smoke,
-      verified for all four release RIDs.
+- [x] Package gate: licenses, archive contents, checksums, manifest and CLI
+      smoke verified for all five release RIDs (`win-x64`, `win-arm64`,
+      `linux-x64`, `linux-arm64`, `osx-arm64`).
 - [x] Unsigned archives with documented SmartScreen/Gatekeeper behavior.
 - [x] Dependency license texts in `licenses/`, required by the package gate.
 - [x] ABI, version and upstream-commit baseline check for each core rebase.
@@ -75,7 +79,7 @@ current product roadmap; user documentation lives in `docs/`.
 0.3.0 shipped the single frontend + CLI + core bundle on five RIDs, the
 per-user Windows installers and the Apple Silicon DMG. The release workflow now
 consumes native media artifacts instead of publishing shell-only archives. The
-remaining release work is:
+release work is:
 
 - [x] Align `release.yml` with `scripts/package.ps1`: package the real bundles,
       run `package-verify.ps1`, and smoke-test the x64/ARM64 installers, both
@@ -83,25 +87,41 @@ remaining release work is:
 - [ ] Add the native media producer: a workflow (or per-host artifact-upload
       jobs) that builds and uploads `xgrid-cores`, `xgrid-appimages` and
       `xgrid-dmg` for the run IDs the release workflow consumes.
+- [ ] Add native-core CI jobs for Windows x64 and ARM64: build the tracked
+      `xemu/` tree under MSYS2, run the `-audio-drivers` probe and a short
+      headless null run. Linux already builds the core in CI; Windows is still
+      built only on local machines.
+- [ ] Complete the update flow. `GitHubUpdateChecker` reports that a version
+      exists but cannot fetch it; add an explicit Download action that retrieves
+      the release asset, verifies the published SHA-256 and opens the installer
+      or archive. Never install silently.
 - [ ] Dry-run the release workflow with `publish=false` against 0.3.1 media and
       confirm every smoke job before enabling a published release.
 - [ ] Ship 0.3.1 with the false bug-report fix (`630ab1c9`), the compatibility
       matrix, the release-workflow fixes and any installer/DMG follow-ups.
-- [ ] Automate the ARM64 installer smoke in the release workflow (hosted
-      `windows-11-arm` or a self-hosted ARM runner) and keep the x64 smoke.
+- [x] Automate the ARM64 installer smoke in the release workflow alongside the
+      x64 smoke. The `smoke-win-arm64` job runs on `windows-11-arm`.
 
 ### Validation and compatibility
 
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
-- [ ] Validate on real Windows ARM64 hardware with a vendor OpenGL 4.x driver.
-      The Azure Cobalt test VM required Mesa llvmpipe, so it cannot prove the
-      hardware GPU path.
+- [ ] Validate on real Windows ARM64 hardware with a vendor OpenGL 4.x driver
+      and a working audio endpoint. The Azure Cobalt test VM required Mesa
+      llvmpipe, so it cannot prove the hardware GPU path or WASAPI playback.
 - [ ] Extend the ARM64 and macOS columns to all ten titles.
 - [ ] Add in-game scene checks, not only publisher/title frames, for the matrix.
 - [ ] Reproduce the Linux x64 matrix on the LAN host when a faster GPU/CPU is
       available; WSL2 with llvmpipe was used for the 0.3.0 pass.
+- [ ] Add a netplay end-to-end check: two shell instances over loopback, the
+      lobby protocol, host/join, System Link Ethernet and the Chihiro relay. The
+      current tests cover framing, the datagram codec and the bridge, not a real
+      room. Add a protocol version field, reject a mismatch with a clear
+      message, and surface lobby health in diagnostics.
+- [ ] Add a performance budget: store benchmark baselines per runner (median
+      frame time, 1% low and startup) and fail only on large regressions. Use
+      the stable self-hosted LAN runner; hosted runners are too noisy.
 
 ### 0.4.0: single-window platforms
 
@@ -113,6 +133,8 @@ separate-process hosts. See `docs/development/platform-embedding.md`.
 - [ ] Keep Wayland on the separate-window path until a subsurface bridge exists.
 - [ ] Verify resize, fullscreen, filters, the FPS overlay, screenshots and input
       on the embedded surface.
+- [ ] Verify shell pad input, rumble and audio device changes on the embedded
+      surface. This depends on the cross-platform pad backend and WASAPI below.
 
 ### Graphics
 
@@ -137,14 +159,18 @@ preview while parity, performance and packaging work continues; see
       Local and R2 covers share annotation stripping and Jaro-Winkler
       matching; the catalog is content-addressed and cached under
       `<data>/covers-cache/`.
+- [ ] Add multi-disc playlists (`.m3u`) and an automatic "insert disc" prompt.
+      The manual swap through the ABI remains the fallback.
 
 ### Platform
 
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
 - [ ] Native display embedding on Linux/macOS (the 0.4.0 milestone above).
-- [ ] Verify save states on non-Windows hosts once the in-process ABI is
-      available there.
+- [ ] Verify save states on Linux and macOS through the control channel, which
+      already exposes snapshots in separate-process hosting.
+- [ ] Optional: validate a handheld/Steam Deck profile on the Linux AppImage
+      (gamescope, suspend/resume, shell pads and audio device changes).
 
 ### Core input and audio
 
@@ -177,37 +203,96 @@ game view loop.
 
 #### WASAPI audio backend
 
-The Windows core currently exposes DirectSound; add WASAPI for lower latency,
-shared/exclusive mode and endpoint selection. Keep QEMU's mixer and the null and
-WAV sinks unchanged.
+Windows currently exposes DirectSound, which the OS implements over WASAPI with
+less control over latency and endpoints. Add a native WASAPI driver for lower
+latency, shared/exclusive mode and endpoint selection. Keep QEMU's mixer and the
+null and WAV sinks unchanged. On Windows `auto` prefers `wasapi` and falls back
+to `dsound`; DirectSound stays selectable. That default change is intentional.
 
-- [ ] Add a `wasapi` audio driver under `xemu/audio/` using `IAudioClient` and
-      `IAudioRenderClient`, with event-driven shared mode and an optional
-      exclusive mode.
-- [ ] Register it in `audio/meson.build`, `audio/audio.c`, `qapi/audio.json`,
-      the audio driver list, the `-audio-drivers` probe and the shell backend
-      list.
-- [ ] Support endpoint selection and fall back to the system default when the
-      device disappears.
-- [ ] Verify headless null, WAV capture and DirectSound remain selectable.
-- [ ] Add a latency/underrun check and document the backend.
+- [ ] Add a `wasapi` audio driver under `xemu/audio/` on
+      `IMMDeviceEnumerator`, `IAudioClient` and `IAudioRenderClient`, with
+      event-driven shared mode and opt-in exclusive mode.
+- [ ] Make shared mode accept the core's mix (48 kHz S16 stereo) with
+      `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY`.
+      In exclusive mode request the same format exactly and fall back to shared
+      on `AUDCLNT_E_UNSUPPORTED_FORMAT`, `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED`
+      or a period mismatch; log the chosen mode and never fail the launch when
+      the fallback works.
+- [ ] Register it end to end: a `wasapi` feature and dependency in
+      `xemu/meson.build` (headers plus `ole32`, `uuid`, `avrt`),
+      `audio/meson.build`, `audio/audio.c` (`audio_prio_list` and
+      `audio_create_pdos`), `qapi/audio.json` (`AudiodevDriver` and options), the
+      `-audio-drivers` probe and the QAPI/ABI baseline check if it covers the
+      audio schema.
+- [ ] Put `wasapi` before `dsound` in the audio priority list and add it to the
+      `audio_drv_list` choices in `xemu/meson_options.txt`, so `auto` selects it.
+      Verify `-audio wasapi`, `dsound`, `none` and `wav` on builds with and
+      without the driver.
+- [ ] Select endpoints by WASAPI endpoint ID, not the DirectSound GUID.
+      Enumerate with `IPropertyStore` for friendly names, add a Refresh path to
+      Settings, store the endpoint ID, and use `GetDefaultAudioEndpoint` when it
+      is unset or stale. Keep the shell model in step: `AudioBackends.Wasapi`,
+      Windows-only availability, the same device option key and the
+      `AudioChoices` label.
+- [ ] Handle device loss while running: register `IMMNotificationClient`, reopen
+      the default endpoint on `AUDCLNT_E_DEVICE_INVALIDATED`, removal or a
+      default-device change, and keep the guest audio path alive. A launch with
+      a missing endpoint falls back to the default with one warning.
+- [ ] Track buffer duration, padding and underruns. Expose mode, endpoint,
+      buffer duration and underrun count through the statistics ABI and the
+      Activity page, and write them to the core log.
+- [ ] Add the instrumented soak: at least 10 minutes of a known 48 kHz stereo
+      mix with zero underruns, plus a forced-stall run that proves the counter
+      fires. Hosted Windows runners have no audio endpoint, so the soak runs on
+      a self-hosted Windows machine with a real or virtual device; hosted jobs
+      compile and run `-audio-drivers` only.
+- [ ] Verify null, WAV capture and DirectSound remain selectable, and update
+      `docs/guides/audio.md`, `docs/reference/configuration.md`,
+      `docs/reference/architecture.md` (the manifest example),
+      `docs/reference/compatibility.md`, `XemuCoreProcess.cs`, the Audio settings
+      page and the `"wasapi"` expectation in `SettingsAndInputTests`.
 
-Acceptance: WASAPI plays the core's mix without underruns on Windows x64 and
-ARM64, a selected endpoint survives a normal launch, a missing endpoint falls
-back cleanly, and no other backend changes behavior.
-Likely files: `xemu/audio/`, `xemu/audio/audio.c`, `xemu/qapi/audio.json`,
-`xemu/audio/meson.build`, `src/XGrid.Core.Xemu/AudioBackends.cs`,
-`XemuCoreProcess.cs`, the shell audio settings and docs.
+Acceptance: shared mode plays the core's mix for 10 minutes without underruns on
+Windows x64 and ARM64 hardware; exclusive mode either plays the exact format or
+falls back once with a warning; `auto` picks WASAPI and DirectSound remains
+selectable; a selected endpoint survives a normal launch; a missing or removed
+endpoint falls back cleanly; null and WAV capture are unchanged.
+
+#### Cross-platform shell pad input
+
+Shell remapping, player assignment and rumble are Windows XInput only
+(`XInputGamepadReader`). On Linux and macOS the core reads its own SDL input, so
+the shell cannot remap pads, assign players or drive rumble. Native embedding in
+0.4.0 makes the gap visible.
+
+- [ ] Put XInput behind a small host-pad interface and add an SDL3/HID backend
+      that publishes the same `HostPad` records, player slots and rumble output.
+      Mapping and assignment stay in the shell; P/Invoke is limited to the host
+      API. If SDL3 in the shell proves too heavy, extend the core input ABI
+      instead.
+- [ ] Enumerate pads with stable IDs, friendly names and hot-plug handling;
+      keep the keyboard overlay and the per-port rumble neutral write.
+- [ ] Select exactly one input path per launch: shell pads where the backend is
+      available, and the core's SDL pads only on separate-window hosts that do
+      not use the shell sink, so a physical pad never appears twice.
+- [ ] Test players 1-4, keyboard merge, rumble, disconnect/reconnect and a
+      controller added while the game runs on Windows, Linux and macOS.
+
+Acceptance: the same pad mapping, player assignment and rumble work on all
+three hosts, and no host feeds one physical pad to two paths.
+Likely files: `src/XGrid.Input/`,
+`src/XGrid.Frontend.Avalonia/ViewModels/MainWindowViewModel.cs`,
+`XemuInputSink.cs`, `xemu/ui/xemu-input.c`, the Input settings page and docs.
 
 ## 3. Core enhancement backlog
 
 These are candidate additions to the custom core, ordered by leverage rather
-than by release. The two immediate tasks are tracked under
+than by release. The immediate input and audio tasks are tracked under
 [Core input and audio](#core-input-and-audio); the rest can land independently
-of the 0.4.0 platform milestone. Every item keeps the existing rules: emulation
-and the picture stay in the core, the shell selects behavior through the ABI,
-and upstream edits are recorded in `xemu/xemu-patches/`. Effort is S (days),
-M (weeks) or L (months).
+of the 0.4.0 platform milestone and the hardening work in section 4. Every item
+keeps the existing rules: emulation and the picture stay in the core, the shell
+selects behavior through the ABI, and upstream edits are recorded in
+`xemu/xemu-patches/`. Effort is S (days), M (weeks) or L (months).
 
 ### 3.1 Quick wins
 
@@ -233,16 +318,18 @@ M (weeks) or L (months).
 - [x] **Guest memory access (M)** - RAM-only physical read/write and a polling
       FNV hash through the in-process ABI; requests run on the core main loop,
       with a 1 MiB transfer limit and range validation. The shell exposes it as
-      `ICoreMemory`; a separate-process control channel is still open.
+      `ICoreMemory`. Guest RAM is not carried by the control channel, so this
+      remains an in-process feature.
 - [x] **Per-title patch engine (M)** - user-supplied JSON patch files matched
       by XBE title ID and optional certificate version; applied once through the
       guest memory ABI after the title starts. In-process hosting is required.
-- [x] **Cross-platform control channel (M)** — a token-authenticated loopback
+- [x] **Cross-platform control channel (M)** - a token-authenticated loopback
       TCP channel that gives the separate-process core the ABI operations
-      (pause/step, speed, snapshots and disc swap) on Windows, Linux and macOS.
-      The core writes its bound port to the working directory; the shell's
-      `XemuCoreProcess` maps the channel onto `ICorePlayback`,
-      `ISaveStateService` and `ICoreDiscs`, closing the documented parity gap.
+      (pause/step, speed, snapshots, disc swap and memory units) on Windows,
+      Linux and macOS. The core writes its bound port to the working directory;
+      the shell's `XemuCoreProcess` maps the channel onto `ICorePlayback`,
+      `ISaveStateService`, `ICoreDiscs` and `ICoreMemoryCards`, closing the
+      documented parity gap.
 - [x] **XMU save manager (M)** - attach/detach/list through a queued core ABI,
       live in both hosting modes and persisted through the generated
       `[input.peripherals.*]` configuration. The **Memory cards** page creates
@@ -259,9 +346,15 @@ M (weeks) or L (months).
       MJPEG AVI 1.0 fallback when x264 is unavailable. A memory ring keeps the
       last 30 seconds (up to 120 s or 7,200 frames) of encoded samples for
       `Ctrl+F9`. The shell only chooses paths and options; it never receives
-      pixels. Video-only for now; audio muxing remains open.
-- [ ] **Texture pack injection (L)** — hash uploaded textures after unswizzle
+      pixels.
+- [x] **Recording audio muxing (M)** - the APU's mixed buffer feeds the
+      recorder; live recordings and the replay ring carry 48 kHz stereo S16LE
+      audio. MP4 writes a QuickTime `sowt` PCM track and AVI an `auds` PCM
+      stream. Captured audio is resampled to the video duration for stable
+      sync.
+- [ ] **Texture pack injection (L)** - hash uploaded textures after unswizzle
       and substitute per-title DDS/PNG packs across GL, Vulkan and D3D11.
+      Deferred until test texture packs are available.
 - [x] **Direct Chihiro GD-ROM launch (M)** — **File → Open Chihiro GD-ROM...**
       accepts a cue/bin set, CHD, ZIP, XBOXOG ISO and FATX `.bin`, converts on
       first launch with the saved MAME key and caches the FATX image.
@@ -293,36 +386,141 @@ M (weeks) or L (months).
       Block-device state is part of the snapshot, so input replay is the first
       step; treat this as a research project, not a quick addition.
 
-### 3.5 Recommended order
+### 3.5 Backlog order
 
-1. Finish the shell-pad rumble manual test, then WASAPI (section 2).
-2. Build the next flagship feature: texture packs (core video recording with
-   MP4 replay, input recording and the control channel are now implemented).
-3. Treat D3D11 zero-copy, core-native Chihiro GD-ROM mount and rewind as
-   longer projects.
+1. Texture packs when test packs exist; the substitution hooks are in place.
+2. D3D11 zero-copy presentation and the remaining parity work.
+3. Core-native Chihiro GD-ROM mount.
+4. Disc/video accuracy and APU/Chihiro audio.
+5. CPU clock control; rewind stays a research project.
 
-The control channel and memory-unit manager close the separate-process parity
-gap; texture packs are the next high-leverage differentiator.
+## 4. Reliability, data safety and engineering hygiene
 
-## 5. Non-goals
+Sections 2 and 3 cover features. This section covers the failures that are
+cheap to prevent now and expensive to debug after release. Two controls already
+exist and should not be rebuilt: `SettingsStore` writes through a temp file and
+backs up corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with
+an `osv-scanner` pass.
+
+### 4.1 Quick Resume and snapshot compatibility
+
+The shell has four manual save slots but no autosave or resume. Add a resume
+snapshot on pause, stop and a configurable interval, and offer it on the next
+launch.
+
+- [ ] Write the resume snapshot to a temp file and rename it into place; never
+      touch the four manual slots.
+- [ ] On the next launch, offer Resume. Declining, or a successful resume,
+      deletes the snapshot.
+- [ ] Record the core build, title ID and timestamp beside the snapshot. Warn
+      when the build differs and let the user cancel instead of failing during
+      the load.
+- [ ] Test a crash, a forced power loss and a core rebase.
+
+Acceptance: a crashed or cleanly stopped session offers the last stable snapshot
+on the next launch, declining removes it, and no snapshot from another build is
+loaded without a warning.
+Effort M.
+
+### 4.2 Crash safety and safe mode
+
+Managed exceptions are logged, but an unexpected native core exit leaves no
+dump and no way back in. Add:
+
+- [ ] Write a crash marker with the launch plan before the core starts and clear
+      it on a clean stop.
+- [ ] Capture a Windows minidump (`MiniDumpWriteDump`) and a backtrace or core
+      dump on Linux and macOS when the core dies unexpectedly.
+- [ ] After two consecutive crashes, offer safe mode: null audio and the OpenGL
+      renderer. A one-click "start normally" clears the marker.
+- [ ] Add a forced-crash test in a debug build.
+
+Acceptance: a crash produces a reportable dump, the next launch offers safe
+mode, and normal mode remains one click away.
+Effort S-M.
+
+### 4.3 Settings and memory-card data safety
+
+`settings.json` is already safe on write. The cards and caches need the same
+care.
+
+- [ ] Add an explicit settings schema version and a migration chain. Refuse a
+      file from a newer schema with a readable message instead of silently
+      normalizing unknown fields.
+- [ ] Back up a memory-card image before a rewrite and offer Restore in the
+      card page. Use temp + rename for card and cache writes.
+- [ ] Test corrupt JSON, a read-only folder, a full disk and an interrupted
+      write.
+
+Acceptance: no edit can leave a card half-written, and an interrupted save
+leaves the previous file intact.
+Effort S-M.
+
+### 4.4 Parser fuzzing
+
+Upstream xemu has OSS-Fuzz targets; XGrid's XBE, FATX, XDVDFS and ZAR readers
+do not.
+
+- [ ] Add fuzz targets for the certificate and section parser, FATX
+      directories, XDVDFS and ZAR entry tables.
+- [ ] Run a short corpus in CI and a longer pass nightly; keep new crashes as
+      regression inputs under `tests/`.
+
+Acceptance: the parsers survive malformed and truncated inputs without
+exceptions, hangs or out-of-memory reads.
+Effort S-M.
+
+## 5. Implementation order
+
+Order by dependency and risk, not by the order of the sections. Each step is one
+logical change with tests, docs and provenance.
+
+1. **Close the input ABI** - finish the shell-pad rumble manual test. It proves
+   the 48-byte pad record and the output tail before a second input backend is
+   added.
+2. **Native-core CI on Windows** - add x64 and ARM64 jobs that build the tracked
+   tree and smoke `-audio-drivers` plus a headless null run. WASAPI and D3D11
+   cannot be regression-tested until this exists.
+3. **WASAPI** - driver, priority, endpoint selection and fallback, telemetry,
+   soak, shell and docs. This closes the active audio milestone.
+4. **0.4.0 embedding** - macOS `NSView`, X11 reparent, and input/audio parity on
+   the embedded surface. Start cross-platform shell pad input in parallel; the
+   embedded hosts are where it matters.
+5. **Hardening** - Quick Resume and snapshot sidecars, crash dumps and safe
+   mode, settings migration and card backups. These are independent of the
+   renderer work and can land in any order.
+6. **Services and performance** - netplay end-to-end/lobby version, benchmark
+   baselines, update download and verification.
+7. **Polish** - multi-disc playlists, handheld/Steam Deck validation.
+8. **Backlog** - texture packs, D3D11 zero-copy, core-native Chihiro mount,
+   disc/video accuracy, APU/Chihiro audio, CPU clock, rewind research.
+
+Release engineering runs alongside the list: the native media producer and the
+0.3.1 work are independent of steps 3-8, and 0.4.0 needs step 4.
+
+## 6. Non-goals
 
 - Treating the managed validation oracle as the product path.
 - Shipping firmware, BIOS images, EEPROMs, HDD images or game data.
 - Replacing xemu's device emulation with a new implementation.
+- Silent or unsigned update installation; the update action downloads, verifies
+  and opens the installer.
 
-## 6. Definition of done
+## 7. Definition of done
 
 A change is done when:
 
 - it builds with warnings as errors;
 - tests cover the new behavior;
 - `dotnet format --verify-no-changes` is clean;
-- the native core still builds when touched;
+- the native core still builds when touched, on Windows and Linux;
 - documentation and `wiki/` are updated;
 - license/provenance records are updated for ported code;
+- schema, ABI and manifest changes update their baselines and migration tests;
+- data-format changes include backup and recovery coverage;
 - the package gate passes for release-affecting changes.
 
-## 7. Documentation
+## 8. Documentation
 
 - `docs/index.md` — user documentation home.
 - `docs/reference/architecture.md` — architecture.
