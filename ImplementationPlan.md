@@ -96,7 +96,7 @@ release work is:
       exists but cannot fetch it; add an explicit Download action that retrieves
       the release asset, verifies the published SHA-256 and opens the installer
       or archive. Never install silently.
-- [ ] Dry-run the release workflow with `publish=false` against 0.4.0 media and
+- [x] Dry-run the release workflow with `publish=false` against 0.4.0 media and
       confirm every smoke job before enabling a published release.
 - [ ] Ship 0.4.0 with the false bug-report fix (`630ab1c9`), the compatibility
       matrix, the release-workflow fixes and any installer/DMG follow-ups.
