@@ -22,11 +22,32 @@ runs:
           mingw-w64-x86_64-pixman mingw-w64-x86_64-zlib
           mingw-w64-x86_64-zstd mingw-w64-x86_64-lz4
           mingw-w64-x86_64-sdl3 mingw-w64-x86_64-libepoxy
-          mingw-w64-x86_64-libx264 mingw-w64-x86_64-libusb
+          mingw-w64-x86_64-libx264
           mingw-w64-x86_64-libpcap mingw-w64-x86_64-libsamplerate
           mingw-w64-x86_64-gmp mingw-w64-x86_64-curl
           mingw-w64-x86_64-vulkan-headers mingw-w64-x86_64-vulkan-loader
           diffutils make tar gzip
+
+    - name: Restore the MINGW64 libusb package
+      # MSYS2 dropped mingw-w64-x86_64-libusb from the MINGW64 database but
+      # still publishes the signed package file. Pin it so the release core
+      # keeps QEMU's USB passthrough until the Windows build moves to UCRT64.
+      if: inputs.arch != 'arm64'
+      shell: pwsh
+      run: |
+        $name = 'mingw-w64-x86_64-libusb-1.0.30-1-any.pkg.tar.zst'
+        $expected = '124edc26b009678a4c5e759481a364abf63ed7f2f49a53092e8bd0a47c0c0740'
+        $path = Join-Path $env:RUNNER_TEMP $name
+        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name" -OutFile $path
+        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name.sig" -OutFile "$path.sig"
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+          throw "libusb package hash mismatch: $actual"
+        }
+        & 'C:\msys64\usr\bin\pacman.exe' --noconfirm -U $path
+        if ($LASTEXITCODE -ne 0) {
+          throw 'pacman could not install the pinned libusb package'
+        }
 
     - name: Install MSYS2 CLANGARM64
       if: inputs.arch == 'arm64'
