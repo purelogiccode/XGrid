@@ -26,26 +26,29 @@ created on the same port.
 > Ejecting while a game or the dashboard is writing can corrupt a save. Power
 > off first when you can.
 
-## Browse, export and import saves
+## Browse and manage saves
 
 Select a slot to see its FATX tree. Folders open in place; **Up** returns to the
 parent. Select a file and choose **Export...** to copy it to the host.
 
-**Import...** copies one host file into the current folder under the same name.
-The name must be printable ASCII of at most 42 characters, and the card must
-have enough free clusters. The card is rewritten through a temporary copy and
-read back before it replaces the original, so a failed import leaves the card
-unchanged.
+- **Import...** copies one host file into the current folder under the same
+  name. FATX names are printable ASCII of at most 42 characters.
+- **New folder** creates a folder in the current location.
+- **Rename...** changes an entry's name. Renaming a game's save folder can make
+  the game stop finding that save; rename files inside a save folder instead
+  unless you know the title tolerates a new folder name.
+- **Delete** prompts for confirmation. Deleting a folder also deletes
+  everything inside it. Deletion is permanent.
 
-Import requires the card to be **ejected**. The button is disabled while a
-running console has the card attached, because the emulated device must release
-the image before its file can be replaced. Import to a folder, then attach the
-card again.
+Every change requires the card to be **ejected**. The buttons are disabled while
+a running console has the card attached, because the emulated device must
+release the image before its file can be replaced. Each edit is written to a
+temporary copy, read back to verify it and only then moved over the original, so
+a failed edit leaves the card unchanged. The browser does not overwrite an
+existing name.
 
-- The browser cannot rename or delete saves, and it does not overwrite an
-  existing name.
-- A card may be read while the console runs, but a file being written at that
-  moment may be incomplete. Export after the game has finished saving.
+A card may be read while the console runs, but a file being written at that
+moment may be incomplete. Export after the game has finished saving.
 
 ## Hosting modes
 
@@ -87,7 +90,9 @@ as it would a real memory unit; XGrid only creates the initial FATX volume.
 | The browser shows an empty folder | The card is blank, or the save was not written by the guest yet. |
 | "The memory card does not have enough free space" | The imported file is larger than the card's free clusters. |
 | "The file name is longer than 42 characters" or "contains characters FATX cannot store" | Rename the host file to printable ASCII of at most 42 characters. |
-| Import is disabled | Eject the card first; a mounted card cannot be rewritten. |
+| Import, rename, delete or new folder is disabled | Eject the card first; a mounted card cannot be rewritten. |
+| "An entry named ... already exists" | Choose a different name; the browser never overwrites. |
+| "Directory nesting is too deep to delete safely" | The card's FATX tree is damaged. Export anything readable and use a fresh image. |
 
 See [Configuration](../reference/configuration.md) for the `MemoryCards` setting
 and the generated peripheral sections.

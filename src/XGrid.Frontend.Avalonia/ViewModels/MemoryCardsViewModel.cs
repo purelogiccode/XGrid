@@ -58,13 +58,17 @@ public sealed class MemoryCardEntryItem
     /// <param name="size">Entry size in bytes.</param>
     /// <param name="open">Callback for a directory.</param>
     /// <param name="export">Callback for a file.</param>
+    /// <param name="rename">Callback that starts a rename.</param>
+    /// <param name="delete">Callback that starts a delete.</param>
     public MemoryCardEntryItem(
         string name,
         string path,
         bool isDirectory,
         uint size,
         Func<MemoryCardEntryItem, Task> open,
-        Func<MemoryCardEntryItem, Task> export)
+        Func<MemoryCardEntryItem, Task> export,
+        Func<MemoryCardEntryItem, Task> rename,
+        Func<MemoryCardEntryItem, Task> delete)
     {
         Name = name;
         Path = path;
@@ -72,6 +76,8 @@ public sealed class MemoryCardEntryItem
         SizeLabel = isDirectory ? string.Empty : FormatSize(size);
         OpenCommand = new AsyncRelayCommand(() => open(this), () => IsDirectory);
         ExportCommand = new AsyncRelayCommand(() => export(this), () => !IsDirectory);
+        RenameCommand = new AsyncRelayCommand(() => rename(this));
+        DeleteCommand = new AsyncRelayCommand(() => delete(this));
     }
 
     /// <summary>Gets the entry name.</summary>
@@ -91,6 +97,12 @@ public sealed class MemoryCardEntryItem
 
     /// <summary>Gets the command that exports a file.</summary>
     public IAsyncRelayCommand ExportCommand { get; }
+
+    /// <summary>Gets the command that starts renaming this entry.</summary>
+    public IAsyncRelayCommand RenameCommand { get; }
+
+    /// <summary>Gets the command that starts deleting this entry.</summary>
+    public IAsyncRelayCommand DeleteCommand { get; }
 
     private static string FormatSize(uint size)
     {
@@ -134,6 +146,30 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     [ObservableProperty]
     private bool _hasEntries;
 
+    [ObservableProperty]
+    private bool _isRenameOpen;
+
+    [ObservableProperty]
+    private string _renameText = string.Empty;
+
+    [ObservableProperty]
+    private string _renamePrompt = string.Empty;
+
+    [ObservableProperty]
+    private bool _isDeletePending;
+
+    [ObservableProperty]
+    private string _deletePrompt = string.Empty;
+
+    [ObservableProperty]
+    private bool _isNewFolderOpen;
+
+    [ObservableProperty]
+    private string _newFolderText = string.Empty;
+
+    private MemoryCardEntryItem? _renameEntry;
+    private MemoryCardEntryItem? _deleteEntry;
+
     /// <summary>Creates the memory-cards page.</summary>
     /// <param name="shell">Application shell.</param>
     public MemoryCardsViewModel(MainWindowViewModel shell)
@@ -166,14 +202,15 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     public bool CanEject => SelectedSlot?.HasImage == true && !IsBusy;
 
     /// <summary>
-    /// Gets a value indicating whether a file can be imported. The card must
-    /// not be attached to a running core while its image is rewritten.
+    /// Gets a value indicating whether the card's contents can be edited. The
+    /// card must not be attached to a running core while its image is rewritten.
     /// </summary>
-    public bool CanImport => SelectedSlot is { HasImage: true, IsAttached: false } && !IsBusy;
+    public bool CanEdit => SelectedSlot is { HasImage: true, IsAttached: false } && !IsBusy;
 
     /// <summary>Refreshes the slot states from the saved configuration and the core.</summary>
     public void OnNavigatedTo()
     {
+        CloseEditors();
         UpdateSlotStates();
         ReloadEntries();
     }
@@ -181,13 +218,15 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     partial void OnSelectedSlotChanged(MemoryCardSlotItem? value)
     {
         _browserPath = "\\";
+        CloseEditors();
         ReloadEntries();
         AttachCommand.NotifyCanExecuteChanged();
         EjectCommand.NotifyCanExecuteChanged();
         ImportCommand.NotifyCanExecuteChanged();
+        NewFolderCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanAttach));
         OnPropertyChanged(nameof(CanEject));
-        OnPropertyChanged(nameof(CanImport));
+        OnPropertyChanged(nameof(CanEdit));
     }
 
     [RelayCommand(CanExecute = nameof(CanAttach))]
@@ -289,27 +328,10 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         ReloadEntries();
     }
 
-    [RelayCommand(CanExecute = nameof(CanImport))]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private async Task ImportAsync()
     {
-        MemoryCardSlotItem? slot = SelectedSlot;
-        if (slot is null)
-        {
-            return;
-        }
-
-        if (Shell.IsRunning && Shell.CoreMemoryCards?.IsAttached(slot.Player, slot.Slot) == true)
-        {
-            Report("Eject the memory card before importing.", error: true);
-            UpdateSlotStates();
-            return;
-        }
-
-        int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
-        string cardPath = index < Shell.Config.MemoryCards.Length
-            ? Shell.Config.MemoryCards[index] ?? string.Empty
-            : string.Empty;
-        if (string.IsNullOrWhiteSpace(cardPath))
+        if (!EnsureEditable(out string cardPath))
         {
             return;
         }
@@ -330,6 +352,175 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         {
             Report("The save could not be imported: " + exception.Message, error: true);
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private void NewFolder()
+    {
+        if (!EnsureEditable(out _))
+        {
+            return;
+        }
+
+        IsNewFolderOpen = true;
+        IsRenameOpen = false;
+        IsDeletePending = false;
+        NewFolderText = string.Empty;
+    }
+
+    [RelayCommand]
+    private void CommitNewFolder()
+    {
+        if (!IsNewFolderOpen || !EnsureEditable(out string cardPath))
+        {
+            return;
+        }
+
+        try
+        {
+            MemoryCardWriter.CreateDirectory(cardPath, _browserPath, NewFolderText.Trim());
+            IsNewFolderOpen = false;
+            Report("Folder created.", error: false);
+            ReloadEntries();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Report("The folder could not be created: " + exception.Message, error: true);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelNewFolder()
+    {
+        IsNewFolderOpen = false;
+    }
+
+    private Task BeginRenameAsync(MemoryCardEntryItem entry)
+    {
+        if (!EnsureEditable(out _))
+        {
+            return Task.CompletedTask;
+        }
+
+        _renameEntry = entry;
+        RenameText = entry.Name;
+        RenamePrompt = $"Rename '{entry.Name}'";
+        IsRenameOpen = true;
+        IsDeletePending = false;
+        IsNewFolderOpen = false;
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private void CommitRename()
+    {
+        if (_renameEntry is not { } entry || !EnsureEditable(out string cardPath))
+        {
+            return;
+        }
+
+        try
+        {
+            MemoryCardWriter.Rename(cardPath, _browserPath, entry.Name, RenameText.Trim());
+            IsRenameOpen = false;
+            _renameEntry = null;
+            Report("Renamed to " + RenameText.Trim() + ".", error: false);
+            ReloadEntries();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Report("The entry could not be renamed: " + exception.Message, error: true);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelRename()
+    {
+        IsRenameOpen = false;
+        _renameEntry = null;
+    }
+
+    private Task BeginDeleteAsync(MemoryCardEntryItem entry)
+    {
+        if (!EnsureEditable(out _))
+        {
+            return Task.CompletedTask;
+        }
+
+        _deleteEntry = entry;
+        DeletePrompt = entry.IsDirectory
+            ? $"Delete '{entry.Name}' and everything inside it?"
+            : $"Delete '{entry.Name}'?";
+        IsDeletePending = true;
+        IsRenameOpen = false;
+        IsNewFolderOpen = false;
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private void CommitDelete()
+    {
+        if (_deleteEntry is not { } entry || !EnsureEditable(out string cardPath))
+        {
+            return;
+        }
+
+        try
+        {
+            MemoryCardWriter.Delete(cardPath, _browserPath, entry.Name, entry.IsDirectory);
+            IsDeletePending = false;
+            _deleteEntry = null;
+            Report("Deleted " + entry.Name + ".", error: false);
+            ReloadEntries();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Report("The entry could not be deleted: " + exception.Message, error: true);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelDelete()
+    {
+        IsDeletePending = false;
+        _deleteEntry = null;
+    }
+
+    private void CloseEditors()
+    {
+        IsRenameOpen = false;
+        IsDeletePending = false;
+        IsNewFolderOpen = false;
+        _renameEntry = null;
+        _deleteEntry = null;
+    }
+
+    private bool EnsureEditable(out string cardPath)
+    {
+        cardPath = string.Empty;
+        MemoryCardSlotItem? slot = SelectedSlot;
+        if (slot is null || IsBusy)
+        {
+            return false;
+        }
+
+        int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
+        cardPath = index < Shell.Config.MemoryCards.Length
+            ? Shell.Config.MemoryCards[index] ?? string.Empty
+            : string.Empty;
+        if (string.IsNullOrWhiteSpace(cardPath))
+        {
+            return false;
+        }
+
+        if (Shell.IsRunning && Shell.CoreMemoryCards?.IsAttached(slot.Player, slot.Slot) == true)
+        {
+            Report("Eject the memory card before changing its contents.", error: true);
+            UpdateSlotStates();
+            return false;
+        }
+
+        return true;
     }
 
     private void UseImage(MemoryCardSlotItem slot, string path)
@@ -390,9 +581,10 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         AttachCommand.NotifyCanExecuteChanged();
         EjectCommand.NotifyCanExecuteChanged();
         ImportCommand.NotifyCanExecuteChanged();
+        NewFolderCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanAttach));
         OnPropertyChanged(nameof(CanEject));
-        OnPropertyChanged(nameof(CanImport));
+        OnPropertyChanged(nameof(CanEdit));
         _timer.Start();
     }
 
@@ -452,10 +644,11 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
         OnPropertyChanged(nameof(CanAttach));
         OnPropertyChanged(nameof(CanEject));
-        OnPropertyChanged(nameof(CanImport));
+        OnPropertyChanged(nameof(CanEdit));
         AttachCommand.NotifyCanExecuteChanged();
         EjectCommand.NotifyCanExecuteChanged();
         ImportCommand.NotifyCanExecuteChanged();
+        NewFolderCommand.NotifyCanExecuteChanged();
     }
 
     private void ReloadEntries()
@@ -500,7 +693,9 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
                     entry.IsDirectory,
                     entry.Size,
                     OpenDirectoryAsync,
-                    ExportAsync));
+                    ExportAsync,
+                    BeginRenameAsync,
+                    BeginDeleteAsync));
             }
 
             HasEntries = Entries.Count > 0;

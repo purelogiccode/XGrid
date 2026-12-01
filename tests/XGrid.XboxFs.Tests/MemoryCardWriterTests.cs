@@ -145,6 +145,167 @@ public sealed class MemoryCardWriterTests : IDisposable
         Assert.Equal("new file", Encoding.ASCII.GetString(image.ReadFile("\\new.bin")));
     }
 
+    [Fact]
+    public void CreateDirectory_CreatesAnEmptyFolder()
+    {
+        string card = Card("mkdir.img");
+
+        MemoryCardWriter.CreateDirectory(card, "\\", "SAVEDATA");
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory("\\"));
+        Assert.True(entry.IsDirectory);
+        Assert.Equal("SAVEDATA", entry.Name);
+        Assert.Empty(image.ListDirectory("\\SAVEDATA"));
+    }
+
+    [Fact]
+    public void CreateDirectory_RefusesADuplicateName()
+    {
+        string card = Card("mkdir-dup.img");
+        MemoryCardWriter.CreateDirectory(card, "\\", "SAVEDATA");
+
+        IOException error = Assert.Throws<IOException>(
+            () => MemoryCardWriter.CreateDirectory(card, "\\", "savedata"));
+        Assert.Contains("already exists", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rename_RenamesAFile()
+    {
+        string card = Card("rename-file.img");
+        string source = Source("old.txt", "rename me");
+        MemoryCardWriter.Import(card, "\\", source);
+
+        MemoryCardWriter.Rename(card, "\\", "old.txt", "NEW.TXT");
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory("\\"));
+        Assert.Equal("NEW.TXT", entry.Name);
+        Assert.Equal("rename me", Encoding.ASCII.GetString(image.ReadFile("\\NEW.TXT")));
+    }
+
+    [Fact]
+    public void Rename_RenamesAFolderAndKeepsItsContents()
+    {
+        string card = Card("rename-dir.img");
+        MemoryCardWriter.CreateDirectory(card, "\\", "SAVEDATA");
+        string source = Source("slot.dat", "inside");
+        MemoryCardWriter.Import(card, "\\SAVEDATA", source);
+
+        MemoryCardWriter.Rename(card, "\\", "SAVEDATA", "BACKUP");
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        Assert.Throws<DirectoryNotFoundException>(() => image.ListDirectory("\\SAVEDATA"));
+        Assert.Equal("inside", Encoding.ASCII.GetString(image.ReadFile("\\BACKUP\\slot.dat")));
+    }
+
+    [Fact]
+    public void Rename_RefusesADuplicateName()
+    {
+        string card = Card("rename-dup.img");
+        MemoryCardWriter.Import(card, "\\", Source("a.txt", "a"));
+        MemoryCardWriter.Import(card, "\\", Source("b.txt", "b"));
+
+        IOException error = Assert.Throws<IOException>(
+            () => MemoryCardWriter.Rename(card, "\\", "a.txt", "b.txt"));
+        Assert.Contains("already exists", error.Message, StringComparison.Ordinal);
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        Assert.Equal("a", Encoding.ASCII.GetString(image.ReadFile("\\a.txt")));
+        Assert.Equal("b", Encoding.ASCII.GetString(image.ReadFile("\\b.txt")));
+    }
+
+    [Fact]
+    public void Rename_CanChangeOnlyTheCase()
+    {
+        string card = Card("rename-case.img");
+        MemoryCardWriter.Import(card, "\\", Source("save.dat", "case"));
+
+        MemoryCardWriter.Rename(card, "\\", "save.dat", "SAVE.DAT");
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        Assert.Equal("SAVE.DAT", Assert.Single(image.ListDirectory("\\")).Name);
+    }
+
+    [Fact]
+    public void Rename_RefusesAMissingEntry()
+    {
+        string card = Card("rename-missing.img");
+
+        Assert.Throws<FileNotFoundException>(
+            () => MemoryCardWriter.Rename(card, "\\", "missing.txt", "new.txt"));
+    }
+
+    [Fact]
+    public void Delete_RemovesAFile()
+    {
+        string card = Card("delete-file.img");
+        MemoryCardWriter.Import(card, "\\", Source("remove.txt", "remove"));
+
+        MemoryCardWriter.Delete(card, "\\", "remove.txt", recursive: false);
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        Assert.Empty(image.ListDirectory("\\"));
+    }
+
+    [Fact]
+    public void Delete_RemovesAnEmptyFolder()
+    {
+        string card = Card("delete-empty-dir.img");
+        MemoryCardWriter.CreateDirectory(card, "\\", "EMPTY");
+
+        MemoryCardWriter.Delete(card, "\\", "EMPTY", recursive: false);
+
+        using MemoryCardImage image = MemoryCardImage.Open(card);
+        Assert.Empty(image.ListDirectory("\\"));
+    }
+
+    [Fact]
+    public void Delete_RefusesANonEmptyFolderWithoutRecursion()
+    {
+        string card = Card("delete-nonempty.img");
+        MemoryCardWriter.CreateDirectory(card, "\\", "SAVEDATA");
+        MemoryCardWriter.Import(card, "\\SAVEDATA", Source("slot.dat", "keep"));
+        byte[] before = File.ReadAllBytes(card);
+
+        IOException error = Assert.Throws<IOException>(
+            () => MemoryCardWriter.Delete(card, "\\", "SAVEDATA", recursive: false));
+        Assert.Contains("not empty", error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(card));
+    }
+
+    [Fact]
+    public void Delete_RemovesANonEmptyFolderRecursively()
+    {
+        string card = Card("delete-recursive.img");
+        MemoryCardWriter.CreateDirectory(card, "\\", "SAVEDATA");
+        MemoryCardWriter.CreateDirectory(card, "\\SAVEDATA", "SUB");
+        MemoryCardWriter.Import(card, "\\SAVEDATA", Source("one.dat", "one"));
+        MemoryCardWriter.Import(card, "\\SAVEDATA\\SUB", Source("two.dat", "two"));
+
+        MemoryCardWriter.Delete(card, "\\", "SAVEDATA", recursive: true);
+
+        using (MemoryCardImage image = MemoryCardImage.Open(card))
+        {
+            Assert.Empty(image.ListDirectory("\\"));
+        }
+
+        string replacement = Source("replacement.bin", new string('R', 5000));
+        MemoryCardWriter.Import(card, "\\", replacement);
+        using MemoryCardImage reopened = MemoryCardImage.Open(card);
+        Assert.Equal(5000, reopened.ReadFile("\\replacement.bin").Length);
+    }
+
+    [Fact]
+    public void Delete_RefusesAMissingEntry()
+    {
+        string card = Card("delete-missing.img");
+
+        Assert.Throws<FileNotFoundException>(
+            () => MemoryCardWriter.Delete(card, "\\", "missing.txt", recursive: false));
+    }
+
     private string Card(string name)
     {
         string path = Path.Combine(_directory, name);

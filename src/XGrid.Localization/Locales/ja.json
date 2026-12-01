@@ -754,6 +754,22 @@
     "ui.manage_memory_cards_and_save_data": "Manage memory cards and save data",
     "ui.manage_xbox_memory_units_and_export_saves": "Manage Xbox memory units and export saves",
     "ui.import": "Import...",
-    "ui.copy_a_file_into_the_current_folder_eject_the_card_first": "Copy a file into the current folder (eject the card first)"
+    "ui.copy_a_file_into_the_current_folder_eject_the_card_first": "Copy a file into the current folder (eject the card first)",
+    "ui.new_folder": "New folder",
+    "ui.create_a_folder_in_the_current_location_eject_the_card_first": "Create a folder in the current location (eject the card first)",
+    "ui.folder_name": "Folder name",
+    "ui.name_for_the_new_folder": "Name for the new folder",
+    "ui.create_the_folder": "Create the folder",
+    "ui.cancel_creating_a_folder": "Cancel creating a folder",
+    "ui.rename": "Rename...",
+    "ui.rename_the_selected_entry_eject_the_card_first": "Rename the selected entry (eject the card first)",
+    "ui.new_name": "New name",
+    "ui.new_name_for_the_selected_entry": "New name for the selected entry",
+    "ui.save_the_new_name": "Save the new name",
+    "ui.cancel_rename": "Cancel rename",
+    "ui.delete": "Delete",
+    "ui.delete_the_selected_entry_eject_the_card_first": "Delete the selected entry (eject the card first)",
+    "ui.delete_permanently": "Delete permanently",
+    "ui.cancel_delete": "Cancel delete"
   }
 }

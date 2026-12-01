@@ -182,8 +182,8 @@ card is bound or unbound, including cards restored from the generated
 `[input.peripherals.*]` configuration. That keeps the shell's list accurate
 without reading input state from its own thread. The shell-side FATX reader
 (`src/XGrid.XboxFs/MemoryCardImage.cs`) creates blank 8 MiB cards and lists or
-exports saves; `MemoryCardWriter` imports a file into a detached card. The core
-owns the live device.
+exports saves; `MemoryCardWriter` imports, creates folders, renames and deletes
+entries on a detached card. The core owns the live device.
 
 ### Separate-process control channel
 

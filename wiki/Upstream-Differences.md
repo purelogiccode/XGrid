@@ -18,7 +18,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Renderers | OpenGL, Vulkan, NULL | Direct3D 11 development backend, disabled in release; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, integer scaling and overscan |
 | Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
-| Memory cards | No host API | XMU attach/detach/list in both hosting modes, plus shell-side FATX create, browse, import and export |
+| Memory cards | No host API | XMU attach/detach/list in both hosting modes, plus shell-side FATX create, browse, import/export, folders, rename and delete |
 | Tooling | None | RAM-only guest memory read/write and polling hash over the in-process ABI, plus core-side input recording and replay |
 | Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock |
 | Save states | Core snapshot UI | Shell slots + session state over the ABI or control channel |

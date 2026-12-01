@@ -246,11 +246,11 @@ M (weeks) or L (months).
 - [x] **XMU save manager (M)** - attach/detach/list through a queued core ABI,
       live in both hosting modes and persisted through the generated
       `[input.peripherals.*]` configuration. The **Memory cards** page creates
-      blank 8 MB FATX cards, lists them per controller slot, and exports or
-      imports saves with a FATX browser. Import requires the card to be ejected
-      while the image is rewritten. XBLC is the Live Communicator headset, not
-      storage, so it is not part of the save manager. In-place rename/delete
-      remain follow-ups.
+      blank 8 MB FATX cards, lists them per controller slot, and browses,
+      imports, exports, organizes, renames and deletes saves with a FATX
+      browser. Every edit requires the card to be ejected while the image is
+      rewritten. XBLC is the Live Communicator headset, not storage, so it is
+      not part of the save manager.
 
 ### 3.3 Flagship differentiators
 

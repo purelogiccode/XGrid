@@ -54,7 +54,7 @@ hooks.
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
 | **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace and guest virtual-clock scale; the shell uses 4× and can reach both hosting modes |
 | **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the in-process ABI or the separate-process control channel |
-| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the ABI and control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports and exports 8 MB FATX cards |
+| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the ABI and control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports, exports, organizes and deletes 8 MB FATX card entries |
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to an existing EEPROM, preserving its keys and identity; the shell resolves the region from the disc's XBE certificate |
 | **Audio** | QEMU audio backends | Backends **plus** DirectSound device GUIDs and the `-audio-drivers` probe |

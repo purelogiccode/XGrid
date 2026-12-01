@@ -36,8 +36,8 @@ and renderers.
 | Sega Chihiro GD-ROM sources | Supported through **File → Open Chihiro GD-ROM...**; cue/bin, CHD, ZIP and XBOXOG ISO are prepared and cached on first launch, and a GD-ROM needs its MAME key ZIP |
 | Chihiro cabinet controls, cards and force feedback | Supported; see [Chihiro controls](../guides/chihiro-controls.md) |
 | Four save-state slots | Supported in-process and through the separate-process control channel |
-| Xbox memory units (XMU) | Supported: 8 MB FATX images, attach/eject in both hosting modes, browse and export |
-| Memory-unit save import | Supported for one file at a time; the card must be ejected while the image is rewritten |
+| Xbox memory units (XMU) | Supported: 8 MB FATX images, attach/eject in both hosting modes, browse, export and edit |
+| Memory-unit save management | Import, new folder, rename and delete (folders recursively) for one entry at a time; the card must be ejected while the image is rewritten |
 | Automatic session save/resume | Supported in both hosting modes; one `xgrid-session` snapshot |
 | Pause, frame step and speed | Supported in both hosting modes |
 | Powered-off screen and stay-open mode | Supported |

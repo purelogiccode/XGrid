@@ -319,10 +319,11 @@ bind and unbind to `xgrid-core/xmu/` so the shell's slot list stays accurate
 without reading input state from its own thread.
 
 The live device belongs to the core. The shell's `MemoryCardImage` opens the
-same file for shared reading to list and export saves. Import writes a temporary
-copy of a detached card, reads the new file back to verify it and only then
-replaces the image; a card mounted on a running core cannot be imported into.
-Creating a blank card is likewise a host-side image write before attachment.
+same file for shared reading to list and export saves. Import, new folder,
+rename and delete write a temporary copy of a detached card, verify the result,
+and only then replace the image; a card mounted on a running core cannot be
+edited. Creating a blank card is likewise a host-side image write before
+attachment.
 
 ## Headless display sink
 

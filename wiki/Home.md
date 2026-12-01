@@ -67,7 +67,8 @@ display/input plumbing, screenshots and packaging.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
 - **Save data:** Xbox memory units in controller expansion slots, with card
-  creation, attach/eject, browsing and save import/export.
+  creation, attach/eject, browsing, folder organization and save
+  import/export/rename/delete.
 - **Patches:** user-supplied JSON per-title patches matched by XBE title ID and
   certificate version.
 - **Tooling:** RAM-only guest memory read/write and a polling change hash

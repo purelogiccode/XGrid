@@ -36,7 +36,7 @@ change next.
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; video recording remains video-only in this release |
 | **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
-| **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, export and import saves |
+| **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the in-process ABI, plus core-side input recording and replay |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
@@ -118,7 +118,7 @@ Read [Save states](guides/save-states.md).
 
 The **Memory cards** page manages Xbox memory units in the two expansion slots
 on each controller. Create a blank 8 MB FATX card or attach an existing image,
-then browse its folders and export or import save files. Cards configured while the
+then browse, organize, import or export save files. Cards configured while the
 console is off are restored at the next power-on; a running console attaches and
 ejects them through the ABI or the local control channel.
 

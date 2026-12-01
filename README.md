@@ -78,7 +78,8 @@ application.
   optional automatic session snapshot that resumes when Power On / Off starts
   the dashboard.
 - **Memory cards and save data.** Attach or create 8 MB FATX memory units in
-  controller expansion slots, then browse, export or import saves from the shell.
+  controller expansion slots, then browse, import/export, organize and delete
+  saves from the shell.
 - **Arcade support.** Sega Chihiro netboot images and direct GD-ROM sources with
   cabinet settings, linked cabinets, card readers, light guns and force feedback.
 - **A picture the core owns.** The emulator renders, filters and overlays every
@@ -100,7 +101,7 @@ application.
 | **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux), nearest/bilinear/scanline/CRT filters, colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; video recording remains video-only in this release |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
-| **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, export and import saves |
+| **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
