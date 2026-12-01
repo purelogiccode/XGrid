@@ -60,9 +60,26 @@ public sealed class AudioChoicesTests : IDisposable
     }
 
     [Fact]
+    public void Keys_OffersWasapiAndDirectSoundOnWindowsWithoutAManifest()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        IReadOnlyList<string> keys = AudioChoices.Keys(null);
+
+        Assert.Contains(AudioBackends.Wasapi, keys, StringComparer.Ordinal);
+        Assert.Contains(AudioBackends.DirectSound, keys, StringComparer.Ordinal);
+        Assert.Single(keys, key => string.Equals(key, AudioBackends.None, StringComparison.Ordinal));
+        Assert.Single(keys, key => string.Equals(key, AudioBackends.Wav, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Labels_NameTheNullSinkAndTheCommonBackends()
     {
         Assert.Equal("Auto (recommended)", AudioChoices.Label(AudioBackends.Auto));
+        Assert.Equal("WASAPI", AudioChoices.Label(AudioBackends.Wasapi));
         Assert.Equal("DirectSound", AudioChoices.Label(AudioBackends.DirectSound));
         Assert.Equal("PulseAudio", AudioChoices.Label(AudioBackends.PulseAudio));
         Assert.Equal("Null (no output)", AudioChoices.Label(AudioBackends.None));

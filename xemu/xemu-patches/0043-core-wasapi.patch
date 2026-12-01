@@ -1,0 +1,156 @@
+diff --git a/xemu/audio/audio.c b/xemu/audio/audio.c
+index 86e67441..a5af9f4c 100644
+--- a/xemu/audio/audio.c
++++ b/xemu/audio/audio.c
+@@ -2000,6 +2000,9 @@ void audio_create_pdos(Audiodev *dev)
+ #ifdef CONFIG_AUDIO_DSOUND
+         CASE(DSOUND, dsound, );
+ #endif
++#ifdef CONFIG_AUDIO_WASAPI
++        CASE(WASAPI, wasapi, );
++#endif
+ #ifdef CONFIG_AUDIO_JACK
+         CASE(JACK, jack, Jack);
+ #endif
+diff --git a/xemu/audio/audio_template.h b/xemu/audio/audio_template.h
+index 7a8c431f..da0d7209 100644
+--- a/xemu/audio/audio_template.h
++++ b/xemu/audio/audio_template.h
+@@ -361,6 +361,10 @@ AudiodevPerDirectionOptions *glue(audio_get_pdo_, TYPE)(Audiodev *dev)
+     case AUDIODEV_DRIVER_DSOUND:
+         return dev->u.dsound.TYPE;
+ #endif
++#ifdef CONFIG_AUDIO_WASAPI
++    case AUDIODEV_DRIVER_WASAPI:
++        return dev->u.wasapi.TYPE;
++#endif
+ #ifdef CONFIG_AUDIO_JACK
+     case AUDIODEV_DRIVER_JACK:
+         return qapi_AudiodevJackPerDirectionOptions_base(dev->u.jack.TYPE);
+diff --git a/xemu/audio/meson.build b/xemu/audio/meson.build
+index 7393bd9d..21297823 100644
+--- a/xemu/audio/meson.build
++++ b/xemu/audio/meson.build
+@@ -10,6 +10,7 @@ system_ss.add(files('audio-hmp-cmds.c', 'wavcapture.c'))
+ 
+ system_ss.add(when: coreaudio, if_true: files('coreaudio.m'))
+ system_ss.add(when: dsound, if_true: files('dsoundaudio.c', 'audio_win_int.c'))
++system_ss.add(when: wasapi, if_true: files('wasapiaudio.c'))
+ 
+ audio_modules = {}
+ foreach m : [
+diff --git a/xemu/meson.build b/xemu/meson.build
+index 65b7b0e4..c56387ec 100644
+--- a/xemu/meson.build
++++ b/xemu/meson.build
+@@ -1876,6 +1876,19 @@ if not get_option('dsound').auto() or (host_os == 'windows' and have_system)
+   endif
+ endif
+ 
++wasapi = not_found
++if not get_option('wasapi').auto() or (host_os == 'windows' and have_system)
++  if cc.has_header('audioclient.h') and cc.has_header('mmdeviceapi.h')
++    wasapi = declare_dependency(link_args: ['-lole32', '-luuid', '-lksguid'])
++  endif
++
++  if not wasapi.found()
++    if get_option('wasapi').enabled()
++      error('WASAPI not found')
++    endif
++  endif
++endif
++
+ coreaudio = not_found
+ if not get_option('coreaudio').auto() or (host_os == 'darwin' and have_system)
+   coreaudio = dependency('appleframeworks', modules: 'CoreAudio',
+@@ -2495,6 +2508,7 @@ if have_system
+     'alsa': alsa.found(),
+     'coreaudio': coreaudio.found(),
+     'dsound': dsound.found(),
++    'wasapi': wasapi.found(),
+     'jack': jack.found(),
+     'oss': oss.found(),
+     'pa': pulse.found(),
+@@ -2508,7 +2522,7 @@ if have_system
+ 
+   # Default to native drivers first, OSS second, SDL third
+   audio_drivers_priority = \
+-    [ 'pa', 'coreaudio', 'dsound', 'sndio', 'oss', 'sdl' ]
++    [ 'wasapi', 'pa', 'coreaudio', 'dsound', 'sndio', 'oss', 'sdl' ]
+   audio_drivers_default = []
+   foreach k: audio_drivers_priority
+     if audio_drivers_available[k]
+diff --git a/xemu/meson_options.txt b/xemu/meson_options.txt
+index 60287189..593d499c 100644
+--- a/xemu/meson_options.txt
++++ b/xemu/meson_options.txt
+@@ -28,7 +28,7 @@ option('tls_priority', type : 'string', value : 'NORMAL',
+ option('default_devices', type : 'boolean', value : true,
+        description: 'Include a default selection of devices in emulators')
+ option('audio_drv_list', type: 'array', value: ['default'],
+-       choices: ['alsa', 'coreaudio', 'default', 'dsound', 'jack', 'oss', 'pa', 'pipewire', 'sdl', 'sndio'],
++       choices: ['alsa', 'coreaudio', 'default', 'dsound', 'jack', 'oss', 'pa', 'pipewire', 'sdl', 'sndio', 'wasapi'],
+        description: 'Set audio driver list')
+ option('block_drv_rw_whitelist', type : 'string', value : '',
+        description: 'set block driver read-write whitelist (by default affects only QEMU, not tools like qemu-img)')
+@@ -303,6 +303,8 @@ option('alsa', type: 'feature', value: 'auto',
+        description: 'ALSA sound support')
+ option('coreaudio', type: 'feature', value: 'auto',
+        description: 'CoreAudio sound support')
++option('wasapi', type: 'feature', value: 'auto',
++       description: 'WASAPI audio support')
+ option('dsound', type: 'feature', value: 'auto',
+        description: 'DirectSound sound support')
+ option('jack', type: 'feature', value: 'auto',
+diff --git a/xemu/qapi/audio.json b/xemu/qapi/audio.json
+index a31e3222..f5bfbe49 100644
+--- a/xemu/qapi/audio.json
++++ b/xemu/qapi/audio.json
+@@ -205,6 +205,30 @@
+     '*latency': 'uint32',
+     '*device':  'str' } }
+ 
++##
++# @AudiodevWasapiOptions:
++#
++# Options of the Windows Audio Session API (WASAPI) backend.
++#
++# @in: options of the capture stream
++#
++# @out: options of the playback stream
++#
++# @device: endpoint ID of the playback device (default: the default
++#     render endpoint)
++#
++# @exclusive: request exclusive mode; shared mode is used when the
++#     endpoint rejects the format (default false)
++#
++# Since: 11.0
++##
++{ 'struct': 'AudiodevWasapiOptions',
++  'data': {
++    '*in':        'AudiodevPerDirectionOptions',
++    '*out':       'AudiodevPerDirectionOptions',
++    '*device':    'str',
++    '*exclusive': 'bool' } }
++
+ ##
+ # @AudiodevJackPerDirectionOptions:
+ #
+@@ -488,6 +512,7 @@
+             { 'name': 'sdl', 'if': 'CONFIG_AUDIO_SDL' },
+             { 'name': 'sndio', 'if': 'CONFIG_AUDIO_SNDIO' },
+             { 'name': 'spice', 'if': 'CONFIG_SPICE' },
++            { 'name': 'wasapi', 'if': 'CONFIG_AUDIO_WASAPI' },
+             'wav' ] }
+ 
+ ##
+@@ -534,6 +559,8 @@
+                    'if': 'CONFIG_AUDIO_SNDIO' },
+     'spice':     { 'type': 'AudiodevGenericOptions',
+                    'if': 'CONFIG_SPICE' },
++    'wasapi':    { 'type': 'AudiodevWasapiOptions',
++                   'if': 'CONFIG_AUDIO_WASAPI' },
+     'wav':       'AudiodevWavOptions' } }
+ 
+ ##

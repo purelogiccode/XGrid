@@ -39,6 +39,7 @@ public static class AudioChoices
             // reject a driver it was not built with.
             if (OperatingSystem.IsWindows())
             {
+                keys.Add(AudioBackends.Wasapi);
                 keys.Add(AudioBackends.DirectSound);
             }
             else if (OperatingSystem.IsMacOS())
@@ -67,6 +68,7 @@ public static class AudioChoices
         return key switch
         {
             AudioBackends.Auto => "Auto (recommended)",
+            AudioBackends.Wasapi => "WASAPI",
             AudioBackends.DirectSound => "DirectSound",
             AudioBackends.CoreAudio => "Core Audio",
             AudioBackends.PulseAudio => "PulseAudio",

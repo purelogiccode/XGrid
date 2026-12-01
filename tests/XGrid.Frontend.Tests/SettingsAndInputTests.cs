@@ -385,6 +385,11 @@ public sealed class AudioSettingsTests
         {
             Assert.Equal(AudioSettings.BackendDirectSound, settings.Backend);
         }
+        else if (OperatingSystem.IsWindows()
+                 && string.Equals(value, "wasapi", StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.Equal(AudioSettings.BackendWasapi, settings.Backend);
+        }
         else
         {
             Assert.Equal(expected, settings.Backend);

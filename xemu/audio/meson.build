@@ -10,6 +10,7 @@ system_ss.add(files('audio-hmp-cmds.c', 'wavcapture.c'))
 
 system_ss.add(when: coreaudio, if_true: files('coreaudio.m'))
 system_ss.add(when: dsound, if_true: files('dsoundaudio.c', 'audio_win_int.c'))
+system_ss.add(when: wasapi, if_true: files('wasapiaudio.c'))
 
 audio_modules = {}
 foreach m : [

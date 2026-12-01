@@ -11,7 +11,8 @@ the binary did not compile is never offered.
 
 | Backend | Platform | Behavior |
 | --- | --- | --- |
-| **Auto (recommended)** | all | Let the core use its first compiled backend. |
+| **Auto (recommended)** | all | Let the core use its first compiled backend. On Windows this is WASAPI. |
+| **WASAPI** | Windows | Use the Windows Audio Session API in shared mode. |
 | **DirectSound** | Windows | Use DirectSound explicitly. |
 | **Core Audio** | macOS | Use Core Audio explicitly. |
 | **PulseAudio** | Linux/BSD | Use PulseAudio. |
@@ -38,6 +39,9 @@ The device row depends on the backend:
 - **PulseAudio**, **PipeWire**, **ALSA**, **OSS**, **sndio** and **JACK** accept
   an optional backend-specific device or server name. Empty uses the system
   default.
+- **WASAPI** uses the system default render endpoint. The core also accepts a
+  WASAPI endpoint ID (device), but Settings does not list endpoints yet; the
+  next audio milestone adds enumeration and a Refresh action.
 - **Auto**, **Core Audio**, **SDL**, **Null** and **WAV capture** use the system
   default and do not take a device.
 

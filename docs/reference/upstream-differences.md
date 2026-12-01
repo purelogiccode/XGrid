@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0042`; 36 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0043`; 37 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,8 +30,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 57 |
-| Lines added/removed in those files | about +6,172 / -207 |
+| Existing upstream source/build files changed | 60 |
+| Lines added/removed in those files | about +6,225 / -209 |
 | Patch files in the current record | 35 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
@@ -100,6 +100,7 @@ hooks.
 | `0040-ui-xmu-manager.patch` | Report memory-unit bind/unbind to the manager and restore cards on shell-bound pads | `ui/xemu-input.c` |
 | `0041-core-recording-audio.patch` | Feed the APU's mixed frame buffer to the video recorder | `hw/xbox/mcpx/apu/monitor.c` |
 | `0042-core-version-sh.patch` | Use a POSIX shell and test for the version header so Windows CI does not resolve the WSL bash stub | `scripts/xemu-version.sh` |
+| `0043-core-wasapi.patch` | Add a WASAPI audio backend, its QAPI options and its default priority | `meson.build`, `meson_options.txt`, `qapi/audio.json`, `audio/meson.build`, `audio/audio.c`, `audio/audio_template.h` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -179,6 +180,7 @@ It is a **preview** backend. It is compiled only on Windows and only offered whe
 | File | Purpose |
 | --- | --- |
 | `block/blkmemory.c`, `include/block/blkmemory.h` | Memory-region-backed block driver used by the Chihiro DIMM. |
+| `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection and an underrun counter. |
 | `ui/xemu-run.h` | Fast-forward/shutdown entry points for the embedded core. |
 | `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
@@ -357,7 +359,10 @@ because they carry more than one feature.
 | File | Change |
 | --- | --- |
 | `.gitignore` | Keep the patch record tracked and ignore generated Meson wrap-hash sidecars. |
+| `audio/audio.c` | Register the WASAPI driver in the per-direction option factory. |
+| `audio/audio_template.h` | Map the WASAPI device to its per-direction options. |
 | `audio/dsoundaudio.c` | Parse a DirectSound device GUID and pass it to `IDirectSound_Initialize`. |
+| `audio/meson.build` | Build `wasapiaudio.c` when WASAPI is available. |
 | `block/meson.build` | Build `blkmemory.c` into the system sources. |
 | `block/snapshot.c` | Skip non-snapshot-capable devices in the all-device path; keep the strict check for explicit lists. |
 | `build.sh` | Keep the MinGW system libraries on the link line instead of in `CFLAGS`, so the Windows ARM64 build does not treat them as unused compile arguments. |
@@ -379,9 +384,9 @@ because they carry more than one feature.
 | `include/system/cpu-timers.h` | Declare the virtual-clock scale. |
 | `include/system/os-win32.h` | Replace the Win32 `sigsetjmp` pair with the XGrid context shim; use the CRT pair on AArch64. |
 | `Makefile` | Read Meson build options from the configured build directory. |
-| `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, `xgrid_d3d11`, the D3D11 config and `xgrid_core.dll`. |
-| `meson_options.txt` | Add `xgrid_vulkan` (off by default) and `xgrid_d3d11` (Windows, on by default). |
-| `qapi/audio.json` | Add the DirectSound `device` string option. |
+| `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, `xgrid_d3d11`, the D3D11 config, `xgrid_core.dll`, and WASAPI detection and priority. |
+| `meson_options.txt` | Add `xgrid_vulkan` (off by default), `xgrid_d3d11` (Windows, on by default) and the `wasapi` feature. |
+| `qapi/audio.json` | Add the DirectSound `device` string option and the WASAPI device/exclusive options. |
 | `scripts/xemu-version.sh` | Use a POSIX shell and a POSIX version test so a Windows host cannot resolve `bash` to the WSL stub. |
 | `system/cpus.c` | Apply the virtual-clock scale. |
 | `system/vl.c` | Select Xbox/Chihiro, choose Chihiro firmware/EEPROM, skip the HDD/DVD for Chihiro and select XGrid disc drivers. |

@@ -361,6 +361,10 @@ AudiodevPerDirectionOptions *glue(audio_get_pdo_, TYPE)(Audiodev *dev)
     case AUDIODEV_DRIVER_DSOUND:
         return dev->u.dsound.TYPE;
 #endif
+#ifdef CONFIG_AUDIO_WASAPI
+    case AUDIODEV_DRIVER_WASAPI:
+        return dev->u.wasapi.TYPE;
+#endif
 #ifdef CONFIG_AUDIO_JACK
     case AUDIODEV_DRIVER_JACK:
         return qapi_AudiodevJackPerDirectionOptions_base(dev->u.jack.TYPE);

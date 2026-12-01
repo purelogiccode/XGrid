@@ -19,6 +19,9 @@ public static class AudioBackends
     /// <summary>Capture to a WAV file.</summary>
     public const string Wav = "wav";
 
+    /// <summary>WASAPI (Windows).</summary>
+    public const string Wasapi = "wasapi";
+
     /// <summary>DirectSound (Windows).</summary>
     public const string DirectSound = "dsound";
 
@@ -51,6 +54,7 @@ public static class AudioBackends
         Auto,
         None,
         Wav,
+        Wasapi,
         DirectSound,
         CoreAudio,
         PulseAudio,
@@ -92,6 +96,7 @@ public static class AudioBackends
     {
         return key.ToLowerInvariant() switch
         {
+            Wasapi => OperatingSystem.IsWindows(),
             DirectSound => OperatingSystem.IsWindows(),
             CoreAudio => OperatingSystem.IsMacOS(),
             PulseAudio or Alsa or Jack or PipeWire or Oss or Sndio => OperatingSystem.IsLinux()

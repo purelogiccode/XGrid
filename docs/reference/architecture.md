@@ -358,7 +358,7 @@ The core build scripts (`scripts/build-native-xemu.ps1` on Windows and
   "core": "xemu",
   "version": "0.8.139",
   "renderers": ["OPENGL", "VULKAN", "NULL"],
-  "audioDrivers": ["dsound", "none"]
+  "audioDrivers": ["wasapi", "dsound", "none"]
 }
 ```
 

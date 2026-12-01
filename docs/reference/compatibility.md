@@ -30,7 +30,7 @@ and renderers.
 | XInput controllers, players 1–4 | Supported on Windows |
 | Shell-mapped XInput rumble | Supported on Windows (XID output reports) |
 | Live host audio and WAV capture | Supported through the core |
-| Audio backend and device selection | Supported; the list comes from the core and DirectSound devices are enumerated |
+| Audio backend and device selection | Supported; the list comes from the core. WASAPI and DirectSound use the default endpoint/device; DirectSound devices are enumerated |
 | Null audio sink for headless runs | Supported (automatic) |
 | Sega Chihiro netboot `.bin` images | Supported with the Chihiro machine; firmware and a FATX netboot image are required |
 | Sega Chihiro GD-ROM sources | Supported through **File → Open Chihiro GD-ROM...**; cue/bin, CHD, ZIP and XBOXOG ISO are prepared and cached on first launch, and a GD-ROM needs its MAME key ZIP |

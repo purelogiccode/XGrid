@@ -1876,6 +1876,19 @@ if not get_option('dsound').auto() or (host_os == 'windows' and have_system)
   endif
 endif
 
+wasapi = not_found
+if not get_option('wasapi').auto() or (host_os == 'windows' and have_system)
+  if cc.has_header('audioclient.h') and cc.has_header('mmdeviceapi.h')
+    wasapi = declare_dependency(link_args: ['-lole32', '-luuid', '-lksguid'])
+  endif
+
+  if not wasapi.found()
+    if get_option('wasapi').enabled()
+      error('WASAPI not found')
+    endif
+  endif
+endif
+
 coreaudio = not_found
 if not get_option('coreaudio').auto() or (host_os == 'darwin' and have_system)
   coreaudio = dependency('appleframeworks', modules: 'CoreAudio',
@@ -2495,6 +2508,7 @@ if have_system
     'alsa': alsa.found(),
     'coreaudio': coreaudio.found(),
     'dsound': dsound.found(),
+    'wasapi': wasapi.found(),
     'jack': jack.found(),
     'oss': oss.found(),
     'pa': pulse.found(),
@@ -2508,7 +2522,7 @@ if have_system
 
   # Default to native drivers first, OSS second, SDL third
   audio_drivers_priority = \
-    [ 'pa', 'coreaudio', 'dsound', 'sndio', 'oss', 'sdl' ]
+    [ 'wasapi', 'pa', 'coreaudio', 'dsound', 'sndio', 'oss', 'sdl' ]
   audio_drivers_default = []
   foreach k: audio_drivers_priority
     if audio_drivers_available[k]

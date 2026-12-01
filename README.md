@@ -131,13 +131,13 @@ areas:
 | **Machines** | Xbox | Xbox plus the Sega Chihiro media board, DIMM, JVS, card readers, drive boards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to the existing EEPROM; the shell resolves auto region from the disc's XBE certificate |
 | **Renderers** | OpenGL, Vulkan and NULL | Plus a Direct3D 11/HLSL backend for Windows development; release cores are built without it |
-| **Audio** | QEMU audio backends | Plus DirectSound device GUID selection and an `-audio-drivers` probe |
+| **Audio** | QEMU audio backends | Plus a WASAPI backend, DirectSound device GUID selection and an `-audio-drivers` probe |
 | **Build** | Upstream Meson options | `xgrid_vulkan`/`xgrid_d3d11` switches, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
-The delta is recorded as 36 patches in
+The delta is recorded as 37 patches in
 [`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
 [`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 56 existing source/build
-files (about +6,172/-207 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
+files (about +6,225/-209 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
 files and 97 files under `xgrid-core/`, including the vendored libchdr, libCCI
 and stb_image_write trees.
 

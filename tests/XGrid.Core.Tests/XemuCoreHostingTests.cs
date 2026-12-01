@@ -76,6 +76,10 @@ public sealed class XemuCoreHostingTests : IDisposable
             XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings { AudioBackend = "dsound" }));
 
         Assert.Equal(
+            ["-audio", "wasapi"],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings { AudioBackend = "wasapi" }));
+
+        Assert.Equal(
             ["-audio", "wav,path=C:\\capture.wav"],
             XemuCoreProcess.BuildExtraArguments(
                 new XemuLaunchSettings { AudioBackend = "wav", AudioWavPath = "C:\\capture.wav" }));

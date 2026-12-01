@@ -210,22 +210,22 @@ latency, shared/exclusive mode and endpoint selection. Keep QEMU's mixer and the
 null and WAV sinks unchanged. On Windows `auto` prefers `wasapi` and falls back
 to `dsound`; DirectSound stays selectable. That default change is intentional.
 
-- [ ] Add a `wasapi` audio driver under `xemu/audio/` on
+- [x] Add a `wasapi` audio driver under `xemu/audio/` on
       `IMMDeviceEnumerator`, `IAudioClient` and `IAudioRenderClient`, with
       event-driven shared mode and opt-in exclusive mode.
-- [ ] Make shared mode accept the core's mix (48 kHz S16 stereo) with
+- [x] Make shared mode accept the core's mix (48 kHz S16 stereo) with
       `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY`.
       In exclusive mode request the same format exactly and fall back to shared
       on `AUDCLNT_E_UNSUPPORTED_FORMAT`, `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED`
       or a period mismatch; log the chosen mode and never fail the launch when
       the fallback works.
-- [ ] Register it end to end: a `wasapi` feature and dependency in
+- [x] Register it end to end: a `wasapi` feature and dependency in
       `xemu/meson.build` (headers plus `ole32`, `uuid`, `avrt`),
       `audio/meson.build`, `audio/audio.c` (`audio_prio_list` and
       `audio_create_pdos`), `qapi/audio.json` (`AudiodevDriver` and options), the
       `-audio-drivers` probe and the QAPI/ABI baseline check if it covers the
       audio schema.
-- [ ] Put `wasapi` before `dsound` in the audio priority list and add it to the
+- [x] Put `wasapi` before `dsound` in the audio priority list and add it to the
       `audio_drv_list` choices in `xemu/meson_options.txt`, so `auto` selects it.
       Verify `-audio wasapi`, `dsound`, `none` and `wav` on builds with and
       without the driver.
@@ -247,7 +247,7 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
       fires. Hosted Windows runners have no audio endpoint, so the soak runs on
       a self-hosted Windows machine with a real or virtual device; hosted jobs
       compile and run `-audio-drivers` only.
-- [ ] Verify null, WAV capture and DirectSound remain selectable, and update
+- [x] Verify null, WAV capture and DirectSound remain selectable, and update
       `docs/guides/audio.md`, `docs/reference/configuration.md`,
       `docs/reference/architecture.md` (the manifest example),
       `docs/reference/compatibility.md`, `XemuCoreProcess.cs`, the Audio settings

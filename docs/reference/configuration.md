@@ -46,8 +46,8 @@ platform.
 | `--aspect <mode>` | `native`, `auto`, `4x3` (or `4:3`) or `16x9` (or `16:9`). |
 | `--fit <mode>` | `center`, `scale` or `stretch`. |
 | `--ram <64\|128\|256>` | Guest RAM in megabytes; 256 is experimental. |
-| `--audio <backend>` | `auto`, `dsound`, `pa`, `alsa`, `jack`, `pipewire`, `oss`, `sndio`, `sdl`, `coreaudio`, `none` or `wav`. |
-| `--audio-device <id>` | Backend-specific output device. DirectSound uses a device GUID; the other backends use their device/server name. |
+| `--audio <backend>` | `auto`, `wasapi`, `dsound`, `pa`, `alsa`, `jack`, `pipewire`, `oss`, `sndio`, `sdl`, `coreaudio`, `none` or `wav`. |
+| `--audio-device <id>` | Backend-specific output device. DirectSound uses a device GUID, WASAPI an endpoint ID; the other backends use their device/server name. |
 | `--headless` | Run without the shell window; see [Command line and headless](../guides/headless.md). |
 | `--benchmark` | Headless benchmark run; 600 frames when no other limit is set. |
 | `--seconds <n>` | Headless wall-clock limit (60 when no frame limit is set; 1–86400). |
@@ -234,7 +234,7 @@ selected outside the TOML: through the in-process ABI, or through the
   "core": "xemu",
   "version": "0.8.139",
   "renderers": ["OPENGL", "VULKAN", "NULL"],
-  "audioDrivers": ["dsound", "none"]
+  "audioDrivers": ["wasapi", "dsound", "none"]
 }
 ```
 

@@ -24,7 +24,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Save states | Core snapshot UI | Shell slots + session state over the ABI or control channel |
 | Machines | Xbox | Plus Sega Chihiro |
 | EEPROM | Fixed North America/NTSC-M generation | Region, language and video-standard profile applied in place; auto region from the disc certificate |
-| Audio | QEMU backends | Plus DirectSound GUIDs and `-audio-drivers` probe |
+| Audio | QEMU backends | Plus WASAPI, DirectSound GUIDs and `-audio-drivers` probe |
 | Build | Upstream Meson tree | In-process DLL, `xgrid_vulkan`/`xgrid_d3d11` options and Windows ARM64 fixes |
 
 ## Native additions
@@ -52,7 +52,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0042`:
+The current patch record is `xemu/xemu-patches/0007`-`0043`:
 
 | Patch | Area |
 | --- | --- |
@@ -92,8 +92,9 @@ The current patch record is `xemu/xemu-patches/0007`-`0042`:
 | 0040 | Report memory-unit bind/unbind and restore cards on shell-bound pads |
 | 0041 | Feed the APU's mixed audio to the video recorder |
 | 0042 | POSIX shell for the xemu version header |
+| 0043 | WASAPI audio backend and priority |
 
-Fifty-seven existing source/build files are changed, about +6,172/-207 lines.
+Sixty existing source/build files are changed, about +6,225/-209 lines.
 `ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
 gun, card and force-feedback input.
 

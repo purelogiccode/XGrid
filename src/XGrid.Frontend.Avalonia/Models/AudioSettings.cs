@@ -9,6 +9,9 @@ public sealed class AudioSettings
     /// <summary>Backend key: let the core choose.</summary>
     public const string BackendAuto = AudioBackends.Auto;
 
+    /// <summary>Backend key: WASAPI (Windows builds).</summary>
+    public const string BackendWasapi = AudioBackends.Wasapi;
+
     /// <summary>Backend key: DirectSound (Windows builds).</summary>
     public const string BackendDirectSound = AudioBackends.DirectSound;
 
@@ -39,7 +42,9 @@ public sealed class AudioSettings
     /// <summary>
     /// Gets or sets the backend-specific output device. DirectSound uses a
     /// device GUID; PulseAudio, PipeWire, ALSA, OSS, sndio and JACK use the
-    /// backend's own device or server name. Empty follows the system default.
+    /// backend's own device or server name. WASAPI accepts an endpoint ID but
+    /// Settings currently offers only its default endpoint. Empty follows the
+    /// system default.
     /// </summary>
     public string Device { get; set; } = string.Empty;
 
