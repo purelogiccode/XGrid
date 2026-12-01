@@ -16,9 +16,9 @@ public partial class GameView : UserControl
     {
         InitializeComponent();
 
-        // Only Windows has a native child-window embedding implementation. On
-        // other hosts the core opens its own SDL window and the view explains
-        // where the picture is; it must never construct a Win32 surface.
+        // Windows and Linux X11 reparent the core window into a native child.
+        // Wayland and macOS keep the core in its own SDL window and the view
+        // explains where the picture is; never construct a Win32 surface there.
         if (XemuWindowEmbedder.IsSupported)
         {
             _coreDisplay = new XemuDisplayHost();

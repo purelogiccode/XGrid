@@ -10,9 +10,9 @@ surface is attached to the Avalonia window**.
 | --- | --- | --- |
 | Windows x64 | Core window reparented into the game view (Win32 child HWND) | Implemented |
 | Windows ARM64 | Same Win32 path | Native ARM64 core and `win-arm64` packaging are in place |
-| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Not implemented; core opens its own window |
+| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented; runtime verification pending on a real X11 host |
 | Linux x64/ARM64, Wayland | Core creates a `wl_subsurface` under the Avalonia surface (or a DMA-BUF texture bridge) | Not implemented; core opens its own window |
-| macOS Apple Silicon | Core's `NSView` added as a subview of the Avalonia host view | Not implemented; core opens its own window |
+| macOS Apple Silicon | Core's `NSView` added as a subview of the Avalonia host view | Not implemented; needs in-process core hosting (an `NSView` cannot cross processes) |
 
 Until a platform backend lands, the core's SDL window is the picture at that
 platform. This is a supported mode, not a fallback to the Avalonia canvas.
@@ -48,12 +48,16 @@ update; a busy core must never block the UI.
 
 ### Linux X11
 
-1. Replace the Windows-only `XemuDisplaySurface.Create` with a platform host:
-   an X11 child window created on Avalonia's native parent handle.
-2. Implement `XemuWindowEmbedder` for X11 using `XReparentWindow`, resize and
-   map/unmap calls through `libX11`.
-3. Keep the input sink and the `WS_EX_NOACTIVATE` equivalent (X11 focus handling)
-   so the shell keeps keyboard focus.
+1. [x] Create an X11 child window on Avalonia's native parent handle.
+2. [x] Reparent the core window with `XReparentWindow`, then resize, map and
+   unmap it through `libX11`.
+3. [x] Find the core window by its `XGridCore` title through `XQueryTree` and
+   `XFetchName`; never copy a frame.
+4. [x] Force `SDL_VIDEODRIVER=x11` for the core when the shell embeds, and keep
+   the desktop session on the separate-window path when it is Wayland.
+5. [ ] Give the core keyboard focus while the picture is active: the Linux core
+   reads SDL input itself, so focus is handed to the reparented window instead
+   of the shell (verify on linuxgpu).
 
 ### Linux Wayland
 
@@ -73,9 +77,14 @@ recommended path.
 
 ### macOS Apple Silicon
 
-1. Expose the Avalonia host `NSView` through `NativeControlHost`.
-2. Add the core's SDL `NSView` as a subview, with autoresizing or explicit frame
-   updates from the shell's layout.
+An `NSView` belongs to the process that created it, so a separate core process
+cannot add its view under Avalonia's host. macOS needs the in-process route
+first: build the core as a dylib (as on Windows), load it through the ABI and
+attach the SDL view inside the same process.
+
+1. Build and export the core library on macOS; validate the ABI and save states.
+2. Expose the Avalonia host `NSView` through `NativeControlHost` and add the
+   core's view as a subview with explicit frame updates.
 3. Keep keyboard focus on the shell and retain the pad sink.
 
 ## Verification

@@ -421,6 +421,13 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             string.IsNullOrEmpty(_settings.DisplaySinkName) && XemuWindowEmbedder.IsSupported
                 ? "1"
                 : "0";
+        if (OperatingSystem.IsLinux()
+            && string.Equals(startInfo.Environment["XGRID_EMBED"], "1", StringComparison.Ordinal))
+        {
+            // The shell's native host is an X11 window; a Wayland SDL surface
+            // in another process cannot be reparented into it.
+            startInfo.Environment["SDL_VIDEODRIVER"] = "x11";
+        }
 
         try
         {

@@ -63,13 +63,13 @@ public sealed class XemuDisplayHost : NativeControlHost
         _handle = XemuDisplaySurface.Create(parent.Handle);
         FrontendTrace.Write($"display host created hwnd=0x{_handle.ToInt64():X} parent=0x{parent.Handle.ToInt64():X}");
         Publish(force: true);
-        return new PlatformHandle(_handle, "HWND");
+        return new PlatformHandle(_handle, OperatingSystem.IsWindows() ? "HWND" : "XID");
     }
 
     /// <inheritdoc />
     protected override void DestroyNativeControlCore(IPlatformHandle control)
     {
-        FrontendTrace.Write($"display host destroyed hwnd=0x{control.Handle.ToInt64():X}");
+        FrontendTrace.Write($"display host destroyed handle=0x{control.Handle.ToInt64():X}");
         _handle = IntPtr.Zero;
         _lastWidth = 0;
         _lastHeight = 0;

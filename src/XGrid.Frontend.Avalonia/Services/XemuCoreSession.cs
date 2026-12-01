@@ -244,7 +244,10 @@ public sealed class XemuCoreSession : IDisposable
             throw new InvalidOperationException("The core is already running.");
         }
 
-        _takeFocus = launch.IsChihiro;
+        // The Linux core reads SDL input itself, so the embedded surface must
+        // keep keyboard focus; Windows keeps focus on the shell, which publishes
+        // the mapped pad state.
+        _takeFocus = launch.IsChihiro || OperatingSystem.IsLinux();
 
         // The core owns the picture. The shell never creates a frame reader;
         // filters and the overlay are selected through the core ABI/env.

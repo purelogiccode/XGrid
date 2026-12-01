@@ -27,38 +27,70 @@ public static class XemuDisplaySurface
             throw new ArgumentException("The parent window handle is null.", nameof(parent));
         }
 
-        IntPtr handle = Win32Window.CreateWindowExW(
-            0,
-            "STATIC",
-            string.Empty,
-            WsChild | WsVisible | WsClipChildren | WsClipSiblings,
-            0,
-            0,
-            1,
-            1,
-            parent,
-            IntPtr.Zero,
-            IntPtr.Zero,
-            IntPtr.Zero);
-
-        if (handle == IntPtr.Zero)
+        if (OperatingSystem.IsWindows())
         {
-            throw new XemuConfigurationException(
-                "The display window could not be created (error "
-                + System.Runtime.InteropServices.Marshal.GetLastPInvokeError().ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + ").");
+            IntPtr handle = Win32Window.CreateWindowExW(
+                0,
+                "STATIC",
+                string.Empty,
+                WsChild | WsVisible | WsClipChildren | WsClipSiblings,
+                0,
+                0,
+                1,
+                1,
+                parent,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                IntPtr.Zero);
+
+            if (handle == IntPtr.Zero)
+            {
+                throw new XemuConfigurationException(
+                    "The display window could not be created (error "
+                    + System.Runtime.InteropServices.Marshal.GetLastPInvokeError().ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ").");
+            }
+
+            return handle;
         }
 
-        return handle;
+        if (OperatingSystem.IsLinux())
+        {
+            IntPtr handle = X11Window.CreateChild(parent);
+            if (handle == IntPtr.Zero)
+            {
+                throw new XemuConfigurationException("The X11 display window could not be created.");
+            }
+
+            return handle;
+        }
+
+        throw new XemuConfigurationException(
+            "Native display embedding is not implemented on this platform.");
     }
 
     /// <summary>Destroys a display window created by <see cref="Create"/>.</summary>
     /// <param name="handle">The window handle.</param>
     public static void Destroy(IntPtr handle)
     {
-        if (handle != IntPtr.Zero && Win32Window.IsWindow(handle))
+        if (handle == IntPtr.Zero)
         {
-            _ = Win32Window.DestroyWindow(handle);
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            if (Win32Window.IsWindow(handle))
+            {
+                _ = Win32Window.DestroyWindow(handle);
+            }
+
+            return;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            X11Window.DestroyChild(handle);
         }
     }
 }

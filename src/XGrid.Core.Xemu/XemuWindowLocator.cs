@@ -48,6 +48,15 @@ internal static unsafe partial class XemuWindowLocator
     /// <returns>The window handle, or zero when the process owns no candidate window.</returns>
     internal static IntPtr Find(int processId, bool requireVisible = true)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return X11Window.FindCoreWindow("XGridCore");
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return IntPtr.Zero;
+        }
         var candidates = new List<IntPtr>(4);
         GCHandle state = GCHandle.Alloc(candidates);
         try
@@ -102,6 +111,15 @@ internal static unsafe partial class XemuWindowLocator
     /// </remarks>
     internal static IntPtr FindAnyWindow(int processId)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return X11Window.FindCoreWindow("XGridCore");
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return IntPtr.Zero;
+        }
         var candidates = new List<IntPtr>(4);
         GCHandle state = GCHandle.Alloc(candidates);
         try
@@ -151,6 +169,15 @@ internal static unsafe partial class XemuWindowLocator
     /// <returns>The handle, or zero.</returns>
     internal static IntPtr FindTitled(int processId, string title)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return X11Window.FindCoreWindow(title);
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return IntPtr.Zero;
+        }
         var candidates = new List<IntPtr>(4);
         GCHandle state = GCHandle.Alloc(candidates);
         try
@@ -192,6 +219,11 @@ internal static unsafe partial class XemuWindowLocator
     internal static IntPtr FindClass(int processId, string className)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(className);
+        if (!OperatingSystem.IsWindows())
+        {
+            return IntPtr.Zero;
+        }
+
         var candidates = new List<IntPtr>(4);
         GCHandle state = GCHandle.Alloc(candidates);
         try

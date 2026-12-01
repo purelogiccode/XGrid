@@ -52,7 +52,7 @@ and renderers.
 | Console screenshots | Core-side with in-process hosting; canvas-only shell capture in a Windows separate process; whole-window fallback when no console or on Linux |
 | Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture with in-process hosting; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
-| Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process with its own window |
+| Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; X11 reparents the picture into the game view, Wayland keeps its own window |
 | macOS core | Apple Silicon only; OpenGL/NULL, separate SDL window |
 
 ## Sega Chihiro
@@ -77,7 +77,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the integrated emulation host** | In-process hosting, embedded picture, core-side video/input recording, guest memory and shell-mapped pads are Windows-only. The `linux-x64` and `linux-arm64` archives/AppImages and the macOS DMG bundle the standalone core, which presents and reads input through its own window; headless Linux runs use the shared-memory sink too. |
+| **Windows is the fully integrated host** | In-process hosting, core-side video/input recording, guest memory and shell-mapped pads are Windows-only. Linux X11 embeds the separate core picture and macOS/Wayland keep their own window; headless Linux runs use the shared-memory sink. |
 | **Control-channel features** | Pause/step, speed, save states and disc changes work in-process and in the separate process through the local control channel. Video/input recording, instant replay and guest memory access still require in-process hosting. |
 | **Separate-process presentation settings** | Presentation filters, colour/geometry, the FPS overlay and pacing are selected at launch through the generated configuration. Changing them live needs in-process hosting; pause/step, speed, snapshots and disc changes are live in both modes. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |

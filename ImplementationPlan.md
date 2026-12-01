@@ -124,13 +124,13 @@ release work is:
       frame time, 1% low and startup) and fail only on large regressions. Use
       the stable self-hosted LAN runner; hosted runners are too noisy.
 
-### 0.4.0: single-window platforms
+### 0.5.0: single-window platforms
 
 The next product milestone is native presentation embedding on the
 separate-process hosts. See `docs/development/platform-embedding.md`.
 
-- [ ] macOS: attach the core's `NSView` under the Avalonia host.
-- [ ] Linux X11: reparent the core window with `XReparentWindow`.
+- [ ] macOS: build the core as a dylib and attach its `NSView` under the Avalonia host (a view cannot cross processes).
+- [x] Linux X11: reparent the core window with `XReparentWindow` (runtime validation on the X11 host is still pending).
 - [ ] Keep Wayland on the separate-window path until a subsurface bridge exists.
 - [ ] Verify resize, fullscreen, filters, the FPS overlay, screenshots and input
       on the embedded surface.
@@ -167,7 +167,7 @@ preview while parity, performance and packaging work continues; see
 
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
-- [ ] Native display embedding on Linux/macOS (the 0.4.0 milestone above).
+- [ ] Native display embedding on macOS and Wayland (Linux X11 is implemented; the 0.5.0 milestone above).
 - [ ] Verify save states on Linux and macOS through the control channel, which
       already exposes snapshots in separate-process hosting.
 - [ ] Optional: validate a handheld/Steam Deck profile on the Linux AppImage
@@ -484,7 +484,7 @@ logical change with tests, docs and provenance.
    cannot be regression-tested until this exists.
 3. **WASAPI** - driver, priority, endpoint selection and fallback, telemetry,
    soak, shell and docs. This closes the active audio milestone.
-4. **0.4.0 embedding** - macOS `NSView`, X11 reparent, and input/audio parity on
+4. **0.5.0 embedding** - macOS `NSView`, X11 reparent, and input/audio parity on
    the embedded surface. Start cross-platform shell pad input in parallel; the
    embedded hosts are where it matters.
 5. **Hardening** - Quick Resume and snapshot sidecars, crash dumps and safe

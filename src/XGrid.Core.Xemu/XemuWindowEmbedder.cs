@@ -25,7 +25,7 @@ public sealed class XemuWindowEmbedder : IDisposable
     /// Gets a value indicating whether reparenting a foreign window is
     /// available on this platform. Window embedding is a Windows integration.
     /// </summary>
-    public static bool IsSupported => OperatingSystem.IsWindows();
+    public static bool IsSupported => OperatingSystem.IsWindows() || X11Window.IsSupported;
 
     /// <summary>Gets a value indicating whether a core window is currently hosted.</summary>
     public bool IsEmbedded => _child != IntPtr.Zero;
@@ -59,6 +59,11 @@ public sealed class XemuWindowEmbedder : IDisposable
         window = _child;
         width = 0;
         height = 0;
+        if (!OperatingSystem.IsWindows())
+        {
+            return _child != IntPtr.Zero && X11Window.TryGetSize(_child, out width, out height);
+        }
+
         if (_child == IntPtr.Zero || !Win32Window.IsWindow(_child)
             || !Win32Window.IsWindowVisible(_child)
             || !Win32Window.GetClientRect(_child, out Win32Window.Rect rect))
@@ -95,6 +100,24 @@ public sealed class XemuWindowEmbedder : IDisposable
         if (_child != IntPtr.Zero)
         {
             Detach();
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            X11Window.Reparent(child, host, widthPx, heightPx);
+            _host = host;
+            _child = child;
+            _width = Math.Max(1, widthPx);
+            _height = Math.Max(1, heightPx);
+            if (TakeFocus)
+            {
+                X11Window.FocusWindow(child);
+            }
+            else
+            {
+                X11Window.FocusHost(host);
+            }
+            return;
         }
 
         // A child window cannot own a menu; clear it before the style change so
@@ -170,6 +193,12 @@ public sealed class XemuWindowEmbedder : IDisposable
     /// </remarks>
     public void SetVisible(bool visible)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            X11Window.SetVisible(_child, visible);
+            return;
+        }
+
         if (_child != IntPtr.Zero && Win32Window.IsWindow(_child))
         {
             _ = Win32Window.SetWindowPos(
@@ -215,6 +244,12 @@ public sealed class XemuWindowEmbedder : IDisposable
 
         _width = width;
         _height = height;
+        if (!OperatingSystem.IsWindows())
+        {
+            X11Window.Resize(_child, width, height);
+            return;
+        }
+
         ApplyGeometry();
     }
 
@@ -232,6 +267,12 @@ public sealed class XemuWindowEmbedder : IDisposable
         IntPtr child = _child;
         _child = IntPtr.Zero;
         _host = IntPtr.Zero;
+        if (!OperatingSystem.IsWindows())
+        {
+            X11Window.Detach(child);
+            return;
+        }
+
         if (Win32Window.IsWindow(child))
         {
             // Hide first: returning the child to the desktop while it is still
