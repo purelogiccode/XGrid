@@ -84,7 +84,8 @@ taskbar; switching to another window releases it.
 **F8** saves a PNG to `<data>/screenshots/`. The core captures its own picture
 in both hosting modes, through the ABI in-process and the control channel in a
 separate process. Only when no console is running does the shell capture its own
-window.
+window. The Library page shows the newest captures as a thumbnail strip; click
+one to open it or use **Refresh** to re-read the folder.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264), and
 **Ctrl+F9** saves the last moments from the in-memory replay buffer. The picture

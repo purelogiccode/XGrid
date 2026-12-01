@@ -1537,6 +1537,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             AddLog(LogLevel.Info, "Screenshot saved to " + path);
             ShowToast("Screenshot saved: " + Path.GetFileName(path));
+            Library.RefreshScreenshots();
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -1580,6 +1581,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 {
                     AddLog(LogLevel.Info, "Screenshot saved to " + newest);
                     ShowToast("Screenshot saved: " + name);
+                    Library.RefreshScreenshots();
                 });
                 return;
             }
@@ -3299,6 +3301,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (value?.Kind == PageKind.MemoryCards)
         {
             MemoryCards.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.Library)
+        {
+            Library.RefreshScreenshots();
         }
     }
 

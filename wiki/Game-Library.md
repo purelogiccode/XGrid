@@ -71,4 +71,8 @@ control channel. **Ctrl+E** ejects; **F5** powers off.
 Per-title overrides live under **Settings → Titles** and are keyed by title ID
 when readable, otherwise by image path.
 
+Recent captures appear as a thumbnail strip at the bottom of the page. Click a
+picture to open it, **Refresh** to re-read the folder, or **Open folder** to
+browse the PNGs.
+
 Full guide: [Game library](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/library.md).
