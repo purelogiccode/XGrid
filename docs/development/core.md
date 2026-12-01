@@ -215,8 +215,8 @@ int xgrid_core_get_stats(XGridCoreStats *stats);
 ```
 
 The snapshot carries guest flips, flip rate, last frame time, draw calls, VRAM
-size, the running XBE title ID and the WASAPI mode, buffer size and underrun
-count. The endpoint and buffer duration are written to the core log. The
+size, the running XBE title ID and the WASAPI mode, buffer size, frequency,
+queued frames and underrun count. The endpoint is written to the core log. The
 Activity page shows the counters while a machine runs; older cores return no
 snapshot.
 

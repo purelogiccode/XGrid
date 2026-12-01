@@ -249,10 +249,9 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
 - [ ] Validate a physical endpoint unplug, replug and default-device change on
       a Windows host with audio; the notification registration and the silent
       no-endpoint fallback are covered by `core-smoke.ps1`.
-- [ ] Track buffer duration, padding and underruns. Mode, buffer size and
-      underruns are exposed through the statistics ABI and the Activity page;
-      the endpoint and buffer duration are written to the core log. Endpoint
-      and padding still need a dedicated audio detail view.
+- [x] Track buffer duration, padding and underruns: mode, buffer frames,
+      frequency, queued frames and underruns are exposed through the statistics
+      ABI and the Activity page; the endpoint is written to the core log.
 - [ ] Audit the APU monitor's SDL playback against the selected audio backend.
       The monitor opens its own SDL stream even for `-audio none`; verify whether
       it duplicates the QEMU path on a host with audio and gate it so the

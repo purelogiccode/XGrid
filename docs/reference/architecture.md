@@ -220,6 +220,8 @@ uint32 title_id       running XBE title ID, zero before it is known
 uint32 reserved       zero
 uint32 audio_mode     WASAPI mode: 0 none, 1 shared, 2 exclusive, 3 silent
 uint32 audio_buffer_frames
+uint32 audio_frequency
+uint32 audio_padding_frames
 uint64 audio_underruns
 ```
 

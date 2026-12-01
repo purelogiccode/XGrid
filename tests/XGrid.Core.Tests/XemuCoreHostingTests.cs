@@ -242,7 +242,7 @@ public sealed class XemuCoreHostingTests : IDisposable
     [Fact]
     public void CoreStatistics_MatchesTheAbiSnapshot()
     {
-        Assert.Equal(48, Marshal.SizeOf<CoreStatistics>());
+        Assert.Equal(56, Marshal.SizeOf<CoreStatistics>());
 
         var empty = new CoreStatistics();
         Assert.Equal("--------", empty.TitleIdText);
@@ -255,12 +255,16 @@ public sealed class XemuCoreHostingTests : IDisposable
             VramBytes = 64u * 1024u * 1024u,
             AudioMode = 1,
             AudioBufferFrames = 480,
+            AudioFrequency = 48000,
+            AudioPaddingFrames = 96,
             AudioUnderruns = 2,
         };
         Assert.Equal("4D530004", stats.TitleIdText);
         Assert.Equal(64u, stats.VramMegabytes);
         Assert.Equal("shared", stats.AudioModeText);
         Assert.Equal(480u, stats.AudioBufferFrames);
+        Assert.Equal(48000u, stats.AudioFrequency);
+        Assert.Equal(96u, stats.AudioPaddingFrames);
         Assert.Equal(2ul, stats.AudioUnderruns);
     }
 

@@ -282,13 +282,15 @@ typedef struct XGridCoreStats {
     uint32_t reserved;      /* zero */
     uint32_t audio_mode;    /* XGridAudioMode: 0 none, 1 shared, 2 exclusive, 3 silent */
     uint32_t audio_buffer_frames;
+    uint32_t audio_frequency;
+    uint32_t audio_padding_frames;
     uint64_t audio_underruns;
 } XGridCoreStats;
 
 #if defined(__cplusplus)
-static_assert(sizeof(XGridCoreStats) == 48, "XGridCoreStats ABI");
+static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats ABI");
 #else
-_Static_assert(sizeof(XGridCoreStats) == 48, "XGridCoreStats ABI");
+_Static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats ABI");
 #endif
 
 /**

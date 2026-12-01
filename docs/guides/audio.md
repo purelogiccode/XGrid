@@ -49,8 +49,9 @@ On a Windows host with no active render endpoint, WASAPI logs one warning and
 discards host audio instead of failing the launch. The guest still runs. WASAPI
 also watches endpoint changes: if the selected device is removed or the default
 changes, it reopens the endpoint (or the system default) and keeps the voice
-alive. The Activity page shows the WASAPI mode, buffer size and underrun count
-while a game runs; the core log records the endpoint and buffer duration.
+alive. The Activity page shows the WASAPI mode, frequency, buffer duration,
+queued frames and underrun count while a game runs; the core log records the
+endpoint.
 
 The device name cannot contain a comma; QEMU uses commas to separate audio
 options.

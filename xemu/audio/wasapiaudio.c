@@ -762,6 +762,7 @@ bool wasapi_audio_get_stats(WasapiAudioStats *stats)
 
     stats->active = true;
     stats->buffer_frames = w->buffer_frames;
+    stats->frequency = (uint32_t)MAX(0, w->settings.freq);
     stats->underruns = qatomic_read(&w->underruns);
 
     if (w->s->client == NULL) {

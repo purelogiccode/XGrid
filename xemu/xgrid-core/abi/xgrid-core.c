@@ -1013,6 +1013,8 @@ XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats)
     if (wasapi_audio_get_stats(&audio) && audio.active) {
         stats->audio_mode = audio.mode;
         stats->audio_buffer_frames = audio.buffer_frames;
+        stats->audio_frequency = audio.frequency;
+        stats->audio_padding_frames = audio.padding_frames;
         stats->audio_underruns = audio.underruns;
     }
 #endif

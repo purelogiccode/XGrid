@@ -24,6 +24,7 @@ typedef struct WasapiAudioStats {
     bool active;
     WasapiAudioMode mode;
     uint32_t buffer_frames;
+    uint32_t frequency;
     uint32_t padding_frames;
     uint64_t underruns;
 } WasapiAudioStats;

@@ -2101,9 +2101,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 $"Title {stats.TitleIdText} · {stats.FrameRate} fps · {stats.FrameTimeMicroseconds / 1000.0:0.0} ms · {stats.FrameCount:N0} frames · {stats.DrawCalls:N0} draws · {stats.VramMegabytes} MB VRAM");
             if (stats.AudioModeText.Length != 0)
             {
+                double bufferMs = stats.AudioFrequency > 0
+                    ? stats.AudioBufferFrames * 1000.0 / stats.AudioFrequency
+                    : 0;
                 text += string.Create(
                     CultureInfo.InvariantCulture,
-                    $" | WASAPI {stats.AudioModeText} | {stats.AudioBufferFrames} frames | {stats.AudioUnderruns} underruns");
+                    $" | WASAPI {stats.AudioModeText} {stats.AudioFrequency / 1000.0:0.#} kHz | {stats.AudioBufferFrames} frames ({bufferMs:0.0} ms) | {stats.AudioPaddingFrames}/{stats.AudioBufferFrames} queued | {stats.AudioUnderruns} underruns");
             }
 
             if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))

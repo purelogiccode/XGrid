@@ -37,6 +37,12 @@ public struct CoreStatistics
     /// <summary>WASAPI render buffer size in frames.</summary>
     public uint AudioBufferFrames;
 
+    /// <summary>WASAPI render frequency in Hz.</summary>
+    public uint AudioFrequency;
+
+    /// <summary>Frames currently queued in the WASAPI buffer.</summary>
+    public uint AudioPaddingFrames;
+
     /// <summary>WASAPI underruns since the voice opened.</summary>
     public ulong AudioUnderruns;
 
