@@ -79,7 +79,7 @@ display/input plumbing, screenshots and packaging.
 - **Automation:** command-line settings overrides and headless runs with JSON
   reports.
 - **Diagnostics:** Serilog rolling logs, warning/error bug reports, startup usage
-  statistics and a GitHub update check.
+  statistics and a GitHub update check with a verified download.
 - **Donationware:** optional banner and email-based recognition; no feature
   locks.
 - **Platform:** Windows x64 and ARM64 have installers and full shell

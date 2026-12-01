@@ -11,10 +11,28 @@ or tag:
 
 - **No update:** the check ends quietly and the log records the result.
 - **Newer version:** a small dialog shows the running and available versions.
-  Choose **Open release page** to open GitHub in your browser, or **Later** to
-  keep using the current build.
+  Choose **Download update** to fetch the package for your platform, **Open
+  GitHub** to browse the release yourself, or **Later** to keep using the
+  current build.
 - **No releases or no network:** the check is skipped. The application still
   starts.
+
+## Download from the app
+
+**Download update** retrieves the installer, AppImage or DMG that matches the
+running platform:
+
+1. XGrid downloads the file and the release's `SHA256SUMS` file.
+2. It computes the file's SHA-256 and compares it with the published value. A
+   missing entry, a size mismatch or a different hash stops the flow and keeps
+   nothing.
+3. Only a verified file is offered: **Run installer**, **Open disk image** or
+   **Show download folder**.
+
+XGrid never installs an update silently. The installer or disk image opens only
+after you choose that action, and the download folder stays under
+`%LOCALAPPDATA%\XGrid\updates\<version>\` (the platform local application-data
+folder on Linux and macOS) so you can delete it or run the file later.
 
 The check is best-effort. Set `XGRID_DISABLE_UPDATE_CHECK=1` to skip it, or set
 `XGRID_GITHUB_TOKEN` to raise the GitHub API rate limit. The repository is

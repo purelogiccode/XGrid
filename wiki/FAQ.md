@@ -114,8 +114,10 @@ See [Network play](Network-Play).
 
 ## How do I update?
 
-Keep your data folder, replace the application folder, and start it. Save states
-live in the HDD image or `xbox_snapshots.qcow2` and survive.
+The update dialog can download the package for your platform, verify its
+published SHA-256 and open the installer or disk image. To update by hand, keep
+your data folder, replace the application folder, and start it. Save states live
+in the HDD image or `xbox_snapshots.qcow2` and survive.
 
 ## Is XGrid affiliated with Microsoft or xemu?
 

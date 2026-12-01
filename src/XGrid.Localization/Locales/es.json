@@ -770,6 +770,17 @@
     "ui.delete": "Delete",
     "ui.delete_the_selected_entry_eject_the_card_first": "Delete the selected entry (eject the card first)",
     "ui.delete_permanently": "Delete permanently",
-    "ui.cancel_delete": "Cancel delete"
+    "ui.cancel_delete": "Cancel delete",
+    "ui.a_newer_build_is_published_on_github_download_it_here_with_a_verified_checksum_or_open_the_release_page_to_choose_a_package_yourself": "Hay una versión más reciente publicada en GitHub. Descárguela aquí con la suma de comprobación verificada o abra la página de la versión para elegir un paquete usted mismo.",
+    "ui.download_progress": "Progreso de la descarga",
+    "ui.download_the_package_for_this_platform_and_verify_its_published_sha_256": "Descarga el paquete para esta plataforma y verifica su SHA-256 publicado",
+    "ui.download_update": "Descargar actualización",
+    "ui.open_the_verified_download": "Abrir la descarga verificada",
+    "ui.the_published_sha_256_is_checked_before_the_file_can_open_and_xgrid_never_installs_an_update_silently_the_installer_only_starts_when_you_choose_run_installer": "El SHA-256 publicado se comprueba antes de que el archivo pueda abrirse, y XGrid nunca instala una actualización en silencio: el instalador solo se inicia cuando usted lo elige.",
+    "ui.run_installer": "Ejecutar instalador",
+    "ui.open_disk_image": "Abrir imagen de disco",
+    "ui.show_download_folder": "Mostrar carpeta de descargas",
+    "ui.open_download": "Abrir descarga",
+    "ui.close": "Cerrar"
   }
 }

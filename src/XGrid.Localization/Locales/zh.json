@@ -770,6 +770,17 @@
     "ui.delete": "Delete",
     "ui.delete_the_selected_entry_eject_the_card_first": "Delete the selected entry (eject the card first)",
     "ui.delete_permanently": "Delete permanently",
-    "ui.cancel_delete": "Cancel delete"
+    "ui.cancel_delete": "Cancel delete",
+    "ui.a_newer_build_is_published_on_github_download_it_here_with_a_verified_checksum_or_open_the_release_page_to_choose_a_package_yourself": "GitHub 上发布了更新的版本。您可以在此下载并校验发布的校验和，或打开发布页面自行选择安装包。",
+    "ui.download_progress": "下载进度",
+    "ui.download_the_package_for_this_platform_and_verify_its_published_sha_256": "下载适用于此平台的安装包并校验发布的 SHA-256",
+    "ui.download_update": "下载更新",
+    "ui.open_the_verified_download": "打开已校验的下载",
+    "ui.the_published_sha_256_is_checked_before_the_file_can_open_and_xgrid_never_installs_an_update_silently_the_installer_only_starts_when_you_choose_run_installer": "在文件可以打开之前会校验发布的 SHA-256，XGrid 绝不会静默安装更新：只有您选择时才会启动安装程序。",
+    "ui.run_installer": "运行安装程序",
+    "ui.open_disk_image": "打开磁盘映像",
+    "ui.show_download_folder": "显示下载文件夹",
+    "ui.open_download": "打开下载",
+    "ui.close": "关闭"
   }
 }

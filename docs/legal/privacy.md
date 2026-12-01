@@ -96,6 +96,11 @@ repository. It sends a user-agent built from the application name and version.
 `XGRID_GITHUB_TOKEN` is optional and only raises the API rate limit; it is never
 logged.
 
+Downloading an update is a separate, user-initiated request. XGrid fetches the
+release asset and its `SHA256SUMS` file from GitHub, uses them only to verify the
+download, and stores the verified file under the local application-data folder
+in `XGrid/updates/<version>/`. The download is never installed automatically.
+
 ## Website
 
 The donation page, bug-report service, statistics service and product downloads

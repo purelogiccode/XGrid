@@ -50,9 +50,11 @@ XGRID_DISABLE_UPDATE_CHECK=1
 ## Update check
 
 After the window opens, XGrid asks GitHub for the latest release (or tag). If a
-newer version exists, it offers to open the release page. The repository is
-public, so no token is required; `XGRID_GITHUB_TOKEN` is optional and only raises
-the API rate limit.
+newer version exists, the dialog offers **Download update**, **Open GitHub** or
+**Later**. The download action fetches the package for this platform, verifies
+its published SHA-256 and only then offers to open the installer or disk image;
+nothing is installed silently. The repository is public, so no token is
+required; `XGRID_GITHUB_TOKEN` is optional and only raises the API rate limit.
 
 ## Reporting a bug
 

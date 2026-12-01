@@ -68,6 +68,99 @@ public sealed class PresentationModelTests : IDisposable
     }
 
     [Fact]
+    public void UpdatePrompt_SelectsTheNativePackageForThisPlatform()
+    {
+        var model = new UpdatePromptViewModel(
+            new GitHubUpdateInfo
+            {
+                CurrentVersion = "1.2.3",
+                LatestVersion = "v1.4.0",
+                Assets =
+                [
+                    Asset("XGrid-Setup-win-x64.exe", 8_388_608),
+                    Asset("XGrid-linux-x64.AppImage", 0),
+                ],
+            },
+            DiagnosticsOptions.CreateDefault("1.2.3"),
+            "win-x64");
+
+        Assert.True(model.HasPackage);
+        Assert.True(model.CanDownload);
+        Assert.Contains("XGrid-Setup-win-x64.exe", model.Package, StringComparison.Ordinal);
+        Assert.Contains("8.0 MB", model.Package, StringComparison.Ordinal);
+        Assert.Equal("Later", model.DismissLabel);
+    }
+
+    [Fact]
+    public void UpdatePrompt_WithoutAPackage_OffersOnlyTheReleasePage()
+    {
+        var model = new UpdatePromptViewModel(
+            new GitHubUpdateInfo
+            {
+                CurrentVersion = "1.2.3",
+                LatestVersion = "v1.4.0",
+            },
+            DiagnosticsOptions.CreateDefault("1.2.3"),
+            "linux-arm64");
+
+        Assert.False(model.HasPackage);
+        Assert.False(model.CanDownload);
+        Assert.Contains("Open GitHub", model.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UpdatePrompt_AfterAVerifiedDownload_OffersToRunTheInstaller()
+    {
+        var model = new UpdatePromptViewModel(
+            new GitHubUpdateInfo
+            {
+                CurrentVersion = "1.2.3",
+                LatestVersion = "v1.4.0",
+            },
+            DiagnosticsOptions.CreateDefault("1.2.3"),
+            "win-x64")
+        {
+            DownloadedPath = Path.Combine(Path.GetTempPath(), "XGrid-Setup-win-x64.exe"),
+        };
+
+        Assert.True(model.HasDownload);
+        Assert.True(model.CanOpenDownload);
+        Assert.False(model.CanDownload);
+        Assert.Equal("Run installer", model.OpenLabel);
+        Assert.Equal("Close", model.DismissLabel);
+        Assert.False(model.DownloadIsArchive);
+    }
+
+    [Fact]
+    public void UpdatePrompt_AfterAnArchiveDownload_OffersTheFolder()
+    {
+        var model = new UpdatePromptViewModel(
+            new GitHubUpdateInfo
+            {
+                CurrentVersion = "1.2.3",
+                LatestVersion = "v1.4.0",
+            },
+            DiagnosticsOptions.CreateDefault("1.2.3"),
+            "linux-x64")
+        {
+            DownloadedPath = Path.Combine(Path.GetTempPath(), "XGrid-linux-x64.tar.gz"),
+        };
+
+        Assert.Equal("Show download folder", model.OpenLabel);
+        Assert.True(model.DownloadIsArchive);
+    }
+
+    private static GitHubReleaseAsset Asset(string name, long size)
+    {
+        return new GitHubReleaseAsset
+        {
+            Name = name,
+            DownloadUrl = new Uri("https://github.com/purelogiccode/XGrid/releases/download/v1.4.0/" + name, UriKind.Absolute),
+            Size = size,
+        };
+    }
+
+    [Fact]
     public void GameListItem_ExposesTheEntryAndLaunchesThroughTheCommand()
     {
         Directory.CreateDirectory(_directory);

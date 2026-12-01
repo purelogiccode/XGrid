@@ -10,6 +10,7 @@ include third-party analytics SDKs.
 | Donation email | Donation check | Donation API | Do not check |
 | Cover catalog/images | Online covers enabled | Cloudflare R2 | Settings → Library → Cover art |
 | Update check | Once at launch | GitHub API | `XGRID_DISABLE_UPDATE_CHECK=1` |
+| Update download | Only when you choose **Download update** | GitHub release assets | Do not download from the dialog |
 | Network-play room | Only when hosting/joining | Lobby and UDP relay | Do not use Network Play |
 | Logs/settings | Local | Data folder | Delete or change level |
 

@@ -105,7 +105,7 @@ application.
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
-| **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
+| **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check with verified download |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
 | **Platforms** | Windows 10/11 x64 and ARM64 (installer and portable), Linux x64 and ARM64 (archives and AppImages), macOS Apple Silicon (DMG). |
 

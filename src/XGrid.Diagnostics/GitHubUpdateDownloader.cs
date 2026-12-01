@@ -1,0 +1,579 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Serilog;
+
+namespace XGrid.Diagnostics;
+
+/// <summary>The kind of package a release publishes for one platform.</summary>
+public enum UpdatePackageKind
+{
+    /// <summary>A Windows installer.</summary>
+    Installer,
+
+    /// <summary>A portable archive.</summary>
+    Archive,
+
+    /// <summary>A Linux AppImage.</summary>
+    AppImage,
+
+    /// <summary>A macOS disk image.</summary>
+    DiskImage,
+}
+
+/// <summary>How far an update download has progressed.</summary>
+public sealed record UpdateDownloadProgress(long BytesReceived, long TotalBytes)
+{
+    /// <summary>Gets the completed fraction, or zero when the total size is unknown.</summary>
+    public double Fraction => TotalBytes > 0
+        ? Math.Clamp((double)BytesReceived / TotalBytes, 0d, 1d)
+        : 0d;
+}
+
+/// <summary>The outcome of downloading and verifying one release asset.</summary>
+public sealed record UpdateDownloadResult
+{
+    /// <summary>Gets a value indicating whether the file was downloaded and matched its published SHA-256.</summary>
+    public bool Succeeded => string.IsNullOrEmpty(Error);
+
+    /// <summary>Gets the verified file path.</summary>
+    public string FilePath { get; init; } = string.Empty;
+
+    /// <summary>Gets the lower-case SHA-256 that was computed and verified.</summary>
+    public string Sha256 { get; init; } = string.Empty;
+
+    /// <summary>Gets the downloaded size in bytes.</summary>
+    public long Bytes { get; init; }
+
+    /// <summary>Gets the failure message, or null on success.</summary>
+    public string? Error { get; init; }
+
+    internal static UpdateDownloadResult Failure(string error)
+    {
+        return new UpdateDownloadResult { Error = error };
+    }
+}
+
+/// <summary>
+/// Downloads the release package for the running platform and verifies it
+/// against the SHA-256 file published beside it. Nothing is executed or
+/// installed here: the shell opens the verified file only after the user asks.
+/// </summary>
+public static class GitHubUpdateDownloader
+{
+    private const int CopyBufferBytes = 128 * 1024;
+    private const int MaxChecksumBytes = 256 * 1024;
+
+    private static readonly HttpClient Client = new(new SocketsHttpHandler
+    {
+        ConnectTimeout = TimeSpan.FromSeconds(20),
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+    })
+    {
+        // A release asset can be hundreds of megabytes. The caller owns the
+        // overall deadline and cancels the token.
+        Timeout = Timeout.InfiniteTimeSpan,
+    };
+
+    static GitHubUpdateDownloader()
+    {
+        Client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("XGrid", "update"));
+    }
+
+    /// <summary>Gets the release RID for the running platform, or null when it is unsupported.</summary>
+    /// <returns>A RID such as <c>win-x64</c>, or null.</returns>
+    public static string? SelectTargetRid()
+    {
+        OSPlatform platform = OperatingSystem.IsWindows()
+            ? OSPlatform.Windows
+            : OperatingSystem.IsMacOS()
+                ? OSPlatform.OSX
+                : OperatingSystem.IsLinux()
+                    ? OSPlatform.Linux
+                    : default;
+        return SelectTargetRid(platform, RuntimeInformation.OSArchitecture);
+    }
+
+    /// <summary>Gets the release RID for an explicit platform and architecture.</summary>
+    /// <param name="platform">The operating system.</param>
+    /// <param name="architecture">The process architecture.</param>
+    /// <returns>A RID such as <c>linux-arm64</c>, or null when the release does not build it.</returns>
+    public static string? SelectTargetRid(OSPlatform platform, Architecture architecture)
+    {
+        if (platform == OSPlatform.Windows)
+        {
+            return architecture switch
+            {
+                Architecture.X64 => "win-x64",
+                Architecture.Arm64 => "win-arm64",
+                _ => null,
+            };
+        }
+
+        if (platform == OSPlatform.Linux)
+        {
+            return architecture switch
+            {
+                Architecture.X64 => "linux-x64",
+                Architecture.Arm64 => "linux-arm64",
+                _ => null,
+            };
+        }
+
+        if (platform == OSPlatform.OSX)
+        {
+            return architecture == Architecture.Arm64 ? "osx-arm64" : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Selects the installer or archive a release publishes for one RID.</summary>
+    /// <param name="update">The release and its assets.</param>
+    /// <param name="rid">The runtime identifier to select for.</param>
+    /// <returns>The preferred asset, or null when the release has none for the RID.</returns>
+    public static GitHubReleaseAsset? SelectAsset(GitHubUpdateInfo update, string rid)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rid);
+
+        foreach (string candidate in CandidateNames(rid))
+        {
+            foreach (GitHubReleaseAsset asset in update.Assets)
+            {
+                if (string.Equals(asset.Name, candidate, StringComparison.OrdinalIgnoreCase))
+                {
+                    return asset;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Classifies a release asset by its file name.</summary>
+    /// <param name="fileName">The published file name.</param>
+    /// <returns>The package kind.</returns>
+    public static UpdatePackageKind GetPackageKind(string fileName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        if (fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return UpdatePackageKind.Installer;
+        }
+
+        if (fileName.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase))
+        {
+            return UpdatePackageKind.DiskImage;
+        }
+
+        return fileName.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)
+            ? UpdatePackageKind.AppImage
+            : UpdatePackageKind.Archive;
+    }
+
+    /// <summary>Gets the folder that receives downloads of one release.</summary>
+    /// <param name="update">The release being downloaded.</param>
+    /// <returns>A per-version folder under the local application data folder.</returns>
+    public static string DefaultDownloadDirectory(GitHubUpdateInfo update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "XGrid",
+            "updates",
+            SafeDirectoryName(update.LatestVersion));
+    }
+
+    /// <summary>Downloads and verifies the release package for a RID.</summary>
+    /// <param name="update">The release and its assets.</param>
+    /// <param name="rid">The runtime identifier to download for.</param>
+    /// <param name="targetDirectory">The folder that receives the verified file.</param>
+    /// <param name="options">The diagnostics options that carry the optional token.</param>
+    /// <param name="progress">Optional byte progress.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The download result; inspect <see cref="UpdateDownloadResult.Error"/> for failures.</returns>
+    public static Task<UpdateDownloadResult> DownloadAsync(
+        GitHubUpdateInfo update,
+        string rid,
+        string targetDirectory,
+        DiagnosticsOptions options,
+        IProgress<UpdateDownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return DownloadAsync(update, rid, targetDirectory, options, Client, progress, cancellationToken);
+    }
+
+    internal static async Task<UpdateDownloadResult> DownloadAsync(
+        GitHubUpdateInfo update,
+        string rid,
+        string targetDirectory,
+        DiagnosticsOptions options,
+        HttpClient client,
+        IProgress<UpdateDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rid);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetDirectory);
+
+        GitHubReleaseAsset? asset = SelectAsset(update, rid);
+        if (asset is null)
+        {
+            return UpdateDownloadResult.Failure($"The release publishes no package for {rid}.");
+        }
+
+        GitHubReleaseAsset? checksums = FindChecksumAsset(update, rid);
+        if (checksums is null)
+        {
+            return UpdateDownloadResult.Failure(
+                $"The release publishes no SHA-256 file, so {asset.Name} cannot be verified.");
+        }
+
+        if (!IsSafeFileName(asset.Name))
+        {
+            return UpdateDownloadResult.Failure("The release asset name is not a plain file name.");
+        }
+
+        if (!string.Equals(asset.DownloadUrl.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
+        {
+            return UpdateDownloadResult.Failure("The release asset is not served over HTTPS.");
+        }
+
+        string filePath = Path.Combine(targetDirectory, asset.Name);
+        string partialPath = filePath + ".part";
+        string sha256;
+        try
+        {
+            _ = Directory.CreateDirectory(targetDirectory);
+            TryDelete(partialPath);
+            sha256 = await DownloadToFileAsync(asset, options, client, partialPath, progress, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && IsExpected(exception))
+        {
+            Log.Warning(exception, "The update download failed for {Asset}", asset.Name);
+            TryDelete(partialPath);
+            return UpdateDownloadResult.Failure("The download did not complete: " + exception.Message);
+        }
+
+        string checksumText;
+        try
+        {
+            checksumText = await DownloadTextAsync(checksums, options, client, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && IsExpected(exception))
+        {
+            Log.Warning(exception, "The update checksum download failed for {Asset}", checksums.Name);
+            TryDelete(partialPath);
+            return UpdateDownloadResult.Failure("The checksum file did not download: " + exception.Message);
+        }
+
+        string? expected = FindChecksum(checksumText, asset.Name);
+        if (expected is null)
+        {
+            TryDelete(partialPath);
+            return UpdateDownloadResult.Failure(
+                $"The release checksum file has no entry for {asset.Name}.");
+        }
+
+        if (!string.Equals(expected, sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            TryDelete(partialPath);
+            return UpdateDownloadResult.Failure(
+                $"The downloaded {asset.Name} did not match the published SHA-256.");
+        }
+
+        long bytes = new FileInfo(partialPath).Length;
+        if (asset.Size > 0 && bytes != asset.Size)
+        {
+            TryDelete(partialPath);
+            return UpdateDownloadResult.Failure(
+                $"The downloaded {asset.Name} has {bytes} bytes; the release publishes {asset.Size}.");
+        }
+
+        try
+        {
+            File.Move(partialPath, filePath, overwrite: true);
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            Log.Warning(exception, "The verified update could not be moved to {Path}", filePath);
+            TryDelete(partialPath);
+            return UpdateDownloadResult.Failure(
+                "The verified file could not be saved: " + exception.Message);
+        }
+
+        Log.Information(
+            "Downloaded and verified {Asset} ({Bytes} bytes, SHA-256 {Sha256})",
+            asset.Name,
+            bytes,
+            sha256);
+        return new UpdateDownloadResult
+        {
+            FilePath = filePath,
+            Sha256 = sha256,
+            Bytes = bytes,
+        };
+    }
+
+    /// <summary>Reads the checksum for one file from a published checksum list.</summary>
+    /// <param name="text">The checksum file contents.</param>
+    /// <param name="fileName">The file to look up.</param>
+    /// <returns>The lower-case SHA-256, or null when the file is not listed.</returns>
+    internal static string? FindChecksum(string text, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+
+        foreach (string line in text.Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            string[] parts = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2)
+            {
+                continue;
+            }
+
+            string hash = parts[0];
+            if (hash.Length != 64 || !IsHex(hash))
+            {
+                continue;
+            }
+
+            string name = parts[1].TrimStart('*');
+            if (string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase))
+            {
+                return hash.ToLowerInvariant();
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<string> DownloadToFileAsync(
+        GitHubReleaseAsset asset,
+        DiagnosticsOptions options,
+        HttpClient client,
+        string path,
+        IProgress<UpdateDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = CreateRequest(asset, options);
+        using HttpResponseMessage response = await client
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"HTTP {(int)response.StatusCode} for {asset.Name}"),
+                inner: null,
+                response.StatusCode);
+        }
+
+        long total = response.Content.Headers.ContentLength ?? asset.Size;
+        using Stream source = await response.Content
+            .ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
+        using var target = new FileStream(
+            path,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            CopyBufferBytes,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[CopyBufferBytes];
+        long received = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            hash.AppendData(buffer, 0, read);
+            received += read;
+            progress?.Report(new UpdateDownloadProgress(received, total));
+        }
+
+        await target.FlushAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    private static async Task<string> DownloadTextAsync(
+        GitHubReleaseAsset asset,
+        DiagnosticsOptions options,
+        HttpClient client,
+        CancellationToken cancellationToken)
+    {
+        using HttpRequestMessage request = CreateRequest(asset, options);
+        using HttpResponseMessage response = await client
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"HTTP {(int)response.StatusCode} for {asset.Name}"),
+                inner: null,
+                response.StatusCode);
+        }
+
+        using Stream stream = await response.Content
+            .ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
+        using var memory = new MemoryStream();
+        byte[] buffer = new byte[16 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (memory.Length + read > MaxChecksumBytes)
+            {
+                throw new InvalidDataException("The checksum file is larger than expected.");
+            }
+
+            memory.Write(buffer, 0, read);
+        }
+
+        return Encoding.UTF8.GetString(memory.ToArray());
+    }
+
+    private static HttpRequestMessage CreateRequest(GitHubReleaseAsset asset, DiagnosticsOptions options)
+    {
+        // A token can only authorize the API asset URL; the public browser URL
+        // is enough for the anonymous download.
+        bool useApi = !string.IsNullOrWhiteSpace(options.GitHubToken) && asset.ApiUrl is not null;
+        Uri uri = useApi ? asset.ApiUrl! : asset.DownloadUrl;
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Release assets must be served over HTTPS.");
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue(
+            GitHubUpdateChecker.Sanitize(options.ApplicationName),
+            GitHubUpdateChecker.Sanitize(options.Version)));
+        if (useApi)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.GitHubToken);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
+        }
+
+        return request;
+    }
+
+    private static GitHubReleaseAsset? FindChecksumAsset(GitHubUpdateInfo update, string rid)
+    {
+        string[] candidates = [$"SHA256SUMS-{rid}.txt", "SHA256SUMS.txt"];
+        foreach (string candidate in candidates)
+        {
+            foreach (GitHubReleaseAsset asset in update.Assets)
+            {
+                if (string.Equals(asset.Name, candidate, StringComparison.OrdinalIgnoreCase))
+                {
+                    return asset;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string[] CandidateNames(string rid)
+    {
+        return rid switch
+        {
+            "win-x64" or "win-arm64" => [$"XGrid-Setup-{rid}.exe", $"XGrid-{rid}.zip"],
+            "linux-x64" or "linux-arm64" => [$"XGrid-{rid}.AppImage", $"XGrid-{rid}.tar.gz"],
+            "osx-arm64" => ["XGrid-osx-arm64.dmg", "XGrid-osx-arm64.tar.gz"],
+            _ => [],
+        };
+    }
+
+    private static bool IsSafeFileName(string name)
+    {
+        return name.Length > 0
+               && name is not "." and not ".."
+               && name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) < 0
+               && string.Equals(Path.GetFileName(name), name, StringComparison.Ordinal);
+    }
+
+    private static bool IsHex(string value)
+    {
+        foreach (char character in value)
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string SafeDirectoryName(string version)
+    {
+        string trimmed = version.Trim();
+        if (trimmed.Length == 0)
+        {
+            return "update";
+        }
+
+        var builder = new StringBuilder(trimmed.Length);
+        foreach (char character in trimmed)
+        {
+            builder.Append(char.IsLetterOrDigit(character) || character is '.' or '-' or '_'
+                ? character
+                : '-');
+        }
+
+        return builder.ToString();
+    }
+
+    private static bool IsExpected(Exception exception)
+    {
+        return exception is HttpRequestException
+            or IOException
+            or UnauthorizedAccessException
+            or InvalidOperationException
+            or InvalidDataException
+            or TaskCanceledException;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException exception)
+        {
+            Log.Debug(exception, "Could not remove the partial update file {Path}", path);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            Log.Debug(exception, "Could not remove the partial update file {Path}", path);
+        }
+    }
+}

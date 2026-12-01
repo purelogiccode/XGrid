@@ -13,6 +13,7 @@ never prevents the emulator from starting or a game from running.
 | Donation page | `GET https://www.purelogiccode.com/donate?app=xgrid&email=...` | Anonymous | Do not press **Donate** |
 | Update check | `GET https://api.github.com/repos/purelogiccode/XGrid/releases/latest` | Optional token for rate limits | `XGRID_DISABLE_UPDATE_CHECK=1` |
 | Tag fallback | `GET https://api.github.com/repos/purelogiccode/XGrid/tags` | Optional token for rate limits | Same as update check |
+| Update download | `GET https://github.com/purelogiccode/XGrid/releases/download/<tag>/<asset>` and `SHA256SUMS*.txt` | Optional token for private access | Do not press **Download update** |
 | Cover catalog | `GET https://assets.purelogiccode.com/xgrid/v1/catalog.json` | Anonymous | Settings → Library → Cover art |
 | Cover images | `GET https://assets.purelogiccode.com/xgrid/v1/images/<sha256>.webp` | Anonymous | Settings → Library → Cover art |
 | Network-play room | `POST https://lobby.purelogiccode.com/v1/rooms` | Anonymous | Do not host or join |

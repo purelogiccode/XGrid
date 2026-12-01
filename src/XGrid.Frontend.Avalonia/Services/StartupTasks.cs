@@ -37,7 +37,7 @@ public static class StartupTasks
                 update.LatestVersion,
                 update.CurrentVersion);
 
-            var prompt = new UpdatePromptWindow(new UpdatePromptViewModel(update));
+            var prompt = new UpdatePromptWindow(new UpdatePromptViewModel(update, options));
             bool openRepository = await prompt.ShowDialog<bool>(owner).ConfigureAwait(true);
             if (!openRepository)
             {

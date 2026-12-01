@@ -6,11 +6,26 @@ firmware, HDD or games.
 ## Automatic check
 
 After the window opens, XGrid asks GitHub for the latest release or tag. If a
-newer version exists, a dialog offers to open the release page; choose **Later**
-to continue. The check is best-effort and never blocks startup.
+newer version exists, a dialog offers **Download update**, **Open GitHub** or
+**Later**. The download retrieves the package for this platform and verifies its
+published SHA-256 before offering to open the installer or disk image. Nothing is
+installed silently. The check is best-effort and never blocks startup.
 
 Disable it with `XGRID_DISABLE_UPDATE_CHECK=1`. Set `XGRID_GITHUB_TOKEN` only to
 raise the GitHub API rate limit.
+
+## Download from the app
+
+**Download update** stores the verified file under the platform local
+application-data folder in `XGrid/updates/<version>/`. After verification the
+dialog offers:
+
+- **Run installer** on Windows (the installer only starts when you choose it);
+- **Open disk image** on macOS;
+- **Show download folder** when the release is an archive or AppImage.
+
+A missing checksum entry, a size mismatch or a different hash stops the flow and
+keeps nothing. You can delete the download folder at any time.
 
 ## Manual update
 

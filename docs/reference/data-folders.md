@@ -70,6 +70,20 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/vulkan-cache/` | Yes | Rebuilt by the core on first use. |
 | `xemu/*_snapshots.qcow2` | No, unless you accept losing save states | Contains the snapshot store. |
 
+## Downloaded updates
+
+The **Download update** action stores the verified release file outside the
+shell data folder, under the platform local application-data folder:
+
+| Platform | Download folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\XGrid\updates\<version>\` |
+| Linux | `~/.local/share/XGrid/updates/<version>/` |
+| macOS | the platform local application-data folder under `XGrid/updates/<version>` |
+
+The folder contains the installer, AppImage or DMG and nothing else. It is safe
+to delete after the update; XGrid downloads the file again when asked.
+
 ## Save states
 
 Save states are QEMU/xemu snapshots, not files in the shell data folder:

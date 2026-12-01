@@ -51,7 +51,7 @@ data/                         local firmware/media (git-ignored)
 - `src/XGrid.Core.Xemu` — launch planning, generated configuration, process and
   in-process hosting, display/input sinks, playback and save-state wrappers.
 - `src/XGrid.Diagnostics` — Serilog configuration, the warning/error bug-report
-  queue, the startup statistics call, the GitHub update check and the donation
+  queue, the startup statistics call, the GitHub update check, the verified update download and the donation
   verification client.
 - `xemu/` — the native core tree.
 - `scripts/build-native-xemu.ps1` — core build (Windows/MSYS2).

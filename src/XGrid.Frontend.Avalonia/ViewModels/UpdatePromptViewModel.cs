@@ -1,21 +1,71 @@
 using System;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Serilog;
 using XGrid.Diagnostics;
+using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
-/// <summary>Text shown by the update prompt.</summary>
-public sealed class UpdatePromptViewModel
+/// <summary>
+/// Text and actions shown by the update prompt: the running and available
+/// versions, an explicit download with checksum verification, and the release
+/// page for users who prefer to choose a package themselves.
+/// </summary>
+public sealed partial class UpdatePromptViewModel : ObservableObject
 {
-    /// <summary>Creates the text from a GitHub release.</summary>
+    private readonly GitHubUpdateInfo _update;
+    private readonly DiagnosticsOptions _options;
+    private readonly string? _runtimeIdentifier;
+    private readonly GitHubReleaseAsset? _asset;
+    private CancellationTokenSource? _downloadCancellation;
+
+    /// <summary>Creates the prompt with the product diagnostics defaults.</summary>
     /// <param name="update">The release information.</param>
     public UpdatePromptViewModel(GitHubUpdateInfo update)
+        : this(update, DiagnosticsOptions.CreateDefault(update?.CurrentVersion ?? "0.0.0"))
+    {
+    }
+
+    /// <summary>Creates the prompt for one configured shell.</summary>
+    /// <param name="update">The release information.</param>
+    /// <param name="options">The diagnostics options that carry the optional token.</param>
+    /// <param name="runtimeIdentifier">
+    /// The release RID to download for; the running platform is used when omitted.
+    /// </param>
+    public UpdatePromptViewModel(
+        GitHubUpdateInfo update,
+        DiagnosticsOptions options,
+        string? runtimeIdentifier = null)
     {
         ArgumentNullException.ThrowIfNull(update);
+        ArgumentNullException.ThrowIfNull(options);
+        _update = update;
+        _options = options;
+        _runtimeIdentifier = runtimeIdentifier ?? GitHubUpdateDownloader.SelectTargetRid();
+        _asset = _runtimeIdentifier is null
+            ? null
+            : GitHubUpdateDownloader.SelectAsset(update, _runtimeIdentifier);
+
         CurrentVersion = "You are running v" + update.CurrentVersion.TrimStart('v', 'V') + ".";
         LatestVersion = "The latest release is " + update.LatestVersion + ".";
         ReleaseName = string.IsNullOrWhiteSpace(update.ReleaseName)
             ? "Open the project releases page to download the new build."
             : update.ReleaseName;
+        Package = _asset is null
+            ? "This release publishes no package for this platform."
+            : _asset.Size > 0
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"This release publishes {_asset.Name} ({_asset.Size / 1048576.0:0.0} MB).")
+                : "This release publishes " + _asset.Name + ".";
+        Status = _asset is null
+            ? "Choose Open GitHub to pick a package from the release page."
+            : "XGrid can download the package and verify its published SHA-256.";
     }
 
     /// <summary>Gets the heading.</summary>
@@ -29,4 +79,174 @@ public sealed class UpdatePromptViewModel
 
     /// <summary>Gets the release title or download instruction.</summary>
     public string ReleaseName { get; }
+
+    /// <summary>Gets the package the download action selects, or the fallback text.</summary>
+    public string Package { get; }
+
+    /// <summary>Gets a value indicating whether the release has a package for this platform.</summary>
+    public bool HasPackage => _asset is not null;
+
+    /// <summary>Gets a value indicating whether a failure message is shown.</summary>
+    public bool HasError => !string.IsNullOrEmpty(Error);
+
+    /// <summary>Gets a value indicating whether the download button is available.</summary>
+    public bool CanDownload => _asset is not null && !IsBusy && DownloadedPath is null;
+
+    /// <summary>Gets a value indicating whether a verified file can be opened.</summary>
+    public bool CanOpenDownload => !IsBusy && DownloadedPath is not null;
+
+    /// <summary>Gets a value indicating whether another action may start.</summary>
+    public bool CanInteract => !IsBusy;
+
+    /// <summary>Gets a value indicating whether the running download can be cancelled.</summary>
+    public bool CanCancel => IsBusy;
+
+    /// <summary>Gets the label for the action that opens the verified download.</summary>
+    public string OpenLabel => Localizer.TranslateText(DownloadedPath is null
+        ? "Open download"
+        : GitHubUpdateDownloader.GetPackageKind(Path.GetFileName(DownloadedPath)) switch
+        {
+            UpdatePackageKind.Installer => "Run installer",
+            UpdatePackageKind.DiskImage => "Open disk image",
+            _ => "Show download folder",
+        });
+
+    /// <summary>Gets a value indicating whether the prompt has a verified download.</summary>
+    public bool HasDownload => DownloadedPath is not null;
+
+    /// <summary>Gets a value indicating whether a verified download is an archive or AppImage.</summary>
+    public bool DownloadIsArchive => DownloadedPath is not null
+        && GitHubUpdateDownloader.GetPackageKind(Path.GetFileName(DownloadedPath))
+        is UpdatePackageKind.Archive or UpdatePackageKind.AppImage;
+
+    /// <summary>Gets the label of the button that dismisses the prompt.</summary>
+    public string DismissLabel => Localizer.TranslateText(HasDownload ? "Close" : "Later");
+
+    [ObservableProperty]
+    private string _status = string.Empty;
+
+    [ObservableProperty]
+    private string? _error;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private double _progress;
+
+    [ObservableProperty]
+    private string? _downloadedPath;
+
+    /// <summary>Downloads the release package and verifies its published SHA-256.</summary>
+    [RelayCommand]
+    private async Task DownloadAsync()
+    {
+        if (_asset is null || _runtimeIdentifier is null || IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        Error = null;
+        Progress = 0;
+        Status = "Starting the download of " + _asset.Name + "...";
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+        _downloadCancellation = cancellation;
+
+        try
+        {
+            bool completed = false;
+            var progress = new Progress<UpdateDownloadProgress>(value =>
+            {
+                if (completed)
+                {
+                    return;
+                }
+
+                Progress = value.Fraction;
+                Status = value.TotalBytes > 0
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Downloading {_asset.Name}... {value.BytesReceived / 1048576.0:0.0} of {value.TotalBytes / 1048576.0:0.0} MB")
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Downloading {_asset.Name}... {value.BytesReceived / 1048576.0:0.0} MB");
+            });
+
+            UpdateDownloadResult result = await GitHubUpdateDownloader.DownloadAsync(
+                    _update,
+                    _runtimeIdentifier,
+                    GitHubUpdateDownloader.DefaultDownloadDirectory(_update),
+                    _options,
+                    progress,
+                    cancellation.Token)
+                .ConfigureAwait(true);
+            completed = true;
+
+            if (!result.Succeeded)
+            {
+                Error = result.Error;
+                Status = "The download did not finish.";
+                return;
+            }
+
+            DownloadedPath = result.FilePath;
+            Progress = 1;
+            Status = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Path.GetFileName(result.FilePath)} downloaded ({result.Bytes / 1048576.0:0.0} MB) and verified against the published SHA-256 {result.Sha256[..12]}...");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            Status = "The download was cancelled.";
+        }
+        catch (Exception exception)
+        {
+            Log.Warning(exception, "The update download did not complete");
+            Error = "The download failed: " + exception.Message;
+            Status = "The download did not finish.";
+        }
+        finally
+        {
+            _downloadCancellation = null;
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Cancels the running download.</summary>
+    [RelayCommand]
+    private void CancelDownload()
+    {
+        try
+        {
+            _downloadCancellation?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The download completed between the click and the call.
+        }
+    }
+
+    partial void OnErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasError));
+    }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanInteract));
+        OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CanDownload));
+        OnPropertyChanged(nameof(CanOpenDownload));
+    }
+
+    partial void OnDownloadedPathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasDownload));
+        OnPropertyChanged(nameof(CanDownload));
+        OnPropertyChanged(nameof(CanOpenDownload));
+        OnPropertyChanged(nameof(OpenLabel));
+        OnPropertyChanged(nameof(DismissLabel));
+        OnPropertyChanged(nameof(DownloadIsArchive));
+    }
 }

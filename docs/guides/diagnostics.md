@@ -113,9 +113,15 @@ Set `XGRID_DISABLE_STATISTICS=1` to opt out.
 
 After the main window opens, the shell asks GitHub for the latest release. If the
 tag is newer than the running build, a small dialog shows the current and latest
-versions and asks whether to open the release page. If the repository has no
-release yet, the checker falls back to tags. The check is skipped when neither
-returns a usable version.
+versions. **Download update** fetches the release package for this platform,
+checks its published SHA-256 and offers to open the installer or disk image.
+**Open GitHub** opens the release page and **Later** keeps the current build. If
+the repository has no release yet, the checker falls back to tags; the download
+action is then unavailable and the dialog points at the release page.
+
+The download is user-initiated. The verified file is stored under the platform
+local application-data folder in `XGrid/updates/<version>/`; nothing is executed
+or installed until you choose the open action after verification.
 
 The repository is public, so no authentication is required. `XGRID_GITHUB_TOKEN`
 is optional and only raises the GitHub API rate limit. A missing token never

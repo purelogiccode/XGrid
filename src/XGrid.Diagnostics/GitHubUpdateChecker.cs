@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -22,6 +23,9 @@ public sealed record GitHubUpdateInfo
 
     /// <summary>Gets the page that lets the user download the release.</summary>
     public Uri ReleaseUrl { get; init; } = new("https://github.com/purelogiccode/XGrid/releases", UriKind.Absolute);
+
+    /// <summary>Gets the files attached to the release.</summary>
+    public IReadOnlyList<GitHubReleaseAsset> Assets { get; init; } = Array.Empty<GitHubReleaseAsset>();
 
     /// <summary>Gets a value indicating whether the latest release is newer than the running build.</summary>
     public bool UpdateAvailable => VersionComparison.IsNewer(LatestVersion, CurrentVersion);
@@ -118,6 +122,7 @@ public static class GitHubUpdateChecker
             LatestVersion = tag,
             ReleaseName = ReadString(root, "name"),
             ReleaseUrl = ReadUri(root, "html_url") ?? ReleasesPage(options),
+            Assets = ReadAssets(root),
         };
     }
 
@@ -216,12 +221,47 @@ public static class GitHubUpdateChecker
         return Uri.TryCreate(text, UriKind.Absolute, out Uri? uri) ? uri : null;
     }
 
+    private static IReadOnlyList<GitHubReleaseAsset> ReadAssets(JsonElement release)
+    {
+        if (!release.TryGetProperty("assets", out JsonElement assets)
+            || assets.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<GitHubReleaseAsset>();
+        }
+
+        var list = new List<GitHubReleaseAsset>();
+        foreach (JsonElement asset in assets.EnumerateArray())
+        {
+            string? name = ReadString(asset, "name");
+            Uri? download = ReadUri(asset, "browser_download_url");
+            if (string.IsNullOrWhiteSpace(name) || download is null)
+            {
+                continue;
+            }
+
+            long size = asset.TryGetProperty("size", out JsonElement value)
+                         && value.TryGetInt64(out long bytes)
+                         && bytes > 0
+                ? bytes
+                : 0;
+            list.Add(new GitHubReleaseAsset
+            {
+                Name = name,
+                DownloadUrl = download,
+                ApiUrl = ReadUri(asset, "url"),
+                Size = size,
+            });
+        }
+
+        return list;
+    }
+
     private static Uri ReleasesPage(DiagnosticsOptions options)
     {
         return new Uri(options.RepositoryUrl.ToString().TrimEnd('/') + "/releases", UriKind.Absolute);
     }
 
-    private static string Sanitize(string value)
+    internal static string Sanitize(string value)
     {
         Span<char> buffer = stackalloc char[value.Length];
         int length = 0;

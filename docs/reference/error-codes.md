@@ -25,7 +25,10 @@ Headless runs and the validation CLI use a small, stable set:
 | The emulator binary was not found | The core path is missing. | Set **Emulator binary**, `XGRID_XEMU_CORE`, or install the packaged core. |
 | Choose a BIOS image first | No firmware is configured. | Set the BIOS in **Settings → System**; see [First boot](../getting-started/first-boot.md). |
 | Firmware is not configured yet | The shell can start but cannot power on. | Same as above. |
-| A newer build is available | The GitHub check found a newer release. | Open the release page or choose **Later**. |
+| A newer build is available | The GitHub check found a newer release. | Download it from the dialog or open the release page. |
+| The release publishes no package for this platform | The release has no asset for the running RID. | Open the release page and choose a package manually. |
+| The downloaded file did not match the published SHA-256 | The transfer is corrupt or the checksum file disagrees. | Try **Download update** again; verify the checksum manually if it repeats. |
+| The release checksum file has no entry for ... | The release publishes no checksum for that asset. | Do not run the file; report the release. |
 
 ## Core and media validation
 
