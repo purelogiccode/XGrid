@@ -99,9 +99,9 @@ the core picture (640x480 PNG) through the control channel rather than the
 shell canvas. With no console running, **F8** fell back to a whole-window
 capture. Save states over the control channel were exercised on the same host:
 save, load and save again completed without restarting the shell, and the GL
-picture resumed after the load. That run used the null audio backend and the
-audio DSP disabled; with the DSP enabled on this slow host, the APU quiesce
-before a snapshot delayed the request, which still needs tuning.
+picture resumed after the load. Both audio DSP states passed; with the DSP
+enabled this slow host presented at about 1-2 FPS but kept progressing, and the
+save requests still completed.
 
 Each backend must pass the same acceptance checks:
 

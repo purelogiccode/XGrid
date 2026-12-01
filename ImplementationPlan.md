@@ -169,10 +169,11 @@ preview while parity, performance and packaging work continues; see
 - [x] Package a core build in the Linux frontend archive.
 - [ ] Native display embedding on macOS and Wayland (Linux X11 is implemented; the 0.5.0 milestone above).
 - [x] Verify save states on Linux through the control channel (save, load and
-      save again on linuxgpu with the audio DSP disabled).
+      save again on linuxgpu, with the audio DSP enabled and disabled).
 - [ ] Verify save states on macOS through the control channel.
-- [ ] Quiesce the APU promptly with the DSP enabled, so save and load complete
-      on slower hosts instead of stalling on the audio thread.
+- [x] Quiesce the APU promptly with the DSP enabled: the audio thread yields
+      its lock between frames so the guest and a snapshot request can run on a
+      slow host.
 - [ ] Optional: validate a handheld/Steam Deck profile on the Linux AppImage
       (gamescope, suspend/resume, shell pads and audio device changes).
 

@@ -297,6 +297,16 @@ static void *mcpx_apu_frame_thread(void *arg)
 
         throttle(d);
         se_frame(d);
+
+        /*
+         * The DSP can fall behind real time on a slow host, in which case
+         * throttle() never waits and the loop keeps the APU lock across
+         * frames. Yield the lock after each frame so the guest can still
+         * write APU registers and a save or load can quiesce the APU.
+         */
+        qemu_mutex_unlock(&d->lock);
+        g_thread_yield();
+        qemu_mutex_lock(&d->lock);
     }
     qemu_mutex_unlock(&d->lock);
     return NULL;
