@@ -166,6 +166,7 @@ jobs:
           mkdir -p cores/osx-arm64
           cp xemu/dist/xemu xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
             cores/osx-arm64/
+          cp xemu/dist/*.dylib cores/osx-arm64/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@v7
         with:

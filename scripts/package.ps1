@@ -324,6 +324,10 @@ try {
             Copy-Item (Join-Path $Source 'xemu') (Join-Path $coreDirectory 'xemu') -Force
             Copy-Item (Join-Path $Source 'xgrid-core.json') (Join-Path $coreDirectory 'xgrid-core.json') -Force
             Copy-Item (Join-Path $Source 'LICENSE.txt') (Join-Path $coreDirectory 'LICENSE.txt') -Force
+            # The macOS core loads its slirp dylib from beside the binary.
+            foreach ($library in Get-ChildItem $Source -File -Filter '*.dylib') {
+                Copy-Item $library.FullName (Join-Path $coreDirectory $library.Name) -Force
+            }
 
             $stripTargets = @('xemu')
         }

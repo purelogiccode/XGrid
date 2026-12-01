@@ -101,6 +101,9 @@ cp "$core/xgrid-core.json" "$output/core/xemu/xgrid-core.json"
 if [ -f "$core/LICENSE.txt" ]; then
     cp "$core/LICENSE.txt" "$output/core/xemu/LICENSE.txt"
 fi
+if [ "$rid" = "osx-arm64" ]; then
+    cp "$core"/*.dylib "$output/core/xemu/" 2>/dev/null || true
+fi
 chmod 0755 "$output/XGrid" "$output/XGrid.Cli" "$output/core/xemu/xemu"
 
 printf 'staged: %s (%s core, %s)\n' "$output" "$rid" "$version"

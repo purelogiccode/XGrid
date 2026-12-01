@@ -76,6 +76,9 @@ ninja -C build -j "$jobs" "$target"
 mkdir -p dist
 if [ "$target" = qemu-system-i386-unsigned ]; then
     cp -f build/qemu-system-i386-unsigned dist/xemu
+    # The subproject libslirp sits beside the core in dist and in the packaged
+    # core folder; the Homebrew rpath does not cover it.
+    install_name_tool -add_rpath @loader_path dist/xemu 2>/dev/null || true
     echo "xgrid: ad-hoc signing dist/xemu"
     if codesign --force --sign - dist/xemu; then
         echo "xgrid: core signed"
