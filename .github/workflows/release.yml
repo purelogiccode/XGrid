@@ -235,7 +235,7 @@ jobs:
   smoke-macos:
     name: Smoke (macOS DMG)
     needs: package
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v8
