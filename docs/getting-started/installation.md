@@ -32,8 +32,10 @@ Every release tree also contains the license set, a `VERSION` file,
 
 > **Platform note.** Windows x64 and ARM64 have the full shell integration. The
 > Linux archives/AppImages and the macOS app bundle the standalone core, which
-> presents and reads input through SDL in its own window; save states,
-> pause/step, fast-forward and live disc swap need the Windows in-process core.
+> presents and reads input through SDL in its own window. Save states,
+> pause/step, speed and live disc swap work through the local control channel in
+> both hosting modes. Video/input recording, instant replay and guest memory
+> still need the Windows in-process core.
 
 ## Verify the download
 
@@ -75,8 +77,9 @@ beside the archive. Do not run archives from a mirror you do not trust.
 The Linux tar.gz core is built against the host's system libraries rather than
 bundling them. The AppImage bundles the core's non-system libraries, but still
 uses the host OpenGL driver, X11/Wayland client libraries and audio stack.
-Typical runtime packages include SDL3, GLib, libepoxy, zstd, lz4 and the usual
-X11/Wayland client libraries.
+Typical runtime packages include SDL3, GLib, libepoxy, zstd, lz4, x264 and the
+usual X11/Wayland client libraries. Builds made without x264 record MJPEG AVI
+instead of MP4.
 
 ### macOS
 
@@ -115,8 +118,8 @@ The binaries are **not code-signed or notarized**.
 
 ## Updating
 
-1. Keep your data folder (`settings.json`, `covers/`, `screenshots/`) and your
-   firmware/HDD images wherever you store them.
+1. Keep your data folder (`settings.json`, `covers/`, `screenshots/`,
+   `recordings/`) and your firmware/HDD images wherever you store them.
 2. Replace the application folder with the new release.
 3. Start XGrid. Your settings and save states remain.
 
@@ -129,9 +132,9 @@ the application folder. Replacing the application does not remove them.
 
 On Windows, use **Settings → Apps → XGrid** or the Start Menu uninstaller. The
 uninstaller removes the application and leaves settings, firmware, HDD images,
-games and screenshots. On Linux and macOS, delete the application folder; delete
-the data folder only if you also want to remove settings, covers and
-screenshots.
+games, screenshots and recordings. On Linux and macOS, delete the application
+folder; delete the data folder only if you also want to remove settings, covers,
+screenshots and recordings.
 
 ## Next step
 

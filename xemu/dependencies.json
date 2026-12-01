@@ -266,6 +266,26 @@
       "notes": "LZMA SDK decoder bundled with libchdr; it has no release tags."
     },
     {
+      "id": "stb_image_write",
+      "kind": "vendored",
+      "track": "tags",
+      "version": "1.16",
+      "upstream": "https://github.com/nothings/stb",
+      "license": "Public domain OR MIT",
+      "location": "xemu/xgrid-core/thirdparty/stb_image_write",
+      "notes": "Single-header baseline JPEG encoder used by the AVI fallback recorder and replay ring."
+    },
+    {
+      "id": "x264",
+      "kind": "host",
+      "track": "none",
+      "version": "0.165.r3222.b35605a",
+      "upstream": "https://code.videolan.org/videolan/x264",
+      "license": "GPL-2.0-or-later",
+      "location": "xemu/xgrid-core/meson.build",
+      "notes": "Host libx264 is detected with pkg-config; the Windows release ships libx264-165.dll. Without x264 the core records MJPEG AVI instead of MP4."
+    },
+    {
       "id": "libcci",
       "kind": "vendored",
       "track": "commits",

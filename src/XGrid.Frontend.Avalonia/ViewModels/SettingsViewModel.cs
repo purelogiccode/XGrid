@@ -40,6 +40,7 @@ public sealed class TitleOverrideItem : ObservableObject
         new(string.Empty, "inherit"),
         new("64", "64 MB"),
         new("128", "128 MB"),
+        new("256", "256 MB (experimental)"),
     ];
 
     private KeyedOption _selectedRam;
@@ -584,6 +585,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _resumeStateOnStart;
 
     [ObservableProperty]
+    private bool _applyPatches = true;
+
+    [ObservableProperty]
     private KeyedOption? _selectedFilter;
 
     [ObservableProperty]
@@ -626,6 +630,24 @@ public sealed partial class SettingsViewModel : PageViewModel
     private int _surfaceScale = 1;
 
     [ObservableProperty]
+    private int _brightness;
+
+    [ObservableProperty]
+    private int _contrast;
+
+    [ObservableProperty]
+    private int _saturation;
+
+    [ObservableProperty]
+    private int _gamma = 100;
+
+    [ObservableProperty]
+    private bool _integerScale;
+
+    [ObservableProperty]
+    private int _overscan;
+
+    [ObservableProperty]
     private KeyedOption? _selectedFiltering;
 
     [ObservableProperty]
@@ -654,6 +676,27 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private KeyedOption? _selectedAvPack;
+
+    [ObservableProperty]
+    private bool _instantReplay = true;
+
+    [ObservableProperty]
+    private int _recordingFps = RecordingSettings.DefaultFps;
+
+    [ObservableProperty]
+    private int _recordingQuality = RecordingSettings.DefaultQuality;
+
+    [ObservableProperty]
+    private int _replaySeconds = RecordingSettings.DefaultReplaySeconds;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromRegion;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromLanguage;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromVideoStandard;
 
     /// <summary>
     /// Gets a value indicating whether the selected AV pack is VGA, which can
@@ -739,7 +782,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     }
 
     /// <summary>Gets the guest RAM choices.</summary>
-    public IReadOnlyList<int> RamOptions { get; } = [64, 128];
+    public IReadOnlyList<int> RamOptions { get; } = [64, 128, 256];
 
     /// <summary>Gets the selectable core hosting modes.</summary>
     public IReadOnlyList<KeyedOption> CoreHostingOptions { get; }
@@ -780,6 +823,40 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets the selectable AV packs.</summary>
     public IReadOnlyList<KeyedOption> AvPackOptions { get; }
+
+    /// <summary>Gets the selectable EEPROM regions.</summary>
+    public IReadOnlyList<KeyedOption> EepromRegionOptions { get; } =
+    [
+        new KeyedOption(EepromSettings.RegionAuto, "Auto (disc)"),
+        new KeyedOption(EepromSettings.RegionNorthAmerica, "North America"),
+        new KeyedOption(EepromSettings.RegionJapan, "Japan"),
+        new KeyedOption(EepromSettings.RegionEurope, "Europe / Australia"),
+    ];
+
+    /// <summary>Gets the selectable EEPROM languages.</summary>
+    public IReadOnlyList<KeyedOption> EepromLanguageOptions { get; } =
+    [
+        new KeyedOption(EepromSettings.LanguageAuto, "Auto (UI language)"),
+        new KeyedOption(EepromSettings.LanguageEnglish, "English"),
+        new KeyedOption(EepromSettings.LanguageJapanese, "Japanese"),
+        new KeyedOption(EepromSettings.LanguageGerman, "German"),
+        new KeyedOption(EepromSettings.LanguageFrench, "French"),
+        new KeyedOption(EepromSettings.LanguageSpanish, "Spanish"),
+        new KeyedOption(EepromSettings.LanguageItalian, "Italian"),
+        new KeyedOption(EepromSettings.LanguageKorean, "Korean"),
+        new KeyedOption(EepromSettings.LanguageChinese, "Chinese"),
+        new KeyedOption(EepromSettings.LanguagePortuguese, "Portuguese"),
+    ];
+
+    /// <summary>Gets the selectable EEPROM video standards.</summary>
+    public IReadOnlyList<KeyedOption> EepromVideoStandardOptions { get; } =
+    [
+        new KeyedOption(EepromSettings.VideoAuto, "Auto (region)"),
+        new KeyedOption(EepromSettings.VideoNtscM, "NTSC-M"),
+        new KeyedOption(EepromSettings.VideoNtscJ, "NTSC-J"),
+        new KeyedOption(EepromSettings.VideoPalI, "PAL-I"),
+        new KeyedOption(EepromSettings.VideoPalM, "PAL-M"),
+    ];
 
     /// <summary>Gets the selectable Chihiro regions.</summary>
     public IReadOnlyList<KeyedOption> ChihiroRegionOptions { get; } =
@@ -1219,6 +1296,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             option => string.Equals(option.Key, settings.Graphics.Renderer, StringComparison.Ordinal))
             ?? RendererOptions[0];
         SurfaceScale = settings.Graphics.SurfaceScale;
+        Brightness = settings.Graphics.Brightness;
+        Contrast = settings.Graphics.Contrast;
+        Saturation = settings.Graphics.Saturation;
+        Gamma = settings.Graphics.Gamma;
+        IntegerScale = settings.Graphics.IntegerScale;
+        Overscan = settings.Graphics.Overscan;
         SelectedFiltering = FilteringOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Graphics.Filtering, StringComparison.Ordinal))
             ?? FilteringOptions[0];
@@ -1245,6 +1328,19 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedAvPack = AvPackOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Graphics.AvPack, StringComparison.Ordinal))
             ?? AvPackOptions[0];
+        InstantReplay = settings.Recording.InstantReplay;
+        RecordingFps = settings.Recording.Fps;
+        RecordingQuality = settings.Recording.Quality;
+        ReplaySeconds = settings.Recording.ReplaySeconds;
+        SelectedEepromRegion = EepromRegionOptions.FirstOrDefault(
+            option => string.Equals(option.Key, settings.Eeprom.Region, StringComparison.Ordinal))
+            ?? EepromRegionOptions[0];
+        SelectedEepromLanguage = EepromLanguageOptions.FirstOrDefault(
+            option => string.Equals(option.Key, settings.Eeprom.Language, StringComparison.Ordinal))
+            ?? EepromLanguageOptions[0];
+        SelectedEepromVideoStandard = EepromVideoStandardOptions.FirstOrDefault(
+            option => string.Equals(option.Key, settings.Eeprom.VideoStandard, StringComparison.Ordinal))
+            ?? EepromVideoStandardOptions[0];
         UseDsp = settings.Audio.UseDsp;
         UseDspJit = settings.Audio.UseDspJit;
         Hrtf = settings.Audio.Hrtf;
@@ -1265,6 +1361,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         StayOpenAfterPowerOff = settings.StayOpenAfterPowerOff;
         SaveStateOnExit = settings.SaveStateOnExit;
         ResumeStateOnStart = settings.ResumeStateOnStart;
+        ApplyPatches = settings.ApplyPatches;
         SelectedFilter = FilterOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Filter, StringComparison.Ordinal))
             ?? FilterOptions[0];
@@ -1341,6 +1438,9 @@ public sealed partial class SettingsViewModel : PageViewModel
             {
                 Enabled = ChihiroEnabled,
                 FirmwareDirectory = ChihiroFirmwareDirectory.Trim(),
+                DiscKeys = new Dictionary<string, string>(
+                    Shell.Config.Chihiro.DiscKeys,
+                    StringComparer.OrdinalIgnoreCase),
                 Link = new ChihiroLinkSettings
                 {
                     Enabled = ChihiroLinkEnabled,
@@ -1378,6 +1478,19 @@ public sealed partial class SettingsViewModel : PageViewModel
             RamMb = RamMb,
             Input = BuildInputSettings(),
             Graphics = BuildGraphicsSettings(),
+            Recording = new RecordingSettings
+            {
+                InstantReplay = InstantReplay,
+                Fps = RecordingFps,
+                Quality = RecordingQuality,
+                ReplaySeconds = ReplaySeconds,
+            },
+            Eeprom = new EepromSettings
+            {
+                Region = SelectedEepromRegion?.Key ?? EepromSettings.RegionAuto,
+                Language = SelectedEepromLanguage?.Key ?? EepromSettings.LanguageAuto,
+                VideoStandard = SelectedEepromVideoStandard?.Key ?? EepromSettings.VideoAuto,
+            },
             Audio = BuildAudioSettings(),
             XemuCorePath = XemuCorePath.Trim(),
             CoreHosting = SelectedCoreHosting?.Key ?? EmulatorSettings.CoreHostingInProcess,
@@ -1385,9 +1498,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,
             ResumeStateOnStart = ResumeStateOnStart,
+            ApplyPatches = ApplyPatches,
             Filter = SelectedFilter?.Key ?? XemuPresentationFilter.Nearest,
             Accent = SelectedAccent?.Key ?? "Emerald",
             Language = SelectedLanguage?.Key ?? Localizer.SystemLocale,
+            MemoryCards = [.. Shell.Config.MemoryCards],
             LibraryFolders = [.. LibraryFolders.Select(item => item.Path)],
             Covers = BuildCoverSettings(),
         };
@@ -1583,6 +1698,12 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             Renderer = SelectedRenderer?.Key ?? GraphicsSettings.RendererOpenGl,
             SurfaceScale = SurfaceScale,
+            Brightness = Brightness,
+            Contrast = Contrast,
+            Saturation = Saturation,
+            Gamma = Gamma,
+            IntegerScale = IntegerScale,
+            Overscan = Overscan,
             Filtering = SelectedFiltering?.Key ?? GraphicsSettings.FilterLinear,
             StartupSize = SelectedStartupSize?.Key ?? "1280x960",
             VSync = GraphicsVSync,

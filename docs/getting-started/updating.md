@@ -40,6 +40,7 @@ the current session stop first.
 | Settings | `<data>/settings.json` | Yes |
 | Local covers | `<data>/covers/` | Yes |
 | Screenshots | `<data>/screenshots/` | Yes |
+| Recordings, replays and input recordings | `<data>/recordings/` | Yes |
 | Online cover cache | `<data>/covers-cache/` | Yes; safe to delete |
 | Logs | platform local-app-data `XGrid/logs` | Yes |
 | Save states | inside the HDD image, or its snapshot store | Yes |

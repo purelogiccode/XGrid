@@ -98,6 +98,34 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Save_RoundTripsTheMemoryCardSlots()
+    {
+        var store = new SettingsStore(_directory);
+        var settings = new EmulatorSettings();
+        settings.MemoryCards[0] = @"C:\cards\player1.img";
+        settings.MemoryCards[5] = @"C:\cards\player3.img";
+
+        store.Save(settings);
+        EmulatorSettings loaded = store.Load();
+
+        Assert.Equal(@"C:\cards\player1.img", loaded.MemoryCards[0]);
+        Assert.Equal(@"C:\cards\player3.img", loaded.MemoryCards[5]);
+        Assert.Empty(loaded.MemoryCards[1]);
+    }
+
+    [Fact]
+    public void Save_KeepsTheExperimental256MbChoice()
+    {
+        var store = new SettingsStore(_directory);
+        var settings = new EmulatorSettings { RamMb = 256 };
+
+        store.Save(settings);
+        EmulatorSettings loaded = store.Load();
+
+        Assert.Equal(256, loaded.RamMb);
+    }
+
+    [Fact]
     public void Load_WhenJsonIsInvalid_BacksUpTheFileAndReturnsDefaults()
     {
         Directory.CreateDirectory(_directory);

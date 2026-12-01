@@ -67,7 +67,11 @@ public static class HeadlessRunner
             return Fail("A loose .xbe is not bootable; wrap it in an ISO or CHD image.");
         }
 
-        EmulatorSettings settings = BuildEffectiveSettings(stored, disc, options);
+        EmulatorSettings settings = BuildEffectiveSettings(
+            stored,
+            disc,
+            options,
+            out uint gameRegion);
         if (options.AudioBackend is null)
         {
             // A headless run has no device to play into; tests and benchmarks
@@ -84,7 +88,13 @@ public static class HeadlessRunner
         }
 
         (int width, int height) = ResolveWindowSize(settings.Graphics.StartupSize);
-        XemuLaunchSettings launch = XemuLaunchPlan.Create(settings, disc, width, height, workingDirectory)
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+                settings,
+                disc,
+                width,
+                height,
+                workingDirectory,
+                gameRegion: gameRegion)
             with
         {
             // Headless always needs the frame sink, including on hosts where
@@ -102,11 +112,14 @@ public static class HeadlessRunner
     private static EmulatorSettings BuildEffectiveSettings(
         EmulatorSettings stored,
         string? disc,
-        LaunchArguments options)
+        LaunchArguments options,
+        out uint gameRegion)
     {
         EmulatorSettings settings;
+        gameRegion = 0;
         if (disc is not null && !XemuLaunchPlan.IsChihiroImage(disc)
-            && DiscTitleId.TryRead(disc, out uint titleId, out _) && titleId != 0)
+            && DiscTitleId.TryRead(disc, out uint titleId, out _, out gameRegion)
+            && titleId != 0)
         {
             settings = stored.WithTitleOverride(disc, titleId);
         }

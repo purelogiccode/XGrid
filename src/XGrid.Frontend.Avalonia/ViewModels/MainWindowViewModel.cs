@@ -20,9 +20,11 @@ using XGrid.Diagnostics.Donations;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.Services.Netplay;
+using XGrid.Frontend.Avalonia.Services.Patches;
 using XGrid.Frontend.Avalonia.Views;
 using XGrid.Input;
 using XGrid.Localization;
+using XGrid.XboxFs;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -61,6 +63,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private GamepadMappingOptions _gamepadOptions;
     private readonly XInputGamepadReader?[] _gamepads = new XInputGamepadReader?[XemuInputSink.PadCount];
+    private readonly int[] _rumbleLeft = new int[XemuInputSink.PadCount];
+    private readonly int[] _rumbleRight = new int[XemuInputSink.PadCount];
     private readonly HostPad[] _gamepadPads = CreateNeutralPads();
     private readonly bool[] _gamepadLogged = new bool[XemuInputSink.PadCount];
     private IReadOnlyList<Key> _pressedKeys = [];
@@ -84,6 +88,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private CoreCapabilities? _coreCapabilities;
     private NetplaySession? _netplay;
     private ChihiroLinkSession? _chihiroLink;
+    private string _recordingPath = string.Empty;
+    private string _inputRecordingPath = string.Empty;
+    private string _inputPlaybackPath = string.Empty;
+    private bool _inputFinishedReported;
+    private string _lastInputError = string.Empty;
+    private bool _replayCanSave;
+    private IReadOnlyList<TitlePatch> _pendingPatches = [];
+    private uint _pendingPatchTitleId;
+    private uint _pendingPatchVersion;
+    private int _patchApplyState;
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
@@ -96,6 +110,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isFastForward;
+
+    private long _fastForwardRequestedAt;
+
+    [ObservableProperty]
+    private bool _isRecording;
+
+    [ObservableProperty]
+    private bool _isInputRecording;
+
+    [ObservableProperty]
+    private bool _isInputPlaying;
+
+    [ObservableProperty]
+    private int _replayFrameCount;
+
+    [ObservableProperty]
+    private string _coreStatsText = string.Empty;
 
     [ObservableProperty]
     private int _selectedSaveSlot = 1;
@@ -158,6 +189,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         Game = new GameViewModel(this);
         Settings = new SettingsViewModel(this);
+        MemoryCards = new MemoryCardsViewModel(this);
         Library = new LibraryViewModel(this);
         Logs = new LogsViewModel(this);
         About = new AboutViewModel(this);
@@ -169,6 +201,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         [
             new NavigationItem(PageKind.Library, "Library", AppIcons.Library, Library),
             new NavigationItem(PageKind.Game, "Game", AppIcons.Home, Game),
+            new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
             new NavigationItem(PageKind.Logs, "Activity", AppIcons.Logs, Logs),
             new NavigationItem(PageKind.About, "About", AppIcons.Info, About),
@@ -192,6 +225,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the settings page.</summary>
     public SettingsViewModel Settings { get; }
+
+    /// <summary>Gets the memory-cards and save-data page.</summary>
+    public MemoryCardsViewModel MemoryCards { get; }
 
     /// <summary>Gets the activity log page.</summary>
     public LogsViewModel Logs { get; }
@@ -241,6 +277,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the settings page is selected.</summary>
     public bool IsSettingsPage => SelectedNavigationItem?.Kind == PageKind.Settings;
+
+    /// <summary>Gets a value indicating whether the memory-cards page is selected.</summary>
+    public bool IsMemoryCardsPage => SelectedNavigationItem?.Kind == PageKind.MemoryCards;
 
     /// <summary>Gets a value indicating whether the activity page is selected.</summary>
     public bool IsLogsPage => SelectedNavigationItem?.Kind == PageKind.Logs;
@@ -352,17 +391,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether the running core can change discs.</summary>
     public bool HasDiscChange => _discs?.IsSupported == true;
 
+    /// <summary>Gets the running core's memory-unit controls, or null.</summary>
+    public ICoreMemoryCards? CoreMemoryCards => IsRunning ? _core.MemoryCards : null;
+
     /// <summary>Gets the disc button hint for the current state.</summary>
     public string OpenDiscHint => IsRunning
         ? HasDiscChange
             ? "Change the inserted disc (Ctrl+O)"
-            : "Choose a disc image; changing discs needs in-process hosting"
+            : "Choose a disc image; this core does not expose disc control"
         : "Choose the disc image to boot";
 
     /// <summary>Gets the eject hint for the current state.</summary>
     public string EjectDiscHint => HasDiscChange
         ? "Eject the inserted disc (Ctrl+E)"
-        : "Ejecting needs the in-process emulator core";
+        : "This core does not expose disc control";
 
     /// <summary>Gets the pause button label for the current state.</summary>
     public string PauseButtonText => Localizer.Translate(IsPaused ? "ui.resume" : "ui.pause");
@@ -611,6 +653,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _uiTimer.Stop();
         _toastTimer.Stop();
         EndNetplay();
+        StopGamepadVibration();
         _core.Dispose();
         Library.Dispose();
         foreach (XInputGamepadReader? reader in _gamepads)
@@ -716,6 +759,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool previousOverlay = Config.ShowFpsOverlay;
         int previousFrameRateLimit = Config.Graphics.FrameRateLimit;
         bool previousFrameSkip = Config.Graphics.FrameSkip;
+        int previousBrightness = Config.Graphics.Brightness;
+        int previousContrast = Config.Graphics.Contrast;
+        int previousSaturation = Config.Graphics.Saturation;
+        int previousGamma = Config.Graphics.Gamma;
+        bool previousIntegerScale = Config.Graphics.IntegerScale;
+        int previousOverscan = Config.Graphics.Overscan;
+        RecordingSettings previousRecording = Config.Recording.Clone();
         string[] previousLibraryFolders = [.. Config.LibraryFolders];
         CoverSettings previousCovers = Config.Covers.Clone();
         string previousLanguage = Config.Language;
@@ -751,6 +801,40 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             AddLog(LogLevel.Info, "Frame skipping applies on the next launch for a separate core process.");
         }
+
+        if (IsRunning
+            && (previousBrightness != Config.Graphics.Brightness
+                || previousContrast != Config.Graphics.Contrast
+                || previousSaturation != Config.Graphics.Saturation
+                || previousGamma != Config.Graphics.Gamma)
+            && !_core.TrySetColorAdjust(
+                Config.Graphics.Brightness,
+                Config.Graphics.Contrast,
+                Config.Graphics.Saturation,
+                Config.Graphics.Gamma))
+        {
+            AddLog(LogLevel.Info, "Colour adjustments apply on the next launch for a separate core process.");
+        }
+
+        if (IsRunning
+            && (previousIntegerScale != Config.Graphics.IntegerScale
+                || previousOverscan != Config.Graphics.Overscan)
+            && !_core.TrySetGeometry(
+                Config.Graphics.IntegerScale,
+                Config.Graphics.Overscan))
+        {
+            AddLog(LogLevel.Info, "Picture geometry applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && _core.Recorder is not null
+            && (previousRecording.InstantReplay != Config.Recording.InstantReplay
+                || previousRecording.Fps != Config.Recording.Fps
+                || previousRecording.Quality != Config.Recording.Quality
+                || previousRecording.ReplaySeconds != Config.Recording.ReplaySeconds))
+        {
+            ApplyInstantReplaySetting();
+        }
+
         try
         {
             _settingsStore.Save(Config);
@@ -936,7 +1020,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             _gamepadPads[port] = pad;
             PublishPad(port);
+            ApplyRumble(port, reader, active);
         }
+    }
+
+    /// <summary>Applies the core's rumble output to one assigned XInput pad.</summary>
+    /// <param name="port">Xbox port index.</param>
+    /// <param name="reader">Assigned XInput slot, or null when the port is empty.</param>
+    /// <param name="active">True while the shell window is focused.</param>
+    private void ApplyRumble(int port, XInputGamepadReader? reader, bool active)
+    {
+        int left = 0;
+        int right = 0;
+        if (active && !IsPaused && reader is not null)
+        {
+            XemuInputSink.RumbleReport report = _core.ReadRumble(port);
+            left = report.Left;
+            right = report.Right;
+        }
+
+        if (_rumbleLeft[port] == left && _rumbleRight[port] == right)
+        {
+            return;
+        }
+
+        reader?.TrySetVibration(left, right);
+        _rumbleLeft[port] = left;
+        _rumbleRight[port] = right;
+    }
+
+    /// <summary>Stops every assigned pad's rumble motors.</summary>
+    private void StopGamepadVibration()
+    {
+        for (int port = 0; port < _gamepads.Length; port++)
+        {
+            _gamepads[port]?.StopVibration();
+        }
+
+        Array.Clear(_rumbleLeft);
+        Array.Clear(_rumbleRight);
     }
 
     /// <summary>Stores the pressed keyboard keys and republishes player 1.</summary>
@@ -961,6 +1083,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Creates one reader per assigned slot; unassigned ports stay neutral.</summary>
     private void ConfigureGamepads()
     {
+        StopGamepadVibration();
         for (int port = 0; port < _gamepads.Length; port++)
         {
             _gamepads[port]?.Dispose();
@@ -1088,11 +1211,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _coreDisplayHeight,
             workingDirectory,
             _netplay?.Tunnel,
-            _chihiroLink?.LaunchLink);
+            _chihiroLink?.LaunchLink,
+            gameRegion: game?.GameRegion ?? 0);
         FrontendTrace.Write(
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
             + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled}");
         _core.Start(launch);
+        BeginTitlePatches(game, effective);
+        ApplyInstantReplaySetting();
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
         _saveStateRefreshFailures = 0;
@@ -1150,7 +1276,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PlaybackController? playback = _playback;
         if (playback is null)
         {
-            ShowToast("Pausing needs the in-process emulator core.");
+            ShowToast("Pause control is not available for this core.");
             return;
         }
 
@@ -1225,9 +1351,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         && playback.TrySetSpeed(multiplier, out _);
         if (!accepted)
         {
-            // A separate core process exposes no pause/step ABI, but it does
-            // accept the speed message on its own window. This keeps Space and
-            // the 4x button working in both hosting modes.
+            // Fall back to the registered speed message when the control
+            // channel is unavailable, as it was before the channel existed.
             accepted = _core.TrySetSpeed(multiplier);
         }
 
@@ -1235,7 +1360,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (enabled)
             {
-                const string problem = "Fast forward needs the in-process emulator core, or the core window must be visible.";
+                const string problem = "Fast forward needs core control access, or the core window must be visible.";
                 AddLog(LogLevel.Warning, "Fast forward refused: " + problem);
                 ShowToast(problem);
             }
@@ -1244,10 +1369,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         IsFastForward = enabled;
+        _fastForwardRequestedAt = Environment.TickCount64;
         StatusText = IsPaused ? "Paused" : "Running";
         StatusDetail = (CurrentGame?.Title ?? "Xbox dashboard")
             + (IsPaused ? " - paused" : enabled ? $" - {FastForwardMultiplier}x fast-forward" : string.Empty);
         AddLog(LogLevel.Info, enabled ? $"Fast forward {FastForwardMultiplier}x." : "Fast forward off.");
+    }
+
+    /// <summary>
+    /// Mirrors a speed change made by the core itself, such as the core window
+    /// handling Space while a Chihiro picture has focus. Without this the shell
+    /// button and status can disagree with the actual pace.
+    /// </summary>
+    private void SyncFastForwardFromCore()
+    {
+        if (!IsRunning || IsPaused || !_core.IsRunning || !_core.HasSpeedReadback)
+        {
+            return;
+        }
+
+        // A request just sent by SetFastForward is applied by the core on its
+        // own loop. Do not mistake that short gap for an external change.
+        if (Environment.TickCount64 - _fastForwardRequestedAt < 1000)
+        {
+            return;
+        }
+
+        bool fastForward = _core.SpeedMultiplier > 1;
+        if (fastForward == IsFastForward)
+        {
+            return;
+        }
+
+        IsFastForward = fastForward;
+        StatusText = "Running";
+        StatusDetail = (CurrentGame?.Title ?? "Xbox dashboard")
+            + (fastForward ? $" - {FastForwardMultiplier}x fast-forward" : string.Empty);
+        AddLog(LogLevel.Info, fastForward ? $"Fast forward {FastForwardMultiplier}x." : "Fast forward off.");
     }
 
     /// <summary>Public command: runs one frame while paused (F10).</summary>
@@ -1257,7 +1415,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PlaybackController? playback = _playback;
         if (playback is null)
         {
-            ShowToast("Pausing needs the in-process emulator core.");
+            ShowToast("Frame step is not available for this core.");
             return;
         }
 
@@ -1380,6 +1538,677 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             ShowToast("Screenshot saved to the screenshots folder.");
         });
+    }
+
+    /// <summary>Gets a value indicating whether the running core can record video.</summary>
+    public bool SupportsRecording => IsRunning && _core.Recorder is not null;
+
+    /// <summary>Gets the menu label for the live recording toggle.</summary>
+    public string RecordingMenuText => IsRecording ? "Stop Recording" : "Record Video";
+
+    /// <summary>Gets the toolbar label for the live recording toggle.</summary>
+    public string RecordingButtonText => IsRecording ? "Stop" : "Record";
+
+    /// <summary>Gets the hint under the recording commands.</summary>
+    public string RecordingHint => IsRecording
+        ? "Stop and finalize the current core-side video recording (F9)."
+        : "Record the console picture to a video file in the recordings folder (F9).";
+
+    /// <summary>Gets the hint for saving the instant replay.</summary>
+    public string SaveReplayHint =>
+        $"Write the last {Config.Recording.ReplaySeconds} seconds from the core's replay buffer to a video file (Ctrl+F9).";
+
+    /// <summary>Gets a value indicating whether the running core can record input.</summary>
+    public bool SupportsInputRecording => IsRunning && _core.InputRecording is not null;
+
+    /// <summary>Gets the menu label for the input recording toggle.</summary>
+    public string InputRecordMenuText =>
+        IsInputRecording ? "Stop Input Recording" : "Record Input...";
+
+    /// <summary>Gets the menu label for the input replay toggle.</summary>
+    public string InputPlaybackMenuText =>
+        IsInputPlaying ? "Stop Input Replay" : "Replay Input...";
+
+    /// <summary>Gets the hint under the input recording command.</summary>
+    public string InputRecordHint => IsInputRecording
+        ? "Stop and finalize the current core-side input recording."
+        : "Record the four-pad input stream to a file so it can be replayed over a save state.";
+
+    /// <summary>Gets the hint under the input replay command.</summary>
+    public string InputPlaybackHint => IsInputPlaying
+        ? "Stop replaying the recorded input and return to the live pads."
+        : "Replay a recorded input file. Load the matching save state before starting.";
+
+    /// <summary>Gets a value indicating whether the diagnostics counters are available.</summary>
+    public bool HasCoreStats => CoreStatsText.Length != 0;
+
+    /// <summary>Gets a one-line description of the replay buffer state.</summary>
+    public string InstantReplayStatus => _core.Recorder?.IsReplayActive == true
+        ? $"{ReplayFrameCount:N0} replay frames buffered"
+        : "Instant replay is off";
+
+    /// <summary>Public command: starts or stops the core-side live recording.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleRecording))]
+    private void ToggleRecording()
+    {
+        ICoreRecorder? recorder = _core.Recorder;
+        if (!IsRunning || recorder is null)
+        {
+            ShowToast("Video recording needs the in-process core.");
+            return;
+        }
+
+        if (recorder.IsRecording)
+        {
+            string path = _recordingPath;
+            recorder.Stop();
+            _recordingPath = string.Empty;
+            IsRecording = false;
+            string message = string.IsNullOrEmpty(path)
+                ? "Recording stopped."
+                : "Recording saved: " + Path.GetFileName(path);
+            AddLog(LogLevel.Info, message);
+            ShowToast(message);
+            return;
+        }
+
+        try
+        {
+            string directory = RecordingNaming.Directory(SettingsStore.ResolveDirectory());
+            _ = Directory.CreateDirectory(directory);
+            string path = RecordingNaming.NextRecordingPath(
+                directory,
+                DateTimeOffset.Now,
+                recorder.FileExtension);
+            if (!recorder.TryStart(path, Config.Recording.Fps, Config.Recording.Quality, out string problem))
+            {
+                AddLog(LogLevel.Warning, "Could not start recording: " + problem);
+                ShowToast("Could not start recording: " + problem);
+                return;
+            }
+
+            _recordingPath = path;
+            IsRecording = true;
+            AddLog(
+                LogLevel.Info,
+                $"Recording the core picture to {path} ({Config.Recording.Fps} fps, quality {Config.Recording.Quality}).");
+            ShowToast("Recording started.");
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException
+                                              or InvalidOperationException)
+        {
+            AddLog(LogLevel.Error, "Could not start recording: " + exception.Message);
+            ShowToast("Could not start recording.");
+        }
+    }
+
+    private bool CanToggleRecording()
+    {
+        return IsRunning && _core.Recorder is not null;
+    }
+
+    /// <summary>Public command: starts or stops the core's input recording.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleInputRecording))]
+    private void ToggleInputRecording()
+    {
+        ICoreInputRecording? input = _core.InputRecording;
+        if (!IsRunning || input is null)
+        {
+            ShowToast("Input recording needs the in-process core.");
+            return;
+        }
+
+        if (input.IsRecording)
+        {
+            string path = _inputRecordingPath;
+            input.StopRecording();
+            _inputRecordingPath = string.Empty;
+            IsInputRecording = false;
+            string message = string.IsNullOrEmpty(path)
+                ? "Input recording stopped."
+                : "Input recording saved: " + Path.GetFileName(path);
+            AddLog(LogLevel.Info, message);
+            ShowToast(message);
+            return;
+        }
+
+        if (input.IsPlaying)
+        {
+            ShowToast("Stop the input replay before recording new input.");
+            return;
+        }
+
+        try
+        {
+            string directory = RecordingNaming.Directory(SettingsStore.ResolveDirectory());
+            _ = Directory.CreateDirectory(directory);
+            string path = RecordingNaming.NextInputPath(directory, DateTimeOffset.Now);
+            if (!input.TryStartRecording(path, out string problem))
+            {
+                AddLog(LogLevel.Warning, "Could not start input recording: " + problem);
+                ShowToast("Could not start input recording: " + problem);
+                return;
+            }
+
+            _inputRecordingPath = path;
+            _lastInputError = string.Empty;
+            _inputFinishedReported = false;
+            IsInputRecording = true;
+            AddLog(
+                LogLevel.Info,
+                $"Recording the four-pad input stream to {path}. For deterministic replay, keep the save state that was current when recording started.");
+            ShowToast("Input recording started.");
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException
+                                              or InvalidOperationException)
+        {
+            AddLog(LogLevel.Error, "Could not start input recording: " + exception.Message);
+            ShowToast("Could not start input recording.");
+        }
+    }
+
+    private bool CanToggleInputRecording()
+    {
+        return IsRunning && _core.InputRecording is not null;
+    }
+
+    /// <summary>Public command: starts or stops replaying a core input file.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleInputPlayback))]
+    private async Task ToggleInputPlaybackAsync()
+    {
+        ICoreInputRecording? input = _core.InputRecording;
+        if (!IsRunning || input is null)
+        {
+            ShowToast("Input replay needs the in-process core.");
+            return;
+        }
+
+        if (input.IsPlaying)
+        {
+            input.StopPlayback();
+            IsInputPlaying = false;
+            _inputPlaybackPath = string.Empty;
+            _inputFinishedReported = false;
+            AddLog(LogLevel.Info, "Input replay stopped; the live pads are active again.");
+            ShowToast("Input replay stopped.");
+            return;
+        }
+
+        if (input.IsRecording)
+        {
+            ShowToast("Stop the input recording before replaying it.");
+            return;
+        }
+
+        string? path = await Dialogs.PickFileAsync(
+            "Choose an input recording",
+            FileDialogService.InputRecordingTypes);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        if (!IsRunning)
+        {
+            ShowToast("The emulator stopped before the replay could start.");
+            return;
+        }
+
+        if (!InputRecordingFile.TryReadInfo(path, out InputRecordingInfo? info, out string problem))
+        {
+            AddLog(LogLevel.Warning, "Could not use the input recording: " + problem);
+            ShowToast("Could not use the input recording: " + problem);
+            return;
+        }
+
+        if (_core.TryGetCoreStatistics(out CoreStatistics stats)
+            && info!.TitleId != 0 && stats.TitleId != 0 && info.TitleId != stats.TitleId)
+        {
+            AddLog(
+                LogLevel.Warning,
+                $"The input recording belongs to title {info.TitleIdText}, but the running title is {stats.TitleId:X8}.");
+        }
+
+        if (!input.TryStartPlayback(path, out problem))
+        {
+            AddLog(LogLevel.Warning, "Could not start input replay: " + problem);
+            ShowToast("Could not start input replay: " + problem);
+            return;
+        }
+
+        _inputPlaybackPath = path;
+        _lastInputError = string.Empty;
+        _inputFinishedReported = false;
+        IsInputPlaying = true;
+        AddLog(
+            LogLevel.Info,
+            $"Replaying {info!.SampleCount:N0} input samples over {info.Duration.TotalSeconds:0.0} seconds from {Path.GetFileName(path)}. Load the matching save state if you have not already.");
+        ShowToast("Input replay started.");
+    }
+
+    private bool CanToggleInputPlayback()
+    {
+        return IsRunning && _core.InputRecording is not null;
+    }
+
+    /// <summary>Public command: writes the core's replay buffer using its container.</summary>
+    [RelayCommand(CanExecute = nameof(CanSaveInstantReplay))]
+    private void SaveInstantReplay()
+    {
+        ICoreRecorder? recorder = _core.Recorder;
+        if (!IsRunning || recorder is null || !recorder.IsReplayActive)
+        {
+            ShowToast("Instant replay is off. Enable it under Settings > Graphics.");
+            return;
+        }
+
+        try
+        {
+            string directory = RecordingNaming.Directory(SettingsStore.ResolveDirectory());
+            _ = Directory.CreateDirectory(directory);
+            string path = RecordingNaming.NextReplayPath(
+                directory,
+                DateTimeOffset.Now,
+                recorder.FileExtension);
+            if (!recorder.TrySaveReplay(path, out string problem))
+            {
+                AddLog(LogLevel.Warning, "Could not save the instant replay: " + problem);
+                ShowToast("Could not save the instant replay: " + problem);
+                return;
+            }
+
+            AddLog(LogLevel.Info, $"Instant replay saved to {path}.");
+            ShowToast("Instant replay saved: " + Path.GetFileName(path));
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException
+                                              or InvalidOperationException)
+        {
+            AddLog(LogLevel.Error, "Could not save the instant replay: " + exception.Message);
+            ShowToast("Could not save the instant replay.");
+        }
+    }
+
+    private bool CanSaveInstantReplay()
+    {
+        return IsRunning && _replayCanSave;
+    }
+
+    /// <summary>Starts or stops the core's replay ring to match the settings.</summary>
+    private void ApplyInstantReplaySetting()
+    {
+        ICoreRecorder? recorder = _core.Recorder;
+        if (recorder is null)
+        {
+            return;
+        }
+
+        if (!Config.Recording.InstantReplay)
+        {
+            recorder.StopReplay();
+            ReplayFrameCount = 0;
+            OnPropertyChanged(nameof(InstantReplayStatus));
+            return;
+        }
+
+        if (recorder.TryStartReplay(
+                Config.Recording.ReplaySeconds,
+                Config.Recording.Fps,
+                Config.Recording.Quality,
+                out string problem))
+        {
+            ReplayFrameCount = 0;
+            OnPropertyChanged(nameof(InstantReplayStatus));
+            AddLog(
+                LogLevel.Info,
+                $"Instant replay keeps the last {Config.Recording.ReplaySeconds} seconds "
+                + $"({Config.Recording.Fps} fps) in the core.");
+        }
+        else
+        {
+            AddLog(LogLevel.Warning, "Could not start instant replay: " + problem);
+        }
+    }
+
+    /// <summary>
+    /// Loads user-supplied patch files that target the launched title. The
+    /// writes are applied later, once the core reports the matching title and
+    /// the guest has presented some frames.
+    /// </summary>
+    private void BeginTitlePatches(GameEntry? game, EmulatorSettings effective)
+    {
+        _pendingPatches = [];
+        _pendingPatchTitleId = 0;
+        _pendingPatchVersion = 0;
+        _patchApplyState = 0;
+        if (!effective.ApplyPatches || game is null)
+        {
+            return;
+        }
+
+        string directory = TitlePatchStore.Directory(SettingsStore.ResolveDirectory());
+        TitlePatchLoadResult result = TitlePatchStore.Load(directory);
+        foreach (string error in result.Errors)
+        {
+            AddLog(LogLevel.Warning, "Patch file: " + error, reportBug: false);
+        }
+
+        if (result.Patches.Count == 0)
+        {
+            return;
+        }
+
+        _pendingPatches = result.Patches;
+        _pendingPatchTitleId = game.TitleId;
+        _pendingPatchVersion = game.XbeVersion;
+        _patchApplyState = 1;
+        if (game.TitleId != 0)
+        {
+            TitlePatch[] matches = _pendingPatches
+                .Where(patch => patch.Matches(game.TitleId, game.XbeVersion))
+                .ToArray();
+            if (matches.Length == 0)
+            {
+                _pendingPatches = [];
+                _patchApplyState = 0;
+                AddLog(
+                    LogLevel.Info,
+                    $"No per-title patch matches title 0x{game.TitleId:X8}.",
+                    reportBug: false);
+                return;
+            }
+
+            _pendingPatches = matches;
+            AddLog(
+                LogLevel.Info,
+                $"{matches.Length} per-title patch(es) loaded for title 0x{game.TitleId:X8}.");
+        }
+        else
+        {
+            AddLog(
+                LogLevel.Info,
+                "Per-title patch files loaded; waiting for the core to report the title id.");
+        }
+    }
+
+    /// <summary>Applies pending patches once the running title matches.</summary>
+    private void PollTitlePatches(CoreStatistics stats)
+    {
+        if (_patchApplyState != 1 || stats.FrameCount < 60)
+        {
+            return;
+        }
+
+        if (_pendingPatchTitleId == 0)
+        {
+            if (stats.TitleId == 0)
+            {
+                return;
+            }
+
+            TitlePatch[] matches = _pendingPatches
+                .Where(patch => patch.Matches(stats.TitleId, _pendingPatchVersion))
+                .ToArray();
+            if (matches.Length == 0)
+            {
+                _patchApplyState = 3;
+                AddLog(
+                    LogLevel.Info,
+                    $"No per-title patch matches title 0x{stats.TitleId:X8}.",
+                    reportBug: false);
+                return;
+            }
+
+            _pendingPatches = matches;
+            _pendingPatchTitleId = stats.TitleId;
+            AddLog(
+                LogLevel.Info,
+                $"{matches.Length} per-title patch(es) matched title 0x{stats.TitleId:X8}.");
+        }
+
+        if (stats.TitleId != _pendingPatchTitleId)
+        {
+            return;
+        }
+
+        ICoreMemory? memory = _core.Memory;
+        if (memory is null)
+        {
+            _patchApplyState = 3;
+            AddLog(
+                LogLevel.Info,
+                "Per-title patches need an in-process core with guest memory access; none were applied.",
+                reportBug: false);
+            return;
+        }
+
+        if (System.Threading.Interlocked.CompareExchange(ref _patchApplyState, 2, 1) != 1)
+        {
+            return;
+        }
+
+        TitlePatch[] patches = [.. _pendingPatches];
+        _ = Task.Run(() =>
+        {
+            int applied = 0;
+            foreach (TitlePatch patch in patches)
+            {
+                bool succeeded = patch.Apply(memory, out string problem);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (succeeded)
+                    {
+                        AddLog(
+                            LogLevel.Info,
+                            $"Applied per-title patch '{patch.Name}' ({patch.Writes.Count} write(s)).");
+                    }
+                    else
+                    {
+                        AddLog(
+                            LogLevel.Error,
+                            $"Per-title patch '{patch.Name}' failed: {problem}",
+                            reportBug: false);
+                    }
+                });
+
+                if (!succeeded)
+                {
+                    break;
+                }
+
+                applied++;
+            }
+
+            if (applied > 0)
+            {
+                Dispatcher.UIThread.Post(() => ShowToast(
+                    applied == 1
+                        ? "Per-title patch applied."
+                        : applied.ToString(CultureInfo.InvariantCulture) + " per-title patches applied."));
+            }
+
+            System.Threading.Interlocked.Exchange(ref _patchApplyState, 3);
+        });
+    }
+
+    /// <summary>Mirrors the running core's diagnostic counters into the shell.</summary>
+    private void PollCoreStatistics()
+    {
+        if (IsRunning && _core.TryGetCoreStatistics(out CoreStatistics stats))
+        {
+            PollTitlePatches(stats);
+            string text = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Title {stats.TitleIdText} · {stats.FrameRate} fps · {stats.FrameTimeMicroseconds / 1000.0:0.0} ms · {stats.FrameCount:N0} frames · {stats.DrawCalls:N0} draws · {stats.VramMegabytes} MB VRAM");
+            if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))
+            {
+                CoreStatsText = text;
+            }
+        }
+        else if (CoreStatsText.Length != 0)
+        {
+            CoreStatsText = string.Empty;
+        }
+    }
+
+    /// <summary>Mirrors the core's recording and replay counters into the shell.</summary>
+    private void PollRecording()
+    {
+        ICoreRecorder? recorder = _core.Recorder;
+        bool recording = recorder?.IsRecording == true;
+        if (IsRecording != recording)
+        {
+            IsRecording = recording;
+            if (!recording)
+            {
+                string error = recorder?.Error ?? string.Empty;
+                if (!string.IsNullOrEmpty(_recordingPath) && error.Length > 0)
+                {
+                    AddLog(LogLevel.Warning, "Recording stopped: " + error);
+                }
+
+                _recordingPath = string.Empty;
+            }
+        }
+
+        int frames = recorder?.ReplayFrameCount ?? 0;
+        if (ReplayFrameCount != frames)
+        {
+            ReplayFrameCount = frames;
+            OnPropertyChanged(nameof(InstantReplayStatus));
+        }
+
+        bool canSave = recorder is { IsReplayActive: true } && frames > 0;
+        if (_replayCanSave != canSave)
+        {
+            _replayCanSave = canSave;
+            SaveInstantReplayCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>Mirrors the core's input recording and replay state into the shell.</summary>
+    private void PollInputRecording()
+    {
+        ICoreInputRecording? input = _core.InputRecording;
+        bool recording = input?.IsRecording == true;
+        if (IsInputRecording != recording)
+        {
+            IsInputRecording = recording;
+            if (!recording)
+            {
+                _inputRecordingPath = string.Empty;
+            }
+        }
+
+        bool playing = input?.IsPlaying == true;
+        if (IsInputPlaying != playing)
+        {
+            IsInputPlaying = playing;
+            if (!playing)
+            {
+                _inputPlaybackPath = string.Empty;
+                _inputFinishedReported = false;
+            }
+        }
+
+        if (input is null)
+        {
+            _lastInputError = string.Empty;
+            return;
+        }
+
+        if (input.IsFinished && !_inputFinishedReported)
+        {
+            _inputFinishedReported = true;
+            AddLog(
+                LogLevel.Info,
+                "Input replay reached the last sample and is holding the final input. Stop Input Replay to return to the live pads.");
+            ShowToast("Input replay finished.");
+        }
+
+        string error = input.Error;
+        if (!string.Equals(error, _lastInputError, StringComparison.Ordinal))
+        {
+            _lastInputError = error;
+            if (!string.IsNullOrEmpty(error))
+            {
+                AddLog(LogLevel.Warning, "Input recording/replay stopped: " + error);
+            }
+        }
+    }
+
+    /// <summary>Raises the command and label notifications that depend on recording.</summary>
+    private void NotifyRecordingState()
+    {
+        OnPropertyChanged(nameof(SupportsRecording));
+        OnPropertyChanged(nameof(RecordingMenuText));
+        OnPropertyChanged(nameof(RecordingButtonText));
+        OnPropertyChanged(nameof(RecordingHint));
+        OnPropertyChanged(nameof(SaveReplayHint));
+        OnPropertyChanged(nameof(InstantReplayStatus));
+        ToggleRecordingCommand.NotifyCanExecuteChanged();
+        SaveInstantReplayCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsRecordingChanged(bool value)
+    {
+        _ = value;
+        NotifyRecordingState();
+    }
+
+    /// <summary>Raises the command and label notifications that depend on input recording.</summary>
+    private void NotifyInputRecordingState()
+    {
+        OnPropertyChanged(nameof(SupportsInputRecording));
+        OnPropertyChanged(nameof(InputRecordMenuText));
+        OnPropertyChanged(nameof(InputPlaybackMenuText));
+        OnPropertyChanged(nameof(InputRecordHint));
+        OnPropertyChanged(nameof(InputPlaybackHint));
+        ToggleInputRecordingCommand.NotifyCanExecuteChanged();
+        ToggleInputPlaybackCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsInputRecordingChanged(bool value)
+    {
+        _ = value;
+        NotifyInputRecordingState();
+    }
+
+    partial void OnIsInputPlayingChanged(bool value)
+    {
+        _ = value;
+        NotifyInputRecordingState();
+    }
+
+    /// <summary>Public command: opens the folder that holds recordings and replays.</summary>
+    [RelayCommand]
+    private void OpenRecordingsFolder()
+    {
+        OpenFolder(RecordingNaming.Directory(SettingsStore.ResolveDirectory()), "recordings");
+    }
+
+    /// <summary>Public command: opens the folder that holds per-title patch files.</summary>
+    [RelayCommand]
+    private void OpenPatchesFolder()
+    {
+        string directory = TitlePatchStore.Directory(SettingsStore.ResolveDirectory());
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(LogLevel.Error, "Could not create the patches folder: " + exception.Message);
+            ShowToast("Could not create the patches folder.");
+            return;
+        }
+
+        OpenFolder(directory, "patches");
     }
 
     /// <summary>
@@ -1830,7 +2659,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!IsBiosReadyForSession)
+        if (game?.IsChihiro != true && !IsBiosReadyForSession)
         {
             AddLog(LogLevel.Warning, "Power-on refused: no BIOS image is configured.");
             ShowToast("Choose a BIOS image first.");
@@ -1873,7 +2702,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
             else if (Config.ResumeStateOnStart && game is null && _saveStates?.IsSupported != true)
             {
-                AddLog(LogLevel.Info, "Resume needs the in-process emulator core; starting a fresh dashboard.");
+                AddLog(LogLevel.Info, "Resume needs core save-state controls; starting a fresh dashboard.");
             }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
@@ -1945,13 +2774,47 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             AddLog(
                 LogLevel.Info,
-                "Save-on-exit needs the in-process emulator core; powering off without a snapshot.");
+                "Save-on-exit needs core save-state controls; powering off without a snapshot.");
         }
 
+        FinishInputTools();
         AddLog(LogLevel.Info, "Stopping the console.");
         _core.Stop();
         StatusText = "Stopping";
         OnPropertyChanged(nameof(RunStateLabel));
+    }
+
+    /// <summary>
+    /// Finalizes an active input recording and drops a replay before the
+    /// machine stops, so the recording file is complete even if the shell
+    /// stays open.
+    /// </summary>
+    private void FinishInputTools()
+    {
+        ICoreInputRecording? input = _core.InputRecording;
+        if (input?.IsRecording == true)
+        {
+            input.StopRecording();
+            IsInputRecording = false;
+            _inputRecordingPath = string.Empty;
+            string error = input.Error;
+            if (string.IsNullOrEmpty(error))
+            {
+                AddLog(LogLevel.Info, "Input recording finalized before power off.");
+            }
+            else
+            {
+                AddLog(LogLevel.Warning, "Input recording stopped: " + error);
+            }
+        }
+
+        if (input?.IsPlaying == true)
+        {
+            input.StopPlayback();
+            IsInputPlaying = false;
+            _inputPlaybackPath = string.Empty;
+            _inputFinishedReported = false;
+        }
     }
 
     /// <summary>Public command: stays on the home page.</summary>
@@ -2013,7 +2876,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SaveStateRunner? runner = _saveStates;
         if (runner is null)
         {
-            ShowToast("Save states need the in-process emulator core.");
+            ShowToast("Save states need the core control channel.");
             return;
         }
 
@@ -2075,6 +2938,107 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StartGame(entry);
     }
 
+    /// <summary>
+    /// Public command: picks a Chihiro GD-ROM source, prepares its FATX image
+    /// (converting a cue/bin, CHD, ZIP or XBOXOG ISO when needed) and launches
+    /// it. The prepared image is cached; later launches reuse it.
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenChihiroDiscAsync()
+    {
+        if (IsRunning)
+        {
+            ShowToast("Power off the console before opening a Chihiro GD-ROM.");
+            return;
+        }
+
+        string? source = await Dialogs.PickFileAsync(
+            "Choose a Chihiro GD-ROM source",
+            FileDialogService.ChihiroSourceTypes);
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return;
+        }
+
+        string sourcePath = Path.GetFullPath(source);
+        string? key = null;
+        if (ChihiroDiscCache.RequiresKey(sourcePath))
+        {
+            if (Config.Chihiro.DiscKeys.TryGetValue(sourcePath, out string? savedKey)
+                && !string.IsNullOrWhiteSpace(savedKey)
+                && File.Exists(savedKey))
+            {
+                key = savedKey;
+            }
+            else
+            {
+                key = await Dialogs.PickFileAsync(
+                    "Choose the game's MAME key archive",
+                    FileDialogService.KeyArchiveTypes);
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    ShowToast("A Chihiro GD-ROM needs its MAME key archive.");
+                    return;
+                }
+            }
+        }
+
+        StatusText = "Preparing";
+        StatusDetail = "Reading " + Path.GetFileName(sourcePath);
+        AddLog(LogLevel.Info, "Preparing Chihiro GD-ROM " + Path.GetFileName(sourcePath) + "...");
+        try
+        {
+            string cacheDirectory = Path.Combine(
+                SettingsStore.ResolveDirectory(),
+                "chihiro-cache");
+            var progress = new Progress<double>(value =>
+            {
+                StatusDetail = "Preparing Chihiro image... " + value.ToString("P0", CultureInfo.CurrentCulture);
+            });
+            ChihiroDiscImage prepared = await Task.Run(
+                () => ChihiroDiscCache.Prepare(sourcePath, key, cacheDirectory, progress));
+
+            if (key is not null)
+            {
+                Config.Chihiro.DiscKeys[sourcePath] = key;
+                try
+                {
+                    _settingsStore.Save(Config);
+                }
+                catch (Exception exception) when (
+                    exception is IOException or UnauthorizedAccessException)
+                {
+                    AddLog(
+                        LogLevel.Warning,
+                        "The Chihiro key path could not be saved: " + exception.Message);
+                }
+            }
+
+            string title = CoverMatcher.StripAnnotations(
+                Path.GetFileNameWithoutExtension(sourcePath));
+            GameEntry? entry = GameEntry.FromFile(prepared.ImagePath, titleOverride: title);
+            if (entry is null)
+            {
+                throw new InvalidDataException(
+                    "The prepared Chihiro image could not be read.");
+            }
+
+            AddLog(
+                LogLevel.Info,
+                prepared.FromCache
+                    ? "Using the cached Chihiro image " + Path.GetFileName(prepared.ImagePath) + "."
+                    : "Chihiro image ready: " + Path.GetFileName(prepared.ImagePath) + ".");
+            StartGame(entry);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            StatusText = "Idle";
+            StatusDetail = "Chihiro disc failed";
+            AddLog(LogLevel.Error, "Chihiro disc preparation failed: " + exception.Message);
+            ShowToast("Chihiro disc failed: " + exception.Message);
+        }
+    }
+
     /// <summary>Public command: ejects the inserted disc while the console runs.</summary>
     [RelayCommand(CanExecute = nameof(CanEjectDisc))]
     private void EjectDisc()
@@ -2083,7 +3047,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         DiscChangeRunner? discs = _discs;
         if (discs is null || !discs.IsSupported)
         {
-            ShowToast("Changing discs needs the in-process emulator core.");
+            ShowToast("Disc control is not available for this core.");
             return;
         }
 
@@ -2112,7 +3076,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         DiscChangeRunner? discs = _discs;
         if (discs is null || !discs.IsSupported)
         {
-            ShowToast("Changing discs needs the in-process emulator core.");
+            ShowToast("Disc control is not available for this core.");
             return;
         }
 
@@ -2185,6 +3149,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!value)
         {
             IsFastForward = false;
+            _fastForwardRequestedAt = 0;
+            _pendingPatches = [];
+            _pendingPatchTitleId = 0;
+            _pendingPatchVersion = 0;
+            _patchApplyState = 0;
         }
 
         OnPropertyChanged(nameof(GameDetail));
@@ -2192,6 +3161,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(OpenDiscHint));
+        NotifyRecordingState();
+        NotifyInputRecordingState();
         StopSessionCommand.NotifyCanExecuteChanged();
         TogglePauseCommand.NotifyCanExecuteChanged();
         StepFrameCommand.NotifyCanExecuteChanged();
@@ -2202,6 +3173,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnIsPausedChanged(bool value)
     {
+        if (value)
+        {
+            StopGamepadVibration();
+        }
+
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(PauseButtonText));
         OnPropertyChanged(nameof(PauseHint));
@@ -2215,6 +3191,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsFastForwardChanged(bool value)
     {
         OnPropertyChanged(nameof(RunStateLabel));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnCoreStatsTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasCoreStats));
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -2257,9 +3239,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsGamePage));
         OnPropertyChanged(nameof(IsLibraryPage));
         OnPropertyChanged(nameof(IsSettingsPage));
+        OnPropertyChanged(nameof(IsMemoryCardsPage));
         OnPropertyChanged(nameof(IsLogsPage));
         OnPropertyChanged(nameof(IsAboutPage));
         OnPropertyChanged(nameof(PageMargin));
+
+        if (value?.Kind == PageKind.MemoryCards)
+        {
+            MemoryCards.OnNavigatedTo();
+        }
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -2366,6 +3354,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             Library.CompletePlaySession();
             EndNetplay();
+            StopGamepadVibration();
+            FinishInputTools();
             IsRunning = false;
             _stopRequested = false;
             _sessionSavePending = false;
@@ -2375,6 +3365,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _saveStates = null;
             _saveStatesNeedRefresh = false;
             _saveStateRefreshFailures = 0;
+            _inputRecordingPath = string.Empty;
+            _inputPlaybackPath = string.Empty;
+            _inputFinishedReported = false;
+            _lastInputError = string.Empty;
+            IsInputRecording = false;
+            IsInputPlaying = false;
             _playback?.Reset();
             _playback = null;
             IsPaused = false;
@@ -2417,6 +3413,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollSaveStates();
         ResumeSessionWhenReady();
         PollDiscChange();
+        PollRecording();
+        PollInputRecording();
+        PollCoreStatistics();
+        SyncFastForwardFromCore();
         string? status = _netplay?.StatusText ?? _chihiroLink?.StatusText;
         if (status is not null
             && !string.Equals(status, NetplayStatusText, StringComparison.Ordinal))
@@ -2535,6 +3535,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ? "Session state saved. Powering off..."
                 : "Powering off without a saved session.";
             OnPropertyChanged(nameof(RunStateLabel));
+            FinishInputTools();
             AddLog(LogLevel.Info, "Stopping the console.");
             _core.Stop();
             return;

@@ -41,6 +41,38 @@ public interface IXemuCoreRuntime : IDisposable
     /// </summary>
     ICoreDiscs? Discs { get; }
 
+    /// <summary>
+    /// Gets the core's memory-unit controls, or null when this hosting mode
+    /// (or an older core build) cannot reach them.
+    /// </summary>
+    ICoreMemoryCards? MemoryCards { get; }
+
+    /// <summary>
+    /// Gets the core's recording and instant-replay controls, or null when this
+    /// hosting mode (or an older core build) cannot reach them.
+    /// </summary>
+    ICoreRecorder? Recorder { get; }
+
+    /// <summary>
+    /// Gets the core's guest memory access, or null when this hosting mode or
+    /// core build cannot reach it. The control channel does not carry RAM, so
+    /// separate-process runs do not expose it.
+    /// </summary>
+    ICoreMemory? Memory { get; }
+
+    /// <summary>
+    /// Gets the core's input recording and replay controls, or null when this
+    /// hosting mode or core build cannot reach them.
+    /// </summary>
+    ICoreInputRecording? InputRecording { get; }
+
+    /// <summary>
+    /// Reads the running machine's diagnostic counters. Returns false when this
+    /// hosting mode or core build does not expose them.
+    /// </summary>
+    /// <param name="stats">Receives the snapshot when the call succeeds.</param>
+    bool TryGetCoreStatistics(out CoreStatistics stats);
+
     /// <summary>Starts the machine.</summary>
     void Start();
 
@@ -78,6 +110,24 @@ public interface IXemuCoreRuntime : IDisposable
     /// </summary>
     /// <param name="enabled">True to skip missed frames.</param>
     bool TrySetFrameSkip(bool enabled);
+
+    /// <summary>
+    /// Applies final-blit colour adjustments while the machine runs. Returns
+    /// false when this hosting mode cannot change them live.
+    /// </summary>
+    /// <param name="brightness">Brightness percentage (-100 to 100).</param>
+    /// <param name="contrast">Contrast percentage (-100 to 100).</param>
+    /// <param name="saturation">Saturation percentage (-100 to 100).</param>
+    /// <param name="gamma">Gamma percentage (50 to 300).</param>
+    bool TrySetColorAdjust(int brightness, int contrast, int saturation, int gamma);
+
+    /// <summary>
+    /// Applies integer scaling and overscan cropping while the machine runs.
+    /// Returns false when this hosting mode cannot change them live.
+    /// </summary>
+    /// <param name="integerScale">True to use whole-multiple scaling.</param>
+    /// <param name="overscan">Percentage cropped from every edge (0 to 20).</param>
+    bool TrySetGeometry(bool integerScale, int overscan);
 
     /// <summary>
     /// Asks the core to write a screenshot of the current picture. Returns

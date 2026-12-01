@@ -107,6 +107,56 @@ public sealed class EmulatorSettingsTests
     }
 
     [Fact]
+    public void NormalizePadsAndTrimsTheMemoryCardSlots()
+    {
+        var settings = new EmulatorSettings
+        {
+            MemoryCards = ["  card-a.img  ", "card-b.img"],
+        };
+
+        settings.Normalize();
+
+        Assert.Equal(EmulatorSettings.MemoryCardSlotCount, settings.MemoryCards.Length);
+        Assert.Equal("card-a.img", settings.MemoryCards[0]);
+        Assert.Equal("card-b.img", settings.MemoryCards[1]);
+        Assert.All(settings.MemoryCards[2..], path => Assert.Empty(path));
+    }
+
+    [Fact]
+    public void CloneDoesNotShareTheMemoryCardArray()
+    {
+        var settings = new EmulatorSettings
+        {
+            MemoryCards = ["card.img", string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty],
+        };
+
+        EmulatorSettings copy = settings.Clone();
+        copy.MemoryCards[0] = "changed.img";
+
+        Assert.Equal("card.img", settings.MemoryCards[0]);
+    }
+
+    [Fact]
+    public void MemoryCardIndexMapsPlayersAndSlots()
+    {
+        Assert.Equal(0, EmulatorSettings.MemoryCardIndex(0, 0));
+        Assert.Equal(1, EmulatorSettings.MemoryCardIndex(0, 1));
+        Assert.Equal(7, EmulatorSettings.MemoryCardIndex(3, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EmulatorSettings.MemoryCardIndex(4, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EmulatorSettings.MemoryCardIndex(0, 2));
+    }
+
+    [Fact]
+    public void NormalizeKeepsTheExperimental256MbChoice()
+    {
+        var settings = new EmulatorSettings { RamMb = 256 };
+
+        settings.Normalize();
+
+        Assert.Equal(256, settings.RamMb);
+    }
+
+    [Fact]
     public void GraphicsNormalizeKeepsSupportedFrameRateLimits()
     {
         var graphics = new GraphicsSettings
@@ -129,6 +179,50 @@ public sealed class EmulatorSettingsTests
         graphics.Normalize();
 
         Assert.Equal(0, graphics.FrameRateLimit);
+    }
+
+    [Fact]
+    public void GraphicsNormalizeClampsPictureAdjustments()
+    {
+        var graphics = new GraphicsSettings
+        {
+            Brightness = 150,
+            Contrast = -150,
+            Saturation = 101,
+            Gamma = 400,
+            Overscan = 50,
+        };
+
+        graphics.Normalize();
+
+        Assert.Equal(GraphicsSettings.ColorAdjustMax, graphics.Brightness);
+        Assert.Equal(GraphicsSettings.ColorAdjustMin, graphics.Contrast);
+        Assert.Equal(GraphicsSettings.ColorAdjustMax, graphics.Saturation);
+        Assert.Equal(GraphicsSettings.GammaMax, graphics.Gamma);
+        Assert.Equal(GraphicsSettings.OverscanMax, graphics.Overscan);
+    }
+
+    [Fact]
+    public void GraphicsCloneCopiesPictureAdjustments()
+    {
+        var graphics = new GraphicsSettings
+        {
+            Brightness = 25,
+            Contrast = -10,
+            Saturation = 40,
+            Gamma = 120,
+            IntegerScale = true,
+            Overscan = 5,
+        };
+
+        GraphicsSettings copy = graphics.Clone();
+
+        Assert.Equal(25, copy.Brightness);
+        Assert.Equal(-10, copy.Contrast);
+        Assert.Equal(40, copy.Saturation);
+        Assert.Equal(120, copy.Gamma);
+        Assert.True(copy.IntegerScale);
+        Assert.Equal(5, copy.Overscan);
     }
 
     [Fact]
@@ -180,6 +274,18 @@ public sealed class EmulatorSettingsTests
         Assert.Equal(GraphicsSettings.RendererOpenGl, effective.Graphics.Renderer);
         Assert.Equal(GraphicsSettings.FilterLinear, effective.Graphics.Filtering);
         Assert.Equal("nearest", effective.Filter);
+    }
+
+    [Fact]
+    public void WithTitleOverrideAppliesTheExperimental256MbChoice()
+    {
+        var settings = new EmulatorSettings { RamMb = 64 };
+        string image = Path.Combine(Path.GetTempPath(), "xgrid-games", "big-memory.iso");
+        settings.TitleOverrides[image] = new TitleOverride { RamMb = 256 };
+
+        EmulatorSettings effective = settings.WithTitleOverride(image);
+
+        Assert.Equal(256, effective.RamMb);
     }
 
     [Fact]
@@ -285,6 +391,16 @@ public sealed class EmulatorSettingsTests
         copy.TitleOverrides[@"C:\games\a.iso"].RamMb = 64;
 
         Assert.Equal(128, settings.TitleOverrides[@"C:\games\a.iso"].RamMb);
+    }
+
+    [Fact]
+    public void TitleOverrideNormalizeKeepsTheExperimental256MbChoice()
+    {
+        var title = new TitleOverride { RamMb = 256 };
+
+        title.Normalize();
+
+        Assert.Equal(256, title.RamMb);
     }
 
     [Fact]

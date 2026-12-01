@@ -19,11 +19,17 @@ is a patch rebase, not a re-port.
 | `block/xgridchd.c` | QEMU block driver that decodes CHD hunks on demand and maps the detected game partition. |
 | `block/xgridzar.c` | QEMU block driver for ZArchive discs: serves an entry-form archive's `.iso` entry directly and synthesizes an XDVDFS volume for a file-tree archive, decoding zstd blocks on demand. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
-| `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section. |
-| `abi/xgrid-core.c` | In-process ABI: starts one machine on its own thread, exposes stop/join/version, playback, disc and save-state requests. |
+| `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
+| `input/xgrid-input-record.c` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
+| `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
+| `control/xgrid-control.c` | Token-authenticated loopback control channel for the separate-process host. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer and in-memory instant-replay ring; samples the core's composed picture and encodes through x264. |
+| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer and replay ring, used when x264 is not available. |
+| `abi/xgrid-core.c` | In-process ABI: starts one machine on its own thread, exposes stop/join/version, playback, disc, recording/replay and save-state requests. |
 | `abi-baseline.json` | Version, upstream commit and ABI export list checked by `scripts/core-baseline.ps1`. |
 | `thirdparty/libchdr/` | libchdr 0.3.0 (BSD-3-Clause, Copyright Romain Tisserand) and its small LZMA decoder, vendored so the build never fetches the network. |
 | `thirdparty/libcci/` | libCCI 0.1 (GPL-2.0-or-later, Copyright Team-Resurgent), vendored and built against the host LZ4. |
+| `thirdparty/stb_image_write/` | stb_image_write 1.16 (public domain or MIT, Copyright Sean Barrett), used by the AVI fallback encoder. |
 
 ## In-process core
 
@@ -35,7 +41,14 @@ ABI is `xgrid_core_start(config, display_sink, input_sink, argv, argc)`,
 `xgrid_core_request_stop`, `xgrid_core_is_running`, `xgrid_core_exit_code`,
 `xgrid_core_join`, `xgrid_core_version`,
 `xgrid_core_set_present_filter`, `xgrid_core_set_fps_overlay`,
-`xgrid_core_set_fps_limit` and `xgrid_core_set_frame_skip`.
+`xgrid_core_set_fps_limit`, `xgrid_core_set_frame_skip`,
+`xgrid_core_record_extension`, `xgrid_core_record_start/stop/is_active`,
+`xgrid_core_replay_start/stop`,
+`xgrid_core_replay_is_active/frame_count/save`,
+`xgrid_core_record_error`, `xgrid_core_input_record_start/stop/state`,
+`xgrid_core_input_play_start/stop/state`, `xgrid_core_input_error`,
+`xgrid_core_xmu_attach/detach/status/error/attached/path` and
+`xgrid_core_get_stats`.
 
 ### Presentation filter, overlay and pacing
 
@@ -57,6 +70,39 @@ multiplies the limit by the speed multiplier. The separate-process path passes
 the initial values through `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
 `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP`.
 
+### Recording and instant replay
+
+`xgrid_record_start(path, fps, quality)` starts a live recording;
+`xgrid_record_add_frame` receives an RGB frame from `xemu_hud_render` on the
+core's render loop. The recorder rate-limits samples. A build with x264 converts
+the frame to I420 and appends H.264 samples to an MP4; a build without x264
+encodes JPEG through stb_image_write and appends `00dc` chunks and an `idx1`
+index to an AVI 1.0 file. `xgrid_record_stop` finalizes the file.
+`xgrid_record_file_extension()` tells the shell which container this build
+writes. MP4 uses 64-bit chunk offsets; the AVI fallback stops cleanly before its
+4 GiB limit.
+
+`xgrid_replay_start(seconds, fps, quality)` keeps encoded samples in a `GQueue`
+ring capped at 7,200 frames; `xgrid_replay_save` writes the ring in the same
+container without clearing it. Live recording and the ring share one encode when
+both are due. For MP4, the ring is trimmed to its first keyframe when saved. The
+shell never receives the pixels; it only chooses paths and options.
+
+The render hook is `xgrid_record_wants_frame()` in `ui/xui/main.cc`, which calls
+`RenderFramebufferToRgb()` from `ui/xui/gl-helpers.cc`. That helper refactors the
+existing screenshot readback so both paths sample the same composed texture.
+
+### EEPROM profile
+
+The `sys.eeprom` section (`region`, `language`, `video_standard`) is read by
+`system/vl.c`. `xbox_eeprom_generate_profile()` writes those fields into a new
+EEPROM; `xbox_eeprom_apply_profile()` patches an existing 256-byte file. The
+apply path detects the key version already used by the file, decrypts the
+security block, updates the profile, recomputes checksum 2/3 and re-encrypts the
+block, so serial, MAC, HDD key and online key survive. Zero fields leave the
+existing value alone; the shell resolves auto region/language/video before
+launch.
+
 ### Playback control
 
 `xgrid_core_set_paused(1/0)` pauses or resumes the machine, `xgrid_core_is_paused`
@@ -73,9 +119,10 @@ so timer and vCPU readers always see one consistent snapshot while the shell
 changes the pace. `xemu_set_speed_multiplier` also scales the vblank interval, so
 the guest timers, the Xbox TSC and the presented frame rate move together.
 
-A separate core process has no ABI. It handles the registered `XGrid.SetSpeed`
-window message in `ui/xemu.c` and applies the same multiplier, so the shell's
-Space / Fast-Forward control works in both hosting modes.
+A separate core process reaches the same controls through the loopback control
+channel. The registered `XGrid.SetSpeed` window message in `ui/xemu.c` remains
+as a fallback, so the shell's Space / Fast-Forward control works in both hosting
+modes.
 
 ### Disc change
 
@@ -89,12 +136,17 @@ optimized and full Redump images both appear at LBA 0.
 
 ### Input
 
-`xgrid_input_read(port, ...)` serves one 32-byte record per Xbox port from the
-shell's section: buttons, four stick axes, two triggers and a sequence word.
-When the input sink is enabled, `ui/xemu-input.c` binds a synthetic controller to
-every port the keyboard did not take (recorded in
-`xemu-patches/0008-ui-shell-pads.patch`), so players 2-4 can be driven from the
-shell. The bindings are not saved to the core configuration.
+`xgrid_input_read(port, ...)` serves one 32-byte input record per Xbox port from
+the shell's section: buttons, four stick axes, two triggers and a sequence word.
+Each record also has a 16-byte rumble tail that the core writes back for the
+shell to apply to the matching XInput slot. The header carries the core's current
+speed multiplier, which the shell mirrors for its fast-forward status; the core
+writes it when the pace changes. When the input sink is enabled,
+`ui/xemu-input.c` binds a synthetic controller to every port the keyboard did not
+take (recorded in `xemu-patches/0008-ui-shell-pads.patch`), so players 2-4 can be
+driven from the shell. Rumble output is returned through
+`xemu-patches/0034-ui-shell-rumble.patch`. The bindings are not saved to the core
+configuration.
 
 The Chihiro JVS input in the same file also reads per-device gun pointers from
 the host: Raw Input on Windows, evdev on Linux and IOHID on macOS. The first two
@@ -102,6 +154,47 @@ absolute devices aim players 1 and 2, and relative mice start at the centre of
 the picture. `chihiro.settings.pointer_p1` and `pointer_p2` can pin a device by
 name; the shell fills those names from the pointer lines in `xemu.log`. This is
 recorded with the Chihiro patch.
+
+### Input recording and replay
+
+`input/xgrid-input-record.c` writes the four-pad stream the core reads to a
+small `.xgin` container. It stores a sample only when a pad changes, with a
+`QEMU_CLOCK_VIRTUAL` offset and the guest frame number; the 64-byte header
+carries the start frame and XBE title ID. `xgrid_input_play_read()` sits in
+front of the live `XGDI` read and applies the latest recorded sample for the
+current virtual time, so pause, frame step and fast-forward stay aligned.
+Playback holds the last sample until the shell stops it. A save state supplies
+the machine state; input recording is independent of video recording.
+
+### Memory units (XMU)
+
+`xgrid_core_xmu_attach(player, slot, path)` and `xgrid_core_xmu_detach` queue a
+USB storage change on one of the two expansion slots of a bound controller.
+`xgrid_core_xmu_status`/`error` report the request, and
+`xgrid_core_xmu_attached`/`path` list the slots. The work runs as a bottom half
+on the core's main loop, where `qdev` and the block layer expect it. An attach
+requires a writable image and a bound controller; a card already in the same
+slot is a no-op, and replacing it requires an explicit eject first so the old
+file is released before a new device is created.
+
+`ui/xemu-input.c` calls `xgrid_xmu_note_attached`/`note_detached` whenever a
+card is bound or unbound, including cards restored from the generated
+`[input.peripherals.*]` configuration. That keeps the shell's list accurate
+without reading input state from its own thread. The shell-side FATX reader
+(`src/XGrid.XboxFs/MemoryCardImage.cs`) creates blank 8 MiB cards and lists or
+exports saves; `MemoryCardWriter` imports a file into a detached card. The core
+owns the live device.
+
+### Separate-process control channel
+
+When `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` are set, `xemu_run()` calls
+`xgrid_core_standalone_started()` and `xgrid_control_start()`. The channel binds
+`127.0.0.1` on a random port, writes the port to the named file and accepts one
+token-authenticated client. It reuses the in-process ABI for pause/step, speed,
+snapshots, disc changes and memory units, so both hosting modes share one
+implementation. The shell deletes stale port files at launch and the core
+removes the file when it stops. Video/input recording and guest memory still use
+the in-process ABI.
 
 ### Save states
 
@@ -146,8 +239,8 @@ capture the shell's own output too.
 ## Dependency inventory
 
 `xemu/dependencies.json` records the version, upstream and license of every
-native component, including the vendored libchdr/libCCI trees and their nested
-codecs. `xemu/msys2-packages.lock` records the Windows build-host package set.
+native component, including the vendored libchdr/libCCI and stb_image_write
+trees and their nested codecs. `xemu/msys2-packages.lock` records the Windows build-host package set.
 `scripts/package.ps1` copies each shipped DLL's name, version and SHA-256 into
 `package-manifest.json`. Verify the records with:
 
@@ -171,5 +264,6 @@ opt-in with `dotnet build -p:BuildXemuCore=true`.
 
 The XGrid additions are GPL-2.0-or-later (this project). libchdr is
 BSD-3-Clause and is recorded in `THIRD_PARTY_NOTICES.md`; its licence text ships
-in `thirdparty/libchdr/LICENSE.txt`. The release ships the core source, our
-additions and `xemu/xemu-patches/`.
+in `thirdparty/libchdr/LICENSE.txt`. stb_image_write is public domain or MIT;
+`THIRD_PARTY_NOTICES.md` and `licenses/MIT.txt` record the MIT option. The
+release ships the core source, our additions and `xemu/xemu-patches/`.

@@ -77,8 +77,10 @@ application.
 - **Save states that belong to the machine.** Four QEMU/xemu slots plus an
   optional automatic session snapshot that resumes when Power On / Off starts
   the dashboard.
-- **Arcade support.** Sega Chihiro netboot images with cabinet settings, linked
-  cabinets, card readers, light guns and force feedback.
+- **Memory cards and save data.** Attach or create 8 MB FATX memory units in
+  controller expansion slots, then browse, export or import saves from the shell.
+- **Arcade support.** Sega Chihiro netboot images and direct GD-ROM sources with
+  cabinet settings, linked cabinets, card readers, light guns and force feedback.
 - **A picture the core owns.** The emulator renders, filters and overlays every
   frame. The shell never copies, filters or redraws the console picture.
 - **Per-title settings.** Guest memory, renderer, texture filtering and the
@@ -92,12 +94,15 @@ application.
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 desktop app: Library, automatic game view, Settings, Activity, About |
-| **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback |
-| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin`, raw/qcow2 HDD |
+| **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states and disc changes |
+| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
-| **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux), nearest/bilinear/scanline/CRT filters, resolution scale, aspect/fit, fullscreen, FPS overlay |
-| **Input** | Keyboard and XInput mapping for players 1–4, radial dead zones, trigger threshold, Y inversion and stick swap |
-| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, screenshots, accent themes |
+| **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux), nearest/bilinear/scanline/CRT filters, colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
+| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; video recording remains video-only in this release |
+| **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
+| **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, export and import saves |
+| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
+| **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
@@ -114,23 +119,26 @@ areas:
 
 | Area | Stock xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
-| **Hosting** | Standalone `xemu` with its own SDL window | Same standalone binary **plus** an in-process `xgrid_core.dll` with a C ABI for start/stop, embedding, picture settings, playback, disc changes and snapshots |
+| **Hosting** | Standalone `xemu` with its own SDL window | Same standalone binary **plus** an in-process `xgrid_core.dll` with a C ABI for start/stop, embedding, picture settings, playback, disc changes and snapshots; a token-authenticated loopback control channel gives the standalone process the same playback/snapshot/disc operations |
 | **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
 | **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together |
 | **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the ABI; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
-| **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), FPS overlay, frame-rate cap and frame skip, core-side screenshots and a headless frame sink |
-| **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink for the shell; Chihiro JVS, light guns, card readers and force feedback |
+| **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), final-blit brightness/contrast/saturation/gamma, integer scaling and overscan, FPS overlay, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording with instant replay, and a headless frame sink |
+| **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink with a rumble return path for the shell; Chihiro JVS, light guns, card readers and force feedback |
+| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the ABI and control channel; `[input.peripherals.*]` restores cards at launch |
+| **Tooling** | No host memory API | RAM-only guest memory read/write and a polling change hash through the in-process ABI |
 | **Machines** | Xbox | Xbox plus the Sega Chihiro media board, DIMM, JVS, card readers, drive boards and netboard |
+| **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to the existing EEPROM; the shell resolves auto region from the disc's XBE certificate |
 | **Renderers** | OpenGL, Vulkan and NULL | Plus a Direct3D 11/HLSL backend for Windows development; release cores are built without it |
 | **Audio** | QEMU audio backends | Plus DirectSound device GUID selection and an `-audio-drivers` probe |
 | **Build** | Upstream Meson options | `xgrid_vulkan`/`xgrid_d3d11` switches, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
-The delta is recorded as 24 patches in
+The delta is recorded as 34 patches in
 [`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
-[`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 45 existing source/build
-files (about +5,400/−130 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
-files and 82 files under `xgrid-core/`, including the vendored libchdr and
-libCCI trees.
+[`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 55 existing source/build
+files (about +6,159/-205 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
+files and 97 files under `xgrid-core/`, including the vendored libchdr, libCCI
+and stb_image_write trees.
 
 The file-level comparison with pristine xemu 0.8.139 remains available in
 [xemu baseline differences](docs/reference/upstream-differences.md). It records
@@ -150,7 +158,7 @@ a native core on every supported platform.
 | **OS** | Windows 10/11 x64 or ARM64; Linux x64 or ARM64; macOS 12+ on Apple Silicon. macOS Intel is not supported. |
 | **CPU** | A modern x64 or ARM64 processor; QEMU TCG is CPU-intensive |
 | **GPU** | OpenGL-capable GPU with current drivers; Vulkan only when the core was built with it |
-| **RAM** | 4 GB or more recommended (the guest uses 64 MB or 128 MB) |
+| **RAM** | 4 GB or more recommended (the guest uses 64 MB, 128 MB or experimental 256 MB) |
 | **Storage** | Space for the app, firmware, HDD image and your disc images |
 
 ### Original Xbox: required files
@@ -175,9 +183,9 @@ some titles, including Metal Slug 5, do not produce a picture with VGA selected.
 
 ### Sega Chihiro: required files
 
-A Chihiro launch uses the Chihiro firmware and a netboot image instead of the
-Xbox HDD, EEPROM and MCPX boot ROM. Put all required firmware files in one
-folder and select it in **Settings → System → Sega Chihiro**.
+A Chihiro launch uses the Chihiro firmware and a game image instead of the Xbox
+HDD, EEPROM and MCPX boot ROM. Put all required firmware files in one folder and
+select it in **Settings → System → Sega Chihiro**.
 
 | File | Typical name | Size | Required | Purpose |
 | --- | --- | --- | --- | --- |
@@ -187,15 +195,17 @@ folder and select it in **Settings → System → Sega Chihiro**.
 | **Baseboard EEPROM** | `ic11_24lc024.bin` | 128 bytes | **Yes** | Cabinet settings and saves |
 | **SC board EEPROM** | `pc20_g24lc64.bin` | 8 KB | **Yes** | SC board settings |
 | **Network firmware** | `ver1305.bin` | 1 MiB | Optional | Network titles and linked cabinets |
-| **Netboot image** | a game `.bin` | 128–1024 MiB | **Yes** | Chihiro FATX netboot image |
+| **Game image** | a `.bin`, `.cue`, `.chd` or `.zip` | varies | **Yes** | Chihiro netboot or GD-ROM source |
 
-XGrid boots Chihiro **`.bin` netboot images**, not raw cue/bin GD-ROM sets or
-CHDs directly. Convert a supported ISO, Redump cue/bin set or MAME CHD in
-**Settings → System → Sega Chihiro**; the converter needs the matching game key
-for a GD-ROM. Without `ver1305.bin`, network titles report the older board
-version; MJ2/MJ3, OutRun 2 SP and Gundam need it. See the
-[Sega Chihiro guide](docs/guides/chihiro.md) for conversion, cabinet, light-gun
-and linked-cabinet setup.
+XGrid boots Chihiro **FATX `.bin` netboot images** and **direct GD-ROM
+sources**. Choose **File → Open Chihiro GD-ROM...** for a cue/bin set, CHD, ZIP
+or XBOXOG ISO; the first launch prepares and caches the FATX image, and later
+launches reuse it. A GD-ROM needs its matching MAME key ZIP, asked for once and
+then remembered. The Settings converter remains available for standalone output.
+Without `ver1305.bin`, network titles report the older board version; MJ2/MJ3,
+OutRun 2 SP and Gundam need it. See the
+[Sega Chihiro guide](docs/guides/chihiro.md) for setup, cabinet, light-gun and
+linked-cabinet details.
 
 ### Linux
 
@@ -217,8 +227,9 @@ in the release notes and
    to boot the dashboard.
 
 For a Chihiro game, first set the firmware folder in **Settings → System → Sega
-Chihiro**, add a netboot `.bin` to the Library, and launch that `.bin`. A
-Chihiro launch does not use the Xbox HDD, EEPROM or MCPX files.
+Chihiro**. Add a netboot `.bin` to the Library, or use **File → Open Chihiro
+GD-ROM...** for a cue/bin set, CHD, ZIP or XBOXOG ISO. A Chihiro launch does not
+use the Xbox HDD, EEPROM or MCPX files.
 
 If the releases page does not have a packaged build yet, use
 [Build from source](#build-from-source).
@@ -241,6 +252,8 @@ Full walkthrough: [Quick start](docs/getting-started/quick-start.md) ·
 | `F10` | Step one frame while paused |
 | `F6` / `F7` | Quick save / quick load |
 | `F8` | Screenshot |
+| `F9` | Start / stop video recording |
+| `Ctrl+F9` | Save instant replay |
 | `F11` | Toggle fullscreen |
 | `Space` | Toggle 4× fast-forward |
 | `Ctrl+O` | Open or swap a disc |
@@ -262,6 +275,7 @@ Default player-1 controls: `A`/`S`/`D`/`F` = A/B/X/Y, arrows = D-pad,
 | **CCI** | Yes | Single or split `.1.cci` / `.2.cci` sets |
 | **ZArchive (`.zar`)** | Yes | Entry-form archives and synthesized file-tree archives |
 | **Chihiro netboot (`.bin`)** | Yes | Sega Chihiro FATX netboot images |
+| **Chihiro GD-ROM (`.cue`/`.chd`/`.zip`)** | Yes | Prepared and cached on first launch; the matching MAME key ZIP is asked for once |
 | **XBE** | Inspect only | A loose executable must be wrapped in a disc image |
 | **HDD** | Yes | Raw or qcow2; dashboard and snapshot storage |
 
@@ -272,7 +286,7 @@ notes.
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap, mapped pads |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap through the local control channel, mapped pads |
 | **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
 | **macOS Apple Silicon** | DMG with the standalone core in its own SDL window; shell save states, pause/step and disc swap are not available |
 

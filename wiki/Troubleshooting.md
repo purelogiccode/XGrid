@@ -23,7 +23,7 @@ Separate-process mode also writes `<data>/xemu/xemu.log`.
 | "The emulator binary was not found." | Set **Emulator binary**, `XGRID_XEMU_CORE`, or build `xemu/dist`. |
 | "The in-process core library is not available…" | Build `xgrid_core.dll` or use the separate process deliberately. |
 | The core opens its own window | Linux/macOS hosting; embedding is Windows-only. |
-| Save-state entries disabled | Switch to in-process hosting on Windows. |
+| Save-state entries disabled | The core control channel did not start; use a matching core build and check Activity. |
 | A core crash closes the whole app | Switch **Core hosting** to **Separate process**. |
 
 ## Display
@@ -70,10 +70,12 @@ Separate-process mode also writes `<data>/xemu/xemu.log`.
 
 | Symptom | Fix |
 | --- | --- |
-| "Needs the in-process emulator core." | Switch hosting mode. |
+| "Needs the core control channel." | Use a matching core build and check Activity for the channel error. |
 | Save fails | Check HDD permissions and free space. |
 | Load frozen | Check Activity; power-cycle and try another slot. |
 | Resume did not run | Start from Power, not the Library; check Activity. |
+| Input replay does not match | Load the save state that was current when recording started. |
+| Input file rejected | The `.xgin` is damaged or from a newer format; check Activity. |
 
 ## Chihiro
 

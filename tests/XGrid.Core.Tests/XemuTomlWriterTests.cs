@@ -9,8 +9,8 @@ namespace XGrid.Core.Tests;
 /// <summary>
 /// Pins the generated core configuration. Every key and value type here was
 /// verified against the xemu 0.8.139 binary, which rejects an integer for
-/// <c>sys.mem_limit</c> (it is the string enum '64'/'128') and derives the
-/// guest RAM as (index + 1) * 64 MB.
+/// <c>sys.mem_limit</c> (it is the string enum '64'/'128'/'256'); the core maps
+/// the value explicitly to the guest RAM size.
 /// </summary>
 public sealed class XemuTomlWriterTests
 {
@@ -354,6 +354,7 @@ public sealed class XemuTomlWriterTests
     [Theory]
     [InlineData(64, "64")]
     [InlineData(128, "128")]
+    [InlineData(256, "256")]
     public void Build_UsesTheStringEnumForTheRamLimit(int ramMb, string expected)
     {
         XemuLaunchSettings settings = CreateSettings(ramMb);
@@ -370,6 +371,12 @@ public sealed class XemuTomlWriterTests
         {
             Renderer = "VULKAN",
             SurfaceScale = 3,
+            Brightness = 25,
+            Contrast = -10,
+            Saturation = 40,
+            Gamma = 120,
+            IntegerScale = true,
+            Overscan = 5,
             Filtering = "nearest",
             StartupSize = "1920x1080",
             VSync = true,
@@ -378,6 +385,9 @@ public sealed class XemuTomlWriterTests
             AspectRatio = "16x9",
             Fit = "stretch",
             AvPack = "composite",
+            EepromRegion = "japan",
+            EepromLanguage = "japanese",
+            EepromVideoStandard = "ntsc_j",
             AudioDsp = true,
             AudioDspJit = true,
             Hrtf = false,
@@ -389,6 +399,14 @@ public sealed class XemuTomlWriterTests
 
         Assert.Contains("renderer = 'VULKAN'", toml, StringComparison.Ordinal);
         Assert.Contains("surface_scale = 3", toml, StringComparison.Ordinal);
+        Assert.Contains("[display.color]", toml, StringComparison.Ordinal);
+        Assert.Contains("brightness = 25", toml, StringComparison.Ordinal);
+        Assert.Contains("contrast = -10", toml, StringComparison.Ordinal);
+        Assert.Contains("saturation = 40", toml, StringComparison.Ordinal);
+        Assert.Contains("gamma = 120", toml, StringComparison.Ordinal);
+        Assert.Contains("[display.geometry]", toml, StringComparison.Ordinal);
+        Assert.Contains("integer_scale = true", toml, StringComparison.Ordinal);
+        Assert.Contains("overscan = 5", toml, StringComparison.Ordinal);
         Assert.Contains("filtering = 'nearest'", toml, StringComparison.Ordinal);
         Assert.Contains("startup_size = '1920x1080'", toml, StringComparison.Ordinal);
         Assert.Contains("fullscreen_on_startup = true", toml, StringComparison.Ordinal);
@@ -396,10 +414,29 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("aspect_ratio = '16x9'", toml, StringComparison.Ordinal);
         Assert.Contains("fit = 'stretch'", toml, StringComparison.Ordinal);
         Assert.Contains("avpack = 'composite'", toml, StringComparison.Ordinal);
+        Assert.Contains("[sys.eeprom]", toml, StringComparison.Ordinal);
+        Assert.Contains("region = 'japan'", toml, StringComparison.Ordinal);
+        Assert.Contains("language = 'japanese'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_standard = 'ntsc_j'", toml, StringComparison.Ordinal);
         Assert.Contains("use_dsp_jit = true", toml, StringComparison.Ordinal);
         Assert.Contains("hrtf = false", toml, StringComparison.Ordinal);
         Assert.Contains("volume_limit = 0.75", toml, StringComparison.Ordinal);
         Assert.Contains("num_workers = 4", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_WritesNeutralPictureAdjustmentsByDefault()
+    {
+        string toml = XemuTomlWriter.Build(CreateSettings());
+
+        Assert.Contains("[display.color]", toml, StringComparison.Ordinal);
+        Assert.Contains("brightness = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("contrast = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("saturation = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("gamma = 100", toml, StringComparison.Ordinal);
+        Assert.Contains("[display.geometry]", toml, StringComparison.Ordinal);
+        Assert.Contains("integer_scale = false", toml, StringComparison.Ordinal);
+        Assert.Contains("overscan = 0", toml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -410,6 +447,11 @@ public sealed class XemuTomlWriterTests
         {
             Renderer = "DIRECTX",
             SurfaceScale = 12,
+            Brightness = 150,
+            Contrast = -150,
+            Saturation = 101,
+            Gamma = 400,
+            Overscan = 50,
             Filtering = "anisotropic",
             StartupSize = "800x600",
             AspectRatio = "21x9",
@@ -424,6 +466,11 @@ public sealed class XemuTomlWriterTests
 
         Assert.Contains(errors, error => error.Contains("renderer", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("Surface scale", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Brightness", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Contrast", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Saturation", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Gamma", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Overscan", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("filtering", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("startup size", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("aspect ratio", StringComparison.OrdinalIgnoreCase));
@@ -520,6 +567,25 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Validate_RejectsUnknownEepromProfileKeys()
+    {
+        using var files = new TemporaryFiles();
+        XemuLaunchSettings settings = files.Settings with
+        {
+            EepromRegion = "mars",
+            EepromLanguage = "klingon",
+            EepromVideoStandard = "secam",
+        };
+
+        IReadOnlyList<string> errors = settings.Validate();
+
+        Assert.Equal(3, errors.Count);
+        Assert.Contains(errors, error => error.Contains("EEPROM region", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM language", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM video standard", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Validate_ReportsEveryMissingInputAtOnce()
     {
         var settings = new XemuLaunchSettings();
@@ -545,6 +611,71 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Validate_AcceptsTheExperimental256MbSize()
+    {
+        using var files = new TemporaryFiles();
+        XemuLaunchSettings settings = files.Settings with { RamMb = 256 };
+
+        Assert.Empty(settings.Validate());
+    }
+
+    [Fact]
+    public void Build_WritesMemoryCardPeripheralsForOccupiedSlots()
+    {
+        using var files = new TemporaryFiles();
+        string first = Path.Combine(files.Settings.WorkingDirectory, "card-a.img");
+        string second = Path.Combine(files.Settings.WorkingDirectory, "card-b.img");
+        File.WriteAllBytes(first, [1]);
+        File.WriteAllBytes(second, [2]);
+        XemuLaunchSettings settings = files.Settings with
+        {
+            MemoryCards = [first, string.Empty, string.Empty, string.Empty, second, string.Empty, string.Empty, string.Empty],
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[input.peripherals.port1]", toml, StringComparison.Ordinal);
+        Assert.Contains("peripheral_type_0 = 1", toml, StringComparison.Ordinal);
+        Assert.Contains($"peripheral_param_0 = '{first}'", toml, StringComparison.Ordinal);
+        Assert.Contains("peripheral_type_1 = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("[input.peripherals.port3]", toml, StringComparison.Ordinal);
+        Assert.Contains($"peripheral_param_0 = '{second}'", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_OmitsMemoryCardPeripheralsWhenNoSlotIsUsed()
+    {
+        using var files = new TemporaryFiles();
+
+        string toml = XemuTomlWriter.Build(files.Settings);
+
+        Assert.DoesNotContain("[input.peripherals.", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_RejectsAMissingMemoryCardAndADuplicate()
+    {
+        using var files = new TemporaryFiles();
+        string card = Path.Combine(files.Settings.WorkingDirectory, "card.img");
+        File.WriteAllBytes(card, [1]);
+        XemuLaunchSettings settings = files.Settings with
+        {
+            MemoryCards = [card, card, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty],
+        };
+        XemuLaunchSettings missing = files.Settings with
+        {
+            MemoryCards = [Path.Combine(files.Settings.WorkingDirectory, "missing.img"), string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty],
+        };
+
+        Assert.Contains(
+            settings.Validate(),
+            error => error.Contains("more than one slot", StringComparison.Ordinal));
+        Assert.Contains(
+            missing.Validate(),
+            error => error.Contains("memory card", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Validate_RejectsAnUnsupportedRamSizeAvPackAndWindow()
     {
         using var files = new TemporaryFiles();
@@ -559,7 +690,7 @@ public sealed class XemuTomlWriterTests
         IReadOnlyList<string> errors = settings.Validate();
 
         Assert.Equal(3, errors.Count);
-        Assert.Contains(errors, error => error.Contains("64 or 128", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("64, 128 or 256", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.Contains("AV pack", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.Contains("64x64", StringComparison.Ordinal));
     }

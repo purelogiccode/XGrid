@@ -53,7 +53,8 @@ patterns sort chronologically in a file browser.
 ## What is captured
 
 - The core capture includes the emulated picture, the selected presentation
-  filter and the core's FPS overlay if it is enabled.
+  filter, the colour and overscan adjustments and the core's FPS overlay if it
+  is enabled.
 - On Windows the shell capture includes the embedded core canvas only while a
   console is running. With no console, on Linux, or if the native canvas cannot
   be read, it includes the whole XGrid window.
@@ -83,6 +84,7 @@ never contains screenshots or game data.
 ## Related pages
 
 - [Display and filters](display.md)
+- [Video recording and instant replay](recording.md)
 - [Data folders](../reference/data-folders.md)
 - [Playing games](playing-games.md)
 - [Logs and diagnostics](diagnostics.md)

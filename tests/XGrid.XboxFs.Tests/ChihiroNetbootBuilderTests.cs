@@ -79,7 +79,7 @@ public sealed class ChihiroNetbootBuilderTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private static byte[] BuildXiso(bool includeBootId = true)
+    internal static byte[] BuildXiso(bool includeBootId = true)
     {
         byte[] image = new byte[40 * SectorSize];
         WriteDescriptor(image);

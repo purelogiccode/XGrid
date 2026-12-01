@@ -6,6 +6,24 @@ using XGrid.Storage;
 namespace XGrid.XboxFs;
 
 /// <summary>
+/// The on-disk geometry of one FATX volume. Writers use the same values the
+/// reader parsed so both sides agree on cluster numbering.
+/// </summary>
+/// <param name="BaseLba">Partition start in 512-byte sectors.</param>
+/// <param name="SectorCount">Partition size in 512-byte sectors.</param>
+/// <param name="ClusterSectors">Sectors per cluster.</param>
+/// <param name="DataStartLba">First data cluster's LBA.</param>
+/// <param name="MaxCluster">Highest valid cluster number.</param>
+/// <param name="Wide">True when the FAT uses 32-bit entries.</param>
+public readonly record struct FatxLayout(
+    uint BaseLba,
+    uint SectorCount,
+    uint ClusterSectors,
+    uint DataStartLba,
+    uint MaxCluster,
+    bool Wide);
+
+/// <summary>
 /// Read-only FATX filesystem reader for Xbox hard-disk partitions.
 /// Layout facts (verified against a real image): 4096-byte superblock with ASCII magic
 /// "FATX", volume serial, cluster size in 512-byte sectors (32 on HDD); FAT of
@@ -49,7 +67,17 @@ public sealed class FatxFileSystem
         _maxCluster = maxCluster;
         _wide = wide;
         _endMarker = wide ? 0xFFFFFFF8u : 0xFFF8u;
+        Layout = new FatxLayout(
+            partitionLba,
+            partitionSectors,
+            clusterSectors,
+            dataStart,
+            maxCluster,
+            wide);
     }
+
+    /// <summary>Gets the parsed volume geometry.</summary>
+    public FatxLayout Layout { get; }
 
     /// <summary>A parsed FATX directory entry.</summary>
     /// <remarks>Creates an entry record.</remarks>
@@ -97,7 +125,8 @@ public sealed class FatxFileSystem
 
         uint maxCluster = (partitionSectors - SuperblockSectors) / clusterSectors;
         bool wide = maxCluster > WideThreshold;
-        uint dataStart = FindDataStart(disk, partitionLba, maxCluster, wide);
+        uint dataStart = FindDataStart(
+            disk, partitionLba, partitionSectors, maxCluster, wide);
         return new FatxFileSystem(
             disk, partitionLba, partitionSectors, clusterSectors, dataStart, maxCluster, wide);
     }
@@ -157,10 +186,16 @@ public sealed class FatxFileSystem
     }
 
     private static uint FindDataStart(
-        IDiskImage disk, uint baseLba, uint maxCluster, bool wide)
+        IDiskImage disk,
+        uint baseLba,
+        uint partitionSectors,
+        uint maxCluster,
+        bool wide)
     {
         Span<byte> sector = stackalloc byte[512];
-        for (uint lba = baseLba + SuperblockSectors; lba < baseLba + SuperblockSectors + 4096; lba++)
+        uint scanStart = baseLba + SuperblockSectors;
+        uint scanEnd = Math.Min(scanStart + 4096, baseLba + partitionSectors);
+        for (uint lba = scanStart; lba < scanEnd; lba++)
         {
             ReadSectors(disk, lba, sector);
             int valid = 0;

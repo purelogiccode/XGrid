@@ -37,10 +37,10 @@ brew_prefix=$(brew --prefix)
 export PATH="$brew_prefix/bin:$PATH"
 export PKG_CONFIG_PATH="$brew_prefix/lib/pkgconfig:$brew_prefix/opt/libpcap/lib/pkgconfig"
 
-for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap samplerate gmp; do
+for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap samplerate gmp x264; do
     if ! pkg-config --exists "$package"; then
         echo "missing pkg-config dependency: $package" >&2
-        echo "install it with: brew install meson ninja glib pixman zstd lz4 libusb libpcap libsamplerate sdl3 libepoxy" >&2
+        echo "install it with: brew install meson ninja glib pixman zstd lz4 libusb libpcap libsamplerate sdl3 libepoxy x264" >&2
         exit 1
     fi
 done

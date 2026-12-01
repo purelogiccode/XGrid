@@ -20,9 +20,21 @@ choice apply live with in-process hosting.
   save states.
 - **Default disc image** — inserted when no game is selected.
 
+**Console profile**
+
+- **Region** - Auto reads the game's XBE certificate (North America, then
+  Europe, then Japan); with no readable certificate the EEPROM keeps its current
+  region. The other choices force a region.
+- **Language** - Auto follows the XGrid UI language; the explicit choices map to
+  the EEPROM language IDs.
+- **Video standard** - Auto follows the region (NTSC-M, NTSC-J or PAL-I); with
+  no resolved region it keeps the current value. PAL-M is explicit for Brazil.
+- The core patches the selected `eeprom.bin` in place and preserves its serial,
+  MAC, HDD key and online key. The AV pack remains under Graphics.
+
 **Sega Chihiro**
 
-- **Enable Chihiro** — boot the arcade machine. A `.bin` netboot image also
+- **Enable Chihiro** - boot the arcade machine. A `.bin` netboot image also
   selects it for that launch.
 - **Chihiro firmware folder** — the five required firmware files. Empty uses the
   folder beside the Xbox BIOS.
@@ -36,8 +48,8 @@ returns to the Library.
 
 - **Power on when XGrid starts**.
 - **Keep XGrid open after power off** — stays on the game library.
-- **Save state before power off** — writes `xgrid-session`. Needs in-process
-  hosting.
+- **Save state before power off** - writes `xgrid-session`. Works in-process or
+  through the separate-process control channel.
 - **Resume the saved session** — restores it from Power On / Off; launching a
   game from the Library starts fresh.
 
@@ -49,11 +61,14 @@ See [Network play](Network-Play).
 **Emulator**
 
 - **Emulator binary** - optional explicit core path.
-- **Guest memory** — 64 MB retail, 128 MB debug kit.
-- **Core hosting** - **In-process (recommended, Windows)** enables save states,
-  pause/step and disc swap, but hosts one machine per shell; **Separate process**
-  can start a new machine every time and isolates a crash. Fast-forward works in
-  both modes (ABI or the core window's speed message).
+- **Guest memory** - 64 MB retail, 128 MB debug kit, 256 MB experimental.
+- **Core hosting** - **In-process (recommended, Windows)** enables embedded
+  presentation, save states, pause/step, speed, disc swap, screenshots,
+  video/input recording and guest memory, but hosts one machine per shell.
+  **Separate process** can start a new machine every time, isolates a crash, and
+  reaches pause/step, speed, save states and disc changes through the local
+  control channel. Video/input recording and guest memory still need in-process
+  hosting.
 
 ## Graphics
 
@@ -67,11 +82,19 @@ See [Network play](Network-Play).
 - **Frame-rate limit** - Unlimited or 30/60/90/120/144/240 fps. Presentation only;
   the guest clock is unchanged and fast-forward scales the limit.
 - **Skip missed frames** - drop late presentations when a limit is set.
+- **Brightness**, **contrast**, **saturation** - -100 to 100%; 0 is neutral.
+- **Gamma** - 50 to 300%; 100 is neutral.
+- **Integer scaling** - whole-multiple picture scaling with black borders;
+  overrides stretch fit.
+- **Overscan crop** - hide 0 to 20% of every edge.
 - **Aspect ratio** - Auto, Native, 4:3, 16:9.
 - **Fit mode** — Scale, Center, Stretch.
-- **AV pack** — HDTV, Composite, S-Video, SCART, VGA, RFU, None.
-- **Presentation filter** — Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0; applied by
+- **AV pack** - HDTV, Composite, S-Video, SCART, VGA, RFU, None.
+- **Presentation filter** - Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0; applied by
   the core.
+- **Video recording and replay** - instant replay on/off, recording frame rate
+  (1-120), video quality (1-100) and replay length (1-120 seconds). The core
+  encodes the picture; see [Video recording and replay](Recording).
 
 ## Audio
 
@@ -83,15 +106,27 @@ See [Network play](Network-Play).
 
 ## Input
 
-Keyboard and gamepad bindings for players 1–4. Click a key button and press a
+Keyboard and gamepad bindings for players 1-4. Click a key button and press a
 key; **Esc** cancels. Configure stick dead zones, trigger threshold, Y inversion
 and stick swap. **Reset input defaults** restores the shipped map.
 
+Input recording and replay are commands in the **Emulation** menu rather than
+settings. See [Input recording and replay](Input-Recording).
+
+## Memory cards
+
+Memory units are managed on the **Memory cards** page rather than in Settings.
+See [Memory cards and save data](Memory-Cards).
+
 ## Titles
 
-Per-title overrides for guest memory (64/128/inherit), renderer, texture
+Per-title overrides for guest memory (64/128/256 experimental/inherit), renderer, texture
 filtering and presentation filter. Keyed by title ID when readable, otherwise by
 image path. Unset values inherit the global configuration.
+
+Per-title patches: **Apply patches** enables user-supplied JSON files from the
+`patches` folder, matched by XBE title ID and optional certificate version. See
+[Per-title patches](Patches). In-process hosting is required.
 
 ## Library
 

@@ -124,16 +124,27 @@ static bool pipeline_cache_entry_compare(Lru *lru, LruNode *node,
 static void init_pipeline_cache(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+    g_autoptr(GByteArray) cache_data =
+        pgraph_vk_cache_load("pipeline-cache.bin");
 
     VkPipelineCacheCreateInfo cache_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
         .flags = 0,
-        .initialDataSize = 0,
-        .pInitialData = NULL,
+        .initialDataSize = cache_data ? cache_data->len : 0,
+        .pInitialData = cache_data ? cache_data->data : NULL,
         .pNext = NULL,
     };
-    VK_CHECK(vkCreatePipelineCache(r->device, &cache_info, NULL,
-                                   &r->vk_pipeline_cache));
+    VkResult result = vkCreatePipelineCache(r->device, &cache_info, NULL,
+                                            &r->vk_pipeline_cache);
+    if (result != VK_SUCCESS && cache_data != NULL) {
+        /* A cache from another driver or a corrupt file must only cost a
+         * rebuild, never the machine. */
+        cache_info.initialDataSize = 0;
+        cache_info.pInitialData = NULL;
+        result = vkCreatePipelineCache(r->device, &cache_info, NULL,
+                                       &r->vk_pipeline_cache);
+    }
+    VK_CHECK(result);
 
     const size_t pipeline_cache_size = 2048;
     lru_init(&r->pipeline_cache);
@@ -157,7 +168,49 @@ static void finalize_pipeline_cache(PGRAPHState *pg)
     g_free(r->pipeline_cache_entries);
     r->pipeline_cache_entries = NULL;
 
+    pgraph_vk_save_pipeline_cache(pg);
     vkDestroyPipelineCache(r->device, r->vk_pipeline_cache, NULL);
+}
+
+static bool pipeline_cache_dirty;
+static int64_t pipeline_cache_last_save_us;
+
+void pgraph_vk_mark_pipeline_cache_dirty(void)
+{
+    pipeline_cache_dirty = true;
+}
+
+void pgraph_vk_save_pipeline_cache(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    int64_t now;
+
+    if (!pipeline_cache_dirty || r == NULL ||
+        r->vk_pipeline_cache == VK_NULL_HANDLE) {
+        return;
+    }
+
+    now = g_get_monotonic_time();
+    if (pipeline_cache_last_save_us != 0 &&
+        now - pipeline_cache_last_save_us < 10 * 1000 * 1000) {
+        return;
+    }
+
+    size_t cache_size = 0;
+    VkResult cache_result =
+        vkGetPipelineCacheData(r->device, r->vk_pipeline_cache, &cache_size,
+                               NULL);
+    if (cache_result != VK_SUCCESS || cache_size == 0) {
+        return;
+    }
+
+    g_autofree void *cache_data = g_malloc(cache_size);
+    if (vkGetPipelineCacheData(r->device, r->vk_pipeline_cache, &cache_size,
+                               cache_data) == VK_SUCCESS &&
+        pgraph_vk_cache_store("pipeline-cache.bin", cache_data, cache_size)) {
+        pipeline_cache_dirty = false;
+        pipeline_cache_last_save_us = now;
+    }
 }
 
 static char const *const quad_glsl =
@@ -599,6 +652,7 @@ static void create_clear_pipeline(PGRAPHState *pg)
     VkPipeline pipeline;
     VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
                                        &pipeline_info, NULL, &pipeline));
+    pgraph_vk_mark_pipeline_cache_dirty();
 
     snode->pipeline = pipeline;
     snode->layout = layout;
@@ -1007,6 +1061,7 @@ static void create_pipeline(PGRAPHState *pg)
     VkPipeline pipeline;
     VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
                                        &pipeline_create_info, NULL, &pipeline));
+    pgraph_vk_mark_pipeline_cache_dirty();
 
     snode->pipeline = pipeline;
     snode->layout = layout;

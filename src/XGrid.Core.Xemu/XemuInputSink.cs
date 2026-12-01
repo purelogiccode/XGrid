@@ -1,18 +1,22 @@
 using System;
 using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
 
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// Publishes the shell's pad states to the core. The core reads one record per
-/// Xbox port from this section when it is started with <c>XGRID_INPUT_SHM</c>,
-/// which is the only input path that works while the shell owns presentation
-/// (no SDL window).
+/// Publishes the shell's pad states to the core and reads the core's rumble
+/// output. The core reads one record per Xbox port from this section when it is
+/// started with <c>XGRID_INPUT_SHM</c>, which is the only input path that works
+/// while the shell owns presentation (no SDL window).
 /// </summary>
 /// <remarks>
 /// Layout is defined in <c>xemu/xgrid-core/input/xgrid-input.h</c>: a 16-byte
-/// header (magic, version, pad count, reserved) followed by four 32-byte pad
-/// records (button mask, four stick axes, two triggers and a sequence word).
+/// header (magic, version, pad count and the core's speed multiplier) followed
+/// by four 48-byte pad records. Each record has a 32-byte shell-to-core input
+/// part (button mask, four stick axes, two triggers and a sequence word) and a
+/// 16-byte core-to-shell rumble tail (left/right strength, sequence and two
+/// reserved words).
 /// </remarks>
 public sealed class XemuInputSink : IDisposable
 {
@@ -20,9 +24,11 @@ public sealed class XemuInputSink : IDisposable
     public const int PadCount = 4;
 
     private const uint Magic = 0x49444758; // 'XGDI'
-    private const uint Version = 2;
+    private const uint Version = 3;
     private const uint HeaderSize = 16;
-    private const uint PadStride = 32;
+    private const uint InputSize = 32;
+    private const uint OutputSize = 16;
+    private const uint PadStride = InputSize + OutputSize;
     private const int Size = (int)(HeaderSize + (PadStride * PadCount));
 
     private readonly string _name;
@@ -78,7 +84,6 @@ public sealed class XemuInputSink : IDisposable
         view.Write(0, Magic);
         view.Write(4, Version);
         view.Write(8, (uint)PadCount);
-        view.Write(12, 0u);
         view.Write(offset, buttons);
         view.Write(offset + 4, lx);
         view.Write(offset + 8, ly);
@@ -98,6 +103,44 @@ public sealed class XemuInputSink : IDisposable
         {
             Write(pad, 0, 0, 0, 0, 0, 0, 0);
         }
+    }
+
+    /// <summary>Reads the core's current speed multiplier (1 is real time).</summary>
+    /// <returns>The multiplier published by the core, or 1 when unavailable.</returns>
+    public int ReadSpeed()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!EnsureOpen())
+        {
+            return 1;
+        }
+
+        uint speed = _view!.ReadUInt32(12);
+        return speed is >= 1 and <= 8 ? (int)speed : 1;
+    }
+
+    /// <summary>Reads one pad's rumble output.</summary>
+    /// <param name="pad">Xbox port index, 0 to <see cref="PadCount"/> - 1.</param>
+    /// <returns>
+    /// The latest strengths and sequence, or the default value when the core
+    /// has not published an update or the section layout does not match.
+    /// </returns>
+    public RumbleReport ReadRumble(int pad)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegative(pad);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pad, PadCount);
+
+        if (!EnsureOpen() || _view!.ReadUInt32(4) != Version)
+        {
+            return default;
+        }
+
+        uint offset = HeaderSize + ((uint)pad * PadStride) + InputSize;
+        ushort left = _view.ReadUInt16(offset);
+        ushort right = _view.ReadUInt16(offset + 2);
+        uint sequence = _view.ReadUInt32(offset + 4);
+        return new RumbleReport(left, right, sequence);
     }
 
     /// <summary>Releases the section.</summary>
@@ -133,4 +176,11 @@ public sealed class XemuInputSink : IDisposable
         _view = _mapping.CreateViewAccessor(0, Size, MemoryMappedFileAccess.ReadWrite);
         return true;
     }
+
+    /// <summary>One pad's rumble output from the core.</summary>
+    /// <param name="Left">Left motor strength, 0..65535.</param>
+    /// <param name="Right">Right motor strength, 0..65535.</param>
+    /// <param name="Sequence">Core update counter; changes when the values may have changed.</param>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct RumbleReport(ushort Left, ushort Right, uint Sequence);
 }

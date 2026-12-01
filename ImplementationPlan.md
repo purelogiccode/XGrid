@@ -146,240 +146,171 @@ preview while parity, performance and packaging work continues; see
 - [ ] Verify save states on non-Windows hosts once the in-process ABI is
       available there.
 
-## 3. Upstream watchlist
+### Core input and audio
 
-[Issues.md](Issues.md) is the full filtered set of open xemu issues that are not
-game-specific (298 at the 2026-11-24 snapshot). The subset below is the part
-that maps to XGrid's shell, broad compatibility, DirectX renderer, media and
-platform work. Sections 3.1-3.7 cover issues; 3.8 covers open pull requests that
-implement relevant work. It is a watchlist, not a commitment: shell items are
-implemented in `src/XGrid.Frontend.Avalonia/`; core items are tracked for a
-future xemu rebase and ported through `xemu/xemu-patches/`. Check an item when
-the shell feature lands or the upstream fix is ported.
+#### Rumble return path for shell pads
 
-Selection rule: include issues and pull requests that change shell behaviour,
-broad compatibility, the DirectX renderer, media/platform support, or
-performance/stability. Do not add game-specific reports or game-specific pull
-requests; use per-title overrides or an upstream patch.
+The shell publishes pads as `INPUT_DEVICE_XGRID`; `xemu_input_update_rumble()`
+only drives an SDL gamepad, so shell-mapped players 1-4 never vibrate. The core
+already receives rumble output from XID in `rumble_l`/`rumble_r`; it needs a
+return path to the shell.
 
-### 3.1 Shell and UX
+- [x] Extend `XGDI` to version 3: keep the 32-byte input record and add a
+      16-byte output tail per pad (rumble left/right, core sequence, reserved),
+      for a 48-byte stride.
+- [x] Open the input section read-write in `xgrid-input.c` and add
+      `xgrid_input_write_rumble()`; call it from `xemu_input_update_rumble()`
+      for `INPUT_DEVICE_XGRID`.
+- [x] Have `XemuInputSink` read the output words and apply XInput vibration,
+      with a neutral write on pause, stop, rebind and shell exit.
+- [x] Bump the layout version and keep a clear failure when a shell and core
+      version do not match.
+- [x] Add a round-trip test for the layout.
+- [ ] Manual test with a title that uses continuous and impulse rumble.
 
-- [ ] **Preflight and actionable errors** — reject unsupported hosts, invalid
-  configuration and non-XISO files before boot, with a readable reason
-  ([#3011](https://github.com/xemu-project/xemu/issues/3011),
-  [#370](https://github.com/xemu-project/xemu/issues/370),
-  [#2269](https://github.com/xemu-project/xemu/issues/2269)).
-- [ ] **Crash reporting and recovery** — surface core assertions with a report
-  bundle and make sure a failed run cannot leave an unkillable process
-  ([#1329](https://github.com/xemu-project/xemu/issues/1329),
-  [#348](https://github.com/xemu-project/xemu/issues/348)).
-- [ ] **Update and relaunch path** — handle macOS/Linux update channels and
-  relaunch after an update without losing the current disc or settings
-  ([#1454](https://github.com/xemu-project/xemu/issues/1454),
-  [#1349](https://github.com/xemu-project/xemu/issues/1349),
-  [#1350](https://github.com/xemu-project/xemu/issues/1350)).
-- [x] **Library roots and recent titles** - more than one games directory and a
-  recently played list
-  ([#2832](https://github.com/xemu-project/xemu/issues/2832),
-  [#2544](https://github.com/xemu-project/xemu/issues/2544)).
-- [ ] **Accessibility and localization** — screen-reader support, Chinese
-  language packs and non-ASCII path handling
-  ([#2760](https://github.com/xemu-project/xemu/issues/2760),
-  [#150](https://github.com/xemu-project/xemu/issues/150),
-  [#504](https://github.com/xemu-project/xemu/issues/504)).
-- [ ] **EEPROM and portable configuration** — integrated EEPROM editor,
-  per-title EEPROM settings and paths relative to `xemu.toml`
-  ([#1355](https://github.com/xemu-project/xemu/issues/1355),
-  [#1310](https://github.com/xemu-project/xemu/issues/1310),
-  [#2730](https://github.com/xemu-project/xemu/issues/2730)).
-- [ ] **Controller and peripheral UX** — gamepad-only settings navigation,
-  XMU/XBLC attachment and memory-card management in the shell
-  ([#2762](https://github.com/xemu-project/xemu/issues/2762),
-  [#1128](https://github.com/xemu-project/xemu/issues/1128),
-  [#2284](https://github.com/xemu-project/xemu/issues/2284)).
-- [ ] **Power and session lifecycle** — powered-off shell state, stay-open mode
-  and save-state-on-exit
-  ([#1457](https://github.com/xemu-project/xemu/issues/1457),
-  [#1456](https://github.com/xemu-project/xemu/issues/1456),
-  [#1375](https://github.com/xemu-project/xemu/issues/1375)).
-- [x] **CLI and headless operation** — settings overrides on the command line
-  and working headless mode for automation and benchmarks
-  ([#1843](https://github.com/xemu-project/xemu/issues/1843),
-  [#1483](https://github.com/xemu-project/xemu/issues/1483)).
-- [x] **Benchmark and FPS diagnostics** - headless `--benchmark` mode plus an
-  in-shell FPS overlay for performance comparisons
-  ([#465](https://github.com/xemu-project/xemu/issues/465),
-  [#2195](https://github.com/xemu-project/xemu/issues/2195)).
-- [ ] **Audio device and backend UX** — select the audio backend/device and
-  expose a null sink for headless runs
-  ([#371](https://github.com/xemu-project/xemu/issues/371),
-  [#2331](https://github.com/xemu-project/xemu/issues/2331)).
+Acceptance: a shell-mapped pad vibrates exactly as an SDL pad does, stops when
+the machine pauses or the binding is released, and no SDL-only path regresses.
+Likely files: `xemu/xgrid-core/input/xgrid-input.c`,
+`xemu/ui/xemu-input.c`, `src/XGrid.Core.Xemu/XemuInputSink.cs`,
+`src/XGrid.Input/XInputGamepadReader.cs`, `XemuCoreSession.cs` and the shell
+game view loop.
 
-### 3.2 Display and frame pacing
+#### WASAPI audio backend
 
-- [ ] **Display modes and HDR** — exclusive fullscreen selection and HDR-safe
-  presentation on Windows
-  ([#3134](https://github.com/xemu-project/xemu/issues/3134),
-  [#2536](https://github.com/xemu-project/xemu/issues/2536),
-  [#1876](https://github.com/xemu-project/xemu/issues/1876)).
-- [ ] **Aspect, overscan and filtering** — automatic aspect for 16:9 titles,
-  output filtering, overscan and filter-off controls
-  ([#1719](https://github.com/xemu-project/xemu/issues/1719),
-  [#1354](https://github.com/xemu-project/xemu/issues/1354),
-  [#1262](https://github.com/xemu-project/xemu/issues/1262)).
-- [ ] **Frame pacing** — stable frame caps and an adjustable cap instead of a
-  fixed presentation cadence
-  ([#1011](https://github.com/xemu-project/xemu/issues/1011),
-  [#2399](https://github.com/xemu-project/xemu/issues/2399)).
+The Windows core currently exposes DirectSound; add WASAPI for lower latency,
+shared/exclusive mode and endpoint selection. Keep QEMU's mixer and the null and
+WAV sinks unchanged.
 
-### 3.3 Snapshots and save data
+- [ ] Add a `wasapi` audio driver under `xemu/audio/` using `IAudioClient` and
+      `IAudioRenderClient`, with event-driven shared mode and an optional
+      exclusive mode.
+- [ ] Register it in `audio/meson.build`, `audio/audio.c`, `qapi/audio.json`,
+      the audio driver list, the `-audio-drivers` probe and the shell backend
+      list.
+- [ ] Support endpoint selection and fall back to the system default when the
+      device disappears.
+- [ ] Verify headless null, WAV capture and DirectSound remain selectable.
+- [ ] Add a latency/underrun check and document the backend.
 
-- [ ] **Snapshot robustness** — overwrite protection, backward-compatible VM
-  states and no lockup when snapshots are used while paused
-  ([#2564](https://github.com/xemu-project/xemu/issues/2564),
-  [#1159](https://github.com/xemu-project/xemu/issues/1159),
-  [#1091](https://github.com/xemu-project/xemu/issues/1091)).
-- [ ] **Save data management** — a game-save/memory-card manager separate from
-  VM snapshots
-  ([#3150](https://github.com/xemu-project/xemu/issues/3150),
-  [#139](https://github.com/xemu-project/xemu/issues/139)).
+Acceptance: WASAPI plays the core's mix without underruns on Windows x64 and
+ARM64, a selected endpoint survives a normal launch, a missing endpoint falls
+back cleanly, and no other backend changes behavior.
+Likely files: `xemu/audio/`, `xemu/audio/audio.c`, `xemu/qapi/audio.json`,
+`xemu/audio/meson.build`, `src/XGrid.Core.Xemu/AudioBackends.cs`,
+`XemuCoreProcess.cs`, the shell audio settings and docs.
 
-### 3.4 Core compatibility
+## 3. Core enhancement backlog
 
-- [ ] **CPU, memory and chipset** — FPU/SSE accuracy, 256 MB mode, PAL50 and
-  EEPROM serial handling
-  ([#3097](https://github.com/xemu-project/xemu/issues/3097),
-  [#1686](https://github.com/xemu-project/xemu/issues/1686),
-  [#2338](https://github.com/xemu-project/xemu/issues/2338),
-  [#2318](https://github.com/xemu-project/xemu/issues/2318)).
-- [ ] **Storage and disc media** — Linux file locks, HDD image integrity, disc
-  swap stability and XDVD security responses
-  ([#2958](https://github.com/xemu-project/xemu/issues/2958),
-  [#1420](https://github.com/xemu-project/xemu/issues/1420),
-  [#2581](https://github.com/xemu-project/xemu/issues/2581),
-  [#1036](https://github.com/xemu-project/xemu/issues/1036)).
-- [ ] **PVIDEO and video output** — overlay/size handling that affects FMV and
-  video playback
-  ([#1196](https://github.com/xemu-project/xemu/issues/1196),
-  [#2429](https://github.com/xemu-project/xemu/issues/2429)).
-- [ ] **Audio/APU** — cyclic voice-list lockups, surround hangs and ALSA
-  underruns
-  ([#3066](https://github.com/xemu-project/xemu/issues/3066),
-  [#2901](https://github.com/xemu-project/xemu/issues/2901),
-  [#2363](https://github.com/xemu-project/xemu/issues/2363)).
-- [ ] **Networking** — netplay, TAP and NAT reliability
-  ([#546](https://github.com/xemu-project/xemu/issues/546),
-  [#2168](https://github.com/xemu-project/xemu/issues/2168),
-  [#2120](https://github.com/xemu-project/xemu/issues/2120)).
+These are candidate additions to the custom core, ordered by leverage rather
+than by release. The two immediate tasks are tracked under
+[Core input and audio](#core-input-and-audio); the rest can land independently
+of the 0.4.0 platform milestone. Every item keeps the existing rules: emulation
+and the picture stay in the core, the shell selects behavior through the ABI,
+and upstream edits are recorded in `xemu/xemu-patches/`. Effort is S (days),
+M (weeks) or L (months).
 
-### 3.5 Graphics and DirectX
+### 3.1 Quick wins
 
-- [ ] **Shader and vertex parity** — exceptional shader values, attribute
-  carryover, UB_D3D attributes and combiner bias that the DirectX backend must
-  match
-  ([#3184](https://github.com/xemu-project/xemu/issues/3184),
-  [#3118](https://github.com/xemu-project/xemu/issues/3118),
-  [#3117](https://github.com/xemu-project/xemu/issues/3117),
-  [#3091](https://github.com/xemu-project/xemu/issues/3091),
-  [#3092](https://github.com/xemu-project/xemu/issues/3092)).
-- [ ] **Texture, filtering and upscaling** — subpixel upscaling, shadow
-  filtering, signed textures and 4K texture-pack injection
-  ([#2334](https://github.com/xemu-project/xemu/issues/2334),
-  [#1990](https://github.com/xemu-project/xemu/issues/1990),
-  [#587](https://github.com/xemu-project/xemu/issues/587),
-  [#1337](https://github.com/xemu-project/xemu/issues/1337)).
-- [ ] **Surfaces, depth and 2D** — depth-buffer clipping, dirty-surface
-  tracking and class 0x19 2D clip rectangles
-  ([#843](https://github.com/xemu-project/xemu/issues/843),
-  [#1471](https://github.com/xemu-project/xemu/issues/1471),
-  [#2408](https://github.com/xemu-project/xemu/issues/2408)).
-- [ ] **Vulkan startup and switch crashes** — hard crashes when selecting
-  Vulkan or allocating its startup resources
-  ([#3188](https://github.com/xemu-project/xemu/issues/3188),
-  [#1890](https://github.com/xemu-project/xemu/issues/1890),
-  [#1854](https://github.com/xemu-project/xemu/issues/1854)).
-- [ ] **Vulkan performance and cache** — VRAM growth and missing on-disk shader
-  cache
-  ([#2603](https://github.com/xemu-project/xemu/issues/2603),
-  [#1860](https://github.com/xemu-project/xemu/issues/1860)).
-- [ ] **Host graphics and backends** — Intel Arc/GL failures, MoltenVK and
-  custom-dashboard GPU crashes
-  ([#3104](https://github.com/xemu-project/xemu/issues/3104),
-  [#1581](https://github.com/xemu-project/xemu/issues/1581),
-  [#2296](https://github.com/xemu-project/xemu/issues/2296),
-  [#1632](https://github.com/xemu-project/xemu/issues/1632)).
-- [ ] **Performance regressions** — SteamOS cursor stalls, NVIDIA driver
-  conflicts, DXGI swapchain cost and macOS pacing
-  ([#3027](https://github.com/xemu-project/xemu/issues/3027),
-  [#3016](https://github.com/xemu-project/xemu/issues/3016),
-  [#2845](https://github.com/xemu-project/xemu/issues/2845),
-  [#2506](https://github.com/xemu-project/xemu/issues/2506)).
+- [x] **EEPROM profiles (S-M)** - `sys.eeprom` carries region, language and
+      video standard. The core patches the configured EEPROM in place, detects
+      the existing key version, re-encrypts the protected block and preserves
+      the serial/MAC/keys. The shell resolves **Auto** region from the disc's
+      XBE certificate and **Auto** language from the UI locale. The AV pack
+      remains `sys.avpack`.
+- [x] **Colour and geometry controls (S)** - brightness, contrast, saturation,
+      gamma, integer scaling and overscan cropping in the final blit. The core
+      applies them after the DAC palette; the shell selects them through the ABI
+      or `display.color`/`display.geometry` and never touches a frame.
+- [x] **Vulkan cache on disk (S-M)** - serialise `VkPipelineCache` and generated
+      shader modules under `xemu/vulkan-cache/`; corrupt files are ignored and
+      rebuilt. GL and D3D11 already have on-disk caches.
+- [x] **Core statistics ABI (S-M)** — frame count, present time, draw calls,
+      VRAM and title ID exposed to the shell; the Activity page shows the live
+      counters.
 
-### 3.6 Platform stability
+### 3.2 Foundation
 
-- [ ] **Leaks and freezes** — settings-screen GPU leak, idle memory growth and
-  long-session memory leaks
-  ([#3083](https://github.com/xemu-project/xemu/issues/3083),
-  [#2842](https://github.com/xemu-project/xemu/issues/2842),
-  [#1400](https://github.com/xemu-project/xemu/issues/1400)).
-- [ ] **Exit and suspend** — hangs on close and crashes when the host sleeps
-  ([#1431](https://github.com/xemu-project/xemu/issues/1431),
-  [#1391](https://github.com/xemu-project/xemu/issues/1391),
-  [#1033](https://github.com/xemu-project/xemu/issues/1033)).
+- [x] **Guest memory access (M)** - RAM-only physical read/write and a polling
+      FNV hash through the in-process ABI; requests run on the core main loop,
+      with a 1 MiB transfer limit and range validation. The shell exposes it as
+      `ICoreMemory`; a separate-process control channel is still open.
+- [x] **Per-title patch engine (M)** - user-supplied JSON patch files matched
+      by XBE title ID and optional certificate version; applied once through the
+      guest memory ABI after the title starts. In-process hosting is required.
+- [x] **Cross-platform control channel (M)** — a token-authenticated loopback
+      TCP channel that gives the separate-process core the ABI operations
+      (pause/step, speed, snapshots and disc swap) on Windows, Linux and macOS.
+      The core writes its bound port to the working directory; the shell's
+      `XemuCoreProcess` maps the channel onto `ICorePlayback`,
+      `ISaveStateService` and `ICoreDiscs`, closing the documented parity gap.
+- [x] **XMU save manager (M)** - attach/detach/list through a queued core ABI,
+      live in both hosting modes and persisted through the generated
+      `[input.peripherals.*]` configuration. The **Memory cards** page creates
+      blank 8 MB FATX cards, lists them per controller slot, and exports or
+      imports saves with a FATX browser. Import requires the card to be ejected
+      while the image is rewritten. XBLC is the Live Communicator headset, not
+      storage, so it is not part of the save manager. In-place rename/delete
+      remain follow-ups.
 
-### 3.8 Pull requests to review
+### 3.3 Flagship differentiators
 
-61 of the 102 open xemu PRs at the 2026-11-24 snapshot are selected here. These
-are implementation references, not merge targets: check draft status, upstream
-review and overlap with `xemu/xemu-patches/` before porting. Draft PRs are
-marked. Prefer picking them up in the next xemu rebase; use a tracked patch only
-when XGrid needs the fix sooner.
+- [x] **Core-side recording and instant replay (M-L)** - the core samples its
+      final composed texture and encodes H.264 through x264 into MP4, with an
+      MJPEG AVI 1.0 fallback when x264 is unavailable. A memory ring keeps the
+      last 30 seconds (up to 120 s or 7,200 frames) of encoded samples for
+      `Ctrl+F9`. The shell only chooses paths and options; it never receives
+      pixels. Video-only for now; audio muxing remains open.
+- [ ] **Texture pack injection (L)** — hash uploaded textures after unswizzle
+      and substitute per-title DDS/PNG packs across GL, Vulkan and D3D11.
+- [x] **Direct Chihiro GD-ROM launch (M)** — **File → Open Chihiro GD-ROM...**
+      accepts a cue/bin set, CHD, ZIP, XBOXOG ISO and FATX `.bin`, converts on
+      first launch with the saved MAME key and caches the FATX image.
+- [ ] **Core-native Chihiro GD-ROM mount (L)** — boot and decrypt the disc in
+      the core instead of preparing a cached netboot image first.
+- [x] **Input recording and replay (M)** — the core records the four-pad `XGDI`
+      stream with virtual-time offsets and guest frame numbers in `.xgin` files,
+      replays those samples through the input path, and exposes start/stop,
+      state and error through the in-process ABI. The shell adds Emulation menu
+      controls; replay uses the save state taken before the recording. Pairs
+      with frame step and is the low-risk alternative to rewind.
 
-#### Shell, display, input and diagnostics
+### 3.4 Deep work
 
-- [ ] **Display controls** — exclusive fullscreen, integer scaling, adjustable
-  refresh rate, CPU/display-rate override and anisotropic filtering
-  ([#2855](https://github.com/xemu-project/xemu/pull/2855),
-  [#2567](https://github.com/xemu-project/xemu/pull/2567),
-  [#2400](https://github.com/xemu-project/xemu/pull/2400),
-  [#2028](https://github.com/xemu-project/xemu/pull/2028),
-  [#2026](https://github.com/xemu-project/xemu/pull/2026)).
-- [ ] **Input devices** — USB keyboard/mouse, USB passthrough for XBLC/XMU,
-  lightgun support and the OHCI race fix
-  ([#2990](https://github.com/xemu-project/xemu/pull/2990),
-  [#2854](https://github.com/xemu-project/xemu/pull/2854),
-  [#2933](https://github.com/xemu-project/xemu/pull/2933),
-  [#1531](https://github.com/xemu-project/xemu/pull/1531)).
-- [ ] **Shell mapping and snapshots** — rebindable system actions and snapshot
-  surface download while paused
-  ([#2967](https://github.com/xemu-project/xemu/pull/2967),
-  [#819](https://github.com/xemu-project/xemu/pull/819)).
-- [ ] **Diagnostics** — non-ignorable asserts, VK_CHECK diagnostics and HID
-  enumeration logging
-  ([#2535](https://github.com/xemu-project/xemu/pull/2535),
-  [#2859](https://github.com/xemu-project/xemu/pull/2859)).
+- [ ] **D3D11 zero-copy presentation (L)** — remove the D3D11-to-GL readback,
+      move the presentation filters/HUD to HLSL and make D3D11 release-worthy.
+- [ ] **Disc and video accuracy (M-L)** — XDVD security responses, PAL50/video
+      timing and the open NV2A edge cases in the upstream watchlist.
+- [ ] **APU and Chihiro audio (M-L)** — fix the cyclic voice-list lockup,
+      surround hangs and missing Chihiro effects.
+- [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit` value,
+      exposed as **256 MB (experimental)** in the global and per-title settings.
+      The core now maps the enum explicitly to 64/128/256 MB (the old
+      index-based formula passed 192 MB) and the shell writes, validates and
+      tests the extra value. Not part of the default compatibility matrix.
+- [ ] **CPU clock control (M)** - optional experimental CPU frequency selection;
+      needs a tested timing model before it is offered.
+- [ ] **Rewind (L, research)** — frame-accurate rewind over the snapshot store.
+      Block-device state is part of the snapshot, so input replay is the first
+      step; treat this as a research project, not a quick addition.
 
-#### Media and I/O
+### 3.5 Recommended order
 
-- [x] **CCI compressed images** - implemented in `xgridcci` with vendored
-  libCCI; XDVD security responses remain open
-  ([#2808](https://github.com/xemu-project/xemu/pull/2808),
-  [#1659](https://github.com/xemu-project/xemu/pull/1659),
-  [#1036](https://github.com/xemu-project/xemu/issues/1036)).
-- [ ] **Disc and tray timing** — SMC tray handling (draft) and disc/HDD
-  throttling (draft)
-  ([#2864](https://github.com/xemu-project/xemu/pull/2864),
-  [#589](https://github.com/xemu-project/xemu/pull/589)).
-- [ ] **Networking** — flush queued nvnet packets when the NIC can receive again
-  ([#3107](https://github.com/xemu-project/xemu/pull/3107)).
+1. Finish the shell-pad rumble manual test, then WASAPI (section 2).
+2. Build the next flagship feature: texture packs (core video recording with
+   MP4 replay, input recording and the control channel are now implemented).
+3. Treat D3D11 zero-copy, core-native Chihiro GD-ROM mount and rewind as
+   longer projects.
 
-## 4. Non-goals
+The control channel and memory-unit manager close the separate-process parity
+gap; texture packs are the next high-leverage differentiator.
+
+## 5. Non-goals
 
 - Treating the managed validation oracle as the product path.
 - Shipping firmware, BIOS images, EEPROMs, HDD images or game data.
 - Replacing xemu's device emulation with a new implementation.
 
-## 5. Definition of done
+## 6. Definition of done
 
 A change is done when:
 
@@ -391,7 +322,7 @@ A change is done when:
 - license/provenance records are updated for ported code;
 - the package gate passes for release-affecting changes.
 
-## 6. Documentation
+## 7. Documentation
 
 - `docs/index.md` — user documentation home.
 - `docs/reference/architecture.md` — architecture.

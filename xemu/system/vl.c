@@ -2907,6 +2907,91 @@ void qmp_x_exit_preconfig(Error **errp)
     }
 }
 
+static XboxEEPROMProfile get_eeprom_profile(void)
+{
+    XboxEEPROMProfile profile = { 0 };
+
+    switch (g_config.sys.eeprom.region) {
+    case CONFIG_SYS_EEPROM_REGION_NORTH_AMERICA:
+        profile.region = XBOX_EEPROM_REGION_NORTH_AMERICA;
+        break;
+    case CONFIG_SYS_EEPROM_REGION_JAPAN:
+        profile.region = XBOX_EEPROM_REGION_JAPAN;
+        break;
+    case CONFIG_SYS_EEPROM_REGION_EUROPE:
+        profile.region = XBOX_EEPROM_REGION_EUROPE;
+        break;
+    default:
+        break;
+    }
+
+    switch (g_config.sys.eeprom.language) {
+    case CONFIG_SYS_EEPROM_LANGUAGE_ENGLISH:
+        profile.language = XBOX_EEPROM_LANGUAGE_ENGLISH;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_JAPANESE:
+        profile.language = XBOX_EEPROM_LANGUAGE_JAPANESE;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_GERMAN:
+        profile.language = XBOX_EEPROM_LANGUAGE_GERMAN;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_FRENCH:
+        profile.language = XBOX_EEPROM_LANGUAGE_FRENCH;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_SPANISH:
+        profile.language = XBOX_EEPROM_LANGUAGE_SPANISH;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_ITALIAN:
+        profile.language = XBOX_EEPROM_LANGUAGE_ITALIAN;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_KOREAN:
+        profile.language = XBOX_EEPROM_LANGUAGE_KOREAN;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_CHINESE:
+        profile.language = XBOX_EEPROM_LANGUAGE_CHINESE;
+        break;
+    case CONFIG_SYS_EEPROM_LANGUAGE_PORTUGUESE:
+        profile.language = XBOX_EEPROM_LANGUAGE_PORTUGUESE;
+        break;
+    default:
+        break;
+    }
+
+    switch (g_config.sys.eeprom.video_standard) {
+    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_NTSC_M:
+        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_M;
+        break;
+    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_NTSC_J:
+        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_J;
+        break;
+    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_PAL_I:
+        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_PAL_I;
+        break;
+    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_PAL_M:
+        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_PAL_M;
+        break;
+    default:
+        break;
+    }
+
+    /* Auto video standard follows a concrete region. */
+    if (profile.video_standard == 0 && profile.region != 0) {
+        switch (profile.region) {
+        case XBOX_EEPROM_REGION_JAPAN:
+            profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_J;
+            break;
+        case XBOX_EEPROM_REGION_EUROPE:
+            profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_PAL_I;
+            break;
+        default:
+            profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_M;
+            break;
+        }
+    }
+
+    return profile;
+}
+
 static const char *get_eeprom_path(void)
 {
     /* Each machine has its own EEPROM: the Xbox's is the configured file
@@ -2940,8 +3025,10 @@ static const char *get_eeprom_path(void)
         }
     }
 
+    XboxEEPROMProfile profile = get_eeprom_profile();
+
     if (qemu_access(path, F_OK) == -1) {
-        if (!xbox_eeprom_generate(path, needed)) {
+        if (!xbox_eeprom_generate_profile(path, needed, &profile)) {
             char *msg = g_strdup_printf("Failed to generate EEPROM file '%s'."
                                         "\n\nPlease check machine settings.",
                                         path);
@@ -2949,6 +3036,15 @@ static const char *get_eeprom_path(void)
             g_free(msg);
             return NULL;
         }
+    } else if (!is_chihiro && !xbox_eeprom_apply_profile(path, &profile)) {
+        /*
+         * Keep booting with the file's existing profile: a real EEPROM may use
+         * a key layout this build cannot decrypt, and refusing to boot would be
+         * worse than ignoring the requested region/language.
+         */
+        fprintf(stderr, "EEPROM profile could not be applied to '%s'; "
+                "using its existing region, language and video standard.\n",
+                path);
     }
 
     int size = get_image_size(path, NULL);
@@ -3121,7 +3217,16 @@ void qemu_init(int argc, char **argv)
     }
 
     /* A Chihiro has 128 MiB; the Xbox has what the setting says. */
-    int mem = chihiro_machine ? 128 : ((int)g_config.sys.mem_limit + 1) * 64;
+    int mem;
+    if (chihiro_machine) {
+        mem = 128;
+    } else if (g_config.sys.mem_limit == CONFIG_SYS_MEM_LIMIT_256) {
+        mem = 256;
+    } else if (g_config.sys.mem_limit == CONFIG_SYS_MEM_LIMIT_128) {
+        mem = 128;
+    } else {
+        mem = 64;
+    }
     fake_argv[fake_argc++] = strdup("-m");
     fake_argv[fake_argc++] = g_strdup_printf("%d", mem);
 

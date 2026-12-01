@@ -23,4 +23,7 @@ public interface ICorePlayback
     /// <param name="problem">Why the request was refused, if it was.</param>
     /// <returns>True when the core accepted the request.</returns>
     bool TrySetSpeed(int multiplier, out string problem);
+
+    /// <summary>Gets the speed multiplier the core is currently applying.</summary>
+    int SpeedMultiplier { get; }
 }

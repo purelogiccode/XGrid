@@ -1,0 +1,593 @@
+diff --git a/xemu/config_spec.yml b/xemu/config_spec.yml
+index f7191d8d..7ec701db 100644
+--- a/xemu/config_spec.yml
++++ b/xemu/config_spec.yml
+@@ -371,6 +371,21 @@ sys:
+     type: enum
+     values: [scart, hdtv, vga, rfu, svideo, composite, none]
+     default: hdtv
++  # Profile applied to the configured EEPROM file. auto leaves the existing
++  # value alone; the shell resolves auto to a concrete value before launch.
++  eeprom:
++    region:
++      type: enum
++      values: [auto, north_america, japan, europe]
++      default: auto
++    language:
++      type: enum
++      values: [auto, english, japanese, german, french, spanish, italian, korean, chinese, portuguese]
++      default: auto
++    video_standard:
++      type: enum
++      values: [auto, ntsc_m, ntsc_j, pal_i, pal_m]
++      default: auto
+   files:
+     bootrom_path: string
+     flashrom_path: string
+diff --git a/xemu/hw/xbox/eeprom_generation.c b/xemu/hw/xbox/eeprom_generation.c
+index f51df73e..f8d22d95 100644
+--- a/xemu/hw/xbox/eeprom_generation.c
++++ b/xemu/hw/xbox/eeprom_generation.c
+@@ -22,20 +22,22 @@
+ #include "util/sha1.h"
+ #include "util/rc4.h"
+ 
+-static uint32_t xbox_eeprom_crc(uint8_t *data, size_t len) {
+-	uint32_t high = 0;
++static uint32_t xbox_eeprom_crc(uint8_t *data, size_t len)
++{
++    uint32_t high = 0;
+     uint32_t low = 0;
+-	for (int i = 0; i < len / 4; i++) {
+-		uint32_t val = le32_to_cpu(((uint32_t*)data)[i]);
+-		uint64_t sum = ((uint64_t)high << 32) | low;
++    for (int i = 0; i < len / 4; i++) {
++        uint32_t val = le32_to_cpu(((uint32_t *)data)[i]);
++        uint64_t sum = ((uint64_t)high << 32) | low;
+ 
+-		high = (sum + val) >> 32;
+-		low += val;
+-	}
+-	return ~(high + low);
++        high = (sum + val) >> 32;
++        low += val;
++    }
++    return ~(high + low);
+ }
+ 
+-static void xbox_sha1_reset(SHA1Context *ctx, XboxEEPROMVersion ver, bool first) {
++static void xbox_sha1_reset(SHA1Context *ctx, XboxEEPROMVersion ver, bool first)
++{
+     ctx->msg_blk_index = 0;
+     ctx->computed = false;
+     ctx->length = 512;
+@@ -44,44 +46,45 @@ static void xbox_sha1_reset(SHA1Context *ctx, XboxEEPROMVersion ver, bool first)
+     switch (ver) {
+     case XBOX_EEPROM_VERSION_D:
+         if (first) {
+-            sha1_fill(ctx, 0x85F9E51A, 0xE04613D2,
+-                0x6D86A50C, 0x77C32E3C, 0x4BD717A4);
++            sha1_fill(ctx, 0x85F9E51A, 0xE04613D2, 0x6D86A50C, 0x77C32E3C,
++                      0x4BD717A4);
+         } else {
+-            sha1_fill(ctx, 0x5D7A9C6B, 0xE1922BEB,
+-                0xB82CCDBC, 0x3137AB34, 0x486B52B3);
+-        }   
++            sha1_fill(ctx, 0x5D7A9C6B, 0xE1922BEB, 0xB82CCDBC, 0x3137AB34,
++                      0x486B52B3);
++        }
+         break;
+     case XBOX_EEPROM_VERSION_R2:
+         if (first) {
+-            sha1_fill(ctx, 0x39B06E79, 0xC9BD25E8,
+-                0xDBC6B498, 0x40B4389D, 0x86BBD7ED);
++            sha1_fill(ctx, 0x39B06E79, 0xC9BD25E8, 0xDBC6B498, 0x40B4389D,
++                      0x86BBD7ED);
+         } else {
+-            sha1_fill(ctx, 0x9B49BED3, 0x84B430FC,
+-                0x6B8749CD, 0xEBFE5FE5, 0xD96E7393);
+-        }   
++            sha1_fill(ctx, 0x9B49BED3, 0x84B430FC, 0x6B8749CD, 0xEBFE5FE5,
++                      0xD96E7393);
++        }
+         break;
+     case XBOX_EEPROM_VERSION_R3:
+         if (first) {
+-            sha1_fill(ctx, 0x8058763A, 0xF97D4E0E,
+-                0x865A9762, 0x8A3D920D, 0x08995B2C);
++            sha1_fill(ctx, 0x8058763A, 0xF97D4E0E, 0x865A9762, 0x8A3D920D,
++                      0x08995B2C);
+         } else {
+-            sha1_fill(ctx, 0x01075307, 0xA2f1E037,
+-                0x1186EEEA, 0x88DA9992, 0x168A5609);
+-        }   
++            sha1_fill(ctx, 0x01075307, 0xA2f1E037, 0x1186EEEA, 0x88DA9992,
++                      0x168A5609);
++        }
+         break;
+     default: // default to 1.0 version
+         if (first) {
+-            sha1_fill(ctx, 0x72127625, 0x336472B9,
+-                0xBE609BEA, 0xF55E226B, 0x99958DAC);
++            sha1_fill(ctx, 0x72127625, 0x336472B9, 0xBE609BEA, 0xF55E226B,
++                      0x99958DAC);
+         } else {
+-            sha1_fill(ctx, 0x76441D41, 0x4DE82659,
+-                0x2E8EF85E, 0xB256FACA, 0xC4FE2DE8);
+-        }    
++            sha1_fill(ctx, 0x76441D41, 0x4DE82659, 0x2E8EF85E, 0xB256FACA,
++                      0xC4FE2DE8);
++        }
+     }
+ }
+ 
+ static void xbox_sha1_compute(SHA1Context *ctx, XboxEEPROMVersion ver,
+-    uint8_t *data, size_t len, uint8_t *hash) {
++                              uint8_t *data, size_t len, uint8_t *hash)
++{
+     xbox_sha1_reset(ctx, ver, true);
+     sha1_input(ctx, data, len);
+     sha1_result(ctx, ctx->msg_blk);
+@@ -90,13 +93,157 @@ static void xbox_sha1_compute(SHA1Context *ctx, XboxEEPROMVersion ver,
+     sha1_result(ctx, hash);
+ }
+ 
+-bool xbox_eeprom_generate(const char *file, XboxEEPROMVersion ver) {
++static bool xbox_eeprom_region_valid(uint32_t region)
++{
++    return region == XBOX_EEPROM_REGION_NORTH_AMERICA ||
++           region == XBOX_EEPROM_REGION_JAPAN ||
++           region == XBOX_EEPROM_REGION_EUROPE ||
++           region == XBOX_EEPROM_REGION_MANUFACTURING;
++}
++
++static bool xbox_eeprom_video_standard_valid(uint32_t standard)
++{
++    return standard == XBOX_EEPROM_VIDEO_STANDARD_NTSC_M ||
++           standard == XBOX_EEPROM_VIDEO_STANDARD_NTSC_J ||
++           standard == XBOX_EEPROM_VIDEO_STANDARD_PAL_I ||
++           standard == XBOX_EEPROM_VIDEO_STANDARD_PAL_M;
++}
++
++static bool xbox_eeprom_language_valid(uint32_t language)
++{
++    return language >= XBOX_EEPROM_LANGUAGE_ENGLISH &&
++           language <= XBOX_EEPROM_LANGUAGE_PORTUGUESE;
++}
++
++static uint32_t xbox_eeprom_default_video_standard(uint32_t region)
++{
++    switch (region) {
++    case XBOX_EEPROM_REGION_JAPAN:
++        return XBOX_EEPROM_VIDEO_STANDARD_NTSC_J;
++    case XBOX_EEPROM_REGION_EUROPE:
++        return XBOX_EEPROM_VIDEO_STANDARD_PAL_I;
++    default:
++        return XBOX_EEPROM_VIDEO_STANDARD_NTSC_M;
++    }
++}
++
++static uint32_t xbox_eeprom_language_value(const XboxEEPROM *e)
++{
++    return (uint32_t)ldl_le_p(e->user_section + 0x2C);
++}
++
++static void xbox_eeprom_set_language(XboxEEPROM *e, uint32_t language)
++{
++    stl_le_p(e->user_section + 0x2C, language);
++}
++
++static void xbox_eeprom_encrypt_security(XboxEEPROM *e, XboxEEPROMVersion ver)
++{
++    RC4Context rctx;
++    SHA1Context sctx;
++    uint8_t seed[20];
++
++    xbox_sha1_compute(&sctx, ver, e->confounder, 0x1C, e->hash);
++    xbox_sha1_compute(&sctx, ver, e->hash, sizeof(e->hash), seed);
++    rc4_init(&rctx, seed, sizeof(seed));
++    rc4_crypt(&rctx, e->confounder, 0x1C);
++}
++
++/*
++ * A real EEPROM may have been written by any kernel key version. Decrypt the
++ * security block with each one and accept the version whose HMAC matches, so a
++ * supplied EEPROM keeps working instead of being re-encrypted with the wrong
++ * key.
++ */
++static bool xbox_eeprom_decrypt_security(XboxEEPROM *e,
++                                         XboxEEPROMVersion *detected)
++{
++    static const XboxEEPROMVersion versions[] = {
++        XBOX_EEPROM_VERSION_R1,
++        XBOX_EEPROM_VERSION_R2,
++        XBOX_EEPROM_VERSION_R3,
++        XBOX_EEPROM_VERSION_D,
++    };
++
++    for (size_t i = 0; i < ARRAY_SIZE(versions); i++) {
++        XboxEEPROM candidate = *e;
++        SHA1Context sctx;
++        RC4Context rctx;
++        uint8_t seed[20];
++        uint8_t hash[20];
++
++        xbox_sha1_compute(&sctx, versions[i], e->hash, sizeof(e->hash), seed);
++        rc4_init(&rctx, seed, sizeof(seed));
++        rc4_crypt(&rctx, candidate.confounder, 0x1C);
++        xbox_sha1_compute(&sctx, versions[i], candidate.confounder, 0x1C, hash);
++
++        if (memcmp(hash, e->hash, sizeof(hash)) == 0) {
++            *e = candidate;
++            *detected = versions[i];
++            return true;
++        }
++    }
++
++    return false;
++}
++
++static bool xbox_eeprom_read(const char *file, XboxEEPROM *e)
++{
++    FILE *fd = qemu_fopen(file, "rb");
++    if (fd == NULL) {
++        return false;
++    }
++
++    size_t read = fread(e, 1, sizeof(*e), fd);
++    int extra = fgetc(fd);
++    fclose(fd);
++
++    return read == sizeof(*e) && extra == EOF;
++}
++
++static bool xbox_eeprom_write(const char *file, const XboxEEPROM *e)
++{
++    FILE *fd = qemu_fopen(file, "wb");
++    if (fd == NULL) {
++        return false;
++    }
++
++    bool success = fwrite(e, sizeof(*e), 1, fd) == 1;
++    if (fclose(fd) != 0) {
++        success = false;
++    }
++    return success;
++}
++
++bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
++                                  const XboxEEPROMProfile *profile)
++{
+     XboxEEPROM e;
++    uint32_t region = profile != NULL && profile->region != 0 ?
++                          profile->region :
++                          XBOX_EEPROM_REGION_NORTH_AMERICA;
++    uint32_t language = profile != NULL && profile->language != 0 ?
++                            profile->language :
++                            XBOX_EEPROM_LANGUAGE_ENGLISH;
++    uint32_t video_standard = profile != NULL && profile->video_standard != 0 ?
++                                  profile->video_standard :
++                                  xbox_eeprom_default_video_standard(region);
++
++    if (!xbox_eeprom_region_valid(region)) {
++        region = XBOX_EEPROM_REGION_NORTH_AMERICA;
++    }
++    if (!xbox_eeprom_language_valid(language)) {
++        language = XBOX_EEPROM_LANGUAGE_ENGLISH;
++    }
++    if (!xbox_eeprom_video_standard_valid(video_standard)) {
++        video_standard = xbox_eeprom_default_video_standard(region);
++    }
++
+     memset(&e, 0, sizeof(e));
+ 
+-    // set default North American and NTSC-M region settings
+-    e.region = cpu_to_le32(1);
+-    e.video_standard = cpu_to_le32(0x00400100);
++    // set the profile's region and video standard
++    e.region = cpu_to_le32(region);
++    e.video_standard = cpu_to_le32(video_standard);
+ 
+     // randomize hardware information
+     qcrypto_random_bytes(e.confounder, sizeof(e.confounder), &error_fatal);
+@@ -108,33 +255,90 @@ bool xbox_eeprom_generate(const char *file, XboxEEPROMVersion ver) {
+     for (int i = 0; i < sizeof(e.serial); i++) {
+         e.serial[i] = '0' + (e.serial[i] % 10);
+     }
+-    
+-    // FIXME: temporarily set default London (GMT+0) time zone and English language
+-    memcpy(e.user_section, "\x00\x00\x00\x00\x47\x4D\x54\x00\x42\x53\x54\x00" \
+-    "\x00\x00\x00\x00\x00\x00\x00\x00\x0A\x05\x00\x02\x03\x05\x00\x01\x00\x00" \
+-    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xC4\xFF\xFF\xFF", 44);
+-    *(uint32_t*)(e.user_section + 0x2C) = cpu_to_le32(1);
++
++    // FIXME: temporarily set default London (GMT+0) time zone
++    memcpy(e.user_section,
++           "\x00\x00\x00\x00\x47\x4D\x54\x00\x42\x53\x54\x00"
++           "\x00\x00\x00\x00\x00\x00\x00\x00\x0A\x05\x00\x02\x03\x05\x00\x01"
++           "\x00\x00"
++           "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xC4\xFF\xFF\xFF",
++           44);
++    xbox_eeprom_set_language(&e, language);
+ 
+     // update checksums
+     e.checksum = cpu_to_le32(xbox_eeprom_crc(e.serial, 0x2C));
+     e.user_checksum = cpu_to_le32(xbox_eeprom_crc(e.user_section, 0x5C));
+ 
+     // encrypt security section
+-    RC4Context rctx;
+-    SHA1Context sctx;
+-    uint8_t seed[20];
+-    xbox_sha1_compute(&sctx, ver, e.confounder, 0x1C, e.hash);
+-    xbox_sha1_compute(&sctx, ver, e.hash, sizeof(e.hash), seed);
+-    rc4_init(&rctx, seed, sizeof(seed));
+-    rc4_crypt(&rctx, e.confounder, 0x1C);
++    xbox_eeprom_encrypt_security(&e, ver);
+ 
+     // save to file
+-    FILE *fd = qemu_fopen(file, "wb");
+-    if (fd == NULL) {
++    return xbox_eeprom_write(file, &e);
++}
++
++bool xbox_eeprom_generate(const char *file, XboxEEPROMVersion ver)
++{
++    return xbox_eeprom_generate_profile(file, ver, NULL);
++}
++
++bool xbox_eeprom_apply_profile(const char *file,
++                               const XboxEEPROMProfile *profile)
++{
++    XboxEEPROM e;
++    XboxEEPROMVersion ver;
++    bool region_changed = false;
++    bool video_changed = false;
++    bool language_changed = false;
++
++    if (profile == NULL) {
++        return true;
++    }
++
++    if (!xbox_eeprom_read(file, &e)) {
+         return false;
+     }
+ 
+-    bool success = fwrite(&e, sizeof(e), 1, fd) == 1;
+-    fclose(fd);
+-    return success;
++    if (!xbox_eeprom_decrypt_security(&e, &ver)) {
++        return false;
++    }
++
++    if (profile->region != 0 && xbox_eeprom_region_valid(profile->region) &&
++        le32_to_cpu(e.region) != profile->region) {
++        e.region = cpu_to_le32(profile->region);
++        region_changed = true;
++    }
++
++    if (profile->video_standard != 0 &&
++        xbox_eeprom_video_standard_valid(profile->video_standard) &&
++        le32_to_cpu(e.video_standard) != profile->video_standard) {
++        e.video_standard = cpu_to_le32(profile->video_standard);
++        video_changed = true;
++    }
++
++    if (profile->language != 0 &&
++        xbox_eeprom_language_valid(profile->language) &&
++        xbox_eeprom_language_value(&e) != profile->language) {
++        xbox_eeprom_set_language(&e, profile->language);
++        language_changed = true;
++    }
++
++    if (!region_changed && !video_changed && !language_changed) {
++        return true;
++    }
++
++    if (video_changed) {
++        e.checksum = cpu_to_le32(xbox_eeprom_crc(e.serial, 0x2C));
++    }
++    if (language_changed) {
++        e.user_checksum = cpu_to_le32(xbox_eeprom_crc(e.user_section, 0x5C));
++    }
++
++    /*
++     * The struct holds the decrypted security block. Re-encrypt even when only
++     * the video standard or language changed; otherwise those fields would be
++     * written next to a plaintext key block.
++     */
++    xbox_eeprom_encrypt_security(&e, ver);
++
++    return xbox_eeprom_write(file, &e);
+ }
+diff --git a/xemu/hw/xbox/eeprom_generation.h b/xemu/hw/xbox/eeprom_generation.h
+index c74e594c..94089e83 100644
+--- a/xemu/hw/xbox/eeprom_generation.h
++++ b/xemu/hw/xbox/eeprom_generation.h
+@@ -25,7 +25,7 @@
+ #include "crypto/random.h"
+ #include "include/qemu/bswap.h"
+ 
+-#pragma pack(push,1)
++#pragma pack(push, 1)
+ typedef struct XboxEEPROM {
+     uint8_t hash[20];
+     uint8_t confounder[8];
+@@ -54,7 +54,53 @@ typedef enum {
+     XBOX_EEPROM_VERSION_R3
+ } XboxEEPROMVersion;
+ 
++/* Xbox EEPROM region field (offset 0x2C, RC4 protected). */
++#define XBOX_EEPROM_REGION_NORTH_AMERICA 0x00000001u
++#define XBOX_EEPROM_REGION_JAPAN 0x00000002u
++#define XBOX_EEPROM_REGION_EUROPE 0x00000004u
++#define XBOX_EEPROM_REGION_MANUFACTURING 0x80000000u
++
++/* Xbox EEPROM language ID (offset 0x90, user section). */
++#define XBOX_EEPROM_LANGUAGE_ENGLISH 1u
++#define XBOX_EEPROM_LANGUAGE_JAPANESE 2u
++#define XBOX_EEPROM_LANGUAGE_GERMAN 3u
++#define XBOX_EEPROM_LANGUAGE_FRENCH 4u
++#define XBOX_EEPROM_LANGUAGE_SPANISH 5u
++#define XBOX_EEPROM_LANGUAGE_ITALIAN 6u
++#define XBOX_EEPROM_LANGUAGE_KOREAN 7u
++#define XBOX_EEPROM_LANGUAGE_CHINESE 8u
++#define XBOX_EEPROM_LANGUAGE_PORTUGUESE 9u
++
++/* Xbox EEPROM video standard field (offset 0x58). */
++#define XBOX_EEPROM_VIDEO_STANDARD_NTSC_M 0x00400100u
++#define XBOX_EEPROM_VIDEO_STANDARD_NTSC_J 0x00400200u
++#define XBOX_EEPROM_VIDEO_STANDARD_PAL_I 0x00800300u
++#define XBOX_EEPROM_VIDEO_STANDARD_PAL_M 0x00400400u
++
++typedef struct XboxEEPROMProfile {
++    /*
++     * Zero means keep the current value (when applying) or use the default
++     * (when generating). The shell resolves its "auto" choices to concrete
++     * values before launch.
++     */
++    uint32_t region;
++    uint32_t language;
++    uint32_t video_standard;
++} XboxEEPROMProfile;
++
+ bool xbox_eeprom_generate(const char *file, XboxEEPROMVersion ver);
+ 
+-#endif
++/* Generates a new EEPROM with the profile's region, language and video
++ * standard. */
++bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
++                                  const XboxEEPROMProfile *profile);
+ 
++/*
++ * Applies the profile to an existing EEPROM without changing its serial, MAC,
++ * HDD key or online key. The security block is decrypted and re-encrypted with
++ * the version already used by the file.
++ */
++bool xbox_eeprom_apply_profile(const char *file,
++                               const XboxEEPROMProfile *profile);
++
++#endif
+diff --git a/xemu/system/vl.c b/xemu/system/vl.c
+index 4aad4b9a..5de2cf72 100644
+--- a/xemu/system/vl.c
++++ b/xemu/system/vl.c
+@@ -2907,6 +2907,91 @@ void qmp_x_exit_preconfig(Error **errp)
+     }
+ }
+ 
++static XboxEEPROMProfile get_eeprom_profile(void)
++{
++    XboxEEPROMProfile profile = { 0 };
++
++    switch (g_config.sys.eeprom.region) {
++    case CONFIG_SYS_EEPROM_REGION_NORTH_AMERICA:
++        profile.region = XBOX_EEPROM_REGION_NORTH_AMERICA;
++        break;
++    case CONFIG_SYS_EEPROM_REGION_JAPAN:
++        profile.region = XBOX_EEPROM_REGION_JAPAN;
++        break;
++    case CONFIG_SYS_EEPROM_REGION_EUROPE:
++        profile.region = XBOX_EEPROM_REGION_EUROPE;
++        break;
++    default:
++        break;
++    }
++
++    switch (g_config.sys.eeprom.language) {
++    case CONFIG_SYS_EEPROM_LANGUAGE_ENGLISH:
++        profile.language = XBOX_EEPROM_LANGUAGE_ENGLISH;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_JAPANESE:
++        profile.language = XBOX_EEPROM_LANGUAGE_JAPANESE;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_GERMAN:
++        profile.language = XBOX_EEPROM_LANGUAGE_GERMAN;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_FRENCH:
++        profile.language = XBOX_EEPROM_LANGUAGE_FRENCH;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_SPANISH:
++        profile.language = XBOX_EEPROM_LANGUAGE_SPANISH;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_ITALIAN:
++        profile.language = XBOX_EEPROM_LANGUAGE_ITALIAN;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_KOREAN:
++        profile.language = XBOX_EEPROM_LANGUAGE_KOREAN;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_CHINESE:
++        profile.language = XBOX_EEPROM_LANGUAGE_CHINESE;
++        break;
++    case CONFIG_SYS_EEPROM_LANGUAGE_PORTUGUESE:
++        profile.language = XBOX_EEPROM_LANGUAGE_PORTUGUESE;
++        break;
++    default:
++        break;
++    }
++
++    switch (g_config.sys.eeprom.video_standard) {
++    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_NTSC_M:
++        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_M;
++        break;
++    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_NTSC_J:
++        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_J;
++        break;
++    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_PAL_I:
++        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_PAL_I;
++        break;
++    case CONFIG_SYS_EEPROM_VIDEO_STANDARD_PAL_M:
++        profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_PAL_M;
++        break;
++    default:
++        break;
++    }
++
++    /* Auto video standard follows a concrete region. */
++    if (profile.video_standard == 0 && profile.region != 0) {
++        switch (profile.region) {
++        case XBOX_EEPROM_REGION_JAPAN:
++            profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_J;
++            break;
++        case XBOX_EEPROM_REGION_EUROPE:
++            profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_PAL_I;
++            break;
++        default:
++            profile.video_standard = XBOX_EEPROM_VIDEO_STANDARD_NTSC_M;
++            break;
++        }
++    }
++
++    return profile;
++}
++
+ static const char *get_eeprom_path(void)
+ {
+     /* Each machine has its own EEPROM: the Xbox's is the configured file
+@@ -2940,8 +3025,10 @@ static const char *get_eeprom_path(void)
+         }
+     }
+ 
++    XboxEEPROMProfile profile = get_eeprom_profile();
++
+     if (qemu_access(path, F_OK) == -1) {
+-        if (!xbox_eeprom_generate(path, needed)) {
++        if (!xbox_eeprom_generate_profile(path, needed, &profile)) {
+             char *msg = g_strdup_printf("Failed to generate EEPROM file '%s'."
+                                         "\n\nPlease check machine settings.",
+                                         path);
+@@ -2949,6 +3036,15 @@ static const char *get_eeprom_path(void)
+             g_free(msg);
+             return NULL;
+         }
++    } else if (!is_chihiro && !xbox_eeprom_apply_profile(path, &profile)) {
++        /*
++         * Keep booting with the file's existing profile: a real EEPROM may use
++         * a key layout this build cannot decrypt, and refusing to boot would be
++         * worse than ignoring the requested region/language.
++         */
++        fprintf(stderr, "EEPROM profile could not be applied to '%s'; "
++                "using its existing region, language and video standard.\n",
++                path);
+     }
+ 
+     int size = get_image_size(path, NULL);

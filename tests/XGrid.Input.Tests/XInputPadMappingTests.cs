@@ -182,5 +182,15 @@ public sealed class XInputPadMappingTests
         {
             Assert.InRange(reader.UserIndex, 0, 3);
         }
+
+        // Rumble is optional: an absent runtime, an absent controller or a
+        // missing XInputSetState export must be a quiet no-op.
+        bool vibrating = reader.TrySetVibration(0xFFFF, 0);
+        if (!connected)
+        {
+            Assert.False(vibrating);
+        }
+
+        reader.StopVibration();
     }
 }

@@ -1,0 +1,52 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 3ee47c1a..78586009 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -52,6 +52,8 @@
+ #include "xemu-version.h"
+ #include "xemu-os-utils.h"
+ #include "xemu-run.h"
++#include "../xgrid-core/abi/xgrid-core.h"
++#include "../xgrid-core/control/xgrid-control.h"
+ #include "../xgrid-core/input/xgrid-input.h"
+ 
+ #include "data/xemu_64x64.png.h"
+@@ -1733,6 +1735,25 @@ int xemu_run(int argc, char **argv, bool library_mode)
+     qemu_sem_wait(&display_init_sem);
+     fprintf(stderr, "xgrid-core: machine ready\n");
+ 
++    /*
++     * The separate-process host opens a loopback control channel. The
++     * in-process path already calls the ABI directly and never starts this.
++     */
++    bool control_started = false;
++    if (!library_mode) {
++        const char *control_file = getenv("XGRID_CONTROL_FILE");
++        const char *control_token = getenv("XGRID_CONTROL_TOKEN");
++
++        if (control_file != NULL && control_file[0] != '\0' &&
++            control_token != NULL && control_token[0] != '\0') {
++            xgrid_core_standalone_started();
++            control_started = xgrid_control_start(control_file, control_token);
++            if (!control_started) {
++                xgrid_core_standalone_stopped();
++            }
++        }
++    }
++
+     gui_grab = 0;
+     if (gui_fullscreen) {
+         grab_start(0);
+@@ -1779,6 +1800,12 @@ int xemu_run(int argc, char **argv, bool library_mode)
+             present_advance(now);
+         }
+     }
++
++    if (control_started) {
++        xgrid_control_stop();
++        xgrid_core_standalone_stopped();
++    }
++
+     qemu_sem_post(&display_shutdown_sem);
+     qemu_thread_join(&thread);
+     display_finalize();

@@ -1,0 +1,37 @@
+diff --git a/xemu/ui/xemu-input.c b/xemu/ui/xemu-input.c
+index be634d12..3e8a5a8d 100644
+--- a/xemu/ui/xemu-input.c
++++ b/xemu/ui/xemu-input.c
+@@ -30,6 +30,7 @@
+ 
+ #include "xemu-input.h"
+ #include "../xgrid-core/input/xgrid-input.h"
++#include "../xgrid-core/xmu/xgrid-xmu.h"
+ #include "xemu-notifications.h"
+ #include "xemu-run.h"
+ #include "xemu-settings.h"
+@@ -369,6 +370,8 @@ void xemu_input_init(void)
+             shell_con->peripheral_types[1] = PERIPHERAL_NONE;
+             QTAILQ_INSERT_TAIL(&available_controllers, shell_con, entry);
+             xemu_input_bind(i, shell_con, 0);
++            /* Restore memory units saved in the generated configuration. */
++            xemu_input_rebind_xmu(i);
+         }
+     }
+ }
+@@ -3611,6 +3614,7 @@ bool xemu_input_bind_xmu(int player_index, int expansion_slot_index,
+     assert(dev);
+ 
+     xmu->dev = (void *)dev;
++    xgrid_xmu_note_attached(player_index, expansion_slot_index, xmu->filename);
+ 
+     // Unref for eventual cleanup
+     qobject_unref(qdict1);
+@@ -3630,6 +3634,7 @@ void xemu_input_unbind_xmu(int player_index, int expansion_slot_index)
+     assert(expansion_slot_index >= 0 && expansion_slot_index < 2);
+ 
+     ControllerState *state = bound_controllers[player_index];
++    xgrid_xmu_note_detached(player_index, expansion_slot_index);
+     if (state->peripheral_types[expansion_slot_index] != PERIPHERAL_XMU)
+         return;
+ 

@@ -12,8 +12,8 @@
 | **EEPROM** | 256-byte console configuration storage. |
 | **Frame sink** | Shared-memory path used by headless runs to count rendered frames. The shell never presents it. |
 | **HRTF** | Head-related transfer function; spatial audio filtering. |
-| **In-process** | Hosting mode where the core library runs inside the shell process and exposes save states, playback and disc swap. |
-| **Input sink** | Shared-memory path where the shell publishes pad records for the core. |
+| **In-process** | Hosting mode where the core library runs inside the shell process and exposes the full ABI, including embedded presentation, video/input recording and guest memory. |
+| **Input sink** | Shared-memory path where the shell publishes pad records and the core returns XID rumble output. |
 | **ISO/XISO** | An XDVDFS disc image; optimized or full Redump. |
 | **JVS** | JAMMA Video Standard; the Chihiro cabinet's control and I/O bus. |
 | **Lobby** | The HTTP/WebSocket/UDP room service used for network play; the default is `lobby.purelogiccode.com`. |
@@ -22,12 +22,14 @@
 | **NV2A** | The Xbox GPU. |
 | **QEMU TCG** | Tiny Code Generator, the dynamic translation CPU core used by xemu. |
 | **Save state** | A QEMU/xemu snapshot of the machine stored in the HDD image or Chihiro snapshot store. |
-| **Separate process** | Hosting mode where the core runs as `xemu.exe` beside the shell. |
+| **Separate process** | Hosting mode where the core runs as `xemu.exe` beside the shell and reaches playback, save states, disc changes and memory-unit operations through the local control channel. |
 | **Shell** | The XGrid Avalonia desktop application. |
 | **Snapshot** | The core's stored machine state; exposed as slots 1–4 and `xgrid-session`. |
 | **Surface scale** | Multiplier for the core's internal rendering resolution. |
 | **System Link** | The Xbox LAN multiplayer mode; XGrid network play tunnels it between two instances. |
 | **Title ID** | The XBE certificate identifier used to key per-title overrides, favorites and play time. |
+| **XBLC** | Xbox Live Communicator, the headset; it carries no save data. |
+| **XMU** | Xbox Memory Unit, an 8 MB FATX card in a controller expansion slot. |
 | **XBE** | Xbox executable format. |
 | **XDVDFS** | The Xbox disc file system used by ISO/XISO and synthesized ZArchive file trees. |
 | **XGD** | Xbox Game Disc format; retail images place the game partition at an XGD offset. |

@@ -33,7 +33,7 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the disc image inserted at power-on (ISO/XISO, CHD or ZAR).</summary>
     public string DvdPath { get; init; } = string.Empty;
 
-    /// <summary>Gets or sets the guest RAM size in megabytes (64 retail, 128 debug kit).</summary>
+    /// <summary>Gets or sets the guest RAM size in megabytes (64 retail, 128 debug kit, 256 experimental).</summary>
     public int RamMb { get; set; } = 64;
 
     /// <summary>
@@ -41,6 +41,13 @@ public sealed class EmulatorSettings
     /// blit; the shell never processes picture pixels.
     /// </summary>
     public string Filter { get; set; } = XemuPresentationFilter.Nearest;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether user-supplied per-title patch
+    /// files in the shell's <c>patches</c> folder are applied after a matching
+    /// title starts.
+    /// </summary>
+    public bool ApplyPatches { get; set; } = true;
 
     /// <summary>
     /// Gets or sets a value indicating whether the core draws the frame-rate
@@ -86,11 +93,27 @@ public sealed class EmulatorSettings
     /// <summary>Hosting mode that runs the core as a separate process.</summary>
     public const string CoreHostingProcess = "process";
 
-    /// <summary>Gets or sets the player-1 keyboard and gamepad configuration.</summary>
+    /// <summary>Gets the number of memory-unit slots (four players, A and B).</summary>
+    public const int MemoryCardSlotCount = 8;
+
+    /// <summary>
+    /// Gets or sets the memory-unit image paths, player-major: index 0 is
+    /// player 1 slot A, index 1 is player 1 slot B, and so on. An empty entry
+    /// leaves that slot unused.
+    /// </summary>
+    public string[] MemoryCards { get; set; } = new string[MemoryCardSlotCount];
+
+    /// <summary>Gets the player-1 keyboard and gamepad configuration.</summary>
     public InputSettings Input { get; set; } = new();
 
     /// <summary>Gets or sets the graphics configuration.</summary>
     public GraphicsSettings Graphics { get; set; } = new();
+
+    /// <summary>Gets or sets the core-side recording and instant-replay options.</summary>
+    public RecordingSettings Recording { get; set; } = new();
+
+    /// <summary>Gets or sets the EEPROM region, language and video-standard profile.</summary>
+    public EepromSettings Eeprom { get; set; } = new();
 
     /// <summary>Gets or sets the audio configuration.</summary>
     public AudioSettings Audio { get; set; } = new();
@@ -280,7 +303,7 @@ public sealed class EmulatorSettings
 
         if (title.RamMb is { } ram)
         {
-            effective.RamMb = ram is 128 ? 128 : 64;
+            effective.RamMb = ram is 128 or 256 ? ram : 64;
         }
 
         if (title.Renderer is { } renderer)
@@ -325,8 +348,12 @@ public sealed class EmulatorSettings
             ResumeStateOnStart = ResumeStateOnStart,
             CoreHosting = CoreHosting,
             Filter = Filter,
+            ApplyPatches = ApplyPatches,
+            MemoryCards = NormalizeMemoryCards(MemoryCards),
             Input = NullSafe.Value(Input, new InputSettings()).Clone(),
             Graphics = NullSafe.Value(Graphics, new GraphicsSettings()).Clone(),
+            Recording = NullSafe.Value(Recording, new RecordingSettings()).Clone(),
+            Eeprom = NullSafe.Value(Eeprom, new EepromSettings()).Clone(),
             Audio = NullSafe.Value(Audio, new AudioSettings()).Clone(),
             Chihiro = NullSafe.Value(Chihiro, new ChihiroSettings()).Clone(),
             Netplay = NullSafe.Value(Netplay, new NetplaySettings()).Clone(),
@@ -391,16 +418,21 @@ public sealed class EmulatorSettings
     /// <summary>Clamps and repairs values loaded from disk.</summary>
     public void Normalize()
     {
-        RamMb = RamMb is 128 ? 128 : 64;
+        RamMb = RamMb is 128 or 256 ? RamMb : 64;
         CoreHosting = string.Equals(CoreHosting, CoreHostingProcess, StringComparison.OrdinalIgnoreCase)
             ? CoreHostingProcess
             : CoreHostingInProcess;
         Filter = XemuPresentationFilter.Normalize(Filter);
+        MemoryCards = NormalizeMemoryCards(MemoryCards);
         Input = NullSafe.Value(Input, new InputSettings());
         Graphics = NullSafe.Value(Graphics, new GraphicsSettings());
+        Recording = NullSafe.Value(Recording, new RecordingSettings());
+        Eeprom = NullSafe.Value(Eeprom, new EepromSettings());
         Audio = NullSafe.Value(Audio, new AudioSettings());
         Input.Normalize();
         Graphics.Normalize();
+        Recording.Normalize();
+        Eeprom.Normalize();
         Audio.Normalize();
         Chihiro = NullSafe.Value(Chihiro, new ChihiroSettings());
         Chihiro.Normalize();
@@ -548,8 +580,36 @@ public sealed class EmulatorSettings
         TitleOverrides = overrides;
     }
 
+    /// <summary>Returns the player-major index of one memory-unit slot.</summary>
+    /// <param name="player">Controller port, 0 to 3.</param>
+    /// <param name="slot">Expansion slot, 0 or 1.</param>
+    public static int MemoryCardIndex(int player, int slot)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(player);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(player, 3);
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(slot, 1);
+        return (player * 2) + slot;
+    }
+
     /// <summary>Returns true when the required firmware image is present on disk.</summary>
     [JsonIgnore]
     public bool IsBiosReady => !string.IsNullOrWhiteSpace(BiosPath) && File.Exists(BiosPath);
+
+    private static string[] NormalizeMemoryCards(string[]? cards)
+    {
+        var result = new string[MemoryCardSlotCount];
+        if (cards is null)
+        {
+            return result;
+        }
+
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] = i < cards.Length ? NullSafe.Text(cards[i]).Trim() : string.Empty;
+        }
+
+        return result;
+    }
 
 }

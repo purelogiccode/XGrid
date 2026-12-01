@@ -53,14 +53,31 @@ chain. The filter is separate from the core's **Texture filtering** setting.
   burst. Applies only with a limit.
 
 A renderer the core was not built with is hidden; a saved choice falls back to
-OpenGL.
+OpenGL. Vulkan keeps compiled shaders and its pipeline cache in
+`xemu/vulkan-cache/`; later sessions reuse them.
+
+## Colour and geometry
+
+The core applies these in its final blit, after the Xbox DAC palette:
+
+- **Brightness**, **contrast**, **saturation** - -100 to 100%; 0 is neutral and
+  -100 saturation is greyscale.
+- **Gamma** - 50 to 300%; 100 is neutral.
+- **Integer scaling** - whole-multiple scaling of the aspect-corrected picture,
+  centred with black borders. It overrides stretch fit.
+- **Overscan crop** - hides up to 20% of every edge, like a television.
+
+An in-process core applies changes live. Screenshots and recordings include the
+colour and overscan settings; integer scaling only changes the window
+presentation.
 
 ## Fullscreen
 
 **F11** toggles fullscreen. **Esc** pauses a running game and leaves fullscreen;
 the next **Esc** stops the game and shows the library, and the next closes XGrid.
 With no game running, **Esc** leaves fullscreen outside the library and closes
-XGrid from the library.
+XGrid from the library. On Windows the active fullscreen shell covers the
+taskbar; switching to another window releases it.
 
 ## Screenshots and FPS overlay
 
@@ -68,6 +85,11 @@ XGrid from the library.
 captures its own picture; on Windows with separate-process hosting the shell
 captures the embedded canvas. With no console running, or on Linux, it captures
 the whole window.
+
+**F9** records the core picture to an MP4 video (MJPEG AVI without x264), and
+**Ctrl+F9** saves the last moments from the in-memory replay buffer. The picture
+path is the same as a screenshot: the core samples its composed frame and writes
+the file. See [Video recording and replay](Recording).
 
 **Settings → Graphics → Frame-rate overlay** (also **View → FPS Overlay**) draws
 present rate and average frame time. The same tab sets the presented frame-rate

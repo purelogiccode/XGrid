@@ -18,7 +18,7 @@ namespace XGrid.Core.Xemu;
 /// Windows loader initialises a DLL's CRT, which an EXE loaded with
 /// <c>LoadLibrary</c> does not do.
 /// </remarks>
-public sealed class XemuInProcessCore : IDisposable
+public sealed class XemuInProcessCore : IDisposable, ICoreMemory
 {
     private const string LibraryFileName = "xgrid_core.dll";
 
@@ -43,7 +43,41 @@ public sealed class XemuInProcessCore : IDisposable
     private delegate int NameRequestDelegate([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int XmuAttachDelegate(
+        int player,
+        int slot,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int XmuSlotDelegate(int player, int slot);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int XmuPathDelegate(int player, int slot, IntPtr buffer, UIntPtr size);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int IntValueDelegate(int value);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int ColorAdjustDelegate(
+        int brightness,
+        int contrast,
+        int saturation,
+        int gamma);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int GeometryDelegate(int integerScale, int overscan);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int MemoryReadDelegate(uint address, IntPtr buffer, uint size);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int MemoryWriteDelegate(uint address, IntPtr buffer, uint size);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int MemoryHashDelegate(uint address, uint size, out uint hash);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate uint MemorySizeDelegate();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void VoidIntDelegate(int value);
@@ -56,6 +90,18 @@ public sealed class XemuInProcessCore : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate IntPtr IndexedStringDelegate(int index);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int RecordStartDelegate(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int fps,
+        int quality);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int ReplayStartDelegate(int seconds, int fps, int quality);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int StatisticsDelegate(out CoreStatistics stats);
 
     private readonly IntPtr _library;
     private readonly StartDelegate _start;
@@ -80,12 +126,42 @@ public sealed class XemuInProcessCore : IDisposable
     private readonly VoidIntDelegate? _setFpsOverlay;
     private readonly IntValueDelegate? _setFpsLimit;
     private readonly VoidIntDelegate? _setFrameSkip;
+    private readonly ColorAdjustDelegate? _setColorAdjust;
+    private readonly GeometryDelegate? _setGeometry;
+    private readonly MemoryReadDelegate? _memoryRead;
+    private readonly MemoryWriteDelegate? _memoryWrite;
+    private readonly MemoryHashDelegate? _memoryHash;
+    private readonly MemorySizeDelegate? _memorySize;
     private readonly VoidIntDelegate? _setEmbed;
     private readonly NoArgIntDelegate? _requestScreenshot;
     private readonly NameRequestDelegate? _discLoad;
     private readonly NoArgIntDelegate? _discEject;
     private readonly NoArgIntDelegate? _discStatus;
     private readonly NoArgStringDelegate? _discError;
+    private readonly XmuAttachDelegate? _xmuAttach;
+    private readonly XmuSlotDelegate? _xmuDetach;
+    private readonly NoArgIntDelegate? _xmuStatus;
+    private readonly NoArgStringDelegate? _xmuError;
+    private readonly XmuSlotDelegate? _xmuAttached;
+    private readonly XmuPathDelegate? _xmuPath;
+    private readonly RecordStartDelegate? _recordStart;
+    private readonly StopDelegate? _recordStop;
+    private readonly NoArgIntDelegate? _recordIsActive;
+    private readonly NoArgStringDelegate? _recordExtension;
+    private readonly ReplayStartDelegate? _replayStart;
+    private readonly StopDelegate? _replayStop;
+    private readonly NoArgIntDelegate? _replayIsActive;
+    private readonly NoArgIntDelegate? _replayFrameCount;
+    private readonly NameRequestDelegate? _replaySave;
+    private readonly NoArgStringDelegate? _recordError;
+    private readonly NameRequestDelegate? _inputRecordStart;
+    private readonly StopDelegate? _inputRecordStop;
+    private readonly NoArgIntDelegate? _inputRecordState;
+    private readonly NameRequestDelegate? _inputPlayStart;
+    private readonly StopDelegate? _inputPlayStop;
+    private readonly NoArgIntDelegate? _inputPlayState;
+    private readonly NoArgStringDelegate? _inputError;
+    private readonly StatisticsDelegate? _getStats;
     private bool _started;
     private bool _disposed;
 
@@ -128,6 +204,13 @@ public sealed class XemuInProcessCore : IDisposable
             _setFpsOverlay = TryGet<VoidIntDelegate>("xgrid_core_set_fps_overlay");
             _setFpsLimit = TryGet<IntValueDelegate>("xgrid_core_set_fps_limit");
             _setFrameSkip = TryGet<VoidIntDelegate>("xgrid_core_set_frame_skip");
+            _setColorAdjust =
+                TryGet<ColorAdjustDelegate>("xgrid_core_set_color_adjust");
+            _setGeometry = TryGet<GeometryDelegate>("xgrid_core_set_geometry");
+            _memoryRead = TryGet<MemoryReadDelegate>("xgrid_core_memory_read");
+            _memoryWrite = TryGet<MemoryWriteDelegate>("xgrid_core_memory_write");
+            _memoryHash = TryGet<MemoryHashDelegate>("xgrid_core_memory_hash");
+            _memorySize = TryGet<MemorySizeDelegate>("xgrid_core_memory_size");
             _setEmbed = TryGet<VoidIntDelegate>("xgrid_core_set_embed");
             _requestScreenshot = TryGet<NoArgIntDelegate>("xgrid_core_request_screenshot");
 
@@ -137,6 +220,38 @@ public sealed class XemuInProcessCore : IDisposable
             _discEject = TryGet<NoArgIntDelegate>("xgrid_core_disc_eject");
             _discStatus = TryGet<NoArgIntDelegate>("xgrid_core_disc_status");
             _discError = TryGet<NoArgStringDelegate>("xgrid_core_disc_error");
+
+            // Memory units are optional for the same reason.
+            _xmuAttach = TryGet<XmuAttachDelegate>("xgrid_core_xmu_attach");
+            _xmuDetach = TryGet<XmuSlotDelegate>("xgrid_core_xmu_detach");
+            _xmuStatus = TryGet<NoArgIntDelegate>("xgrid_core_xmu_status");
+            _xmuError = TryGet<NoArgStringDelegate>("xgrid_core_xmu_error");
+            _xmuAttached = TryGet<XmuSlotDelegate>("xgrid_core_xmu_attached");
+            _xmuPath = TryGet<XmuPathDelegate>("xgrid_core_xmu_path");
+
+            // Recording and instant replay are core features. The shell only
+            // selects them and receives the written path; it never sees frames.
+            _recordStart = TryGet<RecordStartDelegate>("xgrid_core_record_start");
+            _recordStop = TryGet<StopDelegate>("xgrid_core_record_stop");
+            _recordIsActive = TryGet<NoArgIntDelegate>("xgrid_core_record_is_active");
+            _recordExtension = TryGet<NoArgStringDelegate>("xgrid_core_record_extension");
+            _replayStart = TryGet<ReplayStartDelegate>("xgrid_core_replay_start");
+            _replayStop = TryGet<StopDelegate>("xgrid_core_replay_stop");
+            _replayIsActive = TryGet<NoArgIntDelegate>("xgrid_core_replay_is_active");
+            _replayFrameCount = TryGet<NoArgIntDelegate>("xgrid_core_replay_frame_count");
+            _replaySave = TryGet<NameRequestDelegate>("xgrid_core_replay_save");
+            _recordError = TryGet<NoArgStringDelegate>("xgrid_core_record_error");
+
+            // Input recording and replay are core-side tools. Older cores
+            // simply do not offer them.
+            _inputRecordStart = TryGet<NameRequestDelegate>("xgrid_core_input_record_start");
+            _inputRecordStop = TryGet<StopDelegate>("xgrid_core_input_record_stop");
+            _inputRecordState = TryGet<NoArgIntDelegate>("xgrid_core_input_record_state");
+            _inputPlayStart = TryGet<NameRequestDelegate>("xgrid_core_input_play_start");
+            _inputPlayStop = TryGet<StopDelegate>("xgrid_core_input_play_stop");
+            _inputPlayState = TryGet<NoArgIntDelegate>("xgrid_core_input_play_state");
+            _inputError = TryGet<NoArgStringDelegate>("xgrid_core_input_error");
+            _getStats = TryGet<StatisticsDelegate>("xgrid_core_get_stats");
         }
         catch (Exception exception)
         {
@@ -174,6 +289,11 @@ public sealed class XemuInProcessCore : IDisposable
     public bool SupportsDiscChange =>
         _discLoad is not null && _discEject is not null && _discStatus is not null && _discError is not null;
 
+    /// <summary>Gets a value indicating whether the core exposes memory units.</summary>
+    public bool SupportsMemoryCards =>
+        _xmuAttach is not null && _xmuDetach is not null && _xmuStatus is not null
+        && _xmuError is not null && _xmuAttached is not null && _xmuPath is not null;
+
     /// <summary>Gets a value indicating whether the core takes a presentation filter.</summary>
     public bool SupportsPresentationFilter => _setPresentFilter is not null;
 
@@ -186,8 +306,53 @@ public sealed class XemuInProcessCore : IDisposable
     /// <summary>Gets a value indicating whether the core can drop missed frames.</summary>
     public bool SupportsFrameSkip => _setFrameSkip is not null;
 
+    /// <summary>Gets a value indicating whether the core accepts live colour adjustments.</summary>
+    public bool SupportsColorAdjust => _setColorAdjust is not null;
+
+    /// <summary>Gets a value indicating whether the core accepts live geometry changes.</summary>
+    public bool SupportsGeometry => _setGeometry is not null;
+
+    /// <summary>Gets a value indicating whether the core exposes guest memory.</summary>
+    public bool SupportsMemory =>
+        _memoryRead is not null && _memoryWrite is not null
+        && _memoryHash is not null && _memorySize is not null;
+
     /// <summary>Gets a value indicating whether the core can capture its picture.</summary>
     public bool SupportsScreenshot => _requestScreenshot is not null;
+
+    /// <summary>Gets a value indicating whether the core records video and keeps a replay ring.</summary>
+    public bool SupportsRecording =>
+        _recordStart is not null && _recordStop is not null && _recordIsActive is not null
+        && _replayStart is not null && _replayStop is not null && _replayIsActive is not null
+        && _replayFrameCount is not null && _replaySave is not null && _recordError is not null;
+
+    /// <summary>Gets a value indicating whether the core records and replays input.</summary>
+    public bool SupportsInputRecording =>
+        _inputRecordStart is not null && _inputRecordStop is not null
+        && _inputRecordState is not null && _inputPlayStart is not null
+        && _inputPlayStop is not null && _inputPlayState is not null
+        && _inputError is not null;
+
+    /// <summary>Gets a value indicating whether the core reports diagnostic counters.</summary>
+    public bool SupportsStatistics => _getStats is not null;
+
+    /// <summary>
+    /// Gets the container extension the loaded core writes (<c>mp4</c> or
+    /// <c>avi</c>). Cores built before the extension query fall back to AVI.
+    /// </summary>
+    public string RecordingFileExtension
+    {
+        get
+        {
+            if (_disposed || _recordExtension is null)
+            {
+                return "avi";
+            }
+
+            string extension = Marshal.PtrToStringUTF8(_recordExtension()) ?? string.Empty;
+            return extension.Length == 0 ? "avi" : extension;
+        }
+    }
 
     /// <summary>
     /// Selects embedding before the machine creates its window. This is the
@@ -251,6 +416,133 @@ public sealed class XemuInProcessCore : IDisposable
         return true;
     }
 
+    /// <summary>Applies final-blit colour adjustments.</summary>
+    /// <returns>True when the running core accepted the values.</returns>
+    public bool SetColorAdjust(int brightness, int contrast, int saturation, int gamma)
+    {
+        return _setColorAdjust is not null
+            && _setColorAdjust(brightness, contrast, saturation, gamma) == 0;
+    }
+
+    /// <summary>Applies integer scaling and overscan cropping.</summary>
+    /// <returns>True when the running core accepted the values.</returns>
+    public bool SetGeometry(bool integerScale, int overscan)
+    {
+        return _setGeometry is not null && _setGeometry(integerScale ? 1 : 0, overscan) == 0;
+    }
+
+    /// <summary>Largest read or write the core accepts in one request.</summary>
+    public const int MaxMemoryTransfer = 1024 * 1024;
+
+    /// <inheritdoc />
+    public uint RamSize => _disposed || _memorySize is null ? 0 : _memorySize();
+
+    /// <inheritdoc />
+    public bool TryRead(uint address, byte[] destination, out string problem)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (destination.Length == 0)
+        {
+            problem = string.Empty;
+            return true;
+        }
+
+        if (_disposed || _memoryRead is null)
+        {
+            problem = "This core does not expose guest memory.";
+            return false;
+        }
+
+        if (destination.Length > MaxMemoryTransfer)
+        {
+            problem = "A single memory read is limited to 1 MiB.";
+            return false;
+        }
+
+        IntPtr buffer = Marshal.AllocHGlobal(destination.Length);
+        try
+        {
+            int status = _memoryRead(address, buffer, (uint)destination.Length);
+            if (status != 0)
+            {
+                problem = DescribeMemoryStatus(status);
+                return false;
+            }
+
+            Marshal.Copy(buffer, destination, 0, destination.Length);
+            problem = string.Empty;
+            return true;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TryWrite(uint address, ReadOnlySpan<byte> data, out string problem)
+    {
+        if (data.Length == 0)
+        {
+            problem = string.Empty;
+            return true;
+        }
+
+        if (_disposed || _memoryWrite is null)
+        {
+            problem = "This core does not expose guest memory.";
+            return false;
+        }
+
+        if (data.Length > MaxMemoryTransfer)
+        {
+            problem = "A single memory write is limited to 1 MiB.";
+            return false;
+        }
+
+        byte[] copy = data.ToArray();
+        IntPtr buffer = Marshal.AllocHGlobal(copy.Length);
+        try
+        {
+            Marshal.Copy(copy, 0, buffer, copy.Length);
+            int status = _memoryWrite(address, buffer, (uint)copy.Length);
+            problem = status == 0 ? string.Empty : DescribeMemoryStatus(status);
+            return status == 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TryHash(uint address, uint size, out uint hash, out string problem)
+    {
+        if (_disposed || _memoryHash is null)
+        {
+            hash = 0;
+            problem = "This core does not expose guest memory.";
+            return false;
+        }
+
+        int status = _memoryHash(address, size, out hash);
+        problem = status == 0 ? string.Empty : DescribeMemoryStatus(status);
+        return status == 0;
+    }
+
+    private static string DescribeMemoryStatus(int status)
+    {
+        return status switch
+        {
+            -1 => "The machine is not running.",
+            -2 => "The address range is outside guest RAM.",
+            -3 => "The memory request is invalid.",
+            -4 => "The guest memory transaction failed.",
+            -5 => "The core did not answer the memory request.",
+            _ => $"The core refused the memory request (status {status}).",
+        };
+    }
+
     /// <summary>Queues a screenshot of the core's current picture.</summary>
     /// <returns>True when the running core accepted the request.</returns>
     public bool RequestScreenshot()
@@ -258,6 +550,133 @@ public sealed class XemuInProcessCore : IDisposable
         return _requestScreenshot is not null && _requestScreenshot() == 0;
     }
 
+    /// <summary>Reads the running machine's diagnostic counters.</summary>
+    /// <param name="stats">Receives the snapshot when the call succeeds.</param>
+    /// <returns>True when the core filled the snapshot.</returns>
+    public bool TryGetStatistics(out CoreStatistics stats)
+    {
+        if (_disposed || _getStats is null)
+        {
+            stats = default;
+            return false;
+        }
+
+        return _getStats(out stats) == 0;
+    }
+
+    /// <summary>Starts a live core-side recording.</summary>
+    /// <param name="path">Destination video path.</param>
+    /// <param name="fps">Frames per second, 1 to 120.</param>
+    /// <param name="quality">Encoder quality, 1 to 100.</param>
+    public int RecordStart(string path, int fps, int quality)
+    {
+        return _disposed || _recordStart is null ? -1 : _recordStart(path, fps, quality);
+    }
+
+    /// <summary>Stops and finalizes the live recording, if any.</summary>
+    public void RecordStop()
+    {
+        if (!_disposed)
+        {
+            _recordStop?.Invoke();
+        }
+    }
+
+    /// <summary>Gets a value indicating whether a live recording is active.</summary>
+    public bool IsRecording => !_disposed && _recordIsActive?.Invoke() == 1;
+
+    /// <summary>Starts or replaces the in-memory instant-replay ring.</summary>
+    /// <param name="seconds">Seconds of history to keep, 1 to 120.</param>
+    /// <param name="fps">Frames per second, 1 to 120.</param>
+    /// <param name="quality">Encoder quality, 1 to 100.</param>
+    public int ReplayStart(int seconds, int fps, int quality)
+    {
+        return _disposed || _replayStart is null ? -1 : _replayStart(seconds, fps, quality);
+    }
+
+    /// <summary>Drops the instant-replay ring and its frames.</summary>
+    public void ReplayStop()
+    {
+        if (!_disposed)
+        {
+            _replayStop?.Invoke();
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the replay ring is collecting frames.</summary>
+    public bool IsReplayActive => !_disposed && _replayIsActive?.Invoke() == 1;
+
+    /// <summary>Gets the number of frames currently buffered for replay.</summary>
+    public int ReplayFrameCount => _disposed || _replayFrameCount is null ? 0 : _replayFrameCount();
+
+    /// <summary>Writes the current replay ring using the core's container.</summary>
+    /// <param name="path">Destination video path.</param>
+    public int ReplaySave(string path)
+    {
+        return _disposed || _replaySave is null ? -1 : _replaySave(path);
+    }
+
+    /// <summary>Gets the last recording or replay error, or an empty string.</summary>
+    public string RecordError =>
+        _disposed || _recordError is null ? string.Empty : Marshal.PtrToStringUTF8(_recordError()) ?? string.Empty;
+
+    /// <summary>Starts recording the core's input stream.</summary>
+    /// <param name="path">Destination input-recording path.</param>
+    /// <returns>0 when started; a negative ABI status otherwise.</returns>
+    public int InputRecordStart(string path)
+    {
+        return _disposed || _inputRecordStart is null ? -1 : _inputRecordStart(path);
+    }
+
+    /// <summary>Stops and finalizes the input recording, if any.</summary>
+    public void InputRecordStop()
+    {
+        if (!_disposed)
+        {
+            _inputRecordStop?.Invoke();
+        }
+    }
+
+    /// <summary>Gets a value indicating whether an input recording is active.</summary>
+    public bool IsInputRecording => !_disposed && _inputRecordState?.Invoke() == 1;
+
+    /// <summary>Starts replaying an input-recording file.</summary>
+    /// <param name="path">Input recording written by the core.</param>
+    /// <returns>0 when started; a negative ABI status otherwise.</returns>
+    public int InputPlayStart(string path)
+    {
+        return _disposed || _inputPlayStart is null ? -1 : _inputPlayStart(path);
+    }
+
+    /// <summary>Stops the input replay, if any.</summary>
+    public void InputPlayStop()
+    {
+        if (!_disposed)
+        {
+            _inputPlayStop?.Invoke();
+        }
+    }
+
+    /// <summary>Gets the core's input-replay state.</summary>
+    public CoreInputPlayState InputPlayState
+    {
+        get
+        {
+            if (_disposed || _inputPlayState is null)
+            {
+                return CoreInputPlayState.Idle;
+            }
+
+            int state = _inputPlayState();
+            return Enum.IsDefined(typeof(CoreInputPlayState), state)
+                ? (CoreInputPlayState)state
+                : CoreInputPlayState.Idle;
+        }
+    }
+
+    /// <summary>Gets the last input recording or replay error, or an empty string.</summary>
+    public string InputRecordingError =>
+        _disposed || _inputError is null ? string.Empty : Marshal.PtrToStringUTF8(_inputError()) ?? string.Empty;
 
     /// <summary>
     /// Loads the core DLL when it exists beside the executable, returning null
@@ -418,6 +837,61 @@ public sealed class XemuInProcessCore : IDisposable
     /// <summary>Gets the last disc request's error text, or an empty string.</summary>
     public string DiscError =>
         _disposed || _discError is null ? string.Empty : Marshal.PtrToStringUTF8(_discError()) ?? string.Empty;
+
+    /// <summary>Queues attachment of a memory-unit image (0 accepted, negative refused).</summary>
+    /// <param name="player">Controller port, 0 to 3.</param>
+    /// <param name="slot">Expansion slot, 0 or 1.</param>
+    /// <param name="path">Writable FATX image.</param>
+    public int XmuAttach(int player, int slot, string path)
+    {
+        return _disposed || _xmuAttach is null ? -1 : _xmuAttach(player, slot, path);
+    }
+
+    /// <summary>Queues detachment of a memory unit (0 accepted, negative refused).</summary>
+    /// <param name="player">Controller port, 0 to 3.</param>
+    /// <param name="slot">Expansion slot, 0 or 1.</param>
+    public int XmuDetach(int player, int slot)
+    {
+        return _disposed || _xmuDetach is null ? -1 : _xmuDetach(player, slot);
+    }
+
+    /// <summary>Gets the last memory-unit request's state.</summary>
+    public int XmuStatus => _disposed || _xmuStatus is null ? 0 : _xmuStatus();
+
+    /// <summary>Gets the last memory-unit request's error text, or an empty string.</summary>
+    public string XmuError =>
+        _disposed || _xmuError is null ? string.Empty : Marshal.PtrToStringUTF8(_xmuError()) ?? string.Empty;
+
+    /// <summary>Reports whether a memory-unit slot holds a card (1 yes, 0 no, -1 invalid).</summary>
+    /// <param name="player">Controller port, 0 to 3.</param>
+    /// <param name="slot">Expansion slot, 0 or 1.</param>
+    public int XmuAttached(int player, int slot)
+    {
+        return _disposed || _xmuAttached is null ? -1 : _xmuAttached(player, slot);
+    }
+
+    /// <summary>Gets an attached card's image path, or an empty string.</summary>
+    /// <param name="player">Controller port, 0 to 3.</param>
+    /// <param name="slot">Expansion slot, 0 or 1.</param>
+    public string XmuPath(int player, int slot)
+    {
+        if (_disposed || _xmuPath is null)
+        {
+            return string.Empty;
+        }
+
+        const int capacity = 4096;
+        IntPtr buffer = Marshal.AllocHGlobal(capacity);
+        try
+        {
+            int length = _xmuPath(player, slot, buffer, (UIntPtr)capacity);
+            return length > 0 ? Marshal.PtrToStringUTF8(buffer) ?? string.Empty : string.Empty;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
 
     /// <summary>Queues a snapshot save (0 accepted, negative refused).</summary>
     /// <param name="name">Snapshot name; an existing one is replaced.</param>

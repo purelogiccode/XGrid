@@ -39,8 +39,8 @@ report contains:
 - the warning/error message;
 - the exception type, message, source and stack trace, when an exception exists.
 
-Reports do not contain firmware, disc images, save states, screenshots or the
-contents of game files. Paths may appear in an exception message if the code that
+Reports do not contain firmware, disc images, save states, screenshots,
+recordings or the contents of game files. Paths may appear in an exception message if the code that
 failed included them. The local log file contains the same event and is useful
 when a report cannot be sent.
 

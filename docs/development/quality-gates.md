@@ -115,6 +115,15 @@ pwsh -File scripts/headless-check.ps1 -Seconds 20 -Disc 'D:\Games\Halo.iso'
 The script renders off-screen, writes a JSON report and fails when no frames were
 published.
 
+The guest memory ABI has a round-trip check against a booted core:
+
+```powershell
+pwsh -File scripts/memory-abi-check.ps1 -Disc 'D:\Games\Halo.iso'
+```
+
+It writes a pattern into unused high RAM, verifies the read-back and polling
+hash, restores the original bytes and confirms an out-of-range request fails.
+
 The core baseline and disc boot checks are in
 [The native core](core.md#build-and-validation).
 

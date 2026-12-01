@@ -102,7 +102,7 @@ public sealed class SaveStateRunnerTests
 
         Assert.False(runner.IsSupported);
         Assert.False(runner.TrySave(1, out string problem));
-        Assert.Contains("in-process", problem, StringComparison.Ordinal);
+        Assert.Contains("control channel", problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public sealed class SaveStateRunnerTests
         var runner = new SaveStateRunner(service: null);
 
         Assert.False(runner.TrySaveSession(out string problem));
-        Assert.Contains("in-process", problem, StringComparison.Ordinal);
+        Assert.Contains("control channel", problem, StringComparison.Ordinal);
     }
 
     [Fact]

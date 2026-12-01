@@ -32,7 +32,7 @@ anything on disk.
 | `.chd` | Yes | Yes | Compressed disc image, decoded on demand. |
 | `.cci` | Yes | Yes | Single part or split set; listed once under the base name. |
 | `.zar` | Yes | Yes | Entry-form archive or synthesized file tree. |
-| `.bin` | Yes | Chihiro | Sega Chihiro netboot image; see [Sega Chihiro](chihiro.md). |
+| `.bin` | Yes | Chihiro | Sega Chihiro netboot image; see [Sega Chihiro](chihiro.md). GD-ROM sources launch from **File → Open Chihiro GD-ROM...**. |
 | `.xbe` | Yes | No | Shown for inspection; wrap it in an image to boot. |
 
 A split CCI set (`game.1.cci`, `game.2.cci`, …) is listed once under `game`.
@@ -48,7 +48,9 @@ The Library header contains:
 
 - **Platform: All platforms / Xbox / Chihiro** filters the collection by
   machine. Chihiro entries are FATX netboot `.bin` images and carry a **Chihiro**
-  badge; the Xbox filter hides them. The choice is remembered.
+  badge; the Xbox filter hides them. The choice is remembered. GD-ROM sources
+  (cue/bin, CHD, ZIP, XBOXOG ISO) launch from **File → Open Chihiro GD-ROM...**
+  and cache a prepared image.
 - **Search games…** filters as you type by title, path, format, title ID, region,
   year, publisher, developer, genre and description.
 - **All games / Favorites / Played / Unplayed** filters the collection.
@@ -185,9 +187,9 @@ Open **Settings → Titles → Add override** and choose a disc or XBE image. XG
 keys the override by the XBE certificate title ID when possible, otherwise by the
 image path.
 
-Each row can set guest memory (64 or 128 MB), the renderer, texture filtering and
-the presentation filter. Unset values inherit the global configuration. The
-renderer list follows the core's reported capabilities.
+Each row can set guest memory (64, 128 or 256 MB experimental), the renderer,
+texture filtering and the presentation filter. Unset values inherit the global
+configuration. The renderer list follows the core's reported capabilities.
 
 Overrides apply when the title is launched from the Library or **Open Disc**.
 

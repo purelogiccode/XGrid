@@ -36,6 +36,9 @@ public enum PageKind
     /// <summary>Emulator settings.</summary>
     Settings,
 
+    /// <summary>Xbox memory units and save data.</summary>
+    MemoryCards,
+
     /// <summary>Activity log.</summary>
     Logs,
 

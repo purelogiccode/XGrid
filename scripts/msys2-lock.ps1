@@ -1,6 +1,6 @@
 # Record or verify the MSYS2 MINGW64 packages that build and ship the Windows core.
 #
-# The Windows release links SDL3, GLib, OpenSSL, zlib, zstd, LZ4 and their
+# The Windows release links SDL3, GLib, OpenSSL, zlib, zstd, LZ4, x264 and their
 # transitive DLLs from the host MSYS2 installation. Recording the package set
 # makes the shipped binary closure reviewable; the Meson fallback pins do not
 # describe it.
@@ -65,6 +65,7 @@ $packages = @(
     'mingw-w64-x86_64-libusb'
     'mingw-w64-x86_64-libunistring'
     'mingw-w64-x86_64-libwinpthread'
+    'mingw-w64-x86_64-libx264'
     'mingw-w64-x86_64-lz4'
     'mingw-w64-x86_64-meson'
     'mingw-w64-x86_64-nghttp2'

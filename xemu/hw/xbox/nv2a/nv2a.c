@@ -200,6 +200,11 @@ int nv2a_get_screen_off(void)
     return g_nv2a->vga.sr[VGA_SEQ_CLOCK_MODE] & VGA_SR01_SCREEN_OFF;
 }
 
+unsigned int nv2a_get_vram_size(void)
+{
+    return g_nv2a ? (unsigned int)memory_region_size(g_nv2a->vram) : 0;
+}
+
 static void nv2a_vga_gfx_update(void *opaque)
 {
     VGACommonState *vga = opaque;

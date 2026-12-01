@@ -51,7 +51,7 @@ public sealed class PlaybackControllerTests
 
         Assert.False(controller.IsSupported);
         Assert.False(controller.Toggle(out string problem));
-        Assert.Equal("Pausing needs the in-process emulator core.", problem);
+        Assert.Equal("Pause control is not available for this core.", problem);
         Assert.False(controller.IsPaused);
     }
 
@@ -119,7 +119,7 @@ public sealed class PlaybackControllerTests
         var controller = new PlaybackController(null);
 
         Assert.False(controller.TrySetSpeed(4, out string problem));
-        Assert.Equal("Pausing needs the in-process emulator core.", problem);
+        Assert.Equal("Pause control is not available for this core.", problem);
         Assert.Equal(1, controller.SpeedMultiplier);
     }
 
@@ -132,6 +132,8 @@ public sealed class PlaybackControllerTests
         public List<bool> PauseRequests { get; } = [];
 
         public List<int> SpeedRequests { get; } = [];
+
+        public int SpeedMultiplier { get; set; } = 1;
 
         public int Steps { get; private set; }
 

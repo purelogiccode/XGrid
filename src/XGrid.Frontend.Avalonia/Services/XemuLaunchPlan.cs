@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -27,6 +28,10 @@ public static class XemuLaunchPlan
     /// Transient cabinet-link settings for an online room, or null for the
     /// saved direct-link settings.
     /// </param>
+    /// <param name="gameRegion">
+    /// XBE certificate game-region mask used when the EEPROM region is
+    /// <c>auto</c>, or 0 when no disc certificate is available.
+    /// </param>
     public static XemuLaunchSettings Create(
         EmulatorSettings settings,
         string? discPath,
@@ -34,7 +39,8 @@ public static class XemuLaunchPlan
         int height,
         string workingDirectory,
         XemuNetplayTunnel? netplay = null,
-        ChihiroLinkSettings? chihiroLinkOverride = null)
+        ChihiroLinkSettings? chihiroLinkOverride = null,
+        uint gameRegion = 0)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -56,6 +62,15 @@ public static class XemuLaunchPlan
         // Windows integration used in both presentation modes.
         bool hostInput = XemuInputSink.IsSupported;
 
+        // The disc's XBE certificate carries a region mask. Auto resolves it
+        // here, before launch, because the core writes the EEPROM before the
+        // guest or its block devices exist.
+        string eepromRegion = ResolveEepromRegion(settings.Eeprom.Region, gameRegion);
+        string eepromLanguage = ResolveEepromLanguage(settings.Eeprom.Language, settings.Language);
+        string eepromVideoStandard = ResolveEepromVideoStandard(
+            settings.Eeprom.VideoStandard,
+            eepromRegion);
+
         return new XemuLaunchSettings
         {
             CorePath = core ?? string.Empty,
@@ -66,6 +81,9 @@ public static class XemuLaunchPlan
                 ? ResolveChihiro(chihiroDirectory, ChihiroSettings.BiosFileName, firmwareDirectory)
                 : settings.BiosPath,
             EepromPath = Resolve(settings.EepromPath, firmwareDirectory, "eeprom.bin"),
+            EepromRegion = eepromRegion,
+            EepromLanguage = eepromLanguage,
+            EepromVideoStandard = eepromVideoStandard,
             HddPath = chihiro
                 ? string.Empty
                 : Resolve(settings.HddPath, firmwareDirectory, "xbox_hdd.qcow2"),
@@ -128,6 +146,12 @@ public static class XemuLaunchPlan
             WindowHeight = Math.Max(64, height),
             Renderer = ResolveRenderer(settings.Graphics.Renderer, CoreCapabilities.Read(core)),
             SurfaceScale = settings.Graphics.SurfaceScale,
+            Brightness = settings.Graphics.Brightness,
+            Contrast = settings.Graphics.Contrast,
+            Saturation = settings.Graphics.Saturation,
+            Gamma = settings.Graphics.Gamma,
+            IntegerScale = settings.Graphics.IntegerScale,
+            Overscan = settings.Graphics.Overscan,
             Filtering = settings.Graphics.Filtering,
             StartupSize = settings.Graphics.StartupSize,
             VSync = settings.Graphics.VSync,
@@ -158,6 +182,7 @@ public static class XemuLaunchPlan
             // board. Letting the core auto-bind an Xbox pad puts it on the same
             // USB bus as the cabinet devices and can make the core abort.
             InputAutoBind = !chihiro,
+            MemoryCards = chihiro ? [] : [.. (settings.MemoryCards ?? [])],
             PresentationFilter = XemuPresentationFilter.Normalize(settings.Filter),
             FpsOverlay = settings.ShowFpsOverlay,
             FrameRateLimit = settings.Graphics.FrameRateLimit,
@@ -222,6 +247,98 @@ public static class XemuLaunchPlan
         }
 
         return renderer;
+    }
+
+    /// <summary>
+    /// Resolves the EEPROM region. <c>auto</c> follows the disc's XBE region
+    /// mask, preferring North America, then Europe, then Japan. A disc with no
+    /// readable certificate leaves the EEPROM's existing region alone.
+    /// </summary>
+    /// <param name="region">Configured region key.</param>
+    /// <param name="gameRegion">XBE certificate region mask, or 0 when unknown.</param>
+    /// <returns>A concrete EEPROM region key, or <c>auto</c> when unknown.</returns>
+    public static string ResolveEepromRegion(string region, uint gameRegion)
+    {
+        if (!string.Equals(region, EepromSettings.RegionAuto, StringComparison.Ordinal))
+        {
+            return region;
+        }
+
+        const uint northAmerica = 0x00000001u;
+        const uint japan = 0x00000002u;
+        const uint europe = 0x00000004u;
+
+        if ((gameRegion & northAmerica) != 0)
+        {
+            return EepromSettings.RegionNorthAmerica;
+        }
+
+        if ((gameRegion & europe) != 0)
+        {
+            return EepromSettings.RegionEurope;
+        }
+
+        if ((gameRegion & japan) != 0)
+        {
+            return EepromSettings.RegionJapan;
+        }
+
+        return EepromSettings.RegionAuto;
+    }
+
+    /// <summary>
+    /// Resolves the EEPROM language. <c>auto</c> follows the shell/UI locale;
+    /// an unsupported locale uses English.
+    /// </summary>
+    /// <param name="language">Configured language key.</param>
+    /// <param name="shellLanguage">Shell locale key, including <c>system</c>.</param>
+    /// <returns>A concrete EEPROM language key.</returns>
+    public static string ResolveEepromLanguage(string language, string shellLanguage)
+    {
+        if (!string.Equals(language, EepromSettings.LanguageAuto, StringComparison.Ordinal))
+        {
+            return language;
+        }
+
+        string locale = string.Equals(shellLanguage, Localizer.SystemLocale, StringComparison.Ordinal)
+            ? Localizer.ResolveSystemLocale()
+            : shellLanguage;
+        return locale switch
+        {
+            "ja" => EepromSettings.LanguageJapanese,
+            "de" => EepromSettings.LanguageGerman,
+            "fr" => EepromSettings.LanguageFrench,
+            "es" => EepromSettings.LanguageSpanish,
+            "it" => EepromSettings.LanguageItalian,
+            "ko" => EepromSettings.LanguageKorean,
+            "zh" => EepromSettings.LanguageChinese,
+            "pt-br" => EepromSettings.LanguagePortuguese,
+            _ => EepromSettings.LanguageEnglish,
+        };
+    }
+
+    /// <summary>
+    /// Resolves the EEPROM video standard. <c>auto</c> follows the resolved
+    /// region: NTSC-M for North America, NTSC-J for Japan and PAL-I for Europe.
+    /// With no resolved region it also stays <c>auto</c>, preserving the EEPROM.
+    /// </summary>
+    /// <param name="videoStandard">Configured video-standard key.</param>
+    /// <param name="region">Resolved EEPROM region key.</param>
+    /// <returns>A concrete EEPROM video-standard key, or <c>auto</c>.</returns>
+    public static string ResolveEepromVideoStandard(string videoStandard, string region)
+    {
+        if (!string.Equals(videoStandard, EepromSettings.VideoAuto, StringComparison.Ordinal))
+        {
+            return videoStandard;
+        }
+
+        return region switch
+        {
+            EepromSettings.RegionJapan => EepromSettings.VideoNtscJ,
+            EepromSettings.RegionEurope => EepromSettings.VideoPalI,
+            EepromSettings.RegionNorthAmerica => EepromSettings.VideoNtscM,
+            _ => EepromSettings.VideoAuto,
+        };
     }
 
     /// <summary>

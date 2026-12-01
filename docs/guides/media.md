@@ -69,7 +69,7 @@ the offending entry. Entry-form archives have no such limit.
 > not the video partition. Use a packer that understands XGD layout, or start
 > from an optimized XISO.
 
-### Chihiro netboot (`.bin`)
+### Chihiro netboot (`.bin`) and GD-ROM sources
 
 A `.bin` in the library is a Sega Chihiro **FATX netboot image**: a raw image
 loaded into the Chihiro DIMM, not an Xbox disc, not a raw GD-ROM track and not a
@@ -77,11 +77,16 @@ firmware file. Launching one selects the Chihiro machine and uses the firmware
 folder from **Settings → System → Sega Chihiro**. Netboot images normally start
 with the ASCII bytes `FATX`.
 
-An Xbox-format Chihiro ISO converts in Settings or with
-`XGrid.Cli chihiro-netboot`; a Redump cue/bin set or MAME `.chd` converts in
-Settings or with `XGrid.Cli chihiro-redump` and the game's MAME key ZIP. See
-[Sega Chihiro](chihiro.md) for which files in a typical archive set are usable
-and which titles are supported.
+**File → Open Chihiro GD-ROM...** also accepts a Redump `.cue`/`.bin` set, a
+MAME `.chd`, a ZIP or an `XBOXOG - Chihiro` ISO. The first launch prepares and
+caches the FATX image under `<data>/chihiro-cache/`; later launches reuse it. A
+Redump or CHD source needs the game's small MAME key ZIP, which XGrid asks for
+once and remembers.
+
+Standalone conversion remains in Settings or the CLI: an Xbox-format Chihiro
+ISO uses `XGrid.Cli chihiro-netboot`; a Redump cue/bin set or MAME `.chd` uses
+`XGrid.Cli chihiro-redump` and the key. See [Sega Chihiro](chihiro.md) for which
+files in a typical archive set are usable and which titles are supported.
 
 ### XBE
 
@@ -95,8 +100,9 @@ game in the Library inserts the new disc without power-cycling. **File → Eject
 Disc** (`Ctrl+E`) opens the tray and leaves it empty.
 
 The core runs the block-layer change on its own loop, so the picture keeps
-running while the disc is swapped. Both actions need in-process core hosting.
-With a separate core process, power off before changing the disc.
+running while the disc is swapped. Both actions work in-process and through the
+separate-process control channel; if the channel is unavailable, power off
+before changing the disc.
 
 A multi-disc game that asks for the next disc accepts the swap directly. The new
 image can be ISO/XISO (optimized or Redump), CHD, CCI or ZArchive, and the tray
@@ -129,10 +135,12 @@ XGrid ships none of these. See
 | `.iso` optimized XISO | Yes | Yes | Game partition at sector 0. |
 | `.iso` full Redump | Yes | Yes | XGD partition offset detected automatically. |
 | `.xiso` | Yes | Yes | Treated like an ISO. |
-| `.chd` | Yes | Yes | Real-time decode and partition-offset detection. |
+| `.chd` | Yes | Yes | Xbox disc, or a Chihiro GD-ROM through **File → Open Chihiro GD-ROM...** |
 | `.cci` | Yes | Yes | Single part or split set; LZ4 sectors decoded on demand. |
 | `.zar` | Yes | Yes | Entry form or synthesized file tree. |
 | `.bin` | Yes | Chihiro | Netboot FATX image for the Sega Chihiro; not an Xbox disc. |
+| `.cue` + `.bin` tracks | No | Chihiro | GD-ROM source through **File → Open Chihiro GD-ROM...**; key needed. |
+| `.zip` (Chihiro set) | No | Chihiro | Cue/bin, CHD or XBOXOG ISO through **File → Open Chihiro GD-ROM...**; key needed for a GD-ROM. |
 | `.xbe` | Yes | No | Inspection only. |
 | HDD raw/qcow2 | Settings | Boot | Dashboard and save states. |
 

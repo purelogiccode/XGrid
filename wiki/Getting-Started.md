@@ -48,7 +48,7 @@ The same fields stay available in **Settings → System**:
 
 1. Set **BIOS image**, **MCPX boot ROM**, **EEPROM image** and **Hard-disk
    image**.
-2. Leave **Guest memory** at 64 MB for a retail console.
+2. Leave **Guest memory** at 64 MB for a retail console (128 MB debug kit, 256 MB experimental).
 3. Keep **Core hosting** at **In-process (recommended)** on Windows.
 4. Click **Save settings**.
 5. Open **Settings → Library** and add your game folders.
@@ -65,6 +65,7 @@ The same fields stay available in **Settings → System**:
 | `<data>/xemu/xemu.log` | Core log (separate-process mode). |
 | `<data>/xemu/audio.wav` | WAV capture. |
 | `<data>/screenshots/` | F8 captures. |
+| `<data>/recordings/` | F9 videos, saved replays and `.xgin` input recordings. |
 | `<data>/covers/` | Local cover art. |
 
 Default data folders:

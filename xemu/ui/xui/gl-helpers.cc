@@ -62,6 +62,8 @@ typedef struct DecalShader_
     GLint present_filter_loc;
     GLint pass_loc;
     GLint frame_size_loc;
+    GLint color_adjust_loc;
+    GLint overscan_loc;
     GLint palette_loc[256];
 } DecalShader;
 
@@ -252,6 +254,8 @@ uniform uint palette[256];
 uniform int in_PresentFilter;
 uniform int in_Pass;
 uniform vec2 in_FrameSize;
+uniform vec4 in_ColorAdjust;
+uniform float in_Overscan;
 in  vec2 Texcoord;
 out vec4 out_Color;
 
@@ -279,6 +283,31 @@ float gamma_ch(int ch, float col)
 vec4 gamma(vec4 col)
 {
     return vec4(gamma_ch(0, col.r), gamma_ch(1, col.g), gamma_ch(2, col.b), col.a);
+}
+
+/*
+ * User colour adjustments run after the DAC palette, so they change the
+ * displayed picture without touching guest colour output. Values arrive
+ * normalised from the shell: brightness/contrast/saturation are -1..1 and
+ * gamma is 0.5..3.0.
+ */
+vec3 adjust_color(vec3 col)
+{
+    float brightness = in_ColorAdjust.x;
+    float contrast = 1.0 + in_ColorAdjust.y;
+    float saturation = 1.0 + in_ColorAdjust.z;
+    float display_gamma = max(in_ColorAdjust.w, 0.01);
+
+    col = pow(max(col, vec3(0.0)), vec3(1.0 / display_gamma));
+    col = (col - 0.5) * contrast + 0.5 + brightness;
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(vec3(luma), col, saturation);
+    return clamp(col, 0.0, 1.0);
+}
+
+vec2 crop_uv(vec2 uv)
+{
+    return mix(vec2(in_Overscan), vec2(1.0 - in_Overscan), uv);
 }
 
 vec2 clamp_uv(vec2 uv)
@@ -656,9 +685,17 @@ void main()
     int filter_mode = in_PresentFilter;
     vec2 uv = Texcoord;
 
+    /*
+     * FSR pass 1 samples the intermediate EASU texture, which already covers
+     * the cropped source region, so it must not crop a second time.
+     */
+    if (filter_mode != FILTER_FSR || in_Pass == 0) {
+        uv = crop_uv(uv);
+    }
+
     if (filter_mode == FILTER_FSR) {
         out_Color = in_Pass == 1
-            ? vec4(fsr_rcas(uv), 1.0)
+            ? vec4(adjust_color(fsr_rcas(uv)), 1.0)
             : vec4(fsr_easu(uv), 1.0);
         return;
     }
@@ -672,7 +709,7 @@ void main()
     }
 
     if (filter_mode == FILTER_CAS) {
-        out_Color = vec4(cas_filter(uv), 1.0);
+        out_Color = vec4(adjust_color(cas_filter(uv)), 1.0);
         return;
     }
 
@@ -687,7 +724,8 @@ void main()
         source = texture(tex, uv);
     }
 
-    out_Color.rgba = present_filter(gamma(source), uv);
+    out_Color.rgba =
+        present_filter(vec4(adjust_color(gamma(source).rgb), source.a), uv);
 }
 )";
 
@@ -749,6 +787,8 @@ void main() {
     s->present_filter_loc = glGetUniformLocation(s->prog, "in_PresentFilter");
     s->pass_loc = glGetUniformLocation(s->prog, "in_Pass");
     s->frame_size_loc = glGetUniformLocation(s->prog, "in_FrameSize");
+    s->color_adjust_loc = glGetUniformLocation(s->prog, "in_ColorAdjust");
+    s->overscan_loc = glGetUniformLocation(s->prog, "in_Overscan");
     for (int i = 0; i < 256; i++) {
         char name[64];
         snprintf(name, sizeof(name), "palette[%d]", i);
@@ -1363,6 +1403,45 @@ static void EnsureFsrTarget(int width, int height)
     g_fsr_height = height;
 }
 
+static int ClampPictureValue(int value, int minimum, int maximum)
+{
+    return value < minimum ? minimum : value > maximum ? maximum : value;
+}
+
+static void GetColorAdjust(float values[4])
+{
+    int brightness = g_config.display.color.brightness;
+    int contrast = g_config.display.color.contrast;
+    int saturation = g_config.display.color.saturation;
+    int gamma = g_config.display.color.gamma;
+
+    xgrid_present_color(&brightness, &contrast, &saturation, &gamma);
+
+    values[0] = ClampPictureValue(brightness, XGRID_COLOR_MIN,
+                                  XGRID_COLOR_MAX) / 100.0f;
+    values[1] = ClampPictureValue(contrast, XGRID_COLOR_MIN,
+                                  XGRID_COLOR_MAX) / 100.0f;
+    values[2] = ClampPictureValue(saturation, XGRID_COLOR_MIN,
+                                  XGRID_COLOR_MAX) / 100.0f;
+    values[3] = ClampPictureValue(gamma, XGRID_GAMMA_MIN,
+                                  XGRID_GAMMA_MAX) / 100.0f;
+}
+
+static void GetGeometry(bool *integer_scale, int *overscan)
+{
+    int integer = g_config.display.geometry.integer_scale ? 1 : 0;
+    int amount = g_config.display.geometry.overscan;
+
+    xgrid_present_geometry(&integer, &amount);
+
+    if (integer_scale != NULL) {
+        *integer_scale = integer != 0;
+    }
+    if (overscan != NULL) {
+        *overscan = ClampPictureValue(amount, 0, XGRID_OVERSCAN_MAX);
+    }
+}
+
 void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
 {
     glActiveTexture(GL_TEXTURE0);
@@ -1419,6 +1498,19 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
     glBindVertexArray(s->vao);
     glUniform1i(s->tex_loc, 0);
     glUniform1i(s->present_filter_loc, filter);
+
+    float color_adjust[4];
+    GetColorAdjust(color_adjust);
+    if (s->color_adjust_loc >= 0) {
+        glUniform4f(s->color_adjust_loc, color_adjust[0], color_adjust[1],
+                    color_adjust[2], color_adjust[3]);
+    }
+
+    int overscan;
+    GetGeometry(NULL, &overscan);
+    if (s->overscan_loc >= 0) {
+        glUniform1f(s->overscan_loc, overscan / 100.0f);
+    }
 
     const uint8_t *palette = nv2a_get_dac_palette();
     for (int i = 0; i < 256; i++) {
@@ -1535,26 +1627,56 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip)
         }
     }
 
+    /*
+     * Integer scaling uses the largest whole multiple of the aspect-corrected
+     * picture that fits. It deliberately overrides the fit mode: the picture
+     * is centred with black borders instead of being stretched. The normal
+     * fractional scale is kept when the window is smaller than one multiple.
+     */
+    bool integer_scale;
+    GetGeometry(&integer_scale, NULL);
+    if (integer_scale && tw > 0 && th > 0) {
+        float t_ratio = GetDisplayAspectRatio(tw, th);
+        float logical_w = t_ratio * (float)th;
+        float fit = fminf((float)width / logical_w, (float)height / (float)th);
+        int multiple = (int)floorf(fit);
+        if (multiple >= 1) {
+            scale[0] = logical_w * (float)multiple / (float)width;
+            scale[1] = (float)(th * multiple) / (float)height;
+        }
+    }
+
     RenderFramebuffer(tex, width, height, flip, scale);
 }
 
-bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, int max_width, int max_height)
+bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
+                            int *out_width, int *out_height, int max_width,
+                            int max_height)
 {
     int width, height;
+
+    if (tex == 0) {
+        return false;
+    }
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
 
     width = height * GetDisplayAspectRatio(width, height);
 
     if (!max_width) max_width = width;
     if (!max_height) max_height = height;
     ScaleDimensions(width, height, max_width, max_height, &width, &height);
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
 
-    std::vector<uint8_t> pixels;
-    pixels.resize(width * height * 3);
+    rgb.resize((size_t)width * (size_t)height * 3);
 
     Fbo fbo(width, height);
     fbo.Target();
@@ -1566,8 +1688,27 @@ bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, in
     glPixelStorei(GL_PACK_ROW_LENGTH, width);
     glPixelStorei(GL_PACK_IMAGE_HEIGHT, height);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
     fbo.Restore();
+
+    if (out_width) {
+        *out_width = width;
+    }
+    if (out_height) {
+        *out_height = height;
+    }
+    return true;
+}
+
+bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, int max_width, int max_height)
+{
+    int width = 0, height = 0;
+    std::vector<uint8_t> pixels;
+
+    if (!RenderFramebufferToRgb(tex, flip, pixels, &width, &height, max_width,
+                                max_height)) {
+        return false;
+    }
 
     return fpng::fpng_encode_image_to_memory(pixels.data(), width, height, 3, png);
 }

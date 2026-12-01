@@ -33,8 +33,31 @@ supply your own legally obtained files.
 
 Windows 10/11 x64 and ARM64 have the full shell integration. The Linux x64 and
 ARM64 archives/AppImages and the macOS Apple Silicon DMG bundle the standalone
-core, which runs in its own window; save states, pause and disc swap need the
-Windows in-process path.
+core, which runs in its own window. Save states, pause/step, speed and disc swap
+reach it through the local control channel; video/input recording, instant
+replay and guest memory still need the Windows in-process core.
+
+## Can I record video or save an instant replay?
+
+Yes, with in-process core hosting on Windows. Press `F9` to start or stop an
+MP4 video recording (MJPEG AVI without x264) and `Ctrl+F9` to save the last
+moments from the core's replay buffer. Files go to `<data>/recordings/`.
+Recording is video-only in this release and needs the in-process core because
+the shell never receives the picture. See
+[Video recording and instant replay](../guides/recording.md).
+
+Input recording is separate: **Emulation > Record Input...** captures the pad
+stream, and **Replay Input...** applies it after you load a save state. See
+[Input recording and replay](../guides/input-recording.md).
+
+## How do I change the console region without editing the EEPROM?
+
+Use **Settings > System > Console profile**. Auto region reads the game's XBE
+certificate; otherwise pick North America, Japan or Europe, plus a language and
+video standard. The core writes those fields into the configured `eeprom.bin`
+and preserves its serial, MAC, HDD key and online key. The AV pack stays under
+Graphics. See
+[Configuration](configuration.md#eeprom-profile).
 
 ## Does it need .NET installed?
 
@@ -71,7 +94,7 @@ cannot start.
 - CHD — real-time decode, including full Redump CHDs.
 - CCI — single or split, real-time LZ4 decode.
 - ZAR — real-time decode for entry-form and file-tree archives.
-- Chihiro `.bin` — netboot images.
+- Chihiro `.bin` - netboot images; `.cue`, `.chd` and `.zip` through **File → Open Chihiro GD-ROM...**.
 - XBE — inspection only.
 
 See [Media formats](../guides/media.md).
@@ -85,12 +108,13 @@ is refused with the offending name.
 
 ## Can XGrid play Sega Chihiro games?
 
-Yes, with **netboot `.bin` images** and the Chihiro firmware. Open
-**Settings → System → Sega Chihiro**, choose the folder with the five firmware
-files, then launch a `.bin` from the Library. Xbox-format Chihiro ISOs convert in
-Settings or with `XGrid.Cli chihiro-netboot`; Redump cue/bin sets and MAME `.chd`
-files convert with the game's key ZIP. XGrid does not boot `.cue` GD-ROM sets
-directly. See [Sega Chihiro](../guides/chihiro.md).
+Yes, with **netboot `.bin` images** or **direct GD-ROM sources** and the Chihiro
+firmware. Open **Settings → System → Sega Chihiro**, choose the folder with the
+five firmware files, then launch a `.bin` from the Library. For a cue/bin set,
+CHD, ZIP or XBOXOG ISO, use **File → Open Chihiro GD-ROM...**; the first launch
+prepares and caches the FATX image. A GD-ROM needs its MAME key ZIP. Standalone
+conversion remains in Settings and the CLI. See
+[Sega Chihiro](../guides/chihiro.md).
 
 ## Can I use a split CCI set?
 
@@ -106,7 +130,7 @@ normal shutdown; a core fault always stays open so the error is visible.
 
 ## Can XGrid resume where I left off?
 
-Yes, with in-process core hosting. Enable **Save state before power off** and
+Yes. Enable **Save state before power off** and
 **Resume the saved session** under **Settings → System → Session**. XGrid writes
 an automatic `xgrid-session` snapshot and restores it when Power On / Off starts
 the dashboard. Launching a game from the Library starts it fresh. The
@@ -125,8 +149,9 @@ default with a warning in **Activity**.
 
 ## Do save states work in the separate process?
 
-No. They require the in-process core ABI. Switch **Core hosting** to
-**In-process (recommended)** on Windows.
+Yes. The shell reaches the same snapshot store through the core's local control
+channel on Windows, Linux and macOS. Video/input recording, instant replay and
+guest memory access still need in-process hosting.
 
 ## Where are save states stored?
 
@@ -165,9 +190,10 @@ direct-link settings. See [Network play](../guides/network-play.md).
 
 ## Can I swap discs while the console is running?
 
-Yes, with in-process hosting on Windows. Use `Ctrl+O`, the toolbar **Open**
-button, or click another Library game. `Ctrl+E` ejects. With a separate core
-process, power off before changing the disc.
+Yes. Use `Ctrl+O`, the toolbar **Open** button, or click another Library game.
+`Ctrl+E` ejects. Both hosting modes support live disc changes through the core
+control channel; if the channel is unavailable, power off before changing the
+disc.
 
 ## How do I update?
 

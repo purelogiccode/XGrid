@@ -55,6 +55,20 @@ public sealed class TitleOverrideItemTests
     }
 
     [Fact]
+    public void Experimental256MbRoundTripsThroughTheRow()
+    {
+        var item = new TitleOverrideItem(
+            @"C:\games\a.iso",
+            new TitleOverride { RamMb = 256 },
+            _ => { },
+            ["OPENGL", "NULL"]);
+
+        TitleOverride value = item.ToOverride();
+
+        Assert.Equal(256, value.RamMb);
+    }
+
+    [Fact]
     public void RendererOptionsFollowTheCoreBuild()
     {
         var item = new TitleOverrideItem(

@@ -24,6 +24,9 @@
 #include <glslang/Include/glslang_c_interface.h>
 #include <stdio.h>
 
+/* Bump when the GLSL source generator or compiler settings change. */
+#define VK_SPV_CACHE_KEY_VERSION 1
+
 static const glslang_resource_t
     resource_limits = { .max_lights = 32,
                         .max_clip_planes = 6,
@@ -394,8 +397,31 @@ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     ShaderModuleInfo *info = g_malloc0(sizeof(*info));
     info->refcnt = 0;
     info->glsl = strdup(glsl);
-    info->spirv = pgraph_vk_compile_glsl_to_spv(
-        r, vk_shader_stage_to_glslang_stage(stage), glsl);
+
+    g_autofree char *key =
+        g_strdup_printf("%u:%u:%u:%s", VK_SPV_CACHE_KEY_VERSION, stage,
+                        r->vk_api_version, glsl);
+    g_autofree char *hash =
+        g_compute_checksum_for_string(G_CHECKSUM_SHA256, key, -1);
+    g_autofree char *name = g_strdup_printf("spirv-%s.spv", hash);
+
+    info->spirv = pgraph_vk_cache_load(name);
+    if (info->spirv != NULL &&
+        (info->spirv->len < sizeof(uint32_t) ||
+         info->spirv->len % sizeof(uint32_t) != 0 ||
+         ((const uint32_t *)info->spirv->data)[0] != 0x07230203u)) {
+        g_byte_array_unref(info->spirv);
+        info->spirv = NULL;
+    }
+
+    if (info->spirv == NULL) {
+        info->spirv = pgraph_vk_compile_glsl_to_spv(
+            r, vk_shader_stage_to_glslang_stage(stage), glsl);
+        if (info->spirv != NULL && info->spirv->len != 0) {
+            pgraph_vk_cache_store(name, info->spirv->data, info->spirv->len);
+        }
+    }
+
     info->module = pgraph_vk_create_shader_module_from_spv(r, info->spirv);
     init_layout_from_spv(info);
     return info;

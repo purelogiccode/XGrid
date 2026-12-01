@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0030`; 24 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0040`; 34 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,12 +30,12 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 45 |
-| Lines added/removed in those files | about +5,400 / −130 |
-| Patch files in the current record | 24 |
+| Existing upstream source/build files changed | 55 |
+| Lines added/removed in those files | about +6,159 / -205 |
+| Patch files in the current record | 34 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
-| Files under `xemu/xgrid-core/` (including vendored libchdr/libCCI) | 82 |
+| Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -46,13 +46,17 @@ hooks.
 | Capability | Upstream xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
 | **Process model** | Standalone `xemu.exe` / `xemu` | Standalone binary **plus** `xgrid_core.dll` for in-process hosting |
-| **Shell integration** | None | Embedding, four-pad input sink, core-side filter/overlay, screenshots, playback and disc requests |
+| **Shell integration** | None | Embedding, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
+| **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
-| **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL **plus** the Direct3D 11 development backend, disabled in release |
+| **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL **plus** the Direct3D 11 development backend, disabled in release; Vulkan keeps disk-backed SPIR-V and pipeline caches |
+| **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, integer scaling and overscan cropping selected by the shell |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
 | **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace and guest virtual-clock scale; the shell uses 4× and can reach both hosting modes |
-| **Save states** | Core snapshot UI | Core snapshots exposed through the shell ABI as four slots and a session state |
+| **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the in-process ABI or the separate-process control channel |
+| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the ABI and control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports and exports 8 MB FATX cards |
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
+| **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to an existing EEPROM, preserving its keys and identity; the shell resolves the region from the disc's XBE certificate |
 | **Audio** | QEMU audio backends | Backends **plus** DirectSound device GUIDs and the `-audio-drivers` probe |
 | **Build** | Upstream Meson options | `xgrid_vulkan`, `xgrid_d3d11`, the `xgrid-core` subdir, the Windows DLL and Windows ARM64 build fixes |
 
@@ -61,7 +65,7 @@ hooks.
 | Patch | Area | Existing upstream files touched |
 | --- | --- | --- |
 | `0007-ui-in-process-core.patch` | In-process host, thread stack, `sigsetjmp` shim, library mode, `xgrid_core.dll` | `include/qemu/thread.h`, `include/system/os-win32.h`, `meson.build`, `ui/xemu.c`, `util/oslib-win32.c`, `util/qemu-thread-win32.c` |
-| `0008-ui-shell-pads.patch` | Bind a controller to every port the keyboard did not take | `ui/xemu-input.c`, `ui/xemu-input.h` |
+| `0008-ui-shell-pads.patch` | Bind a controller to every port the keyboard did not take and return XID rumble to the shell pads | `ui/xemu-input.c`, `ui/xemu-input.h` |
 | `0009-ui-fast-forward.patch` | Vblank pace multiplier | `ui/xemu.c`, `ui/xemu-run.h` |
 | `0010-ui-presentation-filter-overlay.patch` | Core-side presentation filter and FPS overlay | `ui/xui/gl-helpers.cc`, `ui/xui/main.cc` |
 | `0011-ui-dxgi-exit-cleanup.patch` | Do not call GL after the context is gone | `ui/xui/win32-dxgi-present.cc` |
@@ -84,6 +88,16 @@ hooks.
 | `0028-build-winarm64.patch` | Move the MinGW system libraries to the link line and add the AArch64 context save/restore path | `build.sh`, `util/oslib-win32.c` |
 | `0029-winarm64-setjmp.patch` | Use the MinGW-w64 CRT `setjmp`/`longjmp` pair on AArch64 | `include/system/os-win32.h`, `util/oslib-win32.c` |
 | `0030-winarm64-disable-compat-reporter.patch` | Omit the compatibility reporter from the Windows ARM64 build | `ui/xui/compat.cc`, `ui/xui/compat.hh`, `ui/xui/main.cc`, `ui/xui/menubar.cc` |
+| `0031-ui-recording-hook.patch` | Sample the core's composed picture for H.264 MP4 / MJPEG AVI recording and instant replay | `ui/xui/gl-helpers.cc`, `ui/xui/gl-helpers.hh`, `ui/xui/main.cc` |
+| `0032-core-eeprom-profile.patch` | Apply a configurable EEPROM region/language/video-standard profile without changing the file's keys | `config_spec.yml`, `hw/xbox/eeprom_generation.c`, `hw/xbox/eeprom_generation.h`, `system/vl.c` |
+| `0033-ui-fast-forward-hooks.patch` | Keep the shell's fast-forward message working through the Chihiro raw-input hook and apply the pace on the core loop | `ui/xemu.c`, `ui/xemu-run.h`, `ui/xemu-input.c` |
+| `0034-ui-shell-rumble.patch` | Return XID rumble from shell-bound pads through the input sink and stop it when a pad is unbound | `ui/xemu-input.c` |
+| `0035-vk-disk-cache.patch` | Persist the Vulkan pipeline cache and generated SPIR-V modules in a verified on-disk cache | `hw/xbox/nv2a/pgraph/vk/*` |
+| `0036-core-colour-geometry.patch` | Add final-blit colour adjustments, integer scaling and overscan cropping | `config_spec.yml`, `ui/xui/gl-helpers.cc` |
+| `0037-d3d11-anisotropy.patch` | Apply the guest's anisotropic filtering request in the Direct3D 11 sampler cache | `hw/xbox/nv2a/pgraph/d3d11/texture.c` |
+| `0038-ui-control-channel.patch` | Start the separate-process control channel beside the machine and stop it on shutdown | `ui/xemu.c` |
+| `0039-core-256mb-mem.patch` | Allow and map the experimental 256 MB `sys.mem_limit` value | `config_spec.yml`, `system/vl.c` |
+| `0040-ui-xmu-manager.patch` | Report memory-unit bind/unbind to the manager and restore cards on shell-bound pads | `ui/xemu-input.c` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -95,18 +109,23 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 
 | Path | What it adds |
 | --- | --- |
-| `abi/xgrid-core.c`, `abi/xgrid-core.h` | In-process start/stop/join/version, playback, screenshot, disc and snapshot requests. |
+| `abi/xgrid-core.c`, `abi/xgrid-core.h` | In-process start/stop/join/version, playback, screenshot, diagnostics, recording/replay, guest memory, disc and snapshot requests. |
 | `abi-baseline.json` | Version, upstream commit and ABI export list checked by `scripts/core-baseline.ps1`. |
 | `block/xgrid-iso.c` | Shared XDVDFS descriptor search and XGD game-partition offset detection. |
 | `block/xgridiso.c` | ISO/XISO block driver that maps the game partition to LBA 0. |
 | `block/xgridchd.c` | CHD block driver, decoding hunks on demand through libchdr. |
 | `block/xgridcci.c` | CCI block driver with LZ4 sectors through libCCI, split-part discovery and offset mapping. |
 | `block/xgridzar.c` | ZArchive block driver; entry-form ISO or synthesized file-tree XDVDFS volume. |
-| `display/xgrid-display.c`, `.h` | Core-side presentation filter/overlay selection and the headless shared-memory frame sink (`XGDS`). |
-| `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 32-byte record per Xbox pad. |
+| `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry selection, frame pacing and the headless shared-memory frame sink (`XGDS`). |
+| `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
+| `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
+| `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
+| `memory/xgrid-memory.c`, `.h` | RAM-only guest physical memory read/write and a polling hash for tools. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback and the in-memory instant-replay ring. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 and its LZMA decoder (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI 0.1, built against the host LZ4 (GPL-2.0-or-later). |
-| `meson.build` | Wires the drivers, display, input and ABI into the same object set as the emulator. |
+| `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 baseline JPEG encoder (public domain or MIT). |
+| `meson.build` | Wires the drivers, display, input, recording and ABI into the same object set as the emulator. |
 
 The block drivers share one game-partition detector. It probes offset `0` first
 (optimized XISO) and then the retail XGD offsets `0x0FD90000`, `0x02080000`,
@@ -145,7 +164,7 @@ LGPL-2.1-or-later and DES BSD-3-Clause); provenance is in
 `xemu/hw/xbox/nv2a/pgraph/d3d11/` (15 files) and
 `xemu/hw/xbox/nv2a/pgraph/hlsl/` (9 files) add a native Windows renderer:
 
-- D3D11 device and context, surface/zeta caches, texture cache and pipeline state;
+- D3D11 device and context, surface/zeta caches, texture cache and pipeline state, including the guest's anisotropic filtering request;
 - HLSL vertex and pixel shader translation;
 - CPU vertex decoding, draw submission, occlusion queries and report readback;
 - presentation through a D3D11 readback into the core's GL display texture.
@@ -159,6 +178,7 @@ It is a **preview** backend. It is compiled only on Windows and only offered whe
 | --- | --- |
 | `block/blkmemory.c`, `include/block/blkmemory.h` | Memory-region-backed block driver used by the Chihiro DIMM. |
 | `ui/xemu-run.h` | Fast-forward/shutdown entry points for the embedded core. |
+| `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |
 | `dependencies.json`, `msys2-packages.lock` | Native dependency inventory and the Windows build-host package lock. |
@@ -187,10 +207,17 @@ emulation behavior.
 
 ### Input
 
-Upstream reads controllers through SDL. XGrid adds a 144-byte shared section
-(`XGDI`) with four 32-byte pad records. The shell publishes keyboard and XInput
-state for players 1–4; the core binds a synthetic controller to each port the
+Upstream reads controllers through SDL. XGrid adds a 208-byte shared section
+(`XGDI`) with four 48-byte pad records (32-byte input plus a 16-byte rumble
+tail). The shell publishes keyboard and XInput
+state for players 1-4; the core binds a synthetic controller to each port the
 keyboard did not take. Bindings are not written into the core configuration.
+
+The same input path feeds an optional `.xgin` recorder. It stores changed pad
+samples with virtual-time offsets and guest frame numbers; replay feeds them
+back ahead of the live section at the same virtual times. The shell selects the
+file, and a matching save state supplies the machine state. See
+[Input recording and replay](../guides/input-recording.md).
 
 The Chihiro path is separate: its JVS input, mouse/light-gun pointers, player 2
 aim, card insertion and force feedback are implemented in `ui/xemu-input.c` and
@@ -205,6 +232,9 @@ selection. XGrid keeps the picture in the core and adds:
 - nearest, bilinear, scanline, CRT, sharp-bilinear, CRT-curved, bicubic,
   Lanczos, Scale2x, CRT slot, CRT shadow, CAS and FSR 1.0 presentation
   filters in the GPU final blit;
+- final-blit brightness, contrast, saturation and gamma adjustments, integer
+  scaling and overscan cropping; the shell selects them through the ABI and the
+  core applies them to its own picture;
 - an ImGui FPS/frame-time overlay drawn by the core;
 - a core-side presentation pacer with an unlimited or fixed frame-rate limit and
   optional skipping of missed presentation deadlines;
@@ -214,8 +244,10 @@ selection. XGrid keeps the picture in the core and adds:
 
 The shell selects the filter/overlay/pacing through the ABI (or
 `XGRID_PRESENT_FILTER`/`XGRID_FPS_OVERLAY`/`XGRID_FPS_LIMIT`/`XGRID_FRAME_SKIP`
-for a separate process). No shell frame canvas or per-frame Avalonia copy
-exists.
+for a separate process). Colour and geometry use
+`xgrid_core_set_color_adjust` and `xgrid_core_set_geometry`, or the
+`display.color` and `display.geometry` sections of `xemu.toml`. No shell frame
+canvas or per-frame Avalonia copy exists.
 
 ### Playback
 
@@ -227,12 +259,33 @@ Upstream's run loop has no shell-facing pause/step/speed ABI. XGrid adds:
   together, so guest timers, the Xbox TSC and presentation all speed up; the
   virtual-clock scale uses a seqlock because timer/vCPU threads read it while the
   shell changes it;
-- a registered `XGrid.SetSpeed` window message so the separate process gets the
-  same live speed control without an ABI;
+- the loopback control channel, with the registered `XGrid.SetSpeed` window
+  message as a fallback, so the separate process gets the same live speed
+  control;
 - a 50 ms fallback when no display sink is publishing frames.
 
 The shell exposes 4× on `Space` or **Emulation → Fast-Forward** and restores 1× on the next
 toggle, pause or session end.
+
+### Guest memory
+
+Upstream has no host-facing memory API. XGrid adds RAM-only physical access for
+trainers, achievement watchers, save editors and TAS tooling:
+
+- `xgrid_core_memory_read` and `xgrid_core_memory_write` move at most 1 MiB per
+  request through the core's main loop;
+- `xgrid_core_memory_size` reports the guest RAM size;
+- `xgrid_core_memory_hash` returns a 32-bit FNV-1a hash for polling change
+  detection. It is not a CPU watchpoint.
+
+Addresses are validated against RAM, so MMIO and device windows cannot be
+reached. The managed shell exposes the same calls through `ICoreMemory`; the
+control channel does not carry guest memory, so this remains an in-process
+feature.
+
+`sys.mem_limit` also gains an experimental `256` value. The core maps the enum
+explicitly to 64, 128 or 256 MB, so all three use the same machine path; 256 MB
+is outside the default compatibility matrix.
 
 ### Media
 
@@ -254,7 +307,8 @@ used for the initial disc and for a live disc change. CHD/CCI/ZAR are read-only.
 Upstream has its own snapshot UI. XGrid keeps the same QEMU/xemu snapshot
 machinery but exposes it to the shell as four named slots and one automatic
 session state. Requests are queued on the core's main loop because the block
-layer and the GL thumbnail require that thread; the shell polls status.
+layer and the GL thumbnail require that thread; the shell polls status. A
+separate process reaches the same requests over the loopback control channel.
 
 `0019` changes the all-device snapshot path to skip devices that cannot
 snapshot. An explicit device list still gets the strict check. This is what lets
@@ -305,7 +359,7 @@ because they carry more than one feature.
 | `block/meson.build` | Build `blkmemory.c` into the system sources. |
 | `block/snapshot.c` | Skip non-snapshot-capable devices in the all-device path; keep the strict check for explicit lists. |
 | `build.sh` | Keep the MinGW system libraries on the link line instead of in `CFLAGS`, so the Windows ARM64 build does not treat them as unused compile arguments. |
-| `config_spec.yml` | Add `general.shader_cache_dir`, the `D3D11` renderer value, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
+| `config_spec.yml` | Add `general.shader_cache_dir`, the `D3D11` renderer value, `display.color`/`display.geometry`, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |
@@ -338,7 +392,7 @@ because they carry more than one feature.
 | `ui/xemu.c` | Add library mode, the audio probe, fast-forward, the display sink and the standalone run split. |
 | `ui/xui/compat.cc` | Compile the compatibility reporter only on non-ARM64 Windows. |
 | `ui/xui/compat.hh` | Keep the compatibility reporter declaration off the Windows ARM64 build. |
-| `ui/xui/gl-helpers.cc` | Add the presentation filter shader, filter uniforms and the Chihiro gun viewport mapping. |
+| `ui/xui/gl-helpers.cc` | Add the presentation filter shader, colour/geometry uniforms, filter uniforms and the Chihiro gun viewport mapping. |
 | `ui/xui/main.cc` | Draw the FPS overlay, honor gun-mode menu suppression, handle screenshot requests and Chihiro state; omit the ARM64 compatibility reporter. |
 | `ui/xui/menubar.cc` | Hide the compatibility-reporter menu item on Windows ARM64. |
 | `ui/xui/notifications.cc` | Implement the warning notification. |

@@ -10,6 +10,7 @@
 
 #include "xgrid-display.h"
 
+#include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,6 +44,12 @@ static uint64_t g_frame;
 /* -1 means "not selected yet": the environment or the core config decides. */
 static atomic_int g_present_filter = ATOMIC_VAR_INIT(-1);
 static atomic_int g_present_overlay = ATOMIC_VAR_INIT(-1);
+static atomic_int g_present_brightness = ATOMIC_VAR_INIT(INT_MIN);
+static atomic_int g_present_contrast = ATOMIC_VAR_INIT(INT_MIN);
+static atomic_int g_present_saturation = ATOMIC_VAR_INIT(INT_MIN);
+static atomic_int g_present_gamma = ATOMIC_VAR_INIT(INT_MIN);
+static atomic_int g_present_integer_scale = ATOMIC_VAR_INIT(-1);
+static atomic_int g_present_overscan = ATOMIC_VAR_INIT(INT_MIN);
 static atomic_int g_frame_limit = ATOMIC_VAR_INIT(-1);
 static atomic_int g_frame_skip = ATOMIC_VAR_INIT(-1);
 static atomic_int g_embed = ATOMIC_VAR_INIT(-1);
@@ -143,6 +150,85 @@ bool xgrid_present_overlay(void)
     value = enabled != NULL && enabled[0] == '1' ? 1 : 0;
     atomic_store_explicit(&g_present_overlay, value, memory_order_release);
     return value != 0;
+}
+
+int xgrid_present_set_color(int brightness, int contrast, int saturation,
+                            int gamma)
+{
+    if (brightness < XGRID_COLOR_MIN || brightness > XGRID_COLOR_MAX ||
+        contrast < XGRID_COLOR_MIN || contrast > XGRID_COLOR_MAX ||
+        saturation < XGRID_COLOR_MIN || saturation > XGRID_COLOR_MAX ||
+        gamma < XGRID_GAMMA_MIN || gamma > XGRID_GAMMA_MAX) {
+        return -1;
+    }
+
+    atomic_store_explicit(&g_present_brightness, brightness,
+                          memory_order_release);
+    atomic_store_explicit(&g_present_contrast, contrast,
+                          memory_order_release);
+    atomic_store_explicit(&g_present_saturation, saturation,
+                          memory_order_release);
+    atomic_store_explicit(&g_present_gamma, gamma, memory_order_release);
+    return 0;
+}
+
+bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
+                         int *gamma)
+{
+    int value =
+        atomic_load_explicit(&g_present_brightness, memory_order_acquire);
+
+    if (value == INT_MIN) {
+        return false;
+    }
+
+    if (brightness != NULL) {
+        *brightness = value;
+    }
+    if (contrast != NULL) {
+        *contrast =
+            atomic_load_explicit(&g_present_contrast, memory_order_acquire);
+    }
+    if (saturation != NULL) {
+        *saturation =
+            atomic_load_explicit(&g_present_saturation, memory_order_acquire);
+    }
+    if (gamma != NULL) {
+        *gamma = atomic_load_explicit(&g_present_gamma, memory_order_acquire);
+    }
+    return true;
+}
+
+int xgrid_present_set_geometry(int integer_scale, int overscan)
+{
+    if (overscan < 0 || overscan > XGRID_OVERSCAN_MAX) {
+        return -1;
+    }
+
+    atomic_store_explicit(&g_present_integer_scale, integer_scale != 0 ? 1 : 0,
+                          memory_order_release);
+    atomic_store_explicit(&g_present_overscan, overscan,
+                          memory_order_release);
+    return 0;
+}
+
+bool xgrid_present_geometry(int *integer_scale, int *overscan)
+{
+    int value =
+        atomic_load_explicit(&g_present_integer_scale, memory_order_acquire);
+
+    if (value < 0) {
+        return false;
+    }
+
+    if (integer_scale != NULL) {
+        *integer_scale = value != 0;
+    }
+    if (overscan != NULL) {
+        *overscan =
+            atomic_load_explicit(&g_present_overscan, memory_order_acquire);
+    }
+    return true;
 }
 
 static int frame_limit_from_environment(void)

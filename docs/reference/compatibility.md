@@ -21,38 +21,47 @@ and renderers.
 | Compressed CHD disc images | Supported (real-time decode, optimized or full Redump) |
 | Compressed CCI disc images | Supported (single part or split set, real-time LZ4 decode) |
 | ZArchive discs | Supported, entry form or synthesized file tree |
-| 64 MB and 128 MB guest RAM | Supported |
+| 64 MB, 128 MB and experimental 256 MB guest RAM | Supported; 256 MB is outside the default compatibility matrix |
 | OpenGL renderer | Supported |
 | Vulkan renderer | Only when the core build includes it |
 | Direct3D 11 renderer | Not enabled in 0.3.0; development-only source |
 | NULL/headless renderer | Supported, no picture |
 | Keyboard input | Supported |
 | XInput controllers, players 1–4 | Supported on Windows |
+| Shell-mapped XInput rumble | Supported on Windows (XID output reports) |
 | Live host audio and WAV capture | Supported through the core |
 | Audio backend and device selection | Supported; the list comes from the core and DirectSound devices are enumerated |
 | Null audio sink for headless runs | Supported (automatic) |
 | Sega Chihiro netboot `.bin` images | Supported with the Chihiro machine; firmware and a FATX netboot image are required |
+| Sega Chihiro GD-ROM sources | Supported through **File → Open Chihiro GD-ROM...**; cue/bin, CHD, ZIP and XBOXOG ISO are prepared and cached on first launch, and a GD-ROM needs its MAME key ZIP |
 | Chihiro cabinet controls, cards and force feedback | Supported; see [Chihiro controls](../guides/chihiro-controls.md) |
-| Four save-state slots | Supported with in-process hosting |
-| Automatic session save/resume | Supported with in-process hosting; one `xgrid-session` snapshot |
+| Four save-state slots | Supported in-process and through the separate-process control channel |
+| Xbox memory units (XMU) | Supported: 8 MB FATX images, attach/eject in both hosting modes, browse and export |
+| Memory-unit save import | Supported for one file at a time; the card must be ejected while the image is rewritten |
+| Automatic session save/resume | Supported in both hosting modes; one `xgrid-session` snapshot |
+| Pause, frame step and speed | Supported in both hosting modes |
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
 | Core FPS overlay | Supported, in-process live; next launch for a separate process |
+| EEPROM region/language/video profile | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
 | Per-title override (memory, renderer, filters) | Supported |
-| Disc swap while running | Supported with in-process hosting |
+| Disc swap while running | Supported in-process and through the separate-process control channel |
 | Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
 | Console screenshots | Core-side with in-process hosting; canvas-only shell capture in a Windows separate process; whole-window fallback when no console or on Linux |
+| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture with in-process hosting; video is video-only in this release |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process with its own window |
 | macOS core | Apple Silicon only; OpenGL/NULL, separate SDL window |
 
 ## Sega Chihiro
 
-Only **FATX netboot `.bin` images** are launchable. Redump cue/bin sets,
-`XBOXOG - Chihiro` ISOs and MAME `.chd` files are conversion sources; a `.bin`
-in the firmware folder is firmware, not a game.
+**FATX netboot `.bin` images** launch directly from the Library. Redump
+cue/bin sets, MAME `.chd` files, ZIPs and `XBOXOG - Chihiro` ISOs launch through
+**File → Open Chihiro GD-ROM...**; the first launch prepares a cached FATX image
+and later launches reuse it. A GD-ROM needs its MAME key ZIP. A `.bin` in the
+firmware folder is firmware, not a game.
 
 | Status | Titles |
 | --- | --- |
@@ -68,13 +77,13 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the integrated emulation host** | In-process hosting, embedded picture, save states, pause/step, live disc swap and shell-mapped pads are Windows-only. The `linux-x64` and `linux-arm64` archives/AppImages and the macOS DMG bundle the standalone core, which presents and reads input through its own window; headless Linux runs use the shared-memory sink too. |
-| **Save states are in-process only** | The separate-process host has no ABI for snapshot control, so manual slots and automatic session save/resume require in-process hosting. |
-| **Pause, frame stepping and disc swap need in-process hosting** | Fast-forward also works in a separate process through the core window on Windows. On Linux, power off before changing a disc and use the core's own window for Space fast-forward. |
+| **Windows is the integrated emulation host** | In-process hosting, embedded picture, core-side video/input recording, guest memory and shell-mapped pads are Windows-only. The `linux-x64` and `linux-arm64` archives/AppImages and the macOS DMG bundle the standalone core, which presents and reads input through its own window; headless Linux runs use the shared-memory sink too. |
+| **Control-channel features** | Pause/step, speed, save states and disc changes work in-process and in the separate process through the local control channel. Video/input recording, instant replay and guest memory access still require in-process hosting. |
+| **Separate-process presentation settings** | Presentation filters, colour/geometry, the FPS overlay and pacing are selected at launch through the generated configuration. Changing them live needs in-process hosting; pause/step, speed, snapshots and disc changes are live in both modes. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |
 | **Network play scope** | Two XGrid instances can share one Ethernet segment through the lobby for Xbox System Link, or carry a two-cabinet Chihiro link through the lobby's TCP relay. This is not Xbox Live and does not provide deterministic lockstep. Three- or four-cabinet Chihiro links remain LAN/direct only. |
-| **Chihiro GD-ROMs need conversion** | The ported machine boots FATX netboot `.bin` images. Xbox-format `XBOXOG - Chihiro` ISOs convert in Settings or with `XGrid.Cli chihiro-netboot`; Redump cue/bin sets and MAME `.chd` files convert with the game's MAME key ZIP. Direct GD-ROM emulation is not available. |
+| **Chihiro GD-ROM launch is cached** | The ported machine boots FATX images, not a GD-ROM drive. **File → Open Chihiro GD-ROM...** decrypts a cue/bin set, CHD, ZIP or XBOXOG ISO into `<data>/chihiro-cache/` on first launch and reuses it afterwards. A Redump/CHD source needs its MAME key ZIP; standalone conversion is still available in Settings or the CLI. |
 | **Chihiro network titles need the network firmware** | Put `ver1305.bin` in the firmware folder. MJ2, MJ3, MJ3 Evolution and OutRun 2 SP check its version; the MJ titles then wait for their cabinet network. |
 | **Chihiro audio is incomplete** | Upstream xemu's Chihiro audio emulation can produce silence or missing effects. The WAV capture and the Xbox audio path work. |
 | **Direct3D 11 is disabled in 0.3.0** | The source tree keeps the development backend, but release cores are built without it. OpenGL is the compatibility default. |

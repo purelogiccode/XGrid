@@ -17,7 +17,8 @@ the shell owns everything the user touches.
 ┌───────────────────────────▼──────────────────────────────────┐
 │ XGrid core (xemu 0.8.139 lineage + XGrid changes)            │
 │ QEMU TCG i386 · NV2A · MCPX · APU/ACI · IDE · USB · SMBus    │
-│ xgridiso · xgridcci · xgridchd · xgridzar · display/input/ABI│
+│ xgridiso · xgridcci · xgridchd · xgridzar · display/input   │
+│ record (H.264 MP4 / MJPEG AVI + replay) · ABI                │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -49,8 +50,11 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `abi/xgrid-core.c` | In-process start/stop/join/version, playback and save-state bridge. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
+| `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, and the instant-replay ring. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
+| `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 JPEG encoder (public domain or MIT), used by the AVI fallback. |
+| host `x264` | Optional GPL-2.0-or-later H.264 encoder; the MP4 recorder is built when pkg-config finds it. |
 
 Original edit provenance is recorded in `xemu/xemu-patches/`; XGrid-native
 additions live in `xemu/xgrid-core/`. The original xemu tree is a reference
@@ -76,13 +80,16 @@ a **reference oracle** for validation. They are not the product path.
 - The core's own window is embedded in the game view and paints with its own
   swapchain. The shell copies no frames.
 - The shell publishes pad records to a named shared section.
-- Presentation filters, the FPS overlay, the presented frame-rate limit and
-  frame skipping are core features selected through the ABI
-  (`xgrid_core_set_present_filter`, `xgrid_core_set_fps_overlay`,
-  `xgrid_core_set_fps_limit`, `xgrid_core_set_frame_skip`); the shell never
-  touches a pixel.
-- Save states, pause/resume, frame step, fast-forward and disc swap use the same
-  ABI.
+- Presentation filters, the FPS overlay, the presented frame-rate limit, frame
+  skipping, colour adjustments and integer scaling/overscan are core features
+  selected through the ABI (`xgrid_core_set_present_filter`,
+  `xgrid_core_set_fps_overlay`, `xgrid_core_set_fps_limit`,
+  `xgrid_core_set_frame_skip`, `xgrid_core_set_color_adjust`,
+  `xgrid_core_set_geometry`); the shell never touches a pixel.
+- Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
+  H.264 MP4 video recording (MJPEG AVI fallback) with instant replay, core-side
+  `.xgin` input recording/replay, and RAM-only guest memory read/write/hash for
+  tools use the same ABI.
 - QEMU's global state is single-use: the in-process core hosts one machine per
   shell. A later power-on falls back to the separate process with a log message
   and a toast; restart XGrid to use in-process features again.
@@ -97,25 +104,36 @@ a **reference oracle** for validation. They are not the product path.
 - `XGRID_EMBED=1` asks the core to create its window hidden and titled
   `XGridCore`, ready for the shell to reparent without a flash.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`, `XGRID_FPS_LIMIT` and
-  `XGRID_FRAME_SKIP` carry the initial presentation selection. A live change
-  needs the in-process ABI.
+  `XGRID_FRAME_SKIP` carry the initial presentation selection. Colour and
+  geometry adjustments come from the generated `display.color` and
+  `display.geometry` sections; changing those live still needs the in-process
+  ABI.
+- `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
+  channel. The core binds a random port on `127.0.0.1`, writes the port to the
+  named file and accepts one authenticated shell connection. The shell maps the
+  channel onto the same playback, save-state, disc and memory-unit services it
+  uses in-process.
 - The core writes `xemu.log` in its working directory.
-- Save states, pause/step, fast-forward and live disc swap are not exposed,
-  because the shell has no ABI to call.
+- Video/input recording and guest memory access still need the in-process core;
+  the control channel currently carries pause/step, speed, snapshots and disc
+  changes.
 
 ### Linux
 
 The packaged `linux-x64` and `linux-arm64` archives, the Linux AppImages and the
 macOS app bundle carry the shell, the validation CLI and the standalone core. The shell starts it as a separate process, and the core owns its
 SDL window: presentation, filters, overlay, keyboard and gamepad input stay
-inside the core. The shell keeps the library, settings, logs and screenshots.
+inside the core. The shell keeps the library, settings, logs, screenshots and
+recordings.
 
-Native in-window embedding and the host pad sink are Windows-only, so save
-states, pause/step and disc swap are unavailable there. The macOS app uses the
-same separate-process path.
+Native in-window embedding and the host pad sink are Windows-only. Pause/step,
+save states, speed and disc changes work through the control channel on Linux
+and macOS too; video/input recording and guest memory access remain in-process
+features. The macOS app uses the same separate-process path.
 
-On Unix, `RequestStop` sends `SIGTERM`, which QEMU handles as a shutdown request,
-so the core flushes storage instead of being killed.
+On Unix, `RequestStop` sends `SIGTERM` when the control channel is unavailable,
+which QEMU handles as a shutdown request, so the core flushes storage instead of
+being killed.
 
 ## Picture ownership
 
@@ -148,36 +166,73 @@ canvas cannot be read.
 
 ## Input sink
 
-On Windows the shell publishes a 144-byte section with one 32-byte record per
+On Windows the shell publishes a 208-byte section with one 48-byte record per
 Xbox pad:
 
 ```text
 uint32 magic   'XGDI'
-uint32 version 2
+uint32 version 3
 uint32 pads    4
-uint32 reserved
+uint32 speed   current core fast-forward multiplier (written by the core)
 per pad:
   uint32 buttons  xemu XID mask
   int32  lx, ly, rx, ry
   int32  lt, rt
-  uint32 sequence increments once per shell update
+  uint32 sequence shell update counter
+  uint16 rumble_l
+  uint16 rumble_r
+  uint32 rumble_sequence core update counter
+  uint32 reserved
+  uint32 reserved
 ```
 
-Player 1 merges the keyboard with its assigned gamepad; players 2–4 carry their
+Player 1 merges the keyboard with its assigned gamepad; players 2-4 carry their
 gamepad only. The shell publishes neutral records immediately at start, so the
-core never reads uninitialized state.
+core never reads uninitialized state. The core writes the speed multiplier in
+the header so the shell can mirror a pace changed by the core's own `Space`
+handling, not only one requested by the shell. The core also writes each XID
+output report's left and right actuator strengths into the pad's output tail;
+the shell applies them to the matching XInput slot and stops vibration when the
+machine pauses, the binding changes or the window loses focus.
 
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the
 guest; the bindings are not persisted. The sink is used in both presentation
 modes on Windows. Elsewhere the core uses SDL input instead.
 
+When input recording is enabled, the core samples the four records it reads and
+writes a changed sample with a QEMU virtual-time offset and guest frame number.
+Replay sits in front of the live section and returns recorded samples at the
+same virtual times, so the guest sees the same pad history after a save-state
+load. The ABI selects start/stop and reports state/error; the shell never
+receives or rewrites the input stream. See
+[Input recording and replay](../guides/input-recording.md).
+
+## Core statistics
+
+`xgrid_core_get_stats()` returns a snapshot of the running machine:
+
+```text
+uint64 frame_count    guest flips since start
+uint32 frame_rate     guest flips per second
+uint32 frame_time_us  last guest frame duration
+uint32 draw_calls     draw calls in the last guest frame
+uint32 vram_bytes     emulated VRAM size
+uint32 title_id       running XBE title ID, zero before it is known
+uint32 reserved       zero
+```
+
+The counters come from the core's frame and NV2A profiling state. The shell
+reads them for the Activity page; it never samples the picture. A separate
+process or an older core returns no snapshot.
+
 ## Save states
 
 A save state is xemu's own QEMU snapshot of the machine: RAM, devices and the
 block state. It is stored in the qcow2 HDD image, in a dedicated qcow2 store
 when the HDD is raw or read-only, or in the Chihiro snapshot store. The shell
-queues a request through the in-process ABI:
+queues a request through the in-process ABI or the separate-process control
+channel:
 
 ```text
 xgrid_core_snapshot_save/load/delete/refresh
@@ -193,9 +248,9 @@ shell polls the status and reports completion.
 
 ## Playback control
 
-Pause, resume and frame step use the in-process ABI. Fast-forward uses the same
-ABI in-process and the registered `XGrid.SetSpeed` window message for a separate
-process:
+Pause, resume, frame step and speed use the in-process ABI. A separate process
+receives the same operations over the loopback control channel, with the
+registered `XGrid.SetSpeed` window message kept as a fallback:
 
 ```text
 xgrid_core_set_paused(bool)   xgrid_core_is_paused()   xgrid_core_frame_step()
@@ -213,8 +268,21 @@ Fast-forward scales the guest's `QEMU_CLOCK_VIRTUAL` and the vblank interval
 together, so the vCPU timers, the Xbox TSC and the presented frame rate all run
 at 4×. The shell toggles it with Space or **Emulation → Fast-Forward** and restores
 1× on the next press, pause or session end. In-process hosting sends the change
-through the ABI; a separate process receives it as the registered
-`XGrid.SetSpeed` window message, so the shortcut works in both modes.
+through the ABI; a separate process receives it over the control channel, with
+the registered `XGrid.SetSpeed` window message as a fallback, so the shortcut
+works in both modes.
+
+## Control channel
+
+A separate core process enables a loopback control channel when the shell sets
+`XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN`. The core binds `127.0.0.1` on a
+random port, writes the port to the file and accepts one token-authenticated
+connection. Commands are LF-terminated lines; snapshot names, disc paths and
+error text use base64 so any path can be carried without escaping. The channel
+covers pause/resume, frame step, speed, snapshot save/load/delete/refresh/list,
+disc load/eject/status and memory-unit attach/detach/status/path. It never
+carries the picture or guest memory. The port file is removed when the core
+stops; the token stays in the process environment and is not written to disk.
 
 ## Disc change
 
@@ -229,8 +297,32 @@ The request runs as a bottom half on the core's main loop, where the block layer
 expects it. The medium format follows the file extension (`.iso`/`.xiso` through
 `xgridiso`, `.cci` through `xgridcci`, `.chd` through `xgridchd`, `.zar` through
 `xgridzar`), and the tray is cycled so the guest notices. The shell polls the
-status, then updates the current title. This needs in-process hosting, like save
-states.
+status, then updates the current title. This works in-process or through the
+separate-process control channel.
+
+## Memory units
+
+A memory unit (XMU) is an 8 MiB FATX image in one of two expansion slots on a
+bound controller. The shell writes the chosen images into the generated
+`[input.peripherals.*]` sections, so the core restores them at controller bind
+time. A running console changes cards through the ABI:
+
+```text
+xgrid_core_xmu_attach(player, slot, path)   xgrid_core_xmu_detach(player, slot)
+xgrid_core_xmu_status()                     xgrid_core_xmu_error()
+xgrid_core_xmu_attached(player, slot)       xgrid_core_xmu_path(...)
+```
+
+The USB device must be created or removed on the core's main loop, so the
+request is queued and polled like a disc change. `ui/xemu-input.c` reports every
+bind and unbind to `xgrid-core/xmu/` so the shell's slot list stays accurate
+without reading input state from its own thread.
+
+The live device belongs to the core. The shell's `MemoryCardImage` opens the
+same file for shared reading to list and export saves. Import writes a temporary
+copy of a detached card, reads the new file back to verify it and only then
+replaces the image; a card mounted on a running core cannot be imported into.
+Creating a blank card is likewise a host-side image write before attachment.
 
 ## Headless display sink
 

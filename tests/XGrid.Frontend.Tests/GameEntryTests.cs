@@ -64,16 +64,33 @@ public sealed class GameEntryTests : IDisposable
     [Fact]
     public void FromFile_CanSkipTheTitleIdUntilLaunch()
     {
-        string path = WriteXbe("lazy_game.xbe", "Lazy Game", 0x4D530002u);
+        string path = WriteXbe("lazy_game.xbe", "Lazy Game", 0x4D530002u, 0x00000004u);
 
         GameEntry? entry = GameEntry.FromFile(path, resolveTitleId: false);
 
         Assert.NotNull(entry);
         Assert.Equal(0u, entry.TitleId);
+        Assert.Equal(0u, entry.GameRegion);
         Assert.Equal("lazy game", entry.Title);
 
         Assert.Equal(0x4D530002u, entry.ResolveTitleId());
+        Assert.Equal(0x4D530002u, entry.TitleId);
+        Assert.Equal(0x00000004u, entry.GameRegion);
         Assert.Equal("Title 4D530002", entry.TitleIdText);
+    }
+
+    [Fact]
+    public void FromFile_UsesATitleOverrideForAPreparedImage()
+    {
+        string path = Path.Combine(_root, "prepared-image.bin");
+        File.WriteAllBytes(path, new byte[4096]);
+
+        GameEntry? entry = GameEntry.FromFile(path, titleOverride: "Ghost Squad");
+
+        Assert.NotNull(entry);
+        Assert.Equal("Ghost Squad", entry.Title);
+        Assert.Equal(GameFormat.Bin, entry.Format);
+        Assert.True(entry.IsChihiro);
     }
 
     [Fact]
@@ -175,10 +192,21 @@ public sealed class GameEntryTests : IDisposable
         Assert.Null(GameEntry.FromFile(Path.Combine(_root, "missing.iso")));
     }
 
-    private string WriteXbe(string name, string title, uint titleId)
+    [Fact]
+    public void FromFile_ResolvesTheCertificateGameRegion()
+    {
+        string path = WriteXbe("region-game.xbe", "Region Game", 0x4D530002u, 0x00000004u);
+
+        GameEntry? entry = GameEntry.FromFile(path);
+
+        Assert.NotNull(entry);
+        Assert.Equal(0x00000004u, entry.GameRegion);
+    }
+
+    private string WriteXbe(string name, string title, uint titleId, uint gameRegion = 0)
     {
         string path = Path.Combine(_root, name);
-        File.WriteAllBytes(path, BuildXbe(title, titleId));
+        File.WriteAllBytes(path, BuildXbe(title, titleId, gameRegion));
         return path;
     }
 
@@ -188,7 +216,7 @@ public sealed class GameEntryTests : IDisposable
     /// certificate at 0x200 carrying the title id at +0x08 and a UCS-2 title
     /// name at +0x0C.
     /// </summary>
-    private static byte[] BuildXbe(string title, uint titleId)
+    private static byte[] BuildXbe(string title, uint titleId, uint gameRegion = 0)
     {
         const uint baseAddress = 0x00010000u;
         const uint certOffset = 0x200u;
@@ -204,6 +232,7 @@ public sealed class GameEntryTests : IDisposable
         WriteU32(image, 0x12C, baseAddress + 0x380u);
 
         WriteU32(image, (int)certOffset + 0x08, titleId);
+        WriteU32(image, (int)certOffset + 0xA0, gameRegion);
         byte[] name = System.Text.Encoding.Unicode.GetBytes(title);
         Array.Copy(name, 0, image, (int)certOffset + 0x0C, Math.Min(name.Length, 0x40));
 

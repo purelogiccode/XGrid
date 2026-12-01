@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using XGrid.Core.Xemu;
 
@@ -30,6 +31,14 @@ public sealed class ChihiroSettings
     /// MJ2 and MJ3, which check its version.
     /// </remarks>
     public string FirmwareDirectory { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the MAME key archive last used for each GD-ROM source.
+    /// Keys are absolute source paths; values are key ZIP paths. A direct
+    /// GD-ROM launch uses the saved key and only asks again when it is missing.
+    /// </summary>
+    public Dictionary<string, string> DiscKeys { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gets or sets the linked-cabinet setup. The core relays the network
@@ -160,6 +169,11 @@ public sealed class ChihiroSettings
         {
             Enabled = Enabled,
             FirmwareDirectory = FirmwareDirectory,
+            DiscKeys = new Dictionary<string, string>(
+                NullSafe.Value(
+                    DiscKeys,
+                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)),
+                StringComparer.OrdinalIgnoreCase),
             Link = NullSafe.Value(Link, new ChihiroLinkSettings()).Clone(),
             Gamepad = NullSafe.Value(Gamepad, new ChihiroGamepadSettings()).Clone(),
             Jvs = NullSafe.Value(Jvs, new ChihiroJvsSettings()).Clone(),
@@ -185,6 +199,21 @@ public sealed class ChihiroSettings
     public void Normalize()
     {
         FirmwareDirectory = NullSafe.Text(FirmwareDirectory).Trim();
+        var discKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, string> pair in
+                 NullSafe.Value(
+                     DiscKeys,
+                     new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)))
+        {
+            string source = NullSafe.Text(pair.Key).Trim();
+            string key = NullSafe.Text(pair.Value).Trim();
+            if (source.Length > 0 && key.Length > 0)
+            {
+                discKeys[source] = key;
+            }
+        }
+
+        DiscKeys = discKeys;
         Link = NullSafe.Value(Link, new ChihiroLinkSettings());
         Link.Normalize();
         Gamepad = NullSafe.Value(Gamepad, new ChihiroGamepadSettings());

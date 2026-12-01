@@ -8,11 +8,11 @@ This page lists what XGrid needs to run. For building XGrid itself, see
 | Item | Requirement |
 | --- | --- |
 | **Windows** | Windows 10 or 11, x64 or ARM64. Use the per-user installer or the portable archive. This is the fully integrated target; ARM64 is tested on Windows 11. |
-| **Linux** | Linux x64 or ARM64. The portable bundle and AppImage carry the standalone core, which presents in its own SDL window. Shell save states, pause/step and live disc swap need the Windows in-process core; the core's own window handles Space fast-forward. |
+| **Linux** | Linux x64 or ARM64. The portable bundle and AppImage carry the standalone core, which presents in its own SDL window. Pause/step, speed, save states and live disc swap reach the core through the local control channel; video/input recording, instant replay, guest memory and core-side screenshots still need the Windows in-process core. |
 | **macOS** | macOS 12 or newer on Apple Silicon. Use the DMG. The core runs in its own SDL window; macOS Intel is not supported. |
 | **CPU** | A modern x64 or ARM64 processor. QEMU TCG is CPU-intensive; faster single-core performance matters most. |
 | **GPU** | An OpenGL-capable GPU with current drivers. Vulkan is offered only when the core build includes it. Direct3D 11 is not enabled in 0.3.0. |
-| **RAM** | 4 GB or more recommended. The emulated Xbox uses 64 MB (retail) or 128 MB (debug kit). |
+| **RAM** | 4 GB or more recommended. The emulated Xbox uses 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). |
 | **Disk** | Space for the application, firmware, HDD image, cover cache and your disc images. Save states live inside the HDD image and need free space there. |
 
 Release archives are **self-contained**. You do not need to install .NET to run
@@ -53,8 +53,8 @@ title stays black after the Xbox boot animation.
 
 ### Sega Chihiro
 
-A Chihiro launch uses the Chihiro firmware and a netboot image instead of the
-Xbox HDD, EEPROM and MCPX boot ROM. Put the five required firmware files in one
+A Chihiro launch uses the Chihiro firmware and a game image instead of the Xbox
+HDD, EEPROM and MCPX boot ROM. Put the five required firmware files in one
 folder and select it in **Settings → System → Sega Chihiro**.
 
 | File | Typical name | Size | Required | Purpose |
@@ -65,15 +65,16 @@ folder and select it in **Settings → System → Sega Chihiro**.
 | **Baseboard EEPROM** | `ic11_24lc024.bin` | 128 bytes | **Yes** | Cabinet settings and saves. |
 | **SC board EEPROM** | `pc20_g24lc64.bin` | 8 KB | **Yes** | SC board settings. |
 | **Network firmware** | `ver1305.bin` | 1 MiB | Optional | Network titles and linked cabinets. |
-| **Netboot image** | a game `.bin` | 128–1024 MiB | **Yes** | Chihiro FATX netboot image. |
+| **Game image** | a `.bin`, `.cue`, `.chd` or `.zip` | varies | **Yes** | Chihiro netboot or GD-ROM source. |
 
-XGrid boots Chihiro **`.bin` netboot images**, not raw cue/bin GD-ROM sets or
-CHDs directly. Convert a supported ISO, Redump cue/bin set or MAME CHD in
-**Settings → System → Sega Chihiro**; the converter needs the matching game key
-for a GD-ROM. Without `ver1305.bin`, network titles report the older board
-version; MJ2/MJ3, OutRun 2 SP and Gundam need it. See the
-[Sega Chihiro guide](../guides/chihiro.md) for conversion, cabinet, light-gun
-and linked-cabinet setup.
+XGrid boots Chihiro **FATX `.bin` netboot images** and **direct GD-ROM
+sources**. Choose **File → Open Chihiro GD-ROM...** for a cue/bin set, CHD, ZIP
+or XBOXOG ISO; the first launch prepares and caches the FATX image. A GD-ROM
+needs the matching MAME key ZIP, asked for once. The Settings converter remains
+available for standalone output. Without `ver1305.bin`, network titles report
+the older board version; MJ2/MJ3, OutRun 2 SP and Gundam need it. See the
+[Sega Chihiro guide](../guides/chihiro.md) for setup, cabinet, light-gun and
+linked-cabinet details.
 
 ## Disc images
 
@@ -84,6 +85,7 @@ and linked-cabinet setup.
 | **CCI** | Yes | Single or split Cerbios/Repackinator image; decoded on demand. |
 | **ZArchive (`.zar`)** | Yes | Entry form or file-tree form. |
 | **Chihiro `.bin`** | Yes | Sega Chihiro netboot image; not an Xbox disc. |
+| **Chihiro `.cue`/`.chd`/`.zip`** | File menu | Prepared and cached by **File → Open Chihiro GD-ROM...**; key needed for a GD-ROM. |
 | **XBE** | Inspect only | A loose executable is not bootable on its own. |
 
 See [Media formats](../guides/media.md).
@@ -91,8 +93,8 @@ See [Media formats](../guides/media.md).
 ## Controller
 
 - **Keyboard** — always available; bindings are configurable.
-- **XInput controllers** — supported on Windows for players 1–4. The shell
-  publishes all four ports to the core when in-process input is available.
+- **XInput controllers** - supported on Windows for players 1-4. The shell
+  publishes all four ports to the core through its input sink.
 - **Linux** - the core reads its own SDL input in its window. The
   shell's XInput mapping is a Windows integration.
 

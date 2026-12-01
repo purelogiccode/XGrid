@@ -18,6 +18,7 @@ control to read what it does.
 | `F10` | Step one frame while paused |
 | `F6` / `F7` | Quick save / load |
 | `F8` | Screenshot |
+| `F9` / `Ctrl+F9` | Start or stop recording / save instant replay |
 | `F11` | Fullscreen |
 | `Esc` | Pause and leave fullscreen; stop the game and show the library; close XGrid |
 | `Ctrl+O` / `Ctrl+E` | Open/swap disc / eject |

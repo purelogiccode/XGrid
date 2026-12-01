@@ -200,6 +200,75 @@
             <Border Classes="card">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
+                  <TextBlock Text="Console profile" Classes="h3" />
+                  <TextBlock Text="Region, language and video standard written into the configured eeprom.bin. XGrid updates the profile in place and keeps the serial, MAC, HDD key and online key."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Region" Classes="label" />
+                    <TextBlock Text="Auto reads the game's XBE certificate and keeps the EEPROM's existing region when no readable disc is available."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding EepromRegionOptions}"
+                            SelectedItem="{Binding SelectedEepromRegion, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the console region or follow the disc">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Language" Classes="label" />
+                    <TextBlock Text="Auto follows the XGrid UI language." Classes="hint" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding EepromLanguageOptions}"
+                            SelectedItem="{Binding SelectedEepromLanguage, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the console language or follow the UI">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Video standard" Classes="label" />
+                    <TextBlock Text="Auto follows the region (NTSC-M, NTSC-J or PAL-I). PAL-M is available for Brazil."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding EepromVideoStandardOptions}"
+                            SelectedItem="{Binding SelectedEepromVideoStandard, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the EEPROM video standard or follow the region">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <TextBlock Text="The AV pack stays under Graphics; it controls the SMC's reported cable." Classes="hint" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
                   <TextBlock Text="Sega Chihiro" Classes="h3" />
                   <TextBlock Text="A Chihiro is an Xbox with a media board and a DIMM. It boots netboot (.bin) images, not Xbox discs. Put chihiro_xbox_bios.bin, fpr21042_m29w160et.bin, ic10_g24lc64.bin, ic11_24lc024.bin and pc20_g24lc64.bin in the folder below; ver1305.bin is optional for network titles."
                              Classes="hint" TextWrapping="Wrap" />
@@ -662,7 +731,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Guest memory" Classes="label" />
-                    <TextBlock Text="64 MB is the retail configuration; 128 MB matches debug-kit hardware." Classes="hint" />
+                    <TextBlock Text="64 MB is the retail configuration; 128 MB matches debug-kit hardware; 256 MB is experimental." Classes="hint" />
                   </StackPanel>
                   <ComboBox Grid.Column="1"
                             Width="180"
@@ -938,6 +1007,181 @@
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                 </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Picture adjustments" Classes="h3" />
+                  <TextBlock Text="Applied by the core in the final blit, after the Xbox DAC palette. The shell never receives or processes the picture."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Brightness" Classes="label" />
+                    <TextBlock Text="0% is neutral; positive values lift the whole picture." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="-100" Maximum="100"
+                          TickFrequency="5" IsSnapToTickEnabled="True"
+                          Value="{Binding Brightness, Mode=TwoWay}"
+                          ToolTip.Tip="Adjust final picture brightness" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Brightness, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Contrast" Classes="label" />
+                    <TextBlock Text="0% is neutral; positive values expand the range around mid-grey." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="-100" Maximum="100"
+                          TickFrequency="5" IsSnapToTickEnabled="True"
+                          Value="{Binding Contrast, Mode=TwoWay}"
+                          ToolTip.Tip="Adjust final picture contrast" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Contrast, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Saturation" Classes="label" />
+                    <TextBlock Text="0% is neutral; -100% is greyscale." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="-100" Maximum="100"
+                          TickFrequency="5" IsSnapToTickEnabled="True"
+                          Value="{Binding Saturation, Mode=TwoWay}"
+                          ToolTip.Tip="Adjust final picture colour saturation" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Saturation, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Gamma" Classes="label" />
+                    <TextBlock Text="100% is neutral; higher values brighten midtones." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="50" Maximum="300"
+                          TickFrequency="5" IsSnapToTickEnabled="True"
+                          Value="{Binding Gamma, Mode=TwoWay}"
+                          ToolTip.Tip="Adjust display gamma" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Gamma, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Integer scaling" Classes="label" />
+                    <TextBlock Text="Uses the largest whole multiple of the aspect-corrected picture and centres it with black borders. Overrides stretch fit."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding IntegerScale, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Scale the picture by whole multiples" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Overscan crop" Classes="label" />
+                    <TextBlock Text="Crops this percentage from every edge of the picture. 0% shows the full frame."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="20"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding Overscan, Mode=TwoWay}"
+                          ToolTip.Tip="Crop the picture edges to simulate TV overscan" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Overscan, StringFormat={}{0}%}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Video recording and replay" Classes="h3" />
+                  <TextBlock Text="The core captures its final composed picture and writes an MP4 video. The shell never receives or processes the frames."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Instant replay" Classes="label" />
+                    <TextBlock Text="The core keeps the configured seconds of history in memory so Ctrl+F9 can save the last moments."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding InstantReplay, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Keep the replay buffer collecting while a machine runs" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Frame rate" Classes="label" />
+                    <TextBlock Text="Recording and replay sample the picture at this rate." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="1" Maximum="120"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding RecordingFps, Mode=TwoWay}"
+                          ToolTip.Tip="Choose the recording frame rate" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding RecordingFps, StringFormat={}{0} fps}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Video quality" Classes="label" />
+                    <TextBlock Text="Higher quality keeps more detail and uses more disk and memory." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="1" Maximum="100"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding RecordingQuality, Mode=TwoWay}"
+                          ToolTip.Tip="Choose the video quality used for frames" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding RecordingQuality, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Replay length" Classes="label" />
+                    <TextBlock Text="How much history the replay ring keeps. At 60 fps, 30 seconds is 1,800 encoded frames."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="1" Maximum="120"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding ReplaySeconds, Mode=TwoWay}"
+                          ToolTip.Tip="Choose how many seconds the replay buffer keeps" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding ReplaySeconds, StringFormat={}{0} s}" />
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="ghost" Command="{Binding Shell.OpenRecordingsFolderCommand}"
+                          ToolTip.Tip="Show the folder that holds recordings and saved replays">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{x:Static local:AppIcons.Folder}" Width="13" Height="13" />
+                      <TextBlock Text="Recordings folder" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ghost" Command="{Binding Shell.SaveInstantReplayCommand}"
+                          ToolTip.Tip="{Binding Shell.SaveReplayHint}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{x:Static local:AppIcons.Save}" Width="13" Height="13" />
+                      <TextBlock Text="Save last moments" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -1571,6 +1815,37 @@
                 <TextBlock IsVisible="{Binding !HasTitleOverrides}"
                            Text="No overrides yet. Add one for a title that needs different guest memory or graphics."
                            Classes="hint" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="14">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Per-title patches" Classes="h3" />
+                  <TextBlock Text="Apply user-supplied JSON patch files from the patches folder when a matching title starts. Patches write guest RAM through the core; they are not bundled game data."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Apply patches" Classes="label" />
+                    <TextBlock Text="Files are matched by XBE title ID and an optional certificate version. In-process hosting is required."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding ApplyPatches, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Apply matching per-title patch files when a game starts" />
+                </Grid>
+
+                <Button Classes="ghost" HorizontalAlignment="Left"
+                        Command="{Binding Shell.OpenPatchesFolderCommand}"
+                        ToolTip.Tip="Show the folder that holds per-title patch files">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{x:Static local:AppIcons.Folder}" Width="13" Height="13" />
+                    <TextBlock Text="Patches folder" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </Border>
           </StackPanel>

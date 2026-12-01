@@ -262,7 +262,7 @@ public sealed class LaunchArgumentsTests
     [InlineData("--filter", "sharpen")]
     [InlineData("--aspect", "21x9")]
     [InlineData("--fit", "crop")]
-    [InlineData("--ram", "256")]
+    [InlineData("--ram", "512")]
     [InlineData("--audio", "pulse")]
     [InlineData("--seconds", "0")]
     [InlineData("--frames", "0")]
@@ -325,6 +325,15 @@ public sealed class LaunchArgumentsTests
         Assert.Equal(XemuPresentationFilter.Crt, options.PresentationFilter);
         Assert.Equal(128, options.RamMb);
         Assert.Equal(AudioSettings.BackendWav, options.AudioBackend);
+    }
+
+    [Fact]
+    public void Parse_AcceptsTheExperimental256MbValue()
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--ram", "256"]);
+
+        Assert.False(options.HasErrors);
+        Assert.Equal(256, options.RamMb);
     }
 
     [Theory]

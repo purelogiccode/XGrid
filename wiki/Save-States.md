@@ -5,15 +5,22 @@ snapshot format. Xbox snapshots live in the qcow2 HDD image, or in
 `xbox_snapshots.qcow2` when the HDD is raw or read-only; Chihiro snapshots live
 in `chihiro_snapshots.qcow2`.
 
+A snapshot is not a game save. In-game saves live on the HDD or a memory unit;
+see [Memory cards and save data](Memory-Cards) for browsing and exporting
+memory-unit saves.
+
 ## Requirements
 
-- **In-process core hosting on Windows.** Save states need the in-process ABI.
+- **A core with save-state control.** In-process hosting uses the ABI directly;
+  a separate process uses the local control channel, so the same controls work
+  on Windows, Linux and macOS.
 - A running console.
 - A writable HDD image. A raw or read-only HDD gets `xbox_snapshots.qcow2`; a
   Chihiro launch gets its own store.
 
-Separate-process hosting, including Linux, disables the shell save-state
-controls.
+A separate process reaches the same snapshot store through the control channel;
+if the channel cannot start, the save-state controls report that they are
+unavailable.
 
 ## Slots
 
@@ -49,7 +56,9 @@ Power On / Off starts the dashboard.
 
 ## If save states are disabled
 
-Switch **Settings → System → Core hosting** to **In-process (recommended)** and
-power-cycle. `xgrid_core.dll` must be present beside the core.
+Check **Activity** for the core control-channel error. In-process hosting needs
+`xgrid_core.dll` beside the core executable. A separate process needs a
+matching core build that opens the loopback channel; a blocked port or an older
+core makes the controls report that save states are unavailable.
 
 Full guide: [Save states](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/save-states.md).

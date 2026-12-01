@@ -219,7 +219,7 @@ public sealed class SaveStateRunner
         problem = string.Empty;
         if (_service is null)
         {
-            problem = "Save states need the in-process emulator core.";
+            problem = "Save states need the core control channel.";
             return false;
         }
 

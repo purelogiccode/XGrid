@@ -146,6 +146,22 @@ for name in "${libraries[@]}"; do
     fi
 done
 
+# The x264 SONAME follows the package's API version, so resolve it instead of
+# hard-coding libx264.so.165.
+x264_path=$(ldconfig -p 2>/dev/null | awk '$1 ~ /^libx264\.so/ { print $NF; exit }')
+if [ -z "$x264_path" ]; then
+    for candidate in /usr/local/lib/libx264.so.* /usr/lib/libx264.so.* \
+        "/usr/lib/$(uname -m)-linux-gnu"/libx264.so.*; do
+        if [ -f "$candidate" ]; then x264_path=$candidate; break; fi
+    done
+fi
+if [ -n "$x264_path" ] && [ -f "$x264_path" ]; then
+    cp -L "$x264_path" "$libdir/$(basename "$x264_path")"
+    copied=$((copied + 1))
+else
+    echo "appimage: libx264 not found; this core will record MJPEG AVI" >&2
+fi
+
 echo "appimage: bundled $copied core libraries in usr/lib/xgrid/lib"
 
 # appimagetool needs to run under the build host's architecture; setting

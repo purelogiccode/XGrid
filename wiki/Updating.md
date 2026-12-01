@@ -20,8 +20,8 @@ raise the GitHub API rate limit.
 4. Replace the application folder.
 5. Start XGrid.
 
-Keep `<data>/settings.json`, covers, screenshots, the HDD image and its snapshot
-store. Save states live in the HDD image or its snapshot store, not in the
+Keep `<data>/settings.json`, covers, screenshots, recordings, the HDD image and
+its snapshot store. Save states live in the HDD image or its snapshot store, not in the
 application folder.
 
 ## What survives
@@ -29,7 +29,7 @@ application folder.
 | Item | Survives |
 | --- | --- |
 | `settings.json` | Yes |
-| Local covers and screenshots | Yes |
+| Local covers, screenshots and recordings | Yes |
 | Online cover cache | Yes; safe to delete |
 | Save states | Yes |
 | BIOS, MCPX, EEPROM, HDD, games | Yes |

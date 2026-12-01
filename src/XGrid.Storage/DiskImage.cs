@@ -28,13 +28,22 @@ public sealed class RawDiskImage : IDiskImage
 
     /// <summary>Opens a raw image file.</summary>
     public RawDiskImage(string path, bool writable = true)
+        : this(path, writable, FileShare.Read)
+    {
+    }
+
+    /// <summary>Opens a raw image file with an explicit sharing mode.</summary>
+    /// <param name="path">Image path.</param>
+    /// <param name="writable">True to open for read/write.</param>
+    /// <param name="share">What other handles may do with the file.</param>
+    public RawDiskImage(string path, bool writable, FileShare share)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         _stream = new FileStream(
             path,
             FileMode.Open,
             writable ? FileAccess.ReadWrite : FileAccess.Read,
-            FileShare.Read);
+            share);
         SectorCount = (uint)(_stream.Length / SectorSize);
     }
 

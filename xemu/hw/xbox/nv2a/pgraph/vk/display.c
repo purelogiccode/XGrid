@@ -492,6 +492,7 @@ static void create_display_pipeline(PGRAPHState *pg)
     VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
                                        &pipeline_info, NULL,
                                        &r->display.pipeline));
+    pgraph_vk_mark_pipeline_cache_dirty();
 }
 
 static void destroy_display_pipeline(PGRAPHState *pg)

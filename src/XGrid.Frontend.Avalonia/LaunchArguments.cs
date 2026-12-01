@@ -102,7 +102,7 @@ public sealed record LaunchArguments
     /// <summary>Gets the fit mode, or null for the configured one.</summary>
     public string? Fit { get; init; }
 
-    /// <summary>Gets the guest RAM size in megabytes (64 or 128), or null.</summary>
+    /// <summary>Gets the guest RAM size in megabytes (64, 128 or 256), or null.</summary>
     public int? RamMb { get; init; }
 
     /// <summary>Gets the host audio backend, or null for the configured one.</summary>
@@ -165,7 +165,7 @@ public sealed record LaunchArguments
                                       crt-slot, crt-shadow, cas or fsr.
           --aspect <mode>             native, auto, 4x3 or 16x9.
           --fit <mode>                center, scale or stretch.
-          --ram <64|128>              Guest RAM in megabytes.
+          --ram <64|128|256>          Guest RAM in megabytes (256 is experimental).
           --audio <backend>           auto, dsound, pa, alsa, jack, pipewire, none or wav.
           --audio-device <id>         Backend-specific output device (GUID for dsound).
 
@@ -855,9 +855,9 @@ public sealed record LaunchArguments
         private void SetRam(string value)
         {
             if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int ram)
-                || ram is not (64 or 128))
+                || ram is not (64 or 128 or 256))
             {
-                Errors.Add($"--ram must be 64 or 128, not '{value}'.");
+                Errors.Add($"--ram must be 64, 128 or 256, not '{value}'.");
                 return;
             }
 

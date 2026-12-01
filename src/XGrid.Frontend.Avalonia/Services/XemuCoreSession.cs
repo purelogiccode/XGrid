@@ -40,6 +40,9 @@ public sealed class XemuCoreSession : IDisposable
     private long _stopDeadline;
     private bool _stopping;
     private bool _stopDeadlineReported;
+    private int _embedFailures;
+    private bool _embedFailureReported;
+    private bool _startWaitReported;
     private bool _disposed;
 
     /// <summary>Creates a session that hosts one core launch.</summary>
@@ -56,6 +59,26 @@ public sealed class XemuCoreSession : IDisposable
     /// <summary>Gets a value indicating whether the core process is alive.</summary>
     public bool IsRunning => _runtime?.IsRunning == true;
 
+    /// <summary>
+    /// Gets a value indicating whether the shell can read the core's current
+    /// speed. In-process uses the ABI; a separate process uses the control
+    /// channel, with the shared input section as a fallback.
+    /// </summary>
+    public bool HasSpeedReadback => _runtime?.Playback is not null || _input is not null;
+
+    /// <summary>Gets the core's current speed multiplier (1 is real time).</summary>
+    public int SpeedMultiplier => _runtime?.Playback is { } playback
+        ? playback.SpeedMultiplier
+        : _input?.ReadSpeed() ?? 1;
+
+    /// <summary>Reads one pad's rumble output from the core.</summary>
+    /// <param name="port">Xbox port index, 0 to 3.</param>
+    /// <returns>The latest strengths and sequence, or the default value when unavailable.</returns>
+    public XemuInputSink.RumbleReport ReadRumble(int port)
+    {
+        return _input?.ReadRumble(port) ?? default;
+    }
+
     /// <summary>Gets a value indicating whether the core shares the shell's process.</summary>
     public bool IsInProcess => _runtime?.IsInProcess == true;
 
@@ -64,21 +87,53 @@ public sealed class XemuCoreSession : IDisposable
 
     /// <summary>
     /// Gets the core's save-state controls, or null when the running core
-    /// cannot reach them (a separate process today).
+    /// cannot reach them (an older build or a failed control channel).
     /// </summary>
     public ISaveStateService? SaveStates => _runtime?.SaveStates;
 
     /// <summary>
     /// Gets the core's pause/step controls, or null when the running core
-    /// cannot reach them (a separate process or an older build).
+    /// cannot reach them (an older build or a failed control channel).
     /// </summary>
     public ICorePlayback? Playback => _runtime?.Playback;
 
     /// <summary>
     /// Gets the core's disc-change controls, or null when the running core
-    /// cannot reach them (a separate process or an older build).
+    /// cannot reach them (an older build or a failed control channel).
     /// </summary>
     public ICoreDiscs? Discs => _runtime?.Discs;
+
+    /// <summary>
+    /// Gets the core's memory-unit controls, or null when the running core
+    /// cannot reach them (an older build or a failed control channel).
+    /// </summary>
+    public ICoreMemoryCards? MemoryCards => _runtime?.MemoryCards;
+
+    /// <summary>
+    /// Gets the core's recording and instant-replay controls, or null when the
+    /// running core cannot reach them (a separate process or an older build).
+    /// </summary>
+    public ICoreRecorder? Recorder => _runtime?.Recorder;
+
+    /// <summary>
+    /// Gets the core's input recording and replay controls, or null when the
+    /// running core cannot reach them (a separate process or an older build).
+    /// </summary>
+    public ICoreInputRecording? InputRecording => _runtime?.InputRecording;
+
+    /// <summary>Reads the running machine's diagnostic counters.</summary>
+    /// <param name="stats">Receives the snapshot when the call succeeds.</param>
+    /// <returns>True when the running core filled the snapshot.</returns>
+    public bool TryGetCoreStatistics(out CoreStatistics stats)
+    {
+        if (_runtime is null)
+        {
+            stats = default;
+            return false;
+        }
+
+        return _runtime.TryGetCoreStatistics(out stats);
+    }
 
     /// <summary>Gets the process id that hosts the core, or 0.</summary>
     public int ProcessId => _runtime?.ProcessId ?? 0;
@@ -117,9 +172,12 @@ public sealed class XemuCoreSession : IDisposable
         else
         {
             // The page host is new (the old one was destroyed), so the core
-            // window must be moved into it rather than merely resized.
+            // window must be moved into it rather than merely resized. The
+            // 250 ms poll does the reparent; this UI call must not wait on the
+            // core's window thread.
+            _embedFailures = 0;
+            _embedFailureReported = false;
             _embedder?.Detach();
-            TryEmbed();
         }
     }
 
@@ -226,7 +284,7 @@ public sealed class XemuCoreSession : IDisposable
         Log?.Invoke(this, "The core owns the picture; the shell does not read frames.");
 
         _monitor = new Timer(_ => Poll(), null, 250, 250);
-        TryEmbed();
+        _startWaitReported = false;
     }
 
     /// <summary>Sets the presentation pace for a running core (1 is real time).</summary>
@@ -268,6 +326,33 @@ public sealed class XemuCoreSession : IDisposable
     {
         return _runtime?.TrySetFrameSkip(enabled) == true;
     }
+
+    /// <summary>Applies final-blit colour adjustments to a running core.</summary>
+    /// <param name="brightness">Brightness percentage (-100 to 100).</param>
+    /// <param name="contrast">Contrast percentage (-100 to 100).</param>
+    /// <param name="saturation">Saturation percentage (-100 to 100).</param>
+    /// <param name="gamma">Gamma percentage (50 to 300).</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetColorAdjust(int brightness, int contrast, int saturation, int gamma)
+    {
+        return _runtime?.TrySetColorAdjust(brightness, contrast, saturation, gamma) == true;
+    }
+
+    /// <summary>Applies integer scaling and overscan cropping to a running core.</summary>
+    /// <param name="integerScale">True to use whole-multiple scaling.</param>
+    /// <param name="overscan">Percentage cropped from every edge (0 to 20).</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetGeometry(bool integerScale, int overscan)
+    {
+        return _runtime?.TrySetGeometry(integerScale, overscan) == true;
+    }
+
+    /// <summary>
+    /// Gets guest memory access for the running core, or null when the hosting
+    /// mode cannot reach it. In-process runs expose it; separate-process runs
+    /// do not have a control channel yet.
+    /// </summary>
+    public ICoreMemory? Memory => _runtime?.Memory;
 
     /// <summary>Queues a core-side screenshot of the running picture.</summary>
     /// <returns>True when the running core accepted the request.</returns>
@@ -345,6 +430,11 @@ public sealed class XemuCoreSession : IDisposable
 
         // A paused machine cannot process the shutdown path; resume first.
         _ = runtime.Playback?.TrySetPaused(false, out _);
+
+        // Finalize an active recording before the picture loop stops; otherwise the
+        // file header and index would stay unwritten.
+        runtime.Recorder?.Stop();
+        runtime.Recorder?.StopReplay();
         runtime.RequestStop();
     }
 
@@ -385,6 +475,8 @@ public sealed class XemuCoreSession : IDisposable
             // must not outlive the shell window. A paused machine cannot run
             // the shutdown path, so resume it first.
             _ = runtime.Playback?.TrySetPaused(false, out _);
+            runtime.Recorder?.Stop();
+            runtime.Recorder?.StopReplay();
             runtime.RequestStop();
             long deadline = Environment.TickCount64 + 10000;
             while (runtime.IsRunning && Environment.TickCount64 < deadline)
@@ -436,6 +528,8 @@ public sealed class XemuCoreSession : IDisposable
             return;
         }
 
+        IntPtr host;
+        IXemuCoreRuntime? runtime;
         lock (_gate)
         {
             if (_displayHost == IntPtr.Zero || _embedder?.IsEmbedded == true)
@@ -443,45 +537,73 @@ public sealed class XemuCoreSession : IDisposable
                 return;
             }
 
-            XemuCoreProcess? process = _runtime as XemuCoreProcess;
-            XemuInProcessRuntime? inProcess = _runtime as XemuInProcessRuntime;
-            if (process is null && inProcess is null)
-            {
-                // The display host exists before the console is powered on.
-                return;
-            }
+            host = _displayHost;
+            runtime = _runtime;
+        }
 
-            // The window appears a second or two after the core starts; the
-            // 250 ms poll retries, so the UI thread never blocks on it. The
-            // in-process host shares this process, so only its own core window
-            // is eligible for embedding.
-            IntPtr window = process is not null
+        if (runtime is not (XemuCoreProcess or XemuInProcessRuntime))
+        {
+            // The display host exists before the console is powered on.
+            return;
+        }
+
+        // The window appears a second or two after the core starts; the 250 ms
+        // poll retries, so the UI thread never waits for it. Never hold _gate
+        // while looking: the core shares this process, and a title or message
+        // query can wait on the core's busy boot thread.
+        IntPtr window;
+        try
+        {
+            window = runtime is XemuCoreProcess process
                 ? process.TryFindWindow()
-                : inProcess!.TryFindWindow();
-            if (window == IntPtr.Zero)
+                : ((XemuInProcessRuntime)runtime).TryFindWindow();
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+        {
+            // The session stopped while the lookup was running.
+            return;
+        }
+
+        if (window == IntPtr.Zero)
+        {
+            FrontendTrace.Write($"core window not found yet (pid {runtime.ProcessId})");
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_displayHost != host || _embedder?.IsEmbedded == true)
             {
-                int processId = process?.ProcessId ?? Environment.ProcessId;
-                FrontendTrace.Write($"core window not found yet (pid {processId})");
                 return;
             }
 
-            FrontendTrace.Write($"embed check host=0x{_displayHost.ToInt64():X} child=0x{window.ToInt64():X}");
+            FrontendTrace.Write($"embed check host=0x{host.ToInt64():X} child=0x{window.ToInt64():X}");
 
             try
             {
                 _embedder ??= new XemuWindowEmbedder();
                 _embedder.TakeFocus = _takeFocus;
-                _embedder.Embed(_displayHost, window, _displayWidth, _displayHeight);
+                _embedder.Embed(host, window, _displayWidth, _displayHeight);
                 // The embed may arrive while the user is on another page.
                 _embedder.SetVisible(_displayVisible);
-                FrontendTrace.Write($"core window 0x{window.ToInt64():X} embedded in 0x{_displayHost.ToInt64():X}");
+                _embedFailures = 0;
+                _embedFailureReported = false;
+                FrontendTrace.Write($"core window 0x{window.ToInt64():X} embedded in 0x{host.ToInt64():X}");
                 Log?.Invoke(this, "Emulator display attached.");
             }
             catch (XemuConfigurationException exception)
             {
-                Serilog.Log.Warning(exception, "The core display could not be attached");
+                // A fresh core can briefly expose a window handle that is
+                // already being recreated. The next poll picks up the final
+                // window; only a repeated failure is worth the activity log.
+                _embedFailures++;
+                Serilog.Log.Debug(exception, "The core display could not be attached");
                 FrontendTrace.Write("embed failed: " + exception.Message);
-                Log?.Invoke(this, "Could not attach the core display: " + exception.Message);
+                if (_embedFailures >= 3 && !_embedFailureReported)
+                {
+                    _embedFailureReported = true;
+                    Log?.Invoke(this, "Could not attach the core display: " + exception.Message);
+                }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -523,6 +645,19 @@ public sealed class XemuCoreSession : IDisposable
                     return;
                 }
 
+                if (!_startWaitReported
+                    && _embedder?.IsEmbedded != true
+                    && runtime.Uptime > TimeSpan.FromSeconds(15))
+                {
+                    // A window normally appears in one to three seconds. This is
+                    // a diagnostic, not a stop: a slow boot may still recover,
+                    // and the shell stays responsive so the user can stop it.
+                    _startWaitReported = true;
+                    Log?.Invoke(
+                        this,
+                        "The emulator has not created its display yet. Stop the console and try again if the picture stays blank.");
+                }
+
                 TryEmbed();
                 return;
             }
@@ -537,8 +672,14 @@ public sealed class XemuCoreSession : IDisposable
 
     private void Finish(IXemuCoreRuntime runtime)
     {
+        // The guest can power itself off without going through Stop(), so make
+        // sure an active recording is finalized and the replay ring is released.
+        runtime.Recorder?.Stop();
+        runtime.Recorder?.StopReplay();
+
         int exitCode;
         bool requested;
+        XemuWindowEmbedder? embedder = null;
         lock (_gate)
         {
             if (_runtime != runtime)
@@ -553,9 +694,14 @@ public sealed class XemuCoreSession : IDisposable
             _monitor = null;
             if (!runtime.IsRunning)
             {
-                _embedder?.Detach();
+                embedder = _embedder;
+                _embedder = null;
             }
         }
+
+        // Reparenting can wait on the core's window thread; never do it while
+        // holding the session lock, or a stuck core freezes the UI.
+        embedder?.Dispose();
 
         bool faulted = !requested && exitCode != 0;
         string message = requested

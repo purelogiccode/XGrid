@@ -28,10 +28,16 @@ xemu/
 | `block/xgridchd.c` | CHD block driver; decodes hunks on demand through libchdr and maps the detected game partition. |
 | `block/xgridzar.c` | ZArchive block driver; decodes zstd blocks, exposes an entry-form `.iso`, and synthesizes XDVDFS for file-tree archives. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
-| `input/xgrid-input.c` | Input sink; reads one pad record per Xbox port. |
-| `abi/xgrid-core.c` | In-process host ABI, playback and save-state request bridge. |
+| `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
+| `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
+| `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264 and the in-memory instant-replay ring. |
+| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer and replay ring used when x264 is not available. |
+| `abi/xgrid-core.c` | In-process host ABI, playback, recording/replay and save-state request bridge. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
+| `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 (public domain or MIT) for the AVI fallback encoder. |
+| host `x264` | Optional H.264 encoder detected by pkg-config; the MP4 recorder is built when it is available. |
 | `meson.build` | Wires the additions into the xemu build. |
 
 ### `xemu-patches/`
@@ -128,6 +134,26 @@ int  xgrid_core_snapshot_count(void);
 const char *xgrid_core_snapshot_name(int index);
 ```
 
+Guest memory functions:
+
+```c
+uint32_t xgrid_core_memory_size(void);
+int xgrid_core_memory_read(uint32_t address, void *buffer, uint32_t size);
+int xgrid_core_memory_write(uint32_t address, const void *buffer, uint32_t size);
+int xgrid_core_memory_hash(uint32_t address, uint32_t size, uint32_t *hash);
+```
+
+The address is a guest physical address below `xgrid_core_memory_size()`.
+Reads and writes are limited to 1 MiB per request and reject any range outside
+RAM, so MMIO and device windows are never reachable. Requests run on the core's
+main loop. `xgrid_core_memory_hash` computes a 32-bit FNV-1a hash; poll it and
+compare successive values to detect changes. It is a polling watch, not a CPU
+watchpoint. Status values are `0` success, `-1` machine not ready, `-2` bad
+range, `-3` bad argument, `-4` transaction fault and `-5` timeout.
+
+`scripts/memory-abi-check.ps1` round-trips a pattern through high RAM, verifies
+the hash changes and restores the original bytes.
+
 Playback and speed functions:
 
 ```c
@@ -159,12 +185,18 @@ int  xgrid_core_set_present_filter(int filter);
 void xgrid_core_set_fps_overlay(int enabled);
 int  xgrid_core_set_fps_limit(int fps);
 void xgrid_core_set_frame_skip(int enabled);
+int  xgrid_core_set_color_adjust(int brightness, int contrast,
+                                 int saturation, int gamma);
+int  xgrid_core_set_geometry(int integer_scale, int overscan);
 ```
 
 `xgrid_core_set_fps_limit` accepts 0 for the historical unlimited pace or a
 1..1000 frames-per-second cap. Frame skipping drops missed presentation
 deadlines instead of presenting a catch-up burst and only applies with a limit.
-The pacing lives in the core's render loop; the guest clock is unchanged.
+Colour values are percentages: brightness/contrast/saturation in -100..100 and
+gamma in 50..300. Geometry selects whole-multiple scaling and an overscan crop
+of 0..20% per edge. All of these live in the core's final blit; the guest clock
+and the emulated picture are unchanged.
 
 Screenshot requests are queued on the core's render loop:
 
@@ -174,6 +206,93 @@ int xgrid_core_request_screenshot(void);
 
 The core writes the PNG into `general.screenshot_dir`; the shell never receives
 the pixels.
+
+The diagnostics ABI returns the running machine's counters without touching the
+picture or the renderer:
+
+```c
+int xgrid_core_get_stats(XGridCoreStats *stats);
+```
+
+The snapshot carries guest flips, flip rate, last frame time, draw calls, VRAM
+size and the running XBE title ID. The Activity page shows it while a machine
+runs; older cores return no snapshot.
+
+Recording and instant replay use the same core-owned picture. The render loop
+reads the composed texture back only when the configured sample is due. A build
+with x264 converts it to I420, encodes H.264 and appends the sample to an MP4;
+a build without x264 encodes JPEG with stb_image_write and appends it to an MJPEG
+AVI. The replay ring stores encoded samples from the same encoder:
+
+```c
+const char *xgrid_core_record_extension(void);
+int  xgrid_core_record_start(const char *path, int fps, int quality);
+void xgrid_core_record_stop(void);
+int  xgrid_core_record_is_active(void);
+int  xgrid_core_replay_start(int seconds, int fps, int quality);
+void xgrid_core_replay_stop(void);
+int  xgrid_core_replay_is_active(void);
+int  xgrid_core_replay_frame_count(void);
+int  xgrid_core_replay_save(const char *path);
+const char *xgrid_core_record_error(void);
+```
+
+MP4 stores 64-bit chunk offsets, so the container is not limited by the AVI
+1.0 4 GiB boundary. The AVI fallback keeps its 32-bit size limit and stops a
+file cleanly. The replay ring keeps encoded samples, not raw pictures, and caps
+at 7,200 frames. The shell only supplies paths and options.
+
+Input recording and replay are separate from the picture:
+
+```c
+int  xgrid_core_input_record_start(const char *path);
+void xgrid_core_input_record_stop(void);
+int  xgrid_core_input_record_state(void);
+int  xgrid_core_input_play_start(const char *path);
+void xgrid_core_input_play_stop(void);
+int  xgrid_core_input_play_state(void);
+const char *xgrid_core_input_error(void);
+```
+
+`xgrid-input-record.c` samples the four `XGDI` pad records the core actually
+reads. It writes a sample only when a pad changes, with a QEMU virtual-time
+offset and the guest frame number. Replay applies those samples at the same
+virtual times, so pause, frame step and fast-forward stay aligned. Playback
+holds the final sample until stopped. The `.xgin` header and sample layout are
+documented in [Input recording and replay](../guides/input-recording.md); the
+in-process shell inspects the header before starting a replay. A matching save
+state supplies the machine state; the input file does not contain RAM or
+devices.
+
+### Separate-process control channel
+
+`control/xgrid-control.c` is started from `xemu_run()` when the shell sets
+`XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN`. It binds a random port on
+`127.0.0.1`, writes the port to the file and accepts one authenticated client.
+Commands are LF-terminated text lines; string arguments and error text use
+base64 so paths and names need no escaping. The channel calls the same ABI
+functions as the in-process shell for pause/resume, frame step, speed, snapshot
+save/load/delete/refresh/status/list and disc load/eject/status. It is not a
+second emulation path and carries no picture or guest memory.
+
+The core's `xgrid_core_standalone_started()` marks a standalone run as live for
+those ABI calls; `xgrid_core_standalone_stopped()` clears it at shutdown. The
+shell's `XemuCoreProcess` maps the channel onto `ICorePlayback`,
+`ISaveStateService` and `ICoreDiscs`, so `MainWindowViewModel` does not branch on
+hosting mode. Video/input recording and guest memory remain in-process-only.
+
+`system/vl.c` builds an `XboxEEPROMProfile` from `sys.eeprom.region`,
+`sys.eeprom.language` and `sys.eeprom.video_standard`. A new EEPROM is generated
+with those fields; an existing file is patched in place by
+`xbox_eeprom_apply_profile()` in `hw/xbox/eeprom_generation.c`. That function
+detects the key version already used by the file, decrypts the security block,
+updates the profile fields, recomputes the covered checksums and re-encrypts the
+block. The serial, MAC, HDD key and online key are preserved.
+
+Zero-valued profile fields mean "keep the existing value". The shell resolves
+`auto` before launch: region from the game's XBE certificate, language from the
+UI locale and video standard from the region. The AV pack remains the existing
+`sys.avpack` SMC setting.
 
 Pause and frame step are queued like the save-state requests and applied on the
 core's main loop. A pause stops the machine on the next published frame, and a
@@ -187,9 +306,10 @@ at the same faster pace. The scale update is queued on the core's main loop, and
 timer and vCPU readers never see a torn value. The shell returns to 1× on the
 next toggle, pause or session end.
 
-A separate core process has no ABI. It handles the registered `XGrid.SetSpeed`
-window message and applies the same multiplier, so the shell's Space / menu control
-works in both hosting modes on Windows.
+A separate core process receives pause/step, speed, snapshots and disc changes
+over the loopback control channel. The registered `XGrid.SetSpeed` window message
+remains as a fallback, so the shell's Space / menu control works in both hosting
+modes.
 
 One process hosts one machine. Start is accepted once; join releases the thread
 handle after the run loop stops.

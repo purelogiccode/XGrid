@@ -28,10 +28,16 @@
 #include "ui/xemu-settings.h"
 #include "ui/xemu-snapshots.h"
 #include "hw/xbox/smbus.h"
+#include "hw/xbox/nv2a/nv2a.h"
+#include "hw/xbox/nv2a/debug.h"
 #include "xemu-version.h"
+#include "xemu-xbe.h"
 #include "xgrid-core.h"
 #include "../display/xgrid-display.h"
 #include "../input/xgrid-input.h"
+#include "../input/xgrid-input-record.h"
+#include "../record/xgrid-record.h"
+#include "../xmu/xgrid-xmu.h"
 
 /* The shell's default stack is smaller than a TCG thread wants. */
 #define XGRID_CORE_THREAD_STACK (8u * 1024u * 1024u)
@@ -52,6 +58,16 @@ static void *xgrid_core_thread(void *opaque)
     qatomic_set(&g_exit_code, status);
     qatomic_set(&g_running, false);
     return NULL;
+}
+
+void xgrid_core_standalone_started(void)
+{
+    qatomic_set(&g_running, true);
+}
+
+void xgrid_core_standalone_stopped(void)
+{
+    qatomic_set(&g_running, false);
 }
 
 /*
@@ -384,6 +400,144 @@ static void xgrid_core_start_step(void *opaque)
 }
 
 /*
+ * Memory units.
+ *
+ * Attaching or detaching a card creates or removes a usb-storage device on a
+ * controller expansion slot. That is a main-loop operation, so the request is
+ * queued from the shell's thread and runs as a bottom half like a disc change.
+ */
+typedef enum XGridXmuRequest {
+    XGRID_XMU_REQUEST_NONE = 0,
+    XGRID_XMU_REQUEST_ATTACH,
+    XGRID_XMU_REQUEST_DETACH,
+} XGridXmuRequest;
+
+static QemuMutex g_xmu_mutex;
+static bool g_xmu_mutex_ready;
+
+/* Guarded by g_xmu_mutex. */
+static XGridXmuRequest g_xmu_request;
+static int g_xmu_request_player;
+static int g_xmu_request_slot;
+static char *g_xmu_request_path;
+static int g_xmu_status;
+static char g_xmu_error[1024];
+
+static void xgrid_core_xmu_lock(void)
+{
+    if (!g_xmu_mutex_ready) {
+        qemu_mutex_init(&g_xmu_mutex);
+        g_xmu_mutex_ready = true;
+    }
+    qemu_mutex_lock(&g_xmu_mutex);
+}
+
+static void xgrid_core_xmu_unlock(void)
+{
+    qemu_mutex_unlock(&g_xmu_mutex);
+}
+
+/* Runs on the core's main loop, with the BQL held. */
+static void xgrid_core_xmu_run(void *opaque)
+{
+    XGridXmuRequest request;
+    char *path;
+    char error[1024] = "";
+    int player;
+    int slot;
+    bool ok = false;
+
+    (void)opaque;
+
+    xgrid_core_xmu_lock();
+    request = g_xmu_request;
+    player = g_xmu_request_player;
+    slot = g_xmu_request_slot;
+    path = g_xmu_request_path;
+    g_xmu_request = XGRID_XMU_REQUEST_NONE;
+    g_xmu_request_path = NULL;
+    xgrid_core_xmu_unlock();
+
+    switch (request) {
+    case XGRID_XMU_REQUEST_ATTACH:
+        ok = xgrid_xmu_attach(player, slot, path, error, sizeof(error));
+        break;
+
+    case XGRID_XMU_REQUEST_DETACH:
+        ok = xgrid_xmu_detach(player, slot, error, sizeof(error));
+        break;
+
+    case XGRID_XMU_REQUEST_NONE:
+        break;
+    }
+
+    xgrid_core_xmu_lock();
+    g_xmu_status = ok ? XGRID_XMU_COMPLETED : XGRID_XMU_FAILED;
+    snprintf(g_xmu_error, sizeof(g_xmu_error), "%s",
+             ok ? "" : error[0] != '\0' ? error : "Memory-card request failed.");
+    xgrid_core_xmu_unlock();
+
+    g_free(path);
+}
+
+static int xgrid_core_xmu_request_start(XGridXmuRequest request, int player,
+                                        int slot, const char *path)
+{
+    if (!qatomic_read(&g_running)) {
+        return -1;
+    }
+    if (qemu_get_aio_context() == NULL) {
+        /* The core thread has not set up its main loop yet; retry later. */
+        return -1;
+    }
+    if (player < 0 || player >= XGRID_XMU_PLAYERS ||
+        slot < 0 || slot >= XGRID_XMU_SLOTS) {
+        return -2;
+    }
+    if (request == XGRID_XMU_REQUEST_ATTACH &&
+        (path == NULL || path[0] == '\0' || strlen(path) > 4095)) {
+        return -2;
+    }
+    if (request == XGRID_XMU_REQUEST_ATTACH &&
+        qemu_access(path, R_OK | W_OK) != 0) {
+        return -2;
+    }
+
+    xgrid_core_xmu_lock();
+    if (g_xmu_request != XGRID_XMU_REQUEST_NONE) {
+        xgrid_core_xmu_unlock();
+        return -3;
+    }
+
+    g_xmu_request = request;
+    g_xmu_request_player = player;
+    g_xmu_request_slot = slot;
+    g_xmu_request_path = path != NULL ? g_strdup(path) : NULL;
+    g_xmu_status = XGRID_XMU_PENDING;
+    g_xmu_error[0] = '\0';
+    xgrid_core_xmu_unlock();
+
+    aio_bh_schedule_oneshot(qemu_get_aio_context(), xgrid_core_xmu_run, NULL);
+    return 0;
+}
+
+static void xgrid_core_xmu_reset(void)
+{
+    char *path;
+
+    xgrid_core_xmu_lock();
+    g_xmu_request = XGRID_XMU_REQUEST_NONE;
+    path = g_xmu_request_path;
+    g_xmu_request_path = NULL;
+    g_xmu_status = XGRID_XMU_IDLE;
+    g_xmu_error[0] = '\0';
+    xgrid_core_xmu_unlock();
+
+    g_free(path);
+    xgrid_xmu_reset();
+}
+
+/*
  * Disc change.
  *
  * The request slot accepts one operation at a time and runs as a bottom half
@@ -603,6 +757,8 @@ XGRID_CORE_EXPORT int xgrid_core_start(const char *config_path,
     g_disc_request = XGRID_DISC_REQUEST_NONE;
     xgrid_core_disc_unlock();
 
+    xgrid_core_xmu_reset();
+
     /*
      * The host owns the process streams: redirecting them here would capture
      * the shell's own output as well, because a loaded library shares them.
@@ -664,6 +820,19 @@ XGRID_CORE_EXPORT void xgrid_core_set_frame_skip(int enabled)
     xgrid_present_set_frame_skip(enabled != 0);
 }
 
+/** Selects the final-blit colour adjustments. */
+XGRID_CORE_EXPORT int xgrid_core_set_color_adjust(int brightness, int contrast,
+                                                  int saturation, int gamma)
+{
+    return xgrid_present_set_color(brightness, contrast, saturation, gamma);
+}
+
+/** Selects integer scaling and overscan cropping. */
+XGRID_CORE_EXPORT int xgrid_core_set_geometry(int integer_scale, int overscan)
+{
+    return xgrid_present_set_geometry(integer_scale, overscan);
+}
+
 /** Selects embedding before the core creates its window. */
 XGRID_CORE_EXPORT void xgrid_core_set_embed(int enabled)
 {
@@ -677,6 +846,165 @@ XGRID_CORE_EXPORT int xgrid_core_request_screenshot(void)
         return -1;
     }
     xemu_request_screenshot();
+    return 0;
+}
+
+XGRID_CORE_EXPORT const char *xgrid_core_record_extension(void)
+{
+    return xgrid_record_file_extension();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_record_start(const char *path, int fps,
+                                              int quality)
+{
+    if (!qatomic_read(&g_running)) {
+        return -1;
+    }
+
+    if (fps < 1 || fps > 120 || quality < 1 || quality > 100) {
+        return -2;
+    }
+
+    return xgrid_record_start(path, fps, quality) ? 0 : -1;
+}
+
+XGRID_CORE_EXPORT void xgrid_core_record_stop(void)
+{
+    xgrid_record_stop();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_record_is_active(void)
+{
+    return xgrid_record_is_active() ? 1 : 0;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_replay_start(int seconds, int fps,
+                                              int quality)
+{
+    if (!qatomic_read(&g_running)) {
+        return -1;
+    }
+
+    if (seconds < 1 || seconds > 120 || fps < 1 || fps > 120 ||
+        quality < 1 || quality > 100) {
+        return -2;
+    }
+
+    return xgrid_replay_start(seconds, fps, quality) ? 0 : -1;
+}
+
+XGRID_CORE_EXPORT void xgrid_core_replay_stop(void)
+{
+    xgrid_replay_stop();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_replay_is_active(void)
+{
+    return xgrid_replay_is_active() ? 1 : 0;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_replay_frame_count(void)
+{
+    return xgrid_replay_frame_count();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_replay_save(const char *path)
+{
+    return xgrid_replay_save(path) ? 0 : -1;
+}
+
+XGRID_CORE_EXPORT const char *xgrid_core_record_error(void)
+{
+    return xgrid_record_last_error();
+}
+
+static uint32_t xgrid_core_title_id(void)
+{
+    struct xbe *xbe = xemu_get_xbe_info();
+
+    return xbe != NULL && xbe->cert != NULL ? xbe->cert->m_titleid : 0;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_input_record_start(const char *path)
+{
+    if (path == NULL || path[0] == '\0' || !qatomic_read(&g_running)) {
+        return -1;
+    }
+    if (xgrid_input_record_active() ||
+        xgrid_input_play_state() != XGRID_CORE_INPUT_PLAY_IDLE) {
+        return -2;
+    }
+
+    return xgrid_input_record_start(path, xgrid_core_title_id()) ? 0 : -3;
+}
+
+XGRID_CORE_EXPORT void xgrid_core_input_record_stop(void)
+{
+    xgrid_input_record_stop();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_input_record_state(void)
+{
+    return xgrid_input_record_active() ? 1 : 0;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_input_play_start(const char *path)
+{
+    if (path == NULL || path[0] == '\0' || !qatomic_read(&g_running)) {
+        return -1;
+    }
+    if (xgrid_input_record_active() ||
+        xgrid_input_play_state() != XGRID_CORE_INPUT_PLAY_IDLE) {
+        return -2;
+    }
+
+    return xgrid_input_play_start(path) ? 0 : -3;
+}
+
+XGRID_CORE_EXPORT void xgrid_core_input_play_stop(void)
+{
+    xgrid_input_play_stop();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_input_play_state(void)
+{
+    return xgrid_input_play_state();
+}
+
+XGRID_CORE_EXPORT const char *xgrid_core_input_error(void)
+{
+    return xgrid_input_record_error();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats)
+{
+    struct xbe *xbe;
+    unsigned int history;
+
+    if (stats == NULL) {
+        return -1;
+    }
+
+    memset(stats, 0, sizeof(*stats));
+    if (!qatomic_read(&g_running)) {
+        return -1;
+    }
+
+    history = (g_nv2a_stats.frame_ptr + NV2A_PROF_NUM_FRAMES - 1) %
+              NV2A_PROF_NUM_FRAMES;
+    stats->frame_count = qatomic_read(&g_nv2a_stats.frame_count);
+    stats->frame_rate = qatomic_read(&g_nv2a_stats.increment_fps);
+    stats->frame_time_us =
+        (uint32_t)MAX(0, g_nv2a_stats.frame_history[history].mspf) * 1000u;
+    stats->draw_calls = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_DRAW_ARRAYS));
+    stats->vram_bytes = nv2a_get_vram_size();
+
+    xbe = xemu_get_xbe_info();
+    if (xbe != NULL && xbe->cert != NULL) {
+        stats->title_id = xbe->cert->m_titleid;
+    }
+
     return 0;
 }
 
@@ -736,6 +1064,7 @@ XGRID_CORE_EXPORT int xgrid_core_join(void)
 
     qemu_thread_join(&g_thread);
     g_thread_created = false;
+    xgrid_core_xmu_reset();
     return qatomic_read(&g_exit_code);
 }
 
@@ -743,6 +1072,42 @@ XGRID_CORE_EXPORT int xgrid_core_join(void)
 XGRID_CORE_EXPORT const char *xgrid_core_version(void)
 {
     return xemu_version;
+}
+
+XGRID_CORE_EXPORT uint32_t xgrid_core_memory_size(void)
+{
+    if (!qatomic_read(&g_running)) {
+        return 0;
+    }
+    return xgrid_memory_size();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_memory_read(uint32_t address, void *buffer,
+                                             uint32_t size)
+{
+    if (!qatomic_read(&g_running)) {
+        return XGRID_MEMORY_NOT_READY;
+    }
+    return xgrid_memory_read(address, buffer, size);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_memory_write(uint32_t address,
+                                              const void *buffer,
+                                              uint32_t size)
+{
+    if (!qatomic_read(&g_running)) {
+        return XGRID_MEMORY_NOT_READY;
+    }
+    return xgrid_memory_write(address, buffer, size);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_memory_hash(uint32_t address, uint32_t size,
+                                             uint32_t *hash)
+{
+    if (!qatomic_read(&g_running)) {
+        return XGRID_MEMORY_NOT_READY;
+    }
+    return xgrid_memory_hash(address, size, hash);
 }
 
 /** Queues a pause or a resume. */
@@ -827,6 +1192,66 @@ XGRID_CORE_EXPORT int xgrid_core_set_speed(int multiplier)
 XGRID_CORE_EXPORT int xgrid_core_get_speed(void)
 {
     return xemu_get_speed_multiplier();
+}
+
+/** Queues attachment of a memory-unit image. */
+XGRID_CORE_EXPORT int xgrid_core_xmu_attach(int player, int slot,
+                                            const char *path)
+{
+    return xgrid_core_xmu_request_start(XGRID_XMU_REQUEST_ATTACH, player, slot,
+                                        path);
+}
+
+/** Queues detachment of a memory unit. */
+XGRID_CORE_EXPORT int xgrid_core_xmu_detach(int player, int slot)
+{
+    return xgrid_core_xmu_request_start(XGRID_XMU_REQUEST_DETACH, player, slot,
+                                        NULL);
+}
+
+/** Returns one of the XGRID_XMU_* status values. */
+XGRID_CORE_EXPORT int xgrid_core_xmu_status(void)
+{
+    int status;
+
+    xgrid_core_xmu_lock();
+    status = g_xmu_status;
+    xgrid_core_xmu_unlock();
+    return status;
+}
+
+/** Returns the last memory-unit request's error text, or an empty string. */
+XGRID_CORE_EXPORT const char *xgrid_core_xmu_error(void)
+{
+    static char copy[sizeof(g_xmu_error)];
+
+    xgrid_core_xmu_lock();
+    snprintf(copy, sizeof(copy), "%s", g_xmu_error);
+    xgrid_core_xmu_unlock();
+    return copy;
+}
+
+/** Reports whether a slot currently holds a card. */
+XGRID_CORE_EXPORT int xgrid_core_xmu_attached(int player, int slot)
+{
+    if (player < 0 || player >= XGRID_XMU_PLAYERS ||
+        slot < 0 || slot >= XGRID_XMU_SLOTS) {
+        return -1;
+    }
+
+    return xgrid_xmu_query_attached(player, slot) ? 1 : 0;
+}
+
+/** Copies the attached card's image path into the caller's buffer. */
+XGRID_CORE_EXPORT int xgrid_core_xmu_path(int player, int slot, char *buffer,
+                                          size_t size)
+{
+    if (player < 0 || player >= XGRID_XMU_PLAYERS ||
+        slot < 0 || slot >= XGRID_XMU_SLOTS) {
+        return -1;
+    }
+
+    return xgrid_xmu_query_path(player, slot, buffer, size);
 }
 
 /** Queues a change of the inserted disc. */

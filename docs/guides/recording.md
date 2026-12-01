@@ -1,0 +1,109 @@
+# Video recording and instant replay
+
+XGrid records the emulated picture from inside the core. On a build with x264,
+the core encodes H.264 and writes a standard MP4 file; a build without x264
+falls back to MJPEG AVI 1.0. The shell only chooses the file name and settings;
+it never receives, copies or re-encodes the picture.
+
+Recording and instant replay need **in-process core hosting**. A separate core
+process does not expose the live ABI, so the commands report that the feature is
+unavailable rather than falling back to a shell-side capture.
+
+## Record a video
+
+| Action | Shortcut | Menu |
+| --- | --- | --- |
+| Start or stop recording | `F9` | **View > Record Video** / **Stop Recording** |
+| Save the instant replay | `Ctrl+F9` | **View > Save Instant Replay** |
+| Open the video folder | - | **File / View > Open Recordings Folder** |
+
+The toolbar also has a **Record** button that changes to **Stop** while a
+recording is active.
+
+Recording starts with the next composed frame, which also fixes the picture
+size. If the game changes resolution during a recording, the core finalizes the
+file and stops; start a new recording. The file is finalized when you stop,
+power off, close the game or close XGrid.
+
+Recordings are video-only. XGrid does not mix game audio into the video yet.
+
+## Instant replay
+
+When **Instant replay** is on (the default), the core keeps the last 30 seconds
+of encoded samples in memory. Press `Ctrl+F9` at any time to write that history
+to a video file. The replay ring keeps collecting after a save; only stopping
+the console or turning the feature off releases it.
+
+The defaults are:
+
+| Option | Default | Range |
+| --- | --- | --- |
+| Frame rate | 60 fps | 1-120 fps |
+| Video quality | 80 | 1-100 |
+| Replay length | 30 seconds | 1-120 seconds |
+
+At 60 fps, 30 seconds is 1,800 encoded frames. Higher quality or a longer ring
+uses more memory; the core caps the ring at 7,200 frames.
+
+Change these values under **Settings > Graphics > Video recording and replay**.
+The replay settings apply to the running machine when you save the settings
+page; a new recording uses the current frame rate and quality.
+
+## Where the files go
+
+Videos are written to:
+
+```text
+<data>/recordings/
+```
+
+| Kind | Pattern |
+| --- | --- |
+| Live recording | `recording-YYYYMMDD-HHMMSS.mp4` |
+| Saved replay | `replay-YYYYMMDD-HHMMSS.mp4` |
+
+Builds without x264 use `.avi` instead. Two files written in the same second get
+`-1`, `-2` and so on. The folder is documented in
+[Data folders](../reference/data-folders.md).
+
+## Format and limits
+
+- Container: MP4 (`ftyp`/`mdat`/`moov`) with one H.264 video track when x264 is
+  available.
+- Codec: H.264 High profile, 4:2:0, encoded by x264 in the core. The writer uses
+  64-bit chunk offsets, so MP4 files are not limited by the AVI 1.0 4 GiB
+  boundary.
+- Fallback: builds without x264 write AVI 1.0 (`RIFF`/`AVI `) with one MJPEG
+  video stream and one `idx1` index. AVI 1.0 uses 32-bit sizes, so the writer
+  stops cleanly at 4 GiB and leaves a playable file.
+- No audio stream is written. Tools such as VLC, mpv and FFmpeg read the files
+  as normal H.264 MP4 or MJPEG AVI.
+
+## What is recorded
+
+The core samples the same composed picture it presents: the guest frame, the
+selected presentation filter, the colour adjustments and the overscan crop,
+with the core's own scaling. Integer scaling only changes the window
+presentation. Shell chrome such as the toolbar, log dock, notifications and
+dialogs is never included. The core's frame-rate overlay is drawn separately
+from the picture and is not part of the sampled texture.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| **Record** does nothing | Recording needs in-process hosting. Check **Settings > System > Core hosting**. |
+| The button is disabled | No console is running, or the core build does not export the recording ABI. |
+| A recording stops by itself | The game changed resolution, the disk is full, or an AVI fallback build reached its 4 GiB limit. The Activity log names the reason. |
+| `Ctrl+F9` reports an empty replay | Instant replay is off, the console just started (the ring has no frames yet), or the core is paused. |
+| The file plays without sound | Recording is video-only in this release. |
+| The replay is shorter than expected | The ring only holds the configured number of frames; a long pause or a slow host produces fewer samples. |
+
+## Related pages
+
+- [Input recording and replay](input-recording.md)
+- [Display and filters](display.md)
+- [Screenshots](screenshots.md)
+- [Settings](settings.md)
+- [Data folders](../reference/data-folders.md)
+- [The native core](../development/core.md)

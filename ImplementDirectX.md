@@ -207,7 +207,9 @@ environment; the boot sequence is the current end-to-end proof.
       Implemented; volume/cube paths compile and the 2D paths are exercised by
       the boot chain and Halo menus. Dedicated cube/volume samples are pending.
 - [x] Sampler cache: filter, mip filter, LOD bias, wrap modes, border color,
-      anisotropy.
+      anisotropy. Anisotropy follows the NV2A `TEXCTL0` maximum and is applied
+      for linear min/mag/mip filtering, where Direct3D 11's anisotropic filter
+      matches the guest request; it is capped at 16x.
 - [x] Texture cache keyed by shape/address/length with dirty-page tracking.
       One binding per stage; the texture is re-uploaded only when its shape,
       address or a spanned VRAM page changes. A multi-entry LRU is a later
@@ -329,7 +331,6 @@ These are accepted for the first backend and tracked in Phase 6 unless noted:
 - Bordered cubemaps keep the border texels in the face texture. The GL
   backend discards the four-texel border for cubemaps because a cubemap
   sampler cannot address it.
-- Sampler anisotropy is not applied; `MaxAnisotropy` stays at 1.
 - Converted volume textures (paletted, YUV, DXT or `R6G5B5` with a depth
   greater than one) are rejected instead of using the shared CPU conversion
   path, which is 2D only.

@@ -67,8 +67,52 @@ block_ss.add(files('block/xgridzar.c'))
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 
-# Host input source (port 1 pad from the shell).
-system_ss.add(files('input/xgrid-input.c'))
+# Host input source (port 1 pad from the shell) and its recorder/replayer.
+system_ss.add(files(
+  'input/xgrid-input.c',
+  'input/xgrid-input-record.c',
+))
+
+# Guest physical RAM access for trainers, achievements and save editors.
+system_ss.add(files('memory/xgrid-memory.c'))
+
+# Xbox memory units (XMU): attach/detach and the shell's attachment table.
+system_ss.add(files('xmu/xgrid-xmu.c'))
+
+# Core-side video recorder and instant replay ring. Builds with x264 write
+# H.264 in MP4; otherwise the core falls back to MJPEG AVI so recording keeps
+# working on hosts without the encoder.
+x264 = dependency('x264', required: false)
+if x264.found()
+  system_ss.add(files(
+    'record/xgrid-mp4.c',
+    'record/xgrid-record-mp4.c',
+  ))
+  system_ss.add(x264)
+  message('XGrid recording: MP4 (x264 @ ' + x264.version() + ')')
+else
+  stb_image_write_include = include_directories('thirdparty/stb_image_write')
+  libstb_image_write = static_library(
+    'xgrid_stb_image_write',
+    files('record/stb_image_write_impl.c'),
+    include_directories: stb_image_write_include,
+    # The single header exposes a few non-static helpers without prototypes;
+    # they are vendored as-is, so silence that one QEMU warning there.
+    c_args: ['-Wno-missing-prototypes'],
+  )
+  stb_image_write_dep = declare_dependency(
+    include_directories: stb_image_write_include,
+    link_with: libstb_image_write,
+  )
+  system_ss.add(stb_image_write_dep)
+  system_ss.add(files('record/xgrid-record-avi.c'))
+  message('XGrid recording: MJPEG AVI (x264 not found)')
+endif
 
 # In-process core ABI: the shell loads the core image and calls these.
 system_ss.add(files('abi/xgrid-core.c'))
+
+# A loopback control channel for the separate-process host. It calls the same
+# ABI as the in-process shell so pause/step, snapshots and disc changes keep
+# one implementation.
+system_ss.add(files('control/xgrid-control.c'))

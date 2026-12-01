@@ -45,7 +45,7 @@ public sealed class TitleOverride
     /// <summary>Drops values this build does not implement, leaving them inherited.</summary>
     public void Normalize()
     {
-        RamMb = RamMb is 64 or 128 ? RamMb : null;
+        RamMb = RamMb is 64 or 128 or 256 ? RamMb : null;
 
         string? renderer = Renderer?.Trim().ToUpperInvariant();
         Renderer = renderer is GraphicsSettings.RendererOpenGl

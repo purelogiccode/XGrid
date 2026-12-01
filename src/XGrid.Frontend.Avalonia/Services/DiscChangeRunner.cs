@@ -143,7 +143,7 @@ public sealed class DiscChangeRunner
         problem = string.Empty;
         if (_discs is null)
         {
-            problem = "Changing discs needs the in-process emulator core.";
+            problem = "Disc control is not available for this core.";
             return false;
         }
 

@@ -28,6 +28,35 @@ public sealed class DiscTitleIdTests
     }
 
     [Fact]
+    public void ReadsTheCertificateGameRegion()
+    {
+        byte[] image = BuildXbe(TestTitleId, "HALO", 0x00000004u);
+
+        Assert.True(DiscTitleId.TryReadExecutable(
+            image,
+            out uint titleId,
+            out _,
+            out uint gameRegion));
+        Assert.Equal(TestTitleId, titleId);
+        Assert.Equal(0x00000004u, gameRegion);
+    }
+
+    [Fact]
+    public void ReadsTheCertificateVersion()
+    {
+        byte[] image = BuildXbe(TestTitleId, "HALO", version: 0x01020304u);
+
+        Assert.True(DiscTitleId.TryReadExecutable(
+            image,
+            out uint titleId,
+            out _,
+            out _,
+            out uint version));
+        Assert.Equal(TestTitleId, titleId);
+        Assert.Equal(0x01020304u, version);
+    }
+
+    [Fact]
     public void RejectsANonXbeImage()
     {
         byte[] image = Encoding.ASCII.GetBytes("this is not an executable at all, just bytes");
@@ -125,7 +154,7 @@ public sealed class DiscTitleIdTests
     }
 
     /// <summary>Builds the minimal XBE header + certificate the parser needs (shape copied from the XbeImage tests).</summary>
-    private static byte[] BuildXbe(uint titleId, string titleName)
+    private static byte[] BuildXbe(uint titleId, string titleName, uint gameRegion = 0, uint version = 0)
     {
         const int headersSize = 0x688;
         byte[] image = new byte[0x1000];
@@ -145,6 +174,8 @@ public sealed class DiscTitleIdTests
         WriteU32(image, 0x200 + 0x08, titleId);
         WriteUnicode(image, 0x200 + 0x0C, titleName);
         WriteU32(image, 0x200 + 0x9C, 0x1u);
+        WriteU32(image, 0x200 + 0xA0, gameRegion);
+        WriteU32(image, 0x200 + 0xAC, version);
         WriteU32(image, 0x300 + 0x00, 0x4u);
         WriteU32(image, 0x300 + 0x04, 0x11000u);
         WriteU32(image, 0x300 + 0x08, 0x200u);

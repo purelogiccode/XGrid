@@ -31,6 +31,15 @@ If a renderer is missing from the list, the core build was compiled without it.
 XGrid records the effective choice in Activity. See
 [Display and filters](display.md).
 
+## Shader caches
+
+The Vulkan backend stores compiled SPIR-V shaders and the driver pipeline cache
+in `xemu/vulkan-cache/`, beside the core configuration. The first Vulkan session
+for a title compiles shaders; later sessions reuse them and only build pipelines
+that are new. Cache files carry a digest and are discarded when unreadable, so a
+truncated or outdated file costs a rebuild rather than a failed launch. Deleting
+the folder is safe; the next session recreates it.
+
 ## Internal resolution
 
 **Internal resolution scale** multiplies the guest resolution before the final
@@ -64,11 +73,28 @@ changing them; in-process hosting applies them live.
 ## Fast-forward
 
 `Space` toggles 4× fast-forward while a game runs. It works in both hosting
-modes. Fast-forward scales the presentation limit with the multiplier; it does
-not change the guest clock.
+modes. Fast-forward scales the guest virtual clock and the vblank pace, so
+guest timers, the Xbox TSC and the picture run faster; the presentation limit
+follows the multiplier.
 
 If fast-forward feels slow, the host is already at its rendering limit. Lower
 the internal resolution before increasing the multiplier.
+
+## Recording and instant replay
+
+H.264 encoding runs on the core's render loop and costs CPU and memory. Instant
+replay keeps the last 30 seconds encoded in memory by default, so it also has a
+steady background cost while a machine runs.
+
+- Turn **Settings > Graphics > Instant replay** off when you do not need it.
+- Lower the frame rate or video quality before lowering the internal resolution
+  when recording itself is the bottleneck.
+- `F9` live recording writes to disk; keep the recordings folder on local
+  storage.
+
+Video encoding never moves the picture into the shell, so it cannot improve or
+bypass the core's rendering cost. See
+[Video recording and instant replay](recording.md).
 
 ## Storage
 

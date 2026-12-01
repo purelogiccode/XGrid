@@ -4,6 +4,7 @@ specific_ss.add([volk, libglslang, vma, vulkan, spirv_reflect,
 	files(
 		'blit.c',
 		'buffer.c',
+		'cache.c',
 		'command.c',
 		'debug.c',
 		'display.c',

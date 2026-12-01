@@ -30,7 +30,9 @@
 
 #include "xemu-input.h"
 #include "../xgrid-core/input/xgrid-input.h"
+#include "../xgrid-core/xmu/xgrid-xmu.h"
 #include "xemu-notifications.h"
+#include "xemu-run.h"
 #include "xemu-settings.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -368,6 +370,8 @@ void xemu_input_init(void)
             shell_con->peripheral_types[1] = PERIPHERAL_NONE;
             QTAILQ_INSERT_TAIL(&available_controllers, shell_con, entry);
             xemu_input_bind(i, shell_con, 0);
+            /* Restore memory units saved in the generated configuration. */
+            xemu_input_rebind_xmu(i);
         }
     }
 }
@@ -937,6 +941,12 @@ static void chihiro_raw_update(const RAWINPUT *raw)
 static bool chihiro_raw_message_hook(void *userdata, MSG *msg)
 {
     (void)userdata;
+
+    /* This hook replaces SDL's single Windows message hook, so it must also
+     * handle the shell's fast-forward message. */
+    if (xgrid_speed_message_handle(msg)) {
+        return false;
+    }
 
     if (msg->message == WM_INPUT_DEVICE_CHANGE) {
         if (msg->wParam == GIDC_REMOVAL) {
@@ -3373,11 +3383,13 @@ void xemu_input_update_sdl_controller_state(ControllerState *state)
 
 void xemu_input_update_rumble(ControllerState *state)
 {
-    if (state->type != INPUT_DEVICE_SDL_GAMEPAD) {
+    if (state->type != INPUT_DEVICE_SDL_GAMEPAD &&
+        state->type != INPUT_DEVICE_XGRID) {
         return;
     }
 
-    if (!state->controller_map->enable_rumble) {
+    if (state->type == INPUT_DEVICE_SDL_GAMEPAD &&
+        !state->controller_map->enable_rumble) {
         return;
     }
 
@@ -3387,7 +3399,15 @@ void xemu_input_update_rumble(ControllerState *state)
         return;
     }
 
-    SDL_RumbleGamepad(state->sdl_gamepad, state->rumble_l, state->rumble_r, 250);
+    if (state->type == INPUT_DEVICE_XGRID) {
+        if (state->bound >= 0) {
+            xgrid_input_write_rumble(state->bound, state->rumble_l,
+                                     state->rumble_r);
+        }
+    } else {
+        SDL_RumbleGamepad(state->sdl_gamepad, state->rumble_l, state->rumble_r,
+                          250);
+    }
     state->last_rumble_updated_ts = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
 }
 
@@ -3403,6 +3423,10 @@ void xemu_input_bind(int index, ControllerState *state, int save)
 
     // Unbind existing controller
     if (bound_controllers[index]) {
+        if (bound_controllers[index]->type == INPUT_DEVICE_XGRID) {
+            xgrid_input_write_rumble(index, 0, 0);
+        }
+
         assert(bound_controllers[index]->device != NULL);
         Error *err = NULL;
 
@@ -3590,6 +3614,7 @@ bool xemu_input_bind_xmu(int player_index, int expansion_slot_index,
     assert(dev);
 
     xmu->dev = (void *)dev;
+    xgrid_xmu_note_attached(player_index, expansion_slot_index, xmu->filename);
 
     // Unref for eventual cleanup
     qobject_unref(qdict1);
@@ -3609,6 +3634,7 @@ void xemu_input_unbind_xmu(int player_index, int expansion_slot_index)
     assert(expansion_slot_index >= 0 && expansion_slot_index < 2);
 
     ControllerState *state = bound_controllers[player_index];
+    xgrid_xmu_note_detached(player_index, expansion_slot_index);
     if (state->peripheral_types[expansion_slot_index] != PERIPHERAL_XMU)
         return;
 

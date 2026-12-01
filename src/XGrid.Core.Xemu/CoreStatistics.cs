@@ -1,0 +1,41 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+
+namespace XGrid.Core.Xemu;
+
+/// <summary>
+/// A snapshot of the running core's frame and NV2A counters. The shell reads
+/// it for diagnostics; no picture data crosses the ABI.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct CoreStatistics
+{
+    /// <summary>Guest flips since the machine started.</summary>
+    public ulong FrameCount;
+
+    /// <summary>Guest flips per second, as measured by the core.</summary>
+    public uint FrameRate;
+
+    /// <summary>Duration of the last guest frame in microseconds.</summary>
+    public uint FrameTimeMicroseconds;
+
+    /// <summary>Draw calls submitted in the last guest frame.</summary>
+    public uint DrawCalls;
+
+    /// <summary>Emulated VRAM size in bytes.</summary>
+    public uint VramBytes;
+
+    /// <summary>Running XBE title ID, or zero when it is not known yet.</summary>
+    public uint TitleId;
+
+    /// <summary>Reserved for a later ABI revision; always zero.</summary>
+    public uint Reserved;
+
+    /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
+    public readonly string TitleIdText => TitleId == 0
+        ? "--------"
+        : TitleId.ToString("X8", CultureInfo.InvariantCulture);
+
+    /// <summary>Gets the emulated VRAM size in MiB.</summary>
+    public readonly uint VramMegabytes => VramBytes / (1024u * 1024u);
+}

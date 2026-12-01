@@ -15,6 +15,11 @@ Use **OpenGL** first. **Vulkan** is offered only when the
 core reports them. **NULL** is headless. Missing entries mean the build was
 compiled without that backend.
 
+Vulkan writes compiled shaders and its pipeline cache to `xemu/vulkan-cache/`.
+The first session for a title compiles; later sessions reuse the files. A
+damaged or outdated cache file is ignored and rebuilt, and deleting the folder
+is safe.
+
 ## Internal resolution
 
 Lower **Internal resolution scale** first when frames are slow:
@@ -34,6 +39,14 @@ Lower **Internal resolution scale** first when frames are slow:
 An in-process core applies pacing live. A separate core process receives the
 values at launch, so relaunch after changing them.
 
+## Recording and instant replay
+
+H.264 encoding runs on the core's render loop and costs CPU and memory. The
+instant replay ring keeps encoded samples in memory while a machine runs; turn
+**Settings → Graphics → Instant replay** off when you do not need it. Lower the
+recording frame rate or video quality when encoding itself is the bottleneck.
+See [Video recording and replay](Recording).
+
 ## Storage and network
 
 Keep the HDD image and game images on local storage. Compressed images cost CPU
@@ -50,6 +63,7 @@ when only a session stutters.
 | Tearing | Enable vertical sync. |
 | Slow dashboard/save loads | Move the HDD image to an SSD. |
 | Fast-forward slow | Host is GPU-bound; lower resolution. |
+| Frame rate drops after enabling replay | Lower the replay frame rate, video quality or length, or turn instant replay off. |
 
 ## More
 

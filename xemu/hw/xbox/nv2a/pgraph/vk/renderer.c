@@ -107,6 +107,8 @@ static void pgraph_vk_flush(NV2AState *d)
 static void pgraph_vk_sync(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
+
+    pgraph_vk_save_pipeline_cache(pg);
     pgraph_vk_render_display(pg);
 
     qatomic_set(&d->pgraph.sync_pending, false);

@@ -11,6 +11,11 @@
 #ifndef XGRID_CORE_ABI_H
 #define XGRID_CORE_ABI_H
 
+#include <stddef.h>
+#include <stdint.h>
+
+#include "../memory/xgrid-memory.h"
+
 #ifdef _WIN32
 #define XGRID_CORE_EXPORT __declspec(dllexport)
 #else
@@ -59,6 +64,33 @@ XGRID_CORE_EXPORT int xgrid_core_join(void);
 XGRID_CORE_EXPORT const char *xgrid_core_version(void);
 
 /*
+ * Standalone host hooks. The separate-process control channel calls the same
+ * ABI as an in-process shell, so a standalone xemu_run() marks the machine as
+ * available before the channel starts and clears it on shutdown. These are not
+ * exported from xgrid_core.dll and are not part of the shell ABI baseline.
+ */
+void xgrid_core_standalone_started(void);
+void xgrid_core_standalone_stopped(void);
+
+/*
+ * Guest memory.
+ *
+ * These calls expose the Xbox's physical RAM to tools such as trainers,
+ * achievement watchers and save editors. Requests run on the core's main loop
+ * and are restricted to RAM; MMIO and device windows are never reachable.
+ * Reads and writes are capped at XGRID_MEMORY_MAX_TRANSFER bytes. The hash is
+ * a polling watch: compare it with the previous value to detect a change.
+ */
+XGRID_CORE_EXPORT uint32_t xgrid_core_memory_size(void);
+XGRID_CORE_EXPORT int xgrid_core_memory_read(uint32_t address, void *buffer,
+                                             uint32_t size);
+XGRID_CORE_EXPORT int xgrid_core_memory_write(uint32_t address,
+                                              const void *buffer,
+                                              uint32_t size);
+XGRID_CORE_EXPORT int xgrid_core_memory_hash(uint32_t address, uint32_t size,
+                                             uint32_t *hash);
+
+/*
  * Picture presentation.
  *
  * The core owns the picture in both presentation modes. These select the
@@ -88,6 +120,25 @@ XGRID_CORE_EXPORT int xgrid_core_set_fps_limit(int fps);
  */
 XGRID_CORE_EXPORT void xgrid_core_set_frame_skip(int enabled);
 
+/**
+ * Selects the final-blit colour adjustments. Brightness, contrast and
+ * saturation are percentages in -100..100; gamma is a percentage in 50..300
+ * (100 is neutral). The shell never receives or processes picture pixels.
+ *
+ * @return 0 when accepted, -1 for an out-of-range value.
+ */
+XGRID_CORE_EXPORT int xgrid_core_set_color_adjust(int brightness, int contrast,
+                                                  int saturation, int gamma);
+
+/**
+ * Selects integer scaling and overscan cropping for the final blit. Overscan
+ * is the percentage cropped from every edge (0..20). Integer scaling uses the
+ * largest whole multiple that fits, centred with black borders.
+ *
+ * @return 0 when accepted, -1 for an out-of-range overscan value.
+ */
+XGRID_CORE_EXPORT int xgrid_core_set_geometry(int integer_scale, int overscan);
+
 /** Selects embedding before the core creates its window. */
 XGRID_CORE_EXPORT void xgrid_core_set_embed(int enabled);
 
@@ -99,6 +150,144 @@ XGRID_CORE_EXPORT void xgrid_core_set_embed(int enabled);
  * @return 0 when queued, -1 when no machine is running.
  */
 XGRID_CORE_EXPORT int xgrid_core_request_screenshot(void);
+
+/*
+ * Recording and instant replay.
+ *
+ * The core captures its final composed picture and writes H.264 MP4 when the
+ * build has x264, or MJPEG AVI otherwise. Live recording and the in-memory
+ * replay ring are independent; both use the same frame hook. No shell
+ * component receives the pixels.
+ */
+
+/** Returns the container extension this build writes: "mp4" or "avi". */
+XGRID_CORE_EXPORT const char *xgrid_core_record_extension(void);
+
+/**
+ * Starts a live recording to @p path. The first frame fixes the dimensions.
+ * The frame rate is limited to @p fps and frames are encoded at @p quality
+ * (1..100).
+ *
+ * @return 0 when started, -1 when the machine is not running or the path is
+ *         invalid, -2 for an unsupported rate or quality.
+ */
+XGRID_CORE_EXPORT int xgrid_core_record_start(const char *path, int fps,
+                                              int quality);
+
+/** Stops and finalizes the live recording, if any. */
+XGRID_CORE_EXPORT void xgrid_core_record_stop(void);
+
+/** Returns 1 while a live recording is active, 0 otherwise. */
+XGRID_CORE_EXPORT int xgrid_core_record_is_active(void);
+
+/**
+ * Starts or replaces the replay ring, keeping up to @p seconds of encoded
+ * frames at @p fps and @p quality.
+ *
+ * @return 0 when started, -1 when the machine is not running, -2 for an
+ *         unsupported length, rate or quality.
+ */
+XGRID_CORE_EXPORT int xgrid_core_replay_start(int seconds, int fps,
+                                              int quality);
+
+/** Drops the replay ring and its frames. */
+XGRID_CORE_EXPORT void xgrid_core_replay_stop(void);
+
+/** Returns 1 while the replay ring is collecting frames, 0 otherwise. */
+XGRID_CORE_EXPORT int xgrid_core_replay_is_active(void);
+
+/** Returns the number of frames currently buffered for replay. */
+XGRID_CORE_EXPORT int xgrid_core_replay_frame_count(void);
+
+/**
+ * Writes the current replay ring to @p path using this build's container.
+ *
+ * @return 0 when written, -1 on an invalid path or an empty ring.
+ */
+XGRID_CORE_EXPORT int xgrid_core_replay_save(const char *path);
+
+/** Returns the last recording/replay error, or an empty string. */
+XGRID_CORE_EXPORT const char *xgrid_core_record_error(void);
+
+/*
+ * Input recording and replay.
+ *
+ * The core records the four-pad XGDI stream it reads, with QEMU virtual-time
+ * offsets and guest frame numbers, and replays those samples at the same
+ * virtual times. The shell only selects the file and start/stop. Input
+ * recording is independent of video recording, and the in-process ABI is the
+ * only hosting mode that exposes it.
+ *
+ * A replay needs the save state that was current when recording started; the
+ * shell loads that state before starting playback. Pause, frame step and
+ * fast-forward all use virtual time, so they stay aligned with the recording.
+ */
+
+/** Playback state: no replay is active. */
+#define XGRID_CORE_INPUT_PLAY_IDLE 0
+
+/** Playback state: samples are being applied. */
+#define XGRID_CORE_INPUT_PLAY_ACTIVE 1
+
+/** Playback state: the last sample is held until playback is stopped. */
+#define XGRID_CORE_INPUT_PLAY_FINISHED 2
+
+/**
+ * Starts recording the input stream to @p path.
+ *
+ * @return 0 when started, -1 for a missing path or stopped machine, -2 when
+ *         another input recording or replay is active, -3 when the file could
+ *         not be written.
+ */
+XGRID_CORE_EXPORT int xgrid_core_input_record_start(const char *path);
+
+/** Stops and finalizes the input recording, if any. */
+XGRID_CORE_EXPORT void xgrid_core_input_record_stop(void);
+
+/** Returns 1 while an input recording is active, 0 otherwise. */
+XGRID_CORE_EXPORT int xgrid_core_input_record_state(void);
+
+/**
+ * Starts replaying the input recording at @p path.
+ *
+ * @return 0 when started, -1 for a missing path or stopped machine, -2 when
+ *         another input recording or replay is active, -3 when the file is not
+ *         a valid recording for this build.
+ */
+XGRID_CORE_EXPORT int xgrid_core_input_play_start(const char *path);
+
+/** Stops the input replay and releases its file. */
+XGRID_CORE_EXPORT void xgrid_core_input_play_stop(void);
+
+/** Returns one of the XGRID_CORE_INPUT_PLAY_* state values. */
+XGRID_CORE_EXPORT int xgrid_core_input_play_state(void);
+
+/** Returns the last input recording or replay error, or an empty string. */
+XGRID_CORE_EXPORT const char *xgrid_core_input_error(void);
+
+/*
+ * Core statistics.
+ *
+ * A snapshot of the running machine for the shell's diagnostics page. The
+ * counters are read from the core's own frame and NV2A profiling state; the
+ * shell does not sample the picture.
+ */
+typedef struct XGridCoreStats {
+    uint64_t frame_count;   /* guest flips since start */
+    uint32_t frame_rate;    /* guest flips per second */
+    uint32_t frame_time_us; /* last guest frame time in microseconds */
+    uint32_t draw_calls;    /* last guest frame draw calls */
+    uint32_t vram_bytes;    /* emulated VRAM size */
+    uint32_t title_id;      /* running XBE title ID, 0 when unknown */
+    uint32_t reserved;      /* zero */
+} XGridCoreStats;
+
+/**
+ * Fills @p stats with the running machine's counters.
+ *
+ * @return 0 on success, -1 when no machine is running or @p stats is NULL.
+ */
+XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats);
 
 /*
  * Playback control.
@@ -144,6 +333,68 @@ XGRID_CORE_EXPORT int xgrid_core_set_speed(int multiplier);
 
 /** Returns the current speed multiplier (1 is real time). */
 XGRID_CORE_EXPORT int xgrid_core_get_speed(void);
+
+/*
+ * Xbox memory units (XMU).
+ *
+ * A memory unit is a FATX-formatted USB storage image attached to expansion
+ * slot A or B on one of the four controller ports. The standalone emulator
+ * manages cards through its menu; the shell uses these calls instead. Attach
+ * and detach run on the core's main loop, where USB and block-device changes
+ * are legal, so they are queued and polled like disc changes.
+ *
+ * Status values returned by xgrid_core_xmu_status().
+ */
+#define XGRID_XMU_IDLE 0
+#define XGRID_XMU_PENDING 1
+#define XGRID_XMU_COMPLETED 2
+#define XGRID_XMU_FAILED 3
+
+#define XGRID_XMU_PLAYERS 4
+#define XGRID_XMU_SLOTS 2
+#define XGRID_XMU_SLOT_A 0
+#define XGRID_XMU_SLOT_B 1
+
+/**
+ * Queues attachment of a memory-unit image.
+ *
+ * @param player Controller port, 0..3.
+ * @param slot Expansion slot, XGRID_XMU_SLOT_A or XGRID_XMU_SLOT_B.
+ * @param path Writable FATX image. A path already attached to another slot
+ *             is refused.
+ * @return 0 when queued, -1 when no machine is running, -2 for bad arguments
+ *         or an unusable image, -3 when another memory-unit request is still
+ *         in flight.
+ */
+XGRID_CORE_EXPORT int xgrid_core_xmu_attach(int player, int slot,
+                                             const char *path);
+
+/**
+ * Queues detachment of a memory unit. Same return values as the attach call.
+ */
+XGRID_CORE_EXPORT int xgrid_core_xmu_detach(int player, int slot);
+
+/** Returns one of the XGRID_XMU_* status values. */
+XGRID_CORE_EXPORT int xgrid_core_xmu_status(void);
+
+/** Returns the last memory-unit request's error text, or an empty string. */
+XGRID_CORE_EXPORT const char *xgrid_core_xmu_error(void);
+
+/**
+ * Reports whether a slot currently holds a card.
+ *
+ * @return 1 when attached, 0 when empty, -1 for an out-of-range slot.
+ */
+XGRID_CORE_EXPORT int xgrid_core_xmu_attached(int player, int slot);
+
+/**
+ * Copies the attached card's image path into @p buffer.
+ *
+ * @return The number of bytes written without the terminator, 0 when the slot
+ *         is empty, or -1 for bad arguments.
+ */
+XGRID_CORE_EXPORT int xgrid_core_xmu_path(int player, int slot, char *buffer,
+                                          size_t size);
 
 /*
  * Disc change.

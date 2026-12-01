@@ -63,6 +63,49 @@ void xgrid_present_set_overlay(bool enabled);
 /** Returns true when the core should draw the frame-rate overlay. */
 bool xgrid_present_overlay(void);
 
+/** Brightness, contrast and saturation use a -100..100 percentage range. */
+#define XGRID_COLOR_MIN (-100)
+#define XGRID_COLOR_MAX 100
+/** Display gamma is expressed as a percentage; 100 is neutral. */
+#define XGRID_GAMMA_MIN 50
+#define XGRID_GAMMA_MAX 300
+/** Maximum overscan crop on each edge, as a percentage of the picture. */
+#define XGRID_OVERSCAN_MAX 20
+
+/**
+ * Selects the picture colour adjustments applied by the final blit after the
+ * DAC palette. Brightness, contrast and saturation are percentages in
+ * -100..100; gamma is a percentage in 50..300 (100 is neutral).
+ *
+ * Returns -1 for a value outside those ranges. Safe to call before or during
+ * a run; the next presented frame uses the new values.
+ */
+int xgrid_present_set_color(int brightness, int contrast, int saturation,
+                            int gamma);
+
+/**
+ * Reads the live colour adjustments. Returns false when the shell has not
+ * selected any, in which case the caller uses the core configuration.
+ */
+bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
+                         int *gamma);
+
+/**
+ * Selects integer scaling and overscan cropping for the final blit. Integer
+ * scaling uses the largest whole multiple of the aspect-corrected picture
+ * that fits, centred with black borders. Overscan is the percentage cropped
+ * from every edge, 0..20.
+ *
+ * Returns -1 for an overscan value outside 0..20.
+ */
+int xgrid_present_set_geometry(int integer_scale, int overscan);
+
+/**
+ * Reads the live geometry selection. Returns false when the shell has not
+ * selected one, in which case the caller uses the core configuration.
+ */
+bool xgrid_present_geometry(int *integer_scale, int *overscan);
+
 /**
  * Selects the presentation frame-rate limit. 0 means unlimited (the render
  * thread presents as often as the host allows); 1..1000 caps presented frames

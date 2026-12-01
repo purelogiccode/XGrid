@@ -26,7 +26,10 @@ public sealed class XInputGamepadReader : IDisposable
 
     private delegate uint XInputGetState(uint userIndex, out XInputState state);
 
+    private delegate uint XInputSetState(uint userIndex, ref XInputVibration vibration);
+
     private readonly XInputGetState? _getState;
+    private readonly XInputSetState? _setState;
     private readonly int _fixedUser;
     private IntPtr _library;
     private bool _disposed;
@@ -35,7 +38,7 @@ public sealed class XInputGamepadReader : IDisposable
     public XInputGamepadReader()
     {
         _fixedUser = -1;
-        (_getState, _library) = Load();
+        (_getState, _setState, _library) = Load();
     }
 
     /// <summary>Creates a reader pinned to one XInput user slot.</summary>
@@ -46,7 +49,7 @@ public sealed class XInputGamepadReader : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(userIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(userIndex, MaxUsers);
         _fixedUser = userIndex;
-        (_getState, _library) = Load();
+        (_getState, _setState, _library) = Load();
     }
 
     /// <summary>Gets whether an XInput runtime was loaded.</summary>
@@ -107,6 +110,51 @@ public sealed class XInputGamepadReader : IDisposable
         return false;
     }
 
+    /// <summary>Sets the two XInput rumble motors on the connected slot.</summary>
+    /// <param name="left">Left motor strength, 0..65535.</param>
+    /// <param name="right">Right motor strength, 0..65535.</param>
+    /// <returns><c>true</c> when the runtime accepted the update.</returns>
+    public bool TrySetVibration(int left, int right)
+    {
+        if (_disposed || _setState is null)
+        {
+            return false;
+        }
+
+        int user = _fixedUser >= 0 ? _fixedUser : UserIndex;
+        if (user < 0)
+        {
+            return false;
+        }
+
+        var vibration = new XInputVibration
+        {
+            LeftMotorSpeed = (ushort)Math.Clamp(left, 0, ushort.MaxValue),
+            RightMotorSpeed = (ushort)Math.Clamp(right, 0, ushort.MaxValue),
+        };
+
+        try
+        {
+            return _setState((uint)user, ref vibration) == ErrorSuccess;
+        }
+        catch (DllNotFoundException exception)
+        {
+            Log.Debug(exception, "The XInput runtime disappeared before a rumble update");
+            return false;
+        }
+        catch (EntryPointNotFoundException exception)
+        {
+            Log.Debug(exception, "The XInput runtime has no rumble entry point");
+            return false;
+        }
+    }
+
+    /// <summary>Stops both rumble motors on the connected slot.</summary>
+    public void StopVibration()
+    {
+        _ = TrySetVibration(0, 0);
+    }
+
     private bool TryPoll(int user, out HostPad pad, GamepadMappingOptions? options)
     {
         pad = HostPad.Neutral;
@@ -145,11 +193,11 @@ public sealed class XInputGamepadReader : IDisposable
         }
     }
 
-    private static (XInputGetState? GetState, IntPtr Library) Load()
+    private static (XInputGetState? GetState, XInputSetState? SetState, IntPtr Library) Load()
     {
         if (!OperatingSystem.IsWindows())
         {
-            return (null, IntPtr.Zero);
+            return (null, null, IntPtr.Zero);
         }
 
         string[] candidates = ["xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"];
@@ -160,15 +208,22 @@ public sealed class XInputGamepadReader : IDisposable
                 continue;
             }
 
-            if (NativeLibrary.TryGetExport(library, "XInputGetState", out IntPtr export))
+            if (NativeLibrary.TryGetExport(library, "XInputGetState", out IntPtr getStateExport))
             {
-                return (Marshal.GetDelegateForFunctionPointer<XInputGetState>(export), library);
+                NativeLibrary.TryGetExport(library, "XInputSetState", out IntPtr setStateExport);
+                XInputSetState? setState = setStateExport == IntPtr.Zero
+                    ? null
+                    : Marshal.GetDelegateForFunctionPointer<XInputSetState>(setStateExport);
+                return (
+                    Marshal.GetDelegateForFunctionPointer<XInputGetState>(getStateExport),
+                    setState,
+                    library);
             }
 
             NativeLibrary.Free(library);
         }
 
-        return (null, IntPtr.Zero);
+        return (null, null, IntPtr.Zero);
     }
 
     /// <summary>Releases the loaded XInput runtime handle.</summary>
@@ -179,6 +234,7 @@ public sealed class XInputGamepadReader : IDisposable
             return;
         }
 
+        StopVibration();
         _disposed = true;
         if (_library != IntPtr.Zero)
         {
@@ -204,5 +260,12 @@ public sealed class XInputGamepadReader : IDisposable
         public short LeftThumbY;
         public short RightThumbX;
         public short RightThumbY;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputVibration
+    {
+        public ushort LeftMotorSpeed;
+        public ushort RightMotorSpeed;
     }
 }

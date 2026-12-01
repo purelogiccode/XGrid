@@ -20,6 +20,7 @@ mingw-w64-x86_64-libssh2 1.11.1-4
 mingw-w64-x86_64-libunistring 1.4.2-1
 mingw-w64-x86_64-libusb 1.0.28-1
 mingw-w64-x86_64-libwinpthread 14.0.0.r92.g818fa6510-1
+mingw-w64-x86_64-libx264 0.165.r3222.b35605a-3
 mingw-w64-x86_64-lz4 1.10.0-1
 mingw-w64-x86_64-meson 1.12.1-2
 mingw-w64-x86_64-nghttp2 1.69.0-1

@@ -1,0 +1,176 @@
+/*
+ * Geforce NV2A PGRAPH Vulkan Renderer
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ *
+ * On-disk cache for the Vulkan pipeline cache and generated SPIR-V modules.
+ * Both are optional accelerators: a missing, stale or unreadable file simply
+ * falls back to the normal compiler and driver path.
+ *
+ * Files carry a small header with the payload length and a SHA-256 digest so
+ * that a truncated or corrupted file is discarded before it reaches the
+ * driver. The format is private to this cache and may change at any time.
+ */
+
+#include "qemu/osdep.h"
+
+#include <stdio.h>
+
+#include <glib/gstdio.h>
+
+#include "ui/xemu-settings.h"
+#include "renderer.h"
+
+#define VK_CACHE_MAGIC "XGSVCACHE"
+#define VK_CACHE_MAGIC_SIZE 8
+#define VK_CACHE_VERSION 1
+#define VK_CACHE_DIGEST_SIZE 32
+#define VK_CACHE_HEADER_SIZE \
+    (VK_CACHE_MAGIC_SIZE + 4 + 4 + 4 + VK_CACHE_DIGEST_SIZE)
+#define VK_CACHE_MAX_FILE_SIZE (256 * 1024 * 1024)
+
+static char *vk_cache_dir;
+static bool vk_cache_initialized;
+
+static void vk_cache_init(void)
+{
+    if (vk_cache_initialized) {
+        return;
+    }
+    vk_cache_initialized = true;
+
+    if (g_config.general.shader_cache_dir &&
+        g_config.general.shader_cache_dir[0]) {
+        g_autofree char *parent =
+            g_path_get_dirname(g_config.general.shader_cache_dir);
+        vk_cache_dir = g_build_filename(parent, "vulkan-cache", NULL);
+    } else {
+        const char *config_path = xemu_settings_get_path();
+        if (config_path != NULL && config_path[0] != '\0') {
+            g_autofree char *parent = g_path_get_dirname(config_path);
+            vk_cache_dir = g_build_filename(parent, "vulkan-cache", NULL);
+        } else {
+            vk_cache_dir = g_build_filename(xemu_settings_get_base_path(),
+                                            "vulkan-cache", NULL);
+        }
+    }
+
+    if (g_mkdir_with_parents(vk_cache_dir, 0700) != 0) {
+        g_free(vk_cache_dir);
+        vk_cache_dir = NULL;
+    }
+}
+
+static void vk_cache_digest(const void *data, size_t size, guint8 *digest)
+{
+    g_autoptr(GChecksum) checksum = g_checksum_new(G_CHECKSUM_SHA256);
+    gsize digest_size = VK_CACHE_DIGEST_SIZE;
+
+    g_checksum_update(checksum, data, size);
+    g_checksum_get_digest(checksum, digest, &digest_size);
+}
+
+static guint32 vk_cache_read_u32(const guint8 *data)
+{
+    guint32 value;
+
+    memcpy(&value, data, sizeof(value));
+    return GUINT32_FROM_LE(value);
+}
+
+static void vk_cache_write_u32(guint8 *data, guint32 value)
+{
+    value = GUINT32_TO_LE(value);
+    memcpy(data, &value, sizeof(value));
+}
+
+GByteArray *pgraph_vk_cache_load(const char *name)
+{
+    g_autofree char *path = NULL;
+    gchar *file_data = NULL;
+    gsize file_size = 0;
+    const guint8 *data;
+    guint8 digest[VK_CACHE_DIGEST_SIZE];
+    guint8 *payload;
+    guint32 payload_size;
+    GStatBuf stat_buf;
+
+    vk_cache_init();
+    if (vk_cache_dir == NULL || name == NULL || name[0] == '\0') {
+        return NULL;
+    }
+
+    path = g_build_filename(vk_cache_dir, name, NULL);
+    if (g_stat(path, &stat_buf) != 0 ||
+        stat_buf.st_size <= VK_CACHE_HEADER_SIZE ||
+        stat_buf.st_size > VK_CACHE_MAX_FILE_SIZE) {
+        return NULL;
+    }
+
+    if (!g_file_get_contents(path, &file_data, &file_size, NULL) ||
+        file_size <= VK_CACHE_HEADER_SIZE ||
+        file_size > VK_CACHE_MAX_FILE_SIZE) {
+        g_free(file_data);
+        return NULL;
+    }
+
+    data = (const guint8 *)file_data;
+    if (memcmp(data, VK_CACHE_MAGIC, VK_CACHE_MAGIC_SIZE) != 0 ||
+        vk_cache_read_u32(data + VK_CACHE_MAGIC_SIZE) != VK_CACHE_VERSION) {
+        g_free(file_data);
+        return NULL;
+    }
+
+    payload_size = vk_cache_read_u32(data + VK_CACHE_MAGIC_SIZE + 4 + 4);
+    if (payload_size != file_size - VK_CACHE_HEADER_SIZE) {
+        g_free(file_data);
+        return NULL;
+    }
+
+    payload = (guint8 *)data + VK_CACHE_HEADER_SIZE;
+    vk_cache_digest(payload, payload_size, digest);
+    if (memcmp(digest, data + VK_CACHE_MAGIC_SIZE + 4 + 4 + 4,
+               VK_CACHE_DIGEST_SIZE) != 0) {
+        g_free(file_data);
+        return NULL;
+    }
+
+    payload = g_malloc(payload_size);
+    memcpy(payload, data + VK_CACHE_HEADER_SIZE, payload_size);
+    g_free(file_data);
+    return g_byte_array_new_take(payload, payload_size);
+}
+
+bool pgraph_vk_cache_store(const char *name, const void *data, size_t size)
+{
+    g_autofree char *path = NULL;
+    g_autoptr(GError) error = NULL;
+    guint8 *file_data;
+
+    vk_cache_init();
+    if (vk_cache_dir == NULL || name == NULL || name[0] == '\0' ||
+        data == NULL || size == 0 ||
+        size > VK_CACHE_MAX_FILE_SIZE - VK_CACHE_HEADER_SIZE) {
+        return false;
+    }
+
+    file_data = g_malloc(VK_CACHE_HEADER_SIZE + size);
+    memcpy(file_data, VK_CACHE_MAGIC, VK_CACHE_MAGIC_SIZE);
+    vk_cache_write_u32(file_data + VK_CACHE_MAGIC_SIZE, VK_CACHE_VERSION);
+    vk_cache_write_u32(file_data + VK_CACHE_MAGIC_SIZE + 4, 0);
+    vk_cache_write_u32(file_data + VK_CACHE_MAGIC_SIZE + 8, (guint32)size);
+    vk_cache_digest(data, size, file_data + VK_CACHE_MAGIC_SIZE + 4 + 4 + 4);
+    memcpy(file_data + VK_CACHE_HEADER_SIZE, data, size);
+
+    path = g_build_filename(vk_cache_dir, name, NULL);
+    if (!g_file_set_contents(path, (const gchar *)file_data,
+                             VK_CACHE_HEADER_SIZE + size, &error)) {
+        fprintf(stderr, "vulkan cache: could not write %s: %s\n", path,
+                error->message);
+        g_free(file_data);
+        return false;
+    }
+
+    g_free(file_data);
+    return true;
+}

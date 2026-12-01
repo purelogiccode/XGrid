@@ -21,11 +21,14 @@ display/input plumbing, screenshots and packaging.
 | [Display and filters](Display-and-Filters) | Embedded window, core filters, FPS overlay, frame-rate limit/skip, fullscreen. |
 | [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
 | [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
-| [Input](Input) | Keyboard defaults, XInput players 1–4, dead zones. |
+| [Video recording and replay](Recording) | F9 MP4 recording (AVI fallback), instant replay and the recordings folder. |
+| [Input recording and replay](Input-Recording) | `.xgin` pad capture and virtual-time replay over a save state. |
+| [Input](Input) | Keyboard defaults, XInput players 1-4, dead zones and shell-pad rumble. |
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
-| [Save states](Save-States) | Four slots, F6/F7 and the in-process requirement. |
+| [Save states](Save-States) | Four slots, F6/F7 and resume in both hosting modes. |
+| [Memory cards and save data](Memory-Cards) | Create/attach XMU cards, browse and export saves. |
 | [Media formats](Media-Formats) | ISO, CHD, CCI, ZAR and XBE behavior. |
-| [Sega Chihiro](Chihiro) | Firmware, netboot conversion, linked cabinets. |
+| [Sega Chihiro](Chihiro) | Firmware, netboot and GD-ROM launch, linked cabinets. |
 | [Chihiro controls](Chihiro-Controls) | Cabinet keys, guns, cards and force feedback. |
 | [Headless and CLI](Headless) | Settings overrides, headless runs and JSON reports. |
 | [Logging and diagnostics](Diagnostics) | Serilog logs, bug reports, statistics and updates. |
@@ -50,12 +53,25 @@ display/input plumbing, screenshots and packaging.
   IDE/ATAPI, USB/OHCI, SMBus.
 - **Shell:** Library, automatic game view, Settings, Activity, About.
 - **Hosting:** in-process `xgrid_core.dll` on Windows; separate process on Linux
-  and as the fallback.
+  and as the fallback, with a local control channel for playback, save states,
+  disc changes and memory units.
 - **Media:** ISO/XISO (optimized or full Redump), compressed CHD, CCI, ZArchive
   (entry form or file tree), raw/qcow2 HDD.
-- **Input:** keyboard and XInput for players 1–4 on Windows.
+- **Display:** core-owned picture, presentation filters, colour adjustments,
+  integer scaling and overscan, FPS overlay, frame-rate limit and skip,
+  screenshots, video recording with instant replay and `.xgin` input
+  recording/replay.
+- **Console profile:** EEPROM region, language and video standard without hand
+  editing; auto region from the disc certificate.
+- **Input:** keyboard and XInput for players 1-4 on Windows, including XID rumble return.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
+- **Save data:** Xbox memory units in controller expansion slots, with card
+  creation, attach/eject, browsing and save import/export.
+- **Patches:** user-supplied JSON per-title patches matched by XBE title ID and
+  certificate version.
+- **Tooling:** RAM-only guest memory read/write and a polling change hash
+  through the in-process ABI, plus core-side input recording and replay.
 - **Network play:** two-player Xbox System Link through the lobby, with local
   DHCP/ARP bridging and direct-or-relay UDP transport; a two-cabinet Chihiro
   link uses the lobby TCP relay.

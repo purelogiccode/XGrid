@@ -204,6 +204,49 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_KeepsTheExperimental256MbChoice()
+    {
+        EmulatorSettings settings = Settings();
+        settings.RamMb = 256;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(256, launch.RamMb);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_MapsTheConfiguredMemoryCards()
+    {
+        EmulatorSettings settings = Settings();
+        string cards = Path.Combine(_root, "cards");
+        Directory.CreateDirectory(cards);
+        string card = Path.Combine(cards, "player1-a.img");
+        File.WriteAllBytes(card, [1]);
+        settings.MemoryCards[0] = card;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(card, launch.MemoryCards[0]);
+    }
+
+    [Fact]
+    public void Create_DropsMemoryCardsForAChihiroLaunch()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Chihiro.Enabled = true;
+        settings.MemoryCards[0] = Path.Combine(_root, "cards", "player1-a.img");
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(XemuLaunchSettings.MachineChihiro, launch.Machine);
+        Assert.Empty(launch.MemoryCards);
+    }
+
+    [Fact]
     public void Create_UsesTheChihiroForANetbootImage()
     {
         EmulatorSettings settings = Settings();
@@ -383,6 +426,12 @@ public sealed class XemuLaunchPlanTests : IDisposable
         EmulatorSettings settings = Settings();
         settings.Graphics.Renderer = GraphicsSettings.RendererVulkan;
         settings.Graphics.SurfaceScale = 3;
+        settings.Graphics.Brightness = 25;
+        settings.Graphics.Contrast = -10;
+        settings.Graphics.Saturation = 40;
+        settings.Graphics.Gamma = 120;
+        settings.Graphics.IntegerScale = true;
+        settings.Graphics.Overscan = 5;
         settings.Graphics.Filtering = GraphicsSettings.FilterNearest;
         settings.Graphics.StartupSize = "1920x1080";
         settings.Graphics.VSync = true;
@@ -402,6 +451,12 @@ public sealed class XemuLaunchPlanTests : IDisposable
 
         Assert.Equal("VULKAN", launch.Renderer);
         Assert.Equal(3, launch.SurfaceScale);
+        Assert.Equal(25, launch.Brightness);
+        Assert.Equal(-10, launch.Contrast);
+        Assert.Equal(40, launch.Saturation);
+        Assert.Equal(120, launch.Gamma);
+        Assert.True(launch.IntegerScale);
+        Assert.Equal(5, launch.Overscan);
         Assert.Equal("nearest", launch.Filtering);
         Assert.Equal("1920x1080", launch.StartupSize);
         Assert.True(launch.VSync);
@@ -436,6 +491,49 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal("qcow2", launch.HddFormat);
         Assert.Equal(Path.Combine(_root, "work", "xbox_snapshots.qcow2"), launch.SnapshotStorePath);
         Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_ResolvesTheAutoEepromProfileFromTheDiscAndLanguage()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Language = "de";
+        settings.Eeprom.Region = EepromSettings.RegionAuto;
+        settings.Eeprom.Language = EepromSettings.LanguageAuto;
+        settings.Eeprom.VideoStandard = EepromSettings.VideoAuto;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameRegion: 0x00000004u);
+
+        Assert.Equal(EepromSettings.RegionEurope, launch.EepromRegion);
+        Assert.Equal(EepromSettings.LanguageGerman, launch.EepromLanguage);
+        Assert.Equal(EepromSettings.VideoPalI, launch.EepromVideoStandard);
+    }
+
+    [Fact]
+    public void Create_KeepsAnExplicitEepromProfile()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Eeprom.Region = EepromSettings.RegionJapan;
+        settings.Eeprom.Language = EepromSettings.LanguageFrench;
+        settings.Eeprom.VideoStandard = EepromSettings.VideoPalM;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameRegion: 0x00000001u);
+
+        Assert.Equal(EepromSettings.RegionJapan, launch.EepromRegion);
+        Assert.Equal(EepromSettings.LanguageFrench, launch.EepromLanguage);
+        Assert.Equal(EepromSettings.VideoPalM, launch.EepromVideoStandard);
     }
 
     [Fact]

@@ -29,7 +29,7 @@ per-user local application-data folder elsewhere). See
 | “The in-process core library is not available; starting a separate core process.” | `xgrid_core.dll` is missing or incompatible. | Build the core, or use separate process deliberately. |
 | “Power-on failed: …” | Validation or process-start error. | Read the full message and the Activity log. |
 | The core opens its own window | Linux/macOS hosting; native in-window embedding is Windows-only. | Use the core window; headless runs use the shared-memory sink instead. |
-| Save-state entries disabled | Separate-process hosting, including Linux. | Switch to in-process on Windows and power-cycle. |
+| Save-state entries disabled | The core control channel did not start (older core or blocked loopback port). | Use a matching core build; check Activity for the control-channel error. |
 | A core crash closes the whole app | In-process hosting shares the shell's process. | Switch **Core hosting** to **Separate process** for isolation. |
 | The first-run wizard keeps returning | The data folder is not writable, or settings were not saved. | Check folder permissions and the Activity log. |
 
@@ -38,6 +38,7 @@ per-user local application-data folder elsewhere). See
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
 | Black display | Renderer, core start or AV-pack setting. | Wait a few seconds, check Activity, try OpenGL and a scale of 1, and set **AV pack** to **HDTV**. |
+| White game view that recovers after Stop and Start | The core was slow to create or attach its display; the shell now keeps polling without freezing. | Wait a few seconds. If the picture stays white, stop the console and start the game again. Separate-process hosting isolates a stalled core. |
 | Black display only in a game | The title may not render yet, or it may not support the selected AV pack. | Try a known-good title, check the core log, and set **AV pack** to **HDTV**. |
 | Frozen picture | Core stopped or UI stalled. | Check status; stop and power on again. |
 | No filters | A separate process has not relaunched since the filter changed. | Relaunch; in-process hosting applies filters live. |
@@ -84,11 +85,13 @@ per-user local application-data folder elsewhere). See
 
 | Symptom | Cause | Action |
 | --- | --- | --- |
-| “Save states need the in-process emulator core.” | Separate-process hosting. | Switch to in-process. |
+| “Save states need the core control channel.” | The separate core did not open its loopback channel. | Use a matching core build and check Activity for the channel error. |
 | Save fails | HDD image not writable or full. | Check permissions and free space. |
 | Load leaves the guest frozen | The core resumed after a failed load; the state may not match. | Check Activity; power-cycle and try another slot. |
 | Automatic resume did not happen | Snapshot missing, unreadable, or the game was launched from the Library. | Start from Power On / Off (`F5`); check Activity. |
 | Chihiro load rejected | A different netboot image or cabinet link is active. | Use the same `.bin`; disable the link. |
+| Input replay does not match the recording | The save state was not the one current at record start. | Load the matching state, then start the replay. |
+| "Not an input recording this build can read." | Damaged, truncated or newer `.xgin` file. | Use a file written by this build; check Activity. |
 
 ## Chihiro problems
 

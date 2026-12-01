@@ -35,22 +35,24 @@ Stopping the game ends the room. See [Network play](Network-Play).
 - **F10** advances one frame while paused.
 - The last frame stays on screen with a **Paused** badge.
 
-Both need in-process core hosting.
+Both work in-process and through the separate-process control channel.
 
 ## Fast-forward
 
 Press **Space** or **Emulation → Fast-Forward** to toggle 4× speed. Press again to return to 1×.
 The core scales the guest clock and vblank together. Works in both hosting
-modes (ABI or the core window's speed message), and the embedded picture does
-not take keyboard focus. Space is reserved for this shortcut.
+modes (ABI or the control channel, with the core window's speed message as a
+fallback), and the embedded picture does not take keyboard focus. Space is
+reserved for this shortcut. A Chihiro picture can take keyboard focus; the core
+then handles Space and the shell mirrors the reported pace.
 
 ## Discs
 
 - **Ctrl+O** or **File → Open Disc…** inserts a new disc.
 - **Ctrl+E** ejects and leaves the tray empty.
 - Clicking another Library game swaps to it.
-- Live swap needs in-process hosting. With a separate core process, power off
-  first.
+- Live swap works in-process and through the separate-process control channel.
+  If the channel is unavailable, power off first.
 
 ## Save states and screenshots
 
@@ -59,6 +61,18 @@ not take keyboard focus. Space is reserved for this shortcut.
   on Windows with a separate core process the shell captures the embedded
   canvas. With no console running, or on Linux, it captures the whole window.
 - Screenshots go to `<data>/screenshots/`.
+
+## Video recording and instant replay
+
+- **F9** starts or stops a core-side MP4 video recording (MJPEG AVI without x264).
+- **Ctrl+F9** saves the last 30 seconds from the core's replay buffer.
+- Videos go to `<data>/recordings/`; recording is video-only in this release.
+- Both need in-process hosting.
+- **Emulation > Record Input...** captures the pad stream for replay over a save
+  state.
+
+See [Video recording and replay](Recording) and
+[Input recording and replay](Input-Recording).
 
 ## Fullscreen
 

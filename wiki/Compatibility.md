@@ -11,7 +11,9 @@ titles and the packaged bundles:
 
 The Windows tests also covered `START`/`A` input, and save-state slot 1
 save/load passed on both Windows architectures. Linux and macOS use the
-separate-process core, where save states are not available.
+separate-process core and reach save states, pause/step, speed and disc changes
+through the local control channel. Video/input recording and guest memory still
+require the in-process core.
 
 The full table, host details and reproduction commands are in
 [Compatibility matrix](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md).

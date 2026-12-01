@@ -37,6 +37,20 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 - Invert left/right Y.
 - Swap left and right sticks.
 
+## Rumble
+
+The core returns XID actuator strengths to the shell, which applies them to the
+assigned XInput pad. Vibration stops when the machine is paused, a port is
+rebound, the window is inactive or XGrid exits.
+
+## Input recording and replay
+
+The core can record the four-pad input stream and replay it over a save state.
+Choose **Emulation > Record Input...** before playing and **Emulation > Replay
+Input...** after loading the matching state. The replay follows the emulated
+clock, so pause, frame step and fast-forward stay in sync. See
+[Input recording and replay](Input-Recording).
+
 ## Application shortcuts
 
 `F5` power, `P` pause, `F10` step, `F6`/`F7` save/load, `F8` screenshot, `F11`
@@ -52,6 +66,8 @@ See [Playing games](Playing-Games) and
   Controllers.
 - Wrong button: remap or reset defaults.
 - Drift: raise the dead zone.
+- No rumble: confirm the game sends an XID output report and the XGrid window is
+  active; shell-mapped rumble needs Windows XInput.
 - No input on Linux/macOS: use the core's own SDL input in its window.
 
 Full guide: [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md).

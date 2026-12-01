@@ -1,0 +1,123 @@
+diff --git a/xemu/ui/xui/gl-helpers.cc b/xemu/ui/xui/gl-helpers.cc
+index 9c065f5d..5dfa0506 100644
+--- a/xemu/ui/xui/gl-helpers.cc
++++ b/xemu/ui/xui/gl-helpers.cc
+@@ -1538,23 +1538,34 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip)
+     RenderFramebuffer(tex, width, height, flip, scale);
+ }
+ 
+-bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, int max_width, int max_height)
++bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
++                            int *out_width, int *out_height, int max_width,
++                            int max_height)
+ {
+     int width, height;
+ 
++    if (tex == 0) {
++        return false;
++    }
++
+     glActiveTexture(GL_TEXTURE0);
+     glBindTexture(GL_TEXTURE_2D, tex);
+     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
++    if (width <= 0 || height <= 0) {
++        return false;
++    }
+ 
+     width = height * GetDisplayAspectRatio(width, height);
+ 
+     if (!max_width) max_width = width;
+     if (!max_height) max_height = height;
+     ScaleDimensions(width, height, max_width, max_height, &width, &height);
++    if (width <= 0 || height <= 0) {
++        return false;
++    }
+ 
+-    std::vector<uint8_t> pixels;
+-    pixels.resize(width * height * 3);
++    rgb.resize((size_t)width * (size_t)height * 3);
+ 
+     Fbo fbo(width, height);
+     fbo.Target();
+@@ -1566,9 +1577,28 @@ bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, in
+     glPixelStorei(GL_PACK_ROW_LENGTH, width);
+     glPixelStorei(GL_PACK_IMAGE_HEIGHT, height);
+     glPixelStorei(GL_PACK_ALIGNMENT, 1);
+-    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
++    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+     fbo.Restore();
+ 
++    if (out_width) {
++        *out_width = width;
++    }
++    if (out_height) {
++        *out_height = height;
++    }
++    return true;
++}
++
++bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, int max_width, int max_height)
++{
++    int width = 0, height = 0;
++    std::vector<uint8_t> pixels;
++
++    if (!RenderFramebufferToRgb(tex, flip, pixels, &width, &height, max_width,
++                                max_height)) {
++        return false;
++    }
++
+     return fpng::fpng_encode_image_to_memory(pixels.data(), width, height, 3, png);
+ }
+ 
+diff --git a/xemu/ui/xui/gl-helpers.hh b/xemu/ui/xui/gl-helpers.hh
+index 82da963e..a7551dc0 100644
+--- a/xemu/ui/xui/gl-helpers.hh
++++ b/xemu/ui/xui/gl-helpers.hh
+@@ -51,6 +51,9 @@ void RenderXmu(float frame_x, float frame_y, uint32_t primary_color,
+                uint32_t secondary_color);
+ void RenderFramebuffer(GLint tex, int width, int height, bool flip);
+ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2]);
++bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
++                            int *width, int *height, int max_width = 0,
++                            int max_height = 0);
+ bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, int max_width = 0, int max_height = 0);
+ void SaveScreenshot(GLuint tex, bool flip);
+ void ScaleDimensions(int src_width, int src_height, int max_width, int max_height, int *out_width, int *out_height);
+diff --git a/xemu/ui/xui/main.cc b/xemu/ui/xui/main.cc
+index aadbef21..6572660f 100644
+--- a/xemu/ui/xui/main.cc
++++ b/xemu/ui/xui/main.cc
+@@ -46,6 +46,7 @@
+ #include "../xemu-input.h"
+ #include "main-menu.hh"
+ #include "../../xgrid-core/display/xgrid-display.h"
++#include "../../xgrid-core/record/xgrid-record.h"
+ #include "popup-menu.hh"
+ #include "notifications.hh"
+ #include "monitor.hh"
+@@ -399,4 +400,24 @@ void xemu_hud_render()
+         SaveScreenshot(g_tex, g_flip_req);
+         g_screenshot_pending = false;
+     }
++
++    /*
++     * Recording and instant replay sample the same core-owned picture as a
++     * screenshot. The shell never receives these pixels.
++     */
++    if (xgrid_record_wants_frame() && g_tex != 0) {
++        std::vector<uint8_t> rgb;
++        int width = 0;
++        int height = 0;
++        if (RenderFramebufferToRgb(g_tex, g_flip_req, rgb, &width, &height)) {
++            if (!xgrid_record_add_frame(rgb.data(), width, height, 0)) {
++                static bool logged;
++                if (!logged) {
++                    logged = true;
++                    fprintf(stderr, "recording: %s\n",
++                            xgrid_record_last_error());
++                }
++            }
++        }
++    }
+ }

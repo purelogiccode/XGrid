@@ -29,10 +29,12 @@ part. Read-only.
 - **File tree** synthesizes an XDVDFS volume in memory. Names are Latin-1, up to
   42 characters, no path separators.
 
-### Chihiro `.bin`
+### Chihiro `.bin` and GD-ROM sources
 
-A raw FATX netboot image for the Sega Chihiro, not an Xbox disc. Convert an
-`XBOXOG - Chihiro` ISO or a GD-ROM first. See [Chihiro](Chihiro).
+A raw FATX netboot image for the Sega Chihiro, not an Xbox disc. An
+`XBOXOG - Chihiro` ISO, cue/bin set, CHD or ZIP can also be launched with
+**File → Open Chihiro GD-ROM...**; the first launch prepares and caches the FATX
+image, with a MAME key ZIP needed for a GD-ROM. See [Chihiro](Chihiro).
 
 ### XBE
 
@@ -50,7 +52,8 @@ in a disc image.
 ## Disc swap
 
 While the console runs, `Ctrl+O`, the toolbar **Open** button or another Library
-game inserts a new disc. `Ctrl+E` ejects. Both need in-process hosting.
+game inserts a new disc. `Ctrl+E` ejects. Both work in-process and through the
+separate-process control channel.
 
 ## Format matrix
 
@@ -63,6 +66,8 @@ game inserts a new disc. `Ctrl+E` ejects. Both need in-process hosting.
 | `.cci` | Yes | Yes | Single or split set. |
 | `.zar` | Yes | Yes | Entry form or file tree. |
 | `.bin` | Yes | Chihiro | Netboot image. |
+| `.cue` + `.bin` tracks | No | Chihiro | GD-ROM through **File → Open Chihiro GD-ROM...**; key needed. |
+| `.zip` (Chihiro) | No | Chihiro | Cue/bin, CHD or XBOXOG ISO through the File menu; key needed for a GD-ROM. |
 | `.xbe` | Yes | No | Inspection only. |
 
 Full guide: [Media formats](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/media.md).

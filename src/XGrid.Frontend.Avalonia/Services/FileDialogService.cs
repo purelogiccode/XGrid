@@ -110,6 +110,13 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>Xbox memory-unit images.</summary>
+    public static IReadOnlyList<FilePickerFileType> MemoryCardTypes { get; } =
+    [
+        new FilePickerFileType("Xbox memory units") { Patterns = ["*.img", "*.bin", "*.xmu"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Common disc-image filter.</summary>
     public static IReadOnlyList<FilePickerFileType> DiscTypes { get; } =
     [
@@ -131,6 +138,13 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>Core input recordings.</summary>
+    public static IReadOnlyList<FilePickerFileType> InputRecordingTypes { get; } =
+    [
+        new FilePickerFileType("XGrid input recordings") { Patterns = ["*.xgin"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Chihiro card images.</summary>
     public static IReadOnlyList<FilePickerFileType> CardTypes { get; } =
     [
@@ -142,6 +156,16 @@ public sealed class FileDialogService
     public static IReadOnlyList<FilePickerFileType> ChihiroDiscTypes { get; } =
     [
         new FilePickerFileType("Chihiro GD-ROM images") { Patterns = ["*.cue", "*.chd"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
+    /// <summary>Sources a direct Chihiro launch can prepare.</summary>
+    public static IReadOnlyList<FilePickerFileType> ChihiroSourceTypes { get; } =
+    [
+        new FilePickerFileType("Chihiro GD-ROM and netboot sources")
+        {
+            Patterns = ["*.cue", "*.chd", "*.zip", "*.iso", "*.xiso", "*.bin"],
+        },
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 

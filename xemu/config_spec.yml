@@ -238,6 +238,26 @@ display:
     surface_scale:
       type: integer
       default: 1
+  color:
+    brightness:
+      type: integer
+      default: 0
+    contrast:
+      type: integer
+      default: 0
+    saturation:
+      type: integer
+      default: 0
+    gamma:
+      type: integer
+      default: 100
+  geometry:
+    integer_scale:
+      type: bool
+      default: false
+    overscan:
+      type: integer
+      default: 0
   filtering:
     type: enum
     values: [linear, nearest]
@@ -365,12 +385,27 @@ sys:
     default: xbox
   mem_limit:
     type: enum
-    values: ['64', '128']
+    values: ['64', '128', '256']
     default: '64'
   avpack:
     type: enum
     values: [scart, hdtv, vga, rfu, svideo, composite, none]
     default: hdtv
+  # Profile applied to the configured EEPROM file. auto leaves the existing
+  # value alone; the shell resolves auto to a concrete value before launch.
+  eeprom:
+    region:
+      type: enum
+      values: [auto, north_america, japan, europe]
+      default: auto
+    language:
+      type: enum
+      values: [auto, english, japanese, german, french, spanish, italian, korean, chinese, portuguese]
+      default: auto
+    video_standard:
+      type: enum
+      values: [auto, ntsc_m, ntsc_j, pal_i, pal_m]
+      default: auto
   files:
     bootrom_path: string
     flashrom_path: string

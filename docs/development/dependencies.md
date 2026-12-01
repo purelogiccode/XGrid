@@ -5,7 +5,7 @@ The core has three dependency surfaces, and each has one record:
 | Surface | Record | Covers |
 | --- | --- | --- |
 | Upstream lineage | `xemu/XEMU_VERSION`, `xemu/XEMU_COMMIT`, `xemu/XEMU_REVIEWED_COMMIT` | The xemu/QEMU release the core started from and the newest reviewed upstream commit. |
-| Third-party source | `xemu/dependencies.json` and `xemu/subprojects/*.wrap` | Meson git and file wraps, the downloaded `dsp56300` library, vendored libchdr/libCCI and their nested codecs. |
+| Third-party source | `xemu/dependencies.json` and `xemu/subprojects/*.wrap` | Meson git and file wraps, the downloaded `dsp56300` library, vendored libchdr/libCCI, stb_image_write, the host x264 entry and their nested codecs. |
 | Windows build host | `xemu/msys2-packages.lock` | The MSYS2 MINGW64 toolchain and runtime DLLs the release links and ships. |
 
 `THIRD_PARTY_NOTICES.md` remains the canonical license record, and `licenses/`
@@ -19,7 +19,7 @@ this and where does it come from", not "under which license is it shipped".
 | Field | Meaning |
 | --- | --- |
 | `id` | Stable name used by the report. |
-| `kind` | `wrap-git`, `wrap-file`, `downloaded` or `vendored`. |
+| `kind` | `wrap-git`, `wrap-file`, `downloaded`, `vendored` or `host`. |
 | `track` | `tags`, `commits` or `none`; see the policy below. |
 | `version` | The release the pin corresponds to, for `tags` rows. |
 | `pin` | The commit or Meson revision, for `commits` rows and git wraps. |
@@ -71,17 +71,17 @@ state.
 
 | `track` | Used for | What an update means |
 | --- | --- | --- |
-| `tags` | Release-pinned libraries: SDL3, `dsp56300`, libchdr, miniz and zstd. | Adopt a newer release tag deliberately. Do not chase upstream `HEAD`. |
+| `tags` | Release-pinned libraries: SDL3, `dsp56300`, libchdr, stb_image_write, miniz and zstd. | Adopt a newer release tag deliberately. Do not chase upstream `HEAD`. |
 | `commits` | xemu forks (`imgui`, `implot`, `nv2a_vsh_cpu`, `genconfig`) and QEMU project pins. | Upstream moved; review the commits before changing the pin. A move is not automatically an update. |
-| `none` | QEMU copies, the LZMA SDK, and fallback-only wraps such as curl and xxHash. | Recorded for inventory only; on Windows the shipped library comes from the host lock, and the other entries follow the xemu/QEMU lineage. |
+| `none` | QEMU copies, the LZMA SDK, the host x264 entry and fallback-only wraps such as curl and xxHash. | Recorded for inventory only; on Windows the shipped library comes from the host lock, and the other entries follow the xemu/QEMU lineage. |
 
 Rules:
 
 - Do not bump a pin because a newer commit exists. Build the core and run the
   smoke tests in [Updating from upstream xemu](xemu-upgrade.md) first.
 - On Windows, system packages win over the Meson fallbacks for SDL3, zlib,
-  zstd, LZ4, GLib, OpenSSL and the other runtime libraries. The host lock, not
-  the `.wrap` revision, is what the release actually ships.
+  zstd, LZ4, GLib, OpenSSL, x264 and the other runtime libraries. The host lock,
+  not the `.wrap` revision, is what the release actually ships.
 - When a dependency is replaced, removed or its license changes, update
   `THIRD_PARTY_NOTICES.md`, `licenses/` and this manifest in the same change.
 - When a package is added to the build host, add it to `scripts/msys2-lock.ps1`

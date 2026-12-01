@@ -18,9 +18,10 @@ shell captures the embedded core canvas and writes
 `screenshot-YYYYMMDD-HHMMSS.png`. When no console is running, or on Linux, the
 whole window is captured instead. Same-second captures get `-1`, `-2` and so on.
 
-The capture includes the selected presentation filter and the FPS overlay when
-enabled. The shell canvas capture excludes the XGrid toolbar, log dock and
-status bar; the no-console fallback includes the whole window.
+The capture includes the selected presentation filter, the colour and overscan
+adjustments and the FPS overlay when enabled. The shell canvas capture excludes
+the XGrid toolbar, log dock and status bar; the no-console fallback includes the
+whole window.
 
 ## Privacy
 

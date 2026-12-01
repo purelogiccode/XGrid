@@ -1,0 +1,35 @@
+diff --git a/xemu/config_spec.yml b/xemu/config_spec.yml
+index 0d0b9e81..3d7ea0aa 100644
+--- a/xemu/config_spec.yml
++++ b/xemu/config_spec.yml
+@@ -385,7 +385,7 @@ sys:
+     default: xbox
+   mem_limit:
+     type: enum
+-    values: ['64', '128']
++    values: ['64', '128', '256']
+     default: '64'
+   avpack:
+     type: enum
+diff --git a/xemu/system/vl.c b/xemu/system/vl.c
+index 5de2cf72..02291484 100644
+--- a/xemu/system/vl.c
++++ b/xemu/system/vl.c
+@@ -3217,7 +3217,16 @@ void qemu_init(int argc, char **argv)
+     }
+ 
+     /* A Chihiro has 128 MiB; the Xbox has what the setting says. */
+-    int mem = chihiro_machine ? 128 : ((int)g_config.sys.mem_limit + 1) * 64;
++    int mem;
++    if (chihiro_machine) {
++        mem = 128;
++    } else if (g_config.sys.mem_limit == CONFIG_SYS_MEM_LIMIT_256) {
++        mem = 256;
++    } else if (g_config.sys.mem_limit == CONFIG_SYS_MEM_LIMIT_128) {
++        mem = 128;
++    } else {
++        mem = 64;
++    }
+     fake_argv[fake_argc++] = strdup("-m");
+     fake_argv[fake_argc++] = g_strdup_printf("%d", mem);
+ 

@@ -37,12 +37,17 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     catalog.json
     catalog.meta.json
     images/
+  chihiro-cache/                prepared Chihiro GD-ROM FATX images
+  patches/                      user-supplied per-title JSON patches
   screenshots/                  F8 captures
+  recordings/                   F9 videos, saved instant replays and input recordings
   xemu/
     xemu.toml                   generated core configuration
     xemu.log                    core log in separate-process mode
+    xgrid-control.port          live control-channel port while the core runs
     audio.wav                   WAV capture, when selected
     d3d11-shader-cache/         compiled HLSL blobs
+    vulkan-cache/               Vulkan pipeline and SPIR-V cache
     xbox_snapshots.qcow2        Xbox snapshot store when the HDD cannot hold them
     chihiro_snapshots.qcow2     Chihiro snapshot store
 ```
@@ -53,11 +58,16 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `settings.json.bak` | Yes | Kept after a corrupt settings load. |
 | `covers-cache/` | Yes | Rebuilt on the next catalog refresh. |
 | `covers/` | Only if you have copies | Local cover art is not downloaded again automatically. |
+| `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
+| `patches/` | Only if you do not need the patches | User-supplied JSON files; see [Per-title patches](../guides/patches.md). |
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
+| `recordings/` | Only if you do not need the videos or input files | MP4 recordings and saved replays; MJPEG AVI without x264. Input recordings use `.xgin`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
 | `xemu/xemu.log` | Yes | Separate-process core log. |
+| `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
 | `xemu/d3d11-shader-cache/` | Yes | Rebuilt by the core. |
+| `xemu/vulkan-cache/` | Yes | Rebuilt by the core on first use. |
 | `xemu/*_snapshots.qcow2` | No, unless you accept losing save states | Contains the snapshot store. |
 
 ## Save states
@@ -92,7 +102,9 @@ Back up:
 - `settings.json` for configuration;
 - the HDD image and its snapshot store for save states;
 - `covers/` if you curated local artwork;
-- `screenshots/` if you want the captures.
+- `patches/` if you want to keep your per-title patch files;
+- `screenshots/` if you want the captures;
+- `recordings/` if you want the videos, saved replays and input recordings.
 
 You do not need to back up `xemu.toml`, the shader cache or `covers-cache/`.
 

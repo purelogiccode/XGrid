@@ -36,6 +36,7 @@
 #include "qemu-version.h"
 #include "qapi/error.h"
 #include "qapi/qapi-commands-block.h"
+#include "block/aio.h"
 #include "qobject/qdict.h"
 #include "ui/console.h"
 #include "ui/input.h"
@@ -51,6 +52,9 @@
 #include "xemu-version.h"
 #include "xemu-os-utils.h"
 #include "xemu-run.h"
+#include "../xgrid-core/abi/xgrid-core.h"
+#include "../xgrid-core/control/xgrid-control.h"
+#include "../xgrid-core/input/xgrid-input.h"
 
 #include "data/xemu_64x64.png.h"
 
@@ -92,14 +96,20 @@ bool use_vblank_timer_thread = true;
 static int xemu_speed_multiplier = 1;
 static const int XEMU_MAX_SPEED_MULTIPLIER = 8;
 
-void xemu_set_speed_multiplier(int multiplier)
+static int xemu_clamp_speed_multiplier(int multiplier)
 {
     if (multiplier < 1) {
-        multiplier = 1;
-    } else if (multiplier > XEMU_MAX_SPEED_MULTIPLIER) {
-        multiplier = XEMU_MAX_SPEED_MULTIPLIER;
+        return 1;
     }
+    if (multiplier > XEMU_MAX_SPEED_MULTIPLIER) {
+        return XEMU_MAX_SPEED_MULTIPLIER;
+    }
+    return multiplier;
+}
 
+void xemu_set_speed_multiplier(int multiplier)
+{
+    multiplier = xemu_clamp_speed_multiplier(multiplier);
     qatomic_set(&xemu_speed_multiplier, multiplier);
 
     /*
@@ -108,6 +118,31 @@ void xemu_set_speed_multiplier(int multiplier)
      * display refresh to it.
      */
     cpus_set_virtual_clock_scale(multiplier);
+    xgrid_input_set_speed(multiplier);
+}
+
+/*
+ * The speed key/message path runs on the UI thread, which does not hold the
+ * BQL. Apply the virtual-clock scale from the main loop, like the ABI's speed
+ * request; the atomic pace is visible immediately for the vblank thread.
+ */
+static void xemu_apply_speed_scale(void *opaque)
+{
+    xemu_set_speed_multiplier((int)(intptr_t)opaque);
+}
+
+static void xemu_request_speed_multiplier(int multiplier)
+{
+    multiplier = xemu_clamp_speed_multiplier(multiplier);
+    qatomic_set(&xemu_speed_multiplier, multiplier);
+
+    AioContext *context = qemu_get_aio_context();
+    if (context != NULL) {
+        aio_bh_schedule_oneshot(context, xemu_apply_speed_scale,
+                                (void *)(intptr_t)multiplier);
+    } else {
+        xemu_set_speed_multiplier(multiplier);
+    }
 }
 
 int xemu_get_speed_multiplier(void)
@@ -130,19 +165,25 @@ static int64_t vblank_interval_current_ns(void)
 
 static UINT xgrid_speed_message;
 
-static bool xgrid_speed_message_hook(void *userdata, MSG *msg)
+bool xgrid_speed_message_handle(void *opaque)
 {
-    (void)userdata;
+    MSG *msg = opaque;
 
     if (xgrid_speed_message != 0 && msg->message == xgrid_speed_message) {
         int multiplier = (int)msg->wParam;
         if (multiplier >= 1 && multiplier <= XEMU_MAX_SPEED_MULTIPLIER) {
-            xemu_set_speed_multiplier(multiplier);
+            xemu_request_speed_multiplier(multiplier);
         }
-        return false;
+        return true;
     }
 
-    return true;
+    return false;
+}
+
+static bool xgrid_speed_message_hook(void *userdata, MSG *msg)
+{
+    (void)userdata;
+    return !xgrid_speed_message_handle(msg);
 }
 
 static void xgrid_speed_message_register(void)
@@ -463,9 +504,9 @@ static void handle_keydown(SDL_Event *ev)
      */
     if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_SPACE) {
         if (!ev->key.repeat) {
-            xemu_set_speed_multiplier(xemu_get_speed_multiplier() > 1
-                                          ? 1
-                                          : 4);
+            xemu_request_speed_multiplier(xemu_get_speed_multiplier() > 1
+                                              ? 1
+                                              : 4);
             xgrid_speed_key_down = true;
         }
         return;
@@ -1694,6 +1735,25 @@ int xemu_run(int argc, char **argv, bool library_mode)
     qemu_sem_wait(&display_init_sem);
     fprintf(stderr, "xgrid-core: machine ready\n");
 
+    /*
+     * The separate-process host opens a loopback control channel. The
+     * in-process path already calls the ABI directly and never starts this.
+     */
+    bool control_started = false;
+    if (!library_mode) {
+        const char *control_file = getenv("XGRID_CONTROL_FILE");
+        const char *control_token = getenv("XGRID_CONTROL_TOKEN");
+
+        if (control_file != NULL && control_file[0] != '\0' &&
+            control_token != NULL && control_token[0] != '\0') {
+            xgrid_core_standalone_started();
+            control_started = xgrid_control_start(control_file, control_token);
+            if (!control_started) {
+                xgrid_core_standalone_stopped();
+            }
+        }
+    }
+
     gui_grab = 0;
     if (gui_fullscreen) {
         grab_start(0);
@@ -1740,6 +1800,12 @@ int xemu_run(int argc, char **argv, bool library_mode)
             present_advance(now);
         }
     }
+
+    if (control_started) {
+        xgrid_control_stop();
+        xgrid_core_standalone_stopped();
+    }
+
     qemu_sem_post(&display_shutdown_sem);
     qemu_thread_join(&thread);
     display_finalize();

@@ -285,6 +285,7 @@ static VkPipeline create_compute_pipeline(PGRAPHVkState *r, const char *glsl)
     VK_CHECK(vkCreateComputePipelines(r->device, r->vk_pipeline_cache, 1,
                                        &pipeline_info, NULL,
                                        &pipeline));
+    pgraph_vk_mark_pipeline_cache_dirty();
 
     pgraph_vk_destroy_shader_module(r, module);
 

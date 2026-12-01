@@ -18,6 +18,7 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     private long _stoppedAt;
     private int? _exitCode;
     private IntPtr _window;
+    private bool _embedSupported;
 
     /// <summary>Creates a runtime for one launch.</summary>
     /// <param name="settings">Validated launch settings.</param>
@@ -32,6 +33,11 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
         SaveStates = new InProcessSaveStateService(core);
         Playback = core.SupportsPlayback ? new InProcessPlayback(core) : null;
         Discs = core.SupportsDiscChange ? new InProcessDiscs(core) : null;
+        MemoryCards = core.SupportsMemoryCards ? new InProcessMemoryCards(core) : null;
+        Recorder = core.SupportsRecording ? new InProcessRecorder(core) : null;
+        InputRecording = core.SupportsInputRecording
+            ? new InProcessInputRecording(core)
+            : null;
     }
 
     /// <summary>Gets the core version string.</summary>
@@ -96,6 +102,27 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     public ICoreDiscs? Discs { get; }
 
     /// <inheritdoc />
+    public ICoreMemoryCards? MemoryCards { get; }
+
+    /// <inheritdoc />
+    public ICoreRecorder? Recorder { get; }
+
+    /// <inheritdoc />
+    public ICoreInputRecording? InputRecording { get; }
+
+    /// <inheritdoc />
+    public bool TryGetCoreStatistics(out CoreStatistics stats)
+    {
+        if (_core.IsRunning)
+        {
+            return _core.TryGetStatistics(out stats);
+        }
+
+        stats = default;
+        return false;
+    }
+
+    /// <inheritdoc />
     public void Start()
     {
         IReadOnlyList<string> extra = XemuCoreProcess.BuildExtraArguments(_settings);
@@ -109,7 +136,7 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
             Environment.SetEnvironmentVariable("XGRID_EMBED", "1");
         }
 
-        _ = _core.SetEmbed(embed);
+        _embedSupported = _core.SetEmbed(embed);
 
         int status = _core.Start(
             _configPath,
@@ -141,6 +168,12 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
         _ = _core.SetFpsOverlay(_settings.FpsOverlay);
         _ = _core.SetFrameRateLimit(_settings.FrameRateLimit);
         _ = _core.SetFrameSkip(_settings.FrameSkip);
+        _ = _core.SetColorAdjust(
+            _settings.Brightness,
+            _settings.Contrast,
+            _settings.Saturation,
+            _settings.Gamma);
+        _ = _core.SetGeometry(_settings.IntegerScale, _settings.Overscan);
     }
 
     /// <inheritdoc />
@@ -174,6 +207,21 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetColorAdjust(int brightness, int contrast, int saturation, int gamma)
+    {
+        return _core.SetColorAdjust(brightness, contrast, saturation, gamma);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetGeometry(bool integerScale, int overscan)
+    {
+        return _core.SetGeometry(integerScale, overscan);
+    }
+
+    /// <inheritdoc />
+    public ICoreMemory? Memory => _core.SupportsMemory ? _core : null;
+
+    /// <inheritdoc />
     public bool TryRequestScreenshot()
     {
         return _core.RequestScreenshot();
@@ -185,9 +233,12 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     /// </summary>
     /// <returns>The window handle, or <see cref="IntPtr.Zero"/>.</returns>
     /// <remarks>
-    /// Only the core's own window is considered: it is matched by the
-    /// <c>XGridCore</c> title or the <c>SDL_app</c> class. A process-wide search
-    /// could return the shell's own window and embed it into itself.
+    /// Only the core's own window is considered: the core gives it the
+    /// <c>XGridCore</c> title while it is hidden for embedding. SDL also creates
+    /// helper windows in this process, some with the same <c>SDL_app</c> class,
+    /// so a class-only search could embed the wrong window. The title read is
+    /// bounded by a short timeout. A core without the embed ABI is found by its
+    /// visible SDL window class instead.
     /// </remarks>
     public IntPtr TryFindWindow()
     {
@@ -206,11 +257,12 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
             _window = XemuWindowLocator.FindTitled(Environment.ProcessId, "XGridCore");
         }
 
-        if (_window == IntPtr.Zero)
+        if (_window == IntPtr.Zero && !_embedSupported)
         {
-            // The core inside this process is a normal SDL app until the shell
-            // embeds it. Filter by class: a process-wide search would also see
-            // the Avalonia main window and could embed the shell into itself.
+            // Compatibility for a core built before the hidden-window ABI:
+            // its window is visible and has the default title, so the class
+            // search is the only way to find it. SDL's helper windows are
+            // hidden, and the visible filter skips them.
             _window = XemuWindowLocator.FindClass(Environment.ProcessId, "SDL_app");
             if (_window != IntPtr.Zero)
             {

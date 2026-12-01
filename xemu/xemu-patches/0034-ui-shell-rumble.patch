@@ -1,0 +1,51 @@
+diff --git a/xemu/ui/xemu-input.c b/xemu/ui/xemu-input.c
+index 4f820ff7..be634d12 100644
+--- a/xemu/ui/xemu-input.c
++++ b/xemu/ui/xemu-input.c
+@@ -3380,11 +3380,13 @@
+ 
+ void xemu_input_update_rumble(ControllerState *state)
+ {
+-    if (state->type != INPUT_DEVICE_SDL_GAMEPAD) {
+-        return;
+-    }
+-
+-    if (!state->controller_map->enable_rumble) {
++    if (state->type != INPUT_DEVICE_SDL_GAMEPAD &&
++        state->type != INPUT_DEVICE_XGRID) {
++        return;
++    }
++
++    if (state->type == INPUT_DEVICE_SDL_GAMEPAD &&
++        !state->controller_map->enable_rumble) {
+         return;
+     }
+ 
+@@ -3394,7 +3396,15 @@
+         return;
+     }
+ 
+-    SDL_RumbleGamepad(state->sdl_gamepad, state->rumble_l, state->rumble_r, 250);
++    if (state->type == INPUT_DEVICE_XGRID) {
++        if (state->bound >= 0) {
++            xgrid_input_write_rumble(state->bound, state->rumble_l,
++                                     state->rumble_r);
++        }
++    } else {
++        SDL_RumbleGamepad(state->sdl_gamepad, state->rumble_l, state->rumble_r,
++                          250);
++    }
+     state->last_rumble_updated_ts = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
+ }
+ 
+@@ -3410,6 +3420,10 @@
+ 
+     // Unbind existing controller
+     if (bound_controllers[index]) {
++        if (bound_controllers[index]->type == INPUT_DEVICE_XGRID) {
++            xgrid_input_write_rumble(index, 0, 0);
++        }
++
+         assert(bound_controllers[index]->device != NULL);
+         Error *err = NULL;
+ 

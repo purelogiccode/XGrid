@@ -84,6 +84,20 @@ public sealed class ChihiroSettingsNormalizeTests
     }
 
     [Fact]
+    public void Normalize_TrimsDiscKeysAndDropsEmptyEntries()
+    {
+        var settings = new ChihiroSettings();
+        settings.DiscKeys["  game.cue  "] = "  hotd3.zip  ";
+        settings.DiscKeys[""] = "orphan.zip";
+        settings.DiscKeys["game2.chd"] = "  ";
+
+        settings.Normalize();
+
+        Assert.Equal("hotd3.zip", settings.DiscKeys["game.cue"]);
+        Assert.Single(settings.DiscKeys);
+    }
+
+    [Fact]
     public void Normalize_RecreatesMissingSections()
     {
         var settings = new ChihiroSettings
@@ -114,11 +128,14 @@ public sealed class ChihiroSettingsNormalizeTests
             Gamepad = new ChihiroGamepadSettings { Player1 = 1 },
         };
 
+        settings.DiscKeys["game.cue"] = "hotd3.zip";
         ChihiroSettings copy = settings.Clone();
         copy.Link.Cabinets = 4;
         copy.Gamepad.Player1 = 2;
+        copy.DiscKeys["game.cue"] = "other.zip";
 
         Assert.Equal(3, settings.Link.Cabinets);
         Assert.Equal(1, settings.Gamepad.Player1);
+        Assert.Equal("hotd3.zip", settings.DiscKeys["game.cue"]);
     }
 }

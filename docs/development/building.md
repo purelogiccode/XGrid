@@ -24,10 +24,10 @@ and macOS.
   ARM64 use CLANGARM64 from the same MSYS2 installation. The default install
   path is `C:\msys64`.
 - x64 packages: GCC, meson, ninja, CMake, Python, pkg-config, GLib, pixman,
-  zlib, zstd, lz4, SDL3 and libepoxy.
+  zlib, zstd, lz4, SDL3, libepoxy and libx264.
 - ARM64 packages: `mingw-w64-clang-aarch64-clang` and the CLANGARM64 variants of
   meson's dependencies (GLib, zlib, zstd, lz4, SDL3, libepoxy, libusb,
-  libpcap, libsamplerate, GMP). Install `mingw-w64-clang-aarch64-meson`,
+  libpcap, libsamplerate, GMP, libx264). Install `mingw-w64-clang-aarch64-meson`,
   `mingw-w64-clang-aarch64-python`, `mingw-w64-clang-aarch64-python-yaml`,
   `mingw-w64-clang-aarch64-cmake`, the CLANGARM64 `vulkan-headers` and
   `vulkan-loader` packages when Vulkan is wanted, and the MSYS
@@ -37,7 +37,9 @@ and macOS.
   elsewhere.
 
 The core vendors libchdr and libCCI and uses system zlib/zstd/lz4. A clean QEMU
-tree may still let meson fetch its own subprojects on the first build.
+tree may still let meson fetch its own subprojects on the first build. x264 is
+optional: when pkg-config finds it the core writes H.264 MP4, otherwise it falls
+back to MJPEG AVI.
 
 The Windows runtime package set is recorded in `xemu/msys2-packages.lock`.
 After updating MSYS2, verify it with `pwsh -File scripts/msys2-lock.ps1`; refresh
@@ -51,7 +53,7 @@ the lock with `-Write` only after reviewing the package changes. See
   0.61), so use a virtual environment when in doubt.
 - Python modules: PyYAML, plus `tomli` on Python older than 3.11.
 - Development headers: GLib, zlib, zstd, lz4, libepoxy, libusb, libpcap,
-  libsamplerate, GMP, SDL3 and the X11 libraries.
+  libsamplerate, GMP, SDL3, libx264 and the X11 libraries.
 
 On Ubuntu 22.04 the tested package set is:
 
@@ -63,7 +65,7 @@ sudo apt install build-essential ninja-build pkg-config cmake \
   libusb-1.0-0-dev libpcap-dev libasound2-dev libpulse-dev libx11-dev \
   libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxfixes-dev \
   libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev \
-  libsamplerate0-dev libgmp-dev
+  libsamplerate0-dev libgmp-dev libx264-dev
 ```
 
 The core needs SDL3 3.4.x. Ubuntu 22.04 does not package it, so build it once:
@@ -257,17 +259,19 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 - `scripts/build-linux-appimage.sh` turns a published Linux frontend directory
   into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
-- The in-process core, host sinks, save states and embedded display are
-  Windows-only for the normal shell UI. On Linux the core handles presentation
-  and input through SDL; the shell still owns the library, settings and
-  diagnostics. Headless runs use the POSIX display sink on Linux and macOS.
+- The in-process core, host sinks and embedded display are Windows-only for the
+  normal shell UI. On Linux the core handles presentation and input through SDL;
+  the shell still owns the library, settings and diagnostics. Pause/step, speed,
+  save states and disc changes use the loopback control channel on every host;
+  video/input recording and guest memory remain in-process-only. Headless runs
+  use the POSIX display sink on Linux and macOS.
 - On Apple Silicon, build the native core with
   `bash scripts/build-native-xemu-macos.sh`. It installs nothing itself;
   install the Homebrew dependencies first:
 
   ```bash
   brew install meson ninja pkg-config glib pixman zstd lz4 libepoxy libusb \
-      libpcap libsamplerate gmp sdl3
+      libpcap libsamplerate gmp sdl3 x264
   bash scripts/build-native-xemu-macos.sh
   ```
 
@@ -283,6 +287,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 | `MSYS2 not found` / bash path error | Install MSYS2 at `C:\msys64` or update the script path. |
 | `meson: command not found` / meson too old | Install meson 1.5+ with `pip install 'meson>=1.5'` and put it on `PATH`. |
 | `No package 'sdl3' found` | Build SDL3 3.4.x from source or install its development package. |
+| `Dependency "x264" not found` | Install the x264 development package for MP4 recording, or accept the MJPEG AVI fallback. On MSYS2 install `mingw-w64-x86_64-libx264`; the `x264` frontend package pulls FFmpeg. |
 | `Dependency "samplerate" not found` | Install `libsamplerate0-dev`. |
 | `Dependency "gmp" not found` | Install `libgmp-dev`. |
 | `ModuleNotFoundError: No module named 'yaml'` | Install PyYAML into the Python that runs meson. |

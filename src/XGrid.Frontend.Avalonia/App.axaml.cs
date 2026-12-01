@@ -86,8 +86,19 @@ public class App : Application
                 if (Fullscreen)
                 {
                     // The window state is only reliable once the platform window
-                    // exists, so enter fullscreen after the first open.
-                    window.Opened += (_, _) => window.EnterFullscreen();
+                    // exists, so enter fullscreen after the first open. Windows
+                    // can withhold the foreground from a process that was
+                    // started in the background; claiming it first lets the
+                    // fullscreen window cover the taskbar immediately.
+                    window.Opened += (_, _) =>
+                    {
+                        if (!WindowActivation.BringToForeground(window))
+                        {
+                            Log.Debug("The fullscreen shell did not receive the foreground");
+                        }
+
+                        window.EnterFullscreen();
+                    };
                 }
 
                 if (Autostart)

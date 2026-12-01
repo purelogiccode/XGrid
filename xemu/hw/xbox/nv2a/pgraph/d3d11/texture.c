@@ -529,7 +529,8 @@ static D3D11_TEXTURE_ADDRESS_MODE texture_address_mode(unsigned int mode)
 }
 
 static D3D11_FILTER texture_filter(unsigned int min_filter,
-                                   unsigned int mag_filter)
+                                   unsigned int mag_filter,
+                                   unsigned int max_anisotropy)
 {
     bool min_linear = min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_LOD0 ||
                       min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_NEARESTLOD ||
@@ -538,6 +539,15 @@ static D3D11_FILTER texture_filter(unsigned int min_filter,
     bool mag_linear = mag_filter == 2 || mag_filter == 4;
     bool mip_linear = min_filter == NV_PGRAPH_TEXFILTER0_MIN_BOX_TENT_LOD ||
                       min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_TENT_LOD;
+
+    /*
+     * Direct3D 11's anisotropic filter implies linear magnification and mip
+     * filtering. Apply it only when the guest asked for linear min, mag and
+     * mip filtering so point-sampled textures stay crisp.
+     */
+    if (max_anisotropy > 1 && min_linear && mag_linear && mip_linear) {
+        return D3D11_FILTER_ANISOTROPIC;
+    }
 
     if (!min_linear && !mag_linear && !mip_linear) {
         return D3D11_FILTER_MIN_MAG_MIP_POINT;
@@ -572,13 +582,21 @@ static bool texture_update_sampler(NV2AState *d, D3D11TextureBinding *b,
     uint32_t filter = pgraph_reg_r(pg, NV_PGRAPH_TEXFILTER0 + stage * 4);
     uint32_t address = pgraph_reg_r(pg, NV_PGRAPH_TEXADDRESS0 + stage * 4);
     uint32_t border_color = pgraph_reg_r(pg, NV_PGRAPH_BORDERCOLOR0 + stage * 4);
+    uint32_t texctl0 = pgraph_reg_r(pg, NV_PGRAPH_TEXCTL0_0 + stage * 4);
     unsigned int min_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN);
     unsigned int mag_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MAG);
     unsigned int lod_bias =
         GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIPMAP_LOD_BIAS);
+    unsigned int max_anisotropy =
+        1u << GET_MASK(texctl0, NV_PGRAPH_TEXCTL0_0_MAX_ANISOTROPY);
+
+    if (max_anisotropy > D3D11_MAX_MAXANISOTROPY) {
+        max_anisotropy = D3D11_MAX_MAXANISOTROPY;
+    }
 
     uint32_t hash = filter ^ (address * 2654435761u) ^
-                    (border_color * 2246822519u);
+                    (border_color * 2246822519u) ^
+                    (max_anisotropy * 3266489917u);
     if (b->sampler && b->sampler_hash == hash) {
         return true;
     }
@@ -590,7 +608,7 @@ static bool texture_update_sampler(NV2AState *d, D3D11TextureBinding *b,
 
     D3D11_SAMPLER_DESC desc;
     memset(&desc, 0, sizeof(desc));
-    desc.Filter = texture_filter(min_filter, mag_filter);
+    desc.Filter = texture_filter(min_filter, mag_filter, max_anisotropy);
     desc.AddressU =
         texture_address_mode(GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRU));
     desc.AddressV =
@@ -599,7 +617,7 @@ static bool texture_update_sampler(NV2AState *d, D3D11TextureBinding *b,
         texture_address_mode(GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRP));
     pgraph_argb_pack32_to_rgba_float(border_color, desc.BorderColor);
     desc.MipLODBias = pgraph_convert_lod_bias_to_float(lod_bias);
-    desc.MaxAnisotropy = 1;
+    desc.MaxAnisotropy = max_anisotropy;
     desc.ComparisonFunc = D3D11_COMPARISON_NEVER;
     desc.MinLOD = 0.0f;
     desc.MaxLOD = (min_filter == NV_PGRAPH_TEXFILTER0_MIN_BOX_LOD0 ||

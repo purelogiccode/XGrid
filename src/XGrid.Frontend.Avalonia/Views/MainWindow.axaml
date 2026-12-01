@@ -21,6 +21,8 @@
       <MenuItem Header="File" ToolTip.Tip="Choose a disc image or leave XGrid.">
         <MenuItem Header="Open Disc..." InputGesture="Ctrl+O" Click="OnMenuOpenDisc"
                   ToolTip.Tip="Choose an ISO, CHD or ZArchive image. With the console running this swaps the disc." />
+        <MenuItem Header="Open Chihiro GD-ROM..." Click="OnMenuOpenChihiroDisc"
+                  ToolTip.Tip="Launch a Chihiro cue/bin, CHD, ZIP, XBOXOG ISO or netboot image. A first launch prepares and caches the FATX image." />
         <MenuItem Header="Choose Disc Image..." Click="OnMenuChooseDisc"
                   ToolTip.Tip="Select the disc image to boot." />
         <MenuItem Header="Eject Disc" InputGesture="Ctrl+E"
@@ -31,6 +33,9 @@
                   ToolTip.Tip="Show the folder with settings.json and the generated core configuration." />
         <MenuItem Header="Open Screenshots Folder" Click="OnMenuOpenScreenshotsFolder"
                   ToolTip.Tip="Show the folder that F8 writes captures to." />
+        <MenuItem Header="Open Recordings Folder"
+                  Command="{Binding OpenRecordingsFolderCommand}"
+                  ToolTip.Tip="Show the folder that holds video recordings and saved instant replays." />
         <Separator />
         <MenuItem Header="Exit" Click="OnMenuExit" ToolTip.Tip="Close XGrid." />
       </MenuItem>
@@ -47,6 +52,13 @@
         <MenuItem Header="Step One Frame" InputGesture="F10"
                   Command="{Binding StepFrameCommand}"
                   ToolTip.Tip="Advance a paused machine by one frame." />
+        <Separator />
+        <MenuItem Header="{Binding InputRecordMenuText}"
+                  Command="{Binding ToggleInputRecordingCommand}"
+                  ToolTip.Tip="{Binding InputRecordHint}" />
+        <MenuItem Header="{Binding InputPlaybackMenuText}"
+                  Command="{Binding ToggleInputPlaybackCommand}"
+                  ToolTip.Tip="{Binding InputPlaybackHint}" />
         <Separator />
         <MenuItem Header="Save State" IsEnabled="{Binding HasSaveStates}"
                   ToolTip.Tip="Write the running machine to a snapshot slot.">
@@ -98,6 +110,8 @@
                   ToolTip.Tip="Show the game library" />
         <MenuItem Header="Settings" Click="OnMenuSettings"
                   ToolTip.Tip="Show the settings page" />
+        <MenuItem Header="Memory cards" Click="OnMenuMemoryCards"
+                  ToolTip.Tip="Manage Xbox memory units and export saves" />
         <MenuItem Header="Activity" Click="OnMenuLogs"
                   ToolTip.Tip="Show the activity log page" />
         <Separator />
@@ -116,6 +130,15 @@
         <Separator />
         <MenuItem Header="Save Screenshot" InputGesture="F8" Click="OnMenuScreenshot"
                   ToolTip.Tip="Write the current frame to the screenshots folder as a PNG." />
+        <Separator />
+        <MenuItem Header="{Binding RecordingMenuText}"
+                  InputGesture="F9"
+                  Command="{Binding ToggleRecordingCommand}"
+                  ToolTip.Tip="{Binding RecordingHint}" />
+        <MenuItem Header="Save Instant Replay"
+                  InputGesture="Ctrl+F9"
+                  Command="{Binding SaveInstantReplayCommand}"
+                  ToolTip.Tip="{Binding SaveReplayHint}" />
         <MenuItem Header="Show Log Dock" ToggleType="CheckBox" IsChecked="{Binding ShowLogDock}"
                   Click="OnMenuToggleLogDock"
                   ToolTip.Tip="Show or hide the log dock at the bottom" />
@@ -188,6 +211,15 @@
               <TextBlock Text="{Binding PauseButtonText}" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Button Classes="toolbar"
+                  Classes.active="{Binding IsRecording}"
+                  Command="{Binding ToggleRecordingCommand}"
+                  ToolTip.Tip="{Binding RecordingHint}">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Record}" />
+              <TextBlock Text="{Binding RecordingButtonText}" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
 
           <Border Width="1" Margin="7,6" Background="{DynamicResource XgBorderBrush}" />
 
@@ -201,6 +233,12 @@
             <StackPanel Spacing="2">
               <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Settings}" />
               <TextBlock Text="Config" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="toolbar" Click="OnMenuMemoryCards" ToolTip.Tip="Manage memory cards and save data">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.MemoryCard}" />
+              <TextBlock Text="Cards" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
 
@@ -280,6 +318,7 @@
     <Grid Grid.Row="2" Margin="{Binding PageMargin}">
       <views:LibraryView DataContext="{Binding Library}" IsVisible="{Binding IsActive}" />
       <views:GameView DataContext="{Binding Game}" IsVisible="{Binding IsActive}" />
+      <views:MemoryCardsView DataContext="{Binding MemoryCards}" IsVisible="{Binding IsActive}" />
       <views:SettingsView DataContext="{Binding Settings}" IsVisible="{Binding IsActive}" />
       <views:LogsView DataContext="{Binding Logs}" IsVisible="{Binding IsActive}" />
       <views:AboutView DataContext="{Binding About}" IsVisible="{Binding IsActive}" />

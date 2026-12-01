@@ -142,6 +142,15 @@ if ($LASTEXITCODE -ne 0) {
 $elapsed = (Get-Date) - $buildStarted
 Write-Host ("Native core build finished in {0:N1} s." -f $elapsed.TotalSeconds)
 
+$encoderDll = Get-ChildItem (Join-Path $tree 'dist/libx264-*.dll') -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($encoderDll) {
+    Write-Host ("Recording encoder: x264 ({0})" -f $encoderDll.Name)
+}
+else {
+    Write-Warning 'x264 was not found; recording falls back to MJPEG AVI.'
+}
+
 $exe = Join-Path $tree 'dist/xemu.exe'
 if (-not (Test-Path $exe)) { throw "Build finished but $exe is missing." }
 

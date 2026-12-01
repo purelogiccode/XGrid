@@ -1,0 +1,93 @@
+# Memory cards and save data
+
+XGrid manages Xbox memory units (XMU) on the **Memory cards** page. A memory
+unit is an 8 MB FATX-formatted card that the console sees as USB storage in one
+of the two expansion slots on a controller. Game saves live on the card; VM
+snapshots are separate and are covered by [Save states](save-states.md).
+
+> The Xbox Live Communicator (XBLC) is a headset, not storage. It does not
+> appear on this page.
+
+## Attach a card
+
+1. Power on the console, or open the page before powering on.
+2. Select a player and expansion slot.
+3. Choose **Attach...** and pick a `.img`, `.bin` or `.xmu` FATX image.
+4. Choose **Create...** instead to make a blank 8 MB card.
+
+Attaching while the console runs creates the USB device immediately. When the
+console is off, the card is saved for the next power-on. The same image cannot
+be mounted in two slots.
+
+**Eject** removes the card. Eject and re-attach instead of replacing a mounted
+card in place; the core needs the old file released before another device is
+created on the same port.
+
+> Ejecting while a game or the dashboard is writing can corrupt a save. Power
+> off first when you can.
+
+## Browse, export and import saves
+
+Select a slot to see its FATX tree. Folders open in place; **Up** returns to the
+parent. Select a file and choose **Export...** to copy it to the host.
+
+**Import...** copies one host file into the current folder under the same name.
+The name must be printable ASCII of at most 42 characters, and the card must
+have enough free clusters. The card is rewritten through a temporary copy and
+read back before it replaces the original, so a failed import leaves the card
+unchanged.
+
+Import requires the card to be **ejected**. The button is disabled while a
+running console has the card attached, because the emulated device must release
+the image before its file can be replaced. Import to a folder, then attach the
+card again.
+
+- The browser cannot rename or delete saves, and it does not overwrite an
+  existing name.
+- A card may be read while the console runs, but a file being written at that
+  moment may be incomplete. Export after the game has finished saving.
+
+## Hosting modes
+
+Cards configured on the page are written to the generated `xemu.toml` as
+`[input.peripherals.portN]` entries and are present at the next launch. In a
+running session:
+
+- **In-process** attaches and ejects through the core ABI.
+- **Separate process** sends the same operations over the local control
+  channel. The card contents are still read by the shell for browsing.
+
+The shell supplies its own pads on Windows, so a card can attach to any of the
+four players even when no physical Xbox controller is connected.
+
+## Format
+
+Memory units use the FATX layout xemu creates:
+
+| Field | Value |
+| --- | --- |
+| Image size | 8 MiB |
+| Superblock | 4096 bytes, `FATX` magic |
+| Cluster size | 4 sectors (2 KiB) |
+| FAT | 16-bit |
+| Root cluster | 1 |
+
+A blank card has an empty root directory. The guest formats and writes the card
+as it would a real memory unit; XGrid only creates the initial FATX volume.
+
+## Troubleshooting
+
+| Symptom | Reason |
+| --- | --- |
+| "No controller is bound to that player" | The core has not bound a pad to that port yet. Start the console and try again. |
+| "The memory-card image is missing or not writable" | The file is gone, read-only or locked by another program. |
+| "That file is not a FATX memory unit" | The image is not an Xbox memory unit, or its superblock is damaged. |
+| "Eject the current memory card before attaching another one" | A card is mounted in that slot. Eject it first. |
+| "That memory card is already attached to Player ..." | The same image is mounted in another slot. |
+| The browser shows an empty folder | The card is blank, or the save was not written by the guest yet. |
+| "The memory card does not have enough free space" | The imported file is larger than the card's free clusters. |
+| "The file name is longer than 42 characters" or "contains characters FATX cannot store" | Rename the host file to printable ASCII of at most 42 characters. |
+| Import is disabled | Eject the card first; a mounted card cannot be rewritten. |
+
+See [Configuration](../reference/configuration.md) for the `MemoryCards` setting
+and the generated peripheral sections.

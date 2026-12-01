@@ -455,6 +455,14 @@ QueueFamilyIndices pgraph_vk_find_queue_families(VkPhysicalDevice device);
 uint32_t pgraph_vk_get_memory_type(PGRAPHState *pg, uint32_t type_bits,
                                    VkMemoryPropertyFlags properties);
 
+// cache.c
+GByteArray *pgraph_vk_cache_load(const char *name);
+bool pgraph_vk_cache_store(const char *name, const void *data, size_t size);
+
+// draw.c pipeline cache persistence
+void pgraph_vk_mark_pipeline_cache_dirty(void);
+void pgraph_vk_save_pipeline_cache(PGRAPHState *pg);
+
 // glsl.c
 void pgraph_vk_init_glsl_compiler(void);
 void pgraph_vk_finalize_glsl_compiler(void);

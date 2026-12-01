@@ -36,6 +36,42 @@ public sealed class GraphicsSettings
     /// <summary>Gets or sets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; set; } = 1;
 
+    /// <summary>Lowest colour adjustment percentage accepted by the core.</summary>
+    public const int ColorAdjustMin = -100;
+
+    /// <summary>Highest colour adjustment percentage accepted by the core.</summary>
+    public const int ColorAdjustMax = 100;
+
+    /// <summary>Lowest display gamma percentage accepted by the core.</summary>
+    public const int GammaMin = 50;
+
+    /// <summary>Highest display gamma percentage accepted by the core.</summary>
+    public const int GammaMax = 300;
+
+    /// <summary>Highest overscan crop percentage accepted by the core.</summary>
+    public const int OverscanMax = 20;
+
+    /// <summary>Gets or sets the final-blit brightness percentage (-100 to 100).</summary>
+    public int Brightness { get; set; }
+
+    /// <summary>Gets or sets the final-blit contrast percentage (-100 to 100).</summary>
+    public int Contrast { get; set; }
+
+    /// <summary>Gets or sets the final-blit saturation percentage (-100 to 100).</summary>
+    public int Saturation { get; set; }
+
+    /// <summary>Gets or sets the display gamma percentage (50 to 300; 100 is neutral).</summary>
+    public int Gamma { get; set; } = 100;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the core magnifies the picture
+    /// by whole multiples of its aspect-corrected size.
+    /// </summary>
+    public bool IntegerScale { get; set; }
+
+    /// <summary>Gets or sets the percentage cropped from every picture edge (0 to 20).</summary>
+    public int Overscan { get; set; }
+
     /// <summary>Gets or sets the core texture filtering (<c>linear</c> or <c>nearest</c>).</summary>
     public string Filtering { get; set; } = FilterLinear;
 
@@ -80,6 +116,12 @@ public sealed class GraphicsSettings
         {
             Renderer = Renderer,
             SurfaceScale = SurfaceScale,
+            Brightness = Brightness,
+            Contrast = Contrast,
+            Saturation = Saturation,
+            Gamma = Gamma,
+            IntegerScale = IntegerScale,
+            Overscan = Overscan,
             Filtering = Filtering,
             StartupSize = StartupSize,
             VSync = VSync,
@@ -104,6 +146,11 @@ public sealed class GraphicsSettings
             _ => RendererOpenGl,
         };
         SurfaceScale = Math.Clamp(SurfaceScale, 1, 8);
+        Brightness = Math.Clamp(Brightness, ColorAdjustMin, ColorAdjustMax);
+        Contrast = Math.Clamp(Contrast, ColorAdjustMin, ColorAdjustMax);
+        Saturation = Math.Clamp(Saturation, ColorAdjustMin, ColorAdjustMax);
+        Gamma = Math.Clamp(Gamma, GammaMin, GammaMax);
+        Overscan = Math.Clamp(Overscan, 0, OverscanMax);
         Filtering = string.Equals(Filtering, FilterNearest, StringComparison.OrdinalIgnoreCase)
             ? FilterNearest
             : FilterLinear;

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
 using XGrid.Core.Xemu;
 using Xunit;
 
@@ -34,6 +36,32 @@ public sealed class XemuCoreHostingTests : IDisposable
     {
         Assert.Null(XemuInProcessCore.TryLoad(string.Empty, out string libraryPath));
         Assert.Empty(libraryPath);
+    }
+
+    [Fact]
+    public void InProcessCore_ExposesTheGuestMemoryContract()
+    {
+        Assert.True(typeof(ICoreMemory).IsAssignableFrom(typeof(XemuInProcessCore)));
+        Assert.Equal(1024 * 1024, XemuInProcessCore.MaxMemoryTransfer);
+    }
+
+    [Fact]
+    public void SeparateProcess_HasNoGuestMemoryChannel()
+    {
+        using var core = new XemuCoreProcess(new XemuLaunchSettings { WorkingDirectory = _root });
+        Assert.Null(core.Memory);
+    }
+
+    [Fact]
+    public void SeparateProcess_ExposesTheControlChannelServices()
+    {
+        using var core = new XemuCoreProcess(new XemuLaunchSettings { WorkingDirectory = _root });
+
+        Assert.NotNull(core.SaveStates);
+        Assert.NotNull(core.Playback);
+        Assert.NotNull(core.Discs);
+        Assert.Null(core.Recorder);
+        Assert.Null(core.InputRecording);
     }
 
     [Fact]
@@ -147,6 +175,82 @@ public sealed class XemuCoreHostingTests : IDisposable
 
         using var sink = new XemuInputSink("Local\\XGridPadTest-" + Guid.NewGuid().ToString("N"));
         sink.Write(3, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    [Fact]
+    public void InputSection_CarriesTheCoreSpeedForTheShell()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string name = "Local\\XGridSpeedTest-" + Guid.NewGuid().ToString("N");
+        using var sink = new XemuInputSink(name);
+        sink.WriteNeutral();
+
+        using MemoryMappedFile mapping = MemoryMappedFile.OpenExisting(name);
+        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 16);
+        view.Write(12, 4u);
+        Assert.Equal(4, sink.ReadSpeed());
+
+        // A section from an older core has zero in this field; the shell must
+        // treat that as real time, not as a zero-speed machine.
+        view.Write(12, 0u);
+        Assert.Equal(1, sink.ReadSpeed());
+    }
+
+    [Fact]
+    public void InputSection_CarriesRumbleOutputForTheShell()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string name = "Local\\XGridRumbleTest-" + Guid.NewGuid().ToString("N");
+        using var sink = new XemuInputSink(name);
+        sink.WriteNeutral();
+
+        using MemoryMappedFile mapping = MemoryMappedFile.OpenExisting(name);
+        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 208);
+        const uint pad = 2;
+        const uint output = 16 + (pad * 48) + 32;
+        view.Write(output, (ushort)0x1234);
+        view.Write(output + 2, (ushort)0xABCD);
+        view.Write(output + 4, 7u);
+
+        XemuInputSink.RumbleReport report = sink.ReadRumble((int)pad);
+        Assert.Equal(0x1234, report.Left);
+        Assert.Equal(0xABCD, report.Right);
+        Assert.Equal(7u, report.Sequence);
+
+        // Publishing the input half must leave the core's output untouched.
+        sink.Write((int)pad, 1, 2, 3, 4, 5, 6, 7);
+        Assert.Equal(report, sink.ReadRumble((int)pad));
+
+        // A shell and core with different layout versions must not misinterpret
+        // the tail as rumble data.
+        view.Write(4, 2u);
+        Assert.Equal(default, sink.ReadRumble((int)pad));
+    }
+
+    [Fact]
+    public void CoreStatistics_MatchesTheAbiSnapshot()
+    {
+        Assert.Equal(32, Marshal.SizeOf<CoreStatistics>());
+
+        var empty = new CoreStatistics();
+        Assert.Equal("--------", empty.TitleIdText);
+        Assert.Equal(0u, empty.VramMegabytes);
+
+        var stats = new CoreStatistics
+        {
+            TitleId = 0x4D530004,
+            VramBytes = 64u * 1024u * 1024u,
+        };
+        Assert.Equal("4D530004", stats.TitleIdText);
+        Assert.Equal(64u, stats.VramMegabytes);
     }
 
     public void Dispose()

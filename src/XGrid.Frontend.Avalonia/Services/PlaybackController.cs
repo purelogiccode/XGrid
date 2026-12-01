@@ -44,7 +44,7 @@ public sealed class PlaybackController
     {
         if (_playback is null)
         {
-            problem = NeedsInProcess;
+            problem = NeedsControl;
             return false;
         }
 
@@ -64,7 +64,7 @@ public sealed class PlaybackController
     {
         if (_playback is null)
         {
-            problem = NeedsInProcess;
+            problem = NeedsControl;
             return false;
         }
 
@@ -85,7 +85,7 @@ public sealed class PlaybackController
     {
         if (_playback is null)
         {
-            problem = NeedsInProcess;
+            problem = NeedsControl;
             return false;
         }
 
@@ -105,5 +105,5 @@ public sealed class PlaybackController
         SpeedMultiplier = 1;
     }
 
-    private const string NeedsInProcess = "Pausing needs the in-process emulator core.";
+    private const string NeedsControl = "Pause control is not available for this core.";
 }

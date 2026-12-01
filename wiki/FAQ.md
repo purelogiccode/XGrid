@@ -15,6 +15,25 @@ Windows 10/11 x64 and ARM64 have installers and full integration. Linux x64
 and ARM64 ship the standalone core in their own window, with AppImages. macOS
 Apple Silicon ships a DMG with a native core in its own window.
 
+## Can I record video or save an instant replay?
+
+Yes, with in-process core hosting on Windows. **F9** starts or stops an MP4
+video recording (MJPEG AVI without x264); **Ctrl+F9** saves the last moments
+from the replay buffer. Files go to `<data>/recordings/`. Recording is
+video-only in this release. See [Video recording and replay](Recording).
+
+Input recording is separate: **Emulation > Record Input...** captures the pad
+stream, and **Replay Input...** applies it after you load a save state. See
+[Input recording and replay](Input-Recording).
+
+## How do I change the console region without editing the EEPROM?
+
+Use **Settings → System → Console profile**. Auto region reads the game's XBE
+certificate; otherwise pick North America, Japan or Europe, plus a language and
+video standard. The core writes those fields into the configured `eeprom.bin`
+and keeps the serial, MAC, HDD key and online key. The AV pack remains under
+Graphics.
+
 ## Does it need .NET?
 
 No for release archives; they are self-contained. Yes for source builds (.NET 11
@@ -37,9 +56,10 @@ to 42 characters, without separators.
 
 ## Can I play Chihiro games?
 
-Yes, with netboot `.bin` images and the Chihiro firmware. Convert Xbox-format
-Chihiro ISOs or GD-ROMs in Settings or with the CLI. Direct GD-ROM boot is not
-supported.
+Yes, with netboot `.bin` images or direct GD-ROM sources and the Chihiro
+firmware. Use **File → Open Chihiro GD-ROM...** for a cue/bin set, CHD, ZIP or
+XBOXOG ISO; the first launch caches the FATX image. A GD-ROM needs its MAME key
+ZIP. Standalone conversion remains in Settings and the CLI.
 
 ## Can I use a split CCI set?
 
@@ -52,12 +72,14 @@ normal shutdown. A faulted core stays open.
 
 ## Can it resume where I left off?
 
-Yes with in-process hosting. Enable **Save state before power off** and **Resume
-the saved session**. Launching a game from the Library starts fresh.
+Yes. Enable **Save state before power off** and **Resume the saved session**.
+Launching a game from the Library starts fresh.
 
 ## Do save states work in the separate process?
 
-No. They need the in-process ABI on Windows.
+Yes. The shell reaches the same snapshot store through the core's local control
+channel. Video/input recording, instant replay and guest memory still need
+in-process hosting.
 
 ## Where are save states stored?
 
@@ -78,8 +100,9 @@ shell.
 
 ## Can I swap discs while running?
 
-Yes with in-process hosting. `Ctrl+O` opens/swaps, `Ctrl+E` ejects. With a
-separate process, power off first.
+Yes. `Ctrl+O` opens/swaps, `Ctrl+E` ejects. Both hosting modes support live disc
+changes through the core control channel; if the channel is unavailable, power
+off first.
 
 ## Does it support multiple controllers or netplay?
 

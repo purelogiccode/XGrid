@@ -45,7 +45,7 @@ platform.
 | `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `--aspect <mode>` | `native`, `auto`, `4x3` (or `4:3`) or `16x9` (or `16:9`). |
 | `--fit <mode>` | `center`, `scale` or `stretch`. |
-| `--ram <64\|128>` | Guest RAM in megabytes. |
+| `--ram <64\|128\|256>` | Guest RAM in megabytes; 256 is experimental. |
 | `--audio <backend>` | `auto`, `dsound`, `pa`, `alsa`, `jack`, `pipewire`, `oss`, `sndio`, `sdl`, `coreaudio`, `none` or `wav`. |
 | `--audio-device <id>` | Backend-specific output device. DirectSound uses a device GUID; the other backends use their device/server name. |
 | `--headless` | Run without the shell window; see [Command line and headless](../guides/headless.md). |
@@ -100,13 +100,17 @@ The console output and JSON report are documented in
   settings.json          shell configuration
   settings.json.bak      previous file after a corrupt load
   screenshots/           F8 captures
+  recordings/            F9 videos and saved instant replays
   covers/                local game cover art
   covers-cache/          online catalog and downloaded covers (safe to delete)
+  chihiro-cache/         prepared Chihiro GD-ROM FATX images (safe to delete)
+  patches/               user-supplied per-title JSON patches
   xemu/
     xemu.toml            generated core configuration
     xemu.log             core log (separate-process mode)
     audio.wav            WAV capture, when selected
     d3d11-shader-cache/  compiled HLSL blobs (safe to delete)
+    vulkan-cache/        Vulkan pipeline and SPIR-V cache (safe to delete)
     xbox_snapshots.qcow2  Xbox snapshot store, when the HDD is raw/read-only
     chihiro_snapshots.qcow2  Chihiro snapshot store, when used
 ```
@@ -122,21 +126,25 @@ The shell writes indented JSON. The main fields are:
 | --- | --- |
 | `BiosPath` | BIOS/flash ROM image. |
 | `McpxRomPath` | 512-byte MCPX boot ROM. |
-| `EepromPath` | 256-byte EEPROM image. |
+| `EepromPath` | 256-byte EEPROM image. The core updates its region, language and video standard in place. |
+| `Eeprom` | Region, language and video-standard profile; `auto` is resolved before launch. |
 | `HddPath` | Raw or qcow2 HDD image. |
 | `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
-| `Chihiro` | Chihiro switch, firmware directory, cabinet, pointer, card, JVS and link settings. |
-| `RamMb` | 64 or 128 (a Chihiro launch is forced to 128). |
+| `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
+| `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
 | `ShowFpsOverlay` | The core draws the frame-rate overlay over a running console. |
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
 | `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
 | `SaveStateOnExit` | Write the `xgrid-session` snapshot before stopping the console. |
 | `ResumeStateOnStart` | Restore `xgrid-session` when Power On / Off starts the dashboard. |
+| `ApplyPatches` | Apply matching user-supplied JSON patch files from `patches/` after a game starts. |
 | `CoreHosting` | `in-process` or `process`. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
+| `Recording` | Instant-replay switch, recording/replay frame rate, video quality and replay length. |
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
 | `Input` | Keyboard and gamepad maps, player-to-XInput-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
+| `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
 | `Accent` | Accent palette key. |
 | `Language` | UI locale code, or `system` for the host locale. |
 | `XemuCorePath` | Explicit core executable, or empty for auto-detect. |
@@ -155,7 +163,7 @@ The shell writes indented JSON. The main fields are:
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
 
-Invalid values are repaired on load: RAM is 64 or 128, scale is 1–8, unknown
+Invalid values are repaired on load: RAM is 64, 128 or 256, scale is 1–8, unknown
 renderers fall back to OpenGL, unknown filters fall back to nearest, and empty
 override keys or rows are dropped. Cover options are clamped to the supported
 fuzzy range and the catalog URL is normalized to a `catalog.json` URL. Favorite
@@ -175,12 +183,16 @@ complete file, so two launches cannot inherit each other's state.
 | `[general.updates]` | `check = false` |
 | `[display]` | `renderer`, `filtering` |
 | `[display.quality]` | `surface_scale` |
+| `[display.color]` | `brightness`, `contrast`, `saturation`, `gamma` |
+| `[display.geometry]` | `integer_scale`, `overscan` |
 | `[display.window]` | `startup_size`, `last_width`, `last_height`, `vsync`, `fullscreen_on_startup`, `fullscreen_exclusive` |
 | `[display.ui]` | `show_menubar`, `show_notifications`, `fit`, `aspect_ratio` |
 | `[input.bindings]` | `port1 = 'keyboard'` when the shell supplies the pad |
+| `[input.peripherals.portN]` | Memory units only: `peripheral_type_0/1` and `peripheral_param_0/1` for each of the four controller ports; type `1` is a memory unit. |
 | `[audio]` | `use_dsp`, `use_dsp_jit`, `hrtf`, `volume_limit` |
 | `[audio.vp]` | `num_workers` |
 | `[sys]` | `default_machine`, `mem_limit`, `avpack` |
+| `[sys.eeprom]` | `region`, `language`, `video_standard` |
 | `[sys.files]` | `bootrom_path`, `flashrom_path`, `eeprom_path`, `hdd_path`, `hdd_format`, `dvd_path`, `snapshot_store_path` |
 | `[chihiro.roms]` | Chihiro only: BIOS, media board, board EEPROMs, optional network firmware and the Chihiro `snapshot_store_path` |
 | `[chihiro.card_reader]` | Chihiro only: enable and card-file paths |
@@ -192,7 +204,17 @@ complete file, so two launches cannot inherit each other's state.
 | `[net]` | Network play only: `enable = true`, `backend = 'udp'` |
 | `[net.udp]` | Network play only: loopback `bind_addr` for the core and `remote_addr` for the bridge |
 
-`mem_limit` is the core's string enum (`'64'` or `'128'`). `default_machine` is
+`shader_cache_dir` selects the D3D11 HLSL cache folder; the Vulkan backend
+writes its pipeline and SPIR-V cache to `vulkan-cache/` in the same parent
+directory.
+
+The `[input.peripherals.*]` sections are written only when at least one memory
+card is configured. The core attaches those cards when it binds the controller
+for each port; a running console changes cards through the ABI or the local
+control channel. See [Memory cards and save data](../guides/memory-cards.md).
+
+`mem_limit` is the core's string enum (`'64'`, `'128'` or experimental
+`'256'`). `default_machine` is
 `'xbox'` or `'chihiro'`; a Chihiro launch also writes the `[chihiro.*]` sections.
 When network play is active, `[net]` replaces the core's NAT with a loopback UDP
 Ethernet tunnel; the shell's bridge supplies DHCP (`10.77.0.100` or
@@ -228,6 +250,8 @@ fall back.
 | `XGRID_XEMU_CORE` | Override the core executable path. |
 | `XGRID_DISPLAY_SHM` | Display sink name (set by the shell for a separate core process; named file mapping on Windows, POSIX shared memory on Unix). |
 | `XGRID_INPUT_SHM` | Input sink name (set by the shell for the separate process on Windows). |
+| `XGRID_CONTROL_FILE` | File that receives the separate core's loopback control port. |
+| `XGRID_CONTROL_TOKEN` | Per-launch token the shell uses to authenticate to the control channel. |
 | `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
 | `XGRID_FPS_OVERLAY` | `1` draws the core FPS/frame-time overlay. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second; `0` or unset is unlimited. |
@@ -280,6 +304,54 @@ screenshot-YYYYMMDD-HHMMSS.png
 ```
 
 Shell captures get `-1`, `-2`, and so on when two land in the same second.
+
+## Recording and instant replay
+
+**F9** starts or stops an MP4 video recording (MJPEG AVI without x264);
+**Ctrl+F9** saves the replay buffer. Both are core-side features and need
+in-process hosting:
+
+```text
+<data>/recordings/
+  recording-YYYYMMDD-HHMMSS.mp4
+  replay-YYYYMMDD-HHMMSS.mp4
+```
+
+`Recording` in `settings.json` holds the frame rate (1-120), video quality
+(1-100), replay length (1-120 seconds) and the instant-replay switch. MP4 uses
+64-bit chunk offsets; the AVI fallback stops at the AVI 1.0 4 GiB limit. Audio
+is not included. See
+[Video recording and instant replay](../guides/recording.md).
+
+## EEPROM profile
+
+The core writes the selected region, language and video standard into the
+configured 256-byte EEPROM image at launch. It decrypts the security block with
+the key version already used by the file, changes the profile fields, recomputes
+the checksums and re-encrypts the block. Serial number, MAC address, HDD key,
+online key and the user section outside the language field are preserved.
+
+```toml
+[sys.eeprom]
+region = 'north_america'   # auto, north_america, japan, europe
+language = 'english'       # auto, english, japanese, german, french, spanish,
+                           # italian, korean, chinese, portuguese
+video_standard = 'ntsc_m'  # auto, ntsc_m, ntsc_j, pal_i, pal_m
+```
+
+The shell resolves `auto` before writing the launch configuration:
+
+- **region** follows the game's XBE certificate mask, preferring North America,
+  then Europe, then Japan. With no readable certificate the existing EEPROM
+  region is kept.
+- **language** follows the XGrid UI locale.
+- **video standard** follows the resolved region: NTSC-M, NTSC-J or PAL-I. With
+  no resolved region it also stays `auto`.
+
+A core launched directly with `auto` keeps the file's existing field. If the
+security block cannot be decrypted, the core logs a warning and boots with the
+file unchanged. The AV pack is separate: `sys.avpack` controls the SMC's reported
+cable.
 
 ## Core working directory
 

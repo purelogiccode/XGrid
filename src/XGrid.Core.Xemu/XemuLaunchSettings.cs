@@ -33,6 +33,25 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the persistent EEPROM image (256 bytes).</summary>
     public string EepromPath { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets the EEPROM region key: <c>auto</c>, <c>north_america</c>,
+    /// <c>japan</c> or <c>europe</c>.
+    /// </summary>
+    public string EepromRegion { get; init; } = "auto";
+
+    /// <summary>
+    /// Gets the EEPROM language key: <c>auto</c>, <c>english</c>,
+    /// <c>japanese</c>, <c>german</c>, <c>french</c>, <c>spanish</c>,
+    /// <c>italian</c>, <c>korean</c>, <c>chinese</c> or <c>portuguese</c>.
+    /// </summary>
+    public string EepromLanguage { get; init; } = "auto";
+
+    /// <summary>
+    /// Gets the EEPROM video-standard key: <c>auto</c>, <c>ntsc_m</c>,
+    /// <c>ntsc_j</c>, <c>pal_i</c> or <c>pal_m</c>.
+    /// </summary>
+    public string EepromVideoStandard { get; init; } = "auto";
+
     /// <summary>Gets the hard-disk image (raw or qcow2).</summary>
     public string HddPath { get; init; } = string.Empty;
 
@@ -162,7 +181,10 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the loopback UDP port the shell's netplay bridge listens on.</summary>
     public int NetplayBridgePort { get; init; }
 
-    /// <summary>Gets the guest RAM size in megabytes (64 retail, 128 debug kit).</summary>
+    /// <summary>
+    /// Gets the guest RAM size in megabytes (64 retail, 128 debug kit, 256
+    /// experimental).
+    /// </summary>
     public int RamMb { get; init; } = 64;
 
     /// <summary>Gets the initial window width in physical pixels.</summary>
@@ -183,6 +205,24 @@ public sealed record XemuLaunchSettings
 
     /// <summary>Gets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; init; } = 1;
+
+    /// <summary>Gets the final-blit brightness percentage (-100 to 100).</summary>
+    public int Brightness { get; init; }
+
+    /// <summary>Gets the final-blit contrast percentage (-100 to 100).</summary>
+    public int Contrast { get; init; }
+
+    /// <summary>Gets the final-blit saturation percentage (-100 to 100).</summary>
+    public int Saturation { get; init; }
+
+    /// <summary>Gets the display gamma percentage (50 to 300; 100 is neutral).</summary>
+    public int Gamma { get; init; } = 100;
+
+    /// <summary>Gets a value indicating whether the core uses integer picture scaling.</summary>
+    public bool IntegerScale { get; init; }
+
+    /// <summary>Gets the percentage cropped from every picture edge (0 to 20).</summary>
+    public int Overscan { get; init; }
 
     /// <summary>Gets the core texture filtering: <c>linear</c> or <c>nearest</c>.</summary>
     public string Filtering { get; init; } = "linear";
@@ -264,6 +304,15 @@ public sealed record XemuLaunchSettings
     /// their own USB devices occupy the same bus.
     /// </summary>
     public bool InputAutoBind { get; init; } = true;
+
+    /// <summary>Gets the number of memory-unit slots (four players, A and B).</summary>
+    public const int MemoryCardSlotCount = 8;
+
+    /// <summary>
+    /// Gets the memory-unit image paths, player-major: index 0 is player 1
+    /// slot A, index 1 is player 1 slot B, and so on.
+    /// </summary>
+    public string[] MemoryCards { get; init; } = new string[MemoryCardSlotCount];
 
 
     /// <summary>Gets the directory that holds the generated config and the core log.</summary>
@@ -421,11 +470,28 @@ public sealed record XemuLaunchSettings
             {
                 errors.Add($"The disc image does not exist: {DvdPath}");
             }
+
+            if (EepromRegion is not ("auto" or "north_america" or "japan" or "europe"))
+            {
+                errors.Add($"Unknown EEPROM region '{EepromRegion}'.");
+            }
+
+            if (EepromLanguage is not ("auto" or "english" or "japanese" or "german"
+                                       or "french" or "spanish" or "italian" or "korean"
+                                       or "chinese" or "portuguese"))
+            {
+                errors.Add($"Unknown EEPROM language '{EepromLanguage}'.");
+            }
+
+            if (EepromVideoStandard is not ("auto" or "ntsc_m" or "ntsc_j" or "pal_i" or "pal_m"))
+            {
+                errors.Add($"Unknown EEPROM video standard '{EepromVideoStandard}'.");
+            }
         }
 
-        if (RamMb is not (64 or 128))
+        if (RamMb is not (64 or 128 or 256))
         {
-            errors.Add($"Guest RAM must be 64 or 128 MB, not {RamMb}.");
+            errors.Add($"Guest RAM must be 64, 128 or 256 MB, not {RamMb}.");
         }
 
         if (WindowWidth < 64 || WindowHeight < 64)
@@ -460,6 +526,31 @@ public sealed record XemuLaunchSettings
         if (SurfaceScale is < 1 or > 8)
         {
             errors.Add($"Surface scale must be between 1 and 8, not {SurfaceScale}.");
+        }
+
+        if (Brightness is < -100 or > 100)
+        {
+            errors.Add($"Brightness must be between -100 and 100, not {Brightness}.");
+        }
+
+        if (Contrast is < -100 or > 100)
+        {
+            errors.Add($"Contrast must be between -100 and 100, not {Contrast}.");
+        }
+
+        if (Saturation is < -100 or > 100)
+        {
+            errors.Add($"Saturation must be between -100 and 100, not {Saturation}.");
+        }
+
+        if (Gamma is < 50 or > 300)
+        {
+            errors.Add($"Gamma must be between 50 and 300 percent, not {Gamma}.");
+        }
+
+        if (Overscan is < 0 or > 20)
+        {
+            errors.Add($"Overscan must be between 0 and 20 percent, not {Overscan}.");
         }
 
         if (!string.Equals(Filtering, "linear", StringComparison.Ordinal)
@@ -543,6 +634,26 @@ public sealed record XemuLaunchSettings
         if (string.IsNullOrWhiteSpace(WorkingDirectory))
         {
             errors.Add("The core working directory is not set.");
+        }
+
+        var cards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < MemoryCards.Length; i++)
+        {
+            string path = MemoryCards[i] ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            if (!System.IO.File.Exists(path))
+            {
+                errors.Add(
+                    $"The memory card for player {(i / 2) + 1} slot {(char)('A' + (i % 2))} was not found: {path}");
+            }
+            else if (!cards.Add(path))
+            {
+                errors.Add($"The same memory card is used by more than one slot: {path}");
+            }
         }
 
         return errors;

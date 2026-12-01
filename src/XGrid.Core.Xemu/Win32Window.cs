@@ -52,6 +52,12 @@ internal static partial class Win32Window
 
     internal const uint WmClose = 0x0010;
 
+    internal const uint WmGetText = 0x000D;
+
+    internal const uint SmtoBlock = 0x0001;
+
+    internal const uint SmtoAbortIfHung = 0x0002;
+
     /// <summary>Sets the parent window for the embedded core display.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
@@ -120,6 +126,20 @@ internal static partial class Win32Window
     /// <summary>Copies a window caption or control text into a buffer.</summary>
     [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW")]
     internal static unsafe partial int GetWindowTextW(IntPtr hWnd, char* text, int maxCount);
+
+    /// <summary>
+    /// Copies a window caption or control text into a buffer without blocking
+    /// indefinitely on a busy window thread.
+    /// </summary>
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    internal static unsafe partial IntPtr SendMessageTimeoutW(
+        IntPtr hWnd,
+        uint message,
+        IntPtr wParam,
+        char* lParam,
+        uint flags,
+        uint timeout,
+        out IntPtr result);
 
     /// <summary>Copies a window class name into a buffer.</summary>
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW")]

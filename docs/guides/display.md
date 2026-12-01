@@ -94,7 +94,30 @@ These belong to the emulator and affect the picture before the final blit:
 
 When the core reports that Vulkan is not compiled in, XGrid removes Vulkan from
 the renderer list and coerces a saved Vulkan choice to OpenGL with a warning in
-the Activity log. Direct3D 11 is disabled in the 0.3.0 release core.
+the Activity log. Direct3D 11 is disabled in the 0.3.0 release core. The Vulkan
+backend stores compiled shaders and its pipeline cache in `xemu/vulkan-cache/`;
+the first session compiles and later sessions reuse the files.
+
+## Colour and geometry
+
+These are core final-blit settings. They run on the GPU after the Xbox DAC
+palette, so the shell still never receives, copies or filters a frame.
+
+- **Brightness**, **contrast** and **saturation** are percentages from -100 to
+  100. 0 is neutral; -100 saturation is greyscale.
+- **Gamma** is a percentage from 50 to 300. 100 is neutral; higher values
+  brighten midtones.
+- **Integer scaling** uses the largest whole multiple of the aspect-corrected
+  picture that fits and centres it with black borders. It overrides stretch fit;
+  if the window is smaller than one whole multiple, the normal fractional fit is
+  used.
+- **Overscan crop** removes up to 20% from every picture edge, simulating a
+  television that hides the outer frame.
+
+An in-process core applies changes live; a separate core process reads them at
+launch. Screenshots and recordings use the same final-blit shader, so they
+include the colour adjustments and overscan crop. Integer scaling affects the
+windowed presentation only.
 
 ## Fullscreen
 
@@ -108,6 +131,8 @@ the Activity log. Direct3D 11 is disabled in the 0.3.0 release core.
   XGrid from the library.
 - A console that cannot pause leaves fullscreen on the first press; the next
   press stops the console and shows the library.
+- On Windows the active fullscreen shell covers the taskbar. Switching to
+  another window releases it, so dialogs and other applications stay reachable.
 
 The shell fullscreen mode is separate from the core's **Start fullscreen**
 setting. Use `F11` when you only want to leave fullscreen during play.
@@ -127,6 +152,11 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 Open the folder with **View → Open screenshots folder**. See
 [Screenshots](screenshots.md) for file names and sharing notes.
 
+**F9** records the core picture to an MP4 video (MJPEG AVI without x264) and
+**Ctrl+F9** saves the last moments from the replay buffer. The core samples the
+same composed texture; the shell never receives frames. See
+[Video recording and instant replay](recording.md).
+
 ## Pause, frame step and fast-forward
 
 - **P** (or **Emulation → Pause / Resume**) stops the machine on the next frame
@@ -134,11 +164,12 @@ Open the folder with **View → Open screenshots folder**. See
 - **F10** advances exactly one frame while paused.
 - **Space** toggles 4× fast-forward while a game runs. It works in both hosting
   modes: in-process through the core ABI, and a separate process through the
-  core window's registered speed message. The embedded Xbox picture does not
-  take keyboard focus, so Space always reaches the shell.
+  control channel, with the core window's registered speed message as a
+  fallback. The embedded Xbox picture does not take keyboard focus, so Space
+  always reaches the shell.
 
-Pause and frame step need in-process core hosting, like save states. See
-[Playing games](playing-games.md).
+Pause and frame step work in both hosting modes through the core control
+channel. See [Playing games](playing-games.md).
 
 ## Frame-rate overlay and pacing
 

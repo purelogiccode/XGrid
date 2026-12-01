@@ -85,7 +85,7 @@ public sealed class GameEntry
     /// or 0 when the container has none to read.
     /// </summary>
     /// <remarks>
-    /// Resolved at construction through <see cref="DiscTitleId.TryRead"/> - the
+    /// Resolved at construction through <c>DiscTitleId.TryRead</c> - the
     /// same resolver the emulator uses to match a `title:XXXXXXXX` override -
     /// so a library row shows the identity a per-title setting will key on
     /// (filed as the Track P follow-up in the §224 session notes). Every homebrew sample
@@ -93,6 +93,18 @@ public sealed class GameEntry
     /// why the row keeps the file name as the distinguishing text.
     /// </remarks>
     public uint TitleId { get; private set; }
+
+    /// <summary>
+    /// Gets the XBE certificate game-region mask (North America 1, Japan 2,
+    /// Europe 4, manufacturing 0x80000000), or 0 when the container has none.
+    /// </summary>
+    public uint GameRegion { get; private set; }
+
+    /// <summary>
+    /// Gets the XBE certificate version, or 0 when the container has none to
+    /// read. It is the certificate revision, not the file version resource.
+    /// </summary>
+    public uint XbeVersion { get; private set; }
 
     /// <summary>Gets the title id as the `title:XXXXXXXX` key fragment, or an empty string when unknown.</summary>
     public string TitleIdText => TitleId == 0
@@ -124,11 +136,13 @@ public sealed class GameEntry
     /// what made the scan take minutes.
     /// </param>
     /// <param name="coverOptions">Cover matching options, or null for the defaults.</param>
+    /// <param name="titleOverride">Display title to use instead of the file name.</param>
     public static GameEntry? FromFile(
         string path,
         LocalCoverIndex? covers = null,
         bool resolveTitleId = true,
-        CoverMatchOptions? coverOptions = null)
+        CoverMatchOptions? coverOptions = null,
+        string? titleOverride = null)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -155,7 +169,9 @@ public sealed class GameEntry
             };
 
             string baseName = BaseName(path, format);
-            string title = Prettify(baseName);
+            string title = string.IsNullOrWhiteSpace(titleOverride)
+                ? Prettify(baseName)
+                : titleOverride.Trim();
             if (resolveTitleId && format == GameFormat.Xbe)
             {
                 title = ReadXbeTitle(path) ?? title;
@@ -164,11 +180,22 @@ public sealed class GameEntry
             // Covers .xbe directly and every launchable image; a container the
             // resolver cannot read (or a homebrew title with no certificate)
             // leaves the id at 0 / the shared placeholder.
-            uint resolvedTitleId = resolveTitleId
+            uint resolvedTitleId = 0;
+            uint resolvedGameRegion = 0;
+            uint resolvedVersion = 0;
+            if (resolveTitleId
                 && format != GameFormat.Bin
-                && DiscTitleId.TryRead(path, out uint titleId, out _)
-                    ? titleId
-                    : 0u;
+                && DiscTitleId.TryRead(
+                    path,
+                    out uint titleId,
+                    out _,
+                    out uint gameRegion,
+                    out uint version))
+            {
+                resolvedTitleId = titleId;
+                resolvedGameRegion = gameRegion;
+                resolvedVersion = version;
+            }
             LocalCoverIndex coverIndex = covers ?? LocalCoverIndex.Empty;
             CoverMatch? cover = coverIndex.Find(
                 title,
@@ -183,6 +210,8 @@ public sealed class GameEntry
                 cover?.Path)
             {
                 TitleId = resolvedTitleId,
+                GameRegion = resolvedGameRegion,
+                XbeVersion = resolvedVersion,
             };
         }
         catch (IOException exception)
@@ -203,9 +232,21 @@ public sealed class GameEntry
     /// <returns>The resolved title id, or 0 when the image has none.</returns>
     internal uint ResolveTitleId()
     {
-        if (TitleId == 0 && DiscTitleId.TryRead(Path, out uint titleId, out _))
+        if ((TitleId == 0 || GameRegion == 0 || XbeVersion == 0)
+            && DiscTitleId.TryRead(
+                Path,
+                out uint titleId,
+                out _,
+                out uint gameRegion,
+                out uint version))
         {
-            TitleId = titleId;
+            if (TitleId == 0)
+            {
+                TitleId = titleId;
+            }
+
+            GameRegion = gameRegion;
+            XbeVersion = version;
         }
 
         return TitleId;

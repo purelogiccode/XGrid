@@ -170,7 +170,7 @@ internal static unsafe partial class XemuWindowLocator
                 continue;
             }
 
-            if (string.Equals(ReadTitle(handle), title, StringComparison.Ordinal))
+            if (string.Equals(ReadTitle(handle, owner), title, StringComparison.Ordinal))
             {
                 return handle;
             }
@@ -184,7 +184,7 @@ internal static unsafe partial class XemuWindowLocator
     /// </summary>
     /// <param name="processId">Process id.</param>
     /// <param name="className">Exact Win32 class name, for example <c>SDL_app</c>.</param>
-    /// <returns>The handle, or zero when the process owns no matching window.</returns>
+    /// <returns>The window handle, or zero when the process owns no matching window.</returns>
     /// <remarks>
     /// The in-process core shares the shell's process, so a class filter is the
     /// only safe way to pick its SDL window instead of the Avalonia main window.
@@ -240,17 +240,46 @@ internal static unsafe partial class XemuWindowLocator
         return copied <= 0 ? string.Empty : new string(buffer, 0, copied);
     }
 
-    private static string ReadTitle(IntPtr handle)
+    private static string ReadTitle(IntPtr handle, uint ownerProcessId)
     {
-        int length = Win32Window.GetWindowTextLengthW(handle);
-        if (length <= 0)
+        if (ownerProcessId != (uint)Environment.ProcessId)
+        {
+            // Another process's caption is read without sending it a message.
+            int length = Win32Window.GetWindowTextLengthW(handle);
+            if (length <= 0)
+            {
+                return string.Empty;
+            }
+
+            char* externalBuffer = stackalloc char[length + 1];
+            int externalCopied = Win32Window.GetWindowTextW(handle, externalBuffer, length + 1);
+            return externalCopied <= 0 ? string.Empty : new string(externalBuffer, 0, externalCopied);
+        }
+
+        // GetWindowText sends WM_GETTEXT to a window in this process and can
+        // wait on the core's boot thread. SendMessageTimeout keeps the poll
+        // responsive: a busy core window simply fails this attempt and the next
+        // poll retries.
+        const int MaxTitle = 512;
+        const uint TimeoutMs = 100;
+        char* buffer = stackalloc char[MaxTitle];
+        IntPtr sendResult = Win32Window.SendMessageTimeoutW(
+            handle,
+            Win32Window.WmGetText,
+            (IntPtr)MaxTitle,
+            buffer,
+            Win32Window.SmtoBlock | Win32Window.SmtoAbortIfHung,
+            TimeoutMs,
+            out IntPtr result);
+        if (sendResult == IntPtr.Zero)
         {
             return string.Empty;
         }
 
-        char* buffer = stackalloc char[length + 1];
-        int copied = Win32Window.GetWindowTextW(handle, buffer, length + 1);
-        return copied <= 0 ? string.Empty : new string(buffer, 0, copied);
+        int copied = (int)result;
+        return copied <= 0 || copied >= MaxTitle
+            ? string.Empty
+            : new string(buffer, 0, copied);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]

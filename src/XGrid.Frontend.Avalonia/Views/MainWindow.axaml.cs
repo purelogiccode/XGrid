@@ -32,6 +32,7 @@ public partial class MainWindow : Window
         // game runs. Tunnel so a focused toolbar button cannot swallow it.
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
+        Activated += OnActivated;
         Deactivated += OnDeactivated;
         Closed += OnClosed;
         DataContextChanged += OnDataContextChanged;
@@ -85,6 +86,11 @@ public partial class MainWindow : Window
     private void OnMenuOpenDisc(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => _ = viewModel.OpenDiscCommand.ExecuteAsync(null));
+    }
+
+    private void OnMenuOpenChihiroDisc(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => _ = viewModel.OpenChihiroDiscCommand.ExecuteAsync(null));
     }
 
     private void OnMenuChooseDisc(object? sender, RoutedEventArgs e)
@@ -167,6 +173,11 @@ public partial class MainWindow : Window
     private void OnMenuSettings(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Settings));
+    }
+
+    private void OnMenuMemoryCards(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.MemoryCards));
     }
 
     private void OnMenuLogs(object? sender, RoutedEventArgs e)
@@ -270,6 +281,13 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
+
+            if (e.Key == Key.F9)
+            {
+                ExecuteShellCommand(static viewModel => viewModel.SaveInstantReplayCommand.Execute(null));
+                e.Handled = true;
+                return;
+            }
         }
 
         if (IsTypingTarget())
@@ -301,6 +319,10 @@ public partial class MainWindow : Window
                 return;
             case Key.F8:
                 ExecuteShellCommand(static viewModel => viewModel.SaveScreenshotCommand.Execute(null));
+                e.Handled = true;
+                return;
+            case Key.F9:
+                ExecuteShellCommand(static viewModel => viewModel.ToggleRecordingCommand.Execute(null));
                 e.Handled = true;
                 return;
             case Key.P:
@@ -340,8 +362,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnActivated(object? sender, EventArgs e)
+    {
+        if (OperatingSystem.IsWindows() && WindowState == WindowState.FullScreen)
+        {
+            // Keep the active fullscreen picture above the Windows taskbar.
+            Topmost = true;
+        }
+    }
+
     private void OnDeactivated(object? sender, EventArgs e)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            // Fullscreen only needs to cover the taskbar while the shell owns
+            // the foreground. Clearing it here lets a dialog or another
+            // application appear above the window. OnActivated restores it on
+            // return.
+            Topmost = false;
+        }
+
         // A key released in another window never reaches this one; clear the
         // latch so the next Space press toggles normally. The chosen 4x state
         // stays until Space is pressed again, paused, or the session ends.
@@ -379,6 +419,14 @@ public partial class MainWindow : Window
 
         _restoreState = WindowState;
         WindowState = WindowState.FullScreen;
+        if (OperatingSystem.IsWindows() && IsActive)
+        {
+            // Windows leaves the taskbar above a borderless fullscreen window.
+            // A topmost window covers it; OnDeactivated clears the flag so a
+            // dialog or another application can still come to the front.
+            Topmost = true;
+        }
+
         if (DataContext is MainWindowViewModel viewModel)
         {
             viewModel.IsFullscreen = true;
@@ -396,6 +444,11 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.FullScreen)
         {
             WindowState = _restoreState == WindowState.FullScreen ? WindowState.Normal : _restoreState;
+            if (OperatingSystem.IsWindows())
+            {
+                Topmost = false;
+            }
+
             if (DataContext is MainWindowViewModel viewModel)
             {
                 viewModel.IsFullscreen = false;

@@ -27,16 +27,17 @@ boot.
 | **EEPROM image** | `eeprom.bin` (256 bytes). Empty looks beside the core. |
 | **Hard-disk image** | Your Xbox HDD image (raw or qcow2). Empty looks beside the core. |
 | **Default disc image** | Optional ISO/XISO, CHD, CCI or ZAR inserted at power-on when no game is selected. |
-| **Guest memory** | 64 MB for a retail console, 128 MB for a debug kit. |
+| **Guest memory** | 64 MB for a retail console, 128 MB for a debug kit, 256 MB for experimental use. |
 | **Core hosting** | **In-process (recommended)** on Windows. **Separate process** isolates a crashing core. |
 
 Click **Save settings** at the top of the page (or press `Ctrl+S` while the
 Settings page is open).
 
-> **In-process hosting is required for save states, pause/step, live disc swap
-> and core-side screenshots.** The separate-process fallback still boots and
-> plays, and fast-forward works there through the core window. On Linux the core
-> always runs as a separate process with its own window.
+> **In-process hosting is required for core-side screenshots, video/input
+> recording, instant replay and guest memory.** Save states, pause/step, speed
+> and live disc changes work in both hosting modes through the local control
+> channel. On Linux and macOS the core always runs as a separate process with
+> its own window.
 
 ## 3. Add your games
 
@@ -72,7 +73,7 @@ Open **Library**, find the title and double-click it (or select it and press
 `Enter`).
 
 If the console is already running, choosing another game **swaps the disc** into
-the running machine. That needs in-process hosting. Use **Emulation → Power
+the running machine through the core control channel. Use **Emulation → Power
 On / Off** (`F5`) to restart instead, or `Ctrl+E` to eject.
 
 Loose `.xbe` files are not launchable on their own. Wrap them in an ISO, CHD,
@@ -95,6 +96,7 @@ the data files from the shell.
 | `<data>/covers/` | Local cover art. |
 | `<data>/covers-cache/` | Online catalog cache and downloaded covers (safe to delete). |
 | `<data>/screenshots/` | `F8` captures. |
+| `<data>/recordings/` | `F9` videos, saved instant replays and `.xgin` input recordings. |
 | `<data>/xemu/xemu.toml` | Generated core configuration for the current launch. |
 | `<data>/xemu/xemu.log` | Core log in separate-process mode. |
 | `<data>/xemu/audio.wav` | Audio capture when the WAV backend is selected. |

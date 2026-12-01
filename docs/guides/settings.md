@@ -28,6 +28,22 @@ reported when you power on, not silently replaced.
 | **Hard-disk image** | Xbox HDD image, raw or qcow2. Boots the dashboard when no disc is inserted and stores save states. |
 | **Default disc image** | Inserted when the console powers on without a selected game. ISO/XISO, CHD, CCI or ZAR. |
 
+### Console profile
+
+| Setting | Meaning |
+| --- | --- |
+| **Region** | **Auto** reads the game's XBE certificate and prefers North America, then Europe, then Japan; with no readable disc certificate the EEPROM's existing region is kept. North America, Japan and Europe force a region. |
+| **Language** | **Auto** follows the XGrid UI language. The explicit choices map to the nine EEPROM language IDs. |
+| **Video standard** | **Auto** follows the region: NTSC-M for North America, NTSC-J for Japan and PAL-I for Europe. NTSC-M, NTSC-J, PAL-I and PAL-M are explicit choices. |
+
+The core applies this profile to the EEPROM file selected in System, updating
+region, language and video standard in place. It preserves the file's serial
+number, MAC address, HDD key and online key. A EEPROM encrypted with an unknown
+key version is left unchanged and the core logs that the profile was skipped.
+
+The **AV pack** remains under **Graphics**; it is the SMC's reported cable, not
+an EEPROM field. See [Configuration](../reference/configuration.md#eeprom-profile).
+
 ### Sega Chihiro
 
 | Setting | Meaning |
@@ -54,7 +70,7 @@ saving.
 | --- | --- |
 | **Power on when XGrid starts** | Boot the configured disc or dashboard as soon as the window opens. A first run still asks for firmware first; a command-line autostart wins. |
 | **Keep XGrid open after power off** | Leave the shell on the game library after a normal shutdown. Turn off to close XGrid after power off. A faulted core stays open so the error is visible. |
-| **Save state before power off** | Write the automatic `xgrid-session` snapshot before Power off, Stop or window close. Needs in-process hosting. |
+| **Save state before power off** | Write the automatic `xgrid-session` snapshot before Power off, Stop or window close. Works in-process and through the separate-process control channel. |
 | **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. Launching a game from the Library starts it fresh. |
 
 > Network play has its own **Lobby and transport** section in
@@ -67,11 +83,12 @@ saving.
 | Setting | Meaning |
 | --- | --- |
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xemu/`, then the in-tree build. |
-| **Guest memory** | 64 MB (retail) or 128 MB (debug kit). A Chihiro launch is forced to 128 MB. |
-| **Core hosting** | **In-process (recommended)** loads the core library into the shell and enables save states, pause, frame step, disc swap and core-side screenshots. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time and isolates a core crash; fast-forward still works through the core window. The in-process library is Windows-only. |
+| **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
+| **Core hosting** | **In-process (recommended)** loads the core library into the shell and enables embedded presentation, save states, pause/step, speed, disc swap, core-side screenshots, video/input recording and guest memory. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches pause/step, speed, save states and disc changes through a local control channel. The in-process library is Windows-only; the control channel works on every host. |
 
-> Save states and the live playback controls require in-process hosting. On
-> Linux the core always runs as a separate process with its own window.
+> In-process hosting is still needed for video/input recording, instant replay,
+> guest memory access and live presentation-filter/colour changes. On Linux and
+> macOS the core always runs as a separate process with its own window.
 
 ## Graphics
 
@@ -87,6 +104,10 @@ saving.
 | **Frame-rate overlay** | on/off | Draws the present rate and average frame time over the picture. |
 | **Frame-rate limit** | Unlimited, 30, 60, 90, 120, 144, 240 fps | Caps presented frames without changing the guest clock. Unlimited is the historical pace; 60 is a fixed real-time target. Fast-forward scales the chosen limit. |
 | **Skip missed frames** | on/off | Drops late presentations instead of showing a catch-up burst. Applies only with a frame-rate limit. |
+| **Brightness**, **contrast**, **saturation** | -100 to 100% | Final-blit colour adjustments. 0 is neutral; -100 saturation is greyscale. |
+| **Gamma** | 50 to 300% | Final-blit display gamma. 100 is neutral; higher values brighten midtones. |
+| **Integer scaling** | on/off | Whole-multiple scaling of the aspect-corrected picture, centred with black borders. Overrides stretch fit. |
+| **Overscan crop** | 0 to 20% | Hides that percentage of every picture edge. |
 | **Start fullscreen** | on/off | The embedded core follows the core's own mode. |
 | **Exclusive fullscreen** | on/off | Only used when fullscreen starts. |
 | **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. |
@@ -98,6 +119,7 @@ saving.
 | Setting | Options | Meaning |
 | --- | --- | --- |
 | **Presentation filter** | Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0 | Applied by the core's GPU final blit shader. |
+| **Video recording and replay** | Instant replay on/off; frame rate 1-120; video quality 1-100; replay length 1-120 s | The core encodes its composed picture to H.264 MP4 (MJPEG AVI without x264) and keeps the replay ring in memory. See [Video recording and instant replay](recording.md). |
 
 The presentation filter is independent of the core's texture filtering and is
 implemented in the core. See [Display and filters](display.md).
@@ -136,7 +158,15 @@ Player-1 keyboard and controller bindings for players 1–4.
 - **Reset input defaults** restores the shipped map; save the settings to apply
   it.
 
+Input recording and replay are commands in the **Emulation** menu rather than
+settings. See [Input recording and replay](input-recording.md).
+
 See [Controllers and input](input.md).
+
+## Memory cards
+
+Memory units are managed on the **Memory cards** page rather than in Settings.
+See [Memory cards and save data](memory-cards.md).
 
 ## Titles
 
@@ -145,12 +175,20 @@ Per-title overrides:
 - Click **Add override** and choose a disc or XBE image.
 - XGrid keys the override by the XBE certificate title ID when possible,
   otherwise by the image path.
-- Each row sets guest memory (64, 128 or inherit), renderer, texture filtering
+- Each row sets guest memory (64, 128, 256 experimental or inherit), renderer, texture filtering
   and the presentation filter. Unset values inherit the global configuration.
 - The renderer list follows the selected core's build.
 - Remove a row with its remove button.
 
 Overrides apply when the title is launched from the Library or **Open Disc**.
+
+Per-title patches:
+
+- The **Apply patches** switch enables user-supplied JSON patch files from the
+  `patches` folder and opens from **Patches folder**.
+- Files match by XBE title ID and an optional certificate version; see
+  [Per-title patches](patches.md).
+- Patches need in-process core hosting.
 
 ## Library
 
@@ -214,7 +252,7 @@ platforms. **Save settings** persists the choice.
   configuration. The presentation filter, FPS overlay, frame-rate limit and
   frame-skip choice are the exceptions: in-process hosting applies them live, and
   a separate core process picks them up on the next launch.
-- Invalid values are repaired on load: RAM is 64 or 128, scale is clamped to
+- Invalid values are repaired on load: RAM is 64, 128 or 256, scale is clamped to
   1–8, unknown renderers fall back to OpenGL, unknown filters fall back to
   nearest, and empty override rows are dropped.
 - A corrupt settings file is moved to `settings.json.bak` and defaults are used.

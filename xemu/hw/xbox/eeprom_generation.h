@@ -25,7 +25,7 @@
 #include "crypto/random.h"
 #include "include/qemu/bswap.h"
 
-#pragma pack(push,1)
+#pragma pack(push, 1)
 typedef struct XboxEEPROM {
     uint8_t hash[20];
     uint8_t confounder[8];
@@ -54,7 +54,53 @@ typedef enum {
     XBOX_EEPROM_VERSION_R3
 } XboxEEPROMVersion;
 
+/* Xbox EEPROM region field (offset 0x2C, RC4 protected). */
+#define XBOX_EEPROM_REGION_NORTH_AMERICA 0x00000001u
+#define XBOX_EEPROM_REGION_JAPAN 0x00000002u
+#define XBOX_EEPROM_REGION_EUROPE 0x00000004u
+#define XBOX_EEPROM_REGION_MANUFACTURING 0x80000000u
+
+/* Xbox EEPROM language ID (offset 0x90, user section). */
+#define XBOX_EEPROM_LANGUAGE_ENGLISH 1u
+#define XBOX_EEPROM_LANGUAGE_JAPANESE 2u
+#define XBOX_EEPROM_LANGUAGE_GERMAN 3u
+#define XBOX_EEPROM_LANGUAGE_FRENCH 4u
+#define XBOX_EEPROM_LANGUAGE_SPANISH 5u
+#define XBOX_EEPROM_LANGUAGE_ITALIAN 6u
+#define XBOX_EEPROM_LANGUAGE_KOREAN 7u
+#define XBOX_EEPROM_LANGUAGE_CHINESE 8u
+#define XBOX_EEPROM_LANGUAGE_PORTUGUESE 9u
+
+/* Xbox EEPROM video standard field (offset 0x58). */
+#define XBOX_EEPROM_VIDEO_STANDARD_NTSC_M 0x00400100u
+#define XBOX_EEPROM_VIDEO_STANDARD_NTSC_J 0x00400200u
+#define XBOX_EEPROM_VIDEO_STANDARD_PAL_I 0x00800300u
+#define XBOX_EEPROM_VIDEO_STANDARD_PAL_M 0x00400400u
+
+typedef struct XboxEEPROMProfile {
+    /*
+     * Zero means keep the current value (when applying) or use the default
+     * (when generating). The shell resolves its "auto" choices to concrete
+     * values before launch.
+     */
+    uint32_t region;
+    uint32_t language;
+    uint32_t video_standard;
+} XboxEEPROMProfile;
+
 bool xbox_eeprom_generate(const char *file, XboxEEPROMVersion ver);
 
-#endif
+/* Generates a new EEPROM with the profile's region, language and video
+ * standard. */
+bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
+                                  const XboxEEPROMProfile *profile);
 
+/*
+ * Applies the profile to an existing EEPROM without changing its serial, MAC,
+ * HDD key or online key. The security block is decrypted and re-encrypted with
+ * the version already used by the file.
+ */
+bool xbox_eeprom_apply_profile(const char *file,
+                               const XboxEEPROMProfile *profile);
+
+#endif

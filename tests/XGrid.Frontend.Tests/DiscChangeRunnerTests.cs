@@ -115,7 +115,7 @@ public sealed class DiscChangeRunnerTests
 
         Assert.False(runner.IsSupported);
         Assert.False(runner.TryLoad(@"C:\games\a.iso", out string problem));
-        Assert.Equal("Changing discs needs the in-process emulator core.", problem);
+        Assert.Equal("Disc control is not available for this core.", problem);
     }
 
     private sealed class FakeDiscs : ICoreDiscs

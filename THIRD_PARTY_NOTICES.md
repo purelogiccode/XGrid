@@ -70,6 +70,8 @@ Vendored inside the core additions:
 |---|---|---|---|
 | libchdr | 0.3.0 | BSD-3-Clause (Copyright Romain Tisserand) | CHD hunk decoding behind `block/xgridchd.c`; ships its LZMA decoder, zlib/zstd come from the host. |
 | libCCI | 0.1.0 | GPL-2.0-or-later (Copyright Team-Resurgent) | CCI header/index and LZ4 sector decoding behind `block/xgridcci.c`; built against the host LZ4. |
+| stb_image_write | 1.16 | Public domain OR MIT (Copyright Sean Barrett) | Baseline JPEG encoding for the MJPEG AVI fallback recorder and instant replay (`xgrid-core/record/`); vendored as a single header. |
+| x264 | 0.165.r3222.b35605a (host) | GPL-2.0-or-later | H.264 encoding for MP4 recording and instant replay (`xgrid-core/record/`); detected by pkg-config and linked from the host. |
 | LZ4 | 1.10.0 (host) | BSD-2-Clause | CCI block decode/encode; linked from the host. |
 
 libchdr's source tree also contains miniz 3.1.1 (MIT) and a single-file zstd
@@ -100,6 +102,7 @@ not separate programs invoked by it.
 | Library | Files | License |
 |---|---|---|
 | SDL3 | `SDL3.dll` | Zlib |
+| x264 | `libx264-165.dll` | GPL-2.0-or-later |
 | GLib | `libglib-2.0-0.dll` | LGPL-2.1-or-later |
 | gettext runtime | `libintl-8.dll` | LGPL-2.1-or-later |
 | libiconv | `libiconv-2.dll` | LGPL-2.1-or-later |
@@ -149,7 +152,7 @@ Every archive carries `licenses/` beside `COPYING` and `LICENSE`:
 | `LGPL-3.0.txt` | libidn2, libunistring |
 | `GPL-3.0.txt`, `GCC-exception-3.1.txt` | The GCC runtime DLLs |
 | `Apache-2.0.txt` | OpenSSL |
-| `MIT.txt` | NuGet runtime dependencies, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads |
+| `MIT.txt` | NuGet runtime dependencies, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads, stb_image_write |
 | `BSD-2-Clause.txt` | libsamplerate, LZ4, xxHash |
 | `BSD-3-Clause.txt` | libchdr, PCRE2, libssh2, libslirp, Zstandard, winpthreads |
 | `Zlib.txt` | SDL3, zlib |

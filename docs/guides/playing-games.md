@@ -50,8 +50,8 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
 - Choosing the running title again returns to its picture instead of swapping
   the disc.
 
-Live disc insertion needs in-process core hosting. With a separate core process,
-power off before changing the disc.
+Live disc insertion works in-process and through the separate-process control
+channel. If the channel is unavailable, power off before changing the disc.
 
 ## Network play
 
@@ -72,7 +72,8 @@ host/join flow, the DHCP bridge and troubleshooting.
   paused.
 - Press **P** again to resume.
 
-Pause and frame step need in-process core hosting.
+Pause and frame step work in-process and through the separate-process control
+channel.
 
 ## Fast-forward
 
@@ -83,9 +84,11 @@ active.
 The core scales the guest clock and the vblank pace together, so guest timers,
 the Xbox TSC and the picture all run four times faster. Fast-forward works in
 both hosting modes: in-process through the core ABI, and a separate process
-through the registered speed message on the core window. The embedded Xbox
-picture does not take keyboard focus, so `Space` reaches the shell even after
-you click the game.
+through the control channel, with the registered speed message on the core
+window as a fallback. The embedded Xbox picture does not take keyboard focus,
+so `Space` reaches the shell even after you click the game. A Chihiro picture
+can take keyboard focus; the core then handles `Space` itself and the shell
+mirrors the reported pace.
 
 > `Space` is reserved for fast-forward. It is never stored as a pad binding.
 
@@ -118,6 +121,20 @@ or on Linux, it captures the whole window instead.
 Open the folder with **View → Open screenshots folder** or **File → Open
 Screenshots Folder**.
 
+## Video recording and instant replay
+
+Press `F9` or use **View → Record Video** to start a core-side MP4 video
+recording (MJPEG AVI without x264); the same command stops it. Press `Ctrl+F9`
+or use **View → Save Instant Replay** to write the last 30 seconds from the
+core's replay buffer. Files go to `<data>/recordings/`.
+
+Recording and instant replay need in-process hosting because the shell never
+receives the picture. The recording is video-only in this release. See
+[Video recording and instant replay](recording.md).
+
+Use **Emulation > Record Input...** to capture the pad stream for replay over a
+save state. See [Input recording and replay](input-recording.md).
+
 ## Fullscreen
 
 - **F11** toggles fullscreen; the toolbar's **Fullscreen** button also enters it.
@@ -141,7 +158,8 @@ Settings under **Settings → System → Session** control the edges of a sessio
 | **Save state before power off** | Write the automatic `xgrid-session` snapshot on Power off, Stop or window close. |
 | **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. Launching a game from the Library starts it fresh. |
 
-The automatic snapshot needs in-process hosting and a writable HDD image.
+The automatic snapshot needs save-state control (in-process or the
+separate-process channel) and a writable HDD image.
 
 ## Frame-rate overlay
 

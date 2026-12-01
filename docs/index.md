@@ -30,11 +30,16 @@ change next.
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 application with Library, automatic game view, Settings, Activity and About pages; localizable in nine languages |
-| **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback |
-| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin`, raw/qcow2 HDD |
-| **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
-| **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options |
+| **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states, disc changes and memory units |
+| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
+| **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
+| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; video recording remains video-only in this release |
+| **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
+| **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, export and import saves |
+| **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
+| **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the in-process ABI, plus core-side input recording and replay |
+| **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check |
@@ -71,19 +76,61 @@ a screenshot.
 Read [Display and filters](guides/display.md) and
 [Architecture](reference/architecture.md).
 
+### Recording without a shell frame path
+
+The core can encode its composed picture to H.264 MP4 while you play, or to
+MJPEG AVI when the build has no x264, and it can keep a rolling instant-replay
+buffer in memory. `F9` starts or stops a recording; `Ctrl+F9` saves the last
+moments. The shell only selects the file and the rate, so the no-shell-frames
+rule still holds. Audio muxing is not part of this release.
+
+Read [Video recording and instant replay](guides/recording.md).
+
+The core can also record the four-pad input stream. **Emulation > Record Input**
+writes a small `.xgin` file; after loading the matching save state, **Replay
+Input** feeds the same inputs back at the same emulated times. Pause, frame step
+and fast-forward stay aligned because the replay uses the core's virtual clock.
+
+Read [Input recording and replay](guides/input-recording.md).
+
+### A console profile without EEPROM surgery
+
+The Settings page writes the region, language and video standard into the
+configured EEPROM image while preserving its serial, MAC and keys. With **Auto**
+region, XGrid reads the game's XBE certificate and picks North America, Japan or
+Europe before launch; with no readable disc certificate the EEPROM's existing
+region is kept. The AV pack
+remains the existing SMBus setting.
+
+Read [Settings](guides/settings.md) and
+[Configuration](reference/configuration.md#eeprom-profile).
+
 ### Save states and a session that resumes
 
 Four QEMU/xemu slots are stored inside the machine's storage. An optional
 automatic `xgrid-session` snapshot can be written on power-off and restored from
-Power On / Off. Both need in-process hosting.
+Power On / Off. Both work in-process or through the separate-process control
+channel.
 
 Read [Save states](guides/save-states.md).
+
+### Memory cards and save data
+
+The **Memory cards** page manages Xbox memory units in the two expansion slots
+on each controller. Create a blank 8 MB FATX card or attach an existing image,
+then browse its folders and export or import save files. Cards configured while the
+console is off are restored at the next power-on; a running console attaches and
+ejects them through the ABI or the local control channel.
+
+Read [Memory cards and save data](guides/memory-cards.md).
 
 ### Sega Chihiro in the same shell
 
 The ported Chihiro machine boots netboot `.bin` images with its own firmware,
-media board, DIMM, JVS, card readers, force feedback and linked cabinets. Xbox
-discs and Chihiro images can share one library.
+media board, DIMM, JVS, card readers, force feedback and linked cabinets. It also
+launches cue/bin, CHD, ZIP and XBOXOG ISO sources from **File → Open Chihiro
+GD-ROM...**, preparing a cached FATX image on first use. Xbox discs and Chihiro
+images can share one library.
 
 Read [Sega Chihiro](guides/chihiro.md).
 
@@ -91,7 +138,7 @@ Read [Sega Chihiro](guides/chihiro.md).
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap and shell-mapped pads |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap through the local control channel and shell-mapped pads |
 | **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core presents and reads input in its own SDL window; shell save states, pause/step and disc swap are unavailable |
 | **macOS Apple Silicon** | DMG with a native shell and core; the core runs in its own SDL window. macOS Intel is not produced |
 
@@ -104,7 +151,7 @@ promise that every Xbox disc will boot.
 
 Known limitations:
 
-- Save states, pause/step and live disc swap need in-process hosting.
+- Save states, pause/step, speed, live disc swap and memory-unit attach/eject use the control channel in both hosting modes. Video/input recording, instant replay and guest memory still need the in-process core.
   Fast-forward works in both hosting modes on Windows.
 - Network play is for two-player Xbox System Link or a two-cabinet Chihiro link;
   it is not Xbox Live. Three- or four-cabinet Chihiro links remain LAN/direct
@@ -118,7 +165,7 @@ Known limitations:
 | Section | Pages |
 | --- | --- |
 | **Getting started** | [Quick start](getting-started/quick-start.md) · [Requirements](getting-started/requirements.md) · [Installation](getting-started/installation.md) · [First boot](getting-started/first-boot.md) · [Updating](getting-started/updating.md) |
-| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Media](guides/media.md) |
+| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Recording](guides/recording.md) · [Input recording](guides/input-recording.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Memory cards](guides/memory-cards.md) · [Media](guides/media.md) |
 | **Advanced use** | [Sega Chihiro](guides/chihiro.md) · [Chihiro controls](guides/chihiro-controls.md) · [Command line and headless](guides/headless.md) · [Logs and diagnostics](guides/diagnostics.md) · [Accessibility](guides/accessibility.md) · [Supporting XGrid](guides/donations.md) |
 | **Reference** | [Architecture](reference/architecture.md) · [xemu baseline differences](reference/upstream-differences.md) · [Configuration](reference/configuration.md) · [Data folders](reference/data-folders.md) · [Error codes](reference/error-codes.md) · [Shortcuts](reference/shortcuts.md) · [Compatibility](reference/compatibility.md) · [Troubleshooting](reference/troubleshooting.md) · [FAQ](reference/faq.md) · [Glossary](reference/glossary.md) · [Service endpoints](reference/service-endpoints.md) · [Donation API](reference/donation-api.md) |
 | **Development** | [Building](development/building.md) · [Repository layout](development/repository-layout.md) · [Native core](development/core.md) · [Core lineage](development/xemu-upstream.md) · [Updating from upstream](development/xemu-upgrade.md) · [Native dependencies](development/dependencies.md) · [Quality gates](development/quality-gates.md) · [Testing](development/testing.md) · [Test matrix](development/test-matrix.md) · [Inspection](development/inspection.md) · [Release checklist](development/release-checklist.md) · [Covers](development/covers.md) · [Platform embedding](development/platform-embedding.md) · [Releasing](development/releasing.md) · [Contributing](development/contributing.md) |

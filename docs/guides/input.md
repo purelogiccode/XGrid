@@ -70,6 +70,14 @@ defaults** restores the shipped map; save the settings to apply it.
 | **Invert right stick Y** | Flips vertical motion on the right stick. |
 | **Swap left and right sticks** | Exchanges the two stick reports. |
 
+### Rumble
+
+The core sends the game's XID actuator strengths back to the shell, and the
+shell applies them to the assigned XInput pad. Rumble stops when the machine is
+paused, a port is rebound, the shell window is inactive or XGrid exits. The
+separate-process path uses the same shared section; on Linux and macOS the core
+keeps using its own SDL gamepad rumble.
+
 ## Application shortcuts
 
 These are shell shortcuts, not gamepad bindings:
@@ -81,6 +89,7 @@ These are shell shortcuts, not gamepad bindings:
 | `F10` | Step one frame while paused |
 | `F6` / `F7` | Quick save / quick load |
 | `F8` | Save a screenshot |
+| `F9` / `Ctrl+F9` | Start or stop recording / save instant replay |
 | `F11` | Toggle fullscreen |
 | `Space` | Toggle 4× fast-forward |
 | `Esc` | Pause and leave fullscreen; stop the game and show the library; close XGrid |
@@ -88,11 +97,25 @@ These are shell shortcuts, not gamepad bindings:
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page) |
 
-Pause and frame step need in-process core hosting, like save states. Fast-forward
-works in both hosting modes; when the core's own window has focus, it also
-handles Space itself.
+Pause and frame step work in both hosting modes through the core control
+channel. Fast-forward works in both hosting modes; when the core's own window
+has focus, it also handles Space itself.
 
 See [Keyboard shortcuts](../reference/shortcuts.md) for the full list.
+
+## Input recording and replay
+
+The core can record the four-pad input stream and replay it over a save state.
+Choose **Emulation > Record Input...** before playing and **Emulation > Replay
+Input...** after loading the matching state. The replay follows the emulated
+clock, so pause, frame step and fast-forward stay in sync. See
+[Input recording and replay](input-recording.md).
+
+## Memory units
+
+Each controller has two expansion slots for Xbox memory units. Open the
+**Memory cards** page to attach or create an 8 MB FATX card, then browse and
+export its saves. See [Memory cards and save data](memory-cards.md).
 
 ## Sega Chihiro controls
 
@@ -109,4 +132,5 @@ including the Gundam cockpit and player 2 in gun games. See
 | **Stick drifts** | Raise the dead zone. |
 | **No input in game** | Confirm the console is running, the shell window is focused, and you are on Windows (the mapped-pad sink is Windows-only). |
 | **Keyboard goes to the game field** | Click the console picture; the shell ignores pad input while a text control has focus. |
-| **Player 2–4 does nothing** | Assign an XInput slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
+| **Player 2-4 does nothing** | Assign an XInput slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
+| **No rumble** | Shell-mapped pads need Windows XInput and the game must send an XID output report; the window must be active and the machine running. |

@@ -8,8 +8,8 @@ namespace XGrid.Core.Xemu;
 
 /// <summary>
 /// Runs one xemu core process for the shell: writes its configuration, starts
-/// it, waits for its window, and shuts it down gracefully (a window close is
-/// the core's power-off request).
+/// it, reaches its playback/snapshot/disc controls over a local channel, waits
+/// for its window, and shuts it down through the core's own power-off path.
 /// </summary>
 /// <remarks>
 /// The core is the emulator: QEMU TCG, the NV2A and its OpenGL renderer, the
@@ -21,12 +21,16 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     private const int SigTerm = 15;
 
     private readonly XemuLaunchSettings _settings;
+    private readonly CoreControlClient _control;
+    private readonly string _controlPath;
+    private readonly string _controlToken;
     private Process? _process;
     private IntPtr _window;
     private long _startedAt;
     private long _stoppedAt;
     private int? _exitCode;
     private bool _disposed;
+    private bool _stopRequested;
 
     /// <summary>Creates a host for one core launch.</summary>
     /// <param name="settings">Validated launch settings.</param>
@@ -36,6 +40,13 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         _settings = settings;
         ConfigPath = Path.Combine(settings.WorkingDirectory, "xemu.toml");
         LogPath = Path.Combine(settings.WorkingDirectory, "xemu.log");
+        _controlPath = Path.Combine(settings.WorkingDirectory, "xgrid-control.port");
+        _controlToken = Guid.NewGuid().ToString("N");
+        _control = new CoreControlClient(_controlPath, _controlToken);
+        SaveStates = new RemoteSaveStateService(_control);
+        Playback = new RemotePlayback(_control);
+        Discs = new RemoteDiscs(_control);
+        MemoryCards = new RemoteMemoryCards(_control);
     }
 
     /// <summary>Gets the generated core configuration path.</summary>
@@ -139,6 +150,15 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <summary>Asks the core to power off through its own shutdown path.</summary>
     public void RequestStop()
     {
+        if (!_stopRequested)
+        {
+            _stopRequested = true;
+            if (_control.Send("STOP").Ok)
+            {
+                return;
+            }
+        }
+
         RequestClose();
     }
 
@@ -191,6 +211,22 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetColorAdjust(int brightness, int contrast, int saturation, int gamma)
+    {
+        // The separate process reads the values from xemu.toml at launch.
+        return false;
+    }
+
+    /// <inheritdoc />
+    public bool TrySetGeometry(bool integerScale, int overscan)
+    {
+        return false;
+    }
+
+    /// <inheritdoc />
+    public ICoreMemory? Memory => null;
+
+    /// <inheritdoc />
     public bool TryRequestScreenshot()
     {
         // The separate process has no live ABI; the shell falls back to its
@@ -228,22 +264,47 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     public bool IsInProcess => false;
 
     /// <summary>
-    /// Gets the core's save-state controls. A separate process exposes no ABI,
-    /// so the shell can only save states with the in-process core.
+    /// Gets the core's save-state controls. The requests travel over the local
+    /// control channel and run on the core's own main loop.
     /// </summary>
-    public ISaveStateService? SaveStates => null;
+    public ISaveStateService? SaveStates { get; }
 
     /// <summary>
-    /// Gets the core's pause/step controls. A separate process exposes no ABI,
-    /// so pause and frame step need the in-process core.
+    /// Gets the core's pause/step controls. The requests travel over the local
+    /// control channel and run on the core's own main loop.
     /// </summary>
-    public ICorePlayback? Playback => null;
+    public ICorePlayback? Playback { get; }
 
     /// <summary>
-    /// Gets the core's disc-change controls. A separate process exposes no ABI,
-    /// so changing a disc without a restart needs the in-process core.
+    /// Gets the core's disc-change controls. The requests travel over the local
+    /// control channel and run on the core's own main loop.
     /// </summary>
-    public ICoreDiscs? Discs => null;
+    public ICoreDiscs? Discs { get; }
+
+    /// <summary>
+    /// Gets the core's memory-unit controls. The requests travel over the local
+    /// control channel and run on the core's own main loop.
+    /// </summary>
+    public ICoreMemoryCards? MemoryCards { get; }
+
+    /// <summary>
+    /// Gets the core's recording controls. The control channel does not carry
+    /// picture frames, so recording and instant replay need the in-process core.
+    /// </summary>
+    public ICoreRecorder? Recorder => null;
+
+    /// <summary>
+    /// Gets the core's input recording controls. The control channel does not
+    /// carry the input stream, so input recording needs the in-process core.
+    /// </summary>
+    public ICoreInputRecording? InputRecording => null;
+
+    /// <inheritdoc />
+    public bool TryGetCoreStatistics(out CoreStatistics stats)
+    {
+        stats = default;
+        return false;
+    }
 
     /// <summary>Gets the process exit code once it has exited, or -1 before then.</summary>
     public int ExitCode
@@ -305,6 +366,18 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         _ = WriteConfiguration(_settings);
 
+        try
+        {
+            File.Delete(_controlPath);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException
+                                              or ArgumentException)
+        {
+            Log.Debug(exception, "Could not remove the previous control port file");
+        }
+
         string arguments = "-config_path " + Quote(ConfigPath);
         foreach (string argument in BuildExtraArguments(_settings))
         {
@@ -328,6 +401,9 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         {
             startInfo.Environment["XGRID_INPUT_SHM"] = _settings.InputSinkName;
         }
+
+        startInfo.Environment["XGRID_CONTROL_FILE"] = _controlPath;
+        startInfo.Environment["XGRID_CONTROL_TOKEN"] = _controlToken;
 
         // The core owns filtering and the overlay. The separate-process path
         // passes the initial selection through the environment; a live change
@@ -353,6 +429,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             _startedAt = Stopwatch.GetTimestamp();
             _stoppedAt = 0;
             _exitCode = null;
+            _stopRequested = false;
             Process started = _process;
             // Record the code from the exit event: a Process handle can be
             // released between a wait and a later read, and the shell reports
@@ -527,7 +604,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             return true;
         }
 
-        RequestClose();
+        RequestStop();
 
         try
         {
@@ -611,6 +688,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         _disposed = true;
         _ = Stop(TimeSpan.FromSeconds(5));
+        _control.Dispose();
         _process?.Dispose();
         _process = null;
     }

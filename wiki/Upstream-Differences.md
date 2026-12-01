@@ -13,34 +13,46 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Area | Upstream | XGrid |
 | --- | --- | --- |
 | Process | Standalone `xemu` | Standalone **plus** `xgrid_core.dll` in-process |
-| Shell integration | None | Embedding, 4-pad input sink, filter/overlay, screenshots, playback, disc requests |
+| Shell integration | None | Embedding, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; separate-process control channel |
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
-| Renderers | OpenGL, Vulkan, NULL | Direct3D 11 development backend, disabled in release |
-| Input | SDL | Plus shell pads; Chihiro JVS, guns, cards |
+| Renderers | OpenGL, Vulkan, NULL | Direct3D 11 development backend, disabled in release; Vulkan keeps disk-backed SPIR-V and pipeline caches |
+| Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, integer scaling and overscan |
+| Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
+| Memory cards | No host API | XMU attach/detach/list in both hosting modes, plus shell-side FATX create, browse, import and export |
+| Tooling | None | RAM-only guest memory read/write and polling hash over the in-process ABI, plus core-side input recording and replay |
 | Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock |
-| Save states | Core snapshot UI | Shell slots + session state over ABI |
+| Save states | Core snapshot UI | Shell slots + session state over the ABI or control channel |
 | Machines | Xbox | Plus Sega Chihiro |
+| EEPROM | Fixed North America/NTSC-M generation | Region, language and video-standard profile applied in place; auto region from the disc certificate |
 | Audio | QEMU backends | Plus DirectSound GUIDs and `-audio-drivers` probe |
 | Build | Upstream Meson tree | In-process DLL, `xgrid_vulkan`/`xgrid_d3d11` options and Windows ARM64 fixes |
 
 ## Native additions
 
-- `xemu/xgrid-core/abi/` — start/stop/join, playback, disc, screenshot and
-  snapshot ABI.
+- `xemu/xgrid-core/abi/` - start/stop/join, playback, disc, screenshot,
+  recording/replay and snapshot ABI.
 - `xemu/xgrid-core/block/` — `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar` and
   shared XDVDFS/XGD detection.
-- `xemu/xgrid-core/display/` — core-side presentation filters, FPS overlay and
+- `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, FPS overlay and
   the headless `XGDS` frame sink.
-- `xemu/xgrid-core/input/` — four-port `XGDI` input sink.
-- `xemu/xgrid-core/thirdparty/` — libchdr 0.3.0 and libCCI 0.1.
+- `xemu/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and virtual-time replayer.
+- `xemu/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
+- `xemu/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
+- `xemu/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback and
+  the instant-replay ring.
+- `xemu/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1 and
+  stb_image_write 1.16.
+- host `x264` - optional H.264 encoder for MP4 recording; without it the core
+  writes MJPEG AVI.
 - `xemu/hw/xbox/chihiro/` — 34-file Chihiro port: machine, media board, DIMM,
   JVS, card readers, drive boards, netboard, 8051/MIPS/V850/PIC/AN2131/DES.
-- `xemu/hw/xbox/nv2a/pgraph/d3d11/` and `hlsl/` — 24-file Direct3D 11 development backend, disabled in release.
+- `xemu/hw/xbox/nv2a/pgraph/d3d11/` and `hlsl/` - 24-file Direct3D 11 development backend, disabled in release.
+- `xemu/hw/xbox/nv2a/pgraph/vk/cache.c` - verified on-disk Vulkan pipeline and SPIR-V cache.
 - `block/blkmemory.c` — Chihiro DIMM memory-backed block driver.
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`–`0030`:
+The current patch record is `xemu/xemu-patches/0007`-`0037`:
 
 | Patch | Area |
 | --- | --- |
@@ -68,8 +80,18 @@ The current patch record is `xemu/xemu-patches/0007`–`0030`:
 | 0028 | Windows ARM64 link line and AArch64 context path |
 | 0029 | Windows ARM64 CRT `setjmp`/`longjmp` |
 | 0030 | Omit the compatibility reporter on Windows ARM64 |
+| 0031 | Core picture sampling for H.264 MP4 / MJPEG AVI recording and instant replay |
+| 0032 | Configurable EEPROM region, language and video-standard profile |
+| 0033 | Keep fast-forward working through the Chihiro input hook |
+| 0034 | Return XID rumble from shell-bound pads through the input sink |
+| 0035 | Persist the Vulkan pipeline cache and generated SPIR-V modules |
+| 0036 | Final-blit colour adjustments, integer scaling and overscan cropping |
+| 0037 | D3D11 sampler anisotropy from `TEXCTL0` |
+| 0038 | Start and stop the separate-process control channel |
+| 0039 | Allow the experimental 256 MB `sys.mem_limit` value |
+| 0040 | Report memory-unit bind/unbind and restore cards on shell-bound pads |
 
-Forty-five existing source/build files are changed, about +5,400/−130 lines.
+Fifty-five existing source/build files are changed, about +6,159/-205 lines.
 `ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
 gun, card and force-feedback input.
 

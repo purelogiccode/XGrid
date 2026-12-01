@@ -60,4 +60,7 @@ public sealed class InProcessPlayback : ICorePlayback
         };
         return status == 0;
     }
+
+    /// <inheritdoc />
+    public int SpeedMultiplier => _core.Speed;
 }

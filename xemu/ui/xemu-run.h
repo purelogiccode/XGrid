@@ -41,4 +41,14 @@ void xemu_set_speed_multiplier(int multiplier);
 /** Returns the current vblank pace multiplier (1 is real time). */
 int xemu_get_speed_multiplier(void);
 
+#ifdef _WIN32
+/**
+ * Handles the shell's registered fast-forward window message.
+ *
+ * @param message A pointer to the Win32 MSG retrieved by SDL.
+ * @return True when the message was the fast-forward request and was consumed.
+ */
+bool xgrid_speed_message_handle(void *message);
+#endif
+
 #endif /* XEMU_RUN_H */

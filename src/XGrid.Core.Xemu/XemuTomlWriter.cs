@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace XGrid.Core.Xemu;
@@ -13,8 +14,8 @@ namespace XGrid.Core.Xemu;
 /// Key names and value types are taken from the core's own configuration
 /// specification (<c>config_spec.yml</c>) and were verified against the
 /// 0.8.139 binary: <c>sys.mem_limit</c> is the string enum <c>'64'</c> /
-/// <c>'128'</c> (an integer is rejected as the wrong type), and
-/// <c>mem_limit</c> + 1 multiplied by 64 is the guest RAM in MB.
+/// <c>'128'</c> / <c>'256'</c> (an integer is rejected as the wrong type), and
+/// the core maps the enum explicitly to the guest RAM size in MB.
 /// </remarks>
 public static class XemuTomlWriter
 {
@@ -46,6 +47,18 @@ public static class XemuTomlWriter
 
         text.Append("[display.quality]\n");
         text.Append("surface_scale = ").Append(settings.SurfaceScale.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append('\n');
+
+        text.Append("[display.color]\n");
+        text.Append("brightness = ").Append(settings.Brightness.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("contrast = ").Append(settings.Contrast.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("saturation = ").Append(settings.Saturation.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("gamma = ").Append(settings.Gamma.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append('\n');
+
+        text.Append("[display.geometry]\n");
+        text.Append("integer_scale = ").Append(Bool(settings.IntegerScale)).Append('\n');
+        text.Append("overscan = ").Append(settings.Overscan.ToString(CultureInfo.InvariantCulture)).Append('\n');
         text.Append('\n');
 
         text.Append("[display.window]\n");
@@ -95,6 +108,31 @@ public static class XemuTomlWriter
             text.Append('\n');
         }
 
+        string[] memoryCards = settings.MemoryCards ?? [];
+        if (memoryCards.Any(static path => !string.IsNullOrWhiteSpace(path)))
+        {
+            for (int player = 0; player < 4; player++)
+            {
+                text.Append("[input.peripherals.port")
+                    .Append(player + 1)
+                    .Append("]\n");
+                for (int slot = 0; slot < 2; slot++)
+                {
+                    int index = (player * 2) + slot;
+                    string path = index < memoryCards.Length
+                        ? memoryCards[index] ?? string.Empty
+                        : string.Empty;
+                    bool attached = !string.IsNullOrWhiteSpace(path);
+                    text.Append("peripheral_type_").Append(slot).Append(" = ")
+                        .Append(attached ? '1' : '0').Append('\n');
+                    text.Append("peripheral_param_").Append(slot).Append(" = ")
+                        .Append(String(attached ? path : string.Empty)).Append('\n');
+                }
+
+                text.Append('\n');
+            }
+        }
+
         text.Append("[audio]\n");
         text.Append("use_dsp = ").Append(Bool(settings.AudioDsp)).Append('\n');
         text.Append("use_dsp_jit = ").Append(Bool(settings.AudioDspJit)).Append('\n');
@@ -110,8 +148,16 @@ public static class XemuTomlWriter
 
         text.Append("[sys]\n");
         text.Append("default_machine = '").Append(settings.Machine).Append("'\n");
-        text.Append("mem_limit = '").Append(settings.RamMb == 128 ? "128" : "64").Append("'\n");
+        text.Append("mem_limit = '")
+            .Append(settings.RamMb.ToString(CultureInfo.InvariantCulture))
+            .Append("'\n");
         text.Append("avpack = '").Append(settings.AvPack).Append("'\n");
+        text.Append('\n');
+
+        text.Append("[sys.eeprom]\n");
+        text.Append("region = '").Append(settings.EepromRegion).Append("'\n");
+        text.Append("language = '").Append(settings.EepromLanguage).Append("'\n");
+        text.Append("video_standard = '").Append(settings.EepromVideoStandard).Append("'\n");
         text.Append('\n');
 
         text.Append("[sys.files]\n");

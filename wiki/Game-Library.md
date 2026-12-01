@@ -25,6 +25,8 @@ scan.
 
 - Platform: **All platforms**, **Xbox** or **Chihiro**. Chihiro entries are
   netboot `.bin` images and carry a Chihiro badge; the choice is remembered.
+  GD-ROM sources (cue/bin, CHD, ZIP, XBOXOG ISO) launch from
+  **File → Open Chihiro GD-ROM...**, which caches a FATX image on first use.
 - Search by title, path, format, title ID, region, year, publisher, developer,
   genre or description.
 - Filter: **All games**, **Favorites**, **Played**, **Unplayed**.
@@ -63,8 +65,8 @@ working offline. Configure it under **Settings → Library → Cover art**.
 ## Launching and disc swap
 
 If the console is stopped, launching a title powers it on with that disc. If it
-is running, XGrid inserts the disc into the running machine (in-process hosting
-only). **Ctrl+E** ejects; **F5** powers off.
+is running, XGrid inserts the disc into the running machine through the core
+control channel. **Ctrl+E** ejects; **F5** powers off.
 
 Per-title overrides live under **Settings → Titles** and are keyed by title ID
 when readable, otherwise by image path.

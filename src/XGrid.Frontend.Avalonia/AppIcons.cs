@@ -23,6 +23,11 @@ public static class AppIcons
         "a.5.5 0 0 0 .5-.42l.36-2.54a7.3 7.3 0 0 0 1.62-.94l2.39 1a.5.5 0 0 0 .61-.22l1.92-3.32" +
         "a.5.5 0 0 0-.12-.64zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z");
 
+    /// <summary>Memory-unit glyph.</summary>
+    public static Geometry MemoryCard { get; } = Geometry.Parse(
+        "M18 2h-8L4.02 8 4 20c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" +
+        "m-6 12H8v-2h4v2zm3-4H8V8h7v2z");
+
     /// <summary>Activity log glyph.</summary>
     public static Geometry Logs { get; } = Geometry.Parse(
         "M3 5h10a2 2 0 0 1 0 4H3a2 2 0 0 1 0-4zm0 6h16a2 2 0 0 1 0 4H3a2 2 0 0 1 0-4z" +
@@ -82,6 +87,10 @@ public static class AppIcons
     public static Geometry Camera { get; } = Geometry.Parse(
         "M9 3l-1.83 2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17" +
         "L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z");
+
+    /// <summary>Recording glyph (a filled circle).</summary>
+    public static Geometry Record { get; } = Geometry.Parse(
+        "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z");
 
     /// <summary>Copy glyph.</summary>
     public static Geometry Copy { get; } = Geometry.Parse(

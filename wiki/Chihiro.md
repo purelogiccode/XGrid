@@ -1,28 +1,43 @@
 # Sega Chihiro
 
 XGrid includes the Sega Chihiro machine: an Xbox with a media board, DIMM and
-arcade baseboard. It boots SEGABOOT from flash and loads a netboot image into
-DIMM RAM.
+arcade baseboard. It boots SEGABOOT from flash and loads a game image into DIMM
+RAM.
 
-> **Netboot images only.** XGrid boots FATX `.bin` images, not Redump GD-ROM sets
-> or MAME `.chd` files directly. Convert the disc first.
+> **Netboot images and direct GD-ROM sources.** XGrid boots FATX `.bin` images
+> and can prepare a Redump cue/bin set, MAME `.chd`, ZIP or XBOXOG ISO from
+> **File → Open Chihiro GD-ROM...**. The first launch caches the FATX image; a
+> GD-ROM needs its MAME key ZIP, asked for once.
 
 ## What works
 
-Only FATX netboot images belong in the Library:
+Netboot images belong in the Library; GD-ROM sources use the File menu:
 
 | File | Use |
 | --- | --- |
-| `Netboot\*.bin` | Launch directly |
-| `Netboot\Redump\*.bin` | Launch directly |
-| Root XBOXOG `.iso` | Convert with `chihiro-netboot` |
-| Root Redump cue/bin `.zip` | Extract and convert with `chihiro-redump` plus the game key |
-| MAME `.chd` | Convert with `chihiro-redump` plus the game key |
+| `Netboot\*.bin` | Launch directly from the Library |
+| `Netboot\Redump\*.bin` | Launch directly from the Library |
+| Root XBOXOG `.iso` | **File → Open Chihiro GD-ROM...** (no key) |
+| Root Redump cue/bin `.zip` | **File → Open Chihiro GD-ROM...** plus the key |
+| `.cue` + `.bin` tracks | **File → Open Chihiro GD-ROM...** plus the key |
+| MAME `.chd` | **File → Open Chihiro GD-ROM...** plus the key |
 | `Firmware\*.bin` | Select the folder as firmware; not a game |
 | Firmware-update ZIP | Not a game |
 
 Add the set's `Netboot` folder to the Library, not the whole archive root. A
 netboot image starts with `FATX`; a `.bin` in `Firmware` is firmware.
+
+## Direct GD-ROM launch
+
+1. Choose **File → Open Chihiro GD-ROM...**.
+2. Pick a `.cue`, `.chd`, `.zip`, XBOXOG `.iso` or FATX `.bin`.
+3. For a cue/bin set, CHD or ZIP containing one, choose the game's MAME key ZIP
+   once. XGrid remembers it for that source.
+4. The first launch writes a cached FATX image under `<data>/chihiro-cache/`;
+   later launches reuse it. Delete that folder to force a fresh conversion.
+
+The cached image is a normal netboot image. The source is not modified, and no
+firmware, key or game data is bundled.
 
 ## Titles
 
@@ -59,7 +74,8 @@ Network titles check `ver1305.bin`: MJ2 needs 12.06, MJ3 13.05, OutRun 2 SP
 2. Choose the firmware folder.
 3. Enable **Enable Chihiro** for every launch, or just launch a `.bin`.
 4. Add the netboot folder to the Library.
-5. Pick the `.bin` and power on.
+5. Pick the `.bin` and power on, or use **File → Open Chihiro GD-ROM...** for a
+   GD-ROM source.
 
 Chihiro launches use 128 MB and no Xbox HDD. Xbox gamepad auto-binding is
 disabled so a pad cannot claim the USB bus used by the cabinet's JVS, card
@@ -92,6 +108,7 @@ online room. See [Network play](Network-Play).
 
 ## Convert an Xbox-format ISO
 
+Direct launch needs no separate step. To write a standalone `.bin`, use
 **Settings → System → Sega Chihiro → Convert ISO...**, or:
 
 ```text
@@ -100,7 +117,8 @@ XGrid.Cli.exe chihiro-netboot --image "Ghost Squad (XBOXOG).iso" --out "ghost-sq
 
 ## Convert a GD-ROM
 
-Use the game's MAME key ZIP:
+Direct launch uses the same converter and caches the result. To write a
+standalone `.bin`, use the game's MAME key ZIP:
 
 ```text
 XGrid.Cli.exe chihiro-redump --disc "House of the Dead 3, The (World).cue" --key hotd3.zip --out hotd3.bin
@@ -118,7 +136,8 @@ TCP 9102–9104. Save states are disabled while linked.
 
 ## Limits
 
-- No direct GD-ROM boot.
+- GD-ROM launch uses a cached conversion, not a live GD-ROM drive; the first
+  launch can take a while and needs the matching MAME key.
 - Chihiro audio is incomplete.
 - MJ2/MJ3 need their own network server.
 - Save states use `chihiro_snapshots.qcow2` and need the same netboot image.

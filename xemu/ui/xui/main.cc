@@ -46,6 +46,7 @@
 #include "../xemu-input.h"
 #include "main-menu.hh"
 #include "../../xgrid-core/display/xgrid-display.h"
+#include "../../xgrid-core/record/xgrid-record.h"
 #include "popup-menu.hh"
 #include "notifications.hh"
 #include "monitor.hh"
@@ -398,5 +399,25 @@ void xemu_hud_render()
     if (g_screenshot_pending) {
         SaveScreenshot(g_tex, g_flip_req);
         g_screenshot_pending = false;
+    }
+
+    /*
+     * Recording and instant replay sample the same core-owned picture as a
+     * screenshot. The shell never receives these pixels.
+     */
+    if (xgrid_record_wants_frame() && g_tex != 0) {
+        std::vector<uint8_t> rgb;
+        int width = 0;
+        int height = 0;
+        if (RenderFramebufferToRgb(g_tex, g_flip_req, rgb, &width, &height)) {
+            if (!xgrid_record_add_frame(rgb.data(), width, height, 0)) {
+                static bool logged;
+                if (!logged) {
+                    logged = true;
+                    fprintf(stderr, "recording: %s\n",
+                            xgrid_record_last_error());
+                }
+            }
+        }
     }
 }

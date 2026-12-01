@@ -22,6 +22,13 @@ The Windows host resizes with `SWP_NOCOPYBITS` and asks for a repaint with
 send paint messages to the core thread and block while a game is initialising,
 leaving the game view black even though the core is running.
 
+The shell finds the core window by its `XGridCore` title using a bounded
+`SendMessageTimeout`. It never calls `GetWindowText` on a window in its own
+process (that sends `WM_GETTEXT` and waits on the core's boot thread) and never
+holds the session lock while looking for or attaching the window. Attach and
+detach run from the 250 ms liveness poll and from the UI only as a geometry
+update; a busy core must never block the UI.
+
 ## Rules
 
 - No platform may add a `WriteableBitmap`/`Image` frame canvas, a shell frame

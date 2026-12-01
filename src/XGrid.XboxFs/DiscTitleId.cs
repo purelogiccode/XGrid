@@ -36,8 +36,48 @@ public static class DiscTitleId
     /// <returns>True when a title id was read; false for any unsupported or unreadable image.</returns>
     public static bool TryRead(string? imagePath, out uint titleId, out string titleName)
     {
+        return TryRead(imagePath, out titleId, out titleName, out _, out _);
+    }
+
+    /// <summary>
+    /// Tries to read the title id, certificate title name and game-region mask
+    /// of an image.
+    /// </summary>
+    /// <param name="imagePath">ISO/XISO, CHD or loose XBE path.</param>
+    /// <param name="titleId">XBE certificate title id on success.</param>
+    /// <param name="titleName">Certificate title name on success (may be empty).</param>
+    /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
+    /// <returns>True when a title id was read; false for any unsupported or unreadable image.</returns>
+    public static bool TryRead(
+        string? imagePath,
+        out uint titleId,
+        out string titleName,
+        out uint gameRegion)
+    {
+        return TryRead(imagePath, out titleId, out titleName, out gameRegion, out _);
+    }
+
+    /// <summary>
+    /// Tries to read the title id, certificate title name, game-region mask and
+    /// certificate version of an image.
+    /// </summary>
+    /// <param name="imagePath">ISO/XISO, CHD or loose XBE path.</param>
+    /// <param name="titleId">XBE certificate title id on success.</param>
+    /// <param name="titleName">Certificate title name on success (may be empty).</param>
+    /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
+    /// <param name="version">XBE certificate version on success.</param>
+    /// <returns>True when a title id was read; false for any unsupported or unreadable image.</returns>
+    public static bool TryRead(
+        string? imagePath,
+        out uint titleId,
+        out string titleName,
+        out uint gameRegion,
+        out uint version)
+    {
         titleId = 0;
         titleName = string.Empty;
+        gameRegion = 0;
+        version = 0;
         if (string.IsNullOrWhiteSpace(imagePath))
         {
             return false;
@@ -48,20 +88,36 @@ public static class DiscTitleId
         {
             if (extension.Equals(".xbe", StringComparison.OrdinalIgnoreCase))
             {
-                return TryReadExecutable(File.ReadAllBytes(imagePath), out titleId, out titleName);
+                return TryReadExecutable(
+                    File.ReadAllBytes(imagePath),
+                    out titleId,
+                    out titleName,
+                    out gameRegion,
+                    out version);
             }
 
             if (extension.Equals(".iso", StringComparison.OrdinalIgnoreCase))
             {
                 using XdvdfsFileSystem disc = XdvdfsFileSystem.Open(imagePath);
                 byte[]? executable = ReadRootExecutable(disc);
-                return executable is not null && TryReadExecutable(executable, out titleId, out titleName);
+                return executable is not null
+                       && TryReadExecutable(
+                           executable,
+                           out titleId,
+                           out titleName,
+                           out gameRegion,
+                           out version);
             }
 
             if (extension.Equals(".chd", StringComparison.OrdinalIgnoreCase))
             {
                 using IDvdImage image = ChdDvdImage.Open(imagePath);
-                return TryReadImage(image, out titleId, out titleName);
+                return TryReadImage(
+                    image,
+                    out titleId,
+                    out titleName,
+                    out gameRegion,
+                    out version);
             }
         }
         catch (Exception exception) when (exception is IOException
@@ -88,13 +144,58 @@ public static class DiscTitleId
     /// <returns>True when the root executable was found and its certificate read.</returns>
     public static bool TryReadImage(IDvdImage image, out uint titleId, out string titleName)
     {
+        return TryReadImage(image, out titleId, out titleName, out _, out _);
+    }
+
+    /// <summary>
+    /// Tries to read the title id, title name and game-region mask out of an
+    /// already-open disc image.
+    /// </summary>
+    /// <param name="image">Sector source of the disc image.</param>
+    /// <param name="titleId">XBE certificate title id on success.</param>
+    /// <param name="titleName">Certificate title name on success (may be empty).</param>
+    /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
+    /// <returns>True when the root executable was found and its certificate read.</returns>
+    public static bool TryReadImage(
+        IDvdImage image,
+        out uint titleId,
+        out string titleName,
+        out uint gameRegion)
+    {
+        return TryReadImage(image, out titleId, out titleName, out gameRegion, out _);
+    }
+
+    /// <summary>
+    /// Tries to read the title id, title name, game-region mask and certificate
+    /// version out of an already-open disc image.
+    /// </summary>
+    /// <param name="image">Sector source of the disc image.</param>
+    /// <param name="titleId">XBE certificate title id on success.</param>
+    /// <param name="titleName">Certificate title name on success (may be empty).</param>
+    /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
+    /// <param name="version">XBE certificate version on success.</param>
+    /// <returns>True when the root executable was found and its certificate read.</returns>
+    public static bool TryReadImage(
+        IDvdImage image,
+        out uint titleId,
+        out string titleName,
+        out uint gameRegion,
+        out uint version)
+    {
         ArgumentNullException.ThrowIfNull(image);
         titleId = 0;
         titleName = string.Empty;
+        gameRegion = 0;
+        version = 0;
         try
         {
             return XdvdfsSectorReader.TryReadRootFile(image, RootExecutableName, MaxExecutableBytes, out byte[] xbe)
-                && TryReadExecutable(xbe, out titleId, out titleName);
+                && TryReadExecutable(
+                    xbe,
+                    out titleId,
+                    out titleName,
+                    out gameRegion,
+                    out version);
         }
         catch (Exception exception) when (exception is IOException
                                               or InvalidDataException
@@ -114,13 +215,52 @@ public static class DiscTitleId
     /// <param name="titleName">Certificate title name on success.</param>
     public static bool TryReadExecutable(ReadOnlySpan<byte> image, out uint titleId, out string titleName)
     {
+        return TryReadExecutable(image, out titleId, out titleName, out _, out _);
+    }
+
+    /// <summary>Tries to parse a title id and region mask out of an in-memory XBE image.</summary>
+    /// <param name="image">Complete XBE file bytes.</param>
+    /// <param name="titleId">XBE certificate title id on success.</param>
+    /// <param name="titleName">Certificate title name on success.</param>
+    /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
+    /// <returns>True when a title id was read.</returns>
+    public static bool TryReadExecutable(
+        ReadOnlySpan<byte> image,
+        out uint titleId,
+        out string titleName,
+        out uint gameRegion)
+    {
+        return TryReadExecutable(image, out titleId, out titleName, out gameRegion, out _);
+    }
+
+    /// <summary>
+    /// Tries to parse a title id, region mask and certificate version out of an
+    /// in-memory XBE image.
+    /// </summary>
+    /// <param name="image">Complete XBE file bytes.</param>
+    /// <param name="titleId">XBE certificate title id on success.</param>
+    /// <param name="titleName">Certificate title name on success.</param>
+    /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
+    /// <param name="version">XBE certificate version on success.</param>
+    /// <returns>True when a title id was read.</returns>
+    public static bool TryReadExecutable(
+        ReadOnlySpan<byte> image,
+        out uint titleId,
+        out string titleName,
+        out uint gameRegion,
+        out uint version)
+    {
         titleId = 0;
         titleName = string.Empty;
+        gameRegion = 0;
+        version = 0;
         try
         {
             XbeImage parsed = XbeImage.Load(image);
             titleId = parsed.TitleId;
             titleName = parsed.TitleName.Trim();
+            gameRegion = parsed.GameRegion;
+            version = parsed.Version;
             return titleId != 0;
         }
         catch (InvalidDataException exception)

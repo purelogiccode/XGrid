@@ -6,12 +6,16 @@ store using its own snapshot support. An Xbox uses its qcow2 hard-disk image, or
 `xbox_snapshots.qcow2` when the HDD is raw or read-only; a Sega Chihiro uses a
 dedicated qcow2 file.
 
+> A snapshot is not a game save. In-game saves live on the HDD or a memory unit;
+> see [Memory cards and save data](memory-cards.md) for browsing and exporting
+> memory-unit saves.
+
 ## Requirements
 
-- **In-process core hosting on Windows.** Save states use the in-process ABI.
-  With **Settings → System → Core hosting → Separate process**, the menu entries
-  are disabled because the shell has no ABI to call. The Linux core is a
-  separate process, so it has no shell save-state controls.
+- **A core with save-state control.** In-process hosting uses the ABI directly.
+  A separate process uses the local control channel, so the same menu entries
+  work on Windows, Linux and macOS. If the channel cannot start (an older core
+  or a blocked port), the menu reports that save states are unavailable.
 - A running console.
 - A writable HDD image for Xbox. A raw or read-only HDD gets a dedicated
   `xbox_snapshots.qcow2` store automatically; a qcow2 HDD keeps the snapshots
@@ -62,8 +66,8 @@ workflow:
   starts the dashboard.
 
 The automatic snapshot is separate from slots 1–4 and is overwritten on each
-save. It needs the same requirements as a manual state: in-process hosting on
-Windows and a writable snapshot store.
+save. It needs the same requirements as a manual state: save-state control
+(in-process or the separate-process channel) and a writable snapshot store.
 
 - The snapshot restores into a fresh machine. XGrid lets the console finish its
   early boot first, so the dashboard or game may appear for about 12 seconds
@@ -112,17 +116,14 @@ enabled.
 
 ## If save states are disabled
 
-Check **Settings → System → Core hosting**. Switch to **In-process
-(recommended)** and power-cycle the console. `xgrid_core.dll` must be present
-beside the core executable.
-
-On Linux the core is a separate process, so the shell save-state controls are
-not available. On a separate Windows process the controls are disabled by
-design.
+Check **Activity** for the core control-channel error. In-process hosting needs
+`xgrid_core.dll` beside the core executable. A separate process needs a matching
+core build that opens the loopback channel; a blocked port or an older core
+makes the menu report that save states are unavailable.
 
 ## Related pages
 
 - [Playing games](playing-games.md) — pause, frame step and fast-forward.
 - [Configuration](../reference/configuration.md) — data files and snapshot
   names.
-- [Architecture](../reference/architecture.md) — the in-process snapshot bridge.
+- [Architecture](../reference/architecture.md) — the snapshot bridge.
