@@ -99,8 +99,18 @@ renderers='["OPENGL", "NULL"]'
 if grep -q '^#define CONFIG_VULKAN\b' build/config-host.h; then
     renderers='["OPENGL", "VULKAN", "NULL"]'
 fi
-audio_drivers=$(./dist/xemu -audio-drivers 2>/dev/null |
-    awk 'found && NF { print } /^Available audio drivers:/ { found = 1 }')
+audio_probe=$(mktemp "${TMPDIR:-/tmp}/xgrid-audio.XXXXXX")
+audio_probe_err=$(mktemp "${TMPDIR:-/tmp}/xgrid-audio-err.XXXXXX")
+if ./dist/xemu -audio-drivers > "$audio_probe" 2> "$audio_probe_err"; then
+    audio_drivers=$(awk 'found && NF { print } /^Available audio drivers:/ { found = 1 }' "$audio_probe")
+else
+    probe_status=$?
+    echo "xgrid: audio-drivers probe failed with $probe_status" >&2
+    cat "$audio_probe_err" >&2
+    rm -f "$audio_probe" "$audio_probe_err"
+    exit "$probe_status"
+fi
+rm -f "$audio_probe" "$audio_probe_err"
 if [ -z "$audio_drivers" ]; then
     audio_drivers=$'none\nwav'
 fi
