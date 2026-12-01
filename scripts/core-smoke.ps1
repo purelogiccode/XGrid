@@ -126,4 +126,45 @@ if (-not $ready) {
     throw 'The null run did not reach "xgrid-core: machine ready" without guest firmware.'
 }
 
-Write-Output ("CORE SMOKE OK: audio {0}; null run reached machine ready." -f ($drivers -join ', '))
+$wasapiReady = $false
+if ($IsWindows -and ($drivers -contains 'wasapi')) {
+    # A host with no audio endpoint must still boot: WASAPI keeps the driver
+    # alive and discards the mix instead of failing the launch.
+    $wasapiOut = Join-Path $work 'wasapi-run-out.txt'
+    $wasapiErr = Join-Path $work 'wasapi-run-err.txt'
+    Remove-Item $wasapiOut, $wasapiErr -Force -ErrorAction SilentlyContinue
+    $wasapiArgs = @('-config_path', $config, '-audio', 'wasapi')
+    $wasapiProcess = Start-Process -FilePath $Exe -ArgumentList $wasapiArgs -PassThru `
+        -RedirectStandardOutput $wasapiOut -RedirectStandardError $wasapiErr
+    $wasapiDeadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $wasapiDeadline) {
+        if ($wasapiProcess.HasExited) { break }
+        try {
+            if (Select-String -Path $wasapiErr -Pattern 'xgrid-core: machine ready' -Quiet -ErrorAction Stop) {
+                $wasapiReady = $true
+                break
+            }
+        }
+        catch {
+            # The file exists but is still being written; retry on the next tick.
+        }
+        Start-Sleep -Milliseconds 250
+    }
+
+    if (-not $wasapiProcess.HasExited) {
+        try { $wasapiProcess.Kill($true) } catch { }
+        $null = $wasapiProcess.WaitForExit(5000)
+    }
+
+    if (-not $wasapiReady) {
+        Get-Content $wasapiErr -ErrorAction SilentlyContinue | Select-Object -Last 20 | Write-Output
+        throw 'The WASAPI run did not reach "xgrid-core: machine ready".'
+    }
+}
+
+if ($wasapiReady) {
+    Write-Output ("CORE SMOKE OK: audio {0}; null and WASAPI runs reached machine ready." -f ($drivers -join ', '))
+}
+else {
+    Write-Output ("CORE SMOKE OK: audio {0}; null run reached machine ready." -f ($drivers -join ', '))
+}

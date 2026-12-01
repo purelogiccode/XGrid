@@ -25,8 +25,9 @@ Null discards host audio; headless runs use it automatically. WAV capture writes
 
 - DirectSound lists playback devices with **Refresh**. A missing device falls
   back to the system default with a warning.
-- WASAPI uses the system default endpoint. The core accepts an endpoint ID, but
-  Settings does not list endpoints yet.
+- WASAPI lists the active render endpoints with **Refresh**. A missing endpoint
+  falls back to the system default; with no endpoint at all, audio is discarded
+  with one warning and the console still runs.
 - PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or
   server name.
 - Auto, Core Audio, SDL, Null and WAV use the system default.

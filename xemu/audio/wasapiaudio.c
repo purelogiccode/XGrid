@@ -207,9 +207,14 @@ static void *wasapi_audio_init(Audiodev *dev, Error **errp)
                 s->enumerator, eRender, eMultimedia, &s->device);
         }
         if (FAILED(hr)) {
+            /*
+             * A headless host or a machine with no speakers still needs to
+             * run the guest. Keep the driver alive without a client so the
+             * mixer discards its output instead of aborting the launch.
+             */
             wasapi_logerr(hr, "no audio output endpoint is available");
-            error_setg(errp, "WASAPI found no audio output endpoint");
-            goto fail;
+            warn_report("WASAPI found no audio output endpoint; audio will be discarded");
+            return s;
         }
     }
 
@@ -264,6 +269,18 @@ static int wasapi_init_out(HWVoiceOut *hw, struct audsettings *as,
 
     audio_pcm_init_info(&hw->info, as);
 
+    w->s = s;
+    w->started = false;
+
+    if (s->client == NULL) {
+        /* No endpoint: accept the voice and discard everything written. */
+        hw->samples = 1024;
+        hw->size_emul = hw->samples * hw->info.bytes_per_frame;
+        w->buffer_frames = hw->samples;
+        dolog("wasapi: no output endpoint; audio is discarded\n");
+        return 0;
+    }
+
     if (wasapi_initialize_client(s, as, false, &err) < 0) {
         error_report_err(err);
         return -1;
@@ -282,8 +299,6 @@ static int wasapi_init_out(HWVoiceOut *hw, struct audsettings *as,
         return -1;
     }
 
-    w->s = s;
-    w->started = false;
     hw->samples = w->buffer_frames;
     hw->size_emul = w->buffer_frames * hw->info.bytes_per_frame;
     dolog("wasapi: %s %d Hz, %d channels, %u frames per buffer\n",

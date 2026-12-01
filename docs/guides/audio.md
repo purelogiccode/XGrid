@@ -12,7 +12,7 @@ the binary did not compile is never offered.
 | Backend | Platform | Behavior |
 | --- | --- | --- |
 | **Auto (recommended)** | all | Let the core use its first compiled backend. On Windows this is WASAPI. |
-| **WASAPI** | Windows | Use the Windows Audio Session API in shared mode. |
+| **WASAPI** | Windows | Use the Windows Audio Session API in shared mode and list render endpoints. |
 | **DirectSound** | Windows | Use DirectSound explicitly. |
 | **Core Audio** | macOS | Use Core Audio explicitly. |
 | **PulseAudio** | Linux/BSD | Use PulseAudio. |
@@ -39,11 +39,14 @@ The device row depends on the backend:
 - **PulseAudio**, **PipeWire**, **ALSA**, **OSS**, **sndio** and **JACK** accept
   an optional backend-specific device or server name. Empty uses the system
   default.
-- **WASAPI** uses the system default render endpoint. The core also accepts a
-  WASAPI endpoint ID (device), but Settings does not list endpoints yet; the
-  next audio milestone adds enumeration and a Refresh action.
+- **WASAPI** lists the active render endpoints with a **Refresh** button.
+  **System default** follows Windows. The setting stores the endpoint ID; a
+  missing endpoint falls back to the default with a warning.
 - **Auto**, **Core Audio**, **SDL**, **Null** and **WAV capture** use the system
   default and do not take a device.
+
+On a Windows host with no active render endpoint, WASAPI logs one warning and
+discards host audio instead of failing the launch. The guest still runs.
 
 The device name cannot contain a comma; QEMU uses commas to separate audio
 options.

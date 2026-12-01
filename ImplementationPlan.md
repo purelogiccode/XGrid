@@ -239,6 +239,9 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
       is unset or stale. Keep the shell model in step: `AudioBackends.Wasapi`,
       Windows-only availability, the same device option key and the
       `AudioChoices` label.
+- [x] Keep the core running when no render endpoint exists: log one warning
+      and discard host audio instead of failing the launch. `core-smoke.ps1`
+      starts a WASAPI run on Windows.
 - [ ] Handle device loss while running: register `IMMNotificationClient`, reopen
       the default endpoint on `AUDCLNT_E_DEVICE_INVALIDATED`, removal or a
       default-device change, and keep the guest audio path alive. A launch with
