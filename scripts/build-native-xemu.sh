@@ -94,12 +94,17 @@ for module in yaml tomli; do
     fi
 done
 
-for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap samplerate gmp x264; do
+for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap samplerate gmp; do
     if ! pkg-config --exists "$package"; then
         echo "missing pkg-config dependency: $package" >&2
         exit 1
     fi
 done
+
+# x264 is optional: without it the core records MJPEG AVI instead of H.264 MP4.
+if ! pkg-config --exists x264; then
+    echo "warning: x264 was not found; recording falls back to MJPEG AVI" >&2
+fi
 
 cd "$tree"
 if [ "$clean" -eq 1 ]; then
