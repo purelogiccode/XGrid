@@ -133,6 +133,7 @@ void audio_help(void);
 
 AudioBackend *audio_be_by_name(const char *name, Error **errp);
 AudioBackend *audio_get_default_audio_be(Error **errp);
+const char *audio_get_default_driver_name(void);
 const char *audio_be_get_id(AudioBackend *be);
 #ifdef CONFIG_GIO
 bool audio_be_set_dbus_server(AudioBackend *be,

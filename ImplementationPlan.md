@@ -252,10 +252,12 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
 - [x] Track buffer duration, padding and underruns: mode, buffer frames,
       frequency, queued frames and underruns are exposed through the statistics
       ABI and the Activity page; the endpoint is written to the core log.
-- [ ] Audit the APU monitor's SDL playback against the selected audio backend.
-      The monitor opens its own SDL stream even for `-audio none`; verify whether
-      it duplicates the QEMU path on a host with audio and gate it so the
-      selected backend is the only host output.
+- [x] Mute the APU monitor's SDL playback for the null and WAV sinks so those
+      modes cannot leak sound through a second path.
+- [ ] Audit the APU monitor's SDL playback against the other audio backends.
+      The monitor opens its own SDL stream; verify whether it duplicates the
+      QEMU path on a host with audio and gate it so the selected backend is the
+      only host output.
 - [ ] Add the instrumented soak: at least 10 minutes of a known 48 kHz stereo
       mix with zero underruns, plus a forced-stall run that proves the counter
       fires. Hosted Windows runners have no audio endpoint, so the soak runs on

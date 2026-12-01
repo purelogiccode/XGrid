@@ -2243,6 +2243,14 @@ bool audio_be_set_dbus_server(AudioBackend *be,
 }
 #endif
 
+const char *audio_get_default_driver_name(void)
+{
+    if (default_audio_be != NULL && default_audio_be->drv != NULL) {
+        return default_audio_be->drv->name;
+    }
+    return NULL;
+}
+
 const char *audio_be_get_id(AudioBackend *be)
 {
     if (be) {

@@ -53,6 +53,10 @@ alive. The Activity page shows the WASAPI mode, frequency, buffer duration,
 queued frames and underrun count while a game runs; the core log records the
 endpoint.
 
+**Null (no output)** and **WAV capture** also mute the APU monitor's SDL playback
+stream, so they cannot leak sound through a second path. WAV capture keeps
+writing the mixed audio to `audio.wav`.
+
 The device name cannot contain a comma; QEMU uses commas to separate audio
 options.
 

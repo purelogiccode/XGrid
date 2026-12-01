@@ -30,6 +30,7 @@
 #include "cpu.h"
 #include "exec/target_page.h"
 #include "migration/vmstate.h"
+#include "qemu/audio.h"
 #include "qemu/main-loop.h"
 #include "qemu/thread.h"
 #include "system/runstate.h"
@@ -120,6 +121,7 @@ typedef struct MCPXAPUState {
         int16_t frame_buf[256][2]; // 1 EP frame (0x400 bytes)
         SDL_AudioStream *stream;
         int queued_bytes_low, queued_bytes_high;
+        bool muted;
     } monitor;
 } MCPXAPUState;
 

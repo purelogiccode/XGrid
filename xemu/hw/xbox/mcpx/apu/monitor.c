@@ -36,6 +36,18 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
         return;
     }
 
+    /*
+     * Resolve the selected QEMU backend before deciding whether the SDL
+     * monitor should be audible. The null and WAV sinks must not leak sound
+     * through the monitor's separate playback stream.
+     */
+    Error *audio_err = NULL;
+    if (audio_get_default_audio_be(&audio_err) == NULL) {
+        if (audio_err != NULL) {
+            warn_report_err(audio_err);
+        }
+    }
+
     d->monitor.stream = SDL_OpenAudioDeviceStream(
         SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
     if (d->monitor.stream == NULL) {
@@ -58,6 +70,10 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
     int drain = MAX(dev_drain_bytes, frame_bytes);
     d->monitor.queued_bytes_low = drain;
     d->monitor.queued_bytes_high = 3 * drain;
+
+    const char *driver = audio_get_default_driver_name();
+    d->monitor.muted = driver != NULL &&
+        (strcmp(driver, "none") == 0 || strcmp(driver, "wav") == 0);
 
     SDL_ResumeAudioDevice(dev);
 }
@@ -85,7 +101,8 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
                                  (sizeof(int16_t) * 2));
 
     if (d->monitor.stream) {
-        float vu = pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
+        float vu = d->monitor.muted ? 0.0f :
+            pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
         SDL_SetAudioStreamGain(d->monitor.stream, vu);
         SDL_PutAudioStreamData(d->monitor.stream, d->monitor.frame_buf,
                             sizeof(d->monitor.frame_buf));

@@ -52,7 +52,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0045`:
+The current patch record is `xemu/xemu-patches/0007`-`0046`:
 
 | Patch | Area |
 | --- | --- |
@@ -95,6 +95,7 @@ The current patch record is `xemu/xemu-patches/0007`-`0045`:
 | 0043 | WASAPI audio backend and priority |
 | 0044 | Capture the XBE title before a snapshot and refresh GL surfaces after a load |
 | 0045 | Yield the APU lock between DSP frames on a slow host |
+| 0046 | Mute the APU monitor stream for the null and WAV sinks |
 
 Sixty existing source/build files are changed, about +6,225/-209 lines.
 `ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,

@@ -19,7 +19,8 @@ The list is read from the core, so an uncompiled backend is not offered.
 | WAV capture | all |
 
 Null discards host audio; headless runs use it automatically. WAV capture writes
-`<data>/xemu/audio.wav`.
+`<data>/xemu/audio.wav`. Both mute the APU monitor's SDL playback stream so they
+cannot leak sound through a second path.
 
 ## Output device
 

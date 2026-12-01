@@ -1,0 +1,95 @@
+diff --git a/xemu/audio/audio.c b/xemu/audio/audio.c
+index a5af9f4c..dd390f64 100644
+--- a/xemu/audio/audio.c
++++ b/xemu/audio/audio.c
+@@ -2243,6 +2243,14 @@ bool audio_be_set_dbus_server(AudioBackend *be,
+ }
+ #endif
+ 
++const char *audio_get_default_driver_name(void)
++{
++    if (default_audio_be != NULL && default_audio_be->drv != NULL) {
++        return default_audio_be->drv->name;
++    }
++    return NULL;
++}
++
+ const char *audio_be_get_id(AudioBackend *be)
+ {
+     if (be) {
+diff --git a/xemu/hw/xbox/mcpx/apu/apu_int.h b/xemu/hw/xbox/mcpx/apu/apu_int.h
+index ff13d429..2c89a6cb 100644
+--- a/xemu/hw/xbox/mcpx/apu/apu_int.h
++++ b/xemu/hw/xbox/mcpx/apu/apu_int.h
+@@ -30,6 +30,7 @@
+ #include "cpu.h"
+ #include "exec/target_page.h"
+ #include "migration/vmstate.h"
++#include "qemu/audio.h"
+ #include "qemu/main-loop.h"
+ #include "qemu/thread.h"
+ #include "system/runstate.h"
+@@ -120,6 +121,7 @@ typedef struct MCPXAPUState {
+         int16_t frame_buf[256][2]; // 1 EP frame (0x400 bytes)
+         SDL_AudioStream *stream;
+         int queued_bytes_low, queued_bytes_high;
++        bool muted;
+     } monitor;
+ } MCPXAPUState;
+ 
+diff --git a/xemu/hw/xbox/mcpx/apu/monitor.c b/xemu/hw/xbox/mcpx/apu/monitor.c
+index 8fc35a45..dc58c5c6 100644
+--- a/xemu/hw/xbox/mcpx/apu/monitor.c
++++ b/xemu/hw/xbox/mcpx/apu/monitor.c
+@@ -36,6 +36,18 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+         return;
+     }
+ 
++    /*
++     * Resolve the selected QEMU backend before deciding whether the SDL
++     * monitor should be audible. The null and WAV sinks must not leak sound
++     * through the monitor's separate playback stream.
++     */
++    Error *audio_err = NULL;
++    if (audio_get_default_audio_be(&audio_err) == NULL) {
++        if (audio_err != NULL) {
++            warn_report_err(audio_err);
++        }
++    }
++
+     d->monitor.stream = SDL_OpenAudioDeviceStream(
+         SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+     if (d->monitor.stream == NULL) {
+@@ -59,6 +71,10 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+     d->monitor.queued_bytes_low = drain;
+     d->monitor.queued_bytes_high = 3 * drain;
+ 
++    const char *driver = audio_get_default_driver_name();
++    d->monitor.muted = driver != NULL &&
++        (strcmp(driver, "none") == 0 || strcmp(driver, "wav") == 0);
++
+     SDL_ResumeAudioDevice(dev);
+ }
+ 
+@@ -85,7 +101,8 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+                                  (sizeof(int16_t) * 2));
+ 
+     if (d->monitor.stream) {
+-        float vu = pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
++        float vu = d->monitor.muted ? 0.0f :
++            pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
+         SDL_SetAudioStreamGain(d->monitor.stream, vu);
+         SDL_PutAudioStreamData(d->monitor.stream, d->monitor.frame_buf,
+                             sizeof(d->monitor.frame_buf));
+diff --git a/xemu/include/qemu/audio.h b/xemu/include/qemu/audio.h
+index c56af895..d14aaea9 100644
+--- a/xemu/include/qemu/audio.h
++++ b/xemu/include/qemu/audio.h
+@@ -133,6 +133,7 @@ void audio_help(void);
+ 
+ AudioBackend *audio_be_by_name(const char *name, Error **errp);
+ AudioBackend *audio_get_default_audio_be(Error **errp);
++const char *audio_get_default_driver_name(void);
+ const char *audio_be_get_id(AudioBackend *be);
+ #ifdef CONFIG_GIO
+ bool audio_be_set_dbus_server(AudioBackend *be,
