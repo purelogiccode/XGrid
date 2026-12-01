@@ -27,7 +27,7 @@ runs:
           mingw-w64-x86_64-libpcap mingw-w64-x86_64-libsamplerate
           mingw-w64-x86_64-gmp mingw-w64-x86_64-curl
           mingw-w64-x86_64-vulkan-headers mingw-w64-x86_64-vulkan-loader
-          diffutils make tar gzip
+          git diffutils make tar gzip
 
     - name: Install MSYS2 CLANGARM64
       id: msys2-arm64
@@ -49,7 +49,7 @@ runs:
           mingw-w64-clang-aarch64-gmp mingw-w64-clang-aarch64-curl
           mingw-w64-clang-aarch64-vulkan-headers
           mingw-w64-clang-aarch64-vulkan-loader
-          diffutils make ninja tar gzip
+          git diffutils make ninja tar gzip
 
     # The action installs MSYS2 under RUNNER_TEMP by default. The build script
     # must use that root, not an unrelated C:\msys64 a runner image may carry.
