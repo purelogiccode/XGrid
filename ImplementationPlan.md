@@ -98,7 +98,7 @@ release work is:
       or archive. Never install silently.
 - [x] Dry-run the release workflow with `publish=false` against 0.4.0 media and
       confirm every smoke job before enabling a published release.
-- [ ] Ship 0.4.0 with the false bug-report fix (`630ab1c9`), the compatibility
+- [x] Ship 0.4.0 with the false bug-report fix (`630ab1c9`), the compatibility
       matrix, the release-workflow fixes and any installer/DMG follow-ups.
 - [x] Automate the ARM64 installer smoke in the release workflow alongside the
       x64 smoke. The `smoke-win-arm64` job runs on `windows-11-arm`.
