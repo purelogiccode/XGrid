@@ -19,8 +19,8 @@ Apple Silicon ships a DMG with a native core in its own window.
 
 Yes, with in-process core hosting on Windows. **F9** starts or stops an MP4
 video recording (MJPEG AVI without x264); **Ctrl+F9** saves the last moments
-from the replay buffer. Files go to `<data>/recordings/`. Recording is
-video-only in this release. See [Video recording and replay](Recording).
+from the replay buffer. Files go to `<data>/recordings/` and include the core's
+mixed audio. See [Video recording and replay](Recording).
 
 Input recording is separate: **Emulation > Record Input...** captures the pad
 stream, and **Replay Input...** applies it after you load a save state. See

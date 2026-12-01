@@ -74,7 +74,8 @@ goes backwards later in the file is reported during playback.
 
 ## Limits
 
-- Only the input stream is recorded; video and audio are separate features.
+- Only the input stream is recorded here; video recordings capture the core's
+  audio separately.
 - The shell does not capture a save state automatically. Save one immediately
   before starting the recording.
 - Replay needs the state that was current when recording started. Loading a

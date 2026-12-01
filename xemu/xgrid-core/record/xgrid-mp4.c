@@ -25,6 +25,15 @@ typedef struct XGridMp4SampleInfo {
     bool keyframe;
 } XGridMp4SampleInfo;
 
+typedef struct XGridMp4AudioChunk {
+    uint32_t frames;
+    uint32_t size;
+    uint64_t offset;
+} XGridMp4AudioChunk;
+
+#define XGRID_MP4_AUDIO_RATE 48000
+#define XGRID_MP4_AUDIO_CHANNELS 2
+
 struct XGridMp4Writer {
     FILE *file;
     int width;
@@ -36,6 +45,8 @@ struct XGridMp4Writer {
     uint64_t mdat_data_start;
     uint64_t mdat_data_size;
     GArray *samples;
+    GArray *audio_chunks;
+    uint32_t audio_frames;
     bool failed;
 };
 
@@ -336,10 +347,148 @@ static void write_trak(GByteArray *buffer, const XGridMp4Writer *writer)
     box_end(buffer, trak);
 }
 
+static uint32_t audio_duration_ms(uint32_t frames)
+{
+    uint64_t duration = (uint64_t)frames * 1000u;
+
+    duration = (duration + XGRID_MP4_AUDIO_RATE / 2) / XGRID_MP4_AUDIO_RATE;
+    return duration > UINT32_MAX ? UINT32_MAX : (uint32_t)duration;
+}
+
+static void write_audio_stbl(GByteArray *buffer, const XGridMp4Writer *writer)
+{
+    guint stbl = box_begin(buffer, "stbl");
+    guint stsd = full_box_begin(buffer, "stsd", 0, 0);
+    put_u32(buffer, 1);
+    {
+        guint sowt = box_begin(buffer, "sowt");
+        g_byte_array_append(buffer, (const guint8 *)"\0\0\0\0\0\0", 6);
+        put_u16(buffer, 1);
+        put_u16(buffer, 0);
+        put_u16(buffer, 0);
+        put_u32(buffer, 0);
+        put_u16(buffer, XGRID_MP4_AUDIO_CHANNELS);
+        put_u16(buffer, 16);
+        put_u16(buffer, 0);
+        put_u16(buffer, 0);
+        put_u32(buffer, (uint32_t)XGRID_MP4_AUDIO_RATE << 16);
+        box_end(buffer, sowt);
+    }
+    box_end(buffer, stsd);
+
+    guint stts = full_box_begin(buffer, "stts", 0, 0);
+    put_u32(buffer, writer->audio_frames > 0 ? 1 : 0);
+    if (writer->audio_frames > 0) {
+        put_u32(buffer, writer->audio_frames);
+        put_u32(buffer, 1);
+    }
+    box_end(buffer, stts);
+
+    guint stsc = full_box_begin(buffer, "stsc", 0, 0);
+    put_u32(buffer, writer->audio_chunks->len);
+    for (guint i = 0; i < writer->audio_chunks->len; i++) {
+        const XGridMp4AudioChunk *chunk =
+            &g_array_index(writer->audio_chunks, XGridMp4AudioChunk, i);
+        put_u32(buffer, i + 1);
+        put_u32(buffer, chunk->frames);
+        put_u32(buffer, 1);
+    }
+    box_end(buffer, stsc);
+
+    guint stsz = full_box_begin(buffer, "stsz", 0, 0);
+    put_u32(buffer, 4);
+    put_u32(buffer, writer->audio_frames);
+    box_end(buffer, stsz);
+
+    guint co64 = full_box_begin(buffer, "co64", 0, 0);
+    put_u32(buffer, writer->audio_chunks->len);
+    for (guint i = 0; i < writer->audio_chunks->len; i++) {
+        const XGridMp4AudioChunk *chunk =
+            &g_array_index(writer->audio_chunks, XGridMp4AudioChunk, i);
+        put_u64(buffer, chunk->offset);
+    }
+    box_end(buffer, co64);
+
+    box_end(buffer, stbl);
+}
+
+static void write_audio_minf(GByteArray *buffer, const XGridMp4Writer *writer)
+{
+    guint minf = box_begin(buffer, "minf");
+
+    guint smhd = full_box_begin(buffer, "smhd", 0, 0);
+    put_u16(buffer, 0);
+    put_u16(buffer, 0);
+    box_end(buffer, smhd);
+
+    guint dinf = box_begin(buffer, "dinf");
+    guint dref = full_box_begin(buffer, "dref", 0, 0);
+    put_u32(buffer, 1);
+    guint url = full_box_begin(buffer, "url ", 0, 1);
+    box_end(buffer, url);
+    box_end(buffer, dref);
+    box_end(buffer, dinf);
+
+    write_audio_stbl(buffer, writer);
+    box_end(buffer, minf);
+}
+
+static void write_audio_trak(GByteArray *buffer, const XGridMp4Writer *writer)
+{
+    uint32_t duration = audio_duration_ms(writer->audio_frames);
+    guint trak = box_begin(buffer, "trak");
+
+    guint tkhd = full_box_begin(buffer, "tkhd", 0, 3);
+    put_u32(buffer, 0);
+    put_u32(buffer, 0);
+    put_u32(buffer, 2);
+    put_u32(buffer, 0);
+    put_u32(buffer, duration);
+    put_u32(buffer, 0);
+    put_u32(buffer, 0);
+    put_u16(buffer, 0);
+    put_u16(buffer, 0);
+    put_u16(buffer, 0x0100);
+    put_u16(buffer, 0);
+    put_matrix(buffer);
+    put_u32(buffer, 0);
+    put_u32(buffer, 0);
+    box_end(buffer, tkhd);
+
+    guint mdia = box_begin(buffer, "mdia");
+    guint mdhd = full_box_begin(buffer, "mdhd", 0, 0);
+    put_u32(buffer, 0);
+    put_u32(buffer, 0);
+    put_u32(buffer, XGRID_MP4_AUDIO_RATE);
+    put_u32(buffer, writer->audio_frames);
+    put_u16(buffer, 0x55C4);
+    put_u16(buffer, 0);
+    box_end(buffer, mdhd);
+
+    guint hdlr = full_box_begin(buffer, "hdlr", 0, 0);
+    put_u32(buffer, 0);
+    put_u32(buffer, 0x736F756E); /* soun */
+    put_u32(buffer, 0);
+    put_u32(buffer, 0);
+    put_u32(buffer, 0);
+    static const uint8_t name[] = "SoundHandler";
+    g_byte_array_append(buffer, name, sizeof(name));
+    box_end(buffer, hdlr);
+
+    write_audio_minf(buffer, writer);
+    box_end(buffer, mdia);
+    box_end(buffer, trak);
+}
+
 static void write_moov(GByteArray *buffer, const XGridMp4Writer *writer)
 {
     guint moov = box_begin(buffer, "moov");
     uint32_t duration = duration_ms(writer->samples->len, writer->fps);
+    uint32_t audio_ms = audio_duration_ms(writer->audio_frames);
+
+    if (audio_ms > duration) {
+        duration = audio_ms;
+    }
 
     guint mvhd = full_box_begin(buffer, "mvhd", 0, 0);
     put_u32(buffer, 0);
@@ -358,10 +507,14 @@ static void write_moov(GByteArray *buffer, const XGridMp4Writer *writer)
     put_u32(buffer, 0);
     put_u32(buffer, 0);
     put_u32(buffer, 0);
-    put_u32(buffer, 2);
+    put_u32(buffer, writer->audio_frames > 0 ? 3 : 2);
     box_end(buffer, mvhd);
 
     write_trak(buffer, writer);
+    if (writer->audio_frames > 0)
+    {
+        write_audio_trak(buffer, writer);
+    }
     box_end(buffer, moov);
 }
 
@@ -388,6 +541,8 @@ XGridMp4Writer *xgrid_mp4_writer_open(const char *path, int width, int height,
     writer->avcc = g_memdup2(avcc, avcc_size);
     writer->avcc_size = avcc_size;
     writer->samples = g_array_new(FALSE, FALSE, sizeof(XGridMp4SampleInfo));
+    writer->audio_chunks =
+        g_array_new(FALSE, FALSE, sizeof(XGridMp4AudioChunk));
     writer->file = fopen(path, "wb");
     if (writer->file == NULL) {
         set_error(error, error_size, "could not open %s for writing", path);
@@ -429,6 +584,7 @@ fail:
         }
         g_free(writer->avcc);
         g_array_free(writer->samples, TRUE);
+        g_array_free(writer->audio_chunks, TRUE);
         g_free(writer);
     }
     remove(path);
@@ -462,6 +618,44 @@ bool xgrid_mp4_writer_add(XGridMp4Writer *writer, const uint8_t *data,
     sample.size = (uint32_t)size;
     sample.keyframe = keyframe;
     g_array_append_val(writer->samples, sample);
+    writer->mdat_data_size += size;
+    return true;
+}
+
+bool xgrid_mp4_writer_add_audio(XGridMp4Writer *writer,
+                                const int16_t *samples, size_t frames,
+                                char *error, size_t error_size)
+{
+    XGridMp4AudioChunk chunk;
+    size_t size;
+    int64_t offset;
+
+    if (writer == NULL || writer->failed) {
+        set_error(error, error_size, "the MP4 writer is not open");
+        return false;
+    }
+    if (frames == 0) {
+        return true;
+    }
+    if (samples == NULL || frames > UINT32_MAX / 4 ||
+        writer->audio_frames > UINT32_MAX - frames) {
+        set_error(error, error_size, "the audio chunk is too large");
+        return false;
+    }
+
+    size = frames * 4;
+    offset = mp4_ftell(writer->file);
+    if (offset < 0 || fwrite(samples, 1, size, writer->file) != size) {
+        writer->failed = true;
+        set_error(error, error_size, "could not write the audio samples");
+        return false;
+    }
+
+    chunk.frames = (uint32_t)frames;
+    chunk.size = (uint32_t)size;
+    chunk.offset = (uint64_t)offset;
+    g_array_append_val(writer->audio_chunks, chunk);
+    writer->audio_frames += (uint32_t)frames;
     writer->mdat_data_size += size;
     return true;
 }
@@ -516,6 +710,7 @@ bool xgrid_mp4_writer_close(XGridMp4Writer *writer, char *error,
 
     g_free(writer->avcc);
     g_array_free(writer->samples, TRUE);
+    g_array_free(writer->audio_chunks, TRUE);
     g_free(writer);
     return ok;
 }
@@ -523,12 +718,17 @@ bool xgrid_mp4_writer_close(XGridMp4Writer *writer, char *error,
 bool xgrid_mp4_write_file(const char *path, int width, int height, int fps,
                           const uint8_t *avcc, size_t avcc_size,
                           const XGridMp4Sample *samples, size_t count,
+                          const int16_t *audio, size_t audio_frames,
                           char *error, size_t error_size)
 {
     XGridMp4Writer *writer;
 
     if (samples == NULL || count == 0) {
         set_error(error, error_size, "there are no encoded frames to write");
+        return false;
+    }
+    if (audio_frames > 0 && audio == NULL) {
+        set_error(error, error_size, "the audio buffer is missing");
         return false;
     }
 
@@ -541,6 +741,17 @@ bool xgrid_mp4_write_file(const char *path, int width, int height, int fps,
     for (size_t i = 0; i < count; i++) {
         if (!xgrid_mp4_writer_add(writer, samples[i].data, samples[i].size,
                                   samples[i].keyframe, error, error_size)) {
+            (void)xgrid_mp4_writer_close(writer, error, error_size);
+            return false;
+        }
+    }
+
+    for (size_t offset = 0; offset < audio_frames;
+         offset += XGRID_MP4_AUDIO_RATE) {
+        size_t chunk = MIN((size_t)XGRID_MP4_AUDIO_RATE,
+                           audio_frames - offset);
+        if (!xgrid_mp4_writer_add_audio(writer, audio + offset * 2, chunk,
+                                        error, error_size)) {
             (void)xgrid_mp4_writer_close(writer, error, error_size);
             return false;
         }

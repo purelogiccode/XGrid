@@ -99,7 +99,7 @@ application.
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
 | **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux), nearest/bilinear/scanline/CRT filters, colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
-| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; video recording remains video-only in this release |
+| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
@@ -134,10 +134,10 @@ areas:
 | **Audio** | QEMU audio backends | Plus DirectSound device GUID selection and an `-audio-drivers` probe |
 | **Build** | Upstream Meson options | `xgrid_vulkan`/`xgrid_d3d11` switches, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
-The delta is recorded as 34 patches in
+The delta is recorded as 35 patches in
 [`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
-[`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 55 existing source/build
-files (about +6,159/-205 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
+[`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 56 existing source/build
+files (about +6,170/-205 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
 files and 97 files under `xgrid-core/`, including the vendored libchdr, libCCI
 and stb_image_write trees.
 

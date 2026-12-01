@@ -31,8 +31,8 @@ xemu/
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
-| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264 and the in-memory instant-replay ring. |
-| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer and replay ring used when x264 is not available. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and the in-memory instant-replay ring. |
+| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the replay ring used when x264 is not available. |
 | `abi/xgrid-core.c` | In-process host ABI, playback, recording/replay and save-state request bridge. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
@@ -241,6 +241,13 @@ MP4 stores 64-bit chunk offsets, so the container is not limited by the AVI
 1.0 4 GiB boundary. The AVI fallback keeps its 32-bit size limit and stops a
 file cleanly. The replay ring keeps encoded samples, not raw pictures, and caps
 at 7,200 frames. The shell only supplies paths and options.
+
+The APU's mixed frame buffer feeds the recorder as 48 kHz stereo S16LE. Live
+audio is spooled beside the video and resampled while it is muxed, so long
+recordings do not need a full copy in memory. The replay ring keeps its audio
+alongside the encoded frames. MP4 writes a QuickTime `sowt` PCM track; AVI
+writes an `auds` PCM stream. `scripts/recording-audio-check.ps1` verifies the
+track and A/V duration against a booted core.
 
 Input recording and replay are separate from the picture:
 

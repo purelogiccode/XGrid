@@ -124,6 +124,16 @@ pwsh -File scripts/memory-abi-check.ps1 -Disc 'D:\Games\Halo.iso'
 It writes a pattern into unused high RAM, verifies the read-back and polling
 hash, restores the original bytes and confirms an out-of-range request fails.
 
+The recording audio path has its own end-to-end check:
+
+```powershell
+pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso'
+```
+
+It records a short video through the ABI, then uses `ffprobe` to verify one
+48 kHz stereo PCM stream and matching audio/video durations. The script works
+with both the x264 MP4 build and the MJPEG AVI fallback.
+
 The core baseline and disc boot checks are in
 [The native core](core.md#build-and-validation).
 

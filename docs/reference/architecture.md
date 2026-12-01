@@ -17,8 +17,8 @@ the shell owns everything the user touches.
 ┌───────────────────────────▼──────────────────────────────────┐
 │ XGrid core (xemu 0.8.139 lineage + XGrid changes)            │
 │ QEMU TCG i386 · NV2A · MCPX · APU/ACI · IDE · USB · SMBus    │
-│ xgridiso · xgridcci · xgridchd · xgridzar · display/input   │
-│ record (H.264 MP4 / MJPEG AVI + replay) · ABI                │
+│ xgridiso · xgridcci · xgridchd · xgridzar · display/input    │
+│ record (H.264 MP4 / MJPEG AVI + audio + replay) · ABI        │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -50,7 +50,7 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `abi/xgrid-core.c` | In-process start/stop/join/version, playback and save-state bridge. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
-| `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, and the instant-replay ring. |
+| `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and the instant-replay ring. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 JPEG encoder (public domain or MIT), used by the AVI fallback. |
@@ -87,9 +87,9 @@ a **reference oracle** for validation. They are not the product path.
   `xgrid_core_set_frame_skip`, `xgrid_core_set_color_adjust`,
   `xgrid_core_set_geometry`); the shell never touches a pixel.
 - Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
-  H.264 MP4 video recording (MJPEG AVI fallback) with instant replay, core-side
-  `.xgin` input recording/replay, and RAM-only guest memory read/write/hash for
-  tools use the same ABI.
+  H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay,
+  core-side `.xgin` input recording/replay, and RAM-only guest memory
+  read/write/hash for tools use the same ABI.
 - QEMU's global state is single-use: the in-process core hosts one machine per
   shell. A later power-on falls back to the separate process with a log message
   and a toast; restart XGrid to use in-process features again.

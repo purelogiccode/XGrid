@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0040`; 34 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0041`; 35 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,9 +30,9 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 55 |
-| Lines added/removed in those files | about +6,159 / -205 |
-| Patch files in the current record | 34 |
+| Existing upstream source/build files changed | 56 |
+| Lines added/removed in those files | about +6,170 / -205 |
+| Patch files in the current record | 35 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
@@ -46,7 +46,7 @@ hooks.
 | Capability | Upstream xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
 | **Process model** | Standalone `xemu.exe` / `xemu` | Standalone binary **plus** `xgrid_core.dll` for in-process hosting |
-| **Shell integration** | None | Embedding, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
+| **Shell integration** | None | Embedding, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL **plus** the Direct3D 11 development backend, disabled in release; Vulkan keeps disk-backed SPIR-V and pipeline caches |
@@ -98,6 +98,7 @@ hooks.
 | `0038-ui-control-channel.patch` | Start the separate-process control channel beside the machine and stop it on shutdown | `ui/xemu.c` |
 | `0039-core-256mb-mem.patch` | Allow and map the experimental 256 MB `sys.mem_limit` value | `config_spec.yml`, `system/vl.c` |
 | `0040-ui-xmu-manager.patch` | Report memory-unit bind/unbind to the manager and restore cards on shell-bound pads | `ui/xemu-input.c` |
+| `0041-core-recording-audio.patch` | Feed the APU's mixed frame buffer to the video recorder | `hw/xbox/mcpx/apu/monitor.c` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -121,7 +122,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `memory/xgrid-memory.c`, `.h` | RAM-only guest physical memory read/write and a polling hash for tools. |
-| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback and the in-memory instant-replay ring. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and the in-memory instant-replay ring. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 and its LZMA decoder (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI 0.1, built against the host LZ4 (GPL-2.0-or-later). |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 baseline JPEG encoder (public domain or MIT). |
@@ -363,6 +364,7 @@ because they carry more than one feature.
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |
+| `hw/xbox/mcpx/apu/monitor.c` | Feed the mixed APU frame buffer to the core recorder. |
 | `hw/xbox/nv2a/nv2a.c` | Renderer `post_load` hook; Chihiro shader-cache game-name hook (currently a no-op). |
 | `hw/xbox/nv2a/nv2a.h` | Declares the hooks above. |
 | `hw/xbox/nv2a/pgraph/gl/display.c` | Black out rows below the guest surface and clamp presentation edge sampling. |

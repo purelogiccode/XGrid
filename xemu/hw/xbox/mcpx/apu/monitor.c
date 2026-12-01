@@ -19,6 +19,8 @@
 
 #include "apu_int.h"
 
+#include "../../../../xgrid-core/record/xgrid-record.h"
+
 void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
 {
     SDL_AudioSpec spec = {
@@ -72,6 +74,15 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
     if ((d->ep_frame_div + 1) % 8) {
         return;
     }
+
+    /*
+     * The same mixed buffer feeds the recorder's audio track. It is captured
+     * even when no host audio device opened, so headless recordings keep
+     * their sound.
+     */
+    xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
+                             sizeof(d->monitor.frame_buf) /
+                                 (sizeof(int16_t) * 2));
 
     if (d->monitor.stream) {
         float vu = pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);

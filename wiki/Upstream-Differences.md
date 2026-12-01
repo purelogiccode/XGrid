@@ -38,7 +38,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `xemu/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and virtual-time replayer.
 - `xemu/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `xemu/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
-- `xemu/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback and
+- `xemu/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio and
   the instant-replay ring.
 - `xemu/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1 and
   stb_image_write 1.16.
@@ -52,7 +52,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0037`:
+The current patch record is `xemu/xemu-patches/0007`-`0041`:
 
 | Patch | Area |
 | --- | --- |
@@ -90,8 +90,9 @@ The current patch record is `xemu/xemu-patches/0007`-`0037`:
 | 0038 | Start and stop the separate-process control channel |
 | 0039 | Allow the experimental 256 MB `sys.mem_limit` value |
 | 0040 | Report memory-unit bind/unbind and restore cards on shell-bound pads |
+| 0041 | Feed the APU's mixed audio to the video recorder |
 
-Fifty-five existing source/build files are changed, about +6,159/-205 lines.
+Fifty-six existing source/build files are changed, about +6,170/-205 lines.
 `ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
 gun, card and force-feedback input.
 

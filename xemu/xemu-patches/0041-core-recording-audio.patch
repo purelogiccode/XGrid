@@ -1,0 +1,29 @@
+diff --git a/xemu/hw/xbox/mcpx/apu/monitor.c b/xemu/hw/xbox/mcpx/apu/monitor.c
+index 730fcc9d..8fc35a45 100644
+--- a/xemu/hw/xbox/mcpx/apu/monitor.c
++++ b/xemu/hw/xbox/mcpx/apu/monitor.c
+@@ -19,6 +19,8 @@
+ 
+ #include "apu_int.h"
+ 
++#include "../../../../xgrid-core/record/xgrid-record.h"
++
+ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+ {
+     SDL_AudioSpec spec = {
+@@ -73,6 +75,15 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+         return;
+     }
+ 
++    /*
++     * The same mixed buffer feeds the recorder's audio track. It is captured
++     * even when no host audio device opened, so headless recordings keep
++     * their sound.
++     */
++    xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
++                             sizeof(d->monitor.frame_buf) /
++                                 (sizeof(int16_t) * 2));
++
+     if (d->monitor.stream) {
+         float vu = pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
+         SDL_SetAudioStreamGain(d->monitor.stream, vu);

@@ -50,7 +50,7 @@ and renderers.
 | Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
 | Console screenshots | Core-side with in-process hosting; canvas-only shell capture in a Windows separate process; whole-window fallback when no console or on Linux |
-| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture with in-process hosting; video is video-only in this release |
+| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture with in-process hosting; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process with its own window |
 | macOS core | Apple Silicon only; OpenGL/NULL, separate SDL window |

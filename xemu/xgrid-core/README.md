@@ -23,8 +23,8 @@ is a patch rebase, not a re-port.
 | `input/xgrid-input-record.c` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
 | `control/xgrid-control.c` | Token-authenticated loopback control channel for the separate-process host. |
-| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer and in-memory instant-replay ring; samples the core's composed picture and encodes through x264. |
-| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer and replay ring, used when x264 is not available. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer, PCM audio track and in-memory instant-replay ring; samples the core's composed picture and encodes through x264. |
+| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer, PCM audio stream and replay ring, used when x264 is not available. |
 | `abi/xgrid-core.c` | In-process ABI: starts one machine on its own thread, exposes stop/join/version, playback, disc, recording/replay and save-state requests. |
 | `abi-baseline.json` | Version, upstream commit and ABI export list checked by `scripts/core-baseline.ps1`. |
 | `thirdparty/libchdr/` | libchdr 0.3.0 (BSD-3-Clause, Copyright Romain Tisserand) and its small LZMA decoder, vendored so the build never fetches the network. |
@@ -87,6 +87,14 @@ ring capped at 7,200 frames; `xgrid_replay_save` writes the ring in the same
 container without clearing it. Live recording and the ring share one encode when
 both are due. For MP4, the ring is trimmed to its first keyframe when saved. The
 shell never receives the pixels; it only chooses paths and options.
+
+The APU's mixed frame buffer (`hw/xbox/mcpx/apu/monitor.c`) feeds
+`xgrid_record_audio_write()` with 48 kHz stereo S16LE samples. Live audio is
+buffered next to the output file; the replay ring keeps the same audio alongside
+its encoded frames. At finalization the recorder resamples the captured audio
+to the video duration in bounded blocks and writes a PCM track: QuickTime
+`sowt` in MP4 and an `auds` PCM stream in AVI. The monitor hook is patch-recorded
+in `xemu-patches/0041-core-recording-audio.patch`.
 
 The render hook is `xgrid_record_wants_frame()` in `ui/xui/main.cc`, which calls
 `RenderFramebufferToRgb()` from `ui/xui/gl-helpers.cc`. That helper refactors the

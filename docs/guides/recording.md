@@ -25,7 +25,8 @@ size. If the game changes resolution during a recording, the core finalizes the
 file and stops; start a new recording. The file is finalized when you stop,
 power off, close the game or close XGrid.
 
-Recordings are video-only. XGrid does not mix game audio into the video yet.
+Recordings include the core's mixed audio. The APU buffer is captured next to
+the video and muxed as 48 kHz stereo PCM; the shell never touches the samples.
 
 ## Instant replay
 
@@ -68,16 +69,19 @@ Builds without x264 use `.avi` instead. Two files written in the same second get
 
 ## Format and limits
 
-- Container: MP4 (`ftyp`/`mdat`/`moov`) with one H.264 video track when x264 is
-  available.
+- Container: MP4 (`ftyp`/`mdat`/`moov`) with one H.264 video track and one PCM
+  audio track when x264 is available.
 - Codec: H.264 High profile, 4:2:0, encoded by x264 in the core. The writer uses
   64-bit chunk offsets, so MP4 files are not limited by the AVI 1.0 4 GiB
   boundary.
 - Fallback: builds without x264 write AVI 1.0 (`RIFF`/`AVI `) with one MJPEG
-  video stream and one `idx1` index. AVI 1.0 uses 32-bit sizes, so the writer
-  stops cleanly at 4 GiB and leaves a playable file.
-- No audio stream is written. Tools such as VLC, mpv and FFmpeg read the files
-  as normal H.264 MP4 or MJPEG AVI.
+  video stream, one PCM audio stream and one `idx1` index. AVI 1.0 uses 32-bit
+  sizes, so the writer stops cleanly at 4 GiB and leaves a playable file.
+- Audio: 48 kHz, stereo, signed 16-bit PCM. MP4 uses the QuickTime `sowt`
+  sample entry, which FFmpeg, mpv and VLC read as `pcm_s16le`. AVI uses the
+  standard PCM `auds` stream.
+- If the emulator runs slower than wall-clock time while encoding, the captured
+  audio is resampled to the video duration so the tracks stay aligned.
 
 ## What is recorded
 
@@ -96,7 +100,7 @@ from the picture and is not part of the sampled texture.
 | The button is disabled | No console is running, or the core build does not export the recording ABI. |
 | A recording stops by itself | The game changed resolution, the disk is full, or an AVI fallback build reached its 4 GiB limit. The Activity log names the reason. |
 | `Ctrl+F9` reports an empty replay | Instant replay is off, the console just started (the ring has no frames yet), or the core is paused. |
-| The file plays without sound | Recording is video-only in this release. |
+| The file plays without sound | The guest may be muted or the title may be silent; the recorder captures the APU mix, not host volume. Check the core log and the game's audio settings. |
 | The replay is shorter than expected | The ring only holds the configured number of frames; a long pause or a slow host produces fewer samples. |
 
 ## Related pages

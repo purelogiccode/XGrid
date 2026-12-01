@@ -5,8 +5,9 @@
  *
  * The core captures its final composed picture and writes a video file. Builds
  * with x264 write H.264 in MP4; builds without it fall back to MJPEG AVI. A
- * second mode keeps the most recent encoded frames in memory; saving that ring
- * writes the same container. The shell never receives the pixels.
+ * second mode keeps the most recent encoded frames and audio in memory; saving
+ * that ring writes the same container. The shell never receives the pixels or
+ * audio samples.
  */
 
 #ifndef XGRID_RECORD_H
@@ -25,6 +26,8 @@ extern "C" {
 #define XGRID_REPLAY_MAX_SECONDS 120
 #define XGRID_RECORD_MAX_FPS 120
 #define XGRID_REPLAY_MAX_FRAMES 7200
+#define XGRID_RECORD_AUDIO_RATE 48000
+#define XGRID_RECORD_AUDIO_CHANNELS 2
 
 /* Returns the container extension this build writes: "mp4" or "avi". */
 const char *xgrid_record_file_extension(void);
@@ -51,6 +54,13 @@ bool xgrid_record_wants_frame(void);
  */
 bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
                             int64_t pts_us);
+
+/*
+ * Feeds mixed APU audio to the active live recording and/or replay ring.
+ * The format is always 48 kHz, stereo, signed 16-bit little-endian. The APU
+ * thread calls this; it is safe when neither mode is active.
+ */
+void xgrid_record_audio_write(const int16_t *samples, int frames);
 
 /* Starts or replaces the in-memory replay ring. */
 bool xgrid_replay_start(int seconds, int fps, int quality);

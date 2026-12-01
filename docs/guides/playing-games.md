@@ -129,7 +129,7 @@ or use **View → Save Instant Replay** to write the last 30 seconds from the
 core's replay buffer. Files go to `<data>/recordings/`.
 
 Recording and instant replay need in-process hosting because the shell never
-receives the picture. The recording is video-only in this release. See
+receives the picture. The recording includes the core's mixed audio. See
 [Video recording and instant replay](recording.md).
 
 Use **Emulation > Record Input...** to capture the pad stream for replay over a

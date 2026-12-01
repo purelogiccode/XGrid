@@ -3,9 +3,11 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The core writes a single AVC video track. Samples are stored as received by
- * x264 in AVCC form (4-byte NAL lengths). The index is written after the media
- * data, so a live recording only needs one open file and no temporary copy.
+ * The core writes one AVC video track and, when the recorder supplies it, one
+ * PCM S16LE audio track (48 kHz, stereo, QuickTime 'sowt' sample entry).
+ * Samples are stored as received by x264 in AVCC form (4-byte NAL lengths).
+ * The index is written after the media data, so a live recording only needs
+ * one open file and no temporary copy.
  */
 
 #ifndef XGRID_MP4_H
@@ -54,18 +56,32 @@ bool xgrid_mp4_writer_add(XGridMp4Writer *writer, const uint8_t *data,
                           size_t size, bool keyframe, char *error,
                           size_t error_size);
 
+/**
+ * Appends PCM audio frames (48 kHz, stereo, signed 16-bit little-endian).
+ * Call any number of times before closing. The audio track is written after
+ * whatever media data is already in the file, so video offsets stay valid.
+ *
+ * @return True on success.
+ */
+bool xgrid_mp4_writer_add_audio(XGridMp4Writer *writer,
+                                const int16_t *samples, size_t frames,
+                                char *error, size_t error_size);
+
 /** Patches the mdat size, writes the moov index and closes the file. */
 bool xgrid_mp4_writer_close(XGridMp4Writer *writer, char *error,
                             size_t error_size);
 
 /**
- * Writes a complete MP4 from samples held in memory.
+ * Writes a complete MP4 from samples held in memory, with optional PCM audio.
  *
+ * @param audio 48 kHz stereo S16LE frames, or NULL for no audio track.
+ * @param audio_frames Number of stereo frames in @p audio.
  * @return True on success.
  */
 bool xgrid_mp4_write_file(const char *path, int width, int height, int fps,
                           const uint8_t *avcc, size_t avcc_size,
                           const XGridMp4Sample *samples, size_t count,
+                          const int16_t *audio, size_t audio_frames,
                           char *error, size_t error_size);
 
 #ifdef __cplusplus

@@ -66,7 +66,7 @@ then handles Space and the shell mirrors the reported pace.
 
 - **F9** starts or stops a core-side MP4 video recording (MJPEG AVI without x264).
 - **Ctrl+F9** saves the last 30 seconds from the core's replay buffer.
-- Videos go to `<data>/recordings/`; recording is video-only in this release.
+- Videos go to `<data>/recordings/` and include the core's mixed audio.
 - Both need in-process hosting.
 - **Emulation > Record Input...** captures the pad stream for replay over a save
   state.

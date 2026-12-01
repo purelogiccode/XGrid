@@ -33,7 +33,7 @@ change next.
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states, disc changes and memory units |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
-| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; video recording remains video-only in this release |
+| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1–4, dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
@@ -82,7 +82,7 @@ The core can encode its composed picture to H.264 MP4 while you play, or to
 MJPEG AVI when the build has no x264, and it can keep a rolling instant-replay
 buffer in memory. `F9` starts or stops a recording; `Ctrl+F9` saves the last
 moments. The shell only selects the file and the rate, so the no-shell-frames
-rule still holds. Audio muxing is not part of this release.
+rule still holds. Recordings include the core's mixed audio as 48 kHz stereo PCM.
 
 Read [Video recording and instant replay](guides/recording.md).
 

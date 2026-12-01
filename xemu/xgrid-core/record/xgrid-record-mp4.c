@@ -10,6 +10,7 @@
 
 #include "qemu/osdep.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -24,6 +25,13 @@
 #define XGRID_RECORD_MAX_DIMENSION 16384
 #define XGRID_RECORD_MAX_QUALITY 100
 #define XGRID_RECORD_MIN_QUALITY 1
+
+#ifdef _WIN32
+#define record_fseek _fseeki64
+#else
+#define record_fseek(file, offset, whence) \
+    fseeko((file), (off_t)(offset), (whence))
+#endif
 
 typedef struct XGridEncodedFrame {
     uint8_t *data;
@@ -46,6 +54,7 @@ typedef struct XGridEncoder {
 } XGridEncoder;
 
 G_LOCK_DEFINE_STATIC(xgrid_record_lock);
+G_LOCK_DEFINE_STATIC(xgrid_audio_lock);
 
 static char record_error[512];
 static XGridEncoder *encoder;
@@ -53,11 +62,17 @@ static XGridEncoder *encoder;
 static struct {
     bool active;
     char path[XGRID_RECORD_MAX_PATH];
+    char audio_path[XGRID_RECORD_MAX_PATH + 16];
     int fps;
     int quality;
     int width;
     int height;
     int64_t last_pts;
+    uint64_t video_frames;
+    uint64_t audio_frames;
+    FILE *audio_file;
+    bool audio_failed;
+    bool audio_stop;
     XGridMp4Writer *writer;
 } live;
 
@@ -73,6 +88,10 @@ static struct {
     GQueue *frames;
     uint8_t *avcc;
     size_t avcc_size;
+    int16_t *audio;
+    size_t audio_capacity_frames;
+    size_t audio_start;
+    size_t audio_frames;
 } replay;
 
 static void record_clear_error(void)
@@ -99,6 +118,123 @@ const char *xgrid_record_last_error(void)
 const char *xgrid_record_file_extension(void)
 {
     return "mp4";
+}
+
+static void record_audio_close_locked(void)
+{
+    G_LOCK(xgrid_audio_lock);
+    live.audio_stop = true;
+    if (live.audio_file != NULL) {
+        fclose(live.audio_file);
+        live.audio_file = NULL;
+    }
+    if (live.audio_path[0] != '\0') {
+        remove(live.audio_path);
+        live.audio_path[0] = '\0';
+    }
+    live.audio_frames = 0;
+    live.audio_failed = false;
+    G_UNLOCK(xgrid_audio_lock);
+}
+
+static void record_replay_audio_push_locked(const int16_t *samples,
+                                            size_t frames)
+{
+    size_t capacity = replay.audio_capacity_frames;
+    const uint8_t *source = (const uint8_t *)samples;
+
+    if (replay.audio == NULL || capacity == 0) {
+        return;
+    }
+
+    /* The ring is filled in order; overflow drops the oldest frames. */
+
+    while (frames > 0) {
+        size_t tail = (replay.audio_start + replay.audio_frames) % capacity;
+        size_t chunk = MIN(frames, capacity - tail);
+        size_t overflow;
+
+        memcpy((uint8_t *)replay.audio + tail * 4, source, chunk * 4);
+        source += chunk * 4;
+        frames -= chunk;
+
+        overflow = replay.audio_frames + chunk;
+        if (overflow > capacity) {
+            size_t drop = overflow - capacity;
+            replay.audio_start = (replay.audio_start + drop) % capacity;
+            replay.audio_frames -= drop;
+        }
+        replay.audio_frames += chunk;
+    }
+}
+
+static int16_t *record_resample_audio(const int16_t *source,
+                                      size_t source_frames,
+                                      size_t target_frames)
+{
+    int16_t *result;
+
+    if (target_frames == 0) {
+        return NULL;
+    }
+
+    result = g_new0(int16_t, target_frames * 2);
+    if (source == NULL || source_frames == 0) {
+        return result;
+    }
+
+    if (source_frames == target_frames) {
+        memcpy(result, source, target_frames * 4);
+        return result;
+    }
+
+    for (size_t i = 0; i < target_frames; i++) {
+        double position =
+            (double)i * (double)(source_frames - 1) /
+            (double)(target_frames > 1 ? target_frames - 1 : 1);
+        size_t index = (size_t)position;
+        double fraction = position - (double)index;
+
+        if (index >= source_frames - 1) {
+            index = source_frames - 1;
+            fraction = 0;
+        }
+
+        for (int channel = 0; channel < 2; channel++) {
+            double a = source[index * 2 + channel];
+            double b = index + 1 < source_frames
+                           ? source[(index + 1) * 2 + channel]
+                           : a;
+            double value = a + (b - a) * fraction;
+            result[i * 2 + channel] =
+                (int16_t)(value >= 0 ? value + 0.5 : value - 0.5);
+        }
+    }
+
+    return result;
+}
+
+void xgrid_record_audio_write(const int16_t *samples, int frames)
+{
+    size_t bytes;
+
+    if (samples == NULL || frames <= 0) {
+        return;
+    }
+
+    bytes = (size_t)frames * 4;
+    G_LOCK(xgrid_audio_lock);
+    if (!live.audio_stop && live.audio_file != NULL) {
+        if (fwrite(samples, 1, bytes, live.audio_file) == bytes) {
+            live.audio_frames += frames;
+        } else {
+            live.audio_failed = true;
+        }
+    }
+    if (replay.audio != NULL) {
+        record_replay_audio_push_locked(samples, (size_t)frames);
+    }
+    G_UNLOCK(xgrid_audio_lock);
 }
 
 static int64_t record_interval(int fps)
@@ -166,6 +302,13 @@ static void record_replay_clear_locked(void)
     g_free(replay.avcc);
     replay.avcc = NULL;
     replay.avcc_size = 0;
+    G_LOCK(xgrid_audio_lock);
+    g_free(replay.audio);
+    replay.audio = NULL;
+    replay.audio_capacity_frames = 0;
+    replay.audio_start = 0;
+    replay.audio_frames = 0;
+    G_UNLOCK(xgrid_audio_lock);
     replay.width = 0;
     replay.height = 0;
 }
@@ -514,7 +657,191 @@ static bool record_open_live_writer_locked(void)
         return false;
     }
 
+    G_LOCK(xgrid_audio_lock);
+    if (live.audio_file == NULL) {
+        snprintf(live.audio_path, sizeof(live.audio_path), "%s.audio.tmp",
+                 live.path);
+        live.audio_file = qemu_fopen(live.audio_path, "w+b");
+        if (live.audio_file == NULL) {
+            live.audio_path[0] = '\0';
+        } else {
+            live.audio_stop = false;
+        }
+    }
+    G_UNLOCK(xgrid_audio_lock);
+
     return true;
+}
+
+static bool record_mux_resampled_audio(XGridMp4Writer *writer,
+                                       FILE *source_file,
+                                       size_t source_frames,
+                                       size_t target_frames, char *error,
+                                       size_t error_size)
+{
+    enum { OUTPUT_BLOCK_FRAMES = 8192 };
+    int16_t *input = NULL;
+    int16_t *output = NULL;
+    size_t input_capacity = 0;
+    size_t output_pos = 0;
+    double ratio = 0;
+    bool ok = false;
+
+    if (source_frames == 0 || target_frames == 0) {
+        return true;
+    }
+
+    if (source_frames > 1 && target_frames > 1) {
+        ratio = (double)(source_frames - 1) / (double)(target_frames - 1);
+        double needed = (double)(OUTPUT_BLOCK_FRAMES - 1) * ratio + 3.0;
+        if (needed > (double)(SIZE_MAX / 4)) {
+            snprintf(error, error_size, "the audio is too large to resample");
+            return false;
+        }
+        input_capacity = (size_t)needed;
+    }
+    if (input_capacity < 2) {
+        input_capacity = 2;
+    }
+    if (input_capacity > source_frames) {
+        input_capacity = source_frames;
+    }
+
+    input = g_try_malloc(input_capacity * 4);
+    output = g_try_malloc(OUTPUT_BLOCK_FRAMES * 4);
+    if (input == NULL || output == NULL) {
+        snprintf(error, error_size, "not enough memory for the audio");
+        goto out;
+    }
+
+    while (output_pos < target_frames) {
+        size_t out_count = MIN((size_t)OUTPUT_BLOCK_FRAMES,
+                               target_frames - output_pos);
+        double denominator =
+            target_frames > 1 ? (double)(target_frames - 1) : 1.0;
+        double first_pos =
+            (double)output_pos * (double)(source_frames - 1) / denominator;
+        double last_pos =
+            (double)(output_pos + out_count - 1) *
+            (double)(source_frames - 1) / denominator;
+        size_t input_start = (size_t)first_pos;
+        size_t input_end = (size_t)ceil(last_pos) + 1;
+        size_t input_frames;
+
+        if (input_end >= source_frames) {
+            input_end = source_frames - 1;
+        }
+        input_frames = input_end - input_start + 1;
+
+        if (input_frames > input_capacity) {
+            int16_t *grown = g_try_realloc(input, input_frames * 4);
+            if (grown == NULL) {
+                snprintf(error, error_size,
+                         "not enough memory for the audio");
+                goto out;
+            }
+            input = grown;
+            input_capacity = input_frames;
+        }
+
+        if (record_fseek(source_file, (int64_t)input_start * 4, SEEK_SET) !=
+            0) {
+            snprintf(error, error_size, "could not read the captured audio");
+            goto out;
+        }
+        size_t got = fread(input, 4, input_frames, source_file);
+        if (got < input_frames) {
+            memset((uint8_t *)input + got * 4, 0,
+                   (input_frames - got) * 4);
+        }
+
+        for (size_t i = 0; i < out_count; i++) {
+            double position =
+                (double)(output_pos + i) * (double)(source_frames - 1) /
+                denominator;
+            size_t index = (size_t)position;
+            double fraction = 0;
+            size_t relative;
+
+            if (index >= source_frames - 1) {
+                index = source_frames - 1;
+            } else {
+                fraction = position - (double)index;
+            }
+            relative = index - input_start;
+
+            for (int channel = 0; channel < 2; channel++) {
+                double a = input[relative * 2 + channel];
+                double b = index + 1 < source_frames
+                               ? input[(relative + 1) * 2 + channel]
+                               : a;
+                double value = a + (b - a) * fraction;
+                output[i * 2 + channel] =
+                    (int16_t)(value >= 0 ? value + 0.5 : value - 0.5);
+            }
+        }
+
+        if (!xgrid_mp4_writer_add_audio(writer, output, out_count, error,
+                                        error_size)) {
+            goto out;
+        }
+        output_pos += out_count;
+    }
+
+    ok = true;
+out:
+    g_free(input);
+    g_free(output);
+    return ok;
+}
+
+static void record_mux_live_audio_locked(void)
+{
+    uint64_t expected;
+    size_t captured;
+    bool audio_ready;
+    char error[256];
+
+    if (live.writer == NULL || live.audio_file == NULL ||
+        live.video_frames == 0) {
+        record_audio_close_locked();
+        return;
+    }
+
+    expected = (live.video_frames * 48000u + (uint64_t)live.fps / 2) /
+               (uint64_t)live.fps;
+    if (expected > UINT32_MAX) {
+        record_set_error("the recording is too long to index its audio");
+        record_audio_close_locked();
+        return;
+    }
+
+    G_LOCK(xgrid_audio_lock);
+    live.audio_stop = true;
+    captured = (size_t)live.audio_frames;
+    audio_ready = fflush(live.audio_file) == 0 &&
+                  fseek(live.audio_file, 0, SEEK_SET) == 0;
+    G_UNLOCK(xgrid_audio_lock);
+
+    if (captured == 0 || captured > SIZE_MAX / 4 ||
+        expected > SIZE_MAX / 4) {
+        record_audio_close_locked();
+        return;
+    }
+
+    if (!audio_ready) {
+        record_set_error("could not rewind the captured audio");
+        record_audio_close_locked();
+        return;
+    }
+
+    if (!record_mux_resampled_audio(
+            live.writer, live.audio_file, captured, (size_t)expected, error,
+            sizeof(error))) {
+        record_set_error("%s", error[0] != '\0' ? error :
+                                                   "could not mux the audio");
+    }
+    record_audio_close_locked();
 }
 
 static void record_replay_push_locked(const uint8_t *data, size_t size,
@@ -552,6 +879,8 @@ static void record_dispatch_sample_locked(const uint8_t *data, size_t size,
             (void)xgrid_mp4_writer_close(live.writer, error, sizeof(error));
             live.writer = NULL;
             live.active = false;
+        } else {
+            live.video_frames++;
         }
     }
 
@@ -592,6 +921,7 @@ static void record_stop_live_locked(void)
     }
 
     record_drain_encoder_locked();
+    record_mux_live_audio_locked();
 
     if (live.writer != NULL) {
         char error[256];
@@ -608,6 +938,7 @@ static void record_stop_live_locked(void)
     live.width = 0;
     live.height = 0;
     live.last_pts = 0;
+    live.video_frames = 0;
 
     if (!replay.active) {
         record_encoder_close();
@@ -648,12 +979,14 @@ bool xgrid_record_start(const char *path, int fps, int quality)
         record_encoder_close();
     }
 
+    record_audio_close_locked();
     live.active = true;
     live.fps = fps;
     live.quality = quality;
     live.width = 0;
     live.height = 0;
     live.last_pts = 0;
+    live.video_frames = 0;
     snprintf(live.path, sizeof(live.path), "%s", path);
 
     if (encoder != NULL) {
@@ -811,6 +1144,8 @@ bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
                 record_encoder_close();
             }
             ok = false;
+        } else {
+            live.video_frames++;
         }
         live.last_pts = record_next_pts(live.last_pts, live.fps, now);
     }
@@ -865,6 +1200,13 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
     replay.width = 0;
     replay.height = 0;
     replay.last_pts = 0;
+    G_LOCK(xgrid_audio_lock);
+    replay.audio_capacity_frames = (size_t)seconds * 48000u;
+    replay.audio = g_try_malloc0(replay.audio_capacity_frames * 4);
+    if (replay.audio == NULL) {
+        replay.audio_capacity_frames = 0;
+    }
+    G_UNLOCK(xgrid_audio_lock);
     replay.max_frames = (uint32_t)seconds * (uint32_t)fps;
     if (replay.max_frames > XGRID_REPLAY_MAX_FRAMES) {
         replay.max_frames = XGRID_REPLAY_MAX_FRAMES;
@@ -910,14 +1252,40 @@ int xgrid_replay_frame_count(void)
     return count;
 }
 
+static size_t record_replay_audio_extract_locked(int16_t *destination,
+                                                 size_t max_frames)
+{
+    size_t capacity = replay.audio_capacity_frames;
+    size_t available;
+    size_t start;
+    size_t first;
+
+    if (replay.audio == NULL || capacity == 0 || replay.audio_frames == 0) {
+        return 0;
+    }
+
+    available = MIN(max_frames, replay.audio_frames);
+    start = (replay.audio_start + replay.audio_frames - available) % capacity;
+    first = MIN(available, capacity - start);
+
+    memcpy(destination, (uint8_t *)replay.audio + start * 4, first * 4);
+    if (available > first) {
+        memcpy((uint8_t *)destination + first * 4, replay.audio,
+               (available - first) * 4);
+    }
+    return available;
+}
+
 bool xgrid_replay_save(const char *path)
 {
     bool ok = false;
     guint first = 0;
     guint count;
     XGridMp4Sample *samples;
+    int16_t *audio = NULL;
     char error[256];
     size_t sample_count;
+    size_t audio_frames = 0;
 
     if (path == NULL || path[0] == '\0') {
         record_set_error("invalid replay path");
@@ -954,13 +1322,39 @@ bool xgrid_replay_save(const char *path)
         samples[i].keyframe = frame->keyframe;
     }
 
+    if (replay.audio != NULL) {
+        audio_frames = (sample_count * 48000u + (size_t)replay.fps / 2) /
+                       (size_t)replay.fps;
+
+        if (audio_frames > 0 && audio_frames <= UINT32_MAX) {
+            size_t available;
+
+            G_LOCK(xgrid_audio_lock);
+            available = MIN(audio_frames, replay.audio_frames);
+            if (available > 0) {
+                int16_t *source = g_new(int16_t, available * 2);
+                available = record_replay_audio_extract_locked(source, available);
+                G_UNLOCK(xgrid_audio_lock);
+                audio = record_resample_audio(source, available, audio_frames);
+                g_free(source);
+            } else {
+                G_UNLOCK(xgrid_audio_lock);
+                audio_frames = 0;
+            }
+        } else {
+            audio_frames = 0;
+        }
+    }
+
     ok = xgrid_mp4_write_file(path, replay.width, replay.height, replay.fps,
                               replay.avcc, replay.avcc_size, samples,
-                              sample_count, error, sizeof(error));
+                              sample_count, audio, audio_frames, error,
+                              sizeof(error));
     if (!ok) {
         record_set_error(
             "%s", error[0] != '\0' ? error : "could not write the replay MP4");
     }
+    g_free(audio);
     g_free(samples);
 
 out:

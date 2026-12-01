@@ -42,7 +42,7 @@ replay and guest memory still need the Windows in-process core.
 Yes, with in-process core hosting on Windows. Press `F9` to start or stop an
 MP4 video recording (MJPEG AVI without x264) and `Ctrl+F9` to save the last
 moments from the core's replay buffer. Files go to `<data>/recordings/`.
-Recording is video-only in this release and needs the in-process core because
+Recording includes the core's audio and needs the in-process core because
 the shell never receives the picture. See
 [Video recording and instant replay](../guides/recording.md).
 

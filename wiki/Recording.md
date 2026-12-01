@@ -44,7 +44,10 @@ Videos are written to `<data>/recordings/`:
 Builds without x264 use `.avi` instead. A file is finalized when you stop, power
 off, close the game or close XGrid. MP4 uses 64-bit chunk offsets and is not
 limited by the AVI 1.0 4 GiB boundary; the AVI fallback stops cleanly at that
-limit. Audio is not included in this release.
+limit. Recordings include the core's APU mix as 48 kHz stereo PCM: a `sowt`
+PCM track in MP4 and an `auds` PCM stream in AVI. FFmpeg, mpv and VLC read both.
+Captured audio is resampled to the video duration when the host runs slower
+than wall-clock time, so the tracks stay aligned.
 
 Input recording is a separate core feature; see
 [Input recording and replay](Input-Recording).
