@@ -60,6 +60,9 @@ update; a busy core must never block the UI.
    reparented core window only for a Chihiro launch, which reads SDL input
    directly. `XSetInputFocus` is followed by `XSync` and an `XGetInputFocus`
    check because the map is asynchronous.
+6. [x] Give the core window an empty X11 input shape for Xbox launches, so a
+   click on the picture cannot let SDL grab the keyboard. This mirrors the
+   Windows `WS_EX_TRANSPARENT` style; a Chihiro keeps the normal input shape.
 
 ### Linux Wayland
 

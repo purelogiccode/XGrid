@@ -165,7 +165,10 @@ preview while parity, performance and packaging work continues; see
 - [x] Add the **Next disc** command and a **Disc N of M** indicator for the
       running playlist; the playlist entry stays selected across the swap.
 - [ ] Add the automatic "insert disc" prompt for the next playlist disc. The
-      manual swap through the ABI remains the fallback.
+      manual swap through the ABI remains the fallback. Xbox software shows the
+      swap screen itself and usually leaves the virtual tray closed, so the
+      guest gives the host no reliable signal; revisit with a title-tested tray
+      or read probe rather than guessing from idle time.
 
 ### Platform
 
