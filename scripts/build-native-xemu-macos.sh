@@ -45,17 +45,13 @@ for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap sample
     fi
 done
 
-# GitHub's macOS image no longer carries working Carbon icon tools. QEMU's
-# entitlement step appends a resource-fork icon with Rez and SetFile; the icon
-# is cosmetic (the DMG supplies the application icon), and SetFile aborts the
-# build there. Provide no-op shims on CI hosts so codesign still runs.
+# GitHub's macOS image aborts inside QEMU's entitlement custom step (Rez,
+# SetFile and codesign), so build the unsigned executable and ad-hoc sign it.
+# The Finder icon and the HVF entitlement are not used by the Xbox core; the
+# DMG script signs the assembled application again.
+target=qemu-system-i386
 if [ "${CI:-}" = "true" ]; then
-    shim_dir=$(mktemp -d "${TMPDIR:-/tmp}/xgrid-tools.XXXXXX")
-    trap 'rm -rf "$shim_dir"' EXIT
-    printf '#!/bin/sh\nexit 0\n' > "$shim_dir/Rez"
-    printf '#!/bin/sh\nexit 0\n' > "$shim_dir/SetFile"
-    chmod 0755 "$shim_dir/Rez" "$shim_dir/SetFile"
-    export PATH="$shim_dir:$PATH"
+    target=qemu-system-i386-unsigned
 fi
 
 export CFLAGS="-DXBOX=1 -I$brew_prefix/include"
@@ -75,10 +71,15 @@ if [ -x build/pyvenv/bin/python ]; then
     build/pyvenv/bin/python -m pip install pyyaml >/dev/null 2>&1
 fi
 
-ninja -C build -j "$jobs" qemu-system-i386
+ninja -C build -j "$jobs" "$target"
 
 mkdir -p dist
-cp -f build/qemu-system-i386 dist/xemu
+if [ "$target" = qemu-system-i386-unsigned ]; then
+    cp -f build/qemu-system-i386-unsigned dist/xemu
+    codesign --force --sign - dist/xemu
+else
+    cp -f build/qemu-system-i386 dist/xemu
+fi
 cp -f build/subprojects/slirp/libslirp.0.dylib dist/
 chmod 0755 dist/xemu
 
