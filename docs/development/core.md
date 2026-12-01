@@ -215,8 +215,10 @@ int xgrid_core_get_stats(XGridCoreStats *stats);
 ```
 
 The snapshot carries guest flips, flip rate, last frame time, draw calls, VRAM
-size and the running XBE title ID. The Activity page shows it while a machine
-runs; older cores return no snapshot.
+size, the running XBE title ID and the WASAPI mode, buffer size and underrun
+count. The endpoint and buffer duration are written to the core log. The
+Activity page shows the counters while a machine runs; older cores return no
+snapshot.
 
 Recording and instant replay use the same core-owned picture. The render loop
 reads the composed texture back only when the configured sample is due. A build

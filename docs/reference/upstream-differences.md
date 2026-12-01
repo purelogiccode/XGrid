@@ -182,7 +182,7 @@ It is a **preview** backend. It is compiled only on Windows and only offered whe
 | File | Purpose |
 | --- | --- |
 | `block/blkmemory.c`, `include/block/blkmemory.h` | Memory-region-backed block driver used by the Chihiro DIMM. |
-| `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection and an underrun counter. |
+| `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection, device-loss recovery, an underrun counter and core statistics. |
 | `ui/xemu-run.h` | Fast-forward/shutdown entry points for the embedded core. |
 | `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |

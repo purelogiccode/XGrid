@@ -1,0 +1,34 @@
+/*
+ * XGrid WASAPI audio statistics.
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ * The shell reads these counters through the core ABI. They describe the
+ * selected WASAPI voice; no audio samples cross this interface.
+ */
+
+#ifndef XGRID_AUDIO_WASAPI_H
+#define XGRID_AUDIO_WASAPI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum WasapiAudioMode {
+    WASAPI_AUDIO_NONE = 0,
+    WASAPI_AUDIO_SHARED = 1,
+    WASAPI_AUDIO_EXCLUSIVE = 2,
+    WASAPI_AUDIO_SILENT = 3,
+} WasapiAudioMode;
+
+typedef struct WasapiAudioStats {
+    bool active;
+    WasapiAudioMode mode;
+    uint32_t buffer_frames;
+    uint32_t padding_frames;
+    uint64_t underruns;
+} WasapiAudioStats;
+
+/** Fills @p stats from the running WASAPI voice. */
+bool wasapi_audio_get_stats(WasapiAudioStats *stats);
+
+#endif /* XGRID_AUDIO_WASAPI_H */

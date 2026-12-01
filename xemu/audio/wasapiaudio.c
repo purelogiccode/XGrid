@@ -31,6 +31,7 @@
 
 #define AUDIO_CAP "wasapi"
 #include "audio_int.h"
+#include "wasapi.h"
 
 #define COBJMACROS
 #include <windows.h>
@@ -67,6 +68,8 @@ typedef struct WasapiVoiceOut {
     struct audsettings settings;
     Wasapi *s;
 } WasapiVoiceOut;
+
+static WasapiVoiceOut *wasapi_voice;
 
 static void wasapi_logerr(HRESULT hr, const char *fmt, ...)
 {
@@ -306,6 +309,18 @@ static int wasapi_open_device(Wasapi *s, Error **errp)
         }
     }
 
+    LPWSTR endpoint_id = NULL;
+    if (SUCCEEDED(IMMDevice_GetId(s->device, &endpoint_id)) &&
+        endpoint_id != NULL) {
+        gchar *utf8 = g_utf16_to_utf8((const gunichar2 *)endpoint_id, -1,
+                                      NULL, NULL, NULL);
+        if (utf8 != NULL) {
+            dolog("wasapi: endpoint %s\n", utf8);
+            g_free(utf8);
+        }
+        CoTaskMemFree(endpoint_id);
+    }
+
     hr = IMMDevice_Activate(s->device, &IID_IAudioClient, CLSCTX_ALL, NULL,
                             (void **)&s->client);
     if (FAILED(hr)) {
@@ -525,6 +540,7 @@ static int wasapi_init_out(HWVoiceOut *hw, struct audsettings *as,
         hw->samples = 1024;
         hw->size_emul = hw->samples * hw->info.bytes_per_frame;
         w->buffer_frames = hw->samples;
+        wasapi_voice = w;
         dolog("wasapi: no output endpoint; audio is discarded\n");
         return 0;
     }
@@ -549,9 +565,11 @@ static int wasapi_init_out(HWVoiceOut *hw, struct audsettings *as,
 
     hw->samples = w->buffer_frames;
     hw->size_emul = w->buffer_frames * hw->info.bytes_per_frame;
-    dolog("wasapi: %s %d Hz, %d channels, %u frames per buffer\n",
+    wasapi_voice = w;
+    dolog("wasapi: %s %d Hz, %d channels, %u frames (%.1f ms per buffer)\n",
           s->exclusive ? "exclusive" : "shared", as->freq, as->nchannels,
-          w->buffer_frames);
+          w->buffer_frames,
+          w->buffer_frames * 1000.0 / (double)as->freq);
     return 0;
 }
 
@@ -559,6 +577,9 @@ static void wasapi_fini_out(HWVoiceOut *hw)
 {
     WasapiVoiceOut *w = (WasapiVoiceOut *)hw;
 
+    if (wasapi_voice == w) {
+        wasapi_voice = NULL;
+    }
     if (w->s != NULL && w->s->client != NULL && w->started) {
         IAudioClient_Stop(w->s->client);
         IAudioClient_Reset(w->s->client);
@@ -723,6 +744,37 @@ static size_t wasapi_put_buffer_out(HWVoiceOut *hw, void *buf, size_t len)
     }
 
     return frames * hw->info.bytes_per_frame;
+}
+
+bool wasapi_audio_get_stats(WasapiAudioStats *stats)
+{
+    WasapiVoiceOut *w = wasapi_voice;
+    UINT32 padding = 0;
+
+    if (stats == NULL) {
+        return false;
+    }
+
+    memset(stats, 0, sizeof(*stats));
+    if (w == NULL || w->s == NULL) {
+        return false;
+    }
+
+    stats->active = true;
+    stats->buffer_frames = w->buffer_frames;
+    stats->underruns = qatomic_read(&w->underruns);
+
+    if (w->s->client == NULL) {
+        stats->mode = WASAPI_AUDIO_SILENT;
+        return true;
+    }
+
+    stats->mode = w->s->exclusive ? WASAPI_AUDIO_EXCLUSIVE
+                                  : WASAPI_AUDIO_SHARED;
+    if (SUCCEEDED(IAudioClient_GetCurrentPadding(w->s->client, &padding))) {
+        stats->padding_frames = padding;
+    }
+    return true;
 }
 
 static struct audio_pcm_ops wasapi_pcm_ops = {

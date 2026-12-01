@@ -242,19 +242,26 @@ public sealed class XemuCoreHostingTests : IDisposable
     [Fact]
     public void CoreStatistics_MatchesTheAbiSnapshot()
     {
-        Assert.Equal(32, Marshal.SizeOf<CoreStatistics>());
+        Assert.Equal(48, Marshal.SizeOf<CoreStatistics>());
 
         var empty = new CoreStatistics();
         Assert.Equal("--------", empty.TitleIdText);
         Assert.Equal(0u, empty.VramMegabytes);
+        Assert.Equal(string.Empty, empty.AudioModeText);
 
         var stats = new CoreStatistics
         {
             TitleId = 0x4D530004,
             VramBytes = 64u * 1024u * 1024u,
+            AudioMode = 1,
+            AudioBufferFrames = 480,
+            AudioUnderruns = 2,
         };
         Assert.Equal("4D530004", stats.TitleIdText);
         Assert.Equal(64u, stats.VramMegabytes);
+        Assert.Equal("shared", stats.AudioModeText);
+        Assert.Equal(480u, stats.AudioBufferFrames);
+        Assert.Equal(2ul, stats.AudioUnderruns);
     }
 
     public void Dispose()

@@ -38,6 +38,9 @@
 #include "../input/xgrid-input-record.h"
 #include "../record/xgrid-record.h"
 #include "../xmu/xgrid-xmu.h"
+#ifdef CONFIG_AUDIO_WASAPI
+#include "audio/wasapi.h"
+#endif
 
 /* The shell's default stack is smaller than a TCG thread wants. */
 #define XGRID_CORE_THREAD_STACK (8u * 1024u * 1024u)
@@ -1004,6 +1007,15 @@ XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats)
     if (xbe != NULL && xbe->cert != NULL) {
         stats->title_id = xbe->cert->m_titleid;
     }
+
+#ifdef CONFIG_AUDIO_WASAPI
+    WasapiAudioStats audio;
+    if (wasapi_audio_get_stats(&audio) && audio.active) {
+        stats->audio_mode = audio.mode;
+        stats->audio_buffer_frames = audio.buffer_frames;
+        stats->audio_underruns = audio.underruns;
+    }
+#endif
 
     return 0;
 }

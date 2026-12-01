@@ -218,6 +218,9 @@ uint32 draw_calls     draw calls in the last guest frame
 uint32 vram_bytes     emulated VRAM size
 uint32 title_id       running XBE title ID, zero before it is known
 uint32 reserved       zero
+uint32 audio_mode     WASAPI mode: 0 none, 1 shared, 2 exclusive, 3 silent
+uint32 audio_buffer_frames
+uint64 audio_underruns
 ```
 
 The counters come from the core's frame and NV2A profiling state. The shell

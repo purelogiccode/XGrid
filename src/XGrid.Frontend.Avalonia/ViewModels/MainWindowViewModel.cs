@@ -2099,6 +2099,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             string text = string.Create(
                 CultureInfo.InvariantCulture,
                 $"Title {stats.TitleIdText} · {stats.FrameRate} fps · {stats.FrameTimeMicroseconds / 1000.0:0.0} ms · {stats.FrameCount:N0} frames · {stats.DrawCalls:N0} draws · {stats.VramMegabytes} MB VRAM");
+            if (stats.AudioModeText.Length != 0)
+            {
+                text += string.Create(
+                    CultureInfo.InvariantCulture,
+                    $" | WASAPI {stats.AudioModeText} | {stats.AudioBufferFrames} frames | {stats.AudioUnderruns} underruns");
+            }
+
             if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))
             {
                 CoreStatsText = text;

@@ -280,7 +280,16 @@ typedef struct XGridCoreStats {
     uint32_t vram_bytes;    /* emulated VRAM size */
     uint32_t title_id;      /* running XBE title ID, 0 when unknown */
     uint32_t reserved;      /* zero */
+    uint32_t audio_mode;    /* XGridAudioMode: 0 none, 1 shared, 2 exclusive, 3 silent */
+    uint32_t audio_buffer_frames;
+    uint64_t audio_underruns;
 } XGridCoreStats;
+
+#if defined(__cplusplus)
+static_assert(sizeof(XGridCoreStats) == 48, "XGridCoreStats ABI");
+#else
+_Static_assert(sizeof(XGridCoreStats) == 48, "XGridCoreStats ABI");
+#endif
 
 /**
  * Fills @p stats with the running machine's counters.

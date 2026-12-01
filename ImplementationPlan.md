@@ -249,9 +249,10 @@ to `dsound`; DirectSound stays selectable. That default change is intentional.
 - [ ] Validate a physical endpoint unplug, replug and default-device change on
       a Windows host with audio; the notification registration and the silent
       no-endpoint fallback are covered by `core-smoke.ps1`.
-- [ ] Track buffer duration, padding and underruns. Expose mode, endpoint,
-      buffer duration and underrun count through the statistics ABI and the
-      Activity page, and write them to the core log.
+- [ ] Track buffer duration, padding and underruns. Mode, buffer size and
+      underruns are exposed through the statistics ABI and the Activity page;
+      the endpoint and buffer duration are written to the core log. Endpoint
+      and padding still need a dedicated audio detail view.
 - [ ] Add the instrumented soak: at least 10 minutes of a known 48 kHz stereo
       mix with zero underruns, plus a forced-stall run that proves the counter
       fires. Hosted Windows runners have no audio endpoint, so the soak runs on

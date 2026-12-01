@@ -31,10 +31,28 @@ public struct CoreStatistics
     /// <summary>Reserved for a later ABI revision; always zero.</summary>
     public uint Reserved;
 
+    /// <summary>WASAPI mode: 0 none, 1 shared, 2 exclusive, 3 silent.</summary>
+    public uint AudioMode;
+
+    /// <summary>WASAPI render buffer size in frames.</summary>
+    public uint AudioBufferFrames;
+
+    /// <summary>WASAPI underruns since the voice opened.</summary>
+    public ulong AudioUnderruns;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"
         : TitleId.ToString("X8", CultureInfo.InvariantCulture);
+
+    /// <summary>Gets the WASAPI mode label, or an empty string for no audio.</summary>
+    public readonly string AudioModeText => AudioMode switch
+    {
+        1 => "shared",
+        2 => "exclusive",
+        3 => "silent",
+        _ => string.Empty,
+    };
 
     /// <summary>Gets the emulated VRAM size in MiB.</summary>
     public readonly uint VramMegabytes => VramBytes / (1024u * 1024u);
