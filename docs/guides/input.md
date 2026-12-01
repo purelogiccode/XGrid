@@ -69,7 +69,9 @@ defaults** restores the shipped map; save the settings to apply it.
 
 The shell owns host input whenever it publishes the four pad records. A Chihiro
 launch bypasses that sink and reads its cabinet controls through the core's own
-SDL path, so one physical pad is never fed to both paths.
+SDL path, so one physical pad is never fed to both paths. On Windows and Linux
+X11 the picture is input-transparent: clicking it does not move keyboard focus
+to the core, so shortcuts and pad polling keep working.
 
 ### Stick and trigger options
 

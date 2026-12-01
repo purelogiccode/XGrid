@@ -37,6 +37,8 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 - The gamepad source per action applies to every player.
 - A Chihiro launch reads cabinet controls through the core's own SDL path
   instead of the shell sink.
+- On Windows and Linux X11 the picture is input-transparent, so clicking it
+  keeps focus and shortcuts on the shell.
 
 ## Sticks and triggers
 
