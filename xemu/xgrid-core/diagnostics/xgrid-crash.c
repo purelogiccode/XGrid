@@ -182,6 +182,48 @@ static LONG WINAPI xgrid_crash_filter(EXCEPTION_POINTERS *info)
         CloseHandle(file);
     }
 
+    /*
+     * A durable event: the in-memory ring dies with the process, so the crash
+     * is written as one JSON object beside the dump for the shell and tools.
+     */
+    {
+        char json_path[XGRID_CRASH_PATH_MAX];
+        char json[2048];
+        char dump_json[XGRID_CRASH_PATH_MAX];
+        size_t out = 0;
+        unsigned long code = 0;
+        const void *address = NULL;
+
+        if (info != NULL && info->ExceptionRecord != NULL) {
+            code = (unsigned long)info->ExceptionRecord->ExceptionCode;
+            address = info->ExceptionRecord->ExceptionAddress;
+        }
+
+        /* Backslashes become slashes so the path needs no JSON escaping. */
+        for (const char *p = dump_path; *p != '\0' && out + 2 < sizeof(dump_json);
+             p++) {
+            dump_json[out++] = *p == '\\' ? '/' : *p;
+        }
+        dump_json[out] = '\0';
+
+        snprintf(json_path, sizeof(json_path), "%s\\xgrid-crash-%s-%lu.json",
+                 g_crash_dir, stamp, (unsigned long)GetCurrentProcessId());
+        snprintf(json, sizeof(json),
+                 "{\"version\":1,\"type\":3,\"level\":2,\"sequence\":0,"
+                 "\"timestampMs\":%llu,\"value\":%lu,\"subsystem\":\"core\","
+                 "\"message\":\"unexpected exit\",\"dump\":\"%s\","
+                 "\"exception\":\"0x%08lx\",\"address\":\"%p\"}\n",
+                 (unsigned long long)time(NULL) * 1000, code, dump_json, code,
+                 address);
+
+        file = CreateFileA(json_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+        if (file != INVALID_HANDLE_VALUE) {
+            WriteFile(file, json, (DWORD)strlen(json), &written, NULL);
+            CloseHandle(file);
+        }
+    }
+
     fprintf(stderr, "xgrid-core: unexpected exit; %s\n", summary);
     fflush(stderr);
 
@@ -245,6 +287,29 @@ static void xgrid_crash_write_summary(int signal_number)
     frame_count = backtrace(frames, (int)(sizeof(frames) / sizeof(frames[0])));
     backtrace_symbols_fd(frames, frame_count, fd);
     close(fd);
+
+    /* One durable event object beside the report. */
+    {
+        char json_path[XGRID_CRASH_PATH_MAX];
+        char json[1024];
+        int jfd;
+
+        snprintf(json_path, sizeof(json_path), "%s/xgrid-crash-%s-%ld.json",
+                 g_crash_dir, stamp, (long)getpid());
+        snprintf(json, sizeof(json),
+                 "{\"version\":1,\"type\":3,\"level\":2,\"sequence\":0,"
+                 "\"timestampMs\":%llu,\"value\":%d,\"subsystem\":\"core\","
+                 "\"message\":\"unexpected exit\",\"signal\":%d,\"pid\":%ld,"
+                 "\"report\":\"%s\"}\n",
+                 (unsigned long long)time(NULL) * 1000, signal_number,
+                 signal_number, (long)getpid(), path);
+
+        jfd = open(json_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (jfd >= 0) {
+            (void)!write(jfd, json, strlen(json));
+            close(jfd);
+        }
+    }
 }
 
 static void xgrid_crash_signal(int signal_number)

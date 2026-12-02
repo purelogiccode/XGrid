@@ -50,8 +50,9 @@ read, so a damaged state file never blocks the console.
 When the native core dies unexpectedly it writes its own report first, because
 only the crashing process can describe its exit:
 
-- **Windows** writes `xemu/dumps/xgrid-crash-<time>-<pid>.dmp` (a minidump) and
-  the matching `.txt` summary with the exception code and address.
+- **Windows** writes `xemu/dumps/xgrid-crash-<time>-<pid>.dmp` (a minidump),
+  the matching `.txt` summary with the exception code and address, and a
+  `.json` event (`type: 3`, `level: 2`) for tools and the shell.
 - **Linux and macOS** write `xemu/dumps/xgrid-crash-<time>-<pid>.txt` with a
   backtrace, then re-raise the signal so the host's core-dump policy still
   applies.

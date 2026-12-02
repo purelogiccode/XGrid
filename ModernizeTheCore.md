@@ -71,14 +71,16 @@ transport is a codec over the same dispatcher.
       *Status:* every command (`PING`, `PAUSE`, `STEP`, `SPEED`, `SCREENSHOT`,
       `STOP`, `SNAPSHOT`, `DISC`, `XMU`, `STATS`) executes through the
       dispatcher; the line parser remains the transport's syntax decoder.
-- [~] **A5. Event stream.** A bounded event queue (`log`, `stats`, `error`,
+- [x] **A5. Event stream.** A bounded event queue (`log`, `stats`, `error`,
       `renderer`, `crash`, `state`) with a drop policy and a sequence number.
       The TCP transport writes JSON lines; the in-process transport delivers
       through a callback. One event schema for both.
       *Status:* the ring, in-process callback and three ABI calls exist;
       start/stop and notification/error events emit; the control channel
       returns the ring as a base64 JSON array through `EVENTS <sequence>`.
-      Crash events and the shell client remain.
+      The crash handler writes one durable `type: 3` JSON event beside the
+      dump; the in-memory ring cannot survive the process. The shell client is
+      complete (A7).
 - [ ] **A6. HTTP/JSON transport (optional).** A loopback HTTP listener that
       maps `POST /command` and `GET /events` onto A2/A5. Same token auth, same
       schema; no second implementation.

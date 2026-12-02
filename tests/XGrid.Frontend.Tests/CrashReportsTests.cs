@@ -43,6 +43,17 @@ public sealed class CrashReportsTests : IDisposable
     }
 
     [Fact]
+    public void Newest_IncludesTheCrashEventJson()
+    {
+        string reports = CrashReports.Directory(_directory);
+        Directory.CreateDirectory(reports);
+        string eventFile = Path.Combine(reports, "xgrid-crash-event.json");
+        File.WriteAllText(eventFile, "{}");
+
+        Assert.Equal(eventFile, CrashReports.Newest(_directory));
+    }
+
+    [Fact]
     public void Newest_IgnoresReportsFromBeforeTheFailedLaunch()
     {
         string reports = CrashReports.Directory(_directory);

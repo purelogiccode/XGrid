@@ -186,8 +186,9 @@ needs no firmware, GPU or audio endpoint:
 pwsh -File scripts/crash-report-check.ps1
 ```
 
-Windows must leave a `.dmp` and a `.txt` summary in the report folder; Linux and
-macOS must leave the backtrace summary.
+Windows must leave a `.dmp`, a `.txt` summary and a `.json` event in the
+report folder; Linux and macOS must leave the backtrace summary and the JSON
+event. The check parses the event and requires `type` 3 and `level` 2.
 
 ## Documentation gate
 

@@ -40,7 +40,8 @@ public static class CrashReports
             {
                 string extension = Path.GetExtension(path);
                 if (!extension.Equals(".dmp", StringComparison.OrdinalIgnoreCase)
-                    && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase))
+                    && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+                    && !extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

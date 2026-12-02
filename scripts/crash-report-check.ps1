@@ -76,5 +76,19 @@ if ($null -ne $dump) {
     Write-Host ("minidump: {0} ({1} bytes)" -f $dump.FullName, $dump.Length)
 }
 Write-Host "summary: $($summary.FullName)"
+
+$event = $reports | Where-Object Extension -eq '.json' | Select-Object -First 1
+if ($null -eq $event) {
+    throw 'The core wrote no crash event JSON.'
+}
+$payload = Get-Content $event.FullName -Raw | ConvertFrom-Json
+if ($payload.type -ne 3 -or $payload.level -ne 2) {
+    throw "The crash event has the wrong type or level: $($event.FullName)"
+}
+if ([string]::IsNullOrWhiteSpace($payload.message)) {
+    throw "The crash event has no message: $($event.FullName)"
+}
+Write-Host ("event: {0} ({1})" -f $event.FullName, $payload.message)
+
 Write-Output ("CRASH REPORT OK: exit {0}, {1} report(s)." -f $process.ExitCode, $reports.Count)
 exit 0
