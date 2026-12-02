@@ -257,7 +257,7 @@ static uint64_t lock_held_acc;
 static uint64_t lock_start;
 #endif
 
-void xemu_main_loop_lock(void)
+static void xemu_main_loop_lock(void)
 {
     qemu_mutex_lock_main_loop();
     bql_lock();
@@ -266,7 +266,7 @@ void xemu_main_loop_lock(void)
 #endif
 }
 
-void xemu_main_loop_unlock(void)
+static void xemu_main_loop_unlock(void)
 {
 #if DEBUG_XEMU_C
     lock_held_acc += qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - lock_start;
@@ -275,7 +275,7 @@ void xemu_main_loop_unlock(void)
     qemu_mutex_unlock_main_loop();
 }
 
-SDL_Window *xemu_get_window(void)
+static SDL_Window *xemu_get_window(void)
 {
     return m_window;
 }
@@ -464,12 +464,12 @@ static void toggle_full_screen(struct xemu_console *scon)
     set_full_screen(scon, !gui_fullscreen);
 }
 
-void xemu_toggle_fullscreen(void)
+static void xemu_toggle_fullscreen(void)
 {
     toggle_full_screen(&scon_list[0]);
 }
 
-int xemu_is_fullscreen(void)
+static int xemu_is_fullscreen(void)
 {
     return gui_fullscreen;
 }
@@ -1839,39 +1839,4 @@ int xemu_run(int argc, char **argv, bool library_mode)
 void xemu_request_shutdown(void)
 {
     qatomic_set(&xemu_stop_requested, true);
-}
-
-void xemu_eject_disc(Error **errp)
-{
-    Error *error = NULL;
-
-    xbox_smc_eject_button();
-    xemu_settings_set_string(&g_config.sys.files.dvd_path, "");
-
-    // Xbox software may request that the drive open, but do it now anyway
-    qmp_eject("ide0-cd1", NULL, true, false, &error);
-    if (error) {
-        error_propagate(errp, error);
-    }
-
-    xbox_smc_update_tray_state();
-}
-
-void xemu_load_disc(const char *path, Error **errp)
-{
-    Error *error = NULL;
-
-    // Ensure an eject sequence is always triggered so Xbox software reloads
-    xbox_smc_eject_button();
-    xemu_settings_set_string(&g_config.sys.files.dvd_path, "");
-
-    qmp_blockdev_change_medium("ide0-cd1", NULL, path, "raw", false, false,
-                               false, 0, &error);
-    if (error) {
-        error_propagate(errp, error);
-    } else {
-        xemu_settings_set_string(&g_config.sys.files.dvd_path, path);
-    }
-
-    xbox_smc_update_tray_state();
 }
