@@ -121,8 +121,8 @@ A command carries a protocol version, an id, up to four integer arguments and
 an optional text argument. The result carries a dispatcher status, an integer
 value and borrowed data/text. The dispatcher validates the request and runs the
 same handler the loopback control channel uses. The pause, step, speed,
-screenshot and stop exports are shims over that command; the snapshot, disc,
-memory-card and statistics exports still implement their operations directly.
+screenshot, snapshot, disc, memory-card and statistics exports are shims over
+that command. Only the paused-state query remains direct.
 
 The event ring is the other half of the contract:
 

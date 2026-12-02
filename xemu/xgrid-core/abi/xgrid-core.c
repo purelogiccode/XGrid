@@ -1003,7 +1003,7 @@ XGRID_CORE_EXPORT const char *xgrid_core_input_error(void)
     return xgrid_input_record_error();
 }
 
-XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats)
+int xgrid_internal_get_stats(XGridCoreStats *stats)
 {
     struct xbe *xbe;
     unsigned int history;
@@ -1096,7 +1096,7 @@ static void xgrid_stats_frame_percentiles(XGridCoreStatsEx *stats)
                                      : 0;
 }
 
-XGRID_CORE_EXPORT int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats,
+int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
                                               uint32_t size)
 {
     XGridCoreStats base;
@@ -1110,7 +1110,7 @@ XGRID_CORE_EXPORT int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats,
     if (size < sizeof(XGridCoreStatsEx)) {
         return -2;
     }
-    if (xgrid_core_get_stats(&base) != 0) {
+    if (xgrid_internal_get_stats(&base) != 0) {
         return -1;
     }
 
@@ -1436,7 +1436,7 @@ XGRID_CORE_EXPORT void xgrid_core_request_stop(void)
 }
 
 /** Queues attachment of a memory-unit image. */
-XGRID_CORE_EXPORT int xgrid_core_xmu_attach(int player, int slot,
+int xgrid_internal_xmu_attach(int player, int slot,
                                             const char *path)
 {
     return xgrid_core_xmu_request_start(XGRID_XMU_REQUEST_ATTACH, player, slot,
@@ -1444,14 +1444,14 @@ XGRID_CORE_EXPORT int xgrid_core_xmu_attach(int player, int slot,
 }
 
 /** Queues detachment of a memory unit. */
-XGRID_CORE_EXPORT int xgrid_core_xmu_detach(int player, int slot)
+int xgrid_internal_xmu_detach(int player, int slot)
 {
     return xgrid_core_xmu_request_start(XGRID_XMU_REQUEST_DETACH, player, slot,
                                         NULL);
 }
 
 /** Returns one of the XGRID_XMU_* status values. */
-XGRID_CORE_EXPORT int xgrid_core_xmu_status(void)
+int xgrid_internal_xmu_status(void)
 {
     int status;
 
@@ -1462,7 +1462,7 @@ XGRID_CORE_EXPORT int xgrid_core_xmu_status(void)
 }
 
 /** Returns the last memory-unit request's error text, or an empty string. */
-XGRID_CORE_EXPORT const char *xgrid_core_xmu_error(void)
+const char *xgrid_internal_xmu_error(void)
 {
     static char copy[sizeof(g_xmu_error)];
 
@@ -1473,7 +1473,7 @@ XGRID_CORE_EXPORT const char *xgrid_core_xmu_error(void)
 }
 
 /** Reports whether a slot currently holds a card. */
-XGRID_CORE_EXPORT int xgrid_core_xmu_attached(int player, int slot)
+int xgrid_internal_xmu_attached(int player, int slot)
 {
     if (player < 0 || player >= XGRID_XMU_PLAYERS ||
         slot < 0 || slot >= XGRID_XMU_SLOTS) {
@@ -1484,7 +1484,7 @@ XGRID_CORE_EXPORT int xgrid_core_xmu_attached(int player, int slot)
 }
 
 /** Copies the attached card's image path into the caller's buffer. */
-XGRID_CORE_EXPORT int xgrid_core_xmu_path(int player, int slot, char *buffer,
+int xgrid_internal_xmu_path(int player, int slot, char *buffer,
                                           size_t size)
 {
     if (player < 0 || player >= XGRID_XMU_PLAYERS ||
@@ -1496,19 +1496,19 @@ XGRID_CORE_EXPORT int xgrid_core_xmu_path(int player, int slot, char *buffer,
 }
 
 /** Queues a change of the inserted disc. */
-XGRID_CORE_EXPORT int xgrid_core_disc_load(const char *path)
+int xgrid_internal_disc_load(const char *path)
 {
     return xgrid_core_disc_request_start(XGRID_DISC_REQUEST_LOAD, path);
 }
 
 /** Queues an eject, leaving the drive connected and empty. */
-XGRID_CORE_EXPORT int xgrid_core_disc_eject(void)
+int xgrid_internal_disc_eject(void)
 {
     return xgrid_core_disc_request_start(XGRID_DISC_REQUEST_EJECT, NULL);
 }
 
 /** Returns one of the XGRID_DISC_* status values. */
-XGRID_CORE_EXPORT int xgrid_core_disc_status(void)
+int xgrid_internal_disc_status(void)
 {
     int status;
 
@@ -1519,7 +1519,7 @@ XGRID_CORE_EXPORT int xgrid_core_disc_status(void)
 }
 
 /** Returns the last disc request's error text, or an empty string. */
-XGRID_CORE_EXPORT const char *xgrid_core_disc_error(void)
+const char *xgrid_internal_disc_error(void)
 {
     static char copy[sizeof(g_disc_error)];
 
@@ -1530,33 +1530,33 @@ XGRID_CORE_EXPORT const char *xgrid_core_disc_error(void)
 }
 
 /** Queues a snapshot save under @p name. */
-XGRID_CORE_EXPORT int xgrid_core_snapshot_save(const char *name)
+int xgrid_internal_snapshot_save(const char *name)
 {
     return xgrid_core_snapshot_request_start(XGRID_SNAPSHOT_REQUEST_SAVE, name);
 }
 
 /** Queues a snapshot load. */
-XGRID_CORE_EXPORT int xgrid_core_snapshot_load(const char *name)
+int xgrid_internal_snapshot_load(const char *name)
 {
     return xgrid_core_snapshot_request_start(XGRID_SNAPSHOT_REQUEST_LOAD, name);
 }
 
 /** Queues a snapshot delete. */
-XGRID_CORE_EXPORT int xgrid_core_snapshot_delete(const char *name)
+int xgrid_internal_snapshot_delete(const char *name)
 {
     return xgrid_core_snapshot_request_start(XGRID_SNAPSHOT_REQUEST_DELETE,
                                              name);
 }
 
 /** Queues a refresh of the snapshot list. */
-XGRID_CORE_EXPORT int xgrid_core_snapshot_refresh(void)
+int xgrid_internal_snapshot_refresh(void)
 {
     return xgrid_core_snapshot_request_start(XGRID_SNAPSHOT_REQUEST_REFRESH,
                                              NULL);
 }
 
 /** Returns one of the XGRID_SNAPSHOT_* status values. */
-XGRID_CORE_EXPORT int xgrid_core_snapshot_status(void)
+int xgrid_internal_snapshot_status(void)
 {
     int status;
 
@@ -1567,7 +1567,7 @@ XGRID_CORE_EXPORT int xgrid_core_snapshot_status(void)
 }
 
 /** Returns the last request's error text, or an empty string. */
-XGRID_CORE_EXPORT const char *xgrid_core_snapshot_error(void)
+const char *xgrid_internal_snapshot_error(void)
 {
     /*
      * The shell asks from one thread; the copy keeps the text intact while
@@ -1582,7 +1582,7 @@ XGRID_CORE_EXPORT const char *xgrid_core_snapshot_error(void)
 }
 
 /** Returns how many snapshots the last refresh found. */
-XGRID_CORE_EXPORT int xgrid_core_snapshot_count(void)
+int xgrid_internal_snapshot_count(void)
 {
     int count;
 
@@ -1593,7 +1593,7 @@ XGRID_CORE_EXPORT int xgrid_core_snapshot_count(void)
 }
 
 /** Returns the name of snapshot @p index, or NULL when out of range. */
-XGRID_CORE_EXPORT const char *xgrid_core_snapshot_name(int index)
+const char *xgrid_internal_snapshot_name(int index)
 {
     const char *name = NULL;
 
@@ -1603,4 +1603,232 @@ XGRID_CORE_EXPORT const char *xgrid_core_snapshot_name(int index)
     }
     xgrid_core_snapshot_unlock();
     return name;
+}
+
+/*
+ * Public ABI shims for snapshots, discs, memory units and statistics.
+ *
+ * These build one dispatcher request and copy the result back into the flat
+ * ABI shape. The handlers call the internal functions above, so the command
+ * path never re-enters the dispatcher.
+ */
+static int xgrid_dispatch_request(uint32_t id, const int32_t *args,
+                                  uint32_t argc, const char *text,
+                                  XGridCommandResult *result)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = id,
+        .argc = argc,
+        .text = text,
+    };
+
+    for (uint32_t i = 0; i < argc; i++) {
+        command.args[i] = args[i];
+    }
+
+    return xgrid_core_command(&command, result);
+}
+
+static int xgrid_dispatch_only(uint32_t id, const int32_t *args, uint32_t argc,
+                               const char *text)
+{
+    XGridCommandResult result;
+
+    return xgrid_dispatch_request(id, args, argc, text, &result) ==
+                   XGRID_STATUS_OK
+               ? result.value
+               : -1;
+}
+
+static const char *xgrid_dispatch_string(uint32_t id, const int32_t *args,
+                                         uint32_t argc)
+{
+    XGridCommandResult result;
+
+    if (xgrid_dispatch_request(id, args, argc, NULL, &result) !=
+            XGRID_STATUS_OK ||
+        result.value != 0) {
+        return NULL;
+    }
+    return result.text;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_snapshot_save(const char *name)
+{
+    return xgrid_dispatch_only(XGRID_CMD_SNAPSHOT_SAVE, NULL, 0, name);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_snapshot_load(const char *name)
+{
+    return xgrid_dispatch_only(XGRID_CMD_SNAPSHOT_LOAD, NULL, 0, name);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_snapshot_delete(const char *name)
+{
+    return xgrid_dispatch_only(XGRID_CMD_SNAPSHOT_DELETE, NULL, 0, name);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_snapshot_refresh(void)
+{
+    return xgrid_dispatch_only(XGRID_CMD_SNAPSHOT_REFRESH, NULL, 0, NULL);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_snapshot_status(void)
+{
+    return xgrid_dispatch_only(XGRID_CMD_SNAPSHOT_STATUS, NULL, 0, NULL);
+}
+
+XGRID_CORE_EXPORT const char *xgrid_core_snapshot_error(void)
+{
+    const char *text =
+        xgrid_dispatch_string(XGRID_CMD_SNAPSHOT_ERROR, NULL, 0);
+    return text != NULL ? text : "";
+}
+
+XGRID_CORE_EXPORT int xgrid_core_snapshot_count(void)
+{
+    return xgrid_dispatch_only(XGRID_CMD_SNAPSHOT_COUNT, NULL, 0, NULL);
+}
+
+XGRID_CORE_EXPORT const char *xgrid_core_snapshot_name(int index)
+{
+    int32_t value = index;
+
+    return xgrid_dispatch_string(XGRID_CMD_SNAPSHOT_NAME, &value, 1);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_disc_load(const char *path)
+{
+    return xgrid_dispatch_only(XGRID_CMD_DISC_LOAD, NULL, 0, path);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_disc_eject(void)
+{
+    return xgrid_dispatch_only(XGRID_CMD_DISC_EJECT, NULL, 0, NULL);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_disc_status(void)
+{
+    return xgrid_dispatch_only(XGRID_CMD_DISC_STATUS, NULL, 0, NULL);
+}
+
+XGRID_CORE_EXPORT const char *xgrid_core_disc_error(void)
+{
+    const char *text = xgrid_dispatch_string(XGRID_CMD_DISC_ERROR, NULL, 0);
+    return text != NULL ? text : "";
+}
+
+XGRID_CORE_EXPORT int xgrid_core_xmu_attach(int player, int slot,
+                                            const char *path)
+{
+    int32_t args[2] = { player, slot };
+
+    return xgrid_dispatch_only(XGRID_CMD_XMU_ATTACH, args, 2, path);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_xmu_detach(int player, int slot)
+{
+    int32_t args[2] = { player, slot };
+
+    return xgrid_dispatch_only(XGRID_CMD_XMU_DETACH, args, 2, NULL);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_xmu_status(void)
+{
+    return xgrid_dispatch_only(XGRID_CMD_XMU_STATUS, NULL, 0, NULL);
+}
+
+XGRID_CORE_EXPORT const char *xgrid_core_xmu_error(void)
+{
+    const char *text = xgrid_dispatch_string(XGRID_CMD_XMU_ERROR, NULL, 0);
+    return text != NULL ? text : "";
+}
+
+XGRID_CORE_EXPORT int xgrid_core_xmu_attached(int player, int slot)
+{
+    int32_t args[2] = { player, slot };
+
+    return xgrid_dispatch_only(XGRID_CMD_XMU_ATTACHED, args, 2, NULL);
+}
+
+XGRID_CORE_EXPORT int xgrid_core_xmu_path(int player, int slot, char *buffer,
+                                          size_t size)
+{
+    int32_t args[2] = { player, slot };
+    const char *text;
+    size_t length;
+    size_t copied;
+
+    if (buffer == NULL || size == 0) {
+        return -1;
+    }
+
+    text = xgrid_dispatch_string(XGRID_CMD_XMU_PATH, args, 2);
+    if (text == NULL) {
+        return -1;
+    }
+
+    length = strlen(text);
+    copied = MIN(length, size - 1);
+    memcpy(buffer, text, copied);
+    buffer[copied] = '\0';
+    return (int)copied;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats)
+{
+    XGridCommandResult result;
+    const XGridCoreStatsEx *extended;
+
+    if (stats == NULL) {
+        return -1;
+    }
+
+    memset(stats, 0, sizeof(*stats));
+    if (xgrid_dispatch_request(XGRID_CMD_STATS, NULL, 0, NULL, &result) !=
+            XGRID_STATUS_OK ||
+        result.value != 0 || result.data == NULL) {
+        return -1;
+    }
+
+    extended = result.data;
+    stats->frame_count = extended->frame_count;
+    stats->frame_rate = extended->frame_rate;
+    stats->frame_time_us = extended->frame_time_us;
+    stats->draw_calls = extended->draw_calls;
+    stats->vram_bytes = extended->vram_bytes;
+    stats->title_id = extended->title_id;
+    stats->audio_mode = extended->audio_mode;
+    stats->audio_buffer_frames = extended->audio_buffer_frames;
+    stats->audio_frequency = extended->audio_frequency;
+    stats->audio_padding_frames = extended->audio_padding_frames;
+    stats->audio_underruns = extended->audio_underruns;
+    return 0;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats,
+                                              uint32_t size)
+{
+    XGridCommandResult result;
+    const XGridCoreStatsEx *extended;
+    uint32_t filled;
+
+    if (stats == NULL) {
+        return -3;
+    }
+    if (size < sizeof(*stats)) {
+        return -2;
+    }
+    if (xgrid_dispatch_request(XGRID_CMD_STATS, NULL, 0, NULL, &result) !=
+            XGRID_STATUS_OK ||
+        result.value != 0 || result.data == NULL) {
+        return -1;
+    }
+
+    extended = result.data;
+    filled = MIN(size, extended->struct_size);
+    memset(stats, 0, filled);
+    memcpy(stats, extended, filled);
+    return 0;
 }
