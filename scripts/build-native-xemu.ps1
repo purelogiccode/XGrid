@@ -184,14 +184,11 @@ if (-not (Test-Path $exe)) { throw "Build finished but $exe is missing." }
 $configHeader = Join-Path $tree 'build/config-host.h'
 $hasVulkan = (Test-Path $configHeader) -and
     [bool](Select-String -Path $configHeader -Pattern '^#define CONFIG_VULKAN\b' -Quiet)
-$hasD3D11 = (Test-Path $configHeader) -and
-    [bool](Select-String -Path $configHeader -Pattern '^#define CONFIG_D3D11\b' -Quiet)
 $version = if (Test-Path (Join-Path $tree 'XEMU_VERSION')) {
     (Get-Content (Join-Path $tree 'XEMU_VERSION') -TotalCount 1).Trim()
 }
 else { '' }
 $renderers = @()
-if ($hasD3D11) { $renderers += 'D3D11' }
 $renderers += 'OPENGL'
 if ($hasVulkan) { $renderers += 'VULKAN' }
 $renderers += 'NULL'

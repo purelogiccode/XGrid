@@ -159,6 +159,9 @@ try {
     $noticesPath = Join-Path $repo 'THIRD_PARTY_NOTICES.md'
     if (-not (Test-Path $noticesPath)) { Fail 'THIRD_PARTY_NOTICES.md is missing from the repository' }
     $notices = if (Test-Path $noticesPath) { Get-Content $noticesPath -Raw } else { '' }
+    if ($notices -match '(?i)d3dcompiler') {
+        Fail 'THIRD_PARTY_NOTICES.md still references d3dcompiler after the Direct3D 11 removal'
+    }
 
     # Every file whose header declares a port ("// Ported from" or
     # "// Derived from") must carry an SPDX line and be recorded in the notices
@@ -396,6 +399,9 @@ try {
         foreach ($name in $archive.Names.Keys) {
             if ($name -match '(^|/)References2(/|$)' -or $name -match 'dsp-oracle') {
                 Fail "$file ships a development-only path: $name"
+            }
+            if ($name -match '(?i)(^|/)d3dcompiler' -or $name -match '(?i)(^|/)d3d11\.dll$') {
+                Fail "$file ships a removed Direct3D 11 dependency: $name"
             }
             foreach ($ext in $forbiddenExtension) {
                 if ($name.EndsWith($ext, [StringComparison]::OrdinalIgnoreCase)) {

@@ -245,8 +245,11 @@ vice versa; the check fails on a violation.
 
 ## H. Packaging and release
 
-- [ ] **H1. Dependency audit.** After the D3D11 removal, drop `d3dcompiler`
+- [x] **H1. Dependency audit.** After the D3D11 removal, drop `d3dcompiler`
       from the Windows runtime notes and verify no package references it.
+      *Status:* the native build script no longer probes `CONFIG_D3D11`, the
+      notices no longer claim `d3dcompiler_47.dll`, and `package-verify.ps1`
+      rejects a stale notices line or a shipped `d3dcompiler`/`d3d11.dll`.
 - [ ] **H2. Signing.** Code-sign the Windows executables and installer;
       document the SmartScreen/Gatekeeper path.
 - [ ] **H3. SBOM.** Keep CycloneDX per RID and the `osv-scanner` pass green.
