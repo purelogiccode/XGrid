@@ -67,6 +67,9 @@ block_ss.add(files('block/xgridzar.c'))
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 
+# Renderer-neutral frame surface and the presentation sink contract.
+system_ss.add(files('display/xgrid-frame-sink.c'))
+
 # Host input source (port 1 pad from the shell) and its recorder/replayer.
 system_ss.add(files(
   'input/xgrid-input.c',

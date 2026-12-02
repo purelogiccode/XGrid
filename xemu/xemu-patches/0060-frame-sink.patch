@@ -1,0 +1,92 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 6285fad6..b1ce4e63 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -47,6 +47,7 @@
+ #include "system/cpu-timers.h"
+ #include "xemu-present.hh"
+ #include "../xgrid-core/events/xgrid-events.h"
++#include "../xgrid-core/display/xgrid-frame-sink.h"
+ #include "xemu-input.h"
+ #include "xemu-settings.h"
+ #include "xemu-snapshots.h"
+@@ -1073,6 +1074,43 @@ static void present_advance(int64_t now)
+     }
+ }
+ 
++/*
++ * The GL sink owns filtering and presentation for GL-texture frames. A
++ * Vulkan sink will register the same contract when the backend publishes a
++ * VK_IMAGE; the render loop does not change.
++ */
++static bool xemu_gl_sink_present(void *opaque, const XGridFrameSurface *frame,
++                                 int width, int height, bool flip)
++{
++    (void)opaque;
++
++    if (frame == NULL || frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
++        return false;
++    }
++
++    xemu_present_frame((GLuint)frame->handle, width, height, flip);
++    return true;
++}
++
++static bool xemu_gl_sink_screenshot(void *opaque,
++                                    const XGridFrameSurface *frame, bool flip)
++{
++    (void)opaque;
++
++    if (frame == NULL || frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
++        return false;
++    }
++
++    xemu_present_save_screenshot((GLuint)frame->handle, flip);
++    return true;
++}
++
++static const XGridFrameSink g_xemu_gl_sink = {
++    .version = XGRID_FRAME_SINK_VERSION,
++    .present = xemu_gl_sink_present,
++    .save_screenshot = xemu_gl_sink_screenshot,
++};
++
+ /**
+  * Renders the main interface. Usually called from the main thread,
+  * but may sometimes be called from another thread.
+@@ -1120,6 +1158,12 @@ static bool gl_render_frame(struct xemu_console *scon)
+         xemu_main_loop_unlock();
+     }
+ 
++    if (frame_surface.kind == XGRID_FRAME_KIND_NONE) {
++        /* The VGA fallback is a plain GL texture as well. */
++        frame_surface.kind = XGRID_FRAME_KIND_GL_TEXTURE;
++        frame_surface.handle = (intptr_t)tex;
++    }
++
+     /*
+      * A clear only covers the scissor rectangle and only writes enabled color
+      * channels. The HUD and guest paths leave both in arbitrary states, and a
+@@ -1149,11 +1193,12 @@ static bool gl_render_frame(struct xemu_console *scon)
+     int present_w = 0, present_h = 0;
+     SDL_GetWindowSizeInPixels(m_window, &present_w, &present_h);
+     if (present_w > 0 && present_h > 0) {
+-        xemu_present_frame(tex, present_w, present_h, flip_required);
++        (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
++                                       flip_required);
+     }
+     if (screenshot_pending) {
+         screenshot_pending = false;
+-        xemu_present_save_screenshot(tex, flip_required);
++        (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
+     }
+     xemu_main_loop_unlock();
+ 
+@@ -1460,6 +1505,7 @@ static void display_early_init(DisplayOptions *o)
+     win32_dxgi_present_init(m_window);
+ #endif
+     xemu_present_init();
++    xgrid_frame_sink_register(&g_xemu_gl_sink);
+ }
+ 
+ static const DisplayChangeListenerOps dcl_gl_ops = {

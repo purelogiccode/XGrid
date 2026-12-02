@@ -102,22 +102,25 @@ implementation; no new env var or export is needed for a new feature.
 - [x] **B1. Frame surface type.** `xgrid-core/display/xgrid-frame.h`:
       native handle(s), kind (GL texture, Vulkan image, DXGI shared texture,
       memory), format, size, orientation, colour space, fence and owner.
-- [~] **B2. Sink vtable.** `submit`, `acquire`, `release`, `resize`,
+- [x] **B2. Sink vtable.** `submit`, `acquire`, `release`, `resize`,
       `shutdown`. The display path calls only this interface.
-      *Status:* the source side (`XGridFrameSurface` and the renderer op) is
-      in place; the presentation sink is still the direct GL path.
+      *Status:* `xgrid_frame_sink` receives the surface for presentation and
+      screenshots; the GL sink lives in `ui/xemu.c`. A Vulkan sink registers
+      the same contract.
 - [x] **B3. GL backend.** Publish its display texture as a frame surface;
       remove `GLuint` from the renderer ops.
 - [ ] **B4. Vulkan backend.** Publish the Vulkan image directly (Win32
       handle, X11 DRI3/DMABUF, macOS IOSurface later); delete the
       `glTexStorageMem2DEXT` bridge in `vk/display.c`.
-- [ ] **B5. Presentation filters.** Move the filter/colour/geometry pass
+- [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
+      *Status:* the GL filter/present pass runs behind the GL sink; a Vulkan
+      sink has no filter pass yet.
 - [ ] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip in
       `pgraph.c`; a late frame is dropped, not waited on.
-- [ ] **B7. Screenshots and thumbnails.** They read the frame surface through
+- [x] **B7. Screenshots and thumbnails.** They read the frame surface through
       the sink, not a GL texture name.
 - [ ] **B8. Platform presenters.** `host/window` implementations for Windows
       (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
