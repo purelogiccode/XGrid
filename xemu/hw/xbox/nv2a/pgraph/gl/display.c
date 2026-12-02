@@ -425,7 +425,7 @@ void pgraph_gl_sync(NV2AState *d)
     qemu_event_set(&d->pgraph.sync_complete);
 }
 
-int pgraph_gl_get_framebuffer_surface(NV2AState *d)
+bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
@@ -440,7 +440,7 @@ int pgraph_gl_get_framebuffer_surface(NV2AState *d)
         d, d->pcrtc.start + vga_display_params.line_offset);
     if (surface == NULL || !surface->color) {
         qemu_mutex_unlock(&d->pfifo.lock);
-        return 0;
+        return false;
     }
 
     assert(surface->color);
@@ -458,5 +458,11 @@ int pgraph_gl_get_framebuffer_surface(NV2AState *d)
     qemu_mutex_unlock(&d->pfifo.lock);
     qemu_event_wait(&d->pgraph.sync_complete);
 
-    return r->gl_display_buffer;
+    if (r->gl_display_buffer == 0) {
+        return false;
+    }
+
+    frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
+    frame->handle = (intptr_t)r->gl_display_buffer;
+    return true;
 }

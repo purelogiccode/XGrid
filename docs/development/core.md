@@ -75,6 +75,14 @@ compiled in `xgrid-core.json`. Direct3D 11 was a Windows-only development
 backend and has been removed; Vulkan covers Windows on the same source as the
 other platforms.
 
+Every presented frame is published as an `XGridFrameSurface`
+(`xgrid-core/display/xgrid-frame.h`): a versioned, pointer-free description
+with a kind (GL texture, Vulkan image or CPU memory), format, size, native
+handle, memory pointer and a fence slot. `nv2a_get_framebuffer_surface()` fills
+it and the display path reads only that contract. OpenGL and Vulkan publish a
+GL texture today (Vulkan through its external-memory interop); publishing the
+Vulkan image directly is the next step and does not change the display code.
+
 ## Shell cover art
 
 The shell resolves cover art without touching the emulated picture:

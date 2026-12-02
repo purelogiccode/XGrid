@@ -142,7 +142,8 @@ static void pgraph_null_surface_update(NV2AState *d, bool upload,
 {
 }
 
-static int pgraph_null_get_framebuffer_surface(NV2AState *d)
+static bool pgraph_null_get_framebuffer_surface(NV2AState *d,
+                                                  XGridFrameSurface *frame)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHNullState *r = pg->null_renderer_state;
@@ -157,10 +158,12 @@ static int pgraph_null_get_framebuffer_surface(NV2AState *d)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         }
 
-        return r->blank_texture;
+        frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
+        frame->handle = (intptr_t)r->blank_texture;
+        return true;
     }
 
-    return 0;
+    return false;
 }
 
 static PGRAPHRenderer pgraph_null_renderer = {

@@ -374,21 +374,25 @@ void pgraph_destroy(PGRAPHState *pg)
     qemu_mutex_destroy(&pg->lock);
 }
 
-int nv2a_get_framebuffer_surface(void)
+bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
 {
     NV2AState *d = g_nv2a;
     PGRAPHState *pg = &d->pgraph;
-    int s = 0;
+    bool found = false;
+
+    if (surface != NULL) {
+        xgrid_frame_surface_init(surface);
+    }
 
     qemu_mutex_lock(&pg->renderer_lock);
     assert(!pg->framebuffer_in_use);
     pg->framebuffer_in_use = true;
-    if (pg->renderer->ops.get_framebuffer_surface) {
-        s = pg->renderer->ops.get_framebuffer_surface(d);
+    if (surface != NULL && pg->renderer->ops.get_framebuffer_surface) {
+        found = pg->renderer->ops.get_framebuffer_surface(d, surface);
     }
     qemu_mutex_unlock(&pg->renderer_lock);
 
-    return s;
+    return found;
 }
 
 void nv2a_release_framebuffer_surface(void)

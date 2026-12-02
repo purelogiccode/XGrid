@@ -1,0 +1,306 @@
+diff --git a/xemu/hw/xbox/nv2a/nv2a.h b/xemu/hw/xbox/nv2a/nv2a.h
+index a8fb014b..b7845d9f 100644
+--- a/xemu/hw/xbox/nv2a/nv2a.h
++++ b/xemu/hw/xbox/nv2a/nv2a.h
+@@ -21,12 +21,14 @@
+ #ifndef HW_NV2A_H
+ #define HW_NV2A_H
+ 
++#include "../../../xgrid-core/display/xgrid-frame.h"
++
+ void nv2a_init(PCIBus *bus, int devfn, MemoryRegion *ram);
+ /* Chihiro: name the running game for shader-cache tagging. The XGrid core
+  * keeps no per-game shader tag yet, so this is a no-op. */
+ void nv2a_set_game_name(const char *name, const char *before);
+ void nv2a_context_init(void);
+-int nv2a_get_framebuffer_surface(void);
++bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface);
+ void nv2a_release_framebuffer_surface(void);
+ void nv2a_set_surface_scale_factor(unsigned int scale);
+ unsigned int nv2a_get_surface_scale_factor(void);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/display.c b/xemu/hw/xbox/nv2a/pgraph/gl/display.c
+index 8909ddaf..edd54307 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/display.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/display.c
+@@ -425,7 +425,7 @@ void pgraph_gl_sync(NV2AState *d)
+     qemu_event_set(&d->pgraph.sync_complete);
+ }
+ 
+-int pgraph_gl_get_framebuffer_surface(NV2AState *d)
++bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)
+ {
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHGLState *r = pg->gl_renderer_state;
+@@ -440,7 +440,7 @@ int pgraph_gl_get_framebuffer_surface(NV2AState *d)
+         d, d->pcrtc.start + vga_display_params.line_offset);
+     if (surface == NULL || !surface->color) {
+         qemu_mutex_unlock(&d->pfifo.lock);
+-        return 0;
++        return false;
+     }
+ 
+     assert(surface->color);
+@@ -458,5 +458,11 @@ int pgraph_gl_get_framebuffer_surface(NV2AState *d)
+     qemu_mutex_unlock(&d->pfifo.lock);
+     qemu_event_wait(&d->pgraph.sync_complete);
+ 
+-    return r->gl_display_buffer;
++    if (r->gl_display_buffer == 0) {
++        return false;
++    }
++
++    frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
++    frame->handle = (intptr_t)r->gl_display_buffer;
++    return true;
+ }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h
+index 9c88c872..c2c4ad13 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h
+@@ -296,7 +296,7 @@ bool pgraph_gl_shader_load_from_memory(ShaderBinding *snode);
+ void pgraph_gl_shader_write_cache_reload_list(PGRAPHState *pg);
+ void pgraph_gl_set_surface_scale_factor(NV2AState *d, unsigned int scale);
+ unsigned int pgraph_gl_get_surface_scale_factor(NV2AState *d);
+-int pgraph_gl_get_framebuffer_surface(NV2AState *d);
++bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame);
+ /**  Note: The caller must set up a clean GL context before invoking. */
+ void pgraph_gl_determine_gpu_properties(void);
+ GPUProperties *pgraph_gl_get_gpu_properties(void);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/null/renderer.c b/xemu/hw/xbox/nv2a/pgraph/null/renderer.c
+index d4b7ea7a..e0e74a1a 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/null/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/null/renderer.c
+@@ -142,7 +142,8 @@ static void pgraph_null_surface_update(NV2AState *d, bool upload,
+ {
+ }
+ 
+-static int pgraph_null_get_framebuffer_surface(NV2AState *d)
++static bool pgraph_null_get_framebuffer_surface(NV2AState *d,
++                                                  XGridFrameSurface *frame)
+ {
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHNullState *r = pg->null_renderer_state;
+@@ -157,10 +158,12 @@ static int pgraph_null_get_framebuffer_surface(NV2AState *d)
+             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+         }
+ 
+-        return r->blank_texture;
++        frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
++        frame->handle = (intptr_t)r->blank_texture;
++        return true;
+     }
+ 
+-    return 0;
++    return false;
+ }
+ 
+ static PGRAPHRenderer pgraph_null_renderer = {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index 8e10c898..fa470f2c 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -374,21 +374,25 @@ void pgraph_destroy(PGRAPHState *pg)
+     qemu_mutex_destroy(&pg->lock);
+ }
+ 
+-int nv2a_get_framebuffer_surface(void)
++bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+ {
+     NV2AState *d = g_nv2a;
+     PGRAPHState *pg = &d->pgraph;
+-    int s = 0;
++    bool found = false;
++
++    if (surface != NULL) {
++        xgrid_frame_surface_init(surface);
++    }
+ 
+     qemu_mutex_lock(&pg->renderer_lock);
+     assert(!pg->framebuffer_in_use);
+     pg->framebuffer_in_use = true;
+-    if (pg->renderer->ops.get_framebuffer_surface) {
+-        s = pg->renderer->ops.get_framebuffer_surface(d);
++    if (surface != NULL && pg->renderer->ops.get_framebuffer_surface) {
++        found = pg->renderer->ops.get_framebuffer_surface(d, surface);
+     }
+     qemu_mutex_unlock(&pg->renderer_lock);
+ 
+-    return s;
++    return found;
+ }
+ 
+ void nv2a_release_framebuffer_surface(void)
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index c14f88c4..3971e073 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -34,6 +34,8 @@
+ #include "util.h"
+ #include "vsh_regs.h"
+ 
++#include "../../../../xgrid-core/display/xgrid-frame.h"
++
+ typedef struct Nv2aVshProgram_ Nv2aVshProgram;
+ 
+ typedef struct NV2AState NV2AState;
+@@ -133,7 +135,8 @@ typedef struct PGRAPHRenderer {
+         void (*surface_update)(NV2AState *d, bool upload, bool color_write, bool zeta_write);
+         void (*set_surface_scale_factor)(NV2AState *d, unsigned int scale);
+         unsigned int (*get_surface_scale_factor)(NV2AState *d);
+-        int (*get_framebuffer_surface)(NV2AState *d);
++        bool (*get_framebuffer_surface)(NV2AState *d,
++                                          XGridFrameSurface *surface);
+         GPUProperties *(*get_gpu_properties)(void);
+     } ops;
+ } PGRAPHRenderer;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+index a297d2a3..5241dce3 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -171,7 +171,8 @@ static void pgraph_vk_pre_shutdown_wait(NV2AState *d)
+     // qemu_event_wait(&d->pgraph.vk_renderer_state->shader_cache_writeback_complete);   
+ }
+ 
+-static int pgraph_vk_get_framebuffer_surface(NV2AState *d)
++static bool pgraph_vk_get_framebuffer_surface(NV2AState *d,
++                                              XGridFrameSurface *frame)
+ {
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHVkState *r = pg->vk_renderer_state;
+@@ -185,7 +186,7 @@ static int pgraph_vk_get_framebuffer_surface(NV2AState *d)
+         d, d->pcrtc.start + vga_display_params.line_offset);
+     if (surface == NULL || !surface->color) {
+         qemu_mutex_unlock(&d->pfifo.lock);
+-        return 0;
++        return false;
+     }
+ 
+     assert(surface->color);
+@@ -198,11 +199,17 @@ static int pgraph_vk_get_framebuffer_surface(NV2AState *d)
+     pfifo_kick(d);
+     qemu_mutex_unlock(&d->pfifo.lock);
+     qemu_event_wait(&d->pgraph.sync_complete);
+-    return r->display.gl_texture_id;
++    if (r->display.gl_texture_id == 0) {
++        return false;
++    }
++
++    frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
++    frame->handle = (intptr_t)r->display.gl_texture_id;
++    return true;
+ #else
+     qemu_mutex_unlock(&d->pfifo.lock);
+     pgraph_vk_wait_for_surface_download(surface);
+-    return 0;
++    return false;
+ #endif
+ }
+ 
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 92110dcc..6285fad6 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -1102,7 +1102,10 @@ static bool gl_render_frame(struct xemu_console *scon)
+      * the guest code isn't using HW accelerated rendering, but just blitting
+      * to the framebuffer, fall back to the VGA path.
+      */
+-    GLuint tex = nv2a_get_framebuffer_surface();
++    XGridFrameSurface frame_surface;
++    GLuint tex = nv2a_get_framebuffer_surface(&frame_surface)
++                     ? (GLuint)frame_surface.handle
++                     : 0;
+ 
+     ASSERT_NO_GL_ERROR();
+ 
+diff --git a/xemu/xgrid-core/display/xgrid-frame.h b/xemu/xgrid-core/display/xgrid-frame.h
+new file mode 100644
+index 00000000..ff13cc78
+--- /dev/null
++++ b/xemu/xgrid-core/display/xgrid-frame.h
+@@ -0,0 +1,86 @@
++/*
++ * XGrid renderer-neutral frame surface.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * A renderer publishes one surface per presented frame. The display path reads
++ * only this struct, so presentation and screenshots no longer depend on a GL
++ * texture name. Vulkan currently still shares its image into GL and publishes
++ * the GL name; moving it to XGRID_FRAME_KIND_VULKAN_IMAGE is the next step.
++ */
++
++#ifndef XGRID_FRAME_H
++#define XGRID_FRAME_H
++
++#include <stdint.h>
++
++/** Frame surface layout version. */
++#define XGRID_FRAME_SURFACE_VERSION 1u
++
++/** The native object behind a frame surface. */
++typedef enum XGridFrameKind {
++    XGRID_FRAME_KIND_NONE = 0,
++    /** handle is a GL texture name. */
++    XGRID_FRAME_KIND_GL_TEXTURE = 1,
++    /** handle is a VkImage (or a platform handle for it). */
++    XGRID_FRAME_KIND_VULKAN_IMAGE = 2,
++    /** memory points at CPU pixels. */
++    XGRID_FRAME_KIND_MEMORY = 3,
++} XGridFrameKind;
++
++/** Pixel formats the display path understands. */
++typedef enum XGridFrameFormat {
++    XGRID_FRAME_FORMAT_UNKNOWN = 0,
++    XGRID_FRAME_FORMAT_BGRA8 = 1,
++    XGRID_FRAME_FORMAT_RGBA8 = 2,
++    XGRID_FRAME_FORMAT_BGR5A1 = 3,
++    XGRID_FRAME_FORMAT_BGR565 = 4,
++    XGRID_FRAME_FORMAT_RG8 = 5,
++    XGRID_FRAME_FORMAT_R8 = 6,
++    XGRID_FRAME_FORMAT_DEPTH32F = 7,
++} XGridFrameFormat;
++
++/** The picture is stored bottom-up and must be flipped when sampled. */
++#define XGRID_FRAME_FLIP_Y 0x1u
++
++/** One presented frame. */
++typedef struct XGridFrameSurface {
++    uint32_t version;
++    uint32_t kind;
++    uint32_t format;
++    uint32_t flags;
++    uint32_t width;
++    uint32_t height;
++    uint32_t stride;
++    uint32_t reserved;
++    /** GL name, native image handle, or 0. */
++    intptr_t handle;
++    /** CPU pixels for XGRID_FRAME_KIND_MEMORY. */
++    void *memory;
++    size_t size;
++    /** Fence or keyed-mutex handle once the renderer provides one. */
++    uint64_t fence;
++} XGridFrameSurface;
++
++/** Initializes a surface to "no frame". */
++static inline void xgrid_frame_surface_init(XGridFrameSurface *surface)
++{
++    if (surface == NULL) {
++        return;
++    }
++
++    surface->version = XGRID_FRAME_SURFACE_VERSION;
++    surface->kind = XGRID_FRAME_KIND_NONE;
++    surface->format = XGRID_FRAME_FORMAT_UNKNOWN;
++    surface->flags = 0;
++    surface->width = 0;
++    surface->height = 0;
++    surface->stride = 0;
++    surface->reserved = 0;
++    surface->handle = 0;
++    surface->memory = NULL;
++    surface->size = 0;
++    surface->fence = 0;
++}
++
++#endif /* XGRID_FRAME_H */

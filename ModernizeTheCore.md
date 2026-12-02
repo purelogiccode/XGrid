@@ -99,12 +99,14 @@ implementation; no new env var or export is needed for a new feature.
 
 **Goal:** the core presents one frame contract regardless of the NV2A backend.
 
-- [ ] **B1. Frame surface type.** `xgrid-core/display/xgrid-frame.h`:
+- [x] **B1. Frame surface type.** `xgrid-core/display/xgrid-frame.h`:
       native handle(s), kind (GL texture, Vulkan image, DXGI shared texture,
       memory), format, size, orientation, colour space, fence and owner.
-- [ ] **B2. Sink vtable.** `submit`, `acquire`, `release`, `resize`,
+- [~] **B2. Sink vtable.** `submit`, `acquire`, `release`, `resize`,
       `shutdown`. The display path calls only this interface.
-- [ ] **B3. GL backend.** Publish its display texture as a frame surface;
+      *Status:* the source side (`XGridFrameSurface` and the renderer op) is
+      in place; the presentation sink is still the direct GL path.
+- [x] **B3. GL backend.** Publish its display texture as a frame surface;
       remove `GLuint` from the renderer ops.
 - [ ] **B4. Vulkan backend.** Publish the Vulkan image directly (Win32
       handle, X11 DRI3/DMABUF, macOS IOSurface later); delete the

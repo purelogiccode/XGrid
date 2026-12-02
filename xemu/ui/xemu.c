@@ -1102,7 +1102,10 @@ static bool gl_render_frame(struct xemu_console *scon)
      * the guest code isn't using HW accelerated rendering, but just blitting
      * to the framebuffer, fall back to the VGA path.
      */
-    GLuint tex = nv2a_get_framebuffer_surface();
+    XGridFrameSurface frame_surface;
+    GLuint tex = nv2a_get_framebuffer_surface(&frame_surface)
+                     ? (GLuint)frame_surface.handle
+                     : 0;
 
     ASSERT_NO_GL_ERROR();
 

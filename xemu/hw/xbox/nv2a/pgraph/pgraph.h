@@ -34,6 +34,8 @@
 #include "util.h"
 #include "vsh_regs.h"
 
+#include "../../../../xgrid-core/display/xgrid-frame.h"
+
 typedef struct Nv2aVshProgram_ Nv2aVshProgram;
 
 typedef struct NV2AState NV2AState;
@@ -133,7 +135,8 @@ typedef struct PGRAPHRenderer {
         void (*surface_update)(NV2AState *d, bool upload, bool color_write, bool zeta_write);
         void (*set_surface_scale_factor)(NV2AState *d, unsigned int scale);
         unsigned int (*get_surface_scale_factor)(NV2AState *d);
-        int (*get_framebuffer_surface)(NV2AState *d);
+        bool (*get_framebuffer_surface)(NV2AState *d,
+                                          XGridFrameSurface *surface);
         GPUProperties *(*get_gpu_properties)(void);
     } ops;
 } PGRAPHRenderer;
