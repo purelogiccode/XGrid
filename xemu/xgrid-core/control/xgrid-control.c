@@ -190,6 +190,221 @@ static int control_command_stop(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static XGridCoreStatsEx g_stats_snapshot;
+static char g_xmu_path[4096];
+
+static int control_command_snapshot_refresh(void *opaque,
+                                            const XGridCommand *command,
+                                            XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_snapshot_refresh();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_snapshot_status(void *opaque,
+                                           const XGridCommand *command,
+                                           XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_snapshot_status();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_snapshot_count(void *opaque,
+                                          const XGridCommand *command,
+                                          XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_snapshot_count();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_snapshot_error(void *opaque,
+                                          const XGridCommand *command,
+                                          XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->text = xgrid_core_snapshot_error();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_snapshot_name(void *opaque,
+                                         const XGridCommand *command,
+                                         XGridCommandResult *result)
+{
+    (void)opaque;
+    result->text = xgrid_core_snapshot_name(command->args[0]);
+    if (result->text == NULL) {
+        result->value = -2;
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_snapshot_save(void *opaque,
+                                         const XGridCommand *command,
+                                         XGridCommandResult *result)
+{
+    (void)opaque;
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_snapshot_save(command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_snapshot_load(void *opaque,
+                                         const XGridCommand *command,
+                                         XGridCommandResult *result)
+{
+    (void)opaque;
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_snapshot_load(command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_snapshot_delete(void *opaque,
+                                           const XGridCommand *command,
+                                           XGridCommandResult *result)
+{
+    (void)opaque;
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_snapshot_delete(command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_disc_load(void *opaque, const XGridCommand *command,
+                                     XGridCommandResult *result)
+{
+    (void)opaque;
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_disc_load(command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_disc_eject(void *opaque, const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_disc_eject();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_disc_status(void *opaque,
+                                       const XGridCommand *command,
+                                       XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_disc_status();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_disc_error(void *opaque, const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->text = xgrid_core_disc_error();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_xmu_status(void *opaque, const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_xmu_status();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_xmu_error(void *opaque, const XGridCommand *command,
+                                     XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->text = xgrid_core_xmu_error();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_xmu_attach(void *opaque, const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_xmu_attach(command->args[0],
+                                              command->args[1], command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_xmu_detach(void *opaque, const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_core_xmu_detach(command->args[0], command->args[1]);
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_xmu_attached(void *opaque,
+                                        const XGridCommand *command,
+                                        XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_core_xmu_attached(command->args[0], command->args[1]);
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_xmu_path(void *opaque, const XGridCommand *command,
+                                    XGridCommandResult *result)
+{
+    int length;
+
+    (void)opaque;
+    length = xgrid_core_xmu_path(command->args[0], command->args[1],
+                                 g_xmu_path, sizeof(g_xmu_path));
+    if (length < 0) {
+        result->value = -2;
+    } else {
+        result->text = g_xmu_path;
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_stats(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+
+    memset(&g_stats_snapshot, 0, sizeof(g_stats_snapshot));
+    result->value = xgrid_core_get_stats_ex(&g_stats_snapshot,
+                                            sizeof(g_stats_snapshot));
+    if (result->value == 0) {
+        result->data = &g_stats_snapshot;
+        result->size = MIN(g_stats_snapshot.struct_size,
+                           (uint32_t)sizeof(g_stats_snapshot));
+    }
+    return XGRID_STATUS_OK;
+}
+
 static void control_register_commands(void)
 {
     xgrid_command_init();
@@ -205,20 +420,74 @@ static void control_register_commands(void)
                                  control_command_screenshot);
     (void)xgrid_command_register(XGRID_CMD_STOP, "STOP", 0, 0,
                                  control_command_stop);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_REFRESH, "SNAPSHOT", 0, 0,
+                                 control_command_snapshot_refresh);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_STATUS, "SNAPSHOT", 0, 0,
+                                 control_command_snapshot_status);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_COUNT, "SNAPSHOT", 0, 0,
+                                 control_command_snapshot_count);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_ERROR, "SNAPSHOT", 0, 0,
+                                 control_command_snapshot_error);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_NAME, "SNAPSHOT", 1, 1,
+                                 control_command_snapshot_name);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_SAVE, "SNAPSHOT", 0, 0,
+                                 control_command_snapshot_save);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_LOAD, "SNAPSHOT", 0, 0,
+                                 control_command_snapshot_load);
+    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_DELETE, "SNAPSHOT", 0, 0,
+                                 control_command_snapshot_delete);
+    (void)xgrid_command_register(XGRID_CMD_DISC_LOAD, "DISC", 0, 0,
+                                 control_command_disc_load);
+    (void)xgrid_command_register(XGRID_CMD_DISC_EJECT, "DISC", 0, 0,
+                                 control_command_disc_eject);
+    (void)xgrid_command_register(XGRID_CMD_DISC_STATUS, "DISC", 0, 0,
+                                 control_command_disc_status);
+    (void)xgrid_command_register(XGRID_CMD_DISC_ERROR, "DISC", 0, 0,
+                                 control_command_disc_error);
+    (void)xgrid_command_register(XGRID_CMD_XMU_STATUS, "XMU", 0, 0,
+                                 control_command_xmu_status);
+    (void)xgrid_command_register(XGRID_CMD_XMU_ERROR, "XMU", 0, 0,
+                                 control_command_xmu_error);
+    (void)xgrid_command_register(XGRID_CMD_XMU_ATTACH, "XMU", 2, 2,
+                                 control_command_xmu_attach);
+    (void)xgrid_command_register(XGRID_CMD_XMU_DETACH, "XMU", 2, 2,
+                                 control_command_xmu_detach);
+    (void)xgrid_command_register(XGRID_CMD_XMU_ATTACHED, "XMU", 2, 2,
+                                 control_command_xmu_attached);
+    (void)xgrid_command_register(XGRID_CMD_XMU_PATH, "XMU", 2, 2,
+                                 control_command_xmu_path);
+    (void)xgrid_command_register(XGRID_CMD_STATS, "STATS", 0, 0,
+                                 control_command_stats);
 }
 
+static bool control_write_ok_string(ControlClient *client, const char *text);
+static bool control_write_ok_data(ControlClient *client, const void *data,
+                                  size_t length);
+
+/** Response shape a command writes. */
+typedef enum ControlResultKind {
+    /** "OK" when the ABI status is zero, otherwise "ERR <status>". */
+    CONTROL_RESULT_PLAIN,
+    /** "OK <value>" for a query. */
+    CONTROL_RESULT_INT,
+    /** "OK <base64 text>" for a string query. */
+    CONTROL_RESULT_STRING,
+    /** "OK <base64 data>" for a binary query. */
+    CONTROL_RESULT_DATA,
+} ControlResultKind;
+
 /*
- * Runs one command and writes its response. `value_is_response` selects the
- * "OK <value>" shape used by queries; otherwise the handler's value is the
- * ABI status and zero means plain OK.
+ * Runs one command and writes its response.
  */
 static bool control_run(ControlClient *client, uint32_t id, uint32_t argc,
-                        const int32_t *args, bool value_is_response)
+                        const int32_t *args, const char *text,
+                        ControlResultKind kind)
 {
     XGridCommand command = {
         .version = XGRID_PROTOCOL_VERSION,
         .id = id,
         .argc = argc,
+        .text = text,
     };
     XGridCommandResult result;
     int status;
@@ -232,12 +501,24 @@ static bool control_run(ControlClient *client, uint32_t id, uint32_t argc,
         return control_write_error(client, -2);
     }
 
-    if (value_is_response) {
+    switch (kind) {
+    case CONTROL_RESULT_INT:
         return control_write_ok_int(client, result.value);
+    case CONTROL_RESULT_STRING:
+        return result.value == 0 && result.text != NULL
+                   ? control_write_ok_string(client, result.text)
+                   : control_write_error(client,
+                                         result.value != 0 ? result.value : -2);
+    case CONTROL_RESULT_DATA:
+        return result.value == 0 && result.data != NULL
+                   ? control_write_ok_data(client, result.data, result.size)
+                   : control_write_error(client,
+                                         result.value != 0 ? result.value : -2);
+    case CONTROL_RESULT_PLAIN:
+    default:
+        return result.value == 0 ? control_write_ok(client)
+                                 : control_write_error(client, result.value);
     }
-
-    return result.value == 0 ? control_write_ok(client)
-                             : control_write_error(client, result.value);
 }
 
 static bool control_write_ok_string(ControlClient *client, const char *text)
@@ -365,7 +646,7 @@ static bool control_snapshot_command(ControlClient *client, char **parts,
                                      int count)
 {
     const char *action;
-    int status;
+    int32_t args[1];
 
     if (count < 2) {
         return control_write_error(client, -2);
@@ -373,35 +654,36 @@ static bool control_snapshot_command(ControlClient *client, char **parts,
 
     action = parts[1];
     if (strcmp(action, "REFRESH") == 0 && count == 2) {
-        status = xgrid_core_snapshot_refresh();
-        return status == 0 ? control_write_ok(client) :
-                             control_write_error(client, status);
+        return control_run(client, XGRID_CMD_SNAPSHOT_REFRESH, 0, NULL, NULL,
+                           CONTROL_RESULT_PLAIN);
     }
 
     if (strcmp(action, "STATUS") == 0 && count == 2) {
-        return control_write_ok_int(client, xgrid_core_snapshot_status());
+        return control_run(client, XGRID_CMD_SNAPSHOT_STATUS, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
     }
 
     if (strcmp(action, "COUNT") == 0 && count == 2) {
-        return control_write_ok_int(client, xgrid_core_snapshot_count());
+        return control_run(client, XGRID_CMD_SNAPSHOT_COUNT, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
     }
 
     if (strcmp(action, "ERROR") == 0 && count == 2) {
-        return control_write_ok_string(client, xgrid_core_snapshot_error());
+        return control_run(client, XGRID_CMD_SNAPSHOT_ERROR, 0, NULL, NULL,
+                           CONTROL_RESULT_STRING);
     }
 
     if (strcmp(action, "NAME") == 0 && count == 3) {
         char *end = NULL;
         long index = g_ascii_strtoll(parts[2], &end, 10);
-        const char *name;
 
         if (end == parts[2] || *end != '\0' || index < 0 || index > G_MAXINT) {
             return control_write_error(client, -2);
         }
 
-        name = xgrid_core_snapshot_name((int)index);
-        return name != NULL ? control_write_ok_string(client, name) :
-                              control_write_error(client, -2);
+        args[0] = (int32_t)index;
+        return control_run(client, XGRID_CMD_SNAPSHOT_NAME, 1, args, NULL,
+                           CONTROL_RESULT_STRING);
     }
 
     if (count != 3) {
@@ -410,6 +692,7 @@ static bool control_snapshot_command(ControlClient *client, char **parts,
 
     {
         char *name = control_decode_arg(parts[2]);
+        uint32_t id;
 
         if (name == NULL || name[0] == '\0') {
             g_free(name);
@@ -417,20 +700,23 @@ static bool control_snapshot_command(ControlClient *client, char **parts,
         }
 
         if (strcmp(action, "SAVE") == 0) {
-            status = xgrid_core_snapshot_save(name);
+            id = XGRID_CMD_SNAPSHOT_SAVE;
         } else if (strcmp(action, "LOAD") == 0) {
-            status = xgrid_core_snapshot_load(name);
+            id = XGRID_CMD_SNAPSHOT_LOAD;
         } else if (strcmp(action, "DELETE") == 0) {
-            status = xgrid_core_snapshot_delete(name);
+            id = XGRID_CMD_SNAPSHOT_DELETE;
         } else {
             g_free(name);
             return control_write_error(client, -2);
         }
-        g_free(name);
-    }
 
-    return status == 0 ? control_write_ok(client) :
-                         control_write_error(client, status);
+        {
+            bool ok = control_run(client, id, 0, NULL, name,
+                                  CONTROL_RESULT_PLAIN);
+            g_free(name);
+            return ok;
+        }
+    }
 }
 
 static bool control_parse_xmu_slot(const char *text, int *player, int *slot,
@@ -473,9 +759,7 @@ static bool control_parse_xmu_slot(const char *text, int *player, int *slot,
 static bool control_xmu_command(ControlClient *client, char **parts, int count)
 {
     const char *action;
-    int player;
-    int slot;
-    int status;
+    int32_t args[2];
 
     if (count < 2) {
         return control_write_error(client, -2);
@@ -483,18 +767,21 @@ static bool control_xmu_command(ControlClient *client, char **parts, int count)
 
     action = parts[1];
     if (strcmp(action, "STATUS") == 0 && count == 2) {
-        return control_write_ok_int(client, xgrid_core_xmu_status());
+        return control_run(client, XGRID_CMD_XMU_STATUS, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
     }
 
     if (strcmp(action, "ERROR") == 0 && count == 2) {
-        return control_write_ok_string(client, xgrid_core_xmu_error());
+        return control_run(client, XGRID_CMD_XMU_ERROR, 0, NULL, NULL,
+                           CONTROL_RESULT_STRING);
     }
 
     if (strcmp(action, "ATTACH") == 0 && count == 3) {
         const char *encoded;
         char *path;
+        bool ok;
 
-        if (!control_parse_xmu_slot(parts[2], &player, &slot, &encoded) ||
+        if (!control_parse_xmu_slot(parts[2], &args[0], &args[1], &encoded) ||
             encoded[0] == '\0') {
             return control_write_error(client, -2);
         }
@@ -505,38 +792,38 @@ static bool control_xmu_command(ControlClient *client, char **parts, int count)
             return control_write_error(client, -2);
         }
 
-        status = xgrid_core_xmu_attach(player, slot, path);
+        ok = control_run(client, XGRID_CMD_XMU_ATTACH, 2, args, path,
+                         CONTROL_RESULT_PLAIN);
         g_free(path);
-        return status == 0 ? control_write_ok(client) :
-                             control_write_error(client, status);
+        return ok;
     }
 
     if ((strcmp(action, "DETACH") == 0 ||
          strcmp(action, "ATTACHED") == 0 ||
          strcmp(action, "PATH") == 0) &&
         count == 3) {
-        if (!control_parse_xmu_slot(parts[2], &player, &slot, NULL)) {
+        bool is_detach;
+        bool is_attached;
+
+        if (!control_parse_xmu_slot(parts[2], &args[0], &args[1], NULL)) {
             return control_write_error(client, -2);
         }
 
-        if (strcmp(action, "DETACH") == 0) {
-            status = xgrid_core_xmu_detach(player, slot);
-            return status == 0 ? control_write_ok(client) :
-                                 control_write_error(client, status);
+        is_detach = strcmp(action, "DETACH") == 0;
+        is_attached = strcmp(action, "ATTACHED") == 0;
+
+        if (is_detach) {
+            return control_run(client, XGRID_CMD_XMU_DETACH, 2, args, NULL,
+                               CONTROL_RESULT_PLAIN);
         }
 
-        if (strcmp(action, "ATTACHED") == 0) {
-            return control_write_ok_int(client,
-                                        xgrid_core_xmu_attached(player, slot));
+        if (is_attached) {
+            return control_run(client, XGRID_CMD_XMU_ATTACHED, 2, args, NULL,
+                               CONTROL_RESULT_INT);
         }
 
-        {
-            char path[4096];
-            int length = xgrid_core_xmu_path(player, slot, path, sizeof(path));
-
-            return length >= 0 ? control_write_ok_string(client, path) :
-                                 control_write_error(client, -2);
-        }
+        return control_run(client, XGRID_CMD_XMU_PATH, 2, args, NULL,
+                           CONTROL_RESULT_STRING);
     }
 
     return control_write_error(client, -2);
@@ -545,7 +832,6 @@ static bool control_xmu_command(ControlClient *client, char **parts, int count)
 static bool control_disc_command(ControlClient *client, char **parts, int count)
 {
     const char *action;
-    int status;
 
     if (count < 2) {
         return control_write_error(client, -2);
@@ -553,31 +839,33 @@ static bool control_disc_command(ControlClient *client, char **parts, int count)
 
     action = parts[1];
     if (strcmp(action, "EJECT") == 0 && count == 2) {
-        status = xgrid_core_disc_eject();
-        return status == 0 ? control_write_ok(client) :
-                             control_write_error(client, status);
+        return control_run(client, XGRID_CMD_DISC_EJECT, 0, NULL, NULL,
+                           CONTROL_RESULT_PLAIN);
     }
 
     if (strcmp(action, "STATUS") == 0 && count == 2) {
-        return control_write_ok_int(client, xgrid_core_disc_status());
+        return control_run(client, XGRID_CMD_DISC_STATUS, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
     }
 
     if (strcmp(action, "ERROR") == 0 && count == 2) {
-        return control_write_ok_string(client, xgrid_core_disc_error());
+        return control_run(client, XGRID_CMD_DISC_ERROR, 0, NULL, NULL,
+                           CONTROL_RESULT_STRING);
     }
 
     if (strcmp(action, "LOAD") == 0 && count == 3) {
         char *path = control_decode_arg(parts[2]);
+        bool ok;
 
         if (path == NULL || path[0] == '\0') {
             g_free(path);
             return control_write_error(client, -2);
         }
 
-        status = xgrid_core_disc_load(path);
+        ok = control_run(client, XGRID_CMD_DISC_LOAD, 0, NULL, path,
+                         CONTROL_RESULT_PLAIN);
         g_free(path);
-        return status == 0 ? control_write_ok(client) :
-                             control_write_error(client, status);
+        return ok;
     }
 
     return control_write_error(client, -2);
@@ -595,9 +883,9 @@ static bool control_command(ControlClient *client, char *line)
     }
 
     if (strcmp(parts[0], "PING") == 0 && count == 1) {
-        keep_going = control_run(client, XGRID_CMD_PING, 0, NULL, true);
+        keep_going = control_run(client, XGRID_CMD_PING, 0, NULL, NULL, CONTROL_RESULT_INT);
     } else if (strcmp(parts[0], "STOP") == 0 && count == 1) {
-        keep_going = control_run(client, XGRID_CMD_STOP, 0, NULL, false);
+        keep_going = control_run(client, XGRID_CMD_STOP, 0, NULL, NULL, CONTROL_RESULT_PLAIN);
     } else if (strcmp(parts[0], "QUIT") == 0 && count == 1) {
         keep_going = control_write_ok(client);
         if (keep_going) {
@@ -612,13 +900,15 @@ static bool control_command(ControlClient *client, char *line)
             keep_going = control_write_error(client, -2);
         } else {
             value = (int32_t)paused;
-            keep_going = control_run(client, XGRID_CMD_PAUSE, 1, &value, false);
+            keep_going = control_run(client, XGRID_CMD_PAUSE, 1, &value, NULL,
+                                  CONTROL_RESULT_PLAIN);
         }
     } else if (strcmp(parts[0], "STEP") == 0 && count == 1) {
-        keep_going = control_run(client, XGRID_CMD_STEP, 0, NULL, false);
+        keep_going = control_run(client, XGRID_CMD_STEP, 0, NULL, NULL, CONTROL_RESULT_PLAIN);
     } else if (strcmp(parts[0], "SPEED") == 0 && count <= 2) {
         if (count == 1) {
-            keep_going = control_run(client, XGRID_CMD_SPEED_GET, 0, NULL, true);
+            keep_going = control_run(client, XGRID_CMD_SPEED_GET, 0, NULL, NULL,
+                               CONTROL_RESULT_INT);
         } else {
             char *end = NULL;
             long speed = g_ascii_strtoll(parts[1], &end, 10);
@@ -629,7 +919,8 @@ static bool control_command(ControlClient *client, char *line)
             } else {
                 value = (int32_t)speed;
                 keep_going =
-                    control_run(client, XGRID_CMD_SPEED_SET, 1, &value, false);
+                    control_run(client, XGRID_CMD_SPEED_SET, 1, &value, NULL,
+                                  CONTROL_RESULT_PLAIN);
             }
         }
     } else if (strcmp(parts[0], "SNAPSHOT") == 0) {
@@ -639,16 +930,11 @@ static bool control_command(ControlClient *client, char *line)
     } else if (strcmp(parts[0], "XMU") == 0) {
         keep_going = control_xmu_command(client, parts, count);
     } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {
-        keep_going = control_run(client, XGRID_CMD_SCREENSHOT, 0, NULL, false);
+        keep_going = control_run(client, XGRID_CMD_SCREENSHOT, 0, NULL, NULL,
+                                 CONTROL_RESULT_PLAIN);
     } else if (strcmp(parts[0], "STATS") == 0 && count == 1) {
-        XGridCoreStatsEx stats;
-        int status = xgrid_core_get_stats_ex(&stats, sizeof(stats));
-
-        keep_going = status == 0
-                         ? control_write_ok_data(
-                               client, &stats,
-                               MIN(stats.struct_size, (uint32_t)sizeof(stats)))
-                         : control_write_error(client, status);
+        keep_going = control_run(client, XGRID_CMD_STATS, 0, NULL, NULL,
+                                 CONTROL_RESULT_DATA);
     } else {
         keep_going = control_write_error(client, -2);
     }

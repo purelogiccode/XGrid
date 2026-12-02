@@ -39,8 +39,44 @@ typedef enum XGridCommandId {
     XGRID_CMD_SCREENSHOT = 5,
     /** Asks the machine to power off. */
     XGRID_CMD_STOP = 6,
-    /** Returns the extended statistics snapshot. */
+    /** Returns XGridCoreStatsEx in the result data. */
     XGRID_CMD_STATS = 7,
+    /** Asks the main loop to refresh the snapshot list. */
+    XGRID_CMD_SNAPSHOT_REFRESH = 10,
+    /** Returns one of the XGRID_SNAPSHOT_* status values. */
+    XGRID_CMD_SNAPSHOT_STATUS = 11,
+    /** Returns the number of snapshots found by the last refresh. */
+    XGRID_CMD_SNAPSHOT_COUNT = 12,
+    /** Returns the last snapshot error text in the result text. */
+    XGRID_CMD_SNAPSHOT_ERROR = 13,
+    /** args[0]: snapshot index; returns the name in the result text. */
+    XGRID_CMD_SNAPSHOT_NAME = 14,
+    /** text: snapshot name. */
+    XGRID_CMD_SNAPSHOT_SAVE = 15,
+    /** text: snapshot name. */
+    XGRID_CMD_SNAPSHOT_LOAD = 16,
+    /** text: snapshot name. */
+    XGRID_CMD_SNAPSHOT_DELETE = 17,
+    /** text: disc image path. */
+    XGRID_CMD_DISC_LOAD = 20,
+    /** Ejects the inserted disc. */
+    XGRID_CMD_DISC_EJECT = 21,
+    /** Returns one of the XGRID_DISC_* status values. */
+    XGRID_CMD_DISC_STATUS = 22,
+    /** Returns the last disc error text in the result text. */
+    XGRID_CMD_DISC_ERROR = 23,
+    /** Returns one of the XGRID_XMU_* status values. */
+    XGRID_CMD_XMU_STATUS = 30,
+    /** Returns the last memory-unit error text in the result text. */
+    XGRID_CMD_XMU_ERROR = 31,
+    /** args: player, slot; text: image path. */
+    XGRID_CMD_XMU_ATTACH = 32,
+    /** args: player, slot. */
+    XGRID_CMD_XMU_DETACH = 33,
+    /** args: player, slot; value is 1 when attached. */
+    XGRID_CMD_XMU_ATTACHED = 34,
+    /** args: player, slot; returns the path in the result text. */
+    XGRID_CMD_XMU_PATH = 35,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;
@@ -62,21 +98,27 @@ typedef struct XGridCommand {
     uint32_t id;
     uint32_t argc;
     int32_t args[XGRID_COMMAND_MAX_ARGS];
-    uint32_t reserved;
+    /**
+     * Borrowed UTF-8 argument for commands that carry a path or a name, or
+     * NULL. Transports decode it; it is never serialized as a pointer.
+     */
+    const char *text;
 } XGridCommand;
 
 /**
  * One command result.
  *
- * `data` is borrowed for the duration of the call. A transport that needs to
- * keep it must copy it before dispatching another command.
+ * `data` and `text` are borrowed for the duration of the call. A transport that
+ * needs to keep them must copy them before dispatching another command.
  */
 typedef struct XGridCommandResult {
     int32_t status;
     int32_t value;
+    /** Read-only payload such as a statistics snapshot. */
     const void *data;
     uint32_t size;
-    uint32_t reserved;
+    /** Read-only UTF-8 string result such as a path or an error. */
+    const char *text;
 } XGridCommandResult;
 
 #endif /* XGRID_PROTOCOL_H */

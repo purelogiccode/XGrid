@@ -62,12 +62,12 @@ transport is a codec over the same dispatcher.
       `xgrid_core_command(handle, request, response)` plus a small lifecycle
       set (`create`, `start`, `stop`, `destroy`). Keep the old exports as thin
       shims for one release; mark them deprecated in `abi-baseline.json`.
-- [~] **A4. Loopback transport.** Rework `xgrid-control.c` to decode its text
+- [x] **A4. Loopback transport.** Rework `xgrid-control.c` to decode its text
       lines into A2 requests instead of its own `strcmp` ladder. Keep the
       token handshake and the port file.
-      *Status:* `PING`, `PAUSE`, `STEP`, `SPEED` get/set, `SCREENSHOT` and
-      `STOP` go through the dispatcher; `SNAPSHOT`, `DISC`, `XMU` and `STATS`
-      still parse their own arguments.
+      *Status:* every command (`PING`, `PAUSE`, `STEP`, `SPEED`, `SCREENSHOT`,
+      `STOP`, `SNAPSHOT`, `DISC`, `XMU`, `STATS`) executes through the
+      dispatcher; the line parser remains the transport's syntax decoder.
 - [ ] **A5. Event stream.** A bounded event queue (`log`, `stats`, `error`,
       `renderer`, `crash`, `state`) with a drop policy and a sequence number.
       The TCP transport writes JSON lines; the in-process transport delivers
