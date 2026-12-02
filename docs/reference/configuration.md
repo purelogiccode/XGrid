@@ -63,6 +63,9 @@ A positional argument that ends in `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or
 XGrid.exe -f "D:\Games\Halo.iso"
 ```
 
+An unquoted disc path that a launcher split at spaces is reassembled before it
+is inserted.
+
 Use `--` to stop parsing; every following argument is passed to Avalonia
 unchanged. Command-line overrides apply to the current session only. They are
 never written into `settings.json`, and they win over per-title overrides.

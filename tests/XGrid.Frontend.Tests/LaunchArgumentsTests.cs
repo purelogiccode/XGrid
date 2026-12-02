@@ -99,6 +99,33 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_JoinsAnUnquotedPositionalDiscPathAcrossArguments()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid positional " + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(directory);
+        try
+        {
+            string path = Path.Combine(directory, "4x4 Evo 2 (USA).iso");
+            File.WriteAllBytes(path, []);
+            string[] parts = path.Split(' ');
+            Assert.True(parts.Length > 3);
+
+            LaunchArguments options = LaunchArguments.Parse(parts);
+
+            Assert.False(options.HasErrors);
+            Assert.Equal(path, options.DiscPath);
+            Assert.True(options.Autostart);
+            Assert.Empty(options.Remaining);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Parse_JoinsAnUnquotedExistingPathAcrossArguments()
     {
         string directory = Path.Combine(

@@ -420,10 +420,14 @@ public sealed record LaunchArguments
                     return ReadValue(args, ref index, inline, "--audio-device", SetAudioDevice);
             }
 
-            if (!argument.StartsWith('-') && GameLibraryService.IsGameCandidate(argument))
+            if (!argument.StartsWith('-'))
             {
-                SetDisc(argument);
-                return true;
+                string candidate = JoinPositionalDiscTokens(args, ref index, argument);
+                if (GameLibraryService.IsGameCandidate(candidate))
+                {
+                    SetDisc(candidate);
+                    return true;
+                }
             }
 
             return false;
@@ -549,6 +553,46 @@ public sealed record LaunchArguments
                 candidate += " " + next;
                 scan++;
                 if (GameLibraryService.IsGameCandidate(candidate))
+                {
+                    index = scan;
+                    return candidate;
+                }
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Rejoins a positional disc path that a launcher split at spaces. A
+        /// path-shaped first token is always considered; a relative path is
+        /// only accepted when the joined file exists, so Avalonia's own
+        /// arguments still pass through untouched.
+        /// </summary>
+        private static string JoinPositionalDiscTokens(string[] args, ref int index, string value)
+        {
+            if (GameLibraryService.IsGameCandidate(value))
+            {
+                return value;
+            }
+
+            bool pathLike = Path.IsPathRooted(value)
+                            || value.Contains(Path.DirectorySeparatorChar)
+                            || value.Contains(Path.AltDirectorySeparatorChar);
+
+            string candidate = value;
+            int scan = index;
+            while (scan + 1 < args.Length)
+            {
+                string next = args[scan + 1];
+                if (next.Length > 1 && next[0] == '-')
+                {
+                    break;
+                }
+
+                candidate += " " + next;
+                scan++;
+                if (GameLibraryService.IsGameCandidate(candidate)
+                    && (pathLike || File.Exists(candidate)))
                 {
                     index = scan;
                     return candidate;

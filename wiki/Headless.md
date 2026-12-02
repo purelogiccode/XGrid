@@ -38,7 +38,8 @@ XGrid.exe --headless --seconds 20 ^
 ```
 
 A positional `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or Chihiro `.bin` path is a
-`--disc` shortcut and powers on. A `.bin` uses the firmware configured in
+`--disc` shortcut and powers on. An unquoted path that a launcher split at
+spaces is reassembled first. A `.bin` uses the firmware configured in
 **Settings → System → Sega Chihiro**.
 
 ## Common switches

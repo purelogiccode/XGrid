@@ -168,8 +168,9 @@ case-insensitive and accept both `--name value` and `--name=value`.
 
 `--seconds`, `--frames`, `--summary` and `--benchmark` select headless mode even
 when `--headless` is omitted. A positional image path also works when it ends in
-`.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or `.bin`; it implies `--autostart`. A
-`.bin` path boots the Sega Chihiro with the firmware configured in
+`.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or `.bin`; it implies `--autostart`. An
+unquoted path that a launcher split at spaces is reassembled before it is
+inserted. A `.bin` path boots the Sega Chihiro with the firmware configured in
 **Settings → System → Sega Chihiro**. Use `--` to stop parsing and pass the rest
 to Avalonia unchanged.
 
