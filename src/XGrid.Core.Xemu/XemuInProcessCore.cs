@@ -92,6 +92,9 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private delegate IntPtr IndexedStringDelegate(int index);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void StringValueDelegate([MarshalAs(UnmanagedType.LPUTF8Str)] string value);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int RecordStartDelegate(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         int fps,
@@ -137,6 +140,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly MemoryHashDelegate? _memoryHash;
     private readonly MemorySizeDelegate? _memorySize;
     private readonly VoidIntDelegate? _setEmbed;
+    private readonly StringValueDelegate? _setCrashDirectory;
     private readonly NoArgIntDelegate? _requestScreenshot;
     private readonly NameRequestDelegate? _discLoad;
     private readonly NoArgIntDelegate? _discEject;
@@ -219,6 +223,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             _memoryHash = TryGet<MemoryHashDelegate>("xgrid_core_memory_hash");
             _memorySize = TryGet<MemorySizeDelegate>("xgrid_core_memory_size");
             _setEmbed = TryGet<VoidIntDelegate>("xgrid_core_set_embed");
+            _setCrashDirectory = TryGet<StringValueDelegate>("xgrid_core_set_crash_directory");
             _requestScreenshot = TryGet<NoArgIntDelegate>("xgrid_core_request_screenshot");
 
             // Disc change is also optional: a core built before the disc ABI
@@ -377,6 +382,25 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
         }
 
         _setEmbed(enabled ? 1 : 0);
+        return true;
+    }
+
+    /// <summary>
+    /// Sets the directory the core writes a crash report to when it dies.
+    /// The same CRT caveat as <see cref="SetEmbed"/> applies, so this is the
+    /// reliable path for an in-process run.
+    /// </summary>
+    /// <param name="directory">Absolute directory for minidumps or backtraces.</param>
+    /// <returns>True when the loaded core supports crash reports.</returns>
+    public bool SetCrashDirectory(string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (_setCrashDirectory is null)
+        {
+            return false;
+        }
+
+        _setCrashDirectory(directory);
         return true;
     }
 

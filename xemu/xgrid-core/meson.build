@@ -76,6 +76,14 @@ system_ss.add(files(
 # Guest physical RAM access for trainers, achievements and save editors.
 system_ss.add(files('memory/xgrid-memory.c'))
 
+# Crash reports: a minidump on Windows, a backtrace and an OS core dump on
+# POSIX. The handler lives in the core because only the crashing process can
+# describe its own exit.
+system_ss.add(files('diagnostics/xgrid-crash.c'))
+if host_os == 'windows'
+  system_ss.add(declare_dependency(link_args: ['-ldbghelp']))
+endif
+
 # Xbox memory units (XMU): attach/detach and the shell's attachment table.
 system_ss.add(files('xmu/xgrid-xmu.c'))
 

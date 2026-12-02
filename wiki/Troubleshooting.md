@@ -33,6 +33,11 @@ After two consecutive unexpected exits, the next start offers **Start in safe
 mode** (OpenGL renderer and null audio) or **Start normally** to clear the
 marker. A clean stop resets the count.
 
+The core writes its own report before it dies: a minidump and summary under
+`xemu/dumps/` on Windows, a backtrace summary there on Linux and macOS. The
+shell logs the newest report after a fault or on the next start and never
+uploads it.
+
 ## Display
 
 | Symptom | Fix |

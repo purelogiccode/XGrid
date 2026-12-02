@@ -212,6 +212,22 @@ int xgrid_core_request_screenshot(void);
 The core writes the PNG into `general.screenshot_dir`; the shell never receives
 the pixels.
 
+Crash reports are written by the core itself, because only the crashing process
+can describe its own exit:
+
+```c
+void xgrid_core_set_crash_directory(const char *directory);
+```
+
+An in-process run sets the folder through this call before `xgrid_core_start`
+(the loaded library's C runtime does not observe the shell's environment); a
+separate-process run passes `XGRID_CRASH_DIR` instead. Windows writes a minidump
+through `MiniDumpWriteDump` and a `.txt` summary; Linux and macOS write a
+backtrace summary and re-raise the signal so the OS core-dump policy still
+applies. The shell only names the folder and logs the newest file. Setting
+`XGRID_CRASH_TEST=1` faults before the machine starts, which is what
+`scripts/crash-report-check.ps1` uses.
+
 The diagnostics ABI returns the running machine's counters without touching the
 picture or the renderer:
 

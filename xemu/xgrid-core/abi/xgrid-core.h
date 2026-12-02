@@ -151,6 +151,16 @@ XGRID_CORE_EXPORT int xgrid_core_set_geometry(int integer_scale, int overscan);
 XGRID_CORE_EXPORT void xgrid_core_set_embed(int enabled);
 
 /**
+ * Sets the crash report directory before start().
+ *
+ * In-process hosting has to use this call: the shell changes its own
+ * environment, which the loaded library's C runtime does not observe. The
+ * separate-process core reads XGRID_CRASH_DIR at startup instead. A NULL or
+ * empty value restores the default (the variable, then "dumps").
+ */
+XGRID_CORE_EXPORT void xgrid_core_set_crash_directory(const char *directory);
+
+/**
  * Queues a screenshot of the running picture. The core writes the PNG into
  * its configured screenshot directory on the next rendered frame, so the
  * shell never receives or copies the picture.

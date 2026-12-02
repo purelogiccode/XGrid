@@ -47,6 +47,20 @@ crash. After two consecutive crashes, XGrid offers two choices:
 A clean stop resets the count. The same dialog appears if the marker cannot be
 read, so a damaged state file never blocks the console.
 
+When the native core dies unexpectedly it writes its own report first, because
+only the crashing process can describe its exit:
+
+- **Windows** writes `xemu/dumps/xgrid-crash-<time>-<pid>.dmp` (a minidump) and
+  the matching `.txt` summary with the exception code and address.
+- **Linux and macOS** write `xemu/dumps/xgrid-crash-<time>-<pid>.txt` with a
+  backtrace, then re-raise the signal so the host's core-dump policy still
+  applies.
+
+The shell names the folder and logs the newest report after a fault or on the
+next start; it never uploads one. Attach the report to a bug report only after
+checking that it does not contain guest memory you want to keep private.
+`pwsh -File scripts/crash-report-check.ps1` proves the path works on a build.
+
 ## Display problems
 
 | Symptom | Likely cause | Action |

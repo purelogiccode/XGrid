@@ -159,6 +159,17 @@ needs an OpenGL 4.0 context, so hosted CI runs only the probe; the null run is a
 self-hosted or release-host check. Windows ARM64 is covered on the release host
 when the hosted runner cannot provide a context.
 
+`scripts/crash-report-check.ps1` proves the crash-report path. It starts the
+core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it
+needs no firmware, GPU or audio endpoint:
+
+```powershell
+pwsh -File scripts/crash-report-check.ps1
+```
+
+Windows must leave a `.dmp` and a `.txt` summary in the report folder; Linux and
+macOS must leave the backtrace summary.
+
 ## Documentation gate
 
 - Every documentation page must render as Markdown.

@@ -59,6 +59,19 @@ public sealed class CrashGuardTests : IDisposable
     }
 
     [Fact]
+    public void LoadStartupState_RecordsWhenTheFailedLaunchBegan()
+    {
+        var guard = new CrashGuard(_directory);
+        DateTimeOffset before = DateTimeOffset.UtcNow;
+        guard.BeginLaunch("Halo");
+
+        var next = new CrashGuard(_directory);
+        Assert.Equal(1, next.LoadStartupState());
+        Assert.NotNull(next.LastFailureAtUtc);
+        Assert.True(next.LastFailureAtUtc >= before.AddSeconds(-1));
+    }
+
+    [Fact]
     public void AbortLaunch_DoesNotCountAsACrash()
     {
         var guard = new CrashGuard(_directory);

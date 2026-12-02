@@ -451,6 +451,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         startInfo.Environment["XGRID_CONTROL_FILE"] = _controlPath;
         startInfo.Environment["XGRID_CONTROL_TOKEN"] = _controlToken;
 
+        // The core writes its own crash report (a minidump on Windows, a
+        // backtrace on POSIX); the shell only names the folder.
+        startInfo.Environment["XGRID_CRASH_DIR"] =
+            Path.Combine(_settings.WorkingDirectory, "dumps");
+
         // The core owns filtering and the overlay. The separate-process path
         // passes the initial selection through the environment; a live change
         // needs the in-process ABI.

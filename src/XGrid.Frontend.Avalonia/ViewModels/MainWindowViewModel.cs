@@ -625,6 +625,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             int crashes = _crashGuard.LoadStartupState();
+            string? lastReport = CrashReports.Newest(
+                SettingsStore.ResolveDirectory(),
+                _crashGuard.LastFailureAtUtc);
             if (crashes >= 2)
             {
                 await ShowSafeModePromptAsync(window);
@@ -635,6 +638,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     LogLevel.Warning,
                     "The previous session ended unexpectedly: " + _crashGuard.LastLaunchSummary,
                     reportBug: false);
+            }
+
+            if (crashes >= 1 && lastReport is not null)
+            {
+                AddLog(LogLevel.Info, "Core crash report: " + lastReport, reportBug: false);
             }
 
             TrimShaderCacheInBackground();
@@ -3723,6 +3731,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (e.Faulted)
             {
                 _crashGuard.RecordCrash(e.Message);
+
+                // A separate-process core wrote its own report before it died;
+                // an in-process crash never reaches this branch.
+                string? report = CrashReports.Newest(
+                    SettingsStore.ResolveDirectory(),
+                    DateTimeOffset.UtcNow.AddMinutes(-5));
+                if (report is not null)
+                {
+                    AddLog(LogLevel.Info, "Core crash report: " + report, reportBug: false);
+                }
             }
             else
             {

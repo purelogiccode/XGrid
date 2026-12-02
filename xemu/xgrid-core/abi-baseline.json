@@ -38,6 +38,7 @@
     "xgrid_core_request_screenshot",
     "xgrid_core_request_stop",
     "xgrid_core_set_color_adjust",
+    "xgrid_core_set_crash_directory",
     "xgrid_core_set_diagnostic_overlay",
     "xgrid_core_set_embed",
     "xgrid_core_set_fps_limit",

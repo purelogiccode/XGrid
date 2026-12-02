@@ -74,6 +74,7 @@
 #endif
 
 #include "../xgrid-core/display/xgrid-display.h"
+#include "../xgrid-core/diagnostics/xgrid-crash.h"
 
 #ifndef DEBUG_XEMU_C
 #define DEBUG_XEMU_C 0
@@ -1673,6 +1674,13 @@ int xemu_run(int argc, char **argv, bool library_mode)
 
     setlocale(LC_NUMERIC, "C");
     xemu_library_mode = library_mode;
+
+    /*
+     * One handler covers both hosts: an in-process core dies with the shell,
+     * and a separate-process core is gone before the shell can ask. The
+     * report goes to $XGRID_CRASH_DIR, or "dumps" in the working directory.
+     */
+    xgrid_crash_handler_install();
 
     /*
      * Build-time probe: list the audio drivers this binary actually

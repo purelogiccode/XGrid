@@ -41,6 +41,12 @@ public sealed class CrashGuard
     public string LastLaunchSummary { get; private set; } = string.Empty;
 
     /// <summary>
+    /// Gets when the failed launch began, so the shell can pick the report that
+    /// crash wrote and ignore older ones.
+    /// </summary>
+    public DateTimeOffset? LastFailureAtUtc { get; private set; }
+
+    /// <summary>
     /// Reads the marker left by the previous shell. A marker with an active
     /// launch means the shell or core did not cleanly stop; that exit is counted
     /// once here.
@@ -58,6 +64,9 @@ public sealed class CrashGuard
 
         if (file.LaunchInProgress)
         {
+            // The marker still carries the launch time; a crash report is
+            // newer than that, so it can be told apart from an older one.
+            LastFailureAtUtc = file.UpdatedAtUtc;
             file.ConsecutiveCrashes++;
             file.LaunchInProgress = false;
             file.UpdatedAtUtc = DateTimeOffset.UtcNow;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 
 namespace XGrid.Core.Xemu;
 
@@ -149,6 +150,11 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
         }
 
         _embedSupported = _core.SetEmbed(embed);
+
+        // Crash reports land beside the core's other files. The ABI call is the
+        // reliable path: the loaded library's CRT does not see the shell's
+        // environment changes.
+        _ = _core.SetCrashDirectory(Path.Combine(_settings.WorkingDirectory, "dumps"));
 
         int status = _core.Start(
             _configPath,

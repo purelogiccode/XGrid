@@ -34,6 +34,7 @@
 #include "xemu-xbe.h"
 #include "xgrid-core.h"
 #include "../display/xgrid-display.h"
+#include "../diagnostics/xgrid-crash.h"
 #include "../input/xgrid-input.h"
 #include "../input/xgrid-input-record.h"
 #include "../record/xgrid-record.h"
@@ -853,6 +854,12 @@ XGRID_CORE_EXPORT int xgrid_core_set_geometry(int integer_scale, int overscan)
 XGRID_CORE_EXPORT void xgrid_core_set_embed(int enabled)
 {
     xgrid_present_set_embed(enabled != 0);
+}
+
+/** Sets the crash report directory before start(). */
+XGRID_CORE_EXPORT void xgrid_core_set_crash_directory(const char *directory)
+{
+    xgrid_crash_set_directory(directory);
 }
 
 /** Queues a screenshot of the running picture. */

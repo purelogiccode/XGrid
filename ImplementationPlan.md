@@ -535,12 +535,18 @@ dump and no way back in. Add:
 - [x] Write a crash marker with the launch plan before the core starts and clear
       it on a clean stop. `xemu/xgrid-crash.json` keeps the count and last
       launch summary.
-- [ ] Capture a Windows minidump (`MiniDumpWriteDump`) and a backtrace or core
-      dump on Linux and macOS when the core dies unexpectedly.
+- [x] Capture a Windows minidump (`MiniDumpWriteDump`) and a backtrace or core
+      dump on Linux and macOS when the core dies unexpectedly. The handler runs
+      in the core, because only the crashing process can describe its own exit;
+      reports land in `$XGRID_CRASH_DIR` (the shell uses `xemu/dumps`) and the
+      shell logs the newest one. Linux and macOS re-raise the signal so the
+      host's core-dump policy still applies.
 - [x] After two consecutive crashes, offer safe mode: null audio and the OpenGL
       renderer. A one-click "start normally" clears the marker. A clean safe-mode
       stop also resets the count.
-- [ ] Add a forced-crash test in a debug build.
+- [x] Add a forced-crash check: `XGRID_CRASH_TEST=1` faults before the machine
+      starts, so `scripts/crash-report-check.ps1` proves the report path on any
+      build without firmware, a GPU or an audio endpoint.
 
 Acceptance: a crash produces a reportable dump, the next launch offers safe
 mode, and normal mode remains one click away.
