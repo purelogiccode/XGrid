@@ -5,6 +5,8 @@
     <RootNamespace>XGrid.Cli</RootNamespace>
     <AssemblyName>XGrid.Cli</AssemblyName>
     <IsPackable>false</IsPackable>
+    <!-- The application icon shown by Explorer and the taskbar. -->
+    <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

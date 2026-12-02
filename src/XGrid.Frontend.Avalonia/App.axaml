@@ -7,6 +7,9 @@
              RequestedThemeVariant="Dark">
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="Icon" Value="/Assets/xgrid-icon.png" />
+    </Style>
     <StyleInclude Source="avares://XGrid/Styles/Theme.axaml" />
   </Application.Styles>
 
