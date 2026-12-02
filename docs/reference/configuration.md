@@ -214,7 +214,8 @@ complete file, so two launches cannot inherit each other's state.
 
 `shader_cache_dir` selects the per-title cache folder. OpenGL writes its
 `shader_cache_list` and `shaders/` there; Vulkan writes `vulkan-cache/` below
-it; D3D11 writes its HLSL blobs directly in it.
+it; D3D11 writes its HLSL blobs directly in it. The shell trims the oldest
+files when the whole `shader-cache/` tree exceeds 2 GiB, stopping at 80%.
 
 The `[input.peripherals.*]` sections are written only when at least one memory
 card is configured. The core attaches those cards when it binds the controller

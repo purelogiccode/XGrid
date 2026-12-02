@@ -48,6 +48,10 @@ atomically and are discarded when unreadable, so a truncated or outdated file
 costs a rebuild rather than a failed launch. Deleting a folder is safe; the next
 session recreates it.
 
+The shell keeps the whole `shader-cache/` tree under 2 GiB. When it grows past
+that budget, the oldest files are removed until the cache reaches 80%, so a
+large library cannot fill the data folder.
+
 ## Internal resolution
 
 **Internal resolution scale** multiplies the guest resolution before the final

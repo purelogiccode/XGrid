@@ -78,6 +78,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _sessionLoadAttempts;
     private readonly SessionStateStore _sessionStateStore = new();
     private readonly CrashGuard _crashGuard = new();
+    private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
+        new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
     private string _activeCorePath = string.Empty;
     private string _activeCoreVersion = string.Empty;
     private string _activeHddPath = string.Empty;
@@ -635,6 +637,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     reportBug: false);
             }
 
+            TrimShaderCacheInBackground();
+
             if (_firstRunPending)
             {
                 await ShowFirstRunAsync(window);
@@ -654,6 +658,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Log.Error(exception, "The startup session work failed");
             AddLog(LogLevel.Error, "The startup session work failed: " + exception.Message);
         }
+    }
+
+    private void TrimShaderCacheInBackground()
+    {
+        _ = Task.Run(() =>
+        {
+            long freed = _shaderCacheMaintenance.Trim();
+            if (freed <= 0)
+            {
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+                AddLog(
+                    LogLevel.Info,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Trimmed {freed / 1048576.0:0.0} MB of old shader cache.")));
+        });
     }
 
     /// <summary>Offers safe mode after two consecutive unexpected core exits.</summary>

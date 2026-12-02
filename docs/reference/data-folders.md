@@ -69,7 +69,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/xgrid-session.json` | Yes, disables the compatibility check | Records the core build, title, disc and HDD that wrote the session snapshot. |
 | `xemu/xgrid-crash.json` | Yes, resets safe-mode tracking | Records an in-progress launch and the consecutive-crash count. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
-| `xemu/shader-cache/` | Yes | Per-title OpenGL, Vulkan and D3D11 shader/pipeline caches; rebuilt on first use. |
+| `xemu/shader-cache/` | Yes | Per-title OpenGL, Vulkan and D3D11 shader/pipeline caches; rebuilt on first use, trimmed to 80% of a 2 GiB budget. |
 | `xemu/*_snapshots.qcow2` | No, unless you accept losing save states | Contains the snapshot store. |
 
 ## Downloaded updates
