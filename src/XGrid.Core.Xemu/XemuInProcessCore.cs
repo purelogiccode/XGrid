@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using Serilog;
 
 namespace XGrid.Core.Xemu;
@@ -95,6 +96,30 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private delegate void StringValueDelegate([MarshalAs(UnmanagedType.LPUTF8Str)] string value);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void EventCallback(IntPtr coreEvent, IntPtr opaque);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void SetEventCallbackDelegate(EventCallback? callback, IntPtr opaque);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeEvent
+    {
+        public uint Version;
+        public uint Type;
+        public uint Level;
+        public uint Sequence;
+        public ulong TimestampMs;
+        public int Value;
+        public uint Reserved;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 24)]
+        public byte[] Subsystem;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public byte[] Message;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int RecordStartDelegate(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         int fps,
@@ -141,6 +166,9 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly MemorySizeDelegate? _memorySize;
     private readonly VoidIntDelegate? _setEmbed;
     private readonly StringValueDelegate? _setCrashDirectory;
+    private readonly SetEventCallbackDelegate? _setEventCallback;
+    private EventCallback? _eventCallback;
+    private Action<CoreEvent>? _eventSink;
     private readonly NoArgIntDelegate? _requestScreenshot;
     private readonly NameRequestDelegate? _discLoad;
     private readonly NoArgIntDelegate? _discEject;
@@ -224,6 +252,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             _memorySize = TryGet<MemorySizeDelegate>("xgrid_core_memory_size");
             _setEmbed = TryGet<VoidIntDelegate>("xgrid_core_set_embed");
             _setCrashDirectory = TryGet<StringValueDelegate>("xgrid_core_set_crash_directory");
+            _setEventCallback = TryGet<SetEventCallbackDelegate>("xgrid_core_set_event_callback");
             _requestScreenshot = TryGet<NoArgIntDelegate>("xgrid_core_request_screenshot");
 
             // Disc change is also optional: a core built before the disc ABI
@@ -402,6 +431,53 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
 
         _setCrashDirectory(directory);
         return true;
+    }
+
+    /// <summary>
+    /// Subscribes to the core event ring. The callback runs on the core thread;
+    /// the handler must marshal before touching UI state.
+    /// </summary>
+    /// <param name="sink">Receives each event, or null to unsubscribe.</param>
+    /// <returns>True when the loaded core supports events.</returns>
+    public bool SetEventSink(Action<CoreEvent>? sink)
+    {
+        if (_setEventCallback is null)
+        {
+            return false;
+        }
+
+        _eventSink = sink;
+        _eventCallback ??= OnNativeEvent;
+        _setEventCallback(sink is null ? null : _eventCallback, IntPtr.Zero);
+        return true;
+    }
+
+    private void OnNativeEvent(IntPtr coreEvent, IntPtr opaque)
+    {
+        try
+        {
+            NativeEvent native = Marshal.PtrToStructure<NativeEvent>(coreEvent);
+            _eventSink?.Invoke(new CoreEvent(
+                native.Version,
+                native.Type,
+                native.Level,
+                native.Sequence,
+                native.TimestampMs,
+                native.Value,
+                DecodeText(native.Subsystem),
+                DecodeText(native.Message)));
+        }
+        catch (Exception exception)
+        {
+            Log.Debug(exception, "Could not decode a core event");
+        }
+    }
+
+    private static string DecodeText(byte[]? bytes)
+    {
+        return bytes is null
+            ? string.Empty
+            : Encoding.UTF8.GetString(bytes).TrimEnd('\0');
     }
 
     /// <summary>Selects the core-side presentation filter.</summary>

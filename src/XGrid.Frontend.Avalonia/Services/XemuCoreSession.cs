@@ -393,6 +393,29 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TryRequestScreenshot() == true;
     }
 
+    /*
+     * Core events arrive on the core thread. The session log handler marshals
+     * to the UI thread, and Serilog is thread-safe, so both paths are safe.
+     */
+    private void OnCoreEvent(CoreEvent coreEvent)
+    {
+        string text = coreEvent.Format();
+        if (coreEvent.IsError)
+        {
+            Serilog.Log.Error("Core event: {Message}", text);
+        }
+        else if (coreEvent.IsWarning)
+        {
+            Serilog.Log.Warning("Core event: {Message}", text);
+        }
+        else
+        {
+            Serilog.Log.Information("Core event: {Message}", text);
+        }
+
+        Log?.Invoke(this, text);
+    }
+
     private XemuInProcessRuntime? StartInProcess(XemuLaunchSettings launch)
     {
         XemuInProcessCore? core = XemuInProcessCore.TryLoad(launch.CorePath, out string libraryPath);
@@ -405,6 +428,7 @@ public sealed class XemuCoreSession : IDisposable
         try
         {
             var runtime = new XemuInProcessRuntime(launch, core);
+            runtime.EventReceived = OnCoreEvent;
             runtime.Start();
             Log?.Invoke(this, $"Emulator started in-process ({libraryPath}).");
             return runtime;

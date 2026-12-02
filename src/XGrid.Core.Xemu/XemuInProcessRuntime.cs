@@ -41,6 +41,11 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
             : null;
     }
 
+    /// <summary>
+    /// Gets or sets the sink for core events. It runs on the core thread.
+    /// </summary>
+    public Action<CoreEvent>? EventReceived { get; set; }
+
     /// <summary>Gets the core version string.</summary>
     public string Version => _core.Version;
 
@@ -155,6 +160,7 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
         // reliable path: the loaded library's CRT does not see the shell's
         // environment changes.
         _ = _core.SetCrashDirectory(Path.Combine(_settings.WorkingDirectory, "dumps"));
+        _ = _core.SetEventSink(coreEvent => EventReceived?.Invoke(coreEvent));
 
         int status = _core.Start(
             _configPath,
