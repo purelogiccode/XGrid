@@ -48,6 +48,7 @@
 #include "xemu-present.hh"
 #include "../xgrid-core/events/xgrid-events.h"
 #include "../xgrid-core/display/xgrid-frame-sink.h"
+#include "../xgrid-core/command/xgrid-command.h"
 #include "xemu-input.h"
 #include "xemu-settings.h"
 #include "xemu-snapshots.h"

@@ -8,6 +8,11 @@
  * paths to the one path every host operation goes through.
  */
 
+#include "qemu/osdep.h"
+#include "qemu/main-loop.h"
+#include "qemu/thread.h"
+#include "block/aio.h"
+
 #include "xgrid-command.h"
 
 #include <string.h>
@@ -18,11 +23,43 @@ typedef struct XGridCommandEntry {
     const char *name;
     uint32_t min_args;
     uint32_t max_args;
+    XGridCommandThread thread;
     XGridCommandHandler handler;
 } XGridCommandEntry;
 
 static XGridCommandEntry g_commands[XGRID_COMMAND_MAX];
 static bool g_initialized;
+static QemuThread g_main_thread;
+static bool g_main_thread_set;
+
+typedef struct XGridPendingCommand {
+    QemuEvent done;
+    XGridCommandHandler handler;
+    void *opaque;
+    const XGridCommand *command;
+    XGridCommandResult *result;
+    int status;
+} XGridPendingCommand;
+
+void xgrid_command_set_main_thread(void)
+{
+    qemu_thread_get_self(&g_main_thread);
+    g_main_thread_set = true;
+}
+
+bool xgrid_command_on_main_thread(void)
+{
+    return g_main_thread_set && qemu_thread_is_self(&g_main_thread);
+}
+
+static void xgrid_run_pending(void *opaque)
+{
+    XGridPendingCommand *pending = opaque;
+
+    pending->status = pending->handler(pending->opaque, pending->command,
+                                       pending->result);
+    qemu_event_set(&pending->done);
+}
 
 static int xgrid_command_ping(void *opaque, const XGridCommand *command,
                               XGridCommandResult *result)
@@ -48,6 +85,15 @@ void xgrid_command_init(void)
 bool xgrid_command_register(uint32_t id, const char *name, uint32_t min_args,
                             uint32_t max_args, XGridCommandHandler handler)
 {
+    return xgrid_command_register_on_thread(id, name, min_args, max_args,
+                                            XGRID_THREAD_CALLER, handler);
+}
+
+bool xgrid_command_register_on_thread(uint32_t id, const char *name,
+                                      uint32_t min_args, uint32_t max_args,
+                                      XGridCommandThread thread,
+                                      XGridCommandHandler handler)
+{
     if (id >= XGRID_CMD__COUNT || id >= XGRID_COMMAND_MAX ||
         name == NULL || name[0] == '\0' || handler == NULL ||
         min_args > max_args || max_args > XGRID_COMMAND_MAX_ARGS) {
@@ -61,6 +107,7 @@ bool xgrid_command_register(uint32_t id, const char *name, uint32_t min_args,
     g_commands[id].name = name;
     g_commands[id].min_args = min_args;
     g_commands[id].max_args = max_args;
+    g_commands[id].thread = thread;
     g_commands[id].handler = handler;
     return true;
 }
@@ -91,6 +138,23 @@ int xgrid_command_dispatch(void *opaque, const XGridCommand *command,
 
     if (command->argc < entry->min_args || command->argc > entry->max_args) {
         return XGRID_STATUS_BAD_ARGUMENT;
+    }
+
+    if (entry->thread == XGRID_THREAD_MAIN &&
+        !xgrid_command_on_main_thread() && qemu_get_aio_context() != NULL) {
+        XGridPendingCommand pending = {
+            .handler = entry->handler,
+            .opaque = opaque,
+            .command = command,
+            .result = result,
+        };
+
+        qemu_event_init(&pending.done, false);
+        aio_bh_schedule_oneshot(qemu_get_aio_context(), xgrid_run_pending,
+                                &pending);
+        qemu_event_wait(&pending.done);
+        qemu_event_destroy(&pending.done);
+        return pending.status;
     }
 
     return entry->handler(opaque, command, result);

@@ -51,13 +51,15 @@ transport is a codec over the same dispatcher.
       width integers, no pointers in wire structs; strings are length-prefixed
       UTF-8. Document the compatibility rule: additive fields only, version
       bump for incompatible changes.
-- [~] **A2. Dispatcher.** `xgrid-core/command/xgrid-command.c`: a static
+- [x] **A2. Dispatcher.** `xgrid-core/command/xgrid-command.c`: a static
       command table `{id, name, validate, execute, thread}`. Commands declare
       whether they run on the caller thread, the main loop or the core thread;
       the dispatcher performs the handoff and returns a status code. Unknown or
       malformed requests return a structured error, never a crash.
-      *Status:* table, version/argument validation and the built-in `PING`
-      exist; thread scheduling is still the handler's responsibility.
+      *Status:* CALLER/MAIN declarations and the main-loop handoff exist;
+      current handlers stay CALLER because their internals already queue their
+      work on the main loop. The inline MAIN path is tested; the queued branch
+      has no product caller yet.
 - [x] **A3. In-process transport.** Replace the growing flat ABI surface with
       `xgrid_core_command(handle, request, response)` plus a small lifecycle
       set (`create`, `start`, `stop`, `destroy`). Keep the old exports as thin

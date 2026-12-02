@@ -94,6 +94,18 @@ typedef enum XGridCommandStatus {
     XGRID_STATUS_UNSUPPORTED = 6,
 } XGridCommandStatus;
 
+/**
+ * Thread a command must run on.
+ *
+ * CALLER runs wherever the host called; MAIN runs on the core's main loop and
+ * the dispatcher schedules it when the caller is another thread. Handlers that
+ * already queue their work on the main loop stay CALLER.
+ */
+typedef enum XGridCommandThread {
+    XGRID_THREAD_CALLER = 0,
+    XGRID_THREAD_MAIN = 1,
+} XGridCommandThread;
+
 /** One host request. */
 typedef struct XGridCommand {
     uint32_t version;

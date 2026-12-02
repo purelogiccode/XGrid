@@ -39,6 +39,26 @@ bool xgrid_command_register(uint32_t id, const char *name, uint32_t min_args,
                             uint32_t max_args, XGridCommandHandler handler);
 
 /**
+ * Registers one command with an explicit thread requirement.
+ *
+ * A MAIN command is scheduled on the core's main loop when the caller is
+ * another thread; CALLER commands run inline.
+ */
+bool xgrid_command_register_on_thread(uint32_t id, const char *name,
+                                      uint32_t min_args, uint32_t max_args,
+                                      XGridCommandThread thread,
+                                      XGridCommandHandler handler);
+
+/**
+ * Records the calling thread as the core main loop. Call once from the thread
+ * that runs the main loop, before dispatching MAIN commands.
+ */
+void xgrid_command_set_main_thread(void);
+
+/** Returns true when the calling thread is the recorded main loop thread. */
+bool xgrid_command_on_main_thread(void);
+
+/**
  * Validates and runs one command.
  *
  * @return A dispatcher status; XGRID_STATUS_OK means the handler ran.

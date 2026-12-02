@@ -111,11 +111,13 @@ int main(int argc, char **argv)
     g_test_init(&argc, &argv, NULL);
 
     xgrid_command_init();
-    g_assert_true(xgrid_command_register(TEST_COMMAND_ID, "TEST", 1, 1,
-                                         test_handler));
+    xgrid_command_set_main_thread();
+    g_assert_true(xgrid_command_register_on_thread(
+        TEST_COMMAND_ID, "TEST", 1, 1, XGRID_THREAD_MAIN, test_handler));
     /* A duplicate id is refused instead of replacing the handler. */
     g_assert_false(xgrid_command_register(TEST_COMMAND_ID, "TEST", 0, 0,
                                           test_handler));
+    g_assert_true(xgrid_command_on_main_thread());
 
     g_test_add_func("/xgrid/command/ping", test_ping);
     g_test_add_func("/xgrid/command/unknown", test_unknown_command);
