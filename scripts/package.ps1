@@ -309,6 +309,7 @@ try {
 
             foreach ($file in Get-ChildItem $Source -File) {
                 if ($file.Extension -in '.pdb', '.log', '.txt') { continue }
+                if ($file.Name -in 'xemu.exe', 'xemu') { continue }
                 Copy-Item $file.FullName (Join-Path $coreDirectory $file.Name) -Force
             }
 

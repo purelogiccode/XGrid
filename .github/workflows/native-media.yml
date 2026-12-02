@@ -87,7 +87,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force "cores/${{ matrix.rid }}" | Out-Null
           Get-ChildItem xemu/dist -File |
-            Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' } |
+            Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' -and $_.Name -notin 'xemu.exe', 'xemu' } |
             Copy-Item -Destination "cores/${{ matrix.rid }}"
 
       - uses: actions/upload-artifact@v7

@@ -181,7 +181,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force native-core | Out-Null
           Get-ChildItem xemu/dist -File |
-            Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' } |
+            Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' -and $_.Name -notin 'xemu.exe', 'xemu' } |
             Copy-Item -Destination native-core
 
       - name: Upload the x64 core
