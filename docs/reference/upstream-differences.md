@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0052`; 46 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0053`; 47 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | --- | --- |
 | Existing upstream source/build files changed | 60 |
 | Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 46 |
+| Patch files in the current record | 47 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
@@ -110,6 +110,7 @@ hooks.
 | `0050-per-title-cache-dirs.patch` | Put OpenGL and Vulkan caches under the shell-selected per-title `shader_cache_dir` | `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/vk/cache.c` |
 | `0051-point-size-begin-end.patch` | Ignore `SET_POINT_SIZE` inside a `BEGIN/END` block and add the point-size unit test | `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `tests/xbox/point_size/` |
 | `0052-vertex-inline-ub-d3d.patch` | Convert inline UB_D3D attributes from BGRA to RGBA and add the vertex-inline unit test | `hw/xbox/nv2a/pgraph/vertex.c`, `tests/xbox/vertex_inline/` |
+| `0053-gl-unpack-alignment.patch` | Read GL texture uploads at byte alignment so narrow 1 BPP textures are not corrupted | `hw/xbox/nv2a/pgraph/gl/texture.c` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -388,6 +389,7 @@ because they carry more than one feature.
 | `hw/xbox/nv2a/nv2a.c` | Renderer `post_load` hook; Chihiro shader-cache game-name hook (currently a no-op). |
 | `hw/xbox/nv2a/nv2a.h` | Declares the hooks above. |
 | `hw/xbox/nv2a/pgraph/gl/display.c` | Black out rows below the guest surface and clamp presentation edge sampling. |
+| `hw/xbox/nv2a/pgraph/gl/texture.c` | Upload texture rows at byte alignment for narrow 1 BPP formats. |
 | `hw/xbox/nv2a/pgraph/meson.build` | Add the D3D11/HLSL subdirectories when D3D11 is compiled. |
 | `hw/xbox/nv2a/pgraph/pgraph.c` | Register/select the D3D11 renderer; route point-size writes through the begin/end check. |
 | `hw/xbox/nv2a/pgraph/pgraph.h` | Add the D3D11 renderer state and `post_load` operation; add `pgraph_set_point_size`. |

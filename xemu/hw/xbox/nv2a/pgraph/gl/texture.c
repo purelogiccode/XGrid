@@ -802,6 +802,13 @@ void pgraph_gl_init_textures(NV2AState *d)
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
 
+    /*
+     * Texture rows are tightly packed, or have an explicit unpack row length
+     * in pixels. The default 4-byte alignment corrupts narrow 1 BPP uploads
+     * such as a 2x2 texture, so read each row at byte alignment.
+     */
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
     const size_t texture_cache_size = 512;
     lru_init(&r->texture_cache);
     r->texture_cache_entries = malloc(texture_cache_size * sizeof(TextureLruNode));
