@@ -154,8 +154,8 @@ match across backends.
       Replace `g_nv2a`/`g_config` reads module by module; a temporary global
       pointer keeps the transition buildable.
       *Status:* the context exists with slots for those subsystems and owns the
-      command registry. Transports dispatch through it; settings, machine,
-      display, input, audio and the event ring still use their globals.
+      command registry and event ring. Transports dispatch and emit through
+      it; settings, machine, display, input and audio still use their globals.
 - [ ] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the

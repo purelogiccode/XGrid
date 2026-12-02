@@ -8,6 +8,7 @@
 #include "qemu/thread.h"
 
 #include "../command/xgrid-command.h"
+#include "../events/xgrid-events.h"
 #include "xgrid-context.h"
 
 #include <string.h>
@@ -30,7 +31,7 @@ struct XGridContext {
     void *input;
     void *audio;
     XGridCommandRegistry *commands;
-    void *events;
+    XGridEventRing *events;
 };
 
 static QemuMutex g_context_lock;
@@ -68,6 +69,8 @@ XGridContext *xgrid_context_create(char *error, size_t size)
     context = g_malloc0(sizeof(*context));
     context->version = XGRID_CONTEXT_VERSION;
     context->commands = xgrid_command_registry_create();
+    context->events = xgrid_event_ring_create();
+    xgrid_event_select_ring(context->events);
     g_current = context;
     qemu_mutex_unlock(&g_context_lock);
     set_error(error, size, "");
@@ -84,10 +87,12 @@ void xgrid_context_destroy(XGridContext *context)
     qemu_mutex_lock(&g_context_lock);
     if (g_current == context) {
         g_current = NULL;
+        xgrid_event_select_ring(NULL);
     }
     qemu_mutex_unlock(&g_context_lock);
 
     xgrid_command_registry_destroy(context->commands);
+    xgrid_event_ring_destroy(context->events);
     g_free(context);
 }
 
@@ -189,4 +194,9 @@ const char *xgrid_context_error(const XGridContext *context)
 XGridCommandRegistry *xgrid_context_commands(XGridContext *context)
 {
     return context != NULL ? context->commands : NULL;
+}
+
+XGridEventRing *xgrid_context_events(XGridContext *context)
+{
+    return context != NULL ? context->events : NULL;
 }

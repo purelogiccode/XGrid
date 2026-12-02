@@ -187,8 +187,8 @@ ninja -C xemu/build tests/unit/test-xgrid-events.exe
 xemu/build/tests/unit/test-xgrid-events.exe
 ```
 
-It covers the stable code, the callback, the sequence lookup and the JSON
-encoding.
+It covers the stable code, the callback, the sequence lookup, the JSON
+encoding, the log helper and independent rings.
 
 The context policy has a native test:
 

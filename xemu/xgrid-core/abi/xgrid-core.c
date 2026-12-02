@@ -1287,24 +1287,41 @@ XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
     return xgrid_command_registry_dispatch(registry, NULL, request, result);
 }
 
+static XGridEventRing *xgrid_core_event_ring(void)
+{
+    XGridContext *context = xgrid_context_current();
+
+    if (context == NULL) {
+        char error[256];
+
+        context = xgrid_context_create(error, sizeof(error));
+        if (context == NULL) {
+            return NULL;
+        }
+    }
+
+    return xgrid_context_events(context);
+}
+
 /** Subscribes to the core event ring. */
 XGRID_CORE_EXPORT void xgrid_core_set_event_callback(
     XGridEventCallback callback, void *opaque)
 {
-    xgrid_event_set_callback(callback, opaque);
+    xgrid_event_ring_set_callback(xgrid_core_event_ring(), callback, opaque);
 }
 
 /** Returns the most recent event sequence. */
 XGRID_CORE_EXPORT uint32_t xgrid_core_event_sequence(void)
 {
-    return xgrid_event_sequence();
+    return xgrid_event_ring_sequence(xgrid_core_event_ring());
 }
 
 /** Copies one event by sequence. */
 XGRID_CORE_EXPORT int xgrid_core_event_get(uint32_t sequence,
                                            XGridEvent *event)
 {
-    return xgrid_event_get(sequence, event) ? 0 : -1;
+    return xgrid_event_ring_get(xgrid_core_event_ring(), sequence, event) ? 0
+                                                                         : -1;
 }
 
 XGRID_CORE_EXPORT uint32_t xgrid_core_memory_size(void)

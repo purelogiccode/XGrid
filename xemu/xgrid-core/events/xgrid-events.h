@@ -13,7 +13,18 @@
 #define XGRID_EVENTS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+/* Keep the printf annotation optional for freestanding includes. */
+#ifndef XGRID_PRINTF
+#ifdef G_GNUC_PRINTF
+#define XGRID_PRINTF(format_index, first_arg) \
+    G_GNUC_PRINTF(format_index, first_arg)
+#else
+#define XGRID_PRINTF(format_index, first_arg)
+#endif
+#endif
 
 /** Event layout version. Bump only for a breaking change. */
 #define XGRID_EVENT_VERSION 1u
@@ -75,6 +86,49 @@ typedef struct XGridEvent {
 /** Called on the emitting thread. Must not block or re-enter the emitter. */
 typedef void (*XGridEventCallback)(const XGridEvent *event, void *opaque);
 
+/** One independent event ring, owned by a core context. */
+typedef struct XGridEventRing XGridEventRing;
+
+/** Creates an initialized ring, or NULL on allocation failure. */
+XGridEventRing *xgrid_event_ring_create(void);
+
+/** Destroys a ring created by xgrid_event_ring_create(). */
+void xgrid_event_ring_destroy(XGridEventRing *ring);
+
+/** Initializes the built-in event ring. Idempotent. */
+void xgrid_event_ring_init(XGridEventRing *ring);
+
+/** Selects the ring the compatibility wrappers use. NULL selects the default. */
+void xgrid_event_select_ring(XGridEventRing *ring);
+
+/** Sets the in-process subscriber for one ring. */
+void xgrid_event_ring_set_callback(XGridEventRing *ring,
+                                   XGridEventCallback callback, void *opaque);
+
+/** Emits one coded event into @p ring. */
+void xgrid_event_ring_emit(XGridEventRing *ring, uint32_t type, uint32_t level,
+                           uint32_t code, const char *subsystem, int32_t value,
+                           const char *message);
+
+/** Returns a ring's most recent sequence number. */
+uint32_t xgrid_event_ring_sequence(XGridEventRing *ring);
+
+/** Copies one event from @p ring by sequence. */
+bool xgrid_event_ring_get(XGridEventRing *ring, uint32_t sequence,
+                          XGridEvent *event);
+
+/** Builds a JSON array from @p ring. */
+char *xgrid_event_ring_to_json(XGridEventRing *ring, uint32_t after,
+                               size_t *length);
+
+/** Returns true when @p ring has an in-process subscriber. */
+bool xgrid_event_ring_has_callback(XGridEventRing *ring);
+
+/** Formats and emits one log event into @p ring. */
+void xgrid_event_ring_log(XGridEventRing *ring, uint32_t level,
+                          const char *subsystem, const char *format, ...)
+    XGRID_PRINTF(4, 5);
+
 /** Initializes the ring. Idempotent. */
 void xgrid_event_init(void);
 
@@ -101,7 +155,7 @@ void xgrid_event_emit_code(uint32_t type, uint32_t level, uint32_t code,
  * sink.
  */
 void xgrid_event_log(uint32_t level, const char *subsystem,
-                     const char *format, ...);
+                     const char *format, ...) XGRID_PRINTF(3, 4);
 
 /** Returns true when an in-process subscriber is registered. */
 bool xgrid_event_has_callback(void);

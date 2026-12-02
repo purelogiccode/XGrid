@@ -92,6 +92,28 @@ static void test_log_helper(void)
     g_assert_false(xgrid_event_has_callback());
 }
 
+static void test_rings_are_independent(void)
+{
+    XGridEventRing *first = xgrid_event_ring_create();
+    XGridEventRing *second = xgrid_event_ring_create();
+    XGridEvent event;
+
+    g_assert_nonnull(first);
+    g_assert_nonnull(second);
+
+    xgrid_event_ring_emit(first, XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
+                          XGRID_EVENT_CODE_DISC_INVALID, "disc", 2,
+                          "first");
+    g_assert_cmpuint(xgrid_event_ring_sequence(first), ==, 1);
+    g_assert_cmpuint(xgrid_event_ring_sequence(second), ==, 0);
+    g_assert_true(xgrid_event_ring_get(first, 1, &event));
+    g_assert_cmpstr(event.message, ==, "first");
+    g_assert_false(xgrid_event_ring_get(second, 1, &event));
+
+    xgrid_event_ring_destroy(first);
+    xgrid_event_ring_destroy(second);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -100,6 +122,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/events/plain", test_plain_emit_has_no_code);
     g_test_add_func("/xgrid/events/json", test_json_has_code);
     g_test_add_func("/xgrid/events/log", test_log_helper);
+    g_test_add_func("/xgrid/events/rings", test_rings_are_independent);
 
     return g_test_run();
 }

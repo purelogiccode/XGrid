@@ -24,6 +24,7 @@ extern "C" {
 
 typedef struct XGridContext XGridContext;
 typedef struct XGridCommandRegistry XGridCommandRegistry;
+typedef struct XGridEventRing XGridEventRing;
 
 /**
  * Creates the process context. Only one context can exist at a time.
@@ -59,6 +60,9 @@ const char *xgrid_context_error(const XGridContext *context);
 
 /** Returns the command registry owned by the context. */
 XGridCommandRegistry *xgrid_context_commands(XGridContext *context);
+
+/** Returns the event ring owned by the context. */
+XGridEventRing *xgrid_context_events(XGridContext *context);
 
 #ifdef __cplusplus
 }
