@@ -102,6 +102,7 @@ The console output and JSON report are documented in
 <data>/
   settings.json          shell configuration
   settings.json.bak      previous file after a corrupt load
+  settings.json.newer    file from a newer schema, kept for a newer XGrid
   screenshots/           F8 captures
   recordings/            F9 videos and saved instant replays
   covers/                local game cover art
@@ -127,6 +128,7 @@ The shell writes indented JSON. The main fields are:
 
 | Field | Meaning |
 | --- | --- |
+| `SchemaVersion` | Settings schema written by this build. A newer schema is backed up and not loaded. |
 | `BiosPath` | BIOS/flash ROM image. |
 | `McpxRomPath` | 512-byte MCPX boot ROM. |
 | `EepromPath` | 256-byte EEPROM image. The core updates its region, language and video standard in place. |
@@ -175,6 +177,7 @@ and play-state keys are canonicalized; title-ID keys are rebuilt from their
 parsed value and path keys are made absolute.
 
 A corrupt settings file is moved to `settings.json.bak` and defaults are used.
+A file from a newer schema is moved to `settings.json.newer` and is not loaded.
 
 ### Generated `xemu.toml`
 

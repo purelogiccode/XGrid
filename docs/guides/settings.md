@@ -82,7 +82,7 @@ saving.
 
 | Setting | Meaning |
 | --- | --- |
-| **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xemu/`, then the in-tree build. |
+| **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
 | **Core hosting** | **In-process (recommended)** loads the core library into the shell and enables embedded presentation, save states, pause/step, speed, disc swap, core-side screenshots, video/input recording and guest memory. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches pause/step, speed, save states and disc changes through a local control channel. The in-process library is Windows-only; the control channel works on every host. |
 
@@ -259,6 +259,8 @@ platforms. **Save settings** persists the choice.
   1–8, unknown renderers fall back to OpenGL, unknown filters fall back to
   nearest, and empty override rows are dropped.
 - A corrupt settings file is moved to `settings.json.bak` and defaults are used.
+- A file written by a newer XGrid schema is moved to `settings.json.newer` and
+  is not loaded, so unknown fields are never silently discarded.
 
 See [Configuration](../reference/configuration.md) for file locations and the
 generated core configuration.

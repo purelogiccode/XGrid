@@ -63,9 +63,16 @@ public sealed class SettingsStore
     /// </summary>
     public bool ExistedAtLoad { get; private set; }
 
+    /// <summary>
+    /// Gets the readable warning from the last <see cref="Load"/>, or null when
+    /// the file was missing or loaded normally.
+    /// </summary>
+    public string? LastLoadProblem { get; private set; }
+
     /// <summary>Loads settings, returning defaults when the file is missing or unreadable.</summary>
     public EmulatorSettings Load()
     {
+        LastLoadProblem = null;
         ExistedAtLoad = File.Exists(FilePath);
         if (!ExistedAtLoad)
         {
@@ -81,23 +88,43 @@ public sealed class SettingsStore
                 return new EmulatorSettings();
             }
 
+            int loadedVersion = settings.SchemaVersion <= 0 ? 1 : settings.SchemaVersion;
+            if (loadedVersion > EmulatorSettings.CurrentSchemaVersion)
+            {
+                Log.Warning(
+                    "The settings file uses schema {Version}, newer than {Current}; it was backed up: {Path}",
+                    loadedVersion,
+                    EmulatorSettings.CurrentSchemaVersion,
+                    FilePath);
+                BackupFile(".newer");
+                LastLoadProblem =
+                    $"The settings file uses a newer schema ({loadedVersion}). "
+                    + "It was backed up as settings.json.newer; update XGrid to load it.";
+                return new EmulatorSettings();
+            }
+
+            Migrate(settings, loadedVersion);
             settings.Normalize();
             return settings;
         }
         catch (JsonException exception)
         {
             Log.Warning(exception, "The settings file is not valid JSON; defaults are used: {Path}", FilePath);
-            BackupCorruptFile();
+            BackupFile(".bak");
+            LastLoadProblem =
+                "The settings file was not valid JSON; it was backed up as settings.json.bak and defaults are used.";
             return new EmulatorSettings();
         }
         catch (IOException exception)
         {
             Log.Warning(exception, "The settings file could not be read; defaults are used: {Path}", FilePath);
+            LastLoadProblem = "The settings file could not be read; defaults are used.";
             return new EmulatorSettings();
         }
         catch (UnauthorizedAccessException exception)
         {
             Log.Warning(exception, "The settings file is not accessible; defaults are used: {Path}", FilePath);
+            LastLoadProblem = "The settings file is not accessible; defaults are used.";
             return new EmulatorSettings();
         }
     }
@@ -116,19 +143,37 @@ public sealed class SettingsStore
         File.Move(temporaryPath, FilePath, overwrite: true);
     }
 
-    private void BackupCorruptFile()
+    private static void Migrate(EmulatorSettings settings, int fromVersion)
+    {
+        // Schema 1 is the first explicit version. Files without a version are
+        // treated as schema 1 and need no field changes; add one case per later
+        // step here so an old file is never silently normalized as current.
+        for (int version = fromVersion; version < EmulatorSettings.CurrentSchemaVersion; version++)
+        {
+            switch (version)
+            {
+                case 1:
+                    // Add the version 1 to 2 migration when the schema changes.
+                    break;
+            }
+        }
+
+        settings.SchemaVersion = EmulatorSettings.CurrentSchemaVersion;
+    }
+
+    private void BackupFile(string suffix)
     {
         try
         {
-            File.Move(FilePath, FilePath + ".bak", overwrite: true);
+            File.Move(FilePath, FilePath + suffix, overwrite: true);
         }
         catch (IOException exception)
         {
-            Log.Debug(exception, "The corrupt settings file could not be backed up");
+            Log.Debug(exception, "The unreadable settings file could not be backed up");
         }
         catch (UnauthorizedAccessException exception)
         {
-            Log.Debug(exception, "The corrupt settings file could not be backed up");
+            Log.Debug(exception, "The unreadable settings file could not be backed up");
         }
     }
 }

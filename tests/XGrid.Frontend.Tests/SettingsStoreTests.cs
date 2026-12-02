@@ -139,6 +139,57 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(64, settings.RamMb);
         Assert.False(File.Exists(path));
         Assert.True(File.Exists(path + ".bak"));
+        Assert.NotNull(store.LastLoadProblem);
+        Assert.Contains("not valid JSON", store.LastLoadProblem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Save_WritesTheCurrentSchemaVersion()
+    {
+        var store = new SettingsStore(_directory);
+
+        store.Save(new EmulatorSettings());
+
+        string json = File.ReadAllText(store.FilePath);
+        Assert.Contains(
+            $"\"SchemaVersion\": {EmulatorSettings.CurrentSchemaVersion}",
+            json,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WhenTheSchemaIsNewer_BacksUpTheFileAndReturnsDefaults()
+    {
+        Directory.CreateDirectory(_directory);
+        string path = Path.Combine(_directory, "settings.json");
+        File.WriteAllText(
+            path,
+            $$"""{"SchemaVersion": {{EmulatorSettings.CurrentSchemaVersion + 1}}, "RamMb": 256}""");
+
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+
+        Assert.Equal(64, settings.RamMb);
+        Assert.Equal(EmulatorSettings.CurrentSchemaVersion, settings.SchemaVersion);
+        Assert.False(File.Exists(path));
+        Assert.True(File.Exists(path + ".newer"));
+        Assert.Contains("newer schema", store.LastLoadProblem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Load_WhenTheSchemaIsMissing_StampsTheCurrentVersion()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            Path.Combine(_directory, "settings.json"),
+            """{"RamMb": 128}""");
+
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+
+        Assert.Equal(128, settings.RamMb);
+        Assert.Equal(EmulatorSettings.CurrentSchemaVersion, settings.SchemaVersion);
+        Assert.Null(store.LastLoadProblem);
     }
 
     [Fact]

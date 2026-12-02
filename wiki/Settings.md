@@ -152,6 +152,8 @@ save to persist.
 ## Files
 
 `settings.json` lives in the per-user data folder. The core configuration is
-generated fresh for every launch as `xemu/xemu.toml`.
+generated fresh for every launch as `xemu/xemu.toml`. A corrupt file is kept as
+`settings.json.bak`; a file from a newer schema is kept as
+`settings.json.newer` and is not loaded.
 
 Full guide: [Settings](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/settings.md).

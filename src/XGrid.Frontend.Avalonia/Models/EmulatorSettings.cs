@@ -11,13 +11,22 @@ namespace XGrid.Frontend.Avalonia.Models;
 
 /// <summary>User-facing emulator configuration, persisted as JSON.</summary>
 /// <remarks>
-/// The shell drives the xemu core; settings that only ever applied to the
+/// The shell drives the XGrid core; settings that only ever applied to the
 /// managed validation oracle (CPU/JIT switches, NV2A renderer, network backend
 /// and the audio sink) are not part of this model. The oracle keeps its own
 /// command line in <c>XGrid.Cli</c>.
 /// </remarks>
 public sealed class EmulatorSettings
 {
+    /// <summary>The settings schema written by this build.</summary>
+    public const int CurrentSchemaVersion = 1;
+
+    /// <summary>
+    /// Gets or sets the settings schema version. A file from a newer schema is
+    /// backed up and not loaded, so unknown fields are never silently dropped.
+    /// </summary>
+    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+
     /// <summary>Gets or sets the MCPX BIOS image path (required to power on).</summary>
     public string BiosPath { get; set; } = string.Empty;
 
@@ -141,8 +150,8 @@ public sealed class EmulatorSettings
 
     /// <summary>
     /// Gets or sets an explicit xemu executable path. Empty resolves the
-    /// packaged <c>core/xemu/xemu.exe</c> and then the repository's
-    /// <c>data/xemu/xemu.exe</c>.
+    /// packaged <c>core/xgrid/XGridCore.exe</c> and then the repository's
+    /// <c>data/xemu/XGridCore.exe</c>.
     /// </summary>
     public string XemuCorePath { get; set; } = string.Empty;
 
@@ -338,6 +347,7 @@ public sealed class EmulatorSettings
     {
         var result = new EmulatorSettings
         {
+            SchemaVersion = SchemaVersion,
             BiosPath = BiosPath,
             McpxRomPath = McpxRomPath,
             EepromPath = EepromPath,
@@ -425,6 +435,7 @@ public sealed class EmulatorSettings
     /// <summary>Clamps and repairs values loaded from disk.</summary>
     public void Normalize()
     {
+        SchemaVersion = CurrentSchemaVersion;
         RamMb = RamMb is 128 or 256 ? RamMb : 64;
         CoreHosting = string.Equals(CoreHosting, CoreHostingProcess, StringComparison.OrdinalIgnoreCase)
             ? CoreHostingProcess

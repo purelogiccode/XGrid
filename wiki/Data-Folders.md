@@ -20,6 +20,7 @@ Override the shell folder with `--data-dir <path>` or
 <data>/
   settings.json
   settings.json.bak
+  settings.json.newer
   covers/
   covers-cache/
   chihiro-cache/

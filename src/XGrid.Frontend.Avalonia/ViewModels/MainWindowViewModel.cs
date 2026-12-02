@@ -195,6 +195,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Logs = new LogsViewModel(this);
         About = new AboutViewModel(this);
 
+        if (!string.IsNullOrWhiteSpace(settingsStore.LastLoadProblem))
+        {
+            AddLog(LogLevel.Warning, settingsStore.LastLoadProblem, reportBug: false);
+        }
+
         LogEntries.CollectionChanged += (_, _) =>
             LogDockText = LogTextFormatter.Format(LogEntries);
 
