@@ -227,7 +227,7 @@ input:
 display:
   renderer:
     type: enum
-    values: ["NULL", OPENGL, VULKAN, D3D11]
+    values: ["NULL", OPENGL, VULKAN]
     default: OPENGL
   vulkan:
     validation_layers: bool

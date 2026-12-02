@@ -15,7 +15,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Process | Standalone `xemu` | Standalone **plus** `xgrid_core.dll` in-process |
 | Shell integration | None | Embedding, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; separate-process control channel |
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
-| Renderers | OpenGL, Vulkan, NULL | Direct3D 11 development backend, disabled in release; Vulkan keeps disk-backed SPIR-V and pipeline caches |
+| Renderers | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, integer scaling and overscan |
 | Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
 | Memory cards | No host API | XMU attach/detach/list in both hosting modes, plus shell-side FATX create, browse, import/export, folders, rename and delete |
@@ -25,7 +25,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Machines | Xbox | Plus Sega Chihiro |
 | EEPROM | Fixed North America/NTSC-M generation | Region, language and video-standard profile applied in place; auto region from the disc certificate |
 | Audio | QEMU backends | Plus WASAPI, DirectSound GUIDs and `-audio-drivers` probe |
-| Build | Upstream Meson tree | In-process DLL, `xgrid_vulkan`/`xgrid_d3d11` options and Windows ARM64 fixes |
+| Build | Upstream Meson tree | In-process DLL, `xgrid_vulkan` option and Windows ARM64 fixes |
 
 ## Native additions
 
@@ -33,7 +33,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
   recording/replay and snapshot ABI.
 - `xemu/xgrid-core/block/` — `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar` and
   shared XDVDFS/XGD detection.
-- `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, FPS and diagnostics overlays and the headless `XGDS` frame sink.
+- `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments and the headless `XGDS` frame sink.
 - `xemu/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and virtual-time replayer.
 - `xemu/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `xemu/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
@@ -45,13 +45,12 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
   writes MJPEG AVI.
 - `xemu/hw/xbox/chihiro/` — 34-file Chihiro port: machine, media board, DIMM,
   JVS, card readers, drive boards, netboard, 8051/MIPS/V850/PIC/AN2131/DES.
-- `xemu/hw/xbox/nv2a/pgraph/d3d11/` and `hlsl/` - 24-file Direct3D 11 development backend, disabled in release.
 - `xemu/hw/xbox/nv2a/pgraph/vk/cache.c` - verified on-disk Vulkan pipeline and SPIR-V cache.
 - `block/blkmemory.c` — Chihiro DIMM memory-backed block driver.
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0055`:
+The current patch record is `xemu/xemu-patches/0007`-`0058`:
 
 | Patch | Area |
 | --- | --- |
@@ -113,9 +112,9 @@ gun, card and force-feedback input.
 
 - The Xbox machine, QEMU TCG, MCPX/APU/ACI, IDE, USB, SMBus and retail boot chain
   remain upstream except for the Chihiro hooks.
-- OpenGL and Vulkan keep their upstream paths; D3D11 remains an opt-in development backend and is disabled in the 0.4.0 release.
+- OpenGL and Vulkan keep their upstream paths; the Windows-only Direct3D 11 backend has been removed.
 - XBE, XDVDFS, FATX and the upstream snapshot format are unchanged.
-- The standalone `xemu` still exists and uses its own UI.
+- The standalone core binary still exists and has no in-window UI.
 
 ## Baseline and verification
 

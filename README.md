@@ -130,16 +130,16 @@ areas:
 | **Tooling** | No host memory API | RAM-only guest memory read/write and a polling change hash through the in-process ABI |
 | **Machines** | Xbox | Xbox plus the Sega Chihiro media board, DIMM, JVS, card readers, drive boards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to the existing EEPROM; the shell resolves auto region from the disc's XBE certificate |
-| **Renderers** | OpenGL, Vulkan and NULL | Plus a Direct3D 11/HLSL backend for Windows development; release cores are built without it |
+| **Renderers** | OpenGL, Vulkan and NULL | Same three renderers; XGrid owns the presentation filters, the DAC palette and the frame pacer |
 | **Audio** | QEMU audio backends | Plus a WASAPI backend, DirectSound device GUID selection and an `-audio-drivers` probe |
-| **Build** | Upstream Meson options | `xgrid_vulkan`/`xgrid_d3d11` switches, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
+| **Build** | Upstream Meson options | `xgrid_vulkan`, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
-The delta is recorded as 37 patches in
+The delta is recorded in
 [`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
-[`xemu/xgrid-core/`](xemu/xgrid-core/). It changes 56 existing source/build
-files (about +6,225/-209 lines) and adds 34 Chihiro files, 24 Direct3D 11/HLSL
-files and 97 files under `xgrid-core/`, including the vendored libchdr, libCCI
-and stb_image_write trees.
+[`xemu/xgrid-core/`](xemu/xgrid-core/). The patch series also removes upstream
+code XGrid does not use (the ImGui frontend, the Direct3D 11 backend) and adds
+the Chihiro machine, the vendored libchdr/libCCI trees and the core-side
+recording, stats, input and presentation modules.
 
 The file-level comparison with pristine xemu 0.8.139 remains available in
 [xemu baseline differences](docs/reference/upstream-differences.md). It records

@@ -57,7 +57,7 @@ The report marks:
 | Category | Meaning | Review priority |
 | --- | --- | --- |
 | **XGrid patch** | The file is named in a `xemu-patches` record. | Highest |
-| **XGrid-owned** | The path is under a native module in `scripts/xemu-owned-paths.txt`, such as Chihiro, D3D11, HLSL or `xgrid-core`. | Highest |
+| **XGrid-owned** | The path is under a native module in `scripts/xemu-owned-paths.txt`, such as Chihiro, presentation or `xgrid-core`. | Highest |
 | **dependency lock** | A `subprojects/*.wrap` revision changed. | High |
 | **upstream only** | XGrid has no explicit change in that file. | Normal |
 
@@ -139,7 +139,7 @@ native area:
 - presentation filters, the FPS overlay, frame-rate limit and frame skipping;
 - fast-forward clock scaling and the vblank pace;
 - the embedded window, DXGI presentation and input sink;
-- Chihiro, D3D11 and HLSL modules;
+- Chihiro and presentation modules;
 - the disc drivers and their block-layer integration.
 
 A clean upstream patch can still compile and then break the shell at runtime if

@@ -261,15 +261,15 @@ public static class XemuLaunchPlan
             return renderer;
         }
 
-        // A renderer the core did not compile cannot start. Vulkan and
-        // Direct3D 11 both fall back to OpenGL rather than to the null device.
-        if (string.Equals(renderer, GraphicsSettings.RendererVulkan, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(renderer, GraphicsSettings.RendererDirect3D11, StringComparison.OrdinalIgnoreCase))
+        // A renderer the core did not compile cannot start. Any stale or
+        // removed key falls back to OpenGL rather than to the null device;
+        // NULL is kept because it needs no device.
+        if (string.Equals(renderer, GraphicsSettings.RendererNull, StringComparison.OrdinalIgnoreCase))
         {
-            return GraphicsSettings.RendererOpenGl;
+            return renderer;
         }
 
-        return renderer;
+        return GraphicsSettings.RendererOpenGl;
     }
 
     /// <summary>

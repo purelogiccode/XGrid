@@ -71,7 +71,7 @@ checking that it does not contain guest memory you want to keep private.
 | Frozen picture | Core stopped or UI stalled. | Check status; stop and power on again. |
 | No filters | A separate process has not relaunched since the filter changed. | Relaunch; in-process hosting applies filters live. |
 | Vulkan missing | The core build has no Vulkan. | Use OpenGL; the Settings hint explains why. |
-| Direct3D 11 missing | The 0.4.0 release core is built without the development backend. | Use OpenGL. |
+
 | Colored or stale band at the bottom after a resize | The window or presentation target kept a copied edge, or the display shader stretched the last surface row beyond the guest picture. | Update the core; resizes now avoid copied client bits, reconcile the target size, reset the clear state and render out-of-range rows as black. |
 | Low frame rate | High internal resolution, heavy title, CPU/GPU load. | Set scale to 1, try OpenGL, close background work. Set a 60 fps limit with **Skip missed frames** to keep presentation even. |
 | Headless run publishes no frames | The binary is not the XGrid core, or the renderer cannot render. | Point `--core` at the XGrid build; try `--renderer OPENGL`. |

@@ -36,15 +36,17 @@ public sealed class RendererChoicesTests : IDisposable
     }
 
     [Fact]
-    public void Keys_OfferDirect3D11OnlyWhenTheBuildReportsIt()
+    public void Keys_OfferOpenGlVulkanAndNull()
     {
-        CoreCapabilities with = Read("""{"renderers":["D3D11","OPENGL","NULL"]}""");
+        CoreCapabilities with = Read("""{"renderers":["OPENGL","VULKAN","NULL"]}""");
         CoreCapabilities without = Read("""{"renderers":["OPENGL","NULL"]}""");
 
         Assert.Equal(
-            [CoreCapabilities.RendererDirect3D11, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererNull],
+            [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull],
             RendererChoices.Keys(with));
-        Assert.DoesNotContain(CoreCapabilities.RendererDirect3D11, RendererChoices.Keys(without), StringComparer.Ordinal);
+        Assert.Equal(
+            [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererNull],
+            RendererChoices.Keys(without));
     }
 
     [Fact]
@@ -63,12 +65,9 @@ public sealed class RendererChoicesTests : IDisposable
     {
         CoreCapabilities without = Read("""{"renderers":["OPENGL","NULL"]}""");
         CoreCapabilities with = Read("""{"renderers":["OPENGL","VULKAN","NULL"]}""");
-        CoreCapabilities d3d11 = Read("""{"renderers":["D3D11","OPENGL","VULKAN","NULL"]}""");
 
         Assert.Contains("no Vulkan", RendererChoices.Hint(without), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Direct3D 11", RendererChoices.Hint(without), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Direct3D 11", RendererChoices.Hint(with), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Direct3D 11", RendererChoices.Hint(d3d11), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no Vulkan", RendererChoices.Hint(with), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("may fall back", RendererChoices.Hint(null), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -77,7 +76,6 @@ public sealed class RendererChoicesTests : IDisposable
     {
         Assert.Equal("OpenGL", RendererChoices.Label(CoreCapabilities.RendererOpenGl));
         Assert.Equal("Vulkan", RendererChoices.Label(CoreCapabilities.RendererVulkan));
-        Assert.Equal("Direct3D 11", RendererChoices.Label(CoreCapabilities.RendererDirect3D11));
         Assert.Contains("headless", RendererChoices.Label(CoreCapabilities.RendererNull), StringComparison.OrdinalIgnoreCase);
     }
 

@@ -340,13 +340,13 @@ public sealed class XemuTomlWriterTests
     {
         XemuLaunchSettings settings = CreateSettings() with
         {
-            ShaderCacheDirectory = "C:\\data\\xemu\\d3d11-shader-cache",
+            ShaderCacheDirectory = "C:\\data\\xemu\\shader-cache",
         };
 
         string toml = XemuTomlWriter.Build(settings);
 
         Assert.Contains(
-            "shader_cache_dir = 'C:\\data\\xemu\\d3d11-shader-cache'",
+            "shader_cache_dir = 'C:\\data\\xemu\\shader-cache'",
             toml,
             StringComparison.Ordinal);
     }

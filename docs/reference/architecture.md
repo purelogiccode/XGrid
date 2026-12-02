@@ -30,8 +30,7 @@ evolves separately from the original xemu codebase. It is the native emulator,
 not a managed port. It provides:
 
 - the QEMU TCG i386 CPU core;
-- the NV2A GPU and its OpenGL/Vulkan/NULL renderers (the Direct3D 11 development
-  backend is not built for release);
+- the NV2A GPU and its OpenGL/Vulkan/NULL renderers;
 - MCPX, APU/ACI, IDE/ATAPI, USB/OHCI, SMBus/SMC, PCI and the rest of the Xbox;
 - the retail boot chain (MCPX ROM → 1BL → 2BL → kernel → dashboard);
 - xemu's own configuration, snapshot and input infrastructure.
@@ -398,8 +397,7 @@ The core build scripts (`scripts/build-native-xemu.ps1` on Windows and
 
 The shell reads it to decide which renderers and audio backends to offer. A build
 without Vulkan does not show Vulkan, and a saved Vulkan choice is coerced to
-OpenGL with a warning. Direct3D 11 is a development-only backend; release cores
-omit it, so a saved `D3D11` choice is coerced to OpenGL.
+OpenGL with a warning.
 
 ## Network play
 

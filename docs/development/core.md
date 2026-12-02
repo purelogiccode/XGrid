@@ -61,25 +61,19 @@ dependency manifest, the Windows host lock and the update policy.
 
 ## Renderers
 
-The NV2A has four renderer backends:
+The NV2A has three renderer backends:
 
 | Backend | Path | Host |
 | --- | --- | --- |
 | OpenGL | `hw/xbox/nv2a/pgraph/gl/`, shaders in `pgraph/glsl/` | All |
 | Vulkan | `hw/xbox/nv2a/pgraph/vk/`, shaders in `pgraph/glsl/` | Builds with Vulkan |
-| Direct3D 11 | `hw/xbox/nv2a/pgraph/d3d11/`, shaders in `pgraph/hlsl/` (development only) | Windows, opt-in |
 | NULL | `hw/xbox/nv2a/pgraph/null/` | All |
 
 Each backend registers a `PGRAPHRenderer`; PGRAPH owns state extraction and
-calls the selected backend's operations. The Direct3D 11 backend is built only
-when `xgrid_d3d11` is enabled (the release build script leaves it disabled) and
-the Windows toolchain provides `d3d11` and `d3dcompiler`; only then is `D3D11`
-listed in `xgrid-core.json`. It has its own
-device/context, surface and zeta caches, HLSL vertex/pixel shader translation, a
-CPU vertex decoder, pipeline state objects, occlusion-query reporting and a
-texture cache; presentation is a D3D11 readback into the core GL display
-texture. The staged plan and known limitations are in `ImplementDirectX.md` at
-the repository root.
+calls the selected backend's operations. A build lists only the renderers it
+compiled in `xgrid-core.json`. Direct3D 11 was a Windows-only development
+backend and has been removed; Vulkan covers Windows on the same source as the
+other platforms.
 
 ## Shell cover art
 

@@ -220,12 +220,12 @@ public sealed class LaunchArgumentsTests
     [InlineData("d3d11")]
     [InlineData("direct3d11")]
     [InlineData("directx")]
-    public void Parse_MapsTheDirect3D11Aliases(string value)
+    public void Parse_RejectsTheRemovedDirect3D11Aliases(string value)
     {
         LaunchArguments options = LaunchArguments.Parse(["--renderer", value]);
 
-        Assert.False(options.HasErrors);
-        Assert.Equal(GraphicsSettings.RendererDirect3D11, options.Renderer);
+        Assert.True(options.HasErrors);
+        Assert.Contains("Unknown renderer", options.Errors[0], StringComparison.Ordinal);
     }
 
     [Fact]

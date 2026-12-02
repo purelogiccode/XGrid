@@ -80,7 +80,7 @@ difference, and it disappears after a confirmed donation.
 ## Which renderer should I use?
 
 **OpenGL** is the safe default. **Vulkan** is offered only when the core build
-includes it. **NULL** is headless and shows no picture. Direct3D 11 is
+includes it. **NULL** is headless and shows no picture.
 development-only and is not offered in 0.4.0.
 
 ## Why is Vulkan missing?

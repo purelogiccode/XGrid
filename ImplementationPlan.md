@@ -58,8 +58,6 @@ current product roadmap; user documentation lives in `docs/`.
       and DSP settings.
 - [x] Four save-state slots through the in-process ABI.
 - [x] Renderer capability manifest (`xgrid-core.json`).
-- [x] Implement Direct-X rendering (Direct3D 11 preview; parity and
-      performance tracked in `ImplementDirectX.md`).
 - [x] Review and test all graphic filters.
 
 
@@ -144,20 +142,10 @@ separate-process hosts. See `docs/development/platform-embedding.md`.
 
 ### Graphics
 
-The core has OpenGL, Vulkan, Direct3D 11 and NULL render backends plus DXGI
-presentation. The native Direct3D 11 NV2A backend is implemented and remains a
-preview while parity, performance and packaging work continues; see
-`ImplementDirectX.md`.
-
-- [x] Choose Direct3D 11 or 12 and document the choice.
-- [x] Share NV2A command decoding between the OpenGL backend and the DirectX backend.
-- [x] Translate Xbox vertex and pixel shaders for the chosen DirectX API.
-- [x] Add a DirectX texture cache with Xbox tiling and swizzle handling.
-- [x] Implement surface/render-target caching and presentation.
-- [x] Add the renderer to the capability manifest and Settings choices.
-- [ ] Test a retail-title sample against OpenGL for visual and performance parity.
-      The boot sequence and Halo main menu have been compared; gameplay and a
-      benchmark run are still pending.
+The core has OpenGL, Vulkan and NULL render backends plus DXGI presentation on
+Windows. Direct3D 11 was a Windows-only development backend and has been
+removed: Vulkan already covers Windows, and keeping two Windows GPU paths split
+the renderer work for no product gain.
 
 ### Library
 
@@ -341,7 +329,7 @@ selects behavior through the ABI, and upstream edits are recorded in
       or `display.color`/`display.geometry` and never touches a frame.
 - [x] **Vulkan cache on disk (S-M)** - serialise `VkPipelineCache` and generated
       shader modules under `xemu/vulkan-cache/`; corrupt files are ignored and
-      rebuilt. GL and D3D11 already have on-disk caches.
+      rebuilt. GL has an on-disk cache as well.
 - [x] **Core statistics ABI (S-M)** — frame count, present time, draw calls,
       VRAM and title ID exposed to the shell; the Activity page shows the live
       counters.
@@ -386,7 +374,7 @@ selects behavior through the ABI, and upstream edits are recorded in
       stream. Captured audio is resampled to the video duration for stable
       sync.
 - [ ] **Texture pack injection (L)** - hash uploaded textures after unswizzle
-      and substitute per-title DDS/PNG packs across GL, Vulkan and D3D11.
+      and substitute per-title DDS/PNG packs across GL and Vulkan.
       Deferred until test texture packs are available.
 - [x] **Direct Chihiro GD-ROM launch (M)** — **File → Open Chihiro GD-ROM...**
       accepts a cue/bin set, CHD, ZIP, XBOXOG ISO and FATX `.bin`, converts on
@@ -402,8 +390,6 @@ selects behavior through the ABI, and upstream edits are recorded in
 
 ### 3.4 Deep work
 
-- [ ] **D3D11 zero-copy presentation (L)** — remove the D3D11-to-GL readback,
-      move the presentation filters/HUD to HLSL and make D3D11 release-worthy.
 - [ ] **Disc and video accuracy (M-L)** — XDVD security responses, PAL50/video
       timing and the open NV2A edge cases in the upstream watchlist.
 - [ ] **APU and Chihiro audio (M-L)** — fix the cyclic voice-list lockup,
@@ -422,7 +408,7 @@ selects behavior through the ABI, and upstream edits are recorded in
 ### 3.5 RPCS3 0.0.44 review
 
 A read-only comparison against the RPCS3 0.0.44 snapshot in `References2/`
-(oracle set; see `ImplementDirectX.md`) found useful renderer, synchronization
+(oracle set under `References2/`) found useful renderer, synchronization
 and instrumentation engineering. This is an idea source, not a porting
 commitment: that snapshot is old, its Cell/RSX-specific code does not map to
 Xbox, and any re-implemented algorithm must follow
@@ -441,7 +427,7 @@ Candidates, ordered by leverage:
 - [ ] **Double-buffered present handoff (M)** - publish the previous completed
       display texture and recycle it on a fence instead of draining the GPU
       every frame (`glFinish` in `ui/xemu.c`, blocking flip-stall in the GL,
-      Vulkan and D3D11 backends). Source: `RSXThread.cpp`
+      Vulkan backends). Source: `RSXThread.cpp`
       `request_emu_flip`/`handle_emu_flip`. This affects every game.
 - [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
@@ -468,9 +454,9 @@ Candidates, ordered by leverage:
       trimming are in place; cross-backend boot preload remains. Source:
       `rsx_cache`, `cache_utils`. Low risk; improves warm starts.
 - [ ] **Async pipeline compilation (M, conditional)** - placeholder binding,
-      a small compiler worker pool and a completion callback. Most useful for
-      D3D11; measure GL/D3D11 compile time first because NV2A shaders are
-      small. Source: `GLPipelineCompiler`, `VKPipelineCompiler`.
+      a small compiler worker pool and a completion callback. Measure Vulkan
+      and GL compile time first because NV2A shaders are small. Source:
+      `GLPipelineCompiler`, `VKPipelineCompiler`.
 - [ ] **Texture cache predictor (M, research)** - confidence-based write/flush
       history for texture ranges. Only pursue if `SURF_DOWNLOAD`/`SURF_UPLOAD`
       profiling shows repeated churn. Source: `texture_cache_predictor`.
@@ -493,10 +479,9 @@ land in parallel; async pipeline compilation and the two research items wait for
 measurements.
 
 1. Texture packs when test packs exist; the substitution hooks are in place.
-2. D3D11 zero-copy presentation and the remaining parity work.
-3. Core-native Chihiro GD-ROM mount.
-4. Disc/video accuracy and APU/Chihiro audio.
-5. CPU clock control; rewind stays a research project.
+2. Core-native Chihiro GD-ROM mount.
+3. Disc/video accuracy and APU/Chihiro audio.
+4. CPU clock control; rewind stays a research project.
 
 ## 4. Reliability, data safety and engineering hygiene
 
@@ -610,8 +595,8 @@ logical change with tests, docs and provenance.
 6. **Services and performance** - netplay end-to-end/lobby version, benchmark
    baselines, update download and verification.
 7. **Polish** - automatic multi-disc prompt, handheld/Steam Deck validation.
-8. **Backlog** - texture packs, D3D11 zero-copy, core-native Chihiro mount,
-   disc/video accuracy, APU/Chihiro audio, CPU clock, rewind research.
+8. **Backlog** - texture packs, core-native Chihiro mount, disc/video accuracy,
+   APU/Chihiro audio, CPU clock, rewind research.
 
 Release engineering runs alongside the list: the native media producer and the
 0.4.0 release work are independent of the renderer and audio milestones.

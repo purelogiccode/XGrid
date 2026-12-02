@@ -40,7 +40,6 @@ typedef struct NV2AState NV2AState;
 typedef struct PGRAPHNullState PGRAPHNullState;
 typedef struct PGRAPHGLState PGRAPHGLState;
 typedef struct PGRAPHVkState PGRAPHVkState;
-typedef struct PGRAPHD3D11State PGRAPHD3D11State;
 
 typedef struct VertexAttribute {
     bool dma_select;
@@ -274,7 +273,6 @@ typedef struct PGRAPHState {
         PGRAPHNullState *null_renderer_state;
         PGRAPHGLState *gl_renderer_state;
         PGRAPHVkState *vk_renderer_state;
-        PGRAPHD3D11State *d3d11_renderer_state;
     };
 } PGRAPHState;
 

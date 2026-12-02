@@ -514,7 +514,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _launchOptions.Renderer ?? Config.Graphics.Renderer, _coreCapabilities) switch
     {
         GraphicsSettings.RendererVulkan => "Vulkan",
-        GraphicsSettings.RendererDirect3D11 => "Direct3D 11",
         GraphicsSettings.RendererNull => "Null",
         _ => "OpenGL",
     };

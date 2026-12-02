@@ -325,8 +325,8 @@ public sealed record XemuLaunchSettings
     public string ScreenshotDirectory { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets the directory the D3D11 backend keeps compiled shader blobs in.
-    /// Empty leaves the core's own default (its working directory).
+    /// Gets the directory the core keeps renderer shader caches in (OpenGL and
+    /// Vulkan pipeline/shader caches). Empty leaves the core's own default.
     /// </summary>
     public string ShaderCacheDirectory { get; init; } = string.Empty;
 
@@ -520,7 +520,6 @@ public sealed record XemuLaunchSettings
 
         if (!string.Equals(Renderer, "OPENGL", StringComparison.Ordinal)
             && !string.Equals(Renderer, "VULKAN", StringComparison.Ordinal)
-            && !string.Equals(Renderer, "D3D11", StringComparison.Ordinal)
             && !string.Equals(Renderer, "NULL", StringComparison.Ordinal))
         {
             errors.Add($"Unknown renderer '{Renderer}'.");

@@ -34,7 +34,6 @@ comparison, not a claim that every changed line is listed.
 | Lines added/removed in those files | about +6,225 / -209 |
 | Patch files in the current record | 49 |
 | New Sega Chihiro files | 34 |
-| New Direct3D 11 and HLSL files | 24 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
@@ -49,7 +48,7 @@ hooks.
 | **Shell integration** | None | Embedding, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
-| **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL **plus** the Direct3D 11 development backend, disabled in release; Vulkan keeps disk-backed SPIR-V and pipeline caches |
+| **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, integer scaling and overscan cropping selected by the shell |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
 | **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace and guest virtual-clock scale; the shell uses 4× and can reach both hosting modes |
@@ -58,7 +57,7 @@ hooks.
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to an existing EEPROM, preserving its keys and identity; the shell resolves the region from the disc's XBE certificate |
 | **Audio** | QEMU audio backends | Backends **plus** DirectSound device GUIDs and the `-audio-drivers` probe |
-| **Build** | Upstream Meson options | `xgrid_vulkan`, `xgrid_d3d11`, the `xgrid-core` subdir, the Windows DLL and Windows ARM64 build fixes |
+| **Build** | Upstream Meson options | `xgrid_vulkan`, the `xgrid-core` subdir, the Windows DLL and Windows ARM64 build fixes |
 
 ## Current patch record
 
@@ -77,7 +76,7 @@ read the current location from the map at the end of this page.
 | `0010-ui-presentation-filter-overlay.patch` | Core-side presentation filter and FPS overlay | `ui/xui/gl-helpers.cc`, `ui/xui/main.cc` |
 | `0011-ui-dxgi-exit-cleanup.patch` | Do not call GL after the context is gone | `ui/xui/win32-dxgi-present.cc` |
 | `0012-ui-fast-forward-clock.patch` | Scale the guest virtual clock with fast-forward | `include/system/cpu-timers.h`, `system/cpus.c`, `ui/xemu.c` |
-| `0013-d3d11-renderer.patch` | Native Direct3D 11 renderer and shader cache | `config_spec.yml`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pgraph/*`, `meson.build`, `meson_options.txt` |
+| `0013-d3d11-renderer.patch` | Direct3D 11 renderer and shader cache (superseded by `0058-d3d11-removal.patch`) | `config_spec.yml`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pgraph/*`, `meson.build`, `meson_options.txt` |
 | `0014-ui-in-process-screenshot.patch` | Core-side screenshot request | `ui/xemu-snapshots.h`, `ui/xui/main.cc` |
 | `0015-ui-dxgi-interop-presentation.patch` | WGL/DXGI interop keeps native flip presentation on NVIDIA | `ui/xui/win32-dxgi-present.cc` |
 | `0016-core-disc-formats.patch` | Select the XGrid disc driver from the file extension | `system/vl.c` |
@@ -101,7 +100,7 @@ read the current location from the map at the end of this page.
 | `0034-ui-shell-rumble.patch` | Return XID rumble from shell-bound pads through the input sink and stop it when a pad is unbound | `ui/xemu-input.c` |
 | `0035-vk-disk-cache.patch` | Persist the Vulkan pipeline cache and generated SPIR-V modules in a verified on-disk cache | `hw/xbox/nv2a/pgraph/vk/*` |
 | `0036-core-colour-geometry.patch` | Add final-blit colour adjustments, integer scaling and overscan cropping | `config_spec.yml`, `ui/xui/gl-helpers.cc` |
-| `0037-d3d11-anisotropy.patch` | Apply the guest's anisotropic filtering request in the Direct3D 11 sampler cache | `hw/xbox/nv2a/pgraph/d3d11/texture.c` |
+| `0037-d3d11-anisotropy.patch` | Anisotropic filtering in the Direct3D 11 sampler cache (superseded by `0058-d3d11-removal.patch`) | `hw/xbox/nv2a/pgraph/d3d11/texture.c` |
 | `0038-ui-control-channel.patch` | Start the separate-process control channel beside the machine and stop it on shutdown | `ui/xemu.c` |
 | `0039-core-256mb-mem.patch` | Allow and map the experimental 256 MB `sys.mem_limit` value | `config_spec.yml`, `system/vl.c` |
 | `0040-ui-xmu-manager.patch` | Report memory-unit bind/unbind to the manager and restore cards on shell-bound pads | `ui/xemu-input.c` |
@@ -181,18 +180,13 @@ LGPL-2.1-or-later and DES BSD-3-Clause); provenance is in
 `xemu/xemu-patches/0025-core-chihiro-gamepad-map.patch` and
 `THIRD_PARTY_NOTICES.md`.
 
-### Direct3D 11
+### Direct3D 11 (removed)
 
-`xemu/hw/xbox/nv2a/pgraph/d3d11/` (15 files) and
-`xemu/hw/xbox/nv2a/pgraph/hlsl/` (9 files) add a native Windows renderer:
-
-- D3D11 device and context, surface/zeta caches, texture cache and pipeline state, including the guest's anisotropic filtering request;
-- HLSL vertex and pixel shader translation;
-- CPU vertex decoding, draw submission, occlusion queries and report readback;
-- presentation through a D3D11 readback into the core's GL display texture.
-
-It is a **preview** backend. It is compiled only on Windows and only offered when
-`xgrid-core.json` lists `D3D11` only in development builds. Release 0.4.0 builds the core with `xgrid_d3d11=false`; upstream has OpenGL, Vulkan and NULL only.
+A native Direct3D 11 renderer lived in `xemu/hw/xbox/nv2a/pgraph/d3d11/` and
+`pgraph/hlsl/` while the core was Windows-first. It was never enabled in a
+release. It has been removed so the core keeps two portable GPU paths (OpenGL
+and Vulkan) instead of maintaining a Windows-only third one; patch
+`0058-d3d11-removal.patch` records the removal of its upstream hooks.
 
 ### Other new files
 
@@ -390,7 +384,7 @@ because they carry more than one feature.
 | `block/meson.build` | Build `blkmemory.c` into the system sources. |
 | `block/snapshot.c` | Skip non-snapshot-capable devices in the all-device path; keep the strict check for explicit lists. |
 | `build.sh` | Keep the MinGW system libraries on the link line instead of in `CFLAGS`, so the Windows ARM64 build does not treat them as unused compile arguments. |
-| `config_spec.yml` | Add `general.shader_cache_dir`, the `D3D11` renderer value, `display.color`/`display.geometry`, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
+| `config_spec.yml` | Add `general.shader_cache_dir`, `display.color`/`display.geometry`, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |
@@ -403,9 +397,8 @@ because they carry more than one feature.
 | `hw/xbox/nv2a/pgraph/glsl/psh.h` | Emit a vertically flipped `gl_PointCoord` for point sprites. |
 | `hw/xbox/nv2a/pgraph/glsl/vsh.c` | Apply the resolution scale at the shared `gl_PointSize` assignment. |
 | `hw/xbox/nv2a/pgraph/glsl/vsh-ff.c` | Leave fixed-function `oPts` at native scale for the shared assignment. |
-| `hw/xbox/nv2a/pgraph/meson.build` | Add the D3D11/HLSL subdirectories when D3D11 is compiled. |
-| `hw/xbox/nv2a/pgraph/pgraph.c` | Register/select the D3D11 renderer; route point-size writes through the begin/end check. |
-| `hw/xbox/nv2a/pgraph/pgraph.h` | Add the D3D11 renderer state and `post_load` operation; add `pgraph_set_point_size`. |
+| `hw/xbox/nv2a/pgraph/pgraph.c` | Route point-size writes through the begin/end check. |
+| `hw/xbox/nv2a/pgraph/pgraph.h` | Add the `post_load` renderer operation and `pgraph_set_point_size`. |
 | `hw/xbox/nv2a/pgraph/vertex.c` | Convert inline UB_D3D attributes from BGRA to RGBA. |
 | `hw/xbox/smbus_xbox_smc.c` | Chihiro AV pack, tray state and QuickReboot scratch handling. |
 | `hw/xbox/xbox.c` | Add the `chihiro` machine property, media/base boards, DIMM image load, FS454, QC/SC USB and save flush. |
@@ -414,8 +407,8 @@ because they carry more than one feature.
 | `include/system/cpu-timers.h` | Declare the virtual-clock scale. |
 | `include/system/os-win32.h` | Replace the Win32 `sigsetjmp` pair with the XGrid context shim; use the CRT pair on AArch64. |
 | `Makefile` | Read Meson build options from the configured build directory. |
-| `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, `xgrid_d3d11`, the D3D11 config, `xgrid_core.dll`, and WASAPI detection and priority. |
-| `meson_options.txt` | Add `xgrid_vulkan` (off by default), `xgrid_d3d11` (Windows, on by default) and the `wasapi` feature. |
+| `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, `xgrid_core.dll`, and WASAPI detection and priority. |
+| `meson_options.txt` | Add `xgrid_vulkan` (off by default) and the `wasapi` feature. |
 | `qapi/audio.json` | Add the DirectSound `device` string option and the WASAPI device/exclusive options. |
 | `scripts/xemu-version.sh` | Use a POSIX shell and a POSIX version test so a Windows host cannot resolve `bash` to the WSL stub. |
 | `system/cpus.c` | Apply the virtual-clock scale. |
@@ -442,7 +435,6 @@ because they carry more than one feature.
 - Vulkan is gated by `xgrid_vulkan` (default off) instead of always probed. The
   Windows release build script turns it on; a Linux build only gets Vulkan when
   the build passes `-Dxgrid_vulkan=true` and the dependencies are present.
-- Direct3D 11 is gated by `xgrid_d3d11` (Meson default on, Windows only); the release build script passes it disabled.
 - The `dsp56300` downloader verifies the release archive SHA-256 for the host
   target before unpacking it.
 - The Windows DLL keeps SEH unwind data, uses image base `0x150000000` and a
@@ -462,7 +454,7 @@ because they carry more than one feature.
 - The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, IDE/ATAPI, USB/OHCI, SMBus and
   the retail boot chain remain the upstream implementation except for the
   Chihiro hooks listed above.
-- The OpenGL and Vulkan renderers keep their upstream rendering paths. D3D11 is
+- The OpenGL and Vulkan renderers keep their upstream rendering paths.
   an additional backend, not a replacement.
 - The XBE, XDVDFS and FATX readers and the upstream snapshot format are
   unchanged.

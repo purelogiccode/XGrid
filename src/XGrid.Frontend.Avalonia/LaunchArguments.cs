@@ -797,11 +797,6 @@ public sealed record LaunchArguments
                 case "VK":
                     _renderer = GraphicsSettings.RendererVulkan;
                     break;
-                case "D3D11":
-                case "DIRECT3D11":
-                case "DIRECTX":
-                    _renderer = GraphicsSettings.RendererDirect3D11;
-                    break;
                 case "NULL":
                     _renderer = GraphicsSettings.RendererNull;
                     break;

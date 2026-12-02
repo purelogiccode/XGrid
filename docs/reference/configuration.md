@@ -115,7 +115,7 @@ The console output and JSON report are documented in
     xgrid-session.json   compatibility sidecar for the session snapshot
     xgrid-crash.json     crash marker and consecutive-exit count
     audio.wav            WAV capture, when selected
-    shader-cache/        per-title OpenGL, Vulkan and D3D11 caches (safe to delete)
+    shader-cache/        per-title OpenGL and Vulkan caches (safe to delete)
     xbox_snapshots.qcow2  Xbox snapshot store, when the HDD is raw/read-only
     chihiro_snapshots.qcow2  Chihiro snapshot store, when used
 ```
@@ -216,7 +216,7 @@ complete file, so two launches cannot inherit each other's state.
 `title-XXXXXXXX-<timestamp>-<size>` when the XBE certificate is readable,
 `<disc-name>-<hash>` when it is not, and `dashboard` without a disc. OpenGL
 writes its `shader_cache_list` and `shaders/` there; Vulkan writes
-`vulkan-cache/` below it; D3D11 writes its HLSL blobs directly in it. The
+`vulkan-cache/` below it. The
 shell trims the oldest files when the whole `shader-cache/` tree exceeds 2 GiB,
 stopping at 80%.
 

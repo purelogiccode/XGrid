@@ -136,12 +136,8 @@ OpenGL-only core, pass `-NoVulkan` (smaller binary and faster build). The first
 Vulkan build fetches the `glslang`, `volk` and `SPIRV-Reflect` subprojects and
 takes longer.
 
-The release build script disables the Direct3D 11 renderer by default:
-`xgrid_d3d11=false`. For development, pass `-EnableD3D11` to
-`scripts/build-native-xemu.ps1`; the manifest then reports it and the shell
-offers it. The D3D11 backend compiles HLSL at runtime through
-`d3dcompiler_47.dll`, a Windows system component. The release does not bundle a
-private copy.
+The core has no Direct3D backend: OpenGL and Vulkan are the renderers on every
+platform, so the Windows build has one GPU path to validate, not two.
 
 The build is also wired into the solution anchor:
 

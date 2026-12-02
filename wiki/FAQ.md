@@ -42,7 +42,6 @@ SDK).
 ## Which renderer should I use?
 
 **OpenGL** is the safe default. Vulkan is offered only when the core was built with it. Null is headless.
-Direct3D 11 is development-only and not offered in 0.4.0.
 
 ## Which media formats work?
 

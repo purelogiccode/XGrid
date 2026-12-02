@@ -668,13 +668,13 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
-    public void Create_StartsOpenGlWhenTheCoreHasNoDirect3D11()
+    public void Create_StartsOpenGlWhenTheCoreHasNoVulkan()
     {
         File.WriteAllText(
             Path.Combine(_root, "firmware", CoreCapabilities.FileName),
             """{"version":"0.8.139","renderers":["OPENGL","NULL"]}""");
         EmulatorSettings settings = Settings();
-        settings.Graphics.Renderer = GraphicsSettings.RendererDirect3D11;
+        settings.Graphics.Renderer = GraphicsSettings.RendererVulkan;
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             settings, null, 640, 480, Path.Combine(_root, "work"));
@@ -683,18 +683,18 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
-    public void Create_KeepsDirect3D11WhenTheCoreReportsIt()
+    public void Create_CoercesARemovedRendererToOpenGl()
     {
         File.WriteAllText(
             Path.Combine(_root, "firmware", CoreCapabilities.FileName),
-            """{"version":"0.8.139","renderers":["D3D11","OPENGL","NULL"]}""");
+            """{"version":"0.8.139","renderers":["OPENGL","NULL"]}""");
         EmulatorSettings settings = Settings();
-        settings.Graphics.Renderer = GraphicsSettings.RendererDirect3D11;
+        settings.Graphics.Renderer = "D3D11";
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             settings, null, 640, 480, Path.Combine(_root, "work"));
 
-        Assert.Equal(GraphicsSettings.RendererDirect3D11, launch.Renderer);
+        Assert.Equal(GraphicsSettings.RendererOpenGl, launch.Renderer);
     }
 
     [Fact]

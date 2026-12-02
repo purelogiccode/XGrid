@@ -47,14 +47,16 @@ public sealed class CoreCapabilitiesTests : IDisposable
     }
 
     [Fact]
-    public void Read_ReportsDirect3D11WhenTheBuildHasIt()
+    public void Read_ReportsOnlyTheRenderersTheBuildLists()
     {
-        Manifest("""{"version":"0.8.139","renderers":["D3D11","OPENGL","NULL"]}""");
+        Manifest("""{"version":"0.8.139","renderers":["OPENGL","VULKAN","NULL"]}""");
 
         CoreCapabilities? capabilities = CoreCapabilities.ReadFromDirectory(_directory);
 
         Assert.NotNull(capabilities);
-        Assert.True(capabilities.Has(CoreCapabilities.RendererDirect3D11));
+        Assert.True(capabilities.Has(CoreCapabilities.RendererOpenGl));
+        Assert.True(capabilities.SupportsVulkan);
+        Assert.True(capabilities.Has(CoreCapabilities.RendererNull));
     }
 
     [Fact]

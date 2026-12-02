@@ -18,9 +18,6 @@ public sealed class GraphicsSettings
     /// <summary>Renderer key for the Vulkan backend.</summary>
     public const string RendererVulkan = "VULKAN";
 
-    /// <summary>Renderer key for the Windows Direct3D 11 backend.</summary>
-    public const string RendererDirect3D11 = "D3D11";
-
     /// <summary>Renderer key for the headless null backend.</summary>
     public const string RendererNull = "NULL";
 
@@ -30,7 +27,7 @@ public sealed class GraphicsSettings
     /// <summary>Texture filtering key for nearest sampling.</summary>
     public const string FilterNearest = "nearest";
 
-    /// <summary>Gets or sets the core renderer (<c>OPENGL</c>, <c>VULKAN</c>, <c>D3D11</c> or <c>NULL</c>).</summary>
+    /// <summary>Gets or sets the core renderer (<c>OPENGL</c>, <c>VULKAN</c> or <c>NULL</c>).</summary>
     public string Renderer { get; set; } = RendererOpenGl;
 
     /// <summary>Gets or sets the internal surface scale (1-8).</summary>
@@ -141,7 +138,6 @@ public sealed class GraphicsSettings
         Renderer = NullSafe.Text(Renderer).ToUpperInvariant() switch
         {
             RendererVulkan => RendererVulkan,
-            RendererDirect3D11 => RendererDirect3D11,
             RendererNull => RendererNull,
             _ => RendererOpenGl,
         };

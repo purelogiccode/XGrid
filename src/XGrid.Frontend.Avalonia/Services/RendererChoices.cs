@@ -19,20 +19,15 @@ public static class RendererChoices
         {
             // No manifest: the shell cannot prove anything is missing, so it
             // keeps offering what an older configuration may have selected.
-            // Direct3D 11 appeared with the Windows core, so it is not guessed.
             return [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull];
         }
 
-        var keys = new List<string>();
-        if (capabilities.Has(CoreCapabilities.RendererDirect3D11))
-        {
-            keys.Add(CoreCapabilities.RendererDirect3D11);
-        }
-        keys.Add(CoreCapabilities.RendererOpenGl);
+        var keys = new List<string> { CoreCapabilities.RendererOpenGl };
         if (capabilities.SupportsVulkan)
         {
             keys.Add(CoreCapabilities.RendererVulkan);
         }
+
         keys.Add(CoreCapabilities.RendererNull);
         return keys;
     }
@@ -46,7 +41,6 @@ public static class RendererChoices
         {
             CoreCapabilities.RendererOpenGl => "OpenGL",
             CoreCapabilities.RendererVulkan => "Vulkan",
-            CoreCapabilities.RendererDirect3D11 => "Direct3D 11",
             CoreCapabilities.RendererNull => "Null (headless, no picture)",
             _ => key,
         };
@@ -60,17 +54,6 @@ public static class RendererChoices
         if (capabilities is null)
         {
             return "This emulator does not report which renderers it has, so Vulkan is offered but may fall back to OpenGL.";
-        }
-
-        bool hasD3D11 = capabilities.Has(CoreCapabilities.RendererDirect3D11);
-        if (hasD3D11 && capabilities.SupportsVulkan)
-        {
-            return "Direct3D 11, OpenGL and Vulkan are built into this emulator.";
-        }
-
-        if (hasD3D11)
-        {
-            return "Direct3D 11 and OpenGL are built into this emulator; it has no Vulkan renderer.";
         }
 
         if (capabilities.SupportsVulkan)

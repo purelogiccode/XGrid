@@ -30,7 +30,6 @@ The overlay is a core feature. It is not a shell overlay and adds no frame copy.
 | --- | --- |
 | **OpenGL** | Default and most compatible. Start here. |
 | **Vulkan** | Only when the core reports it and the title is stable. |
-| **Direct3D 11** | Development-only backend; not enabled in 0.4.0. |
 | **NULL** | Headless or diagnostic runs with no picture. |
 
 If a renderer is missing from the list, the core build was compiled without it.
@@ -43,7 +42,7 @@ Each title gets its own folder under `xemu/shader-cache/`, named by title id
 plus the XBE timestamp and image size (`title-4D530004-11223344-00200000`) or,
 when the certificate has no id, by the disc name and a stable hash that also
 covers the XBE stamp. An updated executable therefore starts with a fresh
-cache. OpenGL, Vulkan and D3D11 write their shaders and pipelines there.
+cache. OpenGL and Vulkan write their shaders and pipelines there.
 The first session for a title compiles; later sessions reuse the files and only
 build pipelines that are new. Cache files carry a digest or are replaced
 atomically and are discarded when unreadable, so a truncated or outdated file
