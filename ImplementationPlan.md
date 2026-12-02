@@ -528,12 +528,14 @@ Effort M.
 Managed exceptions are logged, but an unexpected native core exit leaves no
 dump and no way back in. Add:
 
-- [ ] Write a crash marker with the launch plan before the core starts and clear
-      it on a clean stop.
+- [x] Write a crash marker with the launch plan before the core starts and clear
+      it on a clean stop. `xemu/xgrid-crash.json` keeps the count and last
+      launch summary.
 - [ ] Capture a Windows minidump (`MiniDumpWriteDump`) and a backtrace or core
       dump on Linux and macOS when the core dies unexpectedly.
-- [ ] After two consecutive crashes, offer safe mode: null audio and the OpenGL
-      renderer. A one-click "start normally" clears the marker.
+- [x] After two consecutive crashes, offer safe mode: null audio and the OpenGL
+      renderer. A one-click "start normally" clears the marker. A clean safe-mode
+      stop also resets the count.
 - [ ] Add a forced-crash test in a debug build.
 
 Acceptance: a crash produces a reportable dump, the next launch offers safe

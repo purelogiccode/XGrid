@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+        x:Class="XGrid.Frontend.Avalonia.Views.SafeModeWindow"
+        x:DataType="vm:SafeModeViewModel"
+        Title="{Binding WindowTitle}"
+        Width="620"
+        Height="430"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource XgBackgroundBrush}">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="26">
+    <StackPanel Spacing="7">
+      <TextBlock Text="{Binding Heading}" Classes="h1" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Body}" Classes="body" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="card" Margin="0,18" IsVisible="{Binding HasDetail}">
+      <TextBlock Text="{Binding Detail}" Classes="mono" FontSize="11.5" TextWrapping="Wrap" />
+    </Border>
+
+    <TextBlock Grid.Row="2"
+               Text="{Binding Note}"
+               Classes="hint"
+               TextWrapping="Wrap"
+               Margin="0,0,0,18" />
+
+    <StackPanel Grid.Row="3"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button Classes="ghost"
+              Click="OnNormal"
+              Content="{Binding NormalLabel}"
+              ToolTip.Tip="{Binding NormalLabel}" />
+      <Button Classes="primary"
+              Click="OnSafeMode"
+              Content="{Binding SafeModeLabel}"
+              ToolTip.Tip="{Binding SafeModeLabel}" />
+    </StackPanel>
+  </Grid>
+</Window>

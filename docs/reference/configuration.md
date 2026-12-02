@@ -113,6 +113,7 @@ The console output and JSON report are documented in
     xemu.toml            generated core configuration
     xgrid.log             core log (separate-process mode)
     xgrid-session.json   compatibility sidecar for the session snapshot
+    xgrid-crash.json     crash marker and consecutive-exit count
     audio.wav            WAV capture, when selected
     d3d11-shader-cache/  compiled HLSL blobs (safe to delete)
     vulkan-cache/        Vulkan pipeline and SPIR-V cache (safe to delete)

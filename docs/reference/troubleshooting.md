@@ -33,6 +33,20 @@ per-user local application-data folder elsewhere). See
 | A core crash closes the whole app | In-process hosting shares the shell's process. | Switch **Core hosting** to **Separate process** for isolation. |
 | The first-run wizard keeps returning | The data folder is not writable, or settings were not saved. | Check folder permissions and the Activity log. |
 
+## Repeated core exits
+
+XGrid writes `xemu/xgrid-crash.json` before a launch and clears it on a clean
+stop. If the shell or core does not stop cleanly, the next start counts one
+crash. After two consecutive crashes, XGrid offers two choices:
+
+- **Start in safe mode** uses the OpenGL renderer and null audio, so a graphics
+  or audio driver cannot prevent the console from starting.
+- **Start normally** clears the crash marker and uses the configured renderer
+  and audio backend.
+
+A clean stop resets the count. The same dialog appears if the marker cannot be
+read, so a damaged state file never blocks the console.
+
 ## Display problems
 
 | Symptom | Likely cause | Action |

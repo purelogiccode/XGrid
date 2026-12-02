@@ -32,6 +32,7 @@ Override the shell folder with `--data-dir <path>` or
     xgrid.log
     xgrid-control.port
     xgrid-session.json
+    xgrid-crash.json
     audio.wav
     d3d11-shader-cache/
     vulkan-cache/

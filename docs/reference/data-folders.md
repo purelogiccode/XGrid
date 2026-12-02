@@ -46,6 +46,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     xgrid.log                    core log in separate-process mode
     xgrid-control.port          live control-channel port while the core runs
     xgrid-session.json           compatibility sidecar for the session snapshot
+    xgrid-crash.json             crash marker and consecutive-exit count
     audio.wav                   WAV capture, when selected
     d3d11-shader-cache/         compiled HLSL blobs
     vulkan-cache/               Vulkan pipeline and SPIR-V cache
@@ -67,6 +68,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/xgrid.log` | Yes | Separate-process core log. |
 | `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |
 | `xemu/xgrid-session.json` | Yes, disables the compatibility check | Records the core build, title, disc and HDD that wrote the session snapshot. |
+| `xemu/xgrid-crash.json` | Yes, resets safe-mode tracking | Records an in-progress launch and the consecutive-crash count. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
 | `xemu/d3d11-shader-cache/` | Yes | Rebuilt by the core. |
 | `xemu/vulkan-cache/` | Yes | Rebuilt by the core on first use. |

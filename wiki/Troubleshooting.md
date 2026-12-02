@@ -26,6 +26,13 @@ Separate-process mode also writes `<data>/xemu/xgrid.log`.
 | Save-state entries disabled | The core control channel did not start; use a matching core build and check Activity. |
 | A core crash closes the whole app | Switch **Core hosting** to **Separate process**. |
 
+## Repeated core exits
+
+`xemu/xgrid-crash.json` is written before a launch and cleared on a clean stop.
+After two consecutive unexpected exits, the next start offers **Start in safe
+mode** (OpenGL renderer and null audio) or **Start normally** to clear the
+marker. A clean stop resets the count.
+
 ## Display
 
 | Symptom | Fix |

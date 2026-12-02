@@ -77,9 +77,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private long _sessionResumeNotBefore;
     private int _sessionLoadAttempts;
     private readonly SessionStateStore _sessionStateStore = new();
+    private readonly CrashGuard _crashGuard = new();
     private string _activeCorePath = string.Empty;
     private string _activeCoreVersion = string.Empty;
     private string _activeHddPath = string.Empty;
+    private bool _safeModeActive;
     private bool _windowReady;
     private SaveStateRunner? _saveStates;
     private PlaybackController? _playback;
@@ -620,6 +622,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _windowReady = true;
         try
         {
+            int crashes = _crashGuard.LoadStartupState();
+            if (crashes >= 2)
+            {
+                await ShowSafeModePromptAsync(window);
+            }
+            else if (crashes == 1)
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    "The previous session ended unexpectedly: " + _crashGuard.LastLaunchSummary,
+                    reportBug: false);
+            }
+
             if (_firstRunPending)
             {
                 await ShowFirstRunAsync(window);
@@ -638,6 +653,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             Log.Error(exception, "The startup session work failed");
             AddLog(LogLevel.Error, "The startup session work failed: " + exception.Message);
+        }
+    }
+
+    /// <summary>Offers safe mode after two consecutive unexpected core exits.</summary>
+    /// <param name="owner">The main window.</param>
+    private async Task ShowSafeModePromptAsync(Window owner)
+    {
+        try
+        {
+            var prompt = new SafeModeWindow();
+            var model = new SafeModeViewModel(_crashGuard.LastLaunchSummary);
+            prompt.DataContext = model;
+            bool? useSafeMode = await prompt.ShowDialog<bool?>(owner);
+            if (useSafeMode == false)
+            {
+                _crashGuard.Reset();
+                AddLog(LogLevel.Info, "Starting normally after repeated core exits.");
+                return;
+            }
+
+            _safeModeActive = true;
+            AddLog(
+                LogLevel.Warning,
+                "Safe mode enabled: OpenGL renderer and null audio.",
+                reportBug: false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // A prompt failure must not leave the next launch in the same
+            // renderer/audio configuration that just crashed twice.
+            _safeModeActive = true;
+            AddLog(
+                LogLevel.Warning,
+                "Could not show the safe-mode prompt; safe mode is enabled: " + exception.Message,
+                reportBug: false);
         }
     }
 
@@ -1263,6 +1313,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : Config.WithTitleOverride(game.Path, game.TitleId == 0 ? null : game.TitleId);
         // Command-line overrides are session-only and win over per-title values.
         _launchOptions.ApplyTo(effective);
+        if (_safeModeActive)
+        {
+            effective.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
+            effective.Audio.Backend = AudioBackends.None;
+        }
+
         bool deviceListBackend = string.Equals(
                 effective.Audio.Backend,
                 AudioBackends.DirectSound,
@@ -1308,7 +1364,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
             + $"diagnostics={launch.DiagnosticOverlay} "
             + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled}");
-        _core.Start(launch);
+        _crashGuard.BeginLaunch(DescribeLaunch(launch, game));
+        try
+        {
+            _core.Start(launch);
+        }
+        catch
+        {
+            _crashGuard.AbortLaunch();
+            throw;
+        }
+
         _activeCorePath = launch.CorePath;
         _activeCoreVersion = CoreCapabilities.Read(launch.CorePath)?.Version ?? string.Empty;
         _activeHddPath = launch.HddPath;
@@ -3628,6 +3694,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             StatusText = e.Faulted ? "Faulted" : "Powered off";
             StatusDetail = e.Message;
             AddLog(e.Faulted ? LogLevel.Error : LogLevel.Info, e.Message);
+            if (e.Faulted)
+            {
+                _crashGuard.RecordCrash(e.Message);
+            }
+            else
+            {
+                _crashGuard.CompleteCleanStop();
+                _safeModeActive = false;
+            }
 
             if (_closeWhenStopped)
             {
@@ -3832,6 +3907,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _ = runner.TryRefresh(out _);
         }
+    }
+
+    private static string DescribeLaunch(XemuLaunchSettings launch, GameEntry? game)
+    {
+        string title = game?.Title ?? "Xbox dashboard";
+        return $"{title}; renderer={launch.Renderer}; audio={launch.AudioBackend}";
     }
 
     private SessionStateMetadata BuildSessionStateMetadata()
