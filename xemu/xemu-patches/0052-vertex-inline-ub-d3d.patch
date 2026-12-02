@@ -1,0 +1,136 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vertex.c b/xemu/hw/xbox/nv2a/pgraph/vertex.c
+index 6f4abc9c..c80b00b3 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vertex.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vertex.c
+@@ -33,6 +33,13 @@ void pgraph_update_inline_value(VertexAttribute *attr, const uint8_t *data)
+ 
+     switch (attr->format) {
+         case NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_UB_D3D:
++            assert(attr->count == 4);
++            /* D3D color order is B, G, R, A; shaders expect R, G, B, A. */
++            attr->inline_value[0] = (float)data[2] / 255.0f;
++            attr->inline_value[1] = (float)data[1] / 255.0f;
++            attr->inline_value[2] = (float)data[0] / 255.0f;
++            attr->inline_value[3] = (float)data[3] / 255.0f;
++            break;
+         case NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_UB_OGL:
+             for (uint32_t i = 0; i < attr->count; ++i) {
+                 attr->inline_value[i] = (float)data[i] / 255.0f;
+diff --git a/xemu/tests/xbox/meson.build b/xemu/tests/xbox/meson.build
+index 0b315b9a..05ddb902 100644
+--- a/xemu/tests/xbox/meson.build
++++ b/xemu/tests/xbox/meson.build
+@@ -1,3 +1,4 @@
+ subdir('point_size')
+ subdir('ptimer')
++subdir('vertex_inline')
+ subdir('vsh_carryover')
+diff --git a/xemu/tests/xbox/vertex_inline/meson.build b/xemu/tests/xbox/vertex_inline/meson.build
+new file mode 100644
+index 00000000..ed06ebf7
+--- /dev/null
++++ b/xemu/tests/xbox/vertex_inline/meson.build
+@@ -0,0 +1,31 @@
++test_nv2a_vertex_inline = executable(
++  'test-nv2a-vertex-inline',
++  files(
++    'test-nv2a-vertex-inline.c',
++    meson.project_source_root() / 'hw/xbox/nv2a/pgraph/vertex.c',
++  ),
++  c_args: [
++    '-DCOMPILING_PER_TARGET',
++    '-DCONFIG_TARGET="i386-softmmu-config-target.h"',
++    '-DCONFIG_DEVICES="i386-softmmu-config-devices.h"',
++  ],
++  include_directories: [
++    include_directories('../../../target/i386'),
++    include_directories('../../../hw/xbox/nv2a/pgraph'),
++  ],
++  dependencies: [qemuutil, nv2a_vsh_cpu],
++  build_by_default: false,
++)
++
++test_env = environment()
++if host_os == 'darwin'
++  macos_arch = host_machine.cpu() == 'aarch64' ? 'arm64' : host_machine.cpu()
++  test_env.prepend('DYLD_FALLBACK_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++  test_env.prepend('DYLD_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++endif
++
++test('test-nv2a-vertex-inline', test_nv2a_vertex_inline,
++     args: ['--tap', '-k'],
++     protocol: 'tap',
++     env: test_env,
++     suite: ['xbox'])
+diff --git a/xemu/tests/xbox/vertex_inline/test-nv2a-vertex-inline.c b/xemu/tests/xbox/vertex_inline/test-nv2a-vertex-inline.c
+new file mode 100644
+index 00000000..59eff175
+--- /dev/null
++++ b/xemu/tests/xbox/vertex_inline/test-nv2a-vertex-inline.c
+@@ -0,0 +1,66 @@
++/*
++ * Unit tests for Xbox NV2A inline vertex attribute conversion
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include <glib.h>
++#include <math.h>
++#include "hw/xbox/nv2a/nv2a_int.h"
++#include "hw/xbox/nv2a/nv2a_regs.h"
++#include "hw/xbox/nv2a/pgraph/pgraph.h"
++
++#define EPSILON 0.0001f
++
++static void assert_float_near(float actual, float expected)
++{
++    g_assert_true(fabsf(actual - expected) <= EPSILON);
++}
++
++void pgraph_check_within_begin_end_block(PGRAPHState *pg)
++{
++    (void)pg;
++}
++
++static void test_ub_d3d_reorders_bgra(void)
++{
++    VertexAttribute attr = {
++        .format = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_UB_D3D,
++        .count = 4,
++    };
++    const uint8_t data[4] = { 0x11, 0x22, 0x33, 0x44 };
++
++    pgraph_update_inline_value(&attr, data);
++
++    assert_float_near(attr.inline_value[0], 0x33 / 255.0f);
++    assert_float_near(attr.inline_value[1], 0x22 / 255.0f);
++    assert_float_near(attr.inline_value[2], 0x11 / 255.0f);
++    assert_float_near(attr.inline_value[3], 0x44 / 255.0f);
++}
++
++static void test_ub_ogl_keeps_rgba(void)
++{
++    VertexAttribute attr = {
++        .format = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_UB_OGL,
++        .count = 4,
++    };
++    const uint8_t data[4] = { 0x11, 0x22, 0x33, 0x44 };
++
++    pgraph_update_inline_value(&attr, data);
++
++    assert_float_near(attr.inline_value[0], 0x11 / 255.0f);
++    assert_float_near(attr.inline_value[1], 0x22 / 255.0f);
++    assert_float_near(attr.inline_value[2], 0x33 / 255.0f);
++    assert_float_near(attr.inline_value[3], 0x44 / 255.0f);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    g_test_add_func("/nv2a/vertex-inline/ub-d3d-reorders-bgra",
++                    test_ub_d3d_reorders_bgra);
++    g_test_add_func("/nv2a/vertex-inline/ub-ogl-keeps-rgba",
++                    test_ub_ogl_keeps_rgba);
++    return g_test_run();
++}
