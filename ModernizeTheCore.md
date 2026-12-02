@@ -58,10 +58,13 @@ transport is a codec over the same dispatcher.
       malformed requests return a structured error, never a crash.
       *Status:* table, version/argument validation and the built-in `PING`
       exist; thread scheduling is still the handler's responsibility.
-- [ ] **A3. In-process transport.** Replace the growing flat ABI surface with
+- [~] **A3. In-process transport.** Replace the growing flat ABI surface with
       `xgrid_core_command(handle, request, response)` plus a small lifecycle
       set (`create`, `start`, `stop`, `destroy`). Keep the old exports as thin
       shims for one release; mark them deprecated in `abi-baseline.json`.
+      *Status:* `xgrid_core_command()` and the shared handler module exist; the
+      per-feature exports still implement their operations and are not shims
+      yet.
 - [x] **A4. Loopback transport.** Rework `xgrid-control.c` to decode its text
       lines into A2 requests instead of its own `strcmp` ladder. Keep the
       token handshake and the port file.

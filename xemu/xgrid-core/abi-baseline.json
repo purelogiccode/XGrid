@@ -2,6 +2,7 @@
   "version": "0.8.139",
   "commit": "aa54c34cae1c09410d74c69a44210a9867fe2d16",
   "abi": [
+    "xgrid_core_command",
     "xgrid_core_disc_eject",
     "xgrid_core_disc_error",
     "xgrid_core_disc_load",

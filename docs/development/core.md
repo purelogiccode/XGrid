@@ -102,6 +102,19 @@ configurable and may be a `file://` catalog for offline use.
 
 ## In-process ABI
 
+The forward path for host operations is the command dispatcher:
+
+```c
+int xgrid_core_command(const XGridCommand *request,
+                       XGridCommandResult *result);
+```
+
+A command carries a protocol version, an id, up to four integer arguments and
+an optional text argument. The result carries a dispatcher status, an integer
+value and borrowed data/text. The dispatcher validates the request and runs the
+same handler the loopback control channel uses. The per-feature exports below
+remain as shims while the shell moves onto the command entry point.
+
 ```c
 int  xgrid_core_start(const char *config_path,
                       const char *display_sink,

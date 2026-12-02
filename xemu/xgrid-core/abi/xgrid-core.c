@@ -35,6 +35,8 @@
 #include "xgrid-core.h"
 #include "../display/xgrid-display.h"
 #include "../diagnostics/xgrid-crash.h"
+#include "../command/xgrid-command.h"
+#include "../command/xgrid-commands.h"
 #include "../input/xgrid-input.h"
 #include "../input/xgrid-input-record.h"
 #include "../record/xgrid-record.h"
@@ -1217,6 +1219,15 @@ XGRID_CORE_EXPORT int xgrid_core_join(void)
 XGRID_CORE_EXPORT const char *xgrid_core_version(void)
 {
     return xemu_version;
+}
+
+/** Runs one host command through the shared dispatcher. */
+XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
+                                         XGridCommandResult *result)
+{
+    /* Registration is idempotent; this also makes PING work before start. */
+    xgrid_commands_register();
+    return xgrid_command_dispatch(NULL, request, result);
 }
 
 XGRID_CORE_EXPORT uint32_t xgrid_core_memory_size(void)

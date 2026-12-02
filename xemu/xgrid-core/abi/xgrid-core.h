@@ -15,6 +15,7 @@
 #include <stdint.h>
 
 #include "../memory/xgrid-memory.h"
+#include "../protocol/xgrid-protocol.h"
 
 #ifdef _WIN32
 #define XGRID_CORE_EXPORT __declspec(dllexport)
@@ -62,6 +63,20 @@ XGRID_CORE_EXPORT int xgrid_core_join(void);
 
 /** Returns the core version string (for example "0.8.139"). */
 XGRID_CORE_EXPORT const char *xgrid_core_version(void);
+
+/**
+ * Runs one host command through the shared dispatcher.
+ *
+ * This is the forward path for host operations: transports decode their own
+ * framing and call this function instead of adding a new export. The older
+ * per-feature exports remain as shims.
+ *
+ * @param request Validated by the dispatcher; NULL is rejected.
+ * @param result Receives the status, integer value, or borrowed data/text.
+ * @return A dispatcher status (XGridCommandStatus).
+ */
+XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
+                                         XGridCommandResult *result);
 
 /*
  * Standalone host hooks. The separate-process control channel calls the same
