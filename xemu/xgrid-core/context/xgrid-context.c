@@ -9,6 +9,7 @@
 
 #include "../command/xgrid-command.h"
 #include "../events/xgrid-events.h"
+#include "../settings/xgrid-settings.h"
 #include "xgrid-context.h"
 
 #include <string.h>
@@ -25,7 +26,7 @@ struct XGridContext {
      * ring. The fields are intentionally opaque until each module has a
      * context-friendly API.
      */
-    void *settings;
+    XGridSettings *settings;
     void *machine;
     void *display;
     void *input;
@@ -70,11 +71,20 @@ XGridContext *xgrid_context_create(char *error, size_t size)
     context->version = XGRID_CONTEXT_VERSION;
     context->commands = xgrid_command_registry_create();
     context->events = xgrid_event_ring_create();
+    context->settings = xgrid_settings_create();
     xgrid_event_select_ring(context->events);
+    xgrid_settings_select(context->settings);
     g_current = context;
     qemu_mutex_unlock(&g_context_lock);
     set_error(error, size, "");
     return context;
+}
+
+XGridContext *xgrid_context_ensure(char *error, size_t size)
+{
+    XGridContext *context = xgrid_context_current();
+
+    return context != NULL ? context : xgrid_context_create(error, size);
 }
 
 void xgrid_context_destroy(XGridContext *context)
@@ -88,11 +98,13 @@ void xgrid_context_destroy(XGridContext *context)
     if (g_current == context) {
         g_current = NULL;
         xgrid_event_select_ring(NULL);
+        xgrid_settings_select(NULL);
     }
     qemu_mutex_unlock(&g_context_lock);
 
     xgrid_command_registry_destroy(context->commands);
     xgrid_event_ring_destroy(context->events);
+    xgrid_settings_destroy(context->settings);
     g_free(context);
 }
 
@@ -199,4 +211,9 @@ XGridCommandRegistry *xgrid_context_commands(XGridContext *context)
 XGridEventRing *xgrid_context_events(XGridContext *context)
 {
     return context != NULL ? context->events : NULL;
+}
+
+XGridSettings *xgrid_context_settings(XGridContext *context)
+{
+    return context != NULL ? context->settings : NULL;
 }

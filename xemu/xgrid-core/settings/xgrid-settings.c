@@ -5,7 +5,9 @@
  *
  * See settings/xgrid-settings.h. Values live in independent layers so the
  * winner can change without losing what a lower layer asked for: clearing an
- * ABI override falls back to the environment, the TOML file or the default.
+ * ABI override falls back to the environment, the TOML file or the default. A
+ * context owns one resolver; the compatibility wrappers use its resolver or a
+ * default.
  */
 
 #include "qemu/osdep.h"
@@ -85,24 +87,65 @@ typedef struct XGridSettingCache {
     XGridSettingSource source;
 } XGridSettingCache;
 
-static QemuMutex g_lock;
-static gsize g_lock_once;
+struct XGridSettings {
+    QemuMutex lock;
+    gsize lock_once;
 
-static XGridSettingLayer g_launch[XGRID_SETTING__COUNT];
-static XGridSettingLayer g_command[XGRID_SETTING__COUNT];
-static XGridSettingLayer g_toml[XGRID_SETTING__COUNT];
-static XGridSettingCache g_cache[XGRID_SETTING__COUNT];
+    XGridSettingLayer launch[XGRID_SETTING__COUNT];
+    XGridSettingLayer command[XGRID_SETTING__COUNT];
+    XGridSettingLayer toml[XGRID_SETTING__COUNT];
+    XGridSettingCache cache[XGRID_SETTING__COUNT];
 
-static bool g_environment_parsed[XGRID_SETTING__COUNT];
-static bool g_environment_set[XGRID_SETTING__COUNT];
-static int g_environment_value[XGRID_SETTING__COUNT];
+    bool environment_parsed[XGRID_SETTING__COUNT];
+    bool environment_set[XGRID_SETTING__COUNT];
+    int environment_value[XGRID_SETTING__COUNT];
+};
 
-static void xgrid_setting_init(void)
+static XGridSettings g_default_settings;
+static XGridSettings *g_current_settings;
+
+static void xgrid_settings_init(XGridSettings *settings)
 {
-    if (g_once_init_enter(&g_lock_once)) {
-        qemu_mutex_init(&g_lock);
-        g_once_init_leave(&g_lock_once, 1);
+    if (g_once_init_enter(&settings->lock_once)) {
+        qemu_mutex_init(&settings->lock);
+        g_once_init_leave(&settings->lock_once, 1);
     }
+}
+
+static XGridSettings *xgrid_settings_current(void)
+{
+    XGridSettings *settings = g_current_settings;
+
+    if (settings == NULL) {
+        settings = &g_default_settings;
+        xgrid_settings_init(settings);
+    }
+    return settings;
+}
+
+XGridSettings *xgrid_settings_create(void)
+{
+    XGridSettings *settings = g_malloc0(sizeof(*settings));
+
+    xgrid_settings_init(settings);
+    return settings;
+}
+
+void xgrid_settings_destroy(XGridSettings *settings)
+{
+    if (settings == NULL) {
+        return;
+    }
+
+    if (settings->lock_once != 0) {
+        qemu_mutex_destroy(&settings->lock);
+    }
+    g_free(settings);
+}
+
+void xgrid_settings_select(XGridSettings *settings)
+{
+    g_current_settings = settings;
 }
 
 static bool xgrid_setting_is_bool(XGridSettingKey key)
@@ -264,36 +307,38 @@ bool xgrid_setting_parse(const char *text, XGridSettingKey *key, int *value)
     return true;
 }
 
-static bool xgrid_setting_environment_value(XGridSettingKey key, int *value)
+static bool xgrid_settings_environment_value(XGridSettings *settings,
+                                             XGridSettingKey key, int *value)
 {
     const XGridSettingDef *def = &g_defs[key];
     const char *text;
     int parsed;
 
-    if (!g_environment_parsed[key]) {
-        g_environment_parsed[key] = true;
+    if (!settings->environment_parsed[key]) {
+        settings->environment_parsed[key] = true;
         if (def->environment != NULL) {
             text = getenv(def->environment);
             if (text != NULL &&
                 xgrid_setting_parse_value(key, text, &parsed)) {
-                g_environment_set[key] = true;
-                g_environment_value[key] = parsed;
+                settings->environment_set[key] = true;
+                settings->environment_value[key] = parsed;
             }
         }
     }
 
-    if (!g_environment_set[key]) {
+    if (!settings->environment_set[key]) {
         return false;
     }
 
-    *value = g_environment_value[key];
+    *value = settings->environment_value[key];
     return true;
 }
 
-static void xgrid_setting_resolve(XGridSettingKey key, int *value,
+static void xgrid_settings_resolve(XGridSettings *settings,
+                                   XGridSettingKey key, int *value,
                                    XGridSettingSource *source)
 {
-    XGridSettingCache *cache = &g_cache[key];
+    XGridSettingCache *cache = &settings->cache[key];
     int environment;
 
     if (cache->valid) {
@@ -304,17 +349,17 @@ static void xgrid_setting_resolve(XGridSettingKey key, int *value,
         return;
     }
 
-    if (g_launch[key].set) {
-        cache->value = g_launch[key].value;
+    if (settings->launch[key].set) {
+        cache->value = settings->launch[key].value;
         cache->source = XGRID_SETTING_LAUNCH;
-    } else if (g_command[key].set) {
-        cache->value = g_command[key].value;
+    } else if (settings->command[key].set) {
+        cache->value = settings->command[key].value;
         cache->source = XGRID_SETTING_COMMAND;
-    } else if (xgrid_setting_environment_value(key, &environment)) {
+    } else if (xgrid_settings_environment_value(settings, key, &environment)) {
         cache->value = environment;
         cache->source = XGRID_SETTING_ENVIRONMENT;
-    } else if (g_toml[key].set) {
-        cache->value = g_toml[key].value;
+    } else if (settings->toml[key].set) {
+        cache->value = settings->toml[key].value;
         cache->source = XGRID_SETTING_TOML;
     } else {
         cache->value = g_defs[key].default_value;
@@ -328,116 +373,127 @@ static void xgrid_setting_resolve(XGridSettingKey key, int *value,
     }
 }
 
-int xgrid_setting_get(XGridSettingKey key, XGridSettingSource *source)
+int xgrid_settings_get(XGridSettings *settings, XGridSettingKey key,
+                       XGridSettingSource *source)
 {
     int value = 0;
 
-    if (key >= XGRID_SETTING__COUNT) {
+    if (settings == NULL || key >= XGRID_SETTING__COUNT) {
         return 0;
     }
 
-    xgrid_setting_init();
-    qemu_mutex_lock(&g_lock);
-    xgrid_setting_resolve(key, &value, source);
-    qemu_mutex_unlock(&g_lock);
+    xgrid_settings_init(settings);
+    qemu_mutex_lock(&settings->lock);
+    xgrid_settings_resolve(settings, key, &value, source);
+    qemu_mutex_unlock(&settings->lock);
     return value;
 }
 
-static XGridSettingLayer *xgrid_setting_layer(XGridSettingKey key,
-                                              XGridSettingSource source)
+static XGridSettingLayer *xgrid_settings_layer(XGridSettings *settings,
+                                               XGridSettingKey key,
+                                               XGridSettingSource source)
 {
     switch (source) {
     case XGRID_SETTING_TOML:
-        return &g_toml[key];
+        return &settings->toml[key];
     case XGRID_SETTING_COMMAND:
-        return &g_command[key];
+        return &settings->command[key];
     case XGRID_SETTING_LAUNCH:
-        return &g_launch[key];
+        return &settings->launch[key];
     default:
         return NULL;
     }
 }
 
-bool xgrid_setting_set(XGridSettingKey key, int value,
-                       XGridSettingSource source)
+bool xgrid_settings_set(XGridSettings *settings, XGridSettingKey key,
+                        int value, XGridSettingSource source)
 {
     XGridSettingLayer *layer;
     const XGridSettingDef *def;
 
-    if (key >= XGRID_SETTING__COUNT) {
+    if (settings == NULL || key >= XGRID_SETTING__COUNT) {
         return false;
     }
 
-    layer = xgrid_setting_layer(key, source);
+    layer = xgrid_settings_layer(settings, key, source);
     def = &g_defs[key];
     if (layer == NULL || value < def->minimum || value > def->maximum) {
         return false;
     }
 
-    xgrid_setting_init();
-    qemu_mutex_lock(&g_lock);
+    xgrid_settings_init(settings);
+    qemu_mutex_lock(&settings->lock);
     layer->set = true;
     layer->value = value;
-    g_cache[key].valid = false;
-    qemu_mutex_unlock(&g_lock);
+    settings->cache[key].valid = false;
+    qemu_mutex_unlock(&settings->lock);
     return true;
 }
 
-bool xgrid_setting_clear(XGridSettingKey key, XGridSettingSource source)
+bool xgrid_settings_clear(XGridSettings *settings, XGridSettingKey key,
+                          XGridSettingSource source)
 {
     XGridSettingLayer *layer;
 
-    if (key >= XGRID_SETTING__COUNT) {
+    if (settings == NULL || key >= XGRID_SETTING__COUNT) {
         return false;
     }
 
-    layer = xgrid_setting_layer(key, source);
+    layer = xgrid_settings_layer(settings, key, source);
     if (layer == NULL) {
         return false;
     }
 
-    xgrid_setting_init();
-    qemu_mutex_lock(&g_lock);
+    xgrid_settings_init(settings);
+    qemu_mutex_lock(&settings->lock);
     if (!layer->set) {
-        qemu_mutex_unlock(&g_lock);
+        qemu_mutex_unlock(&settings->lock);
         return false;
     }
 
     layer->set = false;
     layer->value = 0;
-    g_cache[key].valid = false;
-    qemu_mutex_unlock(&g_lock);
+    settings->cache[key].valid = false;
+    qemu_mutex_unlock(&settings->lock);
     return true;
 }
 
-void xgrid_setting_clear_source(XGridSettingSource source)
+void xgrid_settings_clear_source(XGridSettings *settings,
+                                 XGridSettingSource source)
 {
     for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
-        (void)xgrid_setting_clear((XGridSettingKey)i, source);
+        (void)xgrid_settings_clear(settings, (XGridSettingKey)i, source);
     }
 }
 
-void xgrid_setting_reset(void)
+void xgrid_settings_reset(XGridSettings *settings)
 {
-    xgrid_setting_init();
-    qemu_mutex_lock(&g_lock);
-    memset(g_launch, 0, sizeof(g_launch));
-    memset(g_command, 0, sizeof(g_command));
-    memset(g_toml, 0, sizeof(g_toml));
-    memset(g_cache, 0, sizeof(g_cache));
-    memset(g_environment_parsed, 0, sizeof(g_environment_parsed));
-    memset(g_environment_set, 0, sizeof(g_environment_set));
-    memset(g_environment_value, 0, sizeof(g_environment_value));
-    qemu_mutex_unlock(&g_lock);
+    if (settings == NULL) {
+        return;
+    }
+
+    xgrid_settings_init(settings);
+    qemu_mutex_lock(&settings->lock);
+    memset(settings->launch, 0, sizeof(settings->launch));
+    memset(settings->command, 0, sizeof(settings->command));
+    memset(settings->toml, 0, sizeof(settings->toml));
+    memset(settings->cache, 0, sizeof(settings->cache));
+    memset(settings->environment_parsed, 0,
+           sizeof(settings->environment_parsed));
+    memset(settings->environment_set, 0, sizeof(settings->environment_set));
+    memset(settings->environment_value, 0,
+           sizeof(settings->environment_value));
+    qemu_mutex_unlock(&settings->lock);
 }
 
-char *xgrid_setting_to_json(size_t *length)
+char *xgrid_settings_to_json(XGridSettings *settings, size_t *length)
 {
     GString *out = g_string_new("{\"version\":1,\"settings\":[");
 
     for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
         XGridSettingSource source;
-        int value = xgrid_setting_get((XGridSettingKey)i, &source);
+        int value =
+            xgrid_settings_get(settings, (XGridSettingKey)i, &source);
 
         if (i > 0) {
             g_string_append_c(out, ',');
@@ -454,17 +510,17 @@ char *xgrid_setting_to_json(size_t *length)
     return g_string_free(out, false);
 }
 
-void xgrid_setting_emit_one(XGridSettingKey key)
+void xgrid_settings_emit_one(XGridSettings *settings, XGridSettingKey key)
 {
     char message[XGRID_EVENT_MESSAGE_MAX];
     XGridSettingSource source;
     int value;
 
-    if (key >= XGRID_SETTING__COUNT) {
+    if (settings == NULL || key >= XGRID_SETTING__COUNT) {
         return;
     }
 
-    value = xgrid_setting_get(key, &source);
+    value = xgrid_settings_get(settings, key, &source);
     g_snprintf(message, sizeof(message),
                "{\"key\":\"%s\",\"value\":%d,\"source\":\"%s\"}",
                g_defs[key].name, value,
@@ -473,9 +529,55 @@ void xgrid_setting_emit_one(XGridSettingKey key)
                      message);
 }
 
-void xgrid_setting_emit_all(void)
+void xgrid_settings_emit_all(XGridSettings *settings)
 {
     for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
-        xgrid_setting_emit_one((XGridSettingKey)i);
+        xgrid_settings_emit_one(settings, (XGridSettingKey)i);
     }
+}
+
+/*
+ * Compatibility wrappers. These use the context's resolver when one is
+ * selected, or the process default for tests and standalone helpers.
+ */
+
+int xgrid_setting_get(XGridSettingKey key, XGridSettingSource *source)
+{
+    return xgrid_settings_get(xgrid_settings_current(), key, source);
+}
+
+bool xgrid_setting_set(XGridSettingKey key, int value,
+                       XGridSettingSource source)
+{
+    return xgrid_settings_set(xgrid_settings_current(), key, value, source);
+}
+
+bool xgrid_setting_clear(XGridSettingKey key, XGridSettingSource source)
+{
+    return xgrid_settings_clear(xgrid_settings_current(), key, source);
+}
+
+void xgrid_setting_clear_source(XGridSettingSource source)
+{
+    xgrid_settings_clear_source(xgrid_settings_current(), source);
+}
+
+void xgrid_setting_reset(void)
+{
+    xgrid_settings_reset(xgrid_settings_current());
+}
+
+char *xgrid_setting_to_json(size_t *length)
+{
+    return xgrid_settings_to_json(xgrid_settings_current(), length);
+}
+
+void xgrid_setting_emit_one(XGridSettingKey key)
+{
+    xgrid_settings_emit_one(xgrid_settings_current(), key);
+}
+
+void xgrid_setting_emit_all(void)
+{
+    xgrid_settings_emit_all(xgrid_settings_current());
 }

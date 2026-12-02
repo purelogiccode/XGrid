@@ -177,8 +177,8 @@ xemu/build/tests/unit/test-xgrid-settings.exe
 ```
 
 It pins the launch > command > environment > TOML > default order, the
-read-only layers, value ranges, assignment parsing, the JSON report and the
-`config` event.
+read-only layers, value ranges, assignment parsing, the JSON report, the
+`config` event and independent settings objects.
 
 The event ring has a native test:
 

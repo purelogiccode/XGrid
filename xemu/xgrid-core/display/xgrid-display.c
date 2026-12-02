@@ -10,6 +10,7 @@
 
 #include "xgrid-display.h"
 
+#include "../context/xgrid-context.h"
 #include "../settings/xgrid-settings.h"
 
 #include <stdatomic.h>
@@ -50,6 +51,9 @@ static atomic_uint g_present_late_max_us = ATOMIC_VAR_INIT(0);
 
 static void xgrid_present_setting(XGridSettingKey key, int value)
 {
+    char error[256];
+
+    (void)xgrid_context_ensure(error, sizeof(error));
     if (xgrid_setting_set(key, value, XGRID_SETTING_COMMAND)) {
         xgrid_setting_emit_one(key);
     }

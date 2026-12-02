@@ -25,6 +25,7 @@ extern "C" {
 typedef struct XGridContext XGridContext;
 typedef struct XGridCommandRegistry XGridCommandRegistry;
 typedef struct XGridEventRing XGridEventRing;
+typedef struct XGridSettings XGridSettings;
 
 /**
  * Creates the process context. Only one context can exist at a time.
@@ -32,6 +33,9 @@ typedef struct XGridEventRing XGridEventRing;
  * @return the context, or NULL with @p error filled when one already exists.
  */
 XGridContext *xgrid_context_create(char *error, size_t size);
+
+/** Returns the current context, creating it when none exists. */
+XGridContext *xgrid_context_ensure(char *error, size_t size);
 
 /** Destroys the context. The one-machine-per-process claim is not released. */
 void xgrid_context_destroy(XGridContext *context);
@@ -63,6 +67,9 @@ XGridCommandRegistry *xgrid_context_commands(XGridContext *context);
 
 /** Returns the event ring owned by the context. */
 XGridEventRing *xgrid_context_events(XGridContext *context);
+
+/** Returns the settings resolver owned by the context. */
+XGridSettings *xgrid_context_settings(XGridContext *context);
 
 #ifdef __cplusplus
 }

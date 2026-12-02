@@ -50,6 +50,46 @@ typedef enum XGridSettingKey {
     XGRID_SETTING__COUNT,
 } XGridSettingKey;
 
+/** One independent settings resolver, owned by a core context. */
+typedef struct XGridSettings XGridSettings;
+
+/** Creates an empty settings resolver. */
+XGridSettings *xgrid_settings_create(void);
+
+/** Destroys one settings resolver. */
+void xgrid_settings_destroy(XGridSettings *settings);
+
+/** Selects the resolver the compatibility wrappers use. */
+void xgrid_settings_select(XGridSettings *settings);
+
+/** Gets one effective value from a resolver. */
+int xgrid_settings_get(XGridSettings *settings, XGridSettingKey key,
+                       XGridSettingSource *source);
+
+/** Stores one layer value in a resolver. */
+bool xgrid_settings_set(XGridSettings *settings, XGridSettingKey key,
+                        int value, XGridSettingSource source);
+
+/** Clears one layer value in a resolver. */
+bool xgrid_settings_clear(XGridSettings *settings, XGridSettingKey key,
+                          XGridSettingSource source);
+
+/** Clears one writable layer in a resolver. */
+void xgrid_settings_clear_source(XGridSettings *settings,
+                                 XGridSettingSource source);
+
+/** Drops every layer and cache in a resolver. */
+void xgrid_settings_reset(XGridSettings *settings);
+
+/** Builds a resolver's effective configuration as JSON. */
+char *xgrid_settings_to_json(XGridSettings *settings, size_t *length);
+
+/** Emits one `config` event for a resolver key. */
+void xgrid_settings_emit_one(XGridSettings *settings, XGridSettingKey key);
+
+/** Emits one `config` event for every resolver key. */
+void xgrid_settings_emit_all(XGridSettings *settings);
+
 /**
  * Writes the effective value of @p key to @p value.
  *

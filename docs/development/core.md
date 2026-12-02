@@ -127,11 +127,11 @@ screenshot, snapshot, disc, memory-card and statistics exports are shims over
 that command. Only the paused-state query remains direct.
 
 The process context (`xgrid-core/context/xgrid-context.h`) owns the command
-registry, the event ring and the one-machine-per-process claim.
-`xgrid_core_command`, the loopback channel and the standalone control path
-dispatch through the context's registry; event producers and the shell callback
-use its ring. Settings, machine, display, input and audio still use their
-process globals until they move behind the context.
+registry, the event ring, the settings resolver and the
+one-machine-per-process claim. `xgrid_core_command`, the loopback channel and
+the standalone control path dispatch through the context's registry; event
+producers and settings use its ring and resolver. Machine, display, input and
+audio still use their process globals until they move behind the context.
 
 Runtime settings resolve through five layers, highest first:
 

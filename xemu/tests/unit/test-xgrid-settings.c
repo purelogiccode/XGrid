@@ -235,6 +235,36 @@ static void test_event(void)
     xgrid_event_set_callback(NULL, NULL);
 }
 
+static void test_settings_objects_are_independent(void)
+{
+    XGridSettings *first = xgrid_settings_create();
+    XGridSettings *second = xgrid_settings_create();
+    XGridSettingSource source;
+
+    clear_environment();
+    g_assert_nonnull(first);
+    g_assert_nonnull(second);
+
+    g_assert_true(xgrid_settings_set(first, XGRID_SETTING_PRESENT_FILTER,
+                                     XGRID_FILTER_CRT, XGRID_SETTING_TOML));
+    g_assert_cmpint(
+        xgrid_settings_get(first, XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_CRT);
+    g_assert_cmpint(source, ==, XGRID_SETTING_TOML);
+    g_assert_cmpint(
+        xgrid_settings_get(second, XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_BILINEAR);
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+
+    xgrid_settings_reset(first);
+    g_assert_cmpint(
+        xgrid_settings_get(first, XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_BILINEAR);
+
+    xgrid_settings_destroy(first);
+    xgrid_settings_destroy(second);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -247,6 +277,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/settings/parse", test_parse_assignment);
     g_test_add_func("/xgrid/settings/json", test_json);
     g_test_add_func("/xgrid/settings/event", test_event);
+    g_test_add_func("/xgrid/settings/objects",
+                    test_settings_objects_are_independent);
 
     return g_test_run();
 }

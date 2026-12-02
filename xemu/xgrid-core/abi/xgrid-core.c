@@ -60,6 +60,11 @@ static int g_requested_speed = 1;
 static char **g_argv;
 static int g_argc;
 
+static XGridContext *xgrid_core_ensure_context(void)
+{
+    return xgrid_context_ensure(NULL, 0);
+}
+
 static void *xgrid_core_thread(void *opaque)
 {
     int status = xemu_run(g_argc, g_argv, true);
@@ -778,17 +783,14 @@ XGRID_CORE_EXPORT int xgrid_core_start(const char *config_path,
 
     {
         char policy_error[256];
-        XGridContext *context = xgrid_context_current();
+        XGridContext *context =
+            xgrid_context_ensure(policy_error, sizeof(policy_error));
 
         if (context == NULL) {
-            context = xgrid_context_create(policy_error,
-                                           sizeof(policy_error));
-            if (context == NULL) {
-                xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
-                                      XGRID_EVENT_CODE_MACHINE_CLAIMED,
-                                      "core", -1, policy_error);
-                return -1;
-            }
+            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
+                                  XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
+                                  policy_error);
+            return -1;
         }
 
         if (!xgrid_context_claim_machine(context, policy_error,
@@ -1269,16 +1271,11 @@ XGRID_CORE_EXPORT const char *xgrid_core_version(void)
 XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
                                          XGridCommandResult *result)
 {
-    XGridContext *context = xgrid_context_current();
+    XGridContext *context = xgrid_core_ensure_context();
     XGridCommandRegistry *registry;
 
     if (context == NULL) {
-        char error[256];
-
-        context = xgrid_context_create(error, sizeof(error));
-        if (context == NULL) {
-            return XGRID_STATUS_UNSUPPORTED;
-        }
+        return XGRID_STATUS_UNSUPPORTED;
     }
 
     /* Registration is idempotent; this also makes PING work before start. */
@@ -1289,18 +1286,7 @@ XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
 
 static XGridEventRing *xgrid_core_event_ring(void)
 {
-    XGridContext *context = xgrid_context_current();
-
-    if (context == NULL) {
-        char error[256];
-
-        context = xgrid_context_create(error, sizeof(error));
-        if (context == NULL) {
-            return NULL;
-        }
-    }
-
-    return xgrid_context_events(context);
+    return xgrid_context_events(xgrid_core_ensure_context());
 }
 
 /** Subscribes to the core event ring. */

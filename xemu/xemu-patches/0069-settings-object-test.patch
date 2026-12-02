@@ -1,0 +1,18 @@
+diff --git a/xemu/tests/unit/meson.build b/xemu/tests/unit/meson.build
+index 022c9a82..68417375 100644
+--- a/xemu/tests/unit/meson.build
++++ b/xemu/tests/unit/meson.build
+@@ -52,11 +52,13 @@ tests = {
+     '../../xgrid-core/command/xgrid-command.c',
+     '../../xgrid-core/context/xgrid-context.c',
+     '../../xgrid-core/events/xgrid-events.c',
++    '../../xgrid-core/settings/xgrid-settings.c',
+   ],
+   'test-xgrid-context': [
+     '../../xgrid-core/context/xgrid-context.c',
+     '../../xgrid-core/command/xgrid-command.c',
+     '../../xgrid-core/events/xgrid-events.c',
++    '../../xgrid-core/settings/xgrid-settings.c',
+   ],
+   'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
+   'test-xgrid-settings': [

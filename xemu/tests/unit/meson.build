@@ -52,11 +52,13 @@ tests = {
     '../../xgrid-core/command/xgrid-command.c',
     '../../xgrid-core/context/xgrid-context.c',
     '../../xgrid-core/events/xgrid-events.c',
+    '../../xgrid-core/settings/xgrid-settings.c',
   ],
   'test-xgrid-context': [
     '../../xgrid-core/context/xgrid-context.c',
     '../../xgrid-core/command/xgrid-command.c',
     '../../xgrid-core/events/xgrid-events.c',
+    '../../xgrid-core/settings/xgrid-settings.c',
   ],
   'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
   'test-xgrid-settings': [
