@@ -363,23 +363,27 @@ dotnet format XGrid.sln --no-restore --verify-no-changes
 Every phase also gets a short note in `docs/reference/architecture.md` and
 the user-facing renderer documentation.
 
-"C:\ninja"
-"C:\cmake"
-"C:\msys64"
+## 6. Local prerequisites and oracle set
 
-Games are inside "E:\Microsoft Xbox"
+Host toolchain locations differ per machine (MSYS2, `ninja` and `cmake` are
+found by `scripts/build-native-xemu.ps1`). `docs/development/building.md` is the
+authority for those paths; this file does not pin host-specific absolutes so a
+checkout stays usable on every machine.
 
-References "D:\repos\CSharp_XGrid\References2\CopettiDocumentation
-            D:\repos\CSharp_XGrid\References2\Cxbx-Reloaded-master
-            D:\repos\CSharp_XGrid\References2\envytools-master
-            D:\repos\CSharp_XGrid\References2\nv2a-trace-master
-            D:\repos\CSharp_XGrid\References2\xbased-1.2.3
-            D:\repos\CSharp_XGrid\References2\XboxDevWiki
-            D:\repos\CSharp_XGrid\References2\xemu-0.8.139
-            D:\repos\CSharp_XGrid\References2\xemu-Playtest-v2
-            D:\repos\CSharp_XGrid\References2\xqemu-master"
+The read-only oracle set lives at `References2/` in the repository root:
 
-D:\repos\CSharp_XGrid\data\xemu\Complex_4627.bin
-D:\repos\CSharp_XGrid\data\xemu\eeprom.bin
-D:\repos\CSharp_XGrid\data\xemu\mcpx_1.0.bin
-D:\repos\CSharp_XGrid\data\xemu\xbox_hdd.qcow2
+- `References2/CopettiDocumentation`
+- `References2/Cxbx-Reloaded-master`
+- `References2/envytools-master`
+- `References2/nv2a-trace-master`
+- `References2/rpcs3-0.0.44`
+- `References2/xbased-1.2.3`
+- `References2/XboxDevWiki`
+- `References2/xemu-0.8.139`
+- `References2/xemu-Playtest-v2`
+- `References2/xqemu-master`
+
+Firmware and storage images stay local-only under `data/xemu/`
+(`Complex_4627.bin`, `eeprom.bin`, `mcpx_1.0.bin`, `xbox_hdd.qcow2`). Game
+images are never stored in the repository; point the shell or the CLI at a disc
+on the host.

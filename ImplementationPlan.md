@@ -419,15 +419,16 @@ selects behavior through the ABI, and upstream edits are recorded in
       Block-device state is part of the snapshot, so input replay is the first
       step; treat this as a research project, not a quick addition.
 
-### 3.5 RPCS3 0.0.43 review
+### 3.5 RPCS3 0.0.44 review
 
-A read-only comparison against `D:\repos\CSharp_5DO\References\rpcs3-0.0.43`
-found useful renderer, synchronization and instrumentation engineering. This
-is an idea source, not a porting commitment: RPCS3 0.0.43 is old, its
-Cell/RSX-specific code does not map to Xbox, and any re-implemented algorithm
-must follow `docs/legal/porting-policy.md` (RPCS3 is GPL-2.0; XGrid is
-GPL-2.0-or-later). Prefer re-implementation over copying C++ utility code into
-the QEMU-style C core.
+A read-only comparison against the RPCS3 0.0.44 snapshot in `References2/`
+(oracle set; see `ImplementDirectX.md`) found useful renderer, synchronization
+and instrumentation engineering. This is an idea source, not a porting
+commitment: that snapshot is old, its Cell/RSX-specific code does not map to
+Xbox, and any re-implemented algorithm must follow
+`docs/legal/porting-policy.md` (RPCS3 is GPL-2.0; XGrid is GPL-2.0-or-later).
+Prefer re-implementation over copying C++ utility code into the QEMU-style C
+core.
 
 Candidates, ordered by leverage:
 
