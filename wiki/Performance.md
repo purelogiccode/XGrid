@@ -24,7 +24,8 @@ timestamp and image size, so an updated executable starts with a fresh cache.
 The first session compiles; later sessions reuse the files. A damaged or
 outdated cache file is ignored and rebuilt, and deleting the folder is safe.
 The shell trims the oldest files when the whole cache exceeds 2 GiB, stopping
-at 80% of the budget.
+at 80% of the budget. **Settings → Graphics** shows the current size and a
+**Clear cache** button.
 
 ## Internal resolution
 

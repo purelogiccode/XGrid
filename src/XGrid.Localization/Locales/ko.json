@@ -208,6 +208,7 @@
     "ui.delete_saved_state_in_slot_3": "슬롯 3에서 saved 상태 삭제",
     "ui.delete_saved_state_in_slot_4": "슬롯 4에서 saved 상태 삭제",
     "ui.delete_state": "상태 삭제",
+    "ui.delete_the_per_title_opengl_vulkan_and_d3d11_shader_and_pipeline_caches": "타이틀별 OpenGL, Vulkan, D3D11 셰이더 및 파이프라인 캐시를 삭제합니다",
     "ui.delete_the_cached_catalog_and_downloaded_cover_images": "캐시된 카탈로그 및 다운로드한 표지 이미지 삭제",
     "ui.device": "장치",
     "ui.dimm_size": "DIMM 크기",

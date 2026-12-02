@@ -208,6 +208,7 @@
     "ui.delete_saved_state_in_slot_3": "Eliminar el estado saved en la ranura 3",
     "ui.delete_saved_state_in_slot_4": "Eliminar el estado saved en la ranura 4",
     "ui.delete_state": "Eliminar estado",
+    "ui.delete_the_per_title_opengl_vulkan_and_d3d11_shader_and_pipeline_caches": "Eliminar las cachés de shaders y pipelines por título de OpenGL, Vulkan y D3D11",
     "ui.delete_the_cached_catalog_and_downloaded_cover_images": "Eliminar el catálogo almacenado en caché y las imágenes de portada descargadas",
     "ui.device": "Dispositivo",
     "ui.dimm_size": "Tamaño DIMM",

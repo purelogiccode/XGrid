@@ -208,6 +208,7 @@
     "ui.delete_saved_state_in_slot_3": "Exclua o estado saved no slot 3",
     "ui.delete_saved_state_in_slot_4": "Exclua o estado saved no slot 4",
     "ui.delete_state": "Excluir estado",
+    "ui.delete_the_per_title_opengl_vulkan_and_d3d11_shader_and_pipeline_caches": "Excluir os caches de shaders e pipelines por título do OpenGL, Vulkan e D3D11",
     "ui.delete_the_cached_catalog_and_downloaded_cover_images": "Exclua o catálogo em cache e as imagens de capa baixadas",
     "ui.device": "Dispositivo",
     "ui.dimm_size": "Tamanho DIMM",

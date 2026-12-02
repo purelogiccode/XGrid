@@ -1018,6 +1018,17 @@
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                 </Grid>
+
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{Binding ShaderCacheText}" Classes="hint"
+                             VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="ghost"
+                          Command="{Binding ClearShaderCacheCommand}"
+                          Content="Clear cache"
+                          ToolTip.Tip="Delete the per-title OpenGL, Vulkan and D3D11 shader and pipeline caches" />
+                </Grid>
               </StackPanel>
             </Border>
 

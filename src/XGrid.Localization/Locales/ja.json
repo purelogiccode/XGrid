@@ -208,6 +208,7 @@
     "ui.delete_saved_state_in_slot_3": "スロット 3 の saved 状態を削除します",
     "ui.delete_saved_state_in_slot_4": "スロット 4 の saved 状態を削除します",
     "ui.delete_state": "状態の削除",
+    "ui.delete_the_per_title_opengl_vulkan_and_d3d11_shader_and_pipeline_caches": "タイトルごとの OpenGL、Vulkan、D3D11 のシェーダーとパイプラインのキャッシュを削除します",
     "ui.delete_the_cached_catalog_and_downloaded_cover_images": "キャッシュされたカタログとダウンロードしたカバー画像を削除します",
     "ui.device": "デバイス",
     "ui.dimm_size": "DIMM サイズ",

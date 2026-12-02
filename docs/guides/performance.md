@@ -52,7 +52,8 @@ session recreates it.
 
 The shell keeps the whole `shader-cache/` tree under 2 GiB. When it grows past
 that budget, the oldest files are removed until the cache reaches 80%, so a
-large library cannot fill the data folder.
+large library cannot fill the data folder. **Settings → Graphics** shows the
+current size and a **Clear cache** button.
 
 ## Internal resolution
 

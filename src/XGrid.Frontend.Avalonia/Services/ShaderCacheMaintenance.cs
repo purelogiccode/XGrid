@@ -2,14 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
+/// <summary>The number of files and bytes currently held by the shader cache.</summary>
+/// <param name="FileCount">Number of cached files.</param>
+/// <param name="Bytes">Total cache size in bytes.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct ShaderCacheStats(int FileCount, long Bytes);
+
 /// <summary>
 /// Keeps the per-title shader cache under one global budget. When the cache
 /// grows past the budget, the oldest files are removed until it drops to 80%,
-/// so a burst of titles cannot fill the data folder indefinitely.
+/// so a burst of titles cannot fill the data folder indefinitely. The same
+/// store also reports its size and supports an explicit clear from Settings.
 /// </summary>
 internal sealed class ShaderCacheMaintenance
 {
@@ -28,50 +36,59 @@ internal sealed class ShaderCacheMaintenance
         _root = Path.Combine(workingDirectory, "shader-cache");
     }
 
-    /// <summary>Trims the cache to the 80% target when it is over budget.</summary>
-    /// <param name="budgetBytes">Total budget in bytes.</param>
-    /// <returns>The number of bytes removed.</returns>
-    internal long Trim(long budgetBytes = DefaultBudgetBytes)
+    /// <summary>Returns the current number of files and total size.</summary>
+    /// <returns>The cache statistics; zero when the folder does not exist.</returns>
+    internal ShaderCacheStats GetStats()
     {
-        if (budgetBytes <= 0 || !Directory.Exists(_root))
+        List<CacheFile> files = EnumerateCacheFiles();
+        long bytes = 0;
+        foreach (CacheFile file in files)
         {
-            return 0;
+            bytes += file.Length;
         }
 
-        var files = new List<CacheFile>();
-        long total = 0;
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-        };
+        return new ShaderCacheStats(files.Count, bytes);
+    }
 
-        foreach (string path in Directory.EnumerateFiles(_root, "*", options))
+    /// <summary>Deletes every cached shader, pipeline and LRU file.</summary>
+    /// <returns>The number of bytes removed.</returns>
+    internal long Clear()
+    {
+        long freed = 0;
+        foreach (CacheFile file in EnumerateCacheFiles())
         {
             try
             {
-                var info = new FileInfo(path);
-                if (!info.Exists)
-                {
-                    continue;
-                }
-
-                DateTime lastUsed = info.LastAccessTimeUtc;
-                if (info.LastWriteTimeUtc > lastUsed)
-                {
-                    lastUsed = info.LastWriteTimeUtc;
-                }
-
-                files.Add(new CacheFile(path, info.Length, lastUsed));
-                total += info.Length;
+                File.Delete(file.Path);
+                freed += file.Length;
             }
             catch (Exception exception) when (exception is IOException
                                                   or UnauthorizedAccessException
                                                   or NotSupportedException)
             {
-                Log.Debug(exception, "Could not inspect a shader cache file");
+                Log.Debug(exception, "Could not remove a shader cache file");
             }
+        }
+
+        RemoveEmptyDirectories();
+        return freed;
+    }
+
+    /// <summary>Trims the cache to the 80% target when it is over budget.</summary>
+    /// <param name="budgetBytes">Total budget in bytes.</param>
+    /// <returns>The number of bytes removed.</returns>
+    internal long Trim(long budgetBytes = DefaultBudgetBytes)
+    {
+        if (budgetBytes <= 0)
+        {
+            return 0;
+        }
+
+        List<CacheFile> files = EnumerateCacheFiles();
+        long total = 0;
+        foreach (CacheFile file in files)
+        {
+            total += file.Length;
         }
 
         if (total <= budgetBytes)
@@ -105,8 +122,57 @@ internal sealed class ShaderCacheMaintenance
         return freed;
     }
 
+    private List<CacheFile> EnumerateCacheFiles()
+    {
+        var files = new List<CacheFile>();
+        if (!Directory.Exists(_root))
+        {
+            return files;
+        }
+
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+
+        foreach (string path in Directory.EnumerateFiles(_root, "*", options))
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists)
+                {
+                    continue;
+                }
+
+                DateTime lastUsed = info.LastAccessTimeUtc;
+                if (info.LastWriteTimeUtc > lastUsed)
+                {
+                    lastUsed = info.LastWriteTimeUtc;
+                }
+
+                files.Add(new CacheFile(path, info.Length, lastUsed));
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or NotSupportedException)
+            {
+                Log.Debug(exception, "Could not inspect a shader cache file");
+            }
+        }
+
+        return files;
+    }
+
     private void RemoveEmptyDirectories()
     {
+        if (!Directory.Exists(_root))
+        {
+            return;
+        }
+
         try
         {
             foreach (string directory in Directory

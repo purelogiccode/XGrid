@@ -65,6 +65,47 @@ public sealed class ShaderCacheMaintenanceTests : IDisposable
         Assert.True(Directory.Exists(newRoot));
     }
 
+    [Fact]
+    public void GetStats_CountsFilesAndBytesAcrossTitles()
+    {
+        _ = Write(Path.Combine(_working, "shader-cache", "title-a"), "a.bin", 300, -2);
+        _ = Write(Path.Combine(_working, "shader-cache", "title-b"), "b.bin", 700, -1);
+
+        ShaderCacheStats stats = new ShaderCacheMaintenance(_working).GetStats();
+
+        Assert.Equal(new ShaderCacheStats(2, 1000), stats);
+    }
+
+    [Fact]
+    public void GetStats_WhenTheCacheFolderIsMissing_ReturnsEmpty()
+    {
+        Assert.Equal(
+            new ShaderCacheStats(0, 0),
+            new ShaderCacheMaintenance(_working).GetStats());
+    }
+
+    [Fact]
+    public void Clear_RemovesEveryFileAndTitleFolder()
+    {
+        string firstRoot = Path.Combine(_working, "shader-cache", "title-a");
+        string secondRoot = Path.Combine(_working, "shader-cache", "title-b");
+        _ = Write(firstRoot, "a.bin", 300, -2);
+        _ = Write(secondRoot, "b.bin", 700, -1);
+
+        long freed = new ShaderCacheMaintenance(_working).Clear();
+
+        Assert.Equal(1000, freed);
+        Assert.False(Directory.Exists(firstRoot));
+        Assert.False(Directory.Exists(secondRoot));
+        Assert.Equal(new ShaderCacheStats(0, 0), new ShaderCacheMaintenance(_working).GetStats());
+    }
+
+    [Fact]
+    public void Clear_WhenTheCacheFolderIsMissing_ReturnsZero()
+    {
+        Assert.Equal(0, new ShaderCacheMaintenance(_working).Clear());
+    }
+
     private static string Write(string directory, string name, int size, int daysOld)
     {
         _ = Directory.CreateDirectory(directory);

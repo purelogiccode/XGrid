@@ -209,6 +209,7 @@
     "ui.delete_saved_state_in_slot_4": "Delete saved state in slot 4",
     "ui.delete_state": "Delete State",
     "ui.delete_the_cached_catalog_and_downloaded_cover_images": "Delete the cached catalog and downloaded cover images",
+    "ui.delete_the_per_title_opengl_vulkan_and_d3d11_shader_and_pipeline_caches": "Delete the per-title OpenGL, Vulkan and D3D11 shader and pipeline caches",
     "ui.device": "Device",
     "ui.dimm_size": "DIMM size",
     "ui.directsound_playback_device_system_default_follows_windows": "DirectSound playback device. System default follows Windows.",

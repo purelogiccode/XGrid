@@ -1177,6 +1177,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private string _coverCacheText = string.Empty;
 
+    [ObservableProperty]
+    private string _shaderCacheText = string.Empty;
+
     /// <summary>Gets the BIOS status label.</summary>
     public string BiosStatusText =>
         string.IsNullOrWhiteSpace(BiosPath)
@@ -1256,6 +1259,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public void OnNavigatedTo()
     {
         RefreshControllers();
+        UpdateShaderCacheText();
     }
 
     /// <summary>Re-enumerates the controllers the active host backend can see.</summary>
@@ -1467,6 +1471,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         CoverStripAnnotations = settings.Covers.StripAnnotations;
         CoverFuzzyThreshold = settings.Covers.FuzzyThreshold;
         UpdateCoverCacheText();
+        UpdateShaderCacheText();
 
         OnPropertyChanged(nameof(HasLibraryFolders));
         OnPropertyChanged(nameof(BiosStatusText));
@@ -1714,6 +1719,35 @@ public sealed partial class SettingsViewModel : PageViewModel
             ? "No online covers cached."
             : stats.ImageCount + " covers · " + FormatBytes(stats.Bytes) + " cached";
     }
+
+    /// <summary>Public command: clears the per-title shader and pipeline caches.</summary>
+    [RelayCommand]
+    private void ClearShaderCache()
+    {
+        if (Shell.IsRunning)
+        {
+            Shell.ShowToast("Power off the console before clearing the shader cache.");
+            return;
+        }
+
+        long freed = ShaderCache.Clear();
+        UpdateShaderCacheText();
+        Shell.ShowToast(freed > 0
+            ? "Shader cache cleared (" + FormatBytes(freed) + ")."
+            : "The shader cache is already empty.");
+    }
+
+    private void UpdateShaderCacheText()
+    {
+        ShaderCacheStats stats = ShaderCache.GetStats();
+        ShaderCacheText = stats.FileCount == 0
+            ? "No shader cache."
+            : stats.FileCount.ToString(CultureInfo.InvariantCulture)
+              + " files · " + FormatBytes(stats.Bytes) + " cached";
+    }
+
+    private ShaderCacheMaintenance ShaderCache =>
+        new(Path.Combine(SettingsFolder, "xemu"));
 
     private static string FormatBytes(long bytes)
     {
