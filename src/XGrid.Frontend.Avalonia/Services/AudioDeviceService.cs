@@ -95,6 +95,9 @@ public static class AudioDeviceService
         IMMDeviceEnumerator? enumerator = null;
         try
         {
+            // The COM coclass is declared separately from the interface; the
+            // runtime supplies the enumerator implementation on activation.
+            // ReSharper disable once SuspiciousTypeConversion.Global
             enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
             if (enumerator.EnumAudioEndpoints(ERender, DeviceStateActive, out collection) != 0
                 || collection is null

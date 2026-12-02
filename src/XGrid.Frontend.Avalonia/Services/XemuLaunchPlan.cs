@@ -201,7 +201,7 @@ public static class XemuLaunchPlan
             // board. Letting the core auto-bind an Xbox pad puts it on the same
             // USB bus as the cabinet devices and can make the core abort.
             InputAutoBind = !chihiro,
-            MemoryCards = chihiro ? [] : [.. (settings.MemoryCards ?? [])],
+            MemoryCards = chihiro ? [] : [.. settings.MemoryCards],
             PresentationFilter = XemuPresentationFilter.Normalize(settings.Filter),
             FpsOverlay = settings.ShowFpsOverlay,
             DiagnosticOverlay = settings.ShowDiagnosticOverlay,

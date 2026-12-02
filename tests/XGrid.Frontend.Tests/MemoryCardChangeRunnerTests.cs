@@ -54,10 +54,10 @@ public sealed class MemoryCardChangeRunnerTests
     public void Poll_TimesOutWhenTheCoreNeverAnswers()
     {
         var cards = new FakeCards();
-        long now = 0;
-        var runner = new MemoryCardChangeRunner(cards, timeoutMs: 100, clock: () => now);
+        var clock = new MutableClock();
+        var runner = new MemoryCardChangeRunner(cards, timeoutMs: 100, clock: () => clock.Now);
         Assert.True(runner.TryAttach(0, 0, "card.img", out _));
-        now = 101;
+        clock.Now = 101;
 
         MemoryCardChangeResult? result = runner.Poll();
 
@@ -107,6 +107,11 @@ public sealed class MemoryCardChangeRunnerTests
         Assert.False(runner.IsSupported);
         Assert.False(runner.TryAttach(0, 0, "card.img", out string problem));
         Assert.Contains("not available", problem, StringComparison.Ordinal);
+    }
+
+    private sealed class MutableClock
+    {
+        public long Now { get; set; }
     }
 
     private sealed class FakeCards : ICoreMemoryCards

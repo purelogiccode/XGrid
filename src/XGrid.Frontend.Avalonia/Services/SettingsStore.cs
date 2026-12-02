@@ -103,7 +103,10 @@ public sealed class SettingsStore
                 return new EmulatorSettings();
             }
 
-            Migrate(settings, loadedVersion);
+            // Schema 1 is the first explicit version. When the schema grows,
+            // apply each older file's steps here before stamping the current
+            // version so an old file is never silently normalized as current.
+            settings.SchemaVersion = EmulatorSettings.CurrentSchemaVersion;
             settings.Normalize();
             return settings;
         }
@@ -141,24 +144,6 @@ public sealed class SettingsStore
         // Replace the live file only after the new body is on disk, so a crash
         // or a full disk cannot truncate the user's settings.
         File.Move(temporaryPath, FilePath, overwrite: true);
-    }
-
-    private static void Migrate(EmulatorSettings settings, int fromVersion)
-    {
-        // Schema 1 is the first explicit version. Files without a version are
-        // treated as schema 1 and need no field changes; add one case per later
-        // step here so an old file is never silently normalized as current.
-        for (int version = fromVersion; version < EmulatorSettings.CurrentSchemaVersion; version++)
-        {
-            switch (version)
-            {
-                case 1:
-                    // Add the version 1 to 2 migration when the schema changes.
-                    break;
-            }
-        }
-
-        settings.SchemaVersion = EmulatorSettings.CurrentSchemaVersion;
     }
 
     private void BackupFile(string suffix)

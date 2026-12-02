@@ -298,7 +298,7 @@ internal static unsafe partial class XemuWindowLocator
         IntPtr sendResult = Win32Window.SendMessageTimeoutW(
             handle,
             Win32Window.WmGetText,
-            (IntPtr)MaxTitle,
+            MaxTitle,
             buffer,
             Win32Window.SmtoBlock | Win32Window.SmtoAbortIfHung,
             TimeoutMs,

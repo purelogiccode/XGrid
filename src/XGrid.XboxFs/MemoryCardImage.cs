@@ -37,7 +37,7 @@ public sealed class MemoryCardImage : IDisposable
     public string ImagePath { get; }
 
     /// <summary>Gets the image size in bytes.</summary>
-    public long Size => (long)_disk.SectorCount * 512L;
+    public long Size => _disk.SectorCount * 512L;
 
     /// <summary>Opens a memory-unit image for shared read-only access.</summary>
     /// <param name="path">FATX memory-unit image.</param>

@@ -236,6 +236,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
     partial void OnSelectedSlotChanged(MemoryCardSlotItem? value)
     {
+        _ = value;
         _browserPath = "\\";
         CloseEditors();
         ReloadEntries();
@@ -572,7 +573,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
         int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
         cardPath = index < Shell.Config.MemoryCards.Length
-            ? Shell.Config.MemoryCards[index] ?? string.Empty
+            ? Shell.Config.MemoryCards[index]
             : string.Empty;
         if (string.IsNullOrWhiteSpace(cardPath))
         {
@@ -694,7 +695,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         {
             int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
             string path = index < Shell.Config.MemoryCards.Length
-                ? Shell.Config.MemoryCards[index] ?? string.Empty
+                ? Shell.Config.MemoryCards[index]
                 : string.Empty;
             bool hasImage = !string.IsNullOrWhiteSpace(path);
             bool attached = hasImage && cards?.IsAttached(slot.Player, slot.Slot) == true;
@@ -743,7 +744,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
         int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
         string path = index < Shell.Config.MemoryCards.Length
-            ? Shell.Config.MemoryCards[index] ?? string.Empty
+            ? Shell.Config.MemoryCards[index]
             : string.Empty;
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -805,7 +806,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
         int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
         string cardPath = index < Shell.Config.MemoryCards.Length
-            ? Shell.Config.MemoryCards[index] ?? string.Empty
+            ? Shell.Config.MemoryCards[index]
             : string.Empty;
         if (string.IsNullOrWhiteSpace(cardPath))
         {
@@ -857,7 +858,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
             }
 
             using MemoryCardImage card = MemoryCardImage.Open(path);
-            _ = card.ListDirectory("\\");
+            _ = card.ListDirectory();
             return null;
         }
         catch (InvalidDataException)

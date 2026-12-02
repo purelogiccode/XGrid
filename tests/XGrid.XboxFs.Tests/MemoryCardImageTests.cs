@@ -47,7 +47,7 @@ public sealed class MemoryCardImageTests : IDisposable
 
         Assert.Equal(MemoryCardImage.MemoryUnitBytes, new FileInfo(path).Length);
         using MemoryCardImage card = MemoryCardImage.Open(path);
-        Assert.Empty(card.ListDirectory("\\"));
+        Assert.Empty(card.ListDirectory());
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class MemoryCardImageTests : IDisposable
 
         using MemoryCardImage card = MemoryCardImage.Open(path);
 
-        FatxFileSystem.Entry entry = Assert.Single(card.ListDirectory("\\"));
+        FatxFileSystem.Entry entry = Assert.Single(card.ListDirectory());
         Assert.Equal("SAVE.DAT", entry.Name);
         Assert.False(entry.IsDirectory);
         Assert.Equal(10u, entry.Size);
@@ -75,7 +75,7 @@ public sealed class MemoryCardImageTests : IDisposable
         using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
         using MemoryCardImage card = MemoryCardImage.Open(path);
 
-        Assert.Empty(card.ListDirectory("\\"));
+        Assert.Empty(card.ListDirectory());
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class MemoryCardImageTests : IDisposable
         MemoryCardImage.Create(path, overwrite: true);
 
         using MemoryCardImage card = MemoryCardImage.Open(path);
-        Assert.Empty(card.ListDirectory("\\"));
+        Assert.Empty(card.ListDirectory());
     }
 
     private static void PopulateCard(string path)

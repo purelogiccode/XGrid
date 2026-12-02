@@ -146,7 +146,6 @@ public static class ChihiroDiscCache
             return new ChihiroDiscImage(source, cachePath, title, true, key, cachedBytes);
         }
 
-        string? extracted = null;
         string? extractionDirectory = null;
         try
         {
@@ -159,7 +158,7 @@ public static class ChihiroDiscCache
                 extractionDirectory = Path.Combine(
                     cacheRoot,
                     "extract-" + fingerprint[..16]);
-                extracted = ExtractZip(source, extractionDirectory, cancellationToken);
+                string extracted = ExtractZip(source, extractionDirectory, cancellationToken);
                 conversionSource = extracted;
                 conversionExtension = Path.GetExtension(extracted).ToLowerInvariant();
                 progressBase = 0.10;

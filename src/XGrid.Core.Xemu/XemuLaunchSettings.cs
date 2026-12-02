@@ -641,7 +641,7 @@ public sealed record XemuLaunchSettings
         var cards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < MemoryCards.Length; i++)
         {
-            string path = MemoryCards[i] ?? string.Empty;
+            string path = MemoryCards[i];
             if (string.IsNullOrWhiteSpace(path))
             {
                 continue;

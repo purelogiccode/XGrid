@@ -23,12 +23,19 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     private readonly string? _runtimeIdentifier;
     private readonly GitHubReleaseAsset? _asset;
     private CancellationTokenSource? _downloadCancellation;
+    private bool _downloadCompleted;
 
     /// <summary>Creates the prompt with the product diagnostics defaults.</summary>
     /// <param name="update">The release information.</param>
     public UpdatePromptViewModel(GitHubUpdateInfo update)
-        : this(update, DiagnosticsOptions.CreateDefault(update?.CurrentVersion ?? "0.0.0"))
+        : this(update, DiagnosticsOptions.CreateDefault(RequireUpdate(update).CurrentVersion))
     {
+    }
+
+    private static GitHubUpdateInfo RequireUpdate(GitHubUpdateInfo update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        return update;
     }
 
     /// <summary>Creates the prompt for one configured shell.</summary>
@@ -155,10 +162,10 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
 
         try
         {
-            bool completed = false;
+            _downloadCompleted = false;
             var progress = new Progress<UpdateDownloadProgress>(value =>
             {
-                if (completed)
+                if (_downloadCompleted)
                 {
                     return;
                 }
@@ -181,7 +188,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                     progress,
                     cancellation.Token)
                 .ConfigureAwait(true);
-            completed = true;
+            _downloadCompleted = true;
 
             if (!result.Succeeded)
             {
@@ -229,11 +236,13 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
 
     partial void OnErrorChanged(string? value)
     {
+        _ = value;
         OnPropertyChanged(nameof(HasError));
     }
 
     partial void OnIsBusyChanged(bool value)
     {
+        _ = value;
         OnPropertyChanged(nameof(CanInteract));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CanDownload));
@@ -242,6 +251,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
 
     partial void OnDownloadedPathChanged(string? value)
     {
+        _ = value;
         OnPropertyChanged(nameof(HasDownload));
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(CanOpenDownload));

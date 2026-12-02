@@ -77,10 +77,10 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// Shared by the process and in-process hosts.
     /// </summary>
     /// <param name="settings">Launch settings.</param>
-    public static System.Collections.Generic.IReadOnlyList<string> BuildExtraArguments(XemuLaunchSettings settings)
+    public static IReadOnlyList<string> BuildExtraArguments(XemuLaunchSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var arguments = new System.Collections.Generic.List<string>();
+        var arguments = new List<string>();
         switch (settings.AudioBackend)
         {
             case AudioBackends.None:
@@ -118,7 +118,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// hub.
     /// </summary>
     private static void AddChihiroLinkArguments(
-        System.Collections.Generic.List<string> arguments,
+        List<string> arguments,
         XemuLaunchSettings settings)
     {
         if (!settings.ChihiroLinkEnabled)
@@ -252,7 +252,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             ControlResponse response = _control.Send("SCREENSHOT");
             if (!response.Ok)
             {
-                Serilog.Log.Debug(
+                Log.Debug(
                     "The core refused the screenshot request: {Problem}",
                     response.Problem);
                 return false;
@@ -262,7 +262,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         }
         catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
         {
-            Serilog.Log.Debug(exception, "The screenshot request could not be sent");
+            Log.Debug(exception, "The screenshot request could not be sent");
             return false;
         }
     }

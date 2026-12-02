@@ -359,7 +359,7 @@ public static class MemoryCardWriter
 
             if (recursive)
             {
-                FreeDirectory(disk, layout, fat, entry.StartCluster, depth: 0);
+                FreeDirectory(disk, layout, fat, entry.StartCluster);
             }
             else
             {
@@ -384,32 +384,37 @@ public static class MemoryCardWriter
         RawDiskImage disk,
         FatxLayout layout,
         byte[] fat,
-        uint startCluster,
-        int depth)
+        uint startCluster)
     {
-        if (depth > MaxDirectoryDepth)
+        var pending = new Stack<(uint Cluster, int Depth)>();
+        pending.Push((startCluster, 0));
+        while (pending.Count > 0)
         {
-            throw new InvalidDataException("Directory nesting is too deep to delete safely.");
-        }
-
-        if (startCluster == 0)
-        {
-            return;
-        }
-
-        foreach (LocatedEntry child in ReadEntries(disk, layout, fat, startCluster))
-        {
-            if (child.IsDirectory)
+            (uint cluster, int depth) = pending.Pop();
+            if (depth > MaxDirectoryDepth)
             {
-                FreeDirectory(disk, layout, fat, child.StartCluster, depth + 1);
+                throw new InvalidDataException("Directory nesting is too deep to delete safely.");
             }
-            else
-            {
-                FreeChain(fat, layout, child.StartCluster);
-            }
-        }
 
-        FreeChain(fat, layout, startCluster);
+            if (cluster == 0)
+            {
+                continue;
+            }
+
+            foreach (LocatedEntry child in ReadEntries(disk, layout, fat, cluster))
+            {
+                if (child.IsDirectory)
+                {
+                    pending.Push((child.StartCluster, depth + 1));
+                }
+                else
+                {
+                    FreeChain(fat, layout, child.StartCluster);
+                }
+            }
+
+            FreeChain(fat, layout, cluster);
+        }
     }
 
     private static void FreeChain(byte[] fat, FatxLayout layout, uint startCluster)
@@ -468,15 +473,13 @@ public static class MemoryCardWriter
                             layout,
                             out string name,
                             out byte attributes,
-                            out uint start,
-                            out uint size))
+                            out uint start))
                     {
                         entries.Add(new LocatedEntry(
                             new DirectorySlot(baseLba + sector, offset, false),
                             name,
                             attributes,
-                            start,
-                            size));
+                            start));
                     }
                 }
             }
@@ -515,13 +518,11 @@ public static class MemoryCardWriter
         FatxLayout layout,
         out string name,
         out byte attributes,
-        out uint startCluster,
-        out uint size)
+        out uint startCluster)
     {
         name = string.Empty;
         attributes = 0;
         startCluster = 0;
-        size = 0;
 
         byte length = raw[0];
         if (length == 0 || length == DeletedEntry || length > MaxNameLength)
@@ -554,7 +555,6 @@ public static class MemoryCardWriter
         name = Encoding.ASCII.GetString(raw.Slice(2, length));
         attributes = attrs;
         startCluster = start;
-        size = entrySize;
         return true;
     }
 
@@ -613,7 +613,7 @@ public static class MemoryCardWriter
         Span<byte> data = stackalloc byte[512];
         while (cluster != 0 && cluster < EndMarker(layout) && guard-- > 0)
         {
-            if (cluster == 0 || cluster > layout.MaxCluster)
+            if (cluster > layout.MaxCluster)
             {
                 throw new InvalidDataException($"Directory chain leaves the card at cluster {cluster}.");
             }
@@ -877,7 +877,7 @@ public static class MemoryCardWriter
 
     private static string NormalizeDirectory(string path)
     {
-        string[] parts = (path ?? string.Empty).Split(
+        string[] parts = path.Split(
             ['/', '\\'],
             StringSplitOptions.RemoveEmptyEntries);
         return parts.Length == 0 ? "\\" : "\\" + string.Join('\\', parts);
@@ -933,8 +933,7 @@ public static class MemoryCardWriter
         DirectorySlot Slot,
         string Name,
         byte Attributes,
-        uint StartCluster,
-        uint Size)
+        uint StartCluster)
     {
         public bool IsDirectory => (Attributes & 0x10) != 0;
     }

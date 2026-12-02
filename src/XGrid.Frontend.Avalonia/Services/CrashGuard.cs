@@ -74,7 +74,7 @@ public sealed class CrashGuard
         }
 
         ConsecutiveCrashes = Math.Max(0, file.ConsecutiveCrashes);
-        LastLaunchSummary = file.LastLaunchSummary ?? string.Empty;
+        LastLaunchSummary = file.LastLaunchSummary;
         return ConsecutiveCrashes;
     }
 
@@ -84,7 +84,7 @@ public sealed class CrashGuard
     {
         CrashFile file = Read() ?? new CrashFile();
         file.LaunchInProgress = true;
-        file.LastLaunchSummary = summary ?? string.Empty;
+        file.LastLaunchSummary = summary;
         file.UpdatedAtUtc = DateTimeOffset.UtcNow;
         Write(file);
     }
@@ -106,7 +106,7 @@ public sealed class CrashGuard
         CrashFile file = Read() ?? new CrashFile();
         file.LaunchInProgress = false;
         file.ConsecutiveCrashes++;
-        file.LastLaunchSummary = summary ?? string.Empty;
+        file.LastLaunchSummary = summary;
         file.UpdatedAtUtc = DateTimeOffset.UtcNow;
         Write(file);
     }

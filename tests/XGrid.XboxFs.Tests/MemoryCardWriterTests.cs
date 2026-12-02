@@ -49,7 +49,7 @@ public sealed class MemoryCardWriterTests : IDisposable
         MemoryCardWriter.Import(card, "\\", source);
 
         using MemoryCardImage image = MemoryCardImage.Open(card);
-        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory("\\"));
+        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory());
         Assert.Equal("hello.txt", entry.Name);
         Assert.Equal((uint)new FileInfo(source).Length, entry.Size);
         Assert.Equal("hello save", Encoding.ASCII.GetString(image.ReadFile("\\hello.txt")));
@@ -193,7 +193,7 @@ public sealed class MemoryCardWriterTests : IDisposable
         MemoryCardWriter.Import(card, "\\", source);
 
         using MemoryCardImage image = MemoryCardImage.Open(card);
-        Assert.Equal(33, image.ListDirectory("\\").Count);
+        Assert.Equal(33, image.ListDirectory().Count);
         Assert.Equal("new file", Encoding.ASCII.GetString(image.ReadFile("\\new.bin")));
     }
 
@@ -205,7 +205,7 @@ public sealed class MemoryCardWriterTests : IDisposable
         MemoryCardWriter.CreateDirectory(card, "\\", "SAVEDATA");
 
         using MemoryCardImage image = MemoryCardImage.Open(card);
-        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory("\\"));
+        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory());
         Assert.True(entry.IsDirectory);
         Assert.Equal("SAVEDATA", entry.Name);
         Assert.Empty(image.ListDirectory("\\SAVEDATA"));
@@ -232,7 +232,7 @@ public sealed class MemoryCardWriterTests : IDisposable
         MemoryCardWriter.Rename(card, "\\", "old.txt", "NEW.TXT");
 
         using MemoryCardImage image = MemoryCardImage.Open(card);
-        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory("\\"));
+        FatxFileSystem.Entry entry = Assert.Single(image.ListDirectory());
         Assert.Equal("NEW.TXT", entry.Name);
         Assert.Equal("rename me", Encoding.ASCII.GetString(image.ReadFile("\\NEW.TXT")));
     }
@@ -277,7 +277,7 @@ public sealed class MemoryCardWriterTests : IDisposable
         MemoryCardWriter.Rename(card, "\\", "save.dat", "SAVE.DAT");
 
         using MemoryCardImage image = MemoryCardImage.Open(card);
-        Assert.Equal("SAVE.DAT", Assert.Single(image.ListDirectory("\\")).Name);
+        Assert.Equal("SAVE.DAT", Assert.Single(image.ListDirectory()).Name);
     }
 
     [Fact]
@@ -298,7 +298,7 @@ public sealed class MemoryCardWriterTests : IDisposable
         MemoryCardWriter.Delete(card, "\\", "remove.txt", recursive: false);
 
         using MemoryCardImage image = MemoryCardImage.Open(card);
-        Assert.Empty(image.ListDirectory("\\"));
+        Assert.Empty(image.ListDirectory());
     }
 
     [Fact]
@@ -310,7 +310,7 @@ public sealed class MemoryCardWriterTests : IDisposable
         MemoryCardWriter.Delete(card, "\\", "EMPTY", recursive: false);
 
         using MemoryCardImage image = MemoryCardImage.Open(card);
-        Assert.Empty(image.ListDirectory("\\"));
+        Assert.Empty(image.ListDirectory());
     }
 
     [Fact]
@@ -340,7 +340,7 @@ public sealed class MemoryCardWriterTests : IDisposable
 
         using (MemoryCardImage image = MemoryCardImage.Open(card))
         {
-            Assert.Empty(image.ListDirectory("\\"));
+            Assert.Empty(image.ListDirectory());
         }
 
         string replacement = Source("replacement.bin", new string('R', 5000));

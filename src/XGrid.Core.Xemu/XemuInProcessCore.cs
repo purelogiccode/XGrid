@@ -1027,7 +1027,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
         IntPtr buffer = Marshal.AllocHGlobal(capacity);
         try
         {
-            int length = _xmuPath(player, slot, buffer, (UIntPtr)capacity);
+            int length = _xmuPath(player, slot, buffer, capacity);
             return length > 0 ? Marshal.PtrToStringUTF8(buffer) ?? string.Empty : string.Empty;
         }
         finally

@@ -177,11 +177,9 @@ public sealed class CoreControlClientTests : IDisposable
                 using TcpClient client = await _listener.AcceptTcpClientAsync().ConfigureAwait(false);
                 using NetworkStream stream = client.GetStream();
                 using var reader = new StreamReader(stream, new UTF8Encoding(false));
-                using var writer = new StreamWriter(stream, new UTF8Encoding(false))
-                {
-                    NewLine = "\n",
-                    AutoFlush = true,
-                };
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+                writer.NewLine = "\n";
+                writer.AutoFlush = true;
                 string? hello = await reader.ReadLineAsync().ConfigureAwait(false);
                 writer.WriteLine(
                     string.Equals(hello, "HELLO " + token, StringComparison.Ordinal) ? "OK" : "ERR -1");

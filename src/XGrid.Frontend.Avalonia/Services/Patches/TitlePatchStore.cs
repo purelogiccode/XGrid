@@ -111,7 +111,7 @@ internal static class TitlePatchStore
                     PatchWriteDocument? entry = document.Writes[index];
                     if (entry is null
                         || !TryParseAddress(entry.Address, out uint address)
-                        || !TryParseBytes(entry.Bytes, out byte[]? bytes))
+                        || !TryParseBytes(entry.Bytes, out byte[] bytes))
                     {
                         errors.Add(fileName + $": write {index + 1} needs a hexadecimal address and bytes.");
                         valid = false;
@@ -307,10 +307,5 @@ internal static class TitlePatchStore
         public List<PatchWriteDocument?>? Writes { get; set; }
     }
 
-    private sealed class PatchWriteDocument
-    {
-        public string? Address { get; set; }
-
-        public string? Bytes { get; set; }
-    }
+    private sealed record PatchWriteDocument(string? Address, string? Bytes);
 }

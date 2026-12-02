@@ -98,7 +98,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private ChihiroLinkSession? _chihiroLink;
     private string _recordingPath = string.Empty;
     private string _inputRecordingPath = string.Empty;
-    private string _inputPlaybackPath = string.Empty;
     private bool _inputFinishedReported;
     private string _lastInputError = string.Empty;
     private bool _replayCanSave;
@@ -1965,7 +1964,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             input.StopPlayback();
             IsInputPlaying = false;
-            _inputPlaybackPath = string.Empty;
             _inputFinishedReported = false;
             AddLog(LogLevel.Info, "Input replay stopped; the live pads are active again.");
             ShowToast("Input replay stopped.");
@@ -2014,7 +2012,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _inputPlaybackPath = path;
         _lastInputError = string.Empty;
         _inputFinishedReported = false;
         IsInputPlaying = true;
@@ -2355,7 +2352,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsInputPlaying = playing;
             if (!playing)
             {
-                _inputPlaybackPath = string.Empty;
                 _inputFinishedReported = false;
             }
         }
@@ -3101,7 +3097,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             input.StopPlayback();
             IsInputPlaying = false;
-            _inputPlaybackPath = string.Empty;
             _inputFinishedReported = false;
         }
     }
@@ -3726,7 +3721,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _saveStatesNeedRefresh = false;
             _saveStateRefreshFailures = 0;
             _inputRecordingPath = string.Empty;
-            _inputPlaybackPath = string.Empty;
             _inputFinishedReported = false;
             _lastInputError = string.Empty;
             IsInputRecording = false;

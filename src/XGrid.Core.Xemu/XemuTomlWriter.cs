@@ -108,7 +108,7 @@ public static class XemuTomlWriter
             text.Append('\n');
         }
 
-        string[] memoryCards = settings.MemoryCards ?? [];
+        string[] memoryCards = settings.MemoryCards;
         if (memoryCards.Any(static path => !string.IsNullOrWhiteSpace(path)))
         {
             for (int player = 0; player < 4; player++)
@@ -120,7 +120,7 @@ public static class XemuTomlWriter
                 {
                     int index = (player * 2) + slot;
                     string path = index < memoryCards.Length
-                        ? memoryCards[index] ?? string.Empty
+                        ? memoryCards[index]
                         : string.Empty;
                     bool attached = !string.IsNullOrWhiteSpace(path);
                     text.Append("peripheral_type_").Append(slot).Append(" = ")
