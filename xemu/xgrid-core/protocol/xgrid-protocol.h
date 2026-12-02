@@ -1,0 +1,82 @@
+/*
+ * XGrid core command protocol.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * One request type for every host operation. Transports (the in-process ABI,
+ * the loopback control channel and a future HTTP/JSON front end) decode their
+ * own framing into these structs and call the dispatcher; no transport owns a
+ * command implementation.
+ *
+ * The numeric values are wire values. Add new commands at the end and never
+ * renumber an existing one; a removed command keeps its number reserved.
+ */
+
+#ifndef XGRID_PROTOCOL_H
+#define XGRID_PROTOCOL_H
+
+#include <stdint.h>
+
+/** Version of the request/response layout. Bump only for a breaking change. */
+#define XGRID_PROTOCOL_VERSION 1u
+
+/** Maximum integer arguments a request can carry. */
+#define XGRID_COMMAND_MAX_ARGS 4u
+
+/** Command identifiers. */
+typedef enum XGridCommandId {
+    /** Returns XGRID_PROTOCOL_VERSION in the result value. */
+    XGRID_CMD_PING = 0,
+    /** args[0]: non-zero to pause, zero to resume. */
+    XGRID_CMD_PAUSE = 1,
+    /** Runs one frame while paused. */
+    XGRID_CMD_STEP = 2,
+    /** Returns the speed multiplier. */
+    XGRID_CMD_SPEED_GET = 3,
+    /** args[0]: speed multiplier, 1..8. */
+    XGRID_CMD_SPEED_SET = 4,
+    /** Queues a screenshot of the running picture. */
+    XGRID_CMD_SCREENSHOT = 5,
+    /** Asks the machine to power off. */
+    XGRID_CMD_STOP = 6,
+    /** Returns the extended statistics snapshot. */
+    XGRID_CMD_STATS = 7,
+    /** Upper bound; not a command. */
+    XGRID_CMD__COUNT
+} XGridCommandId;
+
+/** Dispatcher status values. */
+typedef enum XGridCommandStatus {
+    XGRID_STATUS_OK = 0,
+    XGRID_STATUS_BAD_VERSION = 1,
+    XGRID_STATUS_UNKNOWN_COMMAND = 2,
+    XGRID_STATUS_BAD_ARGUMENT = 3,
+    XGRID_STATUS_NOT_RUNNING = 4,
+    XGRID_STATUS_BUSY = 5,
+    XGRID_STATUS_UNSUPPORTED = 6,
+} XGridCommandStatus;
+
+/** One host request. */
+typedef struct XGridCommand {
+    uint32_t version;
+    uint32_t id;
+    uint32_t argc;
+    int32_t args[XGRID_COMMAND_MAX_ARGS];
+    uint32_t reserved;
+} XGridCommand;
+
+/**
+ * One command result.
+ *
+ * `data` is borrowed for the duration of the call. A transport that needs to
+ * keep it must copy it before dispatching another command.
+ */
+typedef struct XGridCommandResult {
+    int32_t status;
+    int32_t value;
+    const void *data;
+    uint32_t size;
+    uint32_t reserved;
+} XGridCommandResult;
+
+#endif /* XGRID_PROTOCOL_H */

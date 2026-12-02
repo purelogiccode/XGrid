@@ -1,0 +1,52 @@
+/*
+ * XGrid core command dispatcher.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * See protocol/xgrid-protocol.h. Handlers are registered once, before the
+ * machine starts, and must be safe on the caller's thread: a command that
+ * needs the main loop or the core thread queues the work itself.
+ */
+
+#ifndef XGRID_COMMAND_H
+#define XGRID_COMMAND_H
+
+#include <stdbool.h>
+
+#include "../protocol/xgrid-protocol.h"
+
+/**
+ * Handles one request. `opaque` is the value passed to dispatch.
+ *
+ * Returns a dispatcher status. A handler that reports a feature-level code
+ * stores it in `result->value` and returns XGRID_STATUS_OK.
+ */
+typedef int (*XGridCommandHandler)(void *opaque,
+                                   const XGridCommand *command,
+                                   XGridCommandResult *result);
+
+/** Registers the built-in commands. Idempotent. */
+void xgrid_command_init(void);
+
+/**
+ * Registers one command. Registration happens before start and is not
+ * thread-safe with dispatch.
+ *
+ * @return true when registered, false for an out-of-range id, an empty name,
+ *         inverted argument bounds or a duplicate id.
+ */
+bool xgrid_command_register(uint32_t id, const char *name, uint32_t min_args,
+                            uint32_t max_args, XGridCommandHandler handler);
+
+/**
+ * Validates and runs one command.
+ *
+ * @return A dispatcher status; XGRID_STATUS_OK means the handler ran.
+ */
+int xgrid_command_dispatch(void *opaque, const XGridCommand *command,
+                           XGridCommandResult *result);
+
+/** Returns a stable name for a dispatcher status. */
+const char *xgrid_command_status_name(int status);
+
+#endif /* XGRID_COMMAND_H */

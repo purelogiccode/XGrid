@@ -26,6 +26,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../command/xgrid-command.h"
+
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -125,6 +127,117 @@ static bool control_write_error(ControlClient *client, int status)
 
     g_snprintf(line, sizeof(line), "ERR %d\n", status);
     return control_write_line(client, line);
+}
+
+/*
+ * Command handlers.
+ *
+ * The dispatcher owns validation and framing; these handlers only call the
+ * ABI operation. Moving the operation itself into the dispatcher is the next
+ * step (ModernizeTheCore.md, A3); until then the ABI and the control channel
+ * share the same implementation through these wrappers.
+ */
+static int control_command_pause(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_core_set_paused(command->args[0]);
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_step(void *opaque, const XGridCommand *command,
+                                XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_frame_step();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_speed_get(void *opaque, const XGridCommand *command,
+                                     XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_get_speed();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_speed_set(void *opaque, const XGridCommand *command,
+                                     XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_core_set_speed(command->args[0]);
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_screenshot(void *opaque, const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_request_screenshot();
+    return XGRID_STATUS_OK;
+}
+
+static int control_command_stop(void *opaque, const XGridCommand *command,
+                                XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    xgrid_core_request_stop();
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static void control_register_commands(void)
+{
+    xgrid_command_init();
+    (void)xgrid_command_register(XGRID_CMD_PAUSE, "PAUSE", 1, 1,
+                                 control_command_pause);
+    (void)xgrid_command_register(XGRID_CMD_STEP, "STEP", 0, 0,
+                                 control_command_step);
+    (void)xgrid_command_register(XGRID_CMD_SPEED_GET, "SPEED", 0, 0,
+                                 control_command_speed_get);
+    (void)xgrid_command_register(XGRID_CMD_SPEED_SET, "SPEED", 1, 1,
+                                 control_command_speed_set);
+    (void)xgrid_command_register(XGRID_CMD_SCREENSHOT, "SCREENSHOT", 0, 0,
+                                 control_command_screenshot);
+    (void)xgrid_command_register(XGRID_CMD_STOP, "STOP", 0, 0,
+                                 control_command_stop);
+}
+
+/*
+ * Runs one command and writes its response. `value_is_response` selects the
+ * "OK <value>" shape used by queries; otherwise the handler's value is the
+ * ABI status and zero means plain OK.
+ */
+static bool control_run(ControlClient *client, uint32_t id, uint32_t argc,
+                        const int32_t *args, bool value_is_response)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = id,
+        .argc = argc,
+    };
+    XGridCommandResult result;
+    int status;
+
+    for (uint32_t i = 0; i < argc; i++) {
+        command.args[i] = args[i];
+    }
+
+    status = xgrid_command_dispatch(NULL, &command, &result);
+    if (status != XGRID_STATUS_OK) {
+        return control_write_error(client, -2);
+    }
+
+    if (value_is_response) {
+        return control_write_ok_int(client, result.value);
+    }
+
+    return result.value == 0 ? control_write_ok(client)
+                             : control_write_error(client, result.value);
 }
 
 static bool control_write_ok_string(ControlClient *client, const char *text)
@@ -482,10 +595,9 @@ static bool control_command(ControlClient *client, char *line)
     }
 
     if (strcmp(parts[0], "PING") == 0 && count == 1) {
-        keep_going = control_write_ok(client);
+        keep_going = control_run(client, XGRID_CMD_PING, 0, NULL, true);
     } else if (strcmp(parts[0], "STOP") == 0 && count == 1) {
-        xgrid_core_request_stop();
-        keep_going = control_write_ok(client);
+        keep_going = control_run(client, XGRID_CMD_STOP, 0, NULL, false);
     } else if (strcmp(parts[0], "QUIT") == 0 && count == 1) {
         keep_going = control_write_ok(client);
         if (keep_going) {
@@ -494,33 +606,30 @@ static bool control_command(ControlClient *client, char *line)
     } else if (strcmp(parts[0], "PAUSE") == 0 && count == 2) {
         char *end = NULL;
         long paused = g_ascii_strtoll(parts[1], &end, 10);
-        int status;
+        int32_t value;
 
         if (end == parts[1] || *end != '\0' || (paused != 0 && paused != 1)) {
             keep_going = control_write_error(client, -2);
         } else {
-            status = xgrid_core_set_paused((int)paused);
-            keep_going = status == 0 ? control_write_ok(client) :
-                                       control_write_error(client, status);
+            value = (int32_t)paused;
+            keep_going = control_run(client, XGRID_CMD_PAUSE, 1, &value, false);
         }
     } else if (strcmp(parts[0], "STEP") == 0 && count == 1) {
-        int status = xgrid_core_frame_step();
-        keep_going = status == 0 ? control_write_ok(client) :
-                                   control_write_error(client, status);
+        keep_going = control_run(client, XGRID_CMD_STEP, 0, NULL, false);
     } else if (strcmp(parts[0], "SPEED") == 0 && count <= 2) {
         if (count == 1) {
-            keep_going = control_write_ok_int(client, xgrid_core_get_speed());
+            keep_going = control_run(client, XGRID_CMD_SPEED_GET, 0, NULL, true);
         } else {
             char *end = NULL;
             long speed = g_ascii_strtoll(parts[1], &end, 10);
-            int status;
+            int32_t value;
 
             if (end == parts[1] || *end != '\0') {
                 keep_going = control_write_error(client, -2);
             } else {
-                status = xgrid_core_set_speed((int)speed);
-                keep_going = status == 0 ? control_write_ok(client) :
-                                           control_write_error(client, status);
+                value = (int32_t)speed;
+                keep_going =
+                    control_run(client, XGRID_CMD_SPEED_SET, 1, &value, false);
             }
         }
     } else if (strcmp(parts[0], "SNAPSHOT") == 0) {
@@ -530,9 +639,7 @@ static bool control_command(ControlClient *client, char *line)
     } else if (strcmp(parts[0], "XMU") == 0) {
         keep_going = control_xmu_command(client, parts, count);
     } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {
-        int status = xgrid_core_request_screenshot();
-        keep_going = status == 0 ? control_write_ok(client) :
-                                   control_write_error(client, status);
+        keep_going = control_run(client, XGRID_CMD_SCREENSHOT, 0, NULL, false);
     } else if (strcmp(parts[0], "STATS") == 0 && count == 1) {
         XGridCoreStatsEx stats;
         int status = xgrid_core_get_stats_ex(&stats, sizeof(stats));
@@ -666,6 +773,8 @@ bool xgrid_control_start(const char *port_file, const char *token)
         fprintf(stderr, "xgrid control: invalid port file or token\n");
         return false;
     }
+
+    control_register_commands();
 
 #ifdef _WIN32
     {

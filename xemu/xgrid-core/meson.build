@@ -120,6 +120,9 @@ endif
 # In-process core ABI: the shell loads the core image and calls these.
 system_ss.add(files('abi/xgrid-core.c'))
 
+# One command dispatcher shared by every host transport.
+system_ss.add(files('command/xgrid-command.c'))
+
 # A loopback control channel for the separate-process host. It calls the same
 # ABI as the in-process shell so pause/step, snapshots and disc changes keep
 # one implementation.
