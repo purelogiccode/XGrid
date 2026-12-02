@@ -20,7 +20,7 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Fullscreen Esc pauses a running game, then closes the shell on the next press.
 - [x] Command-line launch switches: `--autostart`, `-fullscreen`/`--fullscreen`/`-f`.
 - [x] Disc swap and eject through the in-process ABI.
-- [x] Screenshot strip in the Library.
+- [x] Dedicated Screenshots page (the Library strip was removed).
 - [x] Local cover art from the user covers folder, keyed by title ID or title.
 - [x] First-run wizard with a shortcut sheet.
 - [x] Controller assignment for players 1–4, with all four pad records published to the core.
@@ -29,7 +29,12 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Command-line settings overrides and headless runs with console and JSON
       reports for automation and benchmarks.
 - [x] Multiple library roots, a recently played list and `--benchmark` runs.
-- [x] Frame-rate overlay with present rate and average frame time.
+- [x] Core-side FPS overlay with present rate and average frame time.
+- [x] Core-side diagnostics overlay with guest and output rates, frame times,
+      draw calls, VRAM, renderer and audio statistics.
+- [x] Diagnostics v2: p50/p95/p99/1% low guest frame times, present-late
+      counters, NV2A cache/shader counters, a size-negotiated stats ABI, a
+      `STATS` control-channel command and headless-report fields.
 - [x] In-process core window embedding, so native presentation never opens a second top-level window.
 - [x] Tooltips on every interactive control in every window and page.
 - [x] Serilog rolling logs, warning/error bug reports with environment and
@@ -414,7 +419,74 @@ selects behavior through the ABI, and upstream edits are recorded in
       Block-device state is part of the snapshot, so input replay is the first
       step; treat this as a research project, not a quick addition.
 
-### 3.5 Backlog order
+### 3.5 RPCS3 0.0.43 review
+
+A read-only comparison against `D:\repos\CSharp_5DO\References\rpcs3-0.0.43`
+found useful renderer, synchronization and instrumentation engineering. This
+is an idea source, not a porting commitment: RPCS3 0.0.43 is old, its
+Cell/RSX-specific code does not map to Xbox, and any re-implemented algorithm
+must follow `docs/legal/porting-policy.md` (RPCS3 is GPL-2.0; XGrid is
+GPL-2.0-or-later). Prefer re-implementation over copying C++ utility code into
+the QEMU-style C core.
+
+Candidates, ordered by leverage:
+
+- [x] **Diagnostics v2 (S-M)** - uses the existing `NV2AStats.frame_history`
+      ring. Adds p50/p95/p99/1% low frame times, present late-count/late-max and
+      the existing `NV2A_PROF_*` cache/shader counters. A size-negotiated stats
+      ABI and a `STATS` control-channel command expose the same fields to the
+      overlay and headless reports. Per-thread CPU utilisation remains a
+      follow-up. Source: `perf_meter`, `perf_monitor`, `overlay_perf_metrics`.
+- [ ] **Double-buffered present handoff (M)** - publish the previous completed
+      display texture and recycle it on a fence instead of draining the GPU
+      every frame (`glFinish` in `ui/xemu.c`, blocking flip-stall in the GL,
+      Vulkan and D3D11 backends). Source: `RSXThread.cpp`
+      `request_emu_flip`/`handle_emu_flip`. This affects every game.
+- [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
+      `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
+      region-aware sampling of compatible render targets. Start with
+      base-level, same-format, whole-surface cases, then add offsets and
+      sub-rects. Source: `surface_store`, `texture_cache`. Highest real-title
+      win after the present handoff.
+- [ ] **Deferred ZPASS report retirement (M)** - stop blocking on
+      `glGetQueryObjectuiv(GL_QUERY_RESULT)` in `pgraph/gl/reports.c`; queue
+      reports, retire them on a result-available tick, write the report block
+      with one atomic 16-byte store and set `done` correctly. Source:
+      `RSXZCULL`. Needs a synchronous fallback outside TCG and a drain in the
+      save-state path.
+- [ ] **State-signal dirty mask and texture-stage pruning (S-M)** - map NV2A
+      register groups to dirty bits, skip unchanged uniform/state uploads,
+      and bind only texture stages the current pixel shader samples. XGrid
+      already has per-register dirty bits; extend them. Source:
+      `RSXDriverState`, `rsx_methods`, per-shader texture masks.
+- [ ] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
+      directories keyed by title ID + XBE timestamp/size, one global cache
+      budget with 80% LRU trimming, atomic list writes and boot preload.
+      Source: `rsx_cache`, `cache_utils`. Low risk; improves warm starts.
+- [ ] **Async pipeline compilation (M, conditional)** - placeholder binding,
+      a small compiler worker pool and a completion callback. Most useful for
+      D3D11; measure GL/D3D11 compile time first because NV2A shaders are
+      small. Source: `GLPipelineCompiler`, `VKPipelineCompiler`.
+- [ ] **Texture cache predictor (M, research)** - confidence-based write/flush
+      history for texture ranges. Only pursue if `SURF_DOWNLOAD`/`SURF_UPLOAD`
+      profiling shows repeated churn. Source: `texture_cache_predictor`.
+- [ ] **Region-based surface store (L-XL, research)** - split/invalidate/reuse
+      overlapping render targets and preserve contents across pitch/format
+      changes. High accuracy value, high risk; requires a title-driven corpus
+      and per-backend traits. Source: `surface_store`.
+
+Do not port: PPU/SPU LLVM/ASMJIT recompilers, PPU function analysis,
+persistent TCG code caches, RSX FIFO flattening, generic RSX DMA offload, or
+the shader interpreter. They are Cell/RSX-specific or would move GL work off
+the render thread without a matching win.
+
+### 3.6 Backlog order
+
+When the goal is frame time rather than a new feature, diagnostics v2 is
+shipped; run the rest of the section 3.5 track next: double-buffered present
+handoff, surface-to-texture, deferred ZPASS and state pruning. Cache hygiene can
+land in parallel; async pipeline compilation and the two research items wait for
+measurements.
 
 1. Texture packs when test packs exist; the substitution hooks are in place.
 2. D3D11 zero-copy presentation and the remaining parity work.
