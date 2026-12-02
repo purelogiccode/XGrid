@@ -115,6 +115,20 @@ value and borrowed data/text. The dispatcher validates the request and runs the
 same handler the loopback control channel uses. The per-feature exports below
 remain as shims while the shell moves onto the command entry point.
 
+The event ring is the other half of the contract:
+
+```c
+void     xgrid_core_set_event_callback(XGridEventCallback callback, void *opaque);
+uint32_t xgrid_core_event_sequence(void);
+int      xgrid_core_event_get(uint32_t sequence, XGridEvent *event);
+```
+
+Events are fixed width (`XGridEvent`) and carry a type, level, sequence,
+timestamp, integer value, subsystem and message. The callback runs on the
+emitting thread; the ring keeps the last 256 events for polling. Start/stop and
+notification/error messages emit today; a JSON-lines transport and a crash
+event are the remaining A5 work.
+
 ```c
 int  xgrid_core_start(const char *config_path,
                       const char *display_sink,

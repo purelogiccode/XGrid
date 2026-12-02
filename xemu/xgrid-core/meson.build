@@ -123,6 +123,9 @@ system_ss.add(files('abi/xgrid-core.c'))
 # One command dispatcher shared by every host transport.
 system_ss.add(files('command/xgrid-command.c', 'command/xgrid-commands.c'))
 
+# One event ring for logs, state and renderer notices.
+system_ss.add(files('events/xgrid-events.c'))
+
 # A loopback control channel for the separate-process host. It calls the same
 # ABI as the in-process shell so pause/step, snapshots and disc changes keep
 # one implementation.

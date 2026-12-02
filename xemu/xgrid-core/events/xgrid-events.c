@@ -1,0 +1,111 @@
+/*
+ * XGrid core events.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * See events/xgrid-events.h. The ring holds the last events for polling
+ * transports; the callback delivers the same events in-process. Neither path
+ * allocates, so an event can be emitted from any core thread.
+ */
+
+#include "qemu/osdep.h"
+#include "qemu/thread.h"
+#include "qemu/timer.h"
+
+#include "xgrid-events.h"
+
+#include <string.h>
+
+#define XGRID_EVENT_RING 256u
+
+static XGridEvent g_events[XGRID_EVENT_RING];
+static QemuMutex g_events_lock;
+static bool g_events_initialized;
+static uint32_t g_sequence;
+static XGridEventCallback g_callback;
+static void *g_callback_opaque;
+
+void xgrid_event_init(void)
+{
+    if (g_events_initialized) {
+        return;
+    }
+
+    qemu_mutex_init(&g_events_lock);
+    memset(g_events, 0, sizeof(g_events));
+    g_sequence = 0;
+    g_callback = NULL;
+    g_callback_opaque = NULL;
+    g_events_initialized = true;
+}
+
+void xgrid_event_set_callback(XGridEventCallback callback, void *opaque)
+{
+    xgrid_event_init();
+    qemu_mutex_lock(&g_events_lock);
+    g_callback = callback;
+    g_callback_opaque = opaque;
+    qemu_mutex_unlock(&g_events_lock);
+}
+
+void xgrid_event_emit(uint32_t type, uint32_t level, const char *subsystem,
+                      int32_t value, const char *message)
+{
+    XGridEvent event;
+    XGridEventCallback callback;
+    void *opaque;
+
+    xgrid_event_init();
+
+    memset(&event, 0, sizeof(event));
+    event.version = XGRID_EVENT_VERSION;
+    event.type = type;
+    event.level = level;
+    event.timestamp_ms = (uint64_t)qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
+    event.value = value;
+    g_strlcpy(event.subsystem, subsystem != NULL ? subsystem : "",
+              sizeof(event.subsystem));
+    g_strlcpy(event.message, message != NULL ? message : "",
+              sizeof(event.message));
+
+    qemu_mutex_lock(&g_events_lock);
+    event.sequence = ++g_sequence;
+    g_events[event.sequence % XGRID_EVENT_RING] = event;
+    callback = g_callback;
+    opaque = g_callback_opaque;
+    qemu_mutex_unlock(&g_events_lock);
+
+    if (callback != NULL) {
+        callback(&event, opaque);
+    }
+}
+
+uint32_t xgrid_event_sequence(void)
+{
+    uint32_t sequence;
+
+    xgrid_event_init();
+    qemu_mutex_lock(&g_events_lock);
+    sequence = g_sequence;
+    qemu_mutex_unlock(&g_events_lock);
+    return sequence;
+}
+
+bool xgrid_event_get(uint32_t sequence, XGridEvent *event)
+{
+    bool found = false;
+
+    if (event == NULL) {
+        return false;
+    }
+
+    xgrid_event_init();
+    qemu_mutex_lock(&g_events_lock);
+    if (sequence != 0 && sequence <= g_sequence &&
+        g_sequence - sequence < XGRID_EVENT_RING) {
+        *event = g_events[sequence % XGRID_EVENT_RING];
+        found = event->sequence == sequence;
+    }
+    qemu_mutex_unlock(&g_events_lock);
+    return found;
+}

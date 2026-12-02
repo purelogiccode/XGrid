@@ -37,6 +37,7 @@
 #include "../diagnostics/xgrid-crash.h"
 #include "../command/xgrid-command.h"
 #include "../command/xgrid-commands.h"
+#include "../events/xgrid-events.h"
 #include "../input/xgrid-input.h"
 #include "../input/xgrid-input-record.h"
 #include "../record/xgrid-record.h"
@@ -61,6 +62,8 @@ static void *xgrid_core_thread(void *opaque)
 {
     int status = xemu_run(g_argc, g_argv, true);
 
+    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", status,
+                     "stopped");
     qatomic_set(&g_exit_code, status);
     qatomic_set(&g_running, false);
     return NULL;
@@ -800,6 +803,9 @@ XGRID_CORE_EXPORT int xgrid_core_start(const char *config_path,
     g_started = true;
     qatomic_set(&g_exit_code, 0);
     qatomic_set(&g_running, true);
+    xgrid_event_init();
+    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", 0,
+                     "starting");
 #ifdef _WIN32
     qemu_thread_stack_size = XGRID_CORE_THREAD_STACK;
 #endif
@@ -1228,6 +1234,26 @@ XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
     /* Registration is idempotent; this also makes PING work before start. */
     xgrid_commands_register();
     return xgrid_command_dispatch(NULL, request, result);
+}
+
+/** Subscribes to the core event ring. */
+XGRID_CORE_EXPORT void xgrid_core_set_event_callback(
+    XGridEventCallback callback, void *opaque)
+{
+    xgrid_event_set_callback(callback, opaque);
+}
+
+/** Returns the most recent event sequence. */
+XGRID_CORE_EXPORT uint32_t xgrid_core_event_sequence(void)
+{
+    return xgrid_event_sequence();
+}
+
+/** Copies one event by sequence. */
+XGRID_CORE_EXPORT int xgrid_core_event_get(uint32_t sequence,
+                                           XGridEvent *event)
+{
+    return xgrid_event_get(sequence, event) ? 0 : -1;
 }
 
 XGRID_CORE_EXPORT uint32_t xgrid_core_memory_size(void)

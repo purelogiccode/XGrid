@@ -16,6 +16,7 @@
 
 #include "../memory/xgrid-memory.h"
 #include "../protocol/xgrid-protocol.h"
+#include "../events/xgrid-events.h"
 
 #ifdef _WIN32
 #define XGRID_CORE_EXPORT __declspec(dllexport)
@@ -77,6 +78,30 @@ XGRID_CORE_EXPORT const char *xgrid_core_version(void);
  */
 XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
                                          XGridCommandResult *result);
+
+/*
+ * Events.
+ *
+ * One bounded ring carries logs, state changes and renderer notices. A host
+ * can subscribe in-process with a callback, or poll by sequence number and ask
+ * for each event. The callback runs on the emitting thread and must not block
+ * or call back into the emitter.
+ */
+
+/** Subscribes to events; pass NULL to unsubscribe. */
+XGRID_CORE_EXPORT void xgrid_core_set_event_callback(
+    XGridEventCallback callback, void *opaque);
+
+/** Returns the most recent event sequence (0 before the first event). */
+XGRID_CORE_EXPORT uint32_t xgrid_core_event_sequence(void);
+
+/**
+ * Copies the event with @p sequence.
+ *
+ * @return 0 when copied, -1 when the sequence is no longer in the ring.
+ */
+XGRID_CORE_EXPORT int xgrid_core_event_get(uint32_t sequence,
+                                           XGridEvent *event);
 
 /*
  * Standalone host hooks. The separate-process control channel calls the same
