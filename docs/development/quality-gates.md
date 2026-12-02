@@ -159,6 +159,15 @@ needs an OpenGL 4.0 context, so hosted CI runs only the probe; the null run is a
 self-hosted or release-host check. Windows ARM64 is covered on the release host
 when the hosted runner cannot provide a context.
 
+`scripts/event-check.ps1` runs the shell headless against the core with a real
+disc and requires the Activity output to carry `[core:core] starting` and
+`[core:core] stopped`. It needs firmware, the HDD image and one game image, so
+it is a development and release-host check:
+
+```powershell
+pwsh -File scripts/event-check.ps1 -Disc 'D:\Games\Halo.iso'
+```
+
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it
 needs no firmware, GPU or audio endpoint:
