@@ -2831,7 +2831,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (game?.IsChihiro != true && !IsBiosReadyForSession)
         {
-            AddLog(LogLevel.Warning, "Power-on refused: no BIOS image is configured.");
+            AddLog(
+                LogLevel.Warning,
+                "Power-on refused: no BIOS image is configured.",
+                reportBug: false);
             ShowToast("Choose a BIOS image first.");
             NavigateTo(PageKind.Settings);
             return;
@@ -2939,7 +2942,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            AddLog(LogLevel.Warning, "Could not save the session state: " + problem);
+            AddLog(
+                LogLevel.Warning,
+                "Could not save the session state: " + problem,
+                reportBug: false);
         }
         else if (Config.SaveStateOnExit && _saveStates?.IsSupported != true)
         {
@@ -3059,7 +3065,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (!request(runner, slot, out string problem))
         {
-            AddLog(LogLevel.Warning, "Save state refused: " + problem);
+            AddLog(LogLevel.Warning, "Save state refused: " + problem, reportBug: false);
             ShowToast(problem);
             return;
         }
