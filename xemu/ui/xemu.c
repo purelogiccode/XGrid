@@ -50,6 +50,7 @@
 #include "../xgrid-core/display/xgrid-display.h"
 #include "../xgrid-core/display/xgrid-frame-sink.h"
 #include "../xgrid-core/command/xgrid-command.h"
+#include "../xgrid-core/context/xgrid-context.h"
 #include "../xgrid-core/settings/xgrid-settings.h"
 #include "xemu-input.h"
 #include "xemu-settings.h"
@@ -1837,6 +1838,29 @@ int xemu_run(int argc, char **argv, bool library_mode)
         }
     }
 
+    {
+        char error[256];
+        XGridContext *context = xgrid_context_current();
+
+        if (context == NULL) {
+            context = xgrid_context_create(error, sizeof(error));
+            if (context == NULL) {
+                fprintf(stderr, "xgrid: %s\n", error);
+                return 1;
+            }
+        }
+
+        if (!xgrid_context_machine_claimed(context) &&
+            !xgrid_context_claim_machine(context, error, sizeof(error))) {
+            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
+                                  XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
+                                  error);
+            fprintf(stderr, "xgrid: %s\n", error);
+            return 1;
+        }
+        xgrid_context_set_machine_running(context, true);
+    }
+
     xgrid_event_init();
     xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core",
                      library_mode ? 1 : 0, "starting");
@@ -1975,6 +1999,7 @@ int xemu_run(int argc, char **argv, bool library_mode)
     qemu_sem_post(&display_shutdown_sem);
     qemu_thread_join(&thread);
     display_finalize();
+    xgrid_context_set_machine_running(xgrid_context_current(), false);
     return exit_status;
 }
 

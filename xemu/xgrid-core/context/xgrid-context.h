@@ -23,6 +23,7 @@ extern "C" {
 #define XGRID_CONTEXT_VERSION 1u
 
 typedef struct XGridContext XGridContext;
+typedef struct XGridCommandRegistry XGridCommandRegistry;
 
 /**
  * Creates the process context. Only one context can exist at a time.
@@ -47,11 +48,17 @@ bool xgrid_context_claim_machine(XGridContext *context, char *error,
 /** Records whether the claimed machine is currently running. */
 void xgrid_context_set_machine_running(XGridContext *context, bool running);
 
+/** Returns true when this context has claimed the process machine. */
+bool xgrid_context_machine_claimed(const XGridContext *context);
+
 /** Returns true when the claimed machine is running. */
 bool xgrid_context_machine_running(const XGridContext *context);
 
 /** Returns the last error recorded on the context, or an empty string. */
 const char *xgrid_context_error(const XGridContext *context);
+
+/** Returns the command registry owned by the context. */
+XGridCommandRegistry *xgrid_context_commands(XGridContext *context);
 
 #ifdef __cplusplus
 }

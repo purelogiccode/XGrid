@@ -28,6 +28,7 @@
 
 #include "../command/xgrid-command.h"
 #include "../command/xgrid-commands.h"
+#include "../context/xgrid-context.h"
 #include "../events/xgrid-events.h"
 
 #ifdef _WIN32
@@ -71,6 +72,7 @@ typedef struct ControlClient {
 
 static control_socket_t g_listen_fd = CONTROL_INVALID_SOCKET;
 static QemuThread g_thread;
+static XGridCommandRegistry *g_registry;
 static bool g_started;
 static bool g_thread_started;
 static int g_stop;
@@ -167,7 +169,8 @@ static bool control_run(ControlClient *client, uint32_t id, uint32_t argc,
         command.args[i] = args[i];
     }
 
-    status = xgrid_command_dispatch(NULL, &command, &result);
+    status = xgrid_command_registry_dispatch(g_registry, NULL, &command,
+                                             &result);
     if (status != XGRID_STATUS_OK) {
         return control_write_error(client, -2);
     }
@@ -768,7 +771,22 @@ bool xgrid_control_start(const char *port_file, const char *token)
         return false;
     }
 
-    xgrid_commands_register();
+    {
+        XGridContext *context = xgrid_context_current();
+
+        if (context == NULL) {
+            char error[256];
+
+            context = xgrid_context_create(error, sizeof(error));
+            if (context == NULL) {
+                xgrid_event_log(XGRID_EVENT_ERROR, "control", "%s", error);
+                return false;
+            }
+        }
+        g_registry = xgrid_context_commands(context);
+    }
+
+    xgrid_commands_register(g_registry);
 
 #ifdef _WIN32
     {

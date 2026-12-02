@@ -25,6 +25,42 @@ typedef int (*XGridCommandHandler)(void *opaque,
                                    const XGridCommand *command,
                                    XGridCommandResult *result);
 
+/** One independent command table, owner of the registered handlers. */
+typedef struct XGridCommandRegistry XGridCommandRegistry;
+
+/** Creates and initializes a registry, or NULL on allocation failure. */
+XGridCommandRegistry *xgrid_command_registry_create(void);
+
+/** Destroys a registry created by xgrid_command_registry_create(). */
+void xgrid_command_registry_destroy(XGridCommandRegistry *registry);
+
+/** Registers the built-in PING command. Idempotent. */
+void xgrid_command_registry_init(XGridCommandRegistry *registry);
+
+/** Registers one command in @p registry. */
+bool xgrid_command_registry_register(XGridCommandRegistry *registry,
+                                     uint32_t id, const char *name,
+                                     uint32_t min_args, uint32_t max_args,
+                                     XGridCommandHandler handler);
+
+/** Registers one command with an explicit thread requirement. */
+bool xgrid_command_registry_register_on_thread(
+    XGridCommandRegistry *registry, uint32_t id, const char *name,
+    uint32_t min_args, uint32_t max_args, XGridCommandThread thread,
+    XGridCommandHandler handler);
+
+/** Records the calling thread as the main loop for @p registry. */
+void xgrid_command_registry_set_main_thread(XGridCommandRegistry *registry);
+
+/** Returns true when the calling thread is @p registry's main loop. */
+bool xgrid_command_registry_on_main_thread(XGridCommandRegistry *registry);
+
+/** Validates and runs one command in @p registry. */
+int xgrid_command_registry_dispatch(XGridCommandRegistry *registry,
+                                    void *opaque,
+                                    const XGridCommand *command,
+                                    XGridCommandResult *result);
+
 /** Registers the built-in commands. Idempotent. */
 void xgrid_command_init(void);
 

@@ -126,6 +126,13 @@ another thread. The pause, step, speed,
 screenshot, snapshot, disc, memory-card and statistics exports are shims over
 that command. Only the paused-state query remains direct.
 
+The process context (`xgrid-core/context/xgrid-context.h`) owns the command
+registry and the one-machine-per-process claim. `xgrid_core_command`, the
+loopback channel and the standalone control path dispatch through the context's
+registry, so two registries no longer share a table. Settings, machine,
+display, input, audio and the event ring still use their process globals until
+they move behind the context.
+
 Runtime settings resolve through five layers, highest first:
 
 1. launch arguments (`-xgrid-config key=value`);

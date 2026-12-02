@@ -1269,9 +1269,22 @@ XGRID_CORE_EXPORT const char *xgrid_core_version(void)
 XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
                                          XGridCommandResult *result)
 {
+    XGridContext *context = xgrid_context_current();
+    XGridCommandRegistry *registry;
+
+    if (context == NULL) {
+        char error[256];
+
+        context = xgrid_context_create(error, sizeof(error));
+        if (context == NULL) {
+            return XGRID_STATUS_UNSUPPORTED;
+        }
+    }
+
     /* Registration is idempotent; this also makes PING work before start. */
-    xgrid_commands_register();
-    return xgrid_command_dispatch(NULL, request, result);
+    registry = xgrid_context_commands(context);
+    xgrid_commands_register(registry);
+    return xgrid_command_registry_dispatch(registry, NULL, request, result);
 }
 
 /** Subscribes to the core event ring. */

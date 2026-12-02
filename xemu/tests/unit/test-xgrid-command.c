@@ -106,6 +106,36 @@ static void test_rejects_null_input(void)
                     XGRID_STATUS_BAD_ARGUMENT);
 }
 
+static void test_registries_are_independent(void)
+{
+    XGridCommandRegistry *first = xgrid_command_registry_create();
+    XGridCommandRegistry *second = xgrid_command_registry_create();
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = TEST_COMMAND_ID,
+        .argc = 1,
+        .args = { 21 },
+    };
+    XGridCommandResult result;
+
+    g_assert_nonnull(first);
+    g_assert_nonnull(second);
+    g_assert_true(xgrid_command_registry_register_on_thread(
+        first, TEST_COMMAND_ID, "TEST", 1, 1, XGRID_THREAD_MAIN,
+        test_handler));
+
+    g_assert_cmpint(xgrid_command_registry_dispatch(first, NULL, &command,
+                                                    &result),
+                    ==, XGRID_STATUS_OK);
+    g_assert_cmpint(result.value, ==, 42);
+    g_assert_cmpint(xgrid_command_registry_dispatch(second, NULL, &command,
+                                                    &result),
+                    ==, XGRID_STATUS_UNKNOWN_COMMAND);
+
+    xgrid_command_registry_destroy(first);
+    xgrid_command_registry_destroy(second);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -125,6 +155,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/command/argc", test_argument_count);
     g_test_add_func("/xgrid/command/run", test_runs_the_handler);
     g_test_add_func("/xgrid/command/null", test_rejects_null_input);
+    g_test_add_func("/xgrid/command/registries",
+                    test_registries_are_independent);
 
     return g_test_run();
 }

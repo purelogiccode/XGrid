@@ -166,8 +166,8 @@ ninja -C xemu/build tests/unit/test-xgrid-command.exe
 xemu/build/tests/unit/test-xgrid-command.exe
 ```
 
-It covers version and argument validation, unknown ids, handler execution and
-duplicate registration.
+It covers version and argument validation, unknown ids, handler execution,
+duplicate registration and independent registries.
 
 Runtime settings have their own native test:
 

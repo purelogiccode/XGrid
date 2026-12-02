@@ -360,65 +360,65 @@ static int xgrid_cmd_config_reset(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
-void xgrid_commands_register(void)
+void xgrid_commands_register(XGridCommandRegistry *registry)
 {
-    xgrid_command_init();
-    (void)xgrid_command_register(XGRID_CMD_PAUSE, "PAUSE", 1, 1,
+    xgrid_command_registry_init(registry);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_PAUSE, "PAUSE", 1, 1,
                                  xgrid_cmd_pause);
-    (void)xgrid_command_register(XGRID_CMD_STEP, "STEP", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_STEP, "STEP", 0, 0,
                                  xgrid_cmd_step);
-    (void)xgrid_command_register(XGRID_CMD_SPEED_GET, "SPEED", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SPEED_GET, "SPEED", 0, 0,
                                  xgrid_cmd_speed_get);
-    (void)xgrid_command_register(XGRID_CMD_SPEED_SET, "SPEED", 1, 1,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SPEED_SET, "SPEED", 1, 1,
                                  xgrid_cmd_speed_set);
-    (void)xgrid_command_register(XGRID_CMD_SCREENSHOT, "SCREENSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SCREENSHOT, "SCREENSHOT", 0, 0,
                                  xgrid_cmd_screenshot);
-    (void)xgrid_command_register(XGRID_CMD_STOP, "STOP", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_STOP, "STOP", 0, 0,
                                  xgrid_cmd_stop);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_REFRESH, "SNAPSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_REFRESH, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_refresh);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_STATUS, "SNAPSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_STATUS, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_status);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_COUNT, "SNAPSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_COUNT, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_count);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_ERROR, "SNAPSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_ERROR, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_error);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_NAME, "SNAPSHOT", 1, 1,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_NAME, "SNAPSHOT", 1, 1,
                                  xgrid_cmd_snapshot_name);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_SAVE, "SNAPSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_SAVE, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_save);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_LOAD, "SNAPSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_LOAD, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_load);
-    (void)xgrid_command_register(XGRID_CMD_SNAPSHOT_DELETE, "SNAPSHOT", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_DELETE, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_delete);
-    (void)xgrid_command_register(XGRID_CMD_DISC_LOAD, "DISC", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_DISC_LOAD, "DISC", 0, 0,
                                  xgrid_cmd_disc_load);
-    (void)xgrid_command_register(XGRID_CMD_DISC_EJECT, "DISC", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_DISC_EJECT, "DISC", 0, 0,
                                  xgrid_cmd_disc_eject);
-    (void)xgrid_command_register(XGRID_CMD_DISC_STATUS, "DISC", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_DISC_STATUS, "DISC", 0, 0,
                                  xgrid_cmd_disc_status);
-    (void)xgrid_command_register(XGRID_CMD_DISC_ERROR, "DISC", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_DISC_ERROR, "DISC", 0, 0,
                                  xgrid_cmd_disc_error);
-    (void)xgrid_command_register(XGRID_CMD_XMU_STATUS, "XMU", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_XMU_STATUS, "XMU", 0, 0,
                                  xgrid_cmd_xmu_status);
-    (void)xgrid_command_register(XGRID_CMD_XMU_ERROR, "XMU", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_XMU_ERROR, "XMU", 0, 0,
                                  xgrid_cmd_xmu_error);
-    (void)xgrid_command_register(XGRID_CMD_XMU_ATTACH, "XMU", 2, 2,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_XMU_ATTACH, "XMU", 2, 2,
                                  xgrid_cmd_xmu_attach);
-    (void)xgrid_command_register(XGRID_CMD_XMU_DETACH, "XMU", 2, 2,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_XMU_DETACH, "XMU", 2, 2,
                                  xgrid_cmd_xmu_detach);
-    (void)xgrid_command_register(XGRID_CMD_XMU_ATTACHED, "XMU", 2, 2,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_XMU_ATTACHED, "XMU", 2, 2,
                                  xgrid_cmd_xmu_attached);
-    (void)xgrid_command_register(XGRID_CMD_XMU_PATH, "XMU", 2, 2,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_XMU_PATH, "XMU", 2, 2,
                                  xgrid_cmd_xmu_path);
-    (void)xgrid_command_register(XGRID_CMD_STATS, "STATS", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_STATS, "STATS", 0, 0,
                                  xgrid_cmd_stats);
-    (void)xgrid_command_register(XGRID_CMD_EVENTS, "EVENTS", 0, 1,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_EVENTS, "EVENTS", 0, 1,
                                  xgrid_cmd_events);
-    (void)xgrid_command_register(XGRID_CMD_CONFIG_GET, "CONFIG", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_CONFIG_GET, "CONFIG", 0, 0,
                                  xgrid_cmd_config_get);
-    (void)xgrid_command_register(XGRID_CMD_CONFIG_SET, "CONFIG", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_CONFIG_SET, "CONFIG", 0, 0,
                                  xgrid_cmd_config_set);
-    (void)xgrid_command_register(XGRID_CMD_CONFIG_RESET, "CONFIG", 0, 0,
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_CONFIG_RESET, "CONFIG", 0, 0,
                                  xgrid_cmd_config_reset);
 }

@@ -5,7 +5,9 @@
  *
  * See command/xgrid-command.h. The table is small and static: the core has a
  * fixed command surface, so a dynamic allocation here would only add failure
- * paths to the one path every host operation goes through.
+ * paths to the one path every host operation goes through. A registry owns one
+ * table; the default registry keeps the legacy wrappers buildable while the
+ * context moves the product onto its own registry.
  */
 
 #include "qemu/osdep.h"
@@ -14,6 +16,8 @@
 #include "block/aio.h"
 
 #include "xgrid-command.h"
+
+#include "../context/xgrid-context.h"
 
 #include <string.h>
 
@@ -27,10 +31,14 @@ typedef struct XGridCommandEntry {
     XGridCommandHandler handler;
 } XGridCommandEntry;
 
-static XGridCommandEntry g_commands[XGRID_COMMAND_MAX];
-static bool g_initialized;
-static QemuThread g_main_thread;
-static bool g_main_thread_set;
+struct XGridCommandRegistry {
+    XGridCommandEntry commands[XGRID_COMMAND_MAX];
+    bool initialized;
+    QemuThread main_thread;
+    bool main_thread_set;
+};
+
+static XGridCommandRegistry g_default_registry;
 
 typedef struct XGridPendingCommand {
     QemuEvent done;
@@ -40,17 +48,6 @@ typedef struct XGridPendingCommand {
     XGridCommandResult *result;
     int status;
 } XGridPendingCommand;
-
-void xgrid_command_set_main_thread(void)
-{
-    qemu_thread_get_self(&g_main_thread);
-    g_main_thread_set = true;
-}
-
-bool xgrid_command_on_main_thread(void)
-{
-    return g_main_thread_set && qemu_thread_is_self(&g_main_thread);
-}
 
 static void xgrid_run_pending(void *opaque)
 {
@@ -71,53 +68,74 @@ static int xgrid_command_ping(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
-void xgrid_command_init(void)
+void xgrid_command_registry_init(XGridCommandRegistry *registry)
 {
-    if (g_initialized) {
+    if (registry == NULL || registry->initialized) {
         return;
     }
-    g_initialized = true;
+    registry->initialized = true;
 
-    (void)xgrid_command_register(XGRID_CMD_PING, "PING", 0, 0,
-                                 xgrid_command_ping);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_PING, "PING", 0,
+                                          0, xgrid_command_ping);
 }
 
-bool xgrid_command_register(uint32_t id, const char *name, uint32_t min_args,
-                            uint32_t max_args, XGridCommandHandler handler)
+bool xgrid_command_registry_register(XGridCommandRegistry *registry,
+                                     uint32_t id, const char *name,
+                                     uint32_t min_args, uint32_t max_args,
+                                     XGridCommandHandler handler)
 {
-    return xgrid_command_register_on_thread(id, name, min_args, max_args,
-                                            XGRID_THREAD_CALLER, handler);
+    return xgrid_command_registry_register_on_thread(
+        registry, id, name, min_args, max_args, XGRID_THREAD_CALLER, handler);
 }
 
-bool xgrid_command_register_on_thread(uint32_t id, const char *name,
-                                      uint32_t min_args, uint32_t max_args,
-                                      XGridCommandThread thread,
-                                      XGridCommandHandler handler)
+bool xgrid_command_registry_register_on_thread(
+    XGridCommandRegistry *registry, uint32_t id, const char *name,
+    uint32_t min_args, uint32_t max_args, XGridCommandThread thread,
+    XGridCommandHandler handler)
 {
-    if (id >= XGRID_CMD__COUNT || id >= XGRID_COMMAND_MAX ||
-        name == NULL || name[0] == '\0' || handler == NULL ||
-        min_args > max_args || max_args > XGRID_COMMAND_MAX_ARGS) {
+    if (registry == NULL || id >= XGRID_CMD__COUNT ||
+        id >= XGRID_COMMAND_MAX || name == NULL || name[0] == '\0' ||
+        handler == NULL || min_args > max_args ||
+        max_args > XGRID_COMMAND_MAX_ARGS) {
         return false;
     }
 
-    if (g_commands[id].handler != NULL) {
+    if (registry->commands[id].handler != NULL) {
         return false;
     }
 
-    g_commands[id].name = name;
-    g_commands[id].min_args = min_args;
-    g_commands[id].max_args = max_args;
-    g_commands[id].thread = thread;
-    g_commands[id].handler = handler;
+    registry->commands[id].name = name;
+    registry->commands[id].min_args = min_args;
+    registry->commands[id].max_args = max_args;
+    registry->commands[id].thread = thread;
+    registry->commands[id].handler = handler;
     return true;
 }
 
-int xgrid_command_dispatch(void *opaque, const XGridCommand *command,
-                           XGridCommandResult *result)
+void xgrid_command_registry_set_main_thread(XGridCommandRegistry *registry)
+{
+    if (registry == NULL) {
+        return;
+    }
+
+    qemu_thread_get_self(&registry->main_thread);
+    registry->main_thread_set = true;
+}
+
+bool xgrid_command_registry_on_main_thread(XGridCommandRegistry *registry)
+{
+    return registry != NULL && registry->main_thread_set &&
+           qemu_thread_is_self(&registry->main_thread);
+}
+
+int xgrid_command_registry_dispatch(XGridCommandRegistry *registry,
+                                    void *opaque,
+                                    const XGridCommand *command,
+                                    XGridCommandResult *result)
 {
     const XGridCommandEntry *entry;
 
-    if (command == NULL || result == NULL) {
+    if (registry == NULL || command == NULL || result == NULL) {
         return XGRID_STATUS_BAD_ARGUMENT;
     }
 
@@ -131,7 +149,7 @@ int xgrid_command_dispatch(void *opaque, const XGridCommand *command,
         return XGRID_STATUS_UNKNOWN_COMMAND;
     }
 
-    entry = &g_commands[command->id];
+    entry = &registry->commands[command->id];
     if (entry->handler == NULL) {
         return XGRID_STATUS_UNKNOWN_COMMAND;
     }
@@ -141,7 +159,8 @@ int xgrid_command_dispatch(void *opaque, const XGridCommand *command,
     }
 
     if (entry->thread == XGRID_THREAD_MAIN &&
-        !xgrid_command_on_main_thread() && qemu_get_aio_context() != NULL) {
+        !xgrid_command_registry_on_main_thread(registry) &&
+        qemu_get_aio_context() != NULL) {
         XGridPendingCommand pending = {
             .handler = entry->handler,
             .opaque = opaque,
@@ -158,6 +177,63 @@ int xgrid_command_dispatch(void *opaque, const XGridCommand *command,
     }
 
     return entry->handler(opaque, command, result);
+}
+
+XGridCommandRegistry *xgrid_command_registry_create(void)
+{
+    XGridCommandRegistry *registry = g_malloc0(sizeof(*registry));
+
+    xgrid_command_registry_init(registry);
+    return registry;
+}
+
+void xgrid_command_registry_destroy(XGridCommandRegistry *registry)
+{
+    g_free(registry);
+}
+
+void xgrid_command_init(void)
+{
+    xgrid_command_registry_init(&g_default_registry);
+}
+
+bool xgrid_command_register(uint32_t id, const char *name, uint32_t min_args,
+                            uint32_t max_args, XGridCommandHandler handler)
+{
+    return xgrid_command_registry_register(&g_default_registry, id, name,
+                                           min_args, max_args, handler);
+}
+
+bool xgrid_command_register_on_thread(uint32_t id, const char *name,
+                                      uint32_t min_args, uint32_t max_args,
+                                      XGridCommandThread thread,
+                                      XGridCommandHandler handler)
+{
+    return xgrid_command_registry_register_on_thread(
+        &g_default_registry, id, name, min_args, max_args, thread, handler);
+}
+
+void xgrid_command_set_main_thread(void)
+{
+    XGridContext *context = xgrid_context_current();
+
+    xgrid_command_registry_set_main_thread(
+        context != NULL ? xgrid_context_commands(context) : &g_default_registry);
+}
+
+bool xgrid_command_on_main_thread(void)
+{
+    XGridContext *context = xgrid_context_current();
+
+    return xgrid_command_registry_on_main_thread(
+        context != NULL ? xgrid_context_commands(context) : &g_default_registry);
+}
+
+int xgrid_command_dispatch(void *opaque, const XGridCommand *command,
+                           XGridCommandResult *result)
+{
+    return xgrid_command_registry_dispatch(&g_default_registry, opaque,
+                                           command, result);
 }
 
 const char *xgrid_command_status_name(int status)
