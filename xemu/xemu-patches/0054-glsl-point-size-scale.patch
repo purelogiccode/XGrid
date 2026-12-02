@@ -1,0 +1,187 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c
+index 1f45b9b9..66a76d76 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c
+@@ -560,11 +560,9 @@ GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz
+             "  float ptMaxSize = min(pointParams[3] + ptMinSize, 63.875);\n"
+             "  oPts.x = 1/sqrt(pointParams[0] + pointParams[1] * d_e + pointParams[2] * d_e * d_e) + pointParams[6];\n");
+         mstring_append_fmt(body,
+-                           "  oPts.x = clamp(oPts.x * pointParams[3] + pointParams[7], ptMinSize, ptMaxSize) * %d;\n",
+-                           state->surface_scale_factor);
++                           "  oPts.x = clamp(oPts.x * pointParams[3] + pointParams[7], ptMinSize, ptMaxSize);\n");
+     } else {
+-        mstring_append_fmt(body, "  oPts.x = %f * %d;\n",
+-                           MAX(1.f, state->point_size),
+-                           state->surface_scale_factor);
++        mstring_append_fmt(body, "  oPts.x = %f;\n",
++                           MAX(1.f, state->point_size));
+     }
+ }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c
+index 69bf1bb2..775ea6d4 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c
+@@ -309,10 +309,9 @@ MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions opts)
+             VSH_VERSION_XVS, (uint32_t *)state->programmable.program_data,
+             state->programmable.program_length, header, body);
+         if (!state->point_params_enable) {
+-            mstring_append_fmt(body, "  oPts.x = %f * %d;\n",
++            mstring_append_fmt(body, "  oPts.x = %f;\n",
+                                state->point_size <= 0.f ? 1.f :
+-                                                          state->point_size,
+-                               state->surface_scale_factor);
++                                                          state->point_size);
+         }
+     }
+ 
+@@ -413,8 +412,9 @@ MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions opts)
+                    "  vtxPos1 = vtxPos;\n"
+                    "  vtxPos2 = vtxPos;\n"
+                    "  triMZ = 0.0;\n"
+-                   "  gl_PointSize = oPts.x;\n"
+     );
++    mstring_append_fmt(body, "  gl_PointSize = oPts.x * %d;\n",
++                       state->surface_scale_factor);
+ 
+     if (state->specular_enable) {
+         mstring_append(body,
+diff --git a/xemu/tests/xbox/glsl_point_size/meson.build b/xemu/tests/xbox/glsl_point_size/meson.build
+new file mode 100644
+index 00000000..57a60571
+--- /dev/null
++++ b/xemu/tests/xbox/glsl_point_size/meson.build
+@@ -0,0 +1,35 @@
++test_nv2a_glsl_point_size = executable(
++  'test-nv2a-glsl-point-size',
++  files(
++    'test-nv2a-glsl-point-size.c',
++    meson.project_source_root() / 'hw/xbox/nv2a/pgraph/glsl/common.c',
++    meson.project_source_root() / 'hw/xbox/nv2a/pgraph/glsl/vsh.c',
++    meson.project_source_root() / 'hw/xbox/nv2a/pgraph/glsl/vsh-ff.c',
++    meson.project_source_root() / 'hw/xbox/nv2a/pgraph/glsl/vsh-prog.c',
++  ),
++  c_args: [
++    '-DCOMPILING_PER_TARGET',
++    '-DCONFIG_TARGET="i386-softmmu-config-target.h"',
++    '-DCONFIG_DEVICES="i386-softmmu-config-devices.h"',
++  ],
++  include_directories: [
++    include_directories('../../../target/i386'),
++    include_directories('../../../hw/xbox/nv2a/pgraph'),
++    include_directories('../../../hw/xbox/nv2a/pgraph/glsl'),
++  ],
++  dependencies: [qemuutil],
++  build_by_default: false,
++)
++
++test_env = environment()
++if host_os == 'darwin'
++  macos_arch = host_machine.cpu() == 'aarch64' ? 'arm64' : host_machine.cpu()
++  test_env.prepend('DYLD_FALLBACK_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++  test_env.prepend('DYLD_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++endif
++
++test('test-nv2a-glsl-point-size', test_nv2a_glsl_point_size,
++     args: ['--tap', '-k'],
++     protocol: 'tap',
++     env: test_env,
++     suite: ['xbox'])
+diff --git a/xemu/tests/xbox/glsl_point_size/test-nv2a-glsl-point-size.c b/xemu/tests/xbox/glsl_point_size/test-nv2a-glsl-point-size.c
+new file mode 100644
+index 00000000..b2faeb28
+--- /dev/null
++++ b/xemu/tests/xbox/glsl_point_size/test-nv2a-glsl-point-size.c
+@@ -0,0 +1,84 @@
++/*
++ * Unit tests for Xbox NV2A GLSL point-size emission
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include <glib.h>
++#include "hw/xbox/nv2a/pgraph/glsl/vsh.h"
++
++void pgraph_get_inline_values(PGRAPHState *pg, uint16_t attrs,
++                              float values[NV2A_VERTEXSHADER_ATTRIBUTES][4],
++                              int *count);
++
++void pgraph_get_inline_values(PGRAPHState *pg, uint16_t attrs,
++                              float values[NV2A_VERTEXSHADER_ATTRIBUTES][4],
++                              int *count)
++{
++    (void)pg;
++    (void)attrs;
++    (void)values;
++    if (count != NULL) {
++        *count = 0;
++    }
++}
++
++static MString *generate_fixed_function(bool point_params, unsigned int scale)
++{
++    VshState state = { 0 };
++    state.is_fixed_function = true;
++    state.surface_scale_factor = scale;
++    state.point_params_enable = point_params;
++    state.point_size = 4.0f;
++    state.fog_enable = false;
++
++    GenVshGlslOptions opts = { 0 };
++    return pgraph_glsl_gen_vsh(&state, opts);
++}
++
++static void test_fixed_point_size_scales_at_assignment(void)
++{
++    MString *source = generate_fixed_function(false, 3);
++    const char *text = mstring_get_str(source);
++
++    g_assert_nonnull(strstr(text, "oPts.x = 4.000000;"));
++    g_assert_nonnull(strstr(text, "gl_PointSize = oPts.x * 3;"));
++    g_assert_null(strstr(text, "oPts.x = 4.000000 * 3;"));
++
++    mstring_unref(source);
++}
++
++static void test_point_params_scale_at_assignment(void)
++{
++    MString *source = generate_fixed_function(true, 3);
++    const char *text = mstring_get_str(source);
++
++    g_assert_nonnull(strstr(text, "pointParams[3]"));
++    g_assert_nonnull(strstr(text, "gl_PointSize = oPts.x * 3;"));
++    g_assert_null(strstr(text, "ptMaxSize) * 3;"));
++
++    mstring_unref(source);
++}
++
++static void test_native_scale_keeps_point_size(void)
++{
++    MString *source = generate_fixed_function(false, 1);
++    const char *text = mstring_get_str(source);
++
++    g_assert_nonnull(strstr(text, "gl_PointSize = oPts.x * 1;"));
++
++    mstring_unref(source);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    g_test_add_func("/nv2a/glsl-point-size/fixed-size-scales-at-assignment",
++                    test_fixed_point_size_scales_at_assignment);
++    g_test_add_func("/nv2a/glsl-point-size/point-params-scale-at-assignment",
++                    test_point_params_scale_at_assignment);
++    g_test_add_func("/nv2a/glsl-point-size/native-scale-keeps-point-size",
++                    test_native_scale_keeps_point_size);
++    return g_test_run();
++}
+diff --git a/xemu/tests/xbox/meson.build b/xemu/tests/xbox/meson.build
+index 05ddb902..f34c4e03 100644
+--- a/xemu/tests/xbox/meson.build
++++ b/xemu/tests/xbox/meson.build
+@@ -1,3 +1,4 @@
++subdir('glsl_point_size')
+ subdir('point_size')
+ subdir('ptimer')
+ subdir('vertex_inline')

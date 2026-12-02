@@ -1,3 +1,4 @@
+subdir('glsl_point_size')
 subdir('point_size')
 subdir('ptimer')
 subdir('vertex_inline')

@@ -51,7 +51,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0053`:
+The current patch record is `xemu/xemu-patches/0007`-`0054`:
 
 | Patch | Area |
 | --- | --- |
@@ -102,6 +102,7 @@ The current patch record is `xemu/xemu-patches/0007`-`0053`:
 | 0051 | Ignore point-size writes inside a `BEGIN/END` block |
 | 0052 | Reorder inline UB_D3D vertex colours from BGRA to RGBA |
 | 0053 | Read GL texture uploads at byte alignment for narrow formats |
+| 0054 | Scale programmable point sprites at the shared `gl_PointSize` assignment |
 
 Sixty existing source/build files are changed, about +6,225/-209 lines.
 `ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
