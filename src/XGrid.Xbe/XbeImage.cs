@@ -153,6 +153,12 @@ public sealed class XbeImage
     /// <summary>Gets the init flags.</summary>
     public uint InitFlags { get; private set; }
 
+    /// <summary>Gets the image size stored in the XBE header.</summary>
+    public uint ImageSize { get; private set; }
+
+    /// <summary>Gets the image timestamp stored in the XBE header.</summary>
+    public uint TimeDate { get; private set; }
+
     /// <summary>Gets the certificate title ID.</summary>
     public uint TitleId { get; private set; }
 
@@ -195,6 +201,8 @@ public sealed class XbeImage
             throw new InvalidDataException("XBE headers extend past the file.");
         }
 
+        parsed.ImageSize = ReadU32(image, 0x10C);
+        parsed.TimeDate = ReadU32(image, 0x114);
         parsed.EntryPointStored = ReadU32(image, 0x128);
         parsed.KernelThunkStored = ReadU32(image, 0x158);
         parsed.InitFlags = ReadU32(image, 0x124);

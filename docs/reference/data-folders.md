@@ -48,7 +48,8 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     xgrid-session.json           compatibility sidecar for the session snapshot
     xgrid-crash.json             crash marker and consecutive-exit count
     audio.wav                   WAV capture, when selected
-    shader-cache/<title>/       per-title OpenGL, Vulkan and D3D11 caches
+    shader-cache/<title>/       per-title OpenGL, Vulkan and D3D11 caches,
+                                keyed by title id + XBE timestamp/size
     xbox_snapshots.qcow2        Xbox snapshot store when the HDD cannot hold them
     chihiro_snapshots.qcow2     Chihiro snapshot store
 ```

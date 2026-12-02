@@ -57,6 +57,41 @@ public sealed class DiscTitleIdTests
     }
 
     [Fact]
+    public void ReadsTheXbeTimestampAndImageSize()
+    {
+        byte[] image = BuildXbe(
+            TestTitleId,
+            "HALO",
+            timestamp: 0x12345678u,
+            imageSize: 0x00200000u);
+
+        Assert.True(DiscTitleId.TryReadIdentity(image, out DiscIdentity identity));
+        Assert.Equal(TestTitleId, identity.TitleId);
+        Assert.Equal("HALO", identity.TitleName);
+        Assert.Equal(0x12345678u, identity.ImageTimestamp);
+        Assert.Equal(0x00200000u, identity.ImageSize);
+    }
+
+    [Fact]
+    public void ReadsTheCacheStampWithoutACertificateTitleId()
+    {
+        byte[] image = BuildXbe(
+            0u,
+            "NONE",
+            timestamp: 0x11223344u,
+            imageSize: 0x00200000u);
+
+        Assert.True(DiscTitleId.TryReadIdentity(image, out DiscIdentity identity));
+        Assert.False(identity.HasTitleId);
+        Assert.Equal(0x11223344u, identity.ImageTimestamp);
+        Assert.Equal(0x00200000u, identity.ImageSize);
+
+        // The legacy title-id overloads keep their "0 means unknown" answer.
+        Assert.False(DiscTitleId.TryReadExecutable(image, out uint titleId, out _));
+        Assert.Equal(0u, titleId);
+    }
+
+    [Fact]
     public void RejectsANonXbeImage()
     {
         byte[] image = Encoding.ASCII.GetBytes("this is not an executable at all, just bytes");
@@ -154,15 +189,22 @@ public sealed class DiscTitleIdTests
     }
 
     /// <summary>Builds the minimal XBE header + certificate the parser needs (shape copied from the XbeImage tests).</summary>
-    private static byte[] BuildXbe(uint titleId, string titleName, uint gameRegion = 0, uint version = 0)
+    private static byte[] BuildXbe(
+        uint titleId,
+        string titleName,
+        uint gameRegion = 0,
+        uint version = 0,
+        uint timestamp = 0,
+        uint imageSize = 0)
     {
         const int headersSize = 0x688;
         byte[] image = new byte[0x1000];
         WriteAscii(image, 0x00, "XBEH");
         WriteU32(image, 0x104, Base);
         WriteU32(image, 0x108, headersSize);
-        WriteU32(image, 0x10C, 0u);
+        WriteU32(image, 0x10C, imageSize);
         WriteU32(image, 0x110, 0x178u);
+        WriteU32(image, 0x114, timestamp);
         WriteU32(image, 0x118, Base + 0x200u);
         WriteU32(image, 0x11C, 1u);
         WriteU32(image, 0x120, Base + 0x300u);

@@ -38,6 +38,14 @@ public static class XemuLaunchPlan
     /// XBE certificate title id used to namespace the shader cache, or 0 when
     /// the disc name should be used instead.
     /// </param>
+    /// <param name="gameXbeTimestamp">
+    /// XBE header timestamp used with the image size to invalidate a title's
+    /// shader cache when the executable changes, or 0 when unknown.
+    /// </param>
+    /// <param name="gameXbeImageSize">
+    /// XBE header image size used with the timestamp to invalidate a title's
+    /// shader cache when the executable changes, or 0 when unknown.
+    /// </param>
     public static XemuLaunchSettings Create(
         EmulatorSettings settings,
         string? discPath,
@@ -47,7 +55,9 @@ public static class XemuLaunchPlan
         XemuNetplayTunnel? netplay = null,
         ChihiroLinkSettings? chihiroLinkOverride = null,
         uint gameRegion = 0,
-        uint gameTitleId = 0)
+        uint gameTitleId = 0,
+        uint gameXbeTimestamp = 0,
+        uint gameXbeImageSize = 0)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -205,7 +215,7 @@ public static class XemuLaunchPlan
             ShaderCacheDirectory = Path.Combine(
                 workingDirectory,
                 "shader-cache",
-                CacheNamespace(gameTitleId, dvd)),
+                CacheNamespace(gameTitleId, dvd, gameXbeTimestamp, gameXbeImageSize)),
         };
     }
 
@@ -381,16 +391,33 @@ public static class XemuLaunchPlan
     /// <summary>
     /// Builds the folder that isolates one title's shader and pipeline caches.
     /// The title id is preferred; a disc path falls back to a sanitized name
-    /// plus a stable hash, and the dashboard uses a fixed folder.
+    /// plus a stable hash, and the dashboard uses a fixed folder. The XBE
+    /// timestamp and image size extend the key so a changed executable starts
+    /// with a fresh cache instead of reusing stale shaders.
     /// </summary>
     /// <param name="titleId">XBE certificate title id, or 0 when unknown.</param>
     /// <param name="discPath">Disc image path, or null for the dashboard.</param>
+    /// <param name="xbeTimestamp">XBE header timestamp, or 0 when unknown.</param>
+    /// <param name="xbeImageSize">XBE header image size, or 0 when unknown.</param>
     /// <returns>A filesystem-safe cache folder name.</returns>
-    internal static string CacheNamespace(uint titleId, string? discPath)
+    internal static string CacheNamespace(
+        uint titleId,
+        string? discPath,
+        uint xbeTimestamp = 0,
+        uint xbeImageSize = 0)
     {
         if (titleId != 0)
         {
-            return "title-" + titleId.ToString("X8", CultureInfo.InvariantCulture);
+            string titleFolder =
+                "title-" + titleId.ToString("X8", CultureInfo.InvariantCulture);
+            if (xbeTimestamp == 0 && xbeImageSize == 0)
+            {
+                return titleFolder;
+            }
+
+            return titleFolder
+                   + "-" + xbeTimestamp.ToString("x8", CultureInfo.InvariantCulture)
+                   + "-" + xbeImageSize.ToString("x8", CultureInfo.InvariantCulture);
         }
 
         if (string.IsNullOrWhiteSpace(discPath))
@@ -426,6 +453,14 @@ public static class XemuLaunchPlan
         foreach (char character in discPath)
         {
             hash ^= char.ToLowerInvariant(character);
+            hash *= 1099511628211UL;
+        }
+
+        if (xbeTimestamp != 0 || xbeImageSize != 0)
+        {
+            hash ^= xbeTimestamp;
+            hash *= 1099511628211UL;
+            hash ^= xbeImageSize;
             hash *= 1099511628211UL;
         }
 

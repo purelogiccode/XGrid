@@ -82,6 +82,24 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_NamespacesTheShaderCacheByXbeStamp()
+    {
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(),
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameTitleId: 0x4D530004,
+            gameXbeTimestamp: 0x11223344,
+            gameXbeImageSize: 0x00200000);
+
+        Assert.Equal(
+            Path.Combine(_root, "work", "shader-cache", "title-4D530004-11223344-00200000"),
+            launch.ShaderCacheDirectory);
+    }
+
+    [Fact]
     public void Create_UsesTheDashboardCacheWithoutADisc()
     {
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
@@ -108,6 +126,24 @@ public sealed class XemuLaunchPlanTests : IDisposable
             XemuLaunchPlan.CacheNamespace(0, game),
             StringComparer.Ordinal);
         Assert.Equal("title-4D530004", XemuLaunchPlan.CacheNamespace(0x4D530004, game));
+    }
+
+    [Fact]
+    public void CacheNamespace_ChangesWhenTheXbeStampChanges()
+    {
+        string game = Path.Combine(_root, "media", "game.iso");
+
+        Assert.NotEqual(
+            XemuLaunchPlan.CacheNamespace(0x4D530004, game, 0x11223344, 0x00200000),
+            XemuLaunchPlan.CacheNamespace(0x4D530004, game, 0x11223345, 0x00200000),
+            StringComparer.Ordinal);
+        Assert.NotEqual(
+            XemuLaunchPlan.CacheNamespace(0, game, 0x11223344, 0x00200000),
+            XemuLaunchPlan.CacheNamespace(0, game, 0x11223344, 0x00200001),
+            StringComparer.Ordinal);
+        Assert.Equal(
+            "title-4D530004-11223344-00200000",
+            XemuLaunchPlan.CacheNamespace(0x4D530004, game, 0x11223344, 0x00200000));
     }
 
     [Fact]

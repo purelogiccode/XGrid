@@ -37,6 +37,7 @@ public enum GameFormat
 public sealed class GameEntry
 {
     private List<string>? _discs;
+    private bool _cacheIdentityResolved;
 
     private GameEntry(
         string path,
@@ -141,6 +142,18 @@ public sealed class GameEntry
     /// </summary>
     public uint XbeVersion { get; private set; }
 
+    /// <summary>
+    /// Gets the XBE header timestamp used with the image size to invalidate a
+    /// title's shader cache when the executable changes, or 0 when unknown.
+    /// </summary>
+    public uint XbeTimestamp { get; private set; }
+
+    /// <summary>
+    /// Gets the XBE header image size used with the timestamp to invalidate a
+    /// title's shader cache when the executable changes, or 0 when unknown.
+    /// </summary>
+    public uint XbeImageSize { get; private set; }
+
     /// <summary>Gets the title id as the `title:XXXXXXXX` key fragment, or an empty string when unknown.</summary>
     public string TitleIdText => TitleId == 0
         ? string.Empty
@@ -224,18 +237,19 @@ public sealed class GameEntry
             uint resolvedTitleId = 0;
             uint resolvedGameRegion = 0;
             uint resolvedVersion = 0;
+            uint resolvedTimestamp = 0;
+            uint resolvedImageSize = 0;
+            bool identityRead = false;
             if (resolveTitleId
                 && format != GameFormat.Bin
-                && DiscTitleId.TryRead(
-                    path,
-                    out uint titleId,
-                    out _,
-                    out uint gameRegion,
-                    out uint version))
+                && DiscTitleId.TryReadIdentity(path, out DiscIdentity identity))
             {
-                resolvedTitleId = titleId;
-                resolvedGameRegion = gameRegion;
-                resolvedVersion = version;
+                resolvedTitleId = identity.TitleId;
+                resolvedGameRegion = identity.GameRegion;
+                resolvedVersion = identity.Version;
+                resolvedTimestamp = identity.ImageTimestamp;
+                resolvedImageSize = identity.ImageSize;
+                identityRead = true;
             }
             LocalCoverIndex coverIndex = covers ?? LocalCoverIndex.Empty;
             CoverMatch? cover = coverIndex.Find(
@@ -253,6 +267,9 @@ public sealed class GameEntry
                 TitleId = resolvedTitleId,
                 GameRegion = resolvedGameRegion,
                 XbeVersion = resolvedVersion,
+                XbeTimestamp = resolvedTimestamp,
+                XbeImageSize = resolvedImageSize,
+                _cacheIdentityResolved = identityRead,
             };
         }
         catch (IOException exception)
@@ -278,21 +295,19 @@ public sealed class GameEntry
             return 0;
         }
 
-        if ((TitleId == 0 || GameRegion == 0 || XbeVersion == 0)
-            && DiscTitleId.TryRead(
-                Path,
-                out uint titleId,
-                out _,
-                out uint gameRegion,
-                out uint version))
+        if (!_cacheIdentityResolved
+            && DiscTitleId.TryReadIdentity(Path, out DiscIdentity identity))
         {
+            _cacheIdentityResolved = true;
             if (TitleId == 0)
             {
-                TitleId = titleId;
+                TitleId = identity.TitleId;
             }
 
-            GameRegion = gameRegion;
-            XbeVersion = version;
+            GameRegion = identity.GameRegion;
+            XbeVersion = identity.Version;
+            XbeTimestamp = identity.ImageTimestamp;
+            XbeImageSize = identity.ImageSize;
         }
 
         return TitleId;

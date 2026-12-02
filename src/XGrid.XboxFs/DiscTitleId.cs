@@ -8,6 +8,30 @@ using XGrid.Xbe;
 namespace XGrid.XboxFs;
 
 /// <summary>
+/// The identity fields read from a disc's root executable: the certificate
+/// title id, title name, region mask and version, plus the XBE header timestamp
+/// and image size used to invalidate per-title caches when the executable
+/// changes.
+/// </summary>
+/// <param name="TitleId">XBE certificate title id, or 0 when unknown.</param>
+/// <param name="TitleName">XBE certificate title name, or an empty string.</param>
+/// <param name="GameRegion">XBE certificate game-region mask.</param>
+/// <param name="Version">XBE certificate version.</param>
+/// <param name="ImageTimestamp">XBE header timestamp.</param>
+/// <param name="ImageSize">XBE header image size.</param>
+public readonly record struct DiscIdentity(
+    uint TitleId,
+    string TitleName,
+    uint GameRegion,
+    uint Version,
+    uint ImageTimestamp,
+    uint ImageSize)
+{
+    /// <summary>Gets a value indicating whether a usable certificate title id was read.</summary>
+    public bool HasTitleId => TitleId != 0;
+}
+
+/// <summary>
 /// Resolves the XBE certificate title id of a disc image or a loose
 /// executable: the identity a per-title configuration wants, because it
 /// follows the title across paths and containers instead of the file name.
@@ -36,7 +60,10 @@ public static class DiscTitleId
     /// <returns>True when a title id was read; false for any unsupported or unreadable image.</returns>
     public static bool TryRead(string? imagePath, out uint titleId, out string titleName)
     {
-        return TryRead(imagePath, out titleId, out titleName, out _, out _);
+        _ = TryReadIdentity(imagePath, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        return identity.HasTitleId;
     }
 
     /// <summary>
@@ -54,7 +81,11 @@ public static class DiscTitleId
         out string titleName,
         out uint gameRegion)
     {
-        return TryRead(imagePath, out titleId, out titleName, out gameRegion, out _);
+        _ = TryReadIdentity(imagePath, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        gameRegion = identity.GameRegion;
+        return identity.HasTitleId;
     }
 
     /// <summary>
@@ -74,10 +105,24 @@ public static class DiscTitleId
         out uint gameRegion,
         out uint version)
     {
-        titleId = 0;
-        titleName = string.Empty;
-        gameRegion = 0;
-        version = 0;
+        _ = TryReadIdentity(imagePath, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        gameRegion = identity.GameRegion;
+        version = identity.Version;
+        return identity.HasTitleId;
+    }
+
+    /// <summary>
+    /// Tries to read the complete identity of an image, including the XBE
+    /// header timestamp and image size that key its shader cache.
+    /// </summary>
+    /// <param name="imagePath">ISO/XISO, CHD or loose XBE path.</param>
+    /// <param name="identity">Identity fields when the image could be read.</param>
+    /// <returns>True when the image's root executable was read, even without a title id.</returns>
+    public static bool TryReadIdentity(string? imagePath, out DiscIdentity identity)
+    {
+        identity = default;
         if (string.IsNullOrWhiteSpace(imagePath))
         {
             return false;
@@ -88,12 +133,7 @@ public static class DiscTitleId
         {
             if (extension.Equals(".xbe", StringComparison.OrdinalIgnoreCase))
             {
-                return TryReadExecutable(
-                    File.ReadAllBytes(imagePath),
-                    out titleId,
-                    out titleName,
-                    out gameRegion,
-                    out version);
+                return TryReadIdentity(File.ReadAllBytes(imagePath), out identity);
             }
 
             if (extension.Equals(".iso", StringComparison.OrdinalIgnoreCase))
@@ -101,23 +141,13 @@ public static class DiscTitleId
                 using XdvdfsFileSystem disc = XdvdfsFileSystem.Open(imagePath);
                 byte[]? executable = ReadRootExecutable(disc);
                 return executable is not null
-                       && TryReadExecutable(
-                           executable,
-                           out titleId,
-                           out titleName,
-                           out gameRegion,
-                           out version);
+                       && TryReadIdentity(executable, out identity);
             }
 
             if (extension.Equals(".chd", StringComparison.OrdinalIgnoreCase))
             {
                 using IDvdImage image = ChdDvdImage.Open(imagePath);
-                return TryReadImage(
-                    image,
-                    out titleId,
-                    out titleName,
-                    out gameRegion,
-                    out version);
+                return TryReadIdentity(image, out identity);
             }
         }
         catch (Exception exception) when (exception is IOException
@@ -144,7 +174,10 @@ public static class DiscTitleId
     /// <returns>True when the root executable was found and its certificate read.</returns>
     public static bool TryReadImage(IDvdImage image, out uint titleId, out string titleName)
     {
-        return TryReadImage(image, out titleId, out titleName, out _, out _);
+        _ = TryReadIdentity(image, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        return identity.HasTitleId;
     }
 
     /// <summary>
@@ -162,7 +195,11 @@ public static class DiscTitleId
         out string titleName,
         out uint gameRegion)
     {
-        return TryReadImage(image, out titleId, out titleName, out gameRegion, out _);
+        _ = TryReadIdentity(image, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        gameRegion = identity.GameRegion;
+        return identity.HasTitleId;
     }
 
     /// <summary>
@@ -182,20 +219,32 @@ public static class DiscTitleId
         out uint gameRegion,
         out uint version)
     {
+        _ = TryReadIdentity(image, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        gameRegion = identity.GameRegion;
+        version = identity.Version;
+        return identity.HasTitleId;
+    }
+
+    /// <summary>
+    /// Tries to read the complete identity out of an already-open disc image.
+    /// </summary>
+    /// <param name="image">Sector source of the disc image.</param>
+    /// <param name="identity">Identity fields when the root executable was read.</param>
+    /// <returns>True when the root executable was found and its certificate read.</returns>
+    public static bool TryReadIdentity(IDvdImage image, out DiscIdentity identity)
+    {
         ArgumentNullException.ThrowIfNull(image);
-        titleId = 0;
-        titleName = string.Empty;
-        gameRegion = 0;
-        version = 0;
+        identity = default;
         try
         {
-            return XdvdfsSectorReader.TryReadRootFile(image, RootExecutableName, MaxExecutableBytes, out byte[] xbe)
-                && TryReadExecutable(
-                    xbe,
-                    out titleId,
-                    out titleName,
-                    out gameRegion,
-                    out version);
+            return XdvdfsSectorReader.TryReadRootFile(
+                       image,
+                       RootExecutableName,
+                       MaxExecutableBytes,
+                       out byte[] xbe)
+                   && TryReadIdentity(xbe, out identity);
         }
         catch (Exception exception) when (exception is IOException
                                               or InvalidDataException
@@ -215,7 +264,10 @@ public static class DiscTitleId
     /// <param name="titleName">Certificate title name on success.</param>
     public static bool TryReadExecutable(ReadOnlySpan<byte> image, out uint titleId, out string titleName)
     {
-        return TryReadExecutable(image, out titleId, out titleName, out _, out _);
+        _ = TryReadIdentity(image, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        return identity.HasTitleId;
     }
 
     /// <summary>Tries to parse a title id and region mask out of an in-memory XBE image.</summary>
@@ -230,7 +282,11 @@ public static class DiscTitleId
         out string titleName,
         out uint gameRegion)
     {
-        return TryReadExecutable(image, out titleId, out titleName, out gameRegion, out _);
+        _ = TryReadIdentity(image, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        gameRegion = identity.GameRegion;
+        return identity.HasTitleId;
     }
 
     /// <summary>
@@ -250,18 +306,37 @@ public static class DiscTitleId
         out uint gameRegion,
         out uint version)
     {
-        titleId = 0;
-        titleName = string.Empty;
-        gameRegion = 0;
-        version = 0;
+        _ = TryReadIdentity(image, out DiscIdentity identity);
+        titleId = identity.TitleId;
+        titleName = identity.TitleName ?? string.Empty;
+        gameRegion = identity.GameRegion;
+        version = identity.Version;
+        return identity.HasTitleId;
+    }
+
+    /// <summary>
+    /// Tries to parse the complete identity out of an in-memory XBE image.
+    /// </summary>
+    /// <param name="image">Complete XBE file bytes.</param>
+    /// <param name="identity">Identity fields when the XBE could be parsed.</param>
+    /// <returns>
+    /// True when the XBE parsed; <see cref="DiscIdentity.HasTitleId"/> still
+    /// reports whether it carried a usable certificate title id.
+    /// </returns>
+    public static bool TryReadIdentity(ReadOnlySpan<byte> image, out DiscIdentity identity)
+    {
+        identity = default;
         try
         {
             XbeImage parsed = XbeImage.Load(image);
-            titleId = parsed.TitleId;
-            titleName = parsed.TitleName.Trim();
-            gameRegion = parsed.GameRegion;
-            version = parsed.Version;
-            return titleId != 0;
+            identity = new DiscIdentity(
+                parsed.TitleId,
+                parsed.TitleName.Trim(),
+                parsed.GameRegion,
+                parsed.Version,
+                parsed.TimeDate,
+                parsed.ImageSize);
+            return true;
         }
         catch (InvalidDataException exception)
         {

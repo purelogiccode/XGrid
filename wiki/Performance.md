@@ -19,10 +19,12 @@ core reports them. **NULL** is headless. Missing entries mean the build was
 compiled without that backend.
 
 Each title has its own `xemu/shader-cache/<title>/` folder for OpenGL, Vulkan
-and D3D11 shaders and pipeline caches. The first session compiles; later
-sessions reuse the files. A damaged or outdated cache file is ignored and
-rebuilt, and deleting the folder is safe. The shell trims the oldest files when
-the whole cache exceeds 2 GiB, stopping at 80% of the budget.
+and D3D11 shaders and pipeline caches. The folder key includes the XBE
+timestamp and image size, so an updated executable starts with a fresh cache.
+The first session compiles; later sessions reuse the files. A damaged or
+outdated cache file is ignored and rebuilt, and deleting the folder is safe.
+The shell trims the oldest files when the whole cache exceeds 2 GiB, stopping
+at 80% of the budget.
 
 ## Internal resolution
 

@@ -64,18 +64,28 @@ public sealed class GameEntryTests : IDisposable
     [Fact]
     public void FromFile_CanSkipTheTitleIdUntilLaunch()
     {
-        string path = WriteXbe("lazy_game.xbe", "Lazy Game", 0x4D530002u, 0x00000004u);
+        string path = WriteXbe(
+            "lazy_game.xbe",
+            "Lazy Game",
+            0x4D530002u,
+            0x00000004u,
+            timestamp: 0x11223344u,
+            imageSize: 0x00200000u);
 
         GameEntry? entry = GameEntry.FromFile(path, resolveTitleId: false);
 
         Assert.NotNull(entry);
         Assert.Equal(0u, entry.TitleId);
         Assert.Equal(0u, entry.GameRegion);
+        Assert.Equal(0u, entry.XbeTimestamp);
+        Assert.Equal(0u, entry.XbeImageSize);
         Assert.Equal("lazy game", entry.Title);
 
         Assert.Equal(0x4D530002u, entry.ResolveTitleId());
         Assert.Equal(0x4D530002u, entry.TitleId);
         Assert.Equal(0x00000004u, entry.GameRegion);
+        Assert.Equal(0x11223344u, entry.XbeTimestamp);
+        Assert.Equal(0x00200000u, entry.XbeImageSize);
         Assert.Equal("Title 4D530002", entry.TitleIdText);
     }
 
@@ -203,10 +213,51 @@ public sealed class GameEntryTests : IDisposable
         Assert.Equal(0x00000004u, entry.GameRegion);
     }
 
-    private string WriteXbe(string name, string title, uint titleId, uint gameRegion = 0)
+    [Fact]
+    public void FromFile_CarriesTheXbeCacheStamp()
+    {
+        string path = WriteXbe(
+            "stamped.xbe",
+            "Stamped",
+            0x4D530002u,
+            timestamp: 0x11223344u,
+            imageSize: 0x00200000u);
+
+        GameEntry? entry = GameEntry.FromFile(path);
+
+        Assert.NotNull(entry);
+        Assert.Equal(0x11223344u, entry.XbeTimestamp);
+        Assert.Equal(0x00200000u, entry.XbeImageSize);
+    }
+
+    [Fact]
+    public void FromFile_CarriesTheCacheStampWithoutATitleId()
+    {
+        string path = WriteXbe(
+            "homebrew.xbe",
+            "Homebrew",
+            0u,
+            timestamp: 0x11223344u,
+            imageSize: 0x00200000u);
+
+        GameEntry? entry = GameEntry.FromFile(path);
+
+        Assert.NotNull(entry);
+        Assert.Equal(0u, entry.TitleId);
+        Assert.Equal(0x11223344u, entry.XbeTimestamp);
+        Assert.Equal(0x00200000u, entry.XbeImageSize);
+    }
+
+    private string WriteXbe(
+        string name,
+        string title,
+        uint titleId,
+        uint gameRegion = 0,
+        uint timestamp = 0,
+        uint imageSize = 0)
     {
         string path = Path.Combine(_root, name);
-        File.WriteAllBytes(path, BuildXbe(title, titleId, gameRegion));
+        File.WriteAllBytes(path, BuildXbe(title, titleId, gameRegion, timestamp, imageSize));
         return path;
     }
 
@@ -216,7 +267,12 @@ public sealed class GameEntryTests : IDisposable
     /// certificate at 0x200 carrying the title id at +0x08 and a UCS-2 title
     /// name at +0x0C.
     /// </summary>
-    private static byte[] BuildXbe(string title, uint titleId, uint gameRegion = 0)
+    private static byte[] BuildXbe(
+        string title,
+        uint titleId,
+        uint gameRegion = 0,
+        uint timestamp = 0,
+        uint imageSize = 0)
     {
         const uint baseAddress = 0x00010000u;
         const uint certOffset = 0x200u;
@@ -224,7 +280,9 @@ public sealed class GameEntryTests : IDisposable
         WriteAscii(image, 0x00, "XBEH");
         WriteU32(image, 0x104, baseAddress);
         WriteU32(image, 0x108, 0x688u);
+        WriteU32(image, 0x10C, imageSize);
         WriteU32(image, 0x110, 0x178u);
+        WriteU32(image, 0x114, timestamp);
         WriteU32(image, 0x118, baseAddress + certOffset);
         WriteU32(image, 0x11C, 1u);
         WriteU32(image, 0x120, baseAddress + 0x300u);

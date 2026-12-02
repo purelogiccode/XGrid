@@ -34,7 +34,7 @@ Override the shell folder with `--data-dir <path>` or
     xgrid-session.json
     xgrid-crash.json
     audio.wav
-    shader-cache/<title>/
+    shader-cache/<title>/       keyed by title id + XBE timestamp/size
     xbox_snapshots.qcow2
     chihiro_snapshots.qcow2
 ```

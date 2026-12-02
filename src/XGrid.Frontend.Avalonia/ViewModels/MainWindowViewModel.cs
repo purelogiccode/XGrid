@@ -1383,7 +1383,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _netplay?.Tunnel,
             _chihiroLink?.LaunchLink,
             gameRegion: game?.GameRegion ?? 0,
-            gameTitleId: game?.TitleId ?? 0);
+            gameTitleId: game?.TitleId ?? 0,
+            gameXbeTimestamp: game?.XbeTimestamp ?? 0,
+            gameXbeImageSize: game?.XbeImageSize ?? 0);
         FrontendTrace.Write(
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
             + $"diagnostics={launch.DiagnosticOverlay} "

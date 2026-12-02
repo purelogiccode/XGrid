@@ -20,6 +20,8 @@ public sealed class XbeImageTests
         Assert.Equal(Base, xbe.BaseAddress);
         Assert.Equal(entry, xbe.EntryPoint);
         Assert.Equal(thunk, xbe.KernelThunk);
+        Assert.Equal(0x00002000u, xbe.ImageSize);
+        Assert.Equal(0x4D530001u, xbe.TimeDate);
         Assert.Equal(0x12345678u, xbe.TitleId);
         Assert.Equal("TEST", xbe.TitleName);
         Assert.Equal(0x1u, xbe.AllowedMedia);
@@ -134,7 +136,8 @@ public sealed class XbeImageTests
         WriteU32(image, 0x104, Base);
         WriteU32(image, 0x108, headersSize);
         WriteU32(image, 0x110, 0x178u);
-        WriteU32(image, 0x10C, 0u);
+        WriteU32(image, 0x10C, 0x00002000u);
+        WriteU32(image, 0x114, 0x4D530001u);
         WriteU32(image, 0x118, (Base + 0x200));
         WriteU32(image, 0x11C, sectionCount);
         WriteU32(image, 0x120, (Base + 0x300));

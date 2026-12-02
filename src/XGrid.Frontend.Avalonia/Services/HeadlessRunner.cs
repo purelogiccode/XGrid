@@ -71,7 +71,8 @@ public static class HeadlessRunner
             stored,
             disc,
             options,
-            out uint gameRegion);
+            out uint gameRegion,
+            out DiscIdentity identity);
         if (options.AudioBackend is null)
         {
             // A headless run has no device to play into; tests and benchmarks
@@ -94,7 +95,10 @@ public static class HeadlessRunner
                 width,
                 height,
                 workingDirectory,
-                gameRegion: gameRegion)
+                gameRegion: gameRegion,
+                gameTitleId: identity.TitleId,
+                gameXbeTimestamp: identity.ImageTimestamp,
+                gameXbeImageSize: identity.ImageSize)
             with
         {
             // Headless always needs the frame sink, including on hosts where
@@ -113,15 +117,21 @@ public static class HeadlessRunner
         EmulatorSettings stored,
         string? disc,
         LaunchArguments options,
-        out uint gameRegion)
+        out uint gameRegion,
+        out DiscIdentity identity)
     {
         EmulatorSettings settings;
         gameRegion = 0;
+        identity = default;
         if (disc is not null && !XemuLaunchPlan.IsChihiroImage(disc)
-            && DiscTitleId.TryRead(disc, out uint titleId, out _, out gameRegion)
-            && titleId != 0)
+            && DiscTitleId.TryReadIdentity(disc, out identity))
         {
-            settings = stored.WithTitleOverride(disc, titleId);
+            gameRegion = identity.GameRegion;
+        }
+
+        if (identity.HasTitleId)
+        {
+            settings = stored.WithTitleOverride(disc!, identity.TitleId);
         }
         else if (disc is not null)
         {

@@ -462,9 +462,9 @@ Candidates, ordered by leverage:
 - [ ] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
       directories keyed by title ID + XBE timestamp/size, one global cache
       budget with 80% LRU trimming, atomic list writes and boot preload.
-      Per-title directories (title ID, disc-name fallback), atomic GL lists and
-      the 2 GiB global budget with 80% trimming are in place; XBE
-      timestamp/size keys and cross-backend boot preload remain. Source:
+      Per-title directories keyed by title ID + XBE timestamp/size, the
+      disc-name fallback, atomic GL lists and the 2 GiB global budget with 80%
+      trimming are in place; cross-backend boot preload remains. Source:
       `rsx_cache`, `cache_utils`. Low risk; improves warm starts.
 - [ ] **Async pipeline compilation (M, conditional)** - placeholder binding,
       a small compiler worker pool and a completion callback. Most useful for

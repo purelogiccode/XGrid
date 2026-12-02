@@ -40,8 +40,10 @@ XGrid records the effective choice in Activity. See
 ## Shader caches
 
 Each title gets its own folder under `xemu/shader-cache/`, named by title id
-(`title-4D530004`) or, when the certificate has no id, by the disc name and a
-stable hash. OpenGL, Vulkan and D3D11 write their shaders and pipelines there.
+plus the XBE timestamp and image size (`title-4D530004-11223344-00200000`) or,
+when the certificate has no id, by the disc name and a stable hash that also
+covers the XBE stamp. An updated executable therefore starts with a fresh
+cache. OpenGL, Vulkan and D3D11 write their shaders and pipelines there.
 The first session for a title compiles; later sessions reuse the files and only
 build pipelines that are new. Cache files carry a digest or are replaced
 atomically and are discarded when unreadable, so a truncated or outdated file
