@@ -122,6 +122,18 @@ static void xgrid_core_snapshot_set_failed(const char *message)
     g_snapshot_status = XGRID_SNAPSHOT_FAILED;
     snprintf(g_snapshot_error, sizeof(g_snapshot_error), "%s",
              message != NULL && message[0] != '\0' ? message : "Snapshot failed");
+    g_snapshot_request = XGRID_SNAPSHOT_REQUEST_NONE;
+    g_snapshot_request_name = NULL;
+    xgrid_core_snapshot_unlock();
+}
+
+static void xgrid_core_snapshot_set_completed(void)
+{
+    xgrid_core_snapshot_lock();
+    g_snapshot_status = XGRID_SNAPSHOT_COMPLETED;
+    g_snapshot_error[0] = '\0';
+    g_snapshot_request = XGRID_SNAPSHOT_REQUEST_NONE;
+    g_snapshot_request_name = NULL;
     xgrid_core_snapshot_unlock();
 }
 
@@ -149,8 +161,6 @@ static void xgrid_core_snapshot_run(void *opaque)
     xgrid_core_snapshot_lock();
     request = g_snapshot_request;
     name = g_snapshot_request_name;
-    g_snapshot_request = XGRID_SNAPSHOT_REQUEST_NONE;
-    g_snapshot_request_name = NULL;
     xgrid_core_snapshot_unlock();
 
     switch (request) {
@@ -203,10 +213,7 @@ static void xgrid_core_snapshot_run(void *opaque)
         xgrid_core_snapshot_set_failed(message);
         g_free(message);
     } else if (request != XGRID_SNAPSHOT_REQUEST_NONE) {
-        xgrid_core_snapshot_lock();
-        g_snapshot_status = XGRID_SNAPSHOT_COMPLETED;
-        g_snapshot_error[0] = '\0';
-        xgrid_core_snapshot_unlock();
+        xgrid_core_snapshot_set_completed();
     }
 
     g_free(name);
