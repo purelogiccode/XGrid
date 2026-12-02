@@ -396,16 +396,29 @@ static void gl_fence(void)
 
 void pgraph_gl_sync(NV2AState *d)
 {
+    PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
     VGADisplayParams vga_display_params;
     d->vga.get_params(&d->vga, &vga_display_params);
 
     SurfaceBinding *surface = pgraph_gl_surface_get_within(d, d->pcrtc.start + vga_display_params.line_offset);
     if (surface == NULL || !surface->color || !surface->width || !surface->height) {
-        qemu_event_set(&d->pgraph.sync_complete);
+        qatomic_set(&pg->sync_pending, false);
+        qemu_event_set(&pg->sync_complete);
         return;
     }
 
     /* FIXME: Sanity check surface dimensions */
+
+    /*
+     * Do not overwrite the display texture while the sink samples it. The
+     * frame is late; drop it and let the next flip publish.
+     */
+    if (!xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
+        qatomic_set(&pg->sync_pending, false);
+        qemu_event_set(&pg->sync_complete);
+        return;
+    }
 
     /* Wait for queued commands to complete */
     pgraph_gl_upload_surface_data(d, surface, !tcg_enabled());
@@ -421,8 +434,18 @@ void pgraph_gl_sync(NV2AState *d)
     /* Switch back to original context */
     glo_set_current(g_nv2a_context_render);
 
-    qatomic_set(&d->pgraph.sync_pending, false);
-    qemu_event_set(&d->pgraph.sync_complete);
+    {
+        XGridFrameSurface frame;
+        xgrid_frame_surface_init(&frame);
+        frame.kind = XGRID_FRAME_KIND_GL_TEXTURE;
+        frame.handle = (intptr_t)r->gl_display_buffer;
+        frame.width = r->gl_display_buffer_width;
+        frame.height = r->gl_display_buffer_height;
+        xgrid_frame_mailbox_publish(&pg->frame_mailbox, &frame);
+    }
+
+    qatomic_set(&pg->sync_pending, false);
+    qemu_event_set(&pg->sync_complete);
 }
 
 bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)

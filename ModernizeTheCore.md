@@ -122,7 +122,7 @@ implementation; no new env var or export is needed for a new feature.
       implementation keeps `ui/xemu-present.cc` as the reference.
       *Status:* the GL filter/present pass runs behind the GL sink; a Vulkan
       sink has no filter pass yet.
-- [ ] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
+- [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip in
       `pgraph.c`; a late frame is dropped, not waited on.
 - [x] **B7. Screenshots and thumbnails.** They read the frame surface through

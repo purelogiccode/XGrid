@@ -1,0 +1,226 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/display.c b/xemu/hw/xbox/nv2a/pgraph/gl/display.c
+index edd54307..6aab9c1e 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/display.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/display.c
+@@ -396,17 +396,30 @@ static void gl_fence(void)
+ 
+ void pgraph_gl_sync(NV2AState *d)
+ {
++    PGRAPHState *pg = &d->pgraph;
++    PGRAPHGLState *r = pg->gl_renderer_state;
+     VGADisplayParams vga_display_params;
+     d->vga.get_params(&d->vga, &vga_display_params);
+ 
+     SurfaceBinding *surface = pgraph_gl_surface_get_within(d, d->pcrtc.start + vga_display_params.line_offset);
+     if (surface == NULL || !surface->color || !surface->width || !surface->height) {
+-        qemu_event_set(&d->pgraph.sync_complete);
++        qatomic_set(&pg->sync_pending, false);
++        qemu_event_set(&pg->sync_complete);
+         return;
+     }
+ 
+     /* FIXME: Sanity check surface dimensions */
+ 
++    /*
++     * Do not overwrite the display texture while the sink samples it. The
++     * frame is late; drop it and let the next flip publish.
++     */
++    if (!xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
++        qatomic_set(&pg->sync_pending, false);
++        qemu_event_set(&pg->sync_complete);
++        return;
++    }
++
+     /* Wait for queued commands to complete */
+     pgraph_gl_upload_surface_data(d, surface, !tcg_enabled());
+     gl_fence();
+@@ -421,8 +434,18 @@ void pgraph_gl_sync(NV2AState *d)
+     /* Switch back to original context */
+     glo_set_current(g_nv2a_context_render);
+ 
+-    qatomic_set(&d->pgraph.sync_pending, false);
+-    qemu_event_set(&d->pgraph.sync_complete);
++    {
++        XGridFrameSurface frame;
++        xgrid_frame_surface_init(&frame);
++        frame.kind = XGRID_FRAME_KIND_GL_TEXTURE;
++        frame.handle = (intptr_t)r->gl_display_buffer;
++        frame.width = r->gl_display_buffer_width;
++        frame.height = r->gl_display_buffer_height;
++        xgrid_frame_mailbox_publish(&pg->frame_mailbox, &frame);
++    }
++
++    qatomic_set(&pg->sync_pending, false);
++    qemu_event_set(&pg->sync_complete);
+ }
+ 
+ bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index fa470f2c..d4284b5e 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -224,6 +224,7 @@ void pgraph_init(NV2AState *d)
+     qemu_mutex_init(&pg->renderer_lock);
+     qemu_event_init(&pg->sync_complete, false);
+     qemu_event_init(&pg->flush_complete, false);
++    xgrid_frame_mailbox_init(&pg->frame_mailbox);
+     qemu_cond_init(&pg->framebuffer_released);
+     qemu_event_init(&pg->renderer_switch_complete, false);
+     pg->renderer_switch_phase = PGRAPH_RENDERER_SWITCH_PHASE_IDLE;
+@@ -371,6 +372,7 @@ void pgraph_destroy(PGRAPHState *pg)
+        pg->renderer->ops.finalize(d);
+     }
+ 
++    xgrid_frame_mailbox_destroy(&pg->frame_mailbox);
+     qemu_mutex_destroy(&pg->lock);
+ }
+ 
+@@ -378,20 +380,44 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+ {
+     NV2AState *d = g_nv2a;
+     PGRAPHState *pg = &d->pgraph;
+-    bool found = false;
+ 
+-    if (surface != NULL) {
+-        xgrid_frame_surface_init(surface);
++    if (surface == NULL) {
++        return false;
+     }
+ 
+-    qemu_mutex_lock(&pg->renderer_lock);
+-    assert(!pg->framebuffer_in_use);
+-    pg->framebuffer_in_use = true;
+-    if (surface != NULL && pg->renderer->ops.get_framebuffer_surface) {
+-        found = pg->renderer->ops.get_framebuffer_surface(d, surface);
++    xgrid_frame_surface_init(surface);
++
++    /*
++     * The guest publishes a frame on every flip, so the latest one is usually
++     * already waiting. Acquiring it does not kick the FIFO or wait.
++     */
++    if (xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface)) {
++        return true;
++    }
++
++    /*
++     * No published frame yet (boot, a paused guest or a renderer without a
++     * publisher). Ask for one, but do not reset a sync the guest already
++     * requested: its completion satisfies this request too.
++     */
++    qemu_mutex_lock(&d->pfifo.lock);
++    if (!qatomic_read(&pg->sync_pending)) {
++        qemu_event_reset(&pg->sync_complete);
++        qatomic_set(&pg->sync_pending, true);
++    }
++    pfifo_kick(d);
++    qemu_mutex_unlock(&d->pfifo.lock);
++    qemu_event_wait(&pg->sync_complete);
++
++    if (xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface)) {
++        return true;
+     }
+-    qemu_mutex_unlock(&pg->renderer_lock);
+ 
++    /* Renderers without a publisher (the NULL backend) fill the surface here. */
++    qemu_mutex_lock(&pg->renderer_lock);
++    bool found = pg->renderer->ops.get_framebuffer_surface != NULL &&
++                 pg->renderer->ops.get_framebuffer_surface(d, surface);
++    qemu_mutex_unlock(&pg->renderer_lock);
+     return found;
+ }
+ 
+@@ -399,8 +425,9 @@ void nv2a_release_framebuffer_surface(void)
+ {
+     NV2AState *d = g_nv2a;
+     PGRAPHState *pg = &d->pgraph;
++
+     qemu_mutex_lock(&pg->renderer_lock);
+-    pg->framebuffer_in_use = false;
++    xgrid_frame_mailbox_release(&pg->frame_mailbox);
+     qemu_cond_broadcast(&pg->framebuffer_released);
+     qemu_mutex_unlock(&pg->renderer_lock);
+ }
+@@ -920,6 +947,13 @@ DEF_METHOD(NV097, FLIP_INCREMENT_WRITE)
+ 
+     trace_nv2a_pgraph_flip_increment_write(old, new);
+     pg->frame_time++;
++    /*
++     * Publish the completed frame from the guest path. The display thread
++     * renders the latest surface and the sink acquires it without a round
++     * trip; a frame that arrives while the sink holds the previous one is
++     * dropped.
++     */
++    qatomic_set(&pg->sync_pending, true);
+ }
+ 
+ DEF_METHOD(NV097, FLIP_STALL)
+@@ -3125,7 +3159,7 @@ void pgraph_process_pending(NV2AState *d)
+ 
+             qemu_mutex_unlock(&d->pfifo.lock);
+             qemu_mutex_lock(&d->pgraph.lock);
+-            while (pg->framebuffer_in_use) {
++            while (xgrid_frame_mailbox_in_use(&pg->frame_mailbox)) {
+                 qemu_cond_wait(&d->pgraph.framebuffer_released,
+                                &d->pgraph.renderer_lock);
+             }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index 3971e073..47a201ff 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -35,6 +35,7 @@
+ #include "vsh_regs.h"
+ 
+ #include "../../../../xgrid-core/display/xgrid-frame.h"
++#include "../../../../xgrid-core/display/xgrid-frame-mailbox.h"
+ 
+ typedef struct Nv2aVshProgram_ Nv2aVshProgram;
+ 
+@@ -258,7 +259,7 @@ typedef struct PGRAPHState {
+     bool sync_pending;
+     QemuEvent sync_complete;
+ 
+-    bool framebuffer_in_use;
++    XGridFrameMailbox frame_mailbox;
+     QemuCond framebuffer_released;
+ 
+     enum {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+index 5241dce3..f97caca6 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -107,12 +107,33 @@ static void pgraph_vk_flush(NV2AState *d)
+ static void pgraph_vk_sync(NV2AState *d)
+ {
+     PGRAPHState *pg = &d->pgraph;
++    PGRAPHVkState *r = pg->vk_renderer_state;
++
++    if (!xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
++        qatomic_set(&pg->sync_pending, false);
++        qemu_event_set(&pg->sync_complete);
++        return;
++    }
+ 
+     pgraph_vk_save_pipeline_cache(pg);
+     pgraph_vk_render_display(pg);
+ 
+-    qatomic_set(&d->pgraph.sync_pending, false);
+-    qemu_event_set(&d->pgraph.sync_complete);
++#if HAVE_EXTERNAL_MEMORY
++    if (r->display.gl_texture_id != 0) {
++        XGridFrameSurface frame;
++        xgrid_frame_surface_init(&frame);
++        frame.kind = XGRID_FRAME_KIND_GL_TEXTURE;
++        frame.handle = (intptr_t)r->display.gl_texture_id;
++        xgrid_frame_mailbox_publish(&pg->frame_mailbox, &frame);
++    } else {
++        xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
++    }
++#else
++    xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
++#endif
++
++    qatomic_set(&pg->sync_pending, false);
++    qemu_event_set(&pg->sync_complete);
+ }
+ 
+ static void pgraph_vk_process_pending(NV2AState *d)

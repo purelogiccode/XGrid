@@ -107,12 +107,33 @@ static void pgraph_vk_flush(NV2AState *d)
 static void pgraph_vk_sync(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
+    PGRAPHVkState *r = pg->vk_renderer_state;
+
+    if (!xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
+        qatomic_set(&pg->sync_pending, false);
+        qemu_event_set(&pg->sync_complete);
+        return;
+    }
 
     pgraph_vk_save_pipeline_cache(pg);
     pgraph_vk_render_display(pg);
 
-    qatomic_set(&d->pgraph.sync_pending, false);
-    qemu_event_set(&d->pgraph.sync_complete);
+#if HAVE_EXTERNAL_MEMORY
+    if (r->display.gl_texture_id != 0) {
+        XGridFrameSurface frame;
+        xgrid_frame_surface_init(&frame);
+        frame.kind = XGRID_FRAME_KIND_GL_TEXTURE;
+        frame.handle = (intptr_t)r->display.gl_texture_id;
+        xgrid_frame_mailbox_publish(&pg->frame_mailbox, &frame);
+    } else {
+        xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+    }
+#else
+    xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+#endif
+
+    qatomic_set(&pg->sync_pending, false);
+    qemu_event_set(&pg->sync_complete);
 }
 
 static void pgraph_vk_process_pending(NV2AState *d)

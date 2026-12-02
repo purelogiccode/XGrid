@@ -35,6 +35,7 @@
 #include "vsh_regs.h"
 
 #include "../../../../xgrid-core/display/xgrid-frame.h"
+#include "../../../../xgrid-core/display/xgrid-frame-mailbox.h"
 
 typedef struct Nv2aVshProgram_ Nv2aVshProgram;
 
@@ -258,7 +259,7 @@ typedef struct PGRAPHState {
     bool sync_pending;
     QemuEvent sync_complete;
 
-    bool framebuffer_in_use;
+    XGridFrameMailbox frame_mailbox;
     QemuCond framebuffer_released;
 
     enum {

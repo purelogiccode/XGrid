@@ -224,6 +224,7 @@ void pgraph_init(NV2AState *d)
     qemu_mutex_init(&pg->renderer_lock);
     qemu_event_init(&pg->sync_complete, false);
     qemu_event_init(&pg->flush_complete, false);
+    xgrid_frame_mailbox_init(&pg->frame_mailbox);
     qemu_cond_init(&pg->framebuffer_released);
     qemu_event_init(&pg->renderer_switch_complete, false);
     pg->renderer_switch_phase = PGRAPH_RENDERER_SWITCH_PHASE_IDLE;
@@ -371,6 +372,7 @@ void pgraph_destroy(PGRAPHState *pg)
        pg->renderer->ops.finalize(d);
     }
 
+    xgrid_frame_mailbox_destroy(&pg->frame_mailbox);
     qemu_mutex_destroy(&pg->lock);
 }
 
@@ -378,20 +380,44 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
 {
     NV2AState *d = g_nv2a;
     PGRAPHState *pg = &d->pgraph;
-    bool found = false;
 
-    if (surface != NULL) {
-        xgrid_frame_surface_init(surface);
+    if (surface == NULL) {
+        return false;
     }
 
+    xgrid_frame_surface_init(surface);
+
+    /*
+     * The guest publishes a frame on every flip, so the latest one is usually
+     * already waiting. Acquiring it does not kick the FIFO or wait.
+     */
+    if (xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface)) {
+        return true;
+    }
+
+    /*
+     * No published frame yet (boot, a paused guest or a renderer without a
+     * publisher). Ask for one, but do not reset a sync the guest already
+     * requested: its completion satisfies this request too.
+     */
+    qemu_mutex_lock(&d->pfifo.lock);
+    if (!qatomic_read(&pg->sync_pending)) {
+        qemu_event_reset(&pg->sync_complete);
+        qatomic_set(&pg->sync_pending, true);
+    }
+    pfifo_kick(d);
+    qemu_mutex_unlock(&d->pfifo.lock);
+    qemu_event_wait(&pg->sync_complete);
+
+    if (xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface)) {
+        return true;
+    }
+
+    /* Renderers without a publisher (the NULL backend) fill the surface here. */
     qemu_mutex_lock(&pg->renderer_lock);
-    assert(!pg->framebuffer_in_use);
-    pg->framebuffer_in_use = true;
-    if (surface != NULL && pg->renderer->ops.get_framebuffer_surface) {
-        found = pg->renderer->ops.get_framebuffer_surface(d, surface);
-    }
+    bool found = pg->renderer->ops.get_framebuffer_surface != NULL &&
+                 pg->renderer->ops.get_framebuffer_surface(d, surface);
     qemu_mutex_unlock(&pg->renderer_lock);
-
     return found;
 }
 
@@ -399,8 +425,9 @@ void nv2a_release_framebuffer_surface(void)
 {
     NV2AState *d = g_nv2a;
     PGRAPHState *pg = &d->pgraph;
+
     qemu_mutex_lock(&pg->renderer_lock);
-    pg->framebuffer_in_use = false;
+    xgrid_frame_mailbox_release(&pg->frame_mailbox);
     qemu_cond_broadcast(&pg->framebuffer_released);
     qemu_mutex_unlock(&pg->renderer_lock);
 }
@@ -920,6 +947,13 @@ DEF_METHOD(NV097, FLIP_INCREMENT_WRITE)
 
     trace_nv2a_pgraph_flip_increment_write(old, new);
     pg->frame_time++;
+    /*
+     * Publish the completed frame from the guest path. The display thread
+     * renders the latest surface and the sink acquires it without a round
+     * trip; a frame that arrives while the sink holds the previous one is
+     * dropped.
+     */
+    qatomic_set(&pg->sync_pending, true);
 }
 
 DEF_METHOD(NV097, FLIP_STALL)
@@ -3125,7 +3159,7 @@ void pgraph_process_pending(NV2AState *d)
 
             qemu_mutex_unlock(&d->pfifo.lock);
             qemu_mutex_lock(&d->pgraph.lock);
-            while (pg->framebuffer_in_use) {
+            while (xgrid_frame_mailbox_in_use(&pg->frame_mailbox)) {
                 qemu_cond_wait(&d->pgraph.framebuffer_released,
                                &d->pgraph.renderer_lock);
             }
