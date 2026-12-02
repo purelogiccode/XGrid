@@ -1,0 +1,128 @@
+/*
+ * XGrid command dispatcher tests.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+
+#include "../../xgrid-core/command/xgrid-command.h"
+
+#define TEST_COMMAND_ID 9u
+
+static int g_calls;
+
+static int test_handler(void *opaque, const XGridCommand *command,
+                        XGridCommandResult *result)
+{
+    (void)opaque;
+    g_calls++;
+    result->value = command->argc > 0 ? command->args[0] * 2 : 7;
+    return XGRID_STATUS_OK;
+}
+
+static void test_ping(void)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = XGRID_CMD_PING,
+    };
+    XGridCommandResult result;
+
+    g_assert_cmpint(xgrid_command_dispatch(NULL, &command, &result), ==,
+                    XGRID_STATUS_OK);
+    g_assert_cmpint(result.value, ==, XGRID_PROTOCOL_VERSION);
+}
+
+static void test_unknown_command(void)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = 999,
+    };
+    XGridCommandResult result;
+
+    g_assert_cmpint(xgrid_command_dispatch(NULL, &command, &result), ==,
+                    XGRID_STATUS_UNKNOWN_COMMAND);
+}
+
+static void test_bad_version(void)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION + 1,
+        .id = XGRID_CMD_PING,
+    };
+    XGridCommandResult result;
+
+    g_assert_cmpint(xgrid_command_dispatch(NULL, &command, &result), ==,
+                    XGRID_STATUS_BAD_VERSION);
+}
+
+static void test_argument_count(void)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = TEST_COMMAND_ID,
+        .argc = 0,
+    };
+    XGridCommandResult result;
+
+    g_assert_cmpint(xgrid_command_dispatch(NULL, &command, &result), ==,
+                    XGRID_STATUS_BAD_ARGUMENT);
+
+    command.argc = 2;
+    g_assert_cmpint(xgrid_command_dispatch(NULL, &command, &result), ==,
+                    XGRID_STATUS_BAD_ARGUMENT);
+}
+
+static void test_runs_the_handler(void)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = TEST_COMMAND_ID,
+        .argc = 1,
+        .args = { 21 },
+    };
+    XGridCommandResult result;
+    int before = g_calls;
+
+    g_assert_cmpint(xgrid_command_dispatch(NULL, &command, &result), ==,
+                    XGRID_STATUS_OK);
+    g_assert_cmpint(result.value, ==, 42);
+    g_assert_cmpint(g_calls, ==, before + 1);
+}
+
+static void test_rejects_null_input(void)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = XGRID_CMD_PING,
+    };
+    XGridCommandResult result;
+
+    g_assert_cmpint(xgrid_command_dispatch(NULL, NULL, &result), ==,
+                    XGRID_STATUS_BAD_ARGUMENT);
+    g_assert_cmpint(xgrid_command_dispatch(NULL, &command, NULL), ==,
+                    XGRID_STATUS_BAD_ARGUMENT);
+}
+
+int main(int argc, char **argv)
+{
+    g_test_init(&argc, &argv, NULL);
+
+    xgrid_command_init();
+    g_assert_true(xgrid_command_register(TEST_COMMAND_ID, "TEST", 1, 1,
+                                         test_handler));
+    /* A duplicate id is refused instead of replacing the handler. */
+    g_assert_false(xgrid_command_register(TEST_COMMAND_ID, "TEST", 0, 0,
+                                          test_handler));
+
+    g_test_add_func("/xgrid/command/ping", test_ping);
+    g_test_add_func("/xgrid/command/unknown", test_unknown_command);
+    g_test_add_func("/xgrid/command/version", test_bad_version);
+    g_test_add_func("/xgrid/command/argc", test_argument_count);
+    g_test_add_func("/xgrid/command/run", test_runs_the_handler);
+    g_test_add_func("/xgrid/command/null", test_rejects_null_input);
+
+    return g_test_run();
+}

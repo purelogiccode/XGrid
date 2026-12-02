@@ -48,6 +48,7 @@ tests = {
   'test-qapi-util': [],
   'test-interval-tree': [],
   'test-fifo': [],
+  'test-xgrid-command': ['../../xgrid-core/command/xgrid-command.c'],
 }
 
 if have_system or have_tools

@@ -91,10 +91,12 @@ transport is a codec over the same dispatcher.
 - [ ] **A8. Settings precedence.** Define and test the order
       (launch args > ABI command > environment > TOML > defaults) and expose
       the effective configuration as a `config` event.
-- [~] **A9. Protocol tests.** A table-driven C test for decode/validate and a
+- [x] **A9. Protocol tests.** A table-driven C test for decode/validate and a
       managed test that runs the same command sequence over both transports.
-      *Status:* `scripts/event-check.ps1` covers the event stream end to end
-      through the shell; a table-driven decode test is still missing.
+      *Status:* `tests/unit/test-xgrid-command.c` covers ping, unknown id,
+      bad version, argument bounds, handler execution, NULL input and duplicate
+      registration; `scripts/event-check.ps1` covers the event stream end to
+      end through the shell.
 
 **Acceptance:** pause/step/speed, snapshots, disc change, memory units,
 screenshots and stats work over the in-process and TCP transports with one

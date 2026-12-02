@@ -159,6 +159,16 @@ needs an OpenGL 4.0 context, so hosted CI runs only the probe; the null run is a
 self-hosted or release-host check. Windows ARM64 is covered on the release host
 when the hosted runner cannot provide a context.
 
+The command dispatcher has a native unit test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-command.exe
+xemu/build/tests/unit/test-xgrid-command.exe
+```
+
+It covers version and argument validation, unknown ids, handler execution and
+duplicate registration.
+
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
 `[core:core] stopped`. It needs firmware, the HDD image and one game image, so
