@@ -36,6 +36,7 @@
 #include "../display/xgrid-display.h"
 #include "../diagnostics/xgrid-crash.h"
 #include "../command/xgrid-command.h"
+#include "xgrid-core-internal.h"
 #include "../command/xgrid-commands.h"
 #include "../events/xgrid-events.h"
 #include "../input/xgrid-input.h"
@@ -866,7 +867,7 @@ XGRID_CORE_EXPORT void xgrid_core_set_crash_directory(const char *directory)
 }
 
 /** Queues a screenshot of the running picture. */
-XGRID_CORE_EXPORT int xgrid_core_request_screenshot(void)
+int xgrid_internal_request_screenshot(void)
 {
     if (!qatomic_read(&g_running)) {
         return -1;
@@ -1163,7 +1164,7 @@ static void xgrid_core_request_shutdown(void *opaque)
     qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
 }
 
-XGRID_CORE_EXPORT void xgrid_core_request_stop(void)
+void xgrid_internal_request_stop(void)
 {
     if (!qatomic_read(&g_running)) {
         return;
@@ -1288,7 +1289,7 @@ XGRID_CORE_EXPORT int xgrid_core_memory_hash(uint32_t address, uint32_t size,
 }
 
 /** Queues a pause or a resume. */
-XGRID_CORE_EXPORT int xgrid_core_set_paused(int paused)
+int xgrid_internal_set_paused(int paused)
 {
     if (paused != 0 && paused != 1) {
         return -2;
@@ -1310,7 +1311,7 @@ XGRID_CORE_EXPORT int xgrid_core_is_paused(void)
 }
 
 /** Runs one frame while paused and pauses again. */
-XGRID_CORE_EXPORT int xgrid_core_frame_step(void)
+int xgrid_internal_frame_step(void)
 {
     if (!qatomic_read(&g_running) || qemu_get_aio_context() == NULL) {
         return -1;
@@ -1345,7 +1346,7 @@ static void xgrid_core_apply_speed(void *opaque)
 }
 
 /** Sets the presentation pace used for fast-forward. */
-XGRID_CORE_EXPORT int xgrid_core_set_speed(int multiplier)
+int xgrid_internal_set_speed(int multiplier)
 {
     if (multiplier < 1 || multiplier > 8) {
         return -2;
@@ -1366,9 +1367,72 @@ XGRID_CORE_EXPORT int xgrid_core_set_speed(int multiplier)
 }
 
 /** Returns the current speed multiplier (1 is real time). */
-XGRID_CORE_EXPORT int xgrid_core_get_speed(void)
+int xgrid_internal_get_speed(void)
 {
     return xemu_get_speed_multiplier();
+}
+
+/*
+ * Public ABI shims.
+ *
+ * The dispatcher is the only implementation path; these keep the flat call
+ * shape for the shell and older hosts. A dispatcher-level failure can only be
+ * a programming error here, so it maps to the "no machine" status.
+ */
+static int xgrid_dispatch_value(uint32_t id, const int32_t *args, uint32_t argc)
+{
+    XGridCommand command = {
+        .version = XGRID_PROTOCOL_VERSION,
+        .id = id,
+        .argc = argc,
+    };
+    XGridCommandResult result;
+
+    for (uint32_t i = 0; i < argc; i++) {
+        command.args[i] = args[i];
+    }
+
+    return xgrid_core_command(&command, &result) == XGRID_STATUS_OK
+               ? result.value
+               : -1;
+}
+
+/** Queues a pause or a resume. */
+XGRID_CORE_EXPORT int xgrid_core_set_paused(int paused)
+{
+    int32_t value = paused;
+    return xgrid_dispatch_value(XGRID_CMD_PAUSE, &value, 1);
+}
+
+/** Runs one frame while paused and pauses again. */
+XGRID_CORE_EXPORT int xgrid_core_frame_step(void)
+{
+    return xgrid_dispatch_value(XGRID_CMD_STEP, NULL, 0);
+}
+
+/** Sets the presentation pace used for fast-forward. */
+XGRID_CORE_EXPORT int xgrid_core_set_speed(int multiplier)
+{
+    int32_t value = multiplier;
+    return xgrid_dispatch_value(XGRID_CMD_SPEED_SET, &value, 1);
+}
+
+/** Returns the current speed multiplier (1 is real time). */
+XGRID_CORE_EXPORT int xgrid_core_get_speed(void)
+{
+    return xgrid_dispatch_value(XGRID_CMD_SPEED_GET, NULL, 0);
+}
+
+/** Queues a screenshot of the running picture. */
+XGRID_CORE_EXPORT int xgrid_core_request_screenshot(void)
+{
+    return xgrid_dispatch_value(XGRID_CMD_SCREENSHOT, NULL, 0);
+}
+
+/** Asks the machine to power off. */
+XGRID_CORE_EXPORT void xgrid_core_request_stop(void)
+{
+    (void)xgrid_dispatch_value(XGRID_CMD_STOP, NULL, 0);
 }
 
 /** Queues attachment of a memory-unit image. */

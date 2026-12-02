@@ -120,8 +120,9 @@ int xgrid_core_command(const XGridCommand *request,
 A command carries a protocol version, an id, up to four integer arguments and
 an optional text argument. The result carries a dispatcher status, an integer
 value and borrowed data/text. The dispatcher validates the request and runs the
-same handler the loopback control channel uses. The per-feature exports below
-remain as shims while the shell moves onto the command entry point.
+same handler the loopback control channel uses. The pause, step, speed,
+screenshot and stop exports are shims over that command; the snapshot, disc,
+memory-card and statistics exports still implement their operations directly.
 
 The event ring is the other half of the contract:
 

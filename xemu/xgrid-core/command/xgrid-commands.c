@@ -11,6 +11,7 @@
 #include "qemu/osdep.h"
 
 #include "../abi/xgrid-core.h"
+#include "../abi/xgrid-core-internal.h"
 #include "xgrid-command.h"
 #include "xgrid-commands.h"
 
@@ -18,7 +19,7 @@ static int xgrid_cmd_pause(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
     (void)opaque;
-    result->value = xgrid_core_set_paused(command->args[0]);
+    result->value = xgrid_internal_set_paused(command->args[0]);
     return XGRID_STATUS_OK;
 }
 
@@ -27,7 +28,7 @@ static int xgrid_cmd_step(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_frame_step();
+    result->value = xgrid_internal_frame_step();
     return XGRID_STATUS_OK;
 }
 
@@ -36,7 +37,7 @@ static int xgrid_cmd_speed_get(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_get_speed();
+    result->value = xgrid_internal_get_speed();
     return XGRID_STATUS_OK;
 }
 
@@ -44,7 +45,7 @@ static int xgrid_cmd_speed_set(void *opaque, const XGridCommand *command,
                                      XGridCommandResult *result)
 {
     (void)opaque;
-    result->value = xgrid_core_set_speed(command->args[0]);
+    result->value = xgrid_internal_set_speed(command->args[0]);
     return XGRID_STATUS_OK;
 }
 
@@ -53,7 +54,7 @@ static int xgrid_cmd_screenshot(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_request_screenshot();
+    result->value = xgrid_internal_request_screenshot();
     return XGRID_STATUS_OK;
 }
 
@@ -62,7 +63,7 @@ static int xgrid_cmd_stop(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    xgrid_core_request_stop();
+    xgrid_internal_request_stop();
     result->value = 0;
     return XGRID_STATUS_OK;
 }

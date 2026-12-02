@@ -63,8 +63,9 @@ transport is a codec over the same dispatcher.
       set (`create`, `start`, `stop`, `destroy`). Keep the old exports as thin
       shims for one release; mark them deprecated in `abi-baseline.json`.
       *Status:* `xgrid_core_command()` and the shared handler module exist; the
-      per-feature exports still implement their operations and are not shims
-      yet.
+      pause/step/speed/screenshot/stop exports are shims over the dispatcher.
+      Snapshot, disc, memory-card and statistics exports still implement their
+      operations.
 - [x] **A4. Loopback transport.** Rework `xgrid-control.c` to decode its text
       lines into A2 requests instead of its own `strcmp` ladder. Keep the
       token handshake and the port file.
