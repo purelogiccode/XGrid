@@ -1,0 +1,151 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+
+namespace XGrid.Core.Xemu;
+
+/// <summary>
+/// Extended snapshot of the running core's frame, cache and audio counters.
+/// The layout mirrors <c>XGridCoreStatsEx</c>; <see cref="StructSize"/> is set
+/// by the caller before the ABI call and written back by the core.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct ExtendedCoreStatistics
+{
+    /// <summary>Size of this snapshot in bytes, negotiated with the core.</summary>
+    public uint StructSize;
+
+    /// <summary>Snapshot layout version.</summary>
+    public uint Version;
+
+    /// <summary>Guest flips since the machine started.</summary>
+    public ulong FrameCount;
+
+    /// <summary>Guest flips per second, as measured by the core.</summary>
+    public uint FrameRate;
+
+    /// <summary>Duration of the last guest frame in microseconds.</summary>
+    public uint FrameTimeMicroseconds;
+
+    /// <summary>Draw calls submitted in the last guest frame.</summary>
+    public uint DrawCalls;
+
+    /// <summary>Emulated VRAM size in bytes.</summary>
+    public uint VramBytes;
+
+    /// <summary>Running XBE title ID, or zero when it is not known yet.</summary>
+    public uint TitleId;
+
+    /// <summary>WASAPI mode: 0 none, 1 shared, 2 exclusive, 3 silent.</summary>
+    public uint AudioMode;
+
+    /// <summary>WASAPI render buffer size in frames.</summary>
+    public uint AudioBufferFrames;
+
+    /// <summary>WASAPI render frequency in Hz.</summary>
+    public uint AudioFrequency;
+
+    /// <summary>Frames currently queued in the WASAPI buffer.</summary>
+    public uint AudioPaddingFrames;
+
+    /// <summary>WASAPI underruns since the voice opened.</summary>
+    public ulong AudioUnderruns;
+
+    /// <summary>Median guest frame time over the last 300 frames, in microseconds.</summary>
+    public uint FrameTimeP50Microseconds;
+
+    /// <summary>95th percentile guest frame time over the last 300 frames, in microseconds.</summary>
+    public uint FrameTimeP95Microseconds;
+
+    /// <summary>99th percentile guest frame time over the last 300 frames, in microseconds.</summary>
+    public uint FrameTimeP99Microseconds;
+
+    /// <summary>Worst guest frame time over the last 300 frames, in microseconds.</summary>
+    public uint FrameTimeMaxMicroseconds;
+
+    /// <summary>p99-derived low frame rate over the last 300 guest frames.</summary>
+    public uint OnePercentLowFps;
+
+    /// <summary>Number of presentations that missed their pacing deadline.</summary>
+    public uint PresentLateCount;
+
+    /// <summary>Worst presentation lateness, in microseconds.</summary>
+    public uint PresentLateMaxMicroseconds;
+
+    /// <summary>Texture uploads in the last completed guest frame.</summary>
+    public uint TextureUploads;
+
+    /// <summary>Surface downloads in the last completed guest frame.</summary>
+    public uint SurfaceDownloads;
+
+    /// <summary>Surface uploads in the last completed guest frame.</summary>
+    public uint SurfaceUploads;
+
+    /// <summary>Surface-to-texture fast-path uses in the last completed guest frame.</summary>
+    public uint SurfaceToTexture;
+
+    /// <summary>Surface-to-texture CPU fallbacks in the last completed guest frame.</summary>
+    public uint SurfaceToTextureFallbacks;
+
+    /// <summary>Shader generations in the last completed guest frame.</summary>
+    public uint ShaderGenerations;
+
+    /// <summary>Pipeline binds in the last completed guest frame.</summary>
+    public uint PipelineBinds;
+
+    /// <summary>Inline vertex draws in the last completed guest frame.</summary>
+    public uint InlineDraws;
+
+    /// <summary>Reserved for a later revision; always zero.</summary>
+    public uint Reserved;
+
+    /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
+    public readonly string TitleIdText => TitleId == 0
+        ? "--------"
+        : TitleId.ToString("X8", CultureInfo.InvariantCulture);
+
+    /// <summary>Gets the WASAPI mode label, or an empty string for no audio.</summary>
+    public readonly string AudioModeText => AudioMode switch
+    {
+        1 => "shared",
+        2 => "exclusive",
+        3 => "silent",
+        _ => string.Empty,
+    };
+
+    /// <summary>Gets the emulated VRAM size in MiB.</summary>
+    public readonly uint VramMegabytes => VramBytes / (1024u * 1024u);
+
+    /// <summary>Gets the median guest frame time in milliseconds.</summary>
+    public readonly double FrameTimeP50Milliseconds => FrameTimeP50Microseconds / 1000.0;
+
+    /// <summary>Gets the p95 guest frame time in milliseconds.</summary>
+    public readonly double FrameTimeP95Milliseconds => FrameTimeP95Microseconds / 1000.0;
+
+    /// <summary>Gets the p99 guest frame time in milliseconds.</summary>
+    public readonly double FrameTimeP99Milliseconds => FrameTimeP99Microseconds / 1000.0;
+
+    /// <summary>Gets the worst guest frame time in milliseconds.</summary>
+    public readonly double FrameTimeMaxMilliseconds => FrameTimeMaxMicroseconds / 1000.0;
+
+    /// <summary>Gets the worst presentation lateness in milliseconds.</summary>
+    public readonly double PresentLateMaxMilliseconds => PresentLateMaxMicroseconds / 1000.0;
+
+    /// <summary>Projects the compatible fields onto the original 56-byte snapshot.</summary>
+    public readonly CoreStatistics ToCoreStatistics()
+    {
+        return new CoreStatistics
+        {
+            FrameCount = FrameCount,
+            FrameRate = FrameRate,
+            FrameTimeMicroseconds = FrameTimeMicroseconds,
+            DrawCalls = DrawCalls,
+            VramBytes = VramBytes,
+            TitleId = TitleId,
+            AudioMode = AudioMode,
+            AudioBufferFrames = AudioBufferFrames,
+            AudioFrequency = AudioFrequency,
+            AudioPaddingFrames = AudioPaddingFrames,
+            AudioUnderruns = AudioUnderruns,
+        };
+    }
+}

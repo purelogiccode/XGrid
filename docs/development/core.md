@@ -183,6 +183,7 @@ Presentation functions:
 ```c
 int  xgrid_core_set_present_filter(int filter);
 void xgrid_core_set_fps_overlay(int enabled);
+void xgrid_core_set_diagnostic_overlay(int enabled);
 int  xgrid_core_set_fps_limit(int fps);
 void xgrid_core_set_frame_skip(int enabled);
 int  xgrid_core_set_color_adjust(int brightness, int contrast,
@@ -193,6 +194,10 @@ int  xgrid_core_set_geometry(int integer_scale, int overscan);
 `xgrid_core_set_fps_limit` accepts 0 for the historical unlimited pace or a
 1..1000 frames-per-second cap. Frame skipping drops missed presentation
 deadlines instead of presenting a catch-up burst and only applies with a limit.
+The diagnostics overlay is a core-side ImGui panel over the final picture: it
+shows the guest flip rate, the presentation-loop rate, frame times, draw calls,
+VRAM, the renderer and the audio pipeline counters from `XGridCoreStats`. The
+shell only toggles it; no picture pixels cross the ABI.
 Colour values are percentages: brightness/contrast/saturation in -100..100 and
 gamma in 50..300. Geometry selects whole-multiple scaling and an overscan crop
 of 0..20% per edge. All of these live in the core's final blit; the guest clock
@@ -212,13 +217,19 @@ picture or the renderer:
 
 ```c
 int xgrid_core_get_stats(XGridCoreStats *stats);
+int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats, uint32_t size);
 ```
 
-The snapshot carries guest flips, flip rate, last frame time, draw calls, VRAM
-size, the running XBE title ID and the WASAPI mode, buffer size, frequency,
-queued frames and underrun count. The endpoint is written to the core log. The
-Activity page shows the counters while a machine runs; older cores return no
-snapshot.
+The original 56-byte snapshot carries guest flips, flip rate, last frame time,
+draw calls, VRAM size, the running XBE title ID and the WASAPI mode, buffer
+size, frequency, queued frames and underrun count. The extended snapshot keeps
+those fields and adds p50/p95/p99/max guest frame times, a p99-derived 1% low,
+present-late count and worst lateness, texture uploads, surface
+downloads/uploads, surface-to-texture fallbacks, shader generations, pipeline
+binds and inline draws. The caller passes its buffer size; the core writes the
+filled size and layout version. The endpoint is written to the core log. The
+Activity page uses the original snapshot; the diagnostics overlay and headless
+reports use the extended one. Older cores expose only the original snapshot.
 
 Recording and instant replay use the same core-owned picture. The render loop
 reads the composed texture back only when the configured sample is due. A build

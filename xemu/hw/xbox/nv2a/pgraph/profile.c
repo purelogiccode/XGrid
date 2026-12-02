@@ -42,9 +42,15 @@ void nv2a_profile_increment(void)
 void nv2a_profile_flip_stall(void)
 {
     int64_t now = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
-    int64_t render_time = (now-g_nv2a_stats.last_flip_time)/1000;
+    int64_t render_time_us = now - g_nv2a_stats.last_flip_time;
+    int64_t frame_time_us = g_nv2a_stats.last_stall_time > 0
+                                ? now - g_nv2a_stats.last_stall_time
+                                : 0;
 
-    g_nv2a_stats.frame_working.mspf = render_time;
+    g_nv2a_stats.last_stall_time = now;
+    g_nv2a_stats.frame_working.mspf = (int)(render_time_us / 1000);
+    g_nv2a_stats.frame_working.mspf_us = (int)render_time_us;
+    g_nv2a_stats.frame_working.frame_us = (int)MAX(0, frame_time_us);
     g_nv2a_stats.frame_history[g_nv2a_stats.frame_ptr] =
         g_nv2a_stats.frame_working;
     g_nv2a_stats.frame_ptr =

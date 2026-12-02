@@ -126,10 +126,13 @@ enum NV2A_PROF_COUNTERS_ENUM {
 
 typedef struct NV2AStats {
     int64_t last_flip_time;
+    int64_t last_stall_time;
     unsigned int frame_count;
     unsigned int increment_fps;
     struct {
         int mspf;
+        int mspf_us;
+        int frame_us;
         int counters[NV2A_PROF__COUNT];
     } frame_working, frame_history[NV2A_PROF_NUM_FRAMES];
     unsigned int frame_ptr;

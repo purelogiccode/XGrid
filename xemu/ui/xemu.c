@@ -1027,6 +1027,11 @@ static bool present_due(int64_t now)
         return false;
     }
 
+    if (now > present_next_ns) {
+        uint64_t late_us = (uint64_t)(now - present_next_ns) / 1000u;
+        xgrid_present_note_late((uint32_t)MIN(late_us, UINT32_MAX));
+    }
+
     /*
      * More than one whole interval late means the host missed a frame. With
      * skipping on, move the deadline to now and drop the backlog; otherwise
@@ -1738,19 +1743,20 @@ int xemu_run(int argc, char **argv, bool library_mode)
     /*
      * The separate-process host opens a loopback control channel. The
      * in-process path already calls the ABI directly and never starts this.
+     * A standalone run is also live for the core's own diagnostics overlay,
+     * which reads the same statistics without a host.
      */
+    bool standalone_live = false;
     bool control_started = false;
     if (!library_mode) {
         const char *control_file = getenv("XGRID_CONTROL_FILE");
         const char *control_token = getenv("XGRID_CONTROL_TOKEN");
 
+        xgrid_core_standalone_started();
+        standalone_live = true;
         if (control_file != NULL && control_file[0] != '\0' &&
             control_token != NULL && control_token[0] != '\0') {
-            xgrid_core_standalone_started();
             control_started = xgrid_control_start(control_file, control_token);
-            if (!control_started) {
-                xgrid_core_standalone_stopped();
-            }
         }
     }
 
@@ -1803,6 +1809,8 @@ int xemu_run(int argc, char **argv, bool library_mode)
 
     if (control_started) {
         xgrid_control_stop();
+    }
+    if (standalone_live) {
         xgrid_core_standalone_stopped();
     }
 

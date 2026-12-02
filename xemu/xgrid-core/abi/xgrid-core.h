@@ -94,9 +94,9 @@ XGRID_CORE_EXPORT int xgrid_core_memory_hash(uint32_t address, uint32_t size,
  * Picture presentation.
  *
  * The core owns the picture in both presentation modes. These select the
- * core-side filter and overlay; no shell component processes pixels. The
- * separate-process path passes the initial values through XGRID_PRESENT_FILTER
- * and XGRID_FPS_OVERLAY.
+ * core-side filter and overlays; no shell component processes pixels. The
+ * separate-process path passes the initial values through XGRID_PRESENT_FILTER,
+ * XGRID_FPS_OVERLAY and XGRID_DIAGNOSTIC_OVERLAY.
  */
 
 /** Selects a presentation filter; returns -1 for an unknown value. */
@@ -104,6 +104,14 @@ XGRID_CORE_EXPORT int xgrid_core_set_present_filter(int filter);
 
 /** Enables (non-zero) or disables the core-drawn frame-rate overlay. */
 XGRID_CORE_EXPORT void xgrid_core_set_fps_overlay(int enabled);
+
+/**
+ * Enables (non-zero) or disables the core-drawn diagnostics overlay. The core
+ * reports guest and output frame rates, frame times, draw calls, VRAM and the
+ * audio pipeline counters from its own state; no picture data crosses this
+ * interface.
+ */
+XGRID_CORE_EXPORT void xgrid_core_set_diagnostic_overlay(int enabled);
 
 /**
  * Caps presented frames per second. 0 keeps the historical unlimited pace;
@@ -293,12 +301,74 @@ static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats ABI");
 _Static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats ABI");
 #endif
 
+#define XGRID_CORE_STATS_EX_VERSION 2u
+
+/**
+ * Extended statistics snapshot. The first two fields are negotiated in the
+ * caller's buffer: set @c struct_size to the buffer size before the call; the
+ * core writes the filled size and @c version. New fields are appended, so a
+ * newer caller may pass a larger buffer and an older caller is rejected with
+ * a bad-size status.
+ *
+ * Frame-time percentiles use the core's last 300 completed guest frames.
+ * @c one_percent_low_fps is derived from the p99 frame time so a single
+ * startup stall cannot collapse the whole metric.
+ */
+typedef struct XGridCoreStatsEx {
+    uint32_t struct_size;
+    uint32_t version;
+    uint64_t frame_count;
+    uint32_t frame_rate;
+    uint32_t frame_time_us;
+    uint32_t draw_calls;
+    uint32_t vram_bytes;
+    uint32_t title_id;
+    uint32_t audio_mode;
+    uint32_t audio_buffer_frames;
+    uint32_t audio_frequency;
+    uint32_t audio_padding_frames;
+    uint64_t audio_underruns;
+    uint32_t frame_time_p50_us;
+    uint32_t frame_time_p95_us;
+    uint32_t frame_time_p99_us;
+    uint32_t frame_time_max_us;
+    uint32_t one_percent_low_fps;
+    uint32_t present_late_count;
+    uint32_t present_late_max_us;
+    uint32_t texture_uploads;
+    uint32_t surface_downloads;
+    uint32_t surface_uploads;
+    uint32_t surface_to_texture;
+    uint32_t surface_to_texture_fallbacks;
+    uint32_t shader_generations;
+    uint32_t pipeline_binds;
+    uint32_t inline_draws;
+    uint32_t reserved;
+} XGridCoreStatsEx;
+
+#if defined(__cplusplus)
+static_assert(sizeof(XGridCoreStatsEx) == 128, "XGridCoreStatsEx ABI");
+#else
+_Static_assert(sizeof(XGridCoreStatsEx) == 128, "XGridCoreStatsEx ABI");
+#endif
+
 /**
  * Fills @p stats with the running machine's counters.
  *
  * @return 0 on success, -1 when no machine is running or @p stats is NULL.
  */
 XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats);
+
+/**
+ * Fills an extended statistics snapshot.
+ *
+ * @param stats Caller buffer; @c struct_size must be its size.
+ * @param size Size of @p stats in bytes.
+ * @return 0 on success, -1 when no machine is running, -2 for a buffer smaller
+ *         than this build's snapshot, or -3 for a NULL buffer.
+ */
+XGRID_CORE_EXPORT int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats,
+                                              uint32_t size);
 
 /*
  * Playback control.

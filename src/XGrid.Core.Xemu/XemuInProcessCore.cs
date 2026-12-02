@@ -103,6 +103,9 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int StatisticsDelegate(out CoreStatistics stats);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int ExtendedStatisticsDelegate(ref ExtendedCoreStatistics stats, uint size);
+
     private readonly IntPtr _library;
     private readonly StartDelegate _start;
     private readonly StopDelegate _requestStop;
@@ -124,6 +127,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly NoArgIntDelegate? _getSpeed;
     private readonly IntValueDelegate? _setPresentFilter;
     private readonly VoidIntDelegate? _setFpsOverlay;
+    private readonly VoidIntDelegate? _setDiagnosticOverlay;
     private readonly IntValueDelegate? _setFpsLimit;
     private readonly VoidIntDelegate? _setFrameSkip;
     private readonly ColorAdjustDelegate? _setColorAdjust;
@@ -162,6 +166,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly NoArgIntDelegate? _inputPlayState;
     private readonly NoArgStringDelegate? _inputError;
     private readonly StatisticsDelegate? _getStats;
+    private readonly ExtendedStatisticsDelegate? _getExtendedStats;
     private bool _started;
     private bool _disposed;
 
@@ -202,6 +207,8 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             // cores simply ignore the selection.
             _setPresentFilter = TryGet<IntValueDelegate>("xgrid_core_set_present_filter");
             _setFpsOverlay = TryGet<VoidIntDelegate>("xgrid_core_set_fps_overlay");
+            _setDiagnosticOverlay =
+                TryGet<VoidIntDelegate>("xgrid_core_set_diagnostic_overlay");
             _setFpsLimit = TryGet<IntValueDelegate>("xgrid_core_set_fps_limit");
             _setFrameSkip = TryGet<VoidIntDelegate>("xgrid_core_set_frame_skip");
             _setColorAdjust =
@@ -252,6 +259,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             _inputPlayState = TryGet<NoArgIntDelegate>("xgrid_core_input_play_state");
             _inputError = TryGet<NoArgStringDelegate>("xgrid_core_input_error");
             _getStats = TryGet<StatisticsDelegate>("xgrid_core_get_stats");
+            _getExtendedStats = TryGet<ExtendedStatisticsDelegate>("xgrid_core_get_stats_ex");
         }
         catch (Exception exception)
         {
@@ -391,6 +399,20 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
         }
 
         _setFpsOverlay(enabled ? 1 : 0);
+        return true;
+    }
+
+    /// <summary>Turns the core-drawn diagnostics overlay on or off.</summary>
+    /// <param name="enabled">True to draw the overlay.</param>
+    /// <returns>True when the running core supports the overlay.</returns>
+    public bool SetDiagnosticOverlay(bool enabled)
+    {
+        if (_setDiagnosticOverlay is null)
+        {
+            return false;
+        }
+
+        _setDiagnosticOverlay(enabled ? 1 : 0);
         return true;
     }
 
@@ -562,6 +584,26 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
         }
 
         return _getStats(out stats) == 0;
+    }
+
+    /// <summary>Reads the running machine's extended diagnostic counters.</summary>
+    /// <param name="stats">Receives the snapshot when the call succeeds.</param>
+    /// <returns>True when the core filled the snapshot.</returns>
+    public bool TryGetExtendedStatistics(out ExtendedCoreStatistics stats)
+    {
+        stats = default;
+        if (_disposed)
+        {
+            return false;
+        }
+
+        if (_getExtendedStats is { } get)
+        {
+            stats.StructSize = (uint)Marshal.SizeOf<ExtendedCoreStatistics>();
+            return get(ref stats, stats.StructSize) == 0 && stats.Version >= 2;
+        }
+
+        return false;
     }
 
     /// <summary>Starts a live core-side recording.</summary>

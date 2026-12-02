@@ -39,7 +39,9 @@ Keep the renderer, scale, filtering and host identical between runs, and use a
 copy of the hard-disk image so save data cannot change the result. The report
 adds `frameTime`, the average interval between presented frames, next to `fps`.
 Both are measured between the first and last frame, so boot time does not dilute
-the result.
+the result. When the core supports the extended statistics ABI, the report also
+carries guest frame-time percentiles, a p99-derived 1% low, present-late
+counters and the last frame's NV2A cache/shader counters.
 
 A frame limit has no default time cap; add `--seconds` as well when the guest
 might never reach the frame count. With neither limit, a normal headless run
@@ -76,6 +78,7 @@ xgrid: disc=D:\Games\Halo.iso
 xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=1280x960
 xgrid: audio=none
 xgrid: frames=1800 seconds=30.04 firstFrame=1.20 fps=60.02 frameTime=16.66ms stop=frames exit=0
+xgrid: frameTimes p50=16.70ms p95=20.40ms p99=27.20ms onePercentLow=36fps late=0 maxLate=0.00ms
 xgrid: summary=D:\Bench\halo.json
 ```
 
@@ -86,6 +89,12 @@ xgrid: summary=D:\Bench\halo.json
 | `firstFrame` | Seconds from process start to the first published frame. |
 | `fps` | Frames per second between the first and last frame, so boot time does not dilute a benchmark. |
 | `frameTime` | Average milliseconds between presented frames (`1000 / fps`). |
+| `frameTimeP50Ms`, `frameTimeP95Ms`, `frameTimeP99Ms` | Guest frame-time percentiles over the core's last 300 frames. |
+| `onePercentLowFps` | p99-derived low frame rate; a single startup stall cannot collapse it. |
+| `presentLateCount`, `presentLateMaxMs` | Presentations that missed a paced deadline while a frame-rate limit is set, and the worst lateness. |
+| `textureUploads`, `surfaceDownloads`, `surfaceUploads` | NV2A cache counters from the last completed guest frame. |
+| `surfaceToTextureFallbacks` | Surface-to-texture CPU fallbacks in the last completed guest frame. |
+| `shaderGenerations` | Shader generations in the last completed guest frame. |
 | `stop` | `duration`, `frames`, `core` (the guest powered off) or `cancel` (Ctrl+C). |
 | `exit` | The core's exit code. |
 
@@ -112,6 +121,17 @@ larger share of its wall time in the boot path.
   "firstFrameSeconds": 1.2,
   "fps": 60.02,
   "frameTimeMs": 16.66,
+  "frameTimeP50Ms": 16.7,
+  "frameTimeP95Ms": 20.4,
+  "frameTimeP99Ms": 27.2,
+  "onePercentLowFps": 36,
+  "presentLateCount": 0,
+  "presentLateMaxMs": 0,
+  "textureUploads": 2,
+  "surfaceDownloads": 2,
+  "surfaceUploads": 0,
+  "surfaceToTextureFallbacks": 0,
+  "shaderGenerations": 0,
   "stop": "frames",
   "exitCode": 0,
   "result": 0

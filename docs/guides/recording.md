@@ -89,8 +89,8 @@ The core samples the same composed picture it presents: the guest frame, the
 selected presentation filter, the colour adjustments and the overscan crop,
 with the core's own scaling. Integer scaling only changes the window
 presentation. Shell chrome such as the toolbar, log dock, notifications and
-dialogs is never included. The core's frame-rate overlay is drawn separately
-from the picture and is not part of the sampled texture.
+dialogs is never included. The core's FPS and diagnostics overlays are drawn
+separately from the picture and are not part of the sampled texture.
 
 ## Troubleshooting
 

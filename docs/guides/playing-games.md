@@ -163,11 +163,13 @@ Settings under **Settings → System → Session** control the edges of a sessio
 The automatic snapshot needs save-state control (in-process or the
 separate-process channel) and a writable HDD image.
 
-## Frame-rate overlay
+## FPS and diagnostics overlays
 
 Turn on **View → FPS Overlay** to draw the core's present rate and average frame
-time over the picture. The core draws it; the shell never touches a frame. The
-choice is remembered in `settings.json`.
+time over the picture. **View → Diagnostics Overlay** adds the guest/game flip
+rate, output presentation rate, frame times, draw calls, VRAM, renderer and audio
+statistics. The core draws both; the shell never touches a frame. The choice is
+remembered in `settings.json`.
 
 In-process hosting applies a change live. With a separate core process, the
 overlay setting takes effect on the next launch.

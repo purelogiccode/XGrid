@@ -176,12 +176,23 @@ same composed texture; the shell never receives frames. See
 Pause and frame step work in both hosting modes through the core control
 channel. See [Playing games](playing-games.md).
 
-## Frame-rate overlay and pacing
+## FPS, diagnostics and pacing
 
 Turn on **Settings → Graphics → Frame-rate overlay** (or **View → FPS Overlay**)
 to draw the core's present rate and average frame time over the console picture.
 The core draws the overlay in its own HUD, so it needs no shell frame path and
 works at game performance. The choice is remembered in `settings.json`.
+
+Turn on **Settings → Graphics → Diagnostics Overlay** (or **View → Diagnostics
+Overlay**) for a larger core-drawn panel. It shows the guest (CPU/game) flip
+rate and the output (presentation) rate side by side, guest frame times with
+p95/p99 and a 1% low, present frame time with late-count and worst lateness,
+draw calls, VRAM, the renderer, and the audio mode, format, queued frames and
+underruns. It also reports texture uploads, surface download/upload traffic,
+surface-to-texture fallbacks, shader generation and inline draws for the last
+completed guest frame. The panel is drawn by the core from `XGridCoreStatsEx`;
+the shell only sends the toggle. If both overlays are enabled, the diagnostics
+panel is shown instead of the one-line FPS overlay.
 
 **Frame-rate limit** caps presented frames per second. **Unlimited** keeps the
 core's historical behavior of presenting as often as the host allows; the fixed

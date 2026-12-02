@@ -123,6 +123,18 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats)
+    {
+        if (_core.IsRunning)
+        {
+            return _core.TryGetExtendedStatistics(out stats);
+        }
+
+        stats = default;
+        return false;
+    }
+
+    /// <inheritdoc />
     public void Start()
     {
         IReadOnlyList<string> extra = XemuCoreProcess.BuildExtraArguments(_settings);
@@ -166,6 +178,7 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
         _ = _core.SetPresentationFilter(
             XemuPresentationFilter.ToCoreValue(_settings.PresentationFilter));
         _ = _core.SetFpsOverlay(_settings.FpsOverlay);
+        _ = _core.SetDiagnosticOverlay(_settings.DiagnosticOverlay);
         _ = _core.SetFrameRateLimit(_settings.FrameRateLimit);
         _ = _core.SetFrameSkip(_settings.FrameSkip);
         _ = _core.SetColorAdjust(
@@ -192,6 +205,12 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     public bool TrySetFpsOverlay(bool enabled)
     {
         return _core.SetFpsOverlay(enabled);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetDiagnosticOverlay(bool enabled)
+    {
+        return _core.SetDiagnosticOverlay(enabled);
     }
 
     /// <inheritdoc />

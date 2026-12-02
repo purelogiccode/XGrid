@@ -811,6 +811,12 @@ XGRID_CORE_EXPORT void xgrid_core_set_fps_overlay(int enabled)
     xgrid_present_set_overlay(enabled != 0);
 }
 
+/** Turns the core-drawn diagnostics overlay on or off. */
+XGRID_CORE_EXPORT void xgrid_core_set_diagnostic_overlay(int enabled)
+{
+    xgrid_present_set_diagnostic_overlay(enabled != 0);
+}
+
 /** Caps presented frames per second (0 is unlimited). */
 XGRID_CORE_EXPORT int xgrid_core_set_fps_limit(int fps)
 {
@@ -997,8 +1003,12 @@ XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats)
               NV2A_PROF_NUM_FRAMES;
     stats->frame_count = qatomic_read(&g_nv2a_stats.frame_count);
     stats->frame_rate = qatomic_read(&g_nv2a_stats.increment_fps);
-    stats->frame_time_us =
-        (uint32_t)MAX(0, g_nv2a_stats.frame_history[history].mspf) * 1000u;
+    stats->frame_time_us = (uint32_t)MAX(
+        0, g_nv2a_stats.frame_history[history].frame_us > 0
+               ? g_nv2a_stats.frame_history[history].frame_us
+               : g_nv2a_stats.frame_history[history].mspf_us > 0
+                     ? g_nv2a_stats.frame_history[history].mspf_us
+                     : g_nv2a_stats.frame_history[history].mspf * 1000);
     stats->draw_calls = (uint32_t)MAX(
         0, nv2a_profile_get_counter_value(NV2A_PROF_DRAW_ARRAYS));
     stats->vram_bytes = nv2a_get_vram_size();
@@ -1018,6 +1028,113 @@ XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats)
         stats->audio_underruns = audio.underruns;
     }
 #endif
+
+    return 0;
+}
+
+static int xgrid_stats_compare_u32(const void *left, const void *right)
+{
+    uint32_t a = *(const uint32_t *)left;
+    uint32_t b = *(const uint32_t *)right;
+
+    return (a > b) - (a < b);
+}
+
+static void xgrid_stats_frame_percentiles(XGridCoreStatsEx *stats)
+{
+    uint32_t values[NV2A_PROF_NUM_FRAMES];
+    unsigned int ptr = qatomic_read(&g_nv2a_stats.frame_ptr);
+    unsigned int count = 0;
+
+    for (unsigned int i = 0; i < NV2A_PROF_NUM_FRAMES; i++) {
+        unsigned int index =
+            (ptr + NV2A_PROF_NUM_FRAMES - 1 - i) % NV2A_PROF_NUM_FRAMES;
+        int frame_us = g_nv2a_stats.frame_history[index].frame_us;
+
+        if (frame_us <= 0) {
+            frame_us = g_nv2a_stats.frame_history[index].mspf_us;
+        }
+        if (frame_us <= 0) {
+            frame_us = MAX(0, g_nv2a_stats.frame_history[index].mspf) * 1000;
+        }
+        if (frame_us > 0) {
+            values[count++] = (uint32_t)frame_us;
+        }
+    }
+
+    if (count == 0) {
+        return;
+    }
+
+    qsort(values, count, sizeof(values[0]), xgrid_stats_compare_u32);
+
+    stats->frame_time_p50_us = values[(count - 1) * 50 / 100];
+    stats->frame_time_p95_us = values[(count - 1) * 95 / 100];
+    stats->frame_time_p99_us = values[(count - 1) * 99 / 100];
+    stats->frame_time_max_us = values[count - 1];
+    stats->one_percent_low_fps = stats->frame_time_p99_us > 0
+                                     ? (1000000u + stats->frame_time_p99_us / 2) /
+                                           stats->frame_time_p99_us
+                                     : 0;
+}
+
+XGRID_CORE_EXPORT int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats,
+                                              uint32_t size)
+{
+    XGridCoreStats base;
+    unsigned int filled;
+    uint64_t late_count = 0;
+    uint32_t late_max_us = 0;
+
+    if (stats == NULL) {
+        return -3;
+    }
+    if (size < sizeof(XGridCoreStatsEx)) {
+        return -2;
+    }
+    if (xgrid_core_get_stats(&base) != 0) {
+        return -1;
+    }
+
+    filled = MIN(size, (uint32_t)sizeof(*stats));
+    memset(stats, 0, filled);
+    stats->struct_size = filled;
+    stats->version = XGRID_CORE_STATS_EX_VERSION;
+    stats->frame_count = base.frame_count;
+    stats->frame_rate = base.frame_rate;
+    stats->frame_time_us = base.frame_time_us;
+    stats->draw_calls = base.draw_calls;
+    stats->vram_bytes = base.vram_bytes;
+    stats->title_id = base.title_id;
+    stats->audio_mode = base.audio_mode;
+    stats->audio_buffer_frames = base.audio_buffer_frames;
+    stats->audio_frequency = base.audio_frequency;
+    stats->audio_padding_frames = base.audio_padding_frames;
+    stats->audio_underruns = base.audio_underruns;
+
+    xgrid_stats_frame_percentiles(stats);
+    xgrid_present_get_late(&late_count, &late_max_us);
+    stats->present_late_count = (uint32_t)MIN(late_count, UINT32_MAX);
+    stats->present_late_max_us = late_max_us;
+
+    stats->texture_uploads = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_TEX_UPLOAD));
+    stats->surface_downloads = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_SURF_DOWNLOAD));
+    stats->surface_uploads = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_SURF_UPLOAD));
+    stats->surface_to_texture = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_SURF_TO_TEX));
+    stats->surface_to_texture_fallbacks = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_SURF_TO_TEX_FALLBACK));
+    stats->shader_generations = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_SHADER_GEN));
+    stats->pipeline_binds = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_PIPELINE_BIND));
+    stats->inline_draws = (uint32_t)MAX(
+        0, nv2a_profile_get_counter_value(NV2A_PROF_INLINE_BUFFERS) +
+               nv2a_profile_get_counter_value(NV2A_PROF_INLINE_ARRAYS) +
+               nv2a_profile_get_counter_value(NV2A_PROF_INLINE_ELEMENTS));
 
     return 0;
 }

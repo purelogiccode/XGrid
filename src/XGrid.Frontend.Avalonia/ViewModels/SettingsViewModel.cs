@@ -1574,6 +1574,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         // The overlay toggle edits the live shell property directly so it can
         // apply while the settings page is open; preserve that value here.
         next.ShowFpsOverlay = Shell.Config.ShowFpsOverlay;
+        next.ShowDiagnosticOverlay = Shell.Config.ShowDiagnosticOverlay;
         next.LibraryGridView = Shell.Config.LibraryGridView;
         next.LibraryIconSize = Shell.Config.LibraryIconSize;
         next.LibraryPlatformFilter = Shell.Config.LibraryPlatformFilter;

@@ -161,6 +161,7 @@ public static class HeadlessRunner
         var exitSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var clock = Stopwatch.StartNew();
         XemuCoreStoppedEventArgs? stopped = null;
+        ExtendedCoreStatistics? coreStats = null;
         long frames = 0;
         ulong lastCounter = 0;
         double firstFrameSeconds = 0;
@@ -276,6 +277,11 @@ public static class HeadlessRunner
                 Thread.Sleep(delay);
             }
 
+            if (session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics snapshot))
+            {
+                coreStats = snapshot;
+            }
+
             session.Stop();
             if (!exitSignal.Task.Wait(TimeSpan.FromSeconds(12)))
             {
@@ -320,6 +326,17 @@ public static class HeadlessRunner
                 Seconds = seconds,
                 FirstFrameSeconds = firstFrameSeconds,
                 Fps = fps,
+                FrameTimeP50Ms = coreStats?.FrameTimeP50Milliseconds,
+                FrameTimeP95Ms = coreStats?.FrameTimeP95Milliseconds,
+                FrameTimeP99Ms = coreStats?.FrameTimeP99Milliseconds,
+                OnePercentLowFps = coreStats?.OnePercentLowFps,
+                PresentLateCount = coreStats?.PresentLateCount,
+                PresentLateMaxMs = coreStats?.PresentLateMaxMilliseconds,
+                TextureUploads = coreStats?.TextureUploads,
+                SurfaceDownloads = coreStats?.SurfaceDownloads,
+                SurfaceUploads = coreStats?.SurfaceUploads,
+                SurfaceToTextureFallbacks = coreStats?.SurfaceToTextureFallbacks,
+                ShaderGenerations = coreStats?.ShaderGenerations,
                 Stop = stop,
                 ExitCode = exitCode,
                 Result = result,

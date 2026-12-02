@@ -145,11 +145,17 @@ public sealed class RecentGamesTests
     }
 
     [Fact]
-    public void CloneKeepsTheFpsOverlaySetting()
+    public void CloneKeepsTheOverlaySettings()
     {
-        var settings = new EmulatorSettings { ShowFpsOverlay = true };
+        var settings = new EmulatorSettings
+        {
+            ShowFpsOverlay = true,
+            ShowDiagnosticOverlay = true,
+        };
 
-        Assert.True(settings.Clone().ShowFpsOverlay);
+        EmulatorSettings clone = settings.Clone();
+        Assert.True(clone.ShowFpsOverlay);
+        Assert.True(clone.ShowDiagnosticOverlay);
     }
 
     [Fact]

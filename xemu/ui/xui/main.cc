@@ -45,6 +45,7 @@
 #include "scene-manager.hh"
 #include "../xemu-input.h"
 #include "main-menu.hh"
+#include "../../xgrid-core/abi/xgrid-core.h"
 #include "../../xgrid-core/display/xgrid-display.h"
 #include "../../xgrid-core/record/xgrid-record.h"
 #include "popup-menu.hh"
@@ -205,6 +206,10 @@ static uint32_t g_xgrid_overlay_frames;
 static float g_xgrid_overlay_fps;
 static float g_xgrid_overlay_frame_ms;
 
+static XGridCoreStatsEx g_xgrid_diag_stats;
+static bool g_xgrid_diag_valid;
+static uint32_t g_xgrid_diag_last_ms;
+
 static void xgrid_overlay_update_stats(uint32_t now)
 {
     if (g_xgrid_overlay_last_ms == 0) {
@@ -224,20 +229,127 @@ static void xgrid_overlay_update_stats(uint32_t now)
     }
 }
 
+static const char *xgrid_audio_mode_name(uint32_t mode)
+{
+    switch (mode) {
+    case 1:
+        return "WASAPI shared";
+    case 2:
+        return "WASAPI exclusive";
+    case 3:
+        return "silent";
+    default:
+        return "none";
+    }
+}
+
+static const char *xgrid_renderer_name(void)
+{
+    switch (g_config.display.renderer) {
+    case CONFIG_DISPLAY_RENDERER_OPENGL:
+        return "OpenGL";
+    case CONFIG_DISPLAY_RENDERER_VULKAN:
+        return "Vulkan";
+    case CONFIG_DISPLAY_RENDERER_D3D11:
+        return "Direct3D 11";
+    case CONFIG_DISPLAY_RENDERER_NULL:
+        return "NULL";
+    default:
+        return "unknown";
+    }
+}
+
+static void xgrid_overlay_update_diagnostics(uint32_t now)
+{
+    if (g_xgrid_diag_valid && now - g_xgrid_diag_last_ms < 250) {
+        return;
+    }
+
+    if (xgrid_core_get_stats_ex(&g_xgrid_diag_stats,
+                                sizeof(g_xgrid_diag_stats)) == 0) {
+        g_xgrid_diag_valid = true;
+        g_xgrid_diag_last_ms = now;
+    }
+}
+
+static void xgrid_overlay_draw_panel(const char *text)
+{
+    ImDrawList *draw = ImGui::GetForegroundDrawList();
+    ImVec2 pos(12.0f, 12.0f);
+    ImVec2 size = ImGui::CalcTextSize(text);
+    draw->AddRectFilled(ImVec2(pos.x - 8.0f, pos.y - 6.0f),
+                        ImVec2(pos.x + size.x + 8.0f, pos.y + size.y + 6.0f),
+                        IM_COL32(0, 0, 0, 190), 3.0f);
+    draw->AddText(pos, IM_COL32(255, 255, 255, 255), text);
+}
+
 static void xgrid_overlay_draw(void)
 {
     char text[64];
 
     snprintf(text, sizeof(text), "%.0f FPS  %.1f ms", g_xgrid_overlay_fps,
              g_xgrid_overlay_frame_ms);
+    xgrid_overlay_draw_panel(text);
+}
 
-    ImDrawList *draw = ImGui::GetForegroundDrawList();
-    ImVec2 pos(12.0f, 12.0f);
-    ImVec2 size = ImGui::CalcTextSize(text);
-    draw->AddRectFilled(ImVec2(pos.x - 6.0f, pos.y - 4.0f),
-                        ImVec2(pos.x + size.x + 6.0f, pos.y + size.y + 4.0f),
-                        IM_COL32(0, 0, 0, 180), 3.0f);
-    draw->AddText(pos, IM_COL32(255, 255, 255, 255), text);
+static void xgrid_overlay_draw_diagnostics(void)
+{
+    const XGridCoreStatsEx *stats = &g_xgrid_diag_stats;
+    float guest_frame_ms = stats->frame_time_us > 0
+                               ? stats->frame_time_us / 1000.0f
+                               : (stats->frame_rate > 0
+                                      ? 1000.0f / stats->frame_rate
+                                      : 0.0f);
+    char text[2048];
+
+    if (!g_xgrid_diag_valid) {
+        xgrid_overlay_draw_panel("Diagnostics\nCollecting core statistics...");
+        return;
+    }
+
+    snprintf(text, sizeof(text),
+             "Diagnostics\n"
+             "Guest (CPU/game) FPS   %u\n"
+             "Output (present) FPS   %.1f\n"
+             "Guest frame time       %.2f ms  (p95 %.2f, p99 %.2f)\n"
+             "Guest 1%% low          %u FPS\n"
+             "Present frame time     %.2f ms  late %u (max %u us)\n"
+             "Draw calls             %u\n"
+             "VRAM                   %u MB\n"
+             "Renderer               %s\n"
+             "Audio                  %s\n"
+             "Audio format           %u Hz / %u frames\n"
+             "Audio queued           %u frames  underruns %llu\n"
+             "Work                   tex %u  surf %u/%u  s2t %u/%u\n"
+             "Shader/pipeline        %u/%u  inline %u\n"
+             "Guest frames           %llu",
+             stats->frame_rate,
+             g_xgrid_overlay_fps,
+             guest_frame_ms,
+             stats->frame_time_p95_us / 1000.0f,
+             stats->frame_time_p99_us / 1000.0f,
+             stats->one_percent_low_fps,
+             g_xgrid_overlay_frame_ms,
+             stats->present_late_count,
+             stats->present_late_max_us,
+             stats->draw_calls,
+             stats->vram_bytes / (1024u * 1024u),
+             xgrid_renderer_name(),
+             xgrid_audio_mode_name(stats->audio_mode),
+             stats->audio_frequency,
+             stats->audio_buffer_frames,
+             stats->audio_padding_frames,
+             (unsigned long long)stats->audio_underruns,
+             stats->texture_uploads,
+             stats->surface_downloads,
+             stats->surface_uploads,
+             stats->surface_to_texture,
+             stats->surface_to_texture_fallbacks,
+             stats->shader_generations,
+             stats->pipeline_binds,
+             stats->inline_draws,
+             (unsigned long long)stats->frame_count);
+    xgrid_overlay_draw_panel(text);
 }
 
 void xemu_hud_update(void)
@@ -374,7 +486,10 @@ void xemu_hud_update(void)
     g_snapshot_mgr.Draw();
 
     xgrid_overlay_update_stats(now);
-    if (xgrid_present_overlay()) {
+    if (xgrid_present_diagnostic_overlay()) {
+        xgrid_overlay_update_diagnostics(now);
+        xgrid_overlay_draw_diagnostics();
+    } else if (xgrid_present_overlay()) {
         xgrid_overlay_draw();
     }
 

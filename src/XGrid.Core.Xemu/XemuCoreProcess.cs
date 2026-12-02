@@ -199,6 +199,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetDiagnosticOverlay(bool enabled)
+    {
+        return false;
+    }
+
+    /// <inheritdoc />
     public bool TrySetFrameRateLimit(int fps)
     {
         return false;
@@ -317,8 +323,33 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <inheritdoc />
     public bool TryGetCoreStatistics(out CoreStatistics stats)
     {
+        if (TryGetExtendedCoreStatistics(out ExtendedCoreStatistics extended))
+        {
+            stats = extended.ToCoreStatistics();
+            return true;
+        }
+
         stats = default;
         return false;
+    }
+
+    /// <inheritdoc />
+    public bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats)
+    {
+        stats = default;
+        if (!_control.TryGetBytes("STATS", out byte[] payload, out _))
+        {
+            return false;
+        }
+
+        int size = Marshal.SizeOf<ExtendedCoreStatistics>();
+        if (payload.Length < size)
+        {
+            return false;
+        }
+
+        stats = MemoryMarshal.Read<ExtendedCoreStatistics>(payload);
+        return stats.Version >= 2 && stats.StructSize >= size;
     }
 
     /// <summary>Gets the process exit code once it has exited, or -1 before then.</summary>
@@ -425,6 +456,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         // needs the in-process ABI.
         startInfo.Environment["XGRID_PRESENT_FILTER"] = _settings.PresentationFilter;
         startInfo.Environment["XGRID_FPS_OVERLAY"] = _settings.FpsOverlay ? "1" : "0";
+        startInfo.Environment["XGRID_DIAGNOSTIC_OVERLAY"] =
+            _settings.DiagnosticOverlay ? "1" : "0";
         startInfo.Environment["XGRID_FPS_LIMIT"] =
             _settings.FrameRateLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         startInfo.Environment["XGRID_FRAME_SKIP"] = _settings.FrameSkip ? "1" : "0";

@@ -80,10 +80,11 @@ a **reference oracle** for validation. They are not the product path.
 - The core's own window is embedded in the game view and paints with its own
   swapchain. The shell copies no frames.
 - The shell publishes pad records to a named shared section.
-- Presentation filters, the FPS overlay, the presented frame-rate limit, frame
-  skipping, colour adjustments and integer scaling/overscan are core features
-  selected through the ABI (`xgrid_core_set_present_filter`,
-  `xgrid_core_set_fps_overlay`, `xgrid_core_set_fps_limit`,
+- Presentation filters, the FPS and diagnostics overlays, the presented
+  frame-rate limit, frame skipping, colour adjustments and integer
+  scaling/overscan are core features selected through the ABI
+  (`xgrid_core_set_present_filter`, `xgrid_core_set_fps_overlay`,
+  `xgrid_core_set_diagnostic_overlay`, `xgrid_core_set_fps_limit`,
   `xgrid_core_set_frame_skip`, `xgrid_core_set_color_adjust`,
   `xgrid_core_set_geometry`); the shell never touches a pixel.
 - Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
@@ -104,11 +105,11 @@ a **reference oracle** for validation. They are not the product path.
   (Linux/macOS) through `XGRID_INPUT_SHM`.
 - `XGRID_EMBED=1` asks the core to create its window hidden and titled
   `XGridCore`, ready for the shell to reparent without a flash.
-- `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`, `XGRID_FPS_LIMIT` and
-  `XGRID_FRAME_SKIP` carry the initial presentation selection. Colour and
-  geometry adjustments come from the generated `display.color` and
-  `display.geometry` sections; changing those live still needs the in-process
-  ABI.
+- `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`,
+  `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` carry the initial presentation
+  selection. Colour and geometry adjustments come from the generated
+  `display.color` and `display.geometry` sections; changing those live still
+  needs the in-process ABI.
 - `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the
@@ -218,7 +219,8 @@ receives or rewrites the input stream. See
 
 ## Core statistics
 
-`xgrid_core_get_stats()` returns a snapshot of the running machine:
+`xgrid_core_get_stats()` returns the original 56-byte snapshot of the running
+machine:
 
 ```text
 uint64 frame_count    guest flips since start
@@ -235,9 +237,17 @@ uint32 audio_padding_frames
 uint64 audio_underruns
 ```
 
+`xgrid_core_get_stats_ex()` adds a size-negotiated snapshot with p50/p95/p99
+and maximum guest frame times, a p99-derived 1% low, present-late count and
+worst lateness, and the last completed frame's texture-upload, surface
+download/upload, surface-to-texture fallback, shader-generation, pipeline-bind
+and inline-draw counters.
+
 The counters come from the core's frame and NV2A profiling state. The shell
-reads them for the Activity page; it never samples the picture. A separate
-process or an older core returns no snapshot.
+reads them for the Activity page, diagnostics overlay, and headless reports; it
+never samples the picture. A separate process reaches the same snapshots over
+the control channel's `STATS` command. An older core returns only the original
+snapshot.
 
 ## Save states
 

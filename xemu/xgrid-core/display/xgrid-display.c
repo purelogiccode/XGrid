@@ -44,6 +44,9 @@ static uint64_t g_frame;
 /* -1 means "not selected yet": the environment or the core config decides. */
 static atomic_int g_present_filter = ATOMIC_VAR_INIT(-1);
 static atomic_int g_present_overlay = ATOMIC_VAR_INIT(-1);
+static atomic_int g_diagnostic_overlay = ATOMIC_VAR_INIT(-1);
+static atomic_uint_fast64_t g_present_late_count = ATOMIC_VAR_INIT(0);
+static atomic_uint g_present_late_max_us = ATOMIC_VAR_INIT(0);
 static atomic_int g_present_brightness = ATOMIC_VAR_INIT(INT_MIN);
 static atomic_int g_present_contrast = ATOMIC_VAR_INIT(INT_MIN);
 static atomic_int g_present_saturation = ATOMIC_VAR_INIT(INT_MIN);
@@ -150,6 +153,55 @@ bool xgrid_present_overlay(void)
     value = enabled != NULL && enabled[0] == '1' ? 1 : 0;
     atomic_store_explicit(&g_present_overlay, value, memory_order_release);
     return value != 0;
+}
+
+void xgrid_present_set_diagnostic_overlay(bool enabled)
+{
+    atomic_store_explicit(&g_diagnostic_overlay, enabled ? 1 : 0,
+                          memory_order_release);
+}
+
+bool xgrid_present_diagnostic_overlay(void)
+{
+    int value = atomic_load_explicit(&g_diagnostic_overlay, memory_order_acquire);
+
+    if (value >= 0) {
+        return value != 0;
+    }
+
+    const char *enabled = getenv("XGRID_DIAGNOSTIC_OVERLAY");
+    value = enabled != NULL && enabled[0] == '1' ? 1 : 0;
+    atomic_store_explicit(&g_diagnostic_overlay, value, memory_order_release);
+    return value != 0;
+}
+
+void xgrid_present_note_late(uint32_t late_us)
+{
+    unsigned int previous;
+
+    if (late_us == 0) {
+        return;
+    }
+
+    atomic_fetch_add_explicit(&g_present_late_count, 1, memory_order_relaxed);
+    previous = atomic_load_explicit(&g_present_late_max_us, memory_order_relaxed);
+    while (late_us > previous &&
+           !atomic_compare_exchange_weak_explicit(
+               &g_present_late_max_us, &previous, late_us,
+               memory_order_relaxed, memory_order_relaxed)) {
+    }
+}
+
+void xgrid_present_get_late(uint64_t *count, uint32_t *max_us)
+{
+    if (count != NULL) {
+        *count = atomic_load_explicit(&g_present_late_count,
+                                      memory_order_relaxed);
+    }
+    if (max_us != NULL) {
+        *max_us = atomic_load_explicit(&g_present_late_max_us,
+                                       memory_order_relaxed);
+    }
 }
 
 int xgrid_present_set_color(int brightness, int contrast, int saturation,

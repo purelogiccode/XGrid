@@ -8,12 +8,18 @@ resolution, presentation pacing and host storage.
 ## Start with the frame-rate overlay
 
 Turn on **Settings → Graphics → Frame-rate overlay** (or **View → FPS Overlay**).
-The core draws the present rate and average frame time over the picture.
+The core draws the present rate and average frame time over the picture. For a
+deeper breakdown, turn on **Diagnostics Overlay**: it shows the guest flip rate
+separately from the output presentation rate, guest frame-time p95/p99 and 1%
+low, present lateness, draw calls, cache counters, VRAM, the renderer and audio
+counters.
 
-- A steady frame rate with low frame time means the host is keeping up.
-- A frame rate below the title's target with high frame time means the renderer
+- A steady guest rate with low frame time means the host is keeping up.
+- A guest rate below the title's target with high frame time means the renderer
   or host is the bottleneck.
-- A high frame rate with stutter can be a pacing or storage problem rather than
+- A high output rate with a low guest rate means the core is presenting the same
+  guest frame repeatedly; it does not mean the game is running faster.
+- A high guest rate with stutter can be a pacing or storage problem rather than
   a rendering problem.
 
 The overlay is a core feature. It is not a shell overlay and adds no frame copy.

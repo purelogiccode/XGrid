@@ -56,6 +56,12 @@ public sealed class EmulatorSettings
     public bool ShowFpsOverlay { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the core draws the diagnostics
+    /// overlay over the console picture.
+    /// </summary>
+    public bool ShowDiagnosticOverlay { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the console powers on when the
     /// shell opens. A command-line autostart still wins.
     /// </summary>
@@ -342,6 +348,7 @@ public sealed class EmulatorSettings
             Language = Language,
             XemuCorePath = XemuCorePath,
             ShowFpsOverlay = ShowFpsOverlay,
+            ShowDiagnosticOverlay = ShowDiagnosticOverlay,
             PowerOnAtStartup = PowerOnAtStartup,
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,

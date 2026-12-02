@@ -142,6 +142,20 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime.TryGetCoreStatistics(out stats);
     }
 
+    /// <summary>Reads the running machine's extended diagnostic counters.</summary>
+    /// <param name="stats">Receives the snapshot when the call succeeds.</param>
+    /// <returns>True when the running core filled the snapshot.</returns>
+    public bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats)
+    {
+        if (_runtime is null)
+        {
+            stats = default;
+            return false;
+        }
+
+        return _runtime.TryGetExtendedCoreStatistics(out stats);
+    }
+
     /// <summary>Gets the process id that hosts the core, or 0.</summary>
     public int ProcessId => _runtime?.ProcessId ?? 0;
 
@@ -319,6 +333,14 @@ public sealed class XemuCoreSession : IDisposable
     public bool TrySetFpsOverlay(bool enabled)
     {
         return _runtime?.TrySetFpsOverlay(enabled) == true;
+    }
+
+    /// <summary>Turns the core-drawn diagnostics overlay on or off.</summary>
+    /// <param name="enabled">True to draw the overlay.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetDiagnosticOverlay(bool enabled)
+    {
+        return _runtime?.TrySetDiagnosticOverlay(enabled) == true;
     }
 
     /// <summary>Caps presented frames per second (0 is unlimited).</summary>

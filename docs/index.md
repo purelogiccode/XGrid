@@ -32,7 +32,7 @@ change next.
 | **Shell** | Avalonia 12.2 application with Library, automatic game view, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states, disc changes and memory units |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
-| **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay, frame-rate limit and frame skip |
+| **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS and diagnostics overlays, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and host-pad mapping for players 1–4 (XInput on Windows, SDL3 on Linux X11; core SDL on Wayland/macOS), dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
@@ -69,7 +69,7 @@ Read [Media formats](guides/media.md).
 The emulator renders and presents every frame with its own swapchain. On Windows
 the core window is embedded in the game view; during presentation the shell
 never copies, filters or redraws the picture. Presentation filters and the FPS
-overlay are core features selected by the shell. In-process screenshots are
+and diagnostics overlays are core features selected by the shell. In-process screenshots are
 written by the core; a separate process is captured only when the user asks for
 a screenshot.
 

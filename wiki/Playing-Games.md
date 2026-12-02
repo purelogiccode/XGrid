@@ -86,7 +86,9 @@ XGrid from the library.
 ## Overlay
 
 **View → FPS Overlay** draws the core's present rate and average frame time over
-the picture. In-process hosting applies it live; a separate process applies it on
-the next launch.
+the picture. **View → Diagnostics Overlay** adds guest and output frame rates,
+frame times, draw calls, VRAM, renderer and audio statistics in a core-drawn
+panel. In-process hosting applies either toggle live; a separate process applies
+it on the next launch.
 
 Full guide: [Playing games](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/playing-games.md).

@@ -187,6 +187,7 @@ public static class XemuLaunchPlan
             MemoryCards = chihiro ? [] : [.. (settings.MemoryCards ?? [])],
             PresentationFilter = XemuPresentationFilter.Normalize(settings.Filter),
             FpsOverlay = settings.ShowFpsOverlay,
+            DiagnosticOverlay = settings.ShowDiagnosticOverlay,
             FrameRateLimit = settings.Graphics.FrameRateLimit,
             FrameSkip = settings.Graphics.FrameSkip,
             WorkingDirectory = workingDirectory,

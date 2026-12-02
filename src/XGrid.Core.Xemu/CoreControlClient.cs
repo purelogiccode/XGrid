@@ -156,6 +156,31 @@ internal sealed class CoreControlClient : IDisposable
         return true;
     }
 
+    /// <summary>Sends a command and decodes its base64 binary payload.</summary>
+    public bool TryGetBytes(string command, out byte[] value, out string problem)
+    {
+        ControlResponse response = Send(command);
+        if (!response.Ok)
+        {
+            value = [];
+            problem = response.Problem;
+            return false;
+        }
+
+        try
+        {
+            value = Convert.FromBase64String(response.Payload);
+            problem = string.Empty;
+            return true;
+        }
+        catch (FormatException)
+        {
+            value = [];
+            problem = "The core sent an invalid binary control response.";
+            return false;
+        }
+    }
+
     /// <summary>Encodes one string argument for the control protocol.</summary>
     public static string Encode(string text)
     {

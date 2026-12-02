@@ -658,6 +658,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
     {
         EmulatorSettings settings = Settings();
         settings.ShowFpsOverlay = true;
+        settings.ShowDiagnosticOverlay = true;
         settings.Graphics.FrameRateLimit = 60;
         settings.Graphics.FrameSkip = true;
 
@@ -665,6 +666,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
             settings, null, 640, 480, Path.Combine(_root, "work"));
 
         Assert.True(launch.FpsOverlay);
+        Assert.True(launch.DiagnosticOverlay);
         Assert.Equal(60, launch.FrameRateLimit);
         Assert.True(launch.FrameSkip);
         Assert.Empty(launch.Validate());

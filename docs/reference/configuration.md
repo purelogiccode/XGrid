@@ -133,6 +133,7 @@ The shell writes indented JSON. The main fields are:
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
 | `ShowFpsOverlay` | The core draws the frame-rate overlay over a running console. |
+| `ShowDiagnosticOverlay` | The core draws the diagnostics overlay over a running console. |
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
 | `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
 | `SaveStateOnExit` | Write the `xgrid-session` snapshot before stopping the console. |
@@ -220,10 +221,11 @@ When network play is active, `[net]` replaces the core's NAT with a loopback UDP
 Ethernet tunnel; the shell's bridge supplies DHCP (`10.77.0.100` or
 `10.77.0.101`), ARP and the gateway, and relays frames through the lobby.
 
-The presentation filter, FPS overlay, frame-rate limit and frame-skip choice are
-selected outside the TOML: through the in-process ABI, or through the
-`XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`, `XGRID_FPS_LIMIT` and
-`XGRID_FRAME_SKIP` environment variables for a separate core process.
+The presentation filter, FPS and diagnostics overlays, frame-rate limit and
+frame-skip choice are selected outside the TOML: through the in-process ABI, or
+through the `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
+`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP`
+environment variables for a separate core process.
 
 ### Core capability manifest
 
@@ -254,6 +256,7 @@ fall back.
 | `XGRID_CONTROL_TOKEN` | Per-launch token the shell uses to authenticate to the control channel. |
 | `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
 | `XGRID_FPS_OVERLAY` | `1` draws the core FPS/frame-time overlay. |
+| `XGRID_DIAGNOSTIC_OVERLAY` | `1` draws the core diagnostics overlay. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second; `0` or unset is unlimited. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set. |
 | `XGRID_LOG_DIRECTORY` | Log folder (default: `XGrid/logs` under the per-user local application data). |

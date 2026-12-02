@@ -63,6 +63,18 @@ void xgrid_present_set_overlay(bool enabled);
 /** Returns true when the core should draw the frame-rate overlay. */
 bool xgrid_present_overlay(void);
 
+/** Enables or disables the core-drawn diagnostics overlay. */
+void xgrid_present_set_diagnostic_overlay(bool enabled);
+
+/** Returns true when the core should draw the diagnostics overlay. */
+bool xgrid_present_diagnostic_overlay(void);
+
+/** Records one presentation that missed its deadline. */
+void xgrid_present_note_late(uint32_t late_us);
+
+/** Reads the accumulated late-presentation count and worst lateness. */
+void xgrid_present_get_late(uint64_t *count, uint32_t *max_us);
+
 /** Brightness, contrast and saturation use a -100..100 percentage range. */
 #define XGRID_COLOR_MIN (-100)
 #define XGRID_COLOR_MAX 100

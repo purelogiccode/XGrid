@@ -139,6 +139,18 @@ static bool control_write_ok_string(ControlClient *client, const char *text)
     return ok;
 }
 
+static bool control_write_ok_data(ControlClient *client, const void *data,
+                                  size_t length)
+{
+    gchar *encoded = g_base64_encode(data, length);
+    gchar *line = g_strdup_printf("OK %s\n", encoded);
+    bool ok = control_write_line(client, line);
+
+    g_free(line);
+    g_free(encoded);
+    return ok;
+}
+
 static char *control_decode_arg(const char *text)
 {
     gsize length = 0;
@@ -521,6 +533,15 @@ static bool control_command(ControlClient *client, char *line)
         int status = xgrid_core_request_screenshot();
         keep_going = status == 0 ? control_write_ok(client) :
                                    control_write_error(client, status);
+    } else if (strcmp(parts[0], "STATS") == 0 && count == 1) {
+        XGridCoreStatsEx stats;
+        int status = xgrid_core_get_stats_ex(&stats, sizeof(stats));
+
+        keep_going = status == 0
+                         ? control_write_ok_data(
+                               client, &stats,
+                               MIN(stats.struct_size, (uint32_t)sizeof(stats)))
+                         : control_write_error(client, status);
     } else {
         keep_going = control_write_error(client, -2);
     }

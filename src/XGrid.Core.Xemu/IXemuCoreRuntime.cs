@@ -73,6 +73,13 @@ public interface IXemuCoreRuntime : IDisposable
     /// <param name="stats">Receives the snapshot when the call succeeds.</param>
     bool TryGetCoreStatistics(out CoreStatistics stats);
 
+    /// <summary>
+    /// Reads the running machine's extended diagnostic counters. Returns false
+    /// when this hosting mode or core build does not expose them.
+    /// </summary>
+    /// <param name="stats">Receives the snapshot when the call succeeds.</param>
+    bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats);
+
     /// <summary>Starts the machine.</summary>
     void Start();
 
@@ -96,6 +103,13 @@ public interface IXemuCoreRuntime : IDisposable
     /// </summary>
     /// <param name="enabled">True to draw the overlay.</param>
     bool TrySetFpsOverlay(bool enabled);
+
+    /// <summary>
+    /// Enables or disables the core-drawn diagnostics overlay. Returns false
+    /// when this hosting mode cannot change it while the machine runs.
+    /// </summary>
+    /// <param name="enabled">True to draw the diagnostics overlay.</param>
+    bool TrySetDiagnosticOverlay(bool enabled);
 
     /// <summary>
     /// Caps presented frames per second (0 is unlimited). Returns false when

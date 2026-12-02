@@ -339,6 +339,9 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets a value indicating whether the core draws the frame-rate overlay.</summary>
     public bool FpsOverlay { get; init; }
 
+    /// <summary>Gets a value indicating whether the core draws the diagnostics overlay.</summary>
+    public bool DiagnosticOverlay { get; init; }
+
     /// <summary>
     /// Gets the presented frame-rate limit. 0 is unlimited (the historical
     /// behavior); 1..1000 caps how often the core presents the latest frame.

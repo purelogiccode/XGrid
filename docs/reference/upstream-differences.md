@@ -246,16 +246,18 @@ selection. XGrid keeps the picture in the core and adds:
 - final-blit brightness, contrast, saturation and gamma adjustments, integer
   scaling and overscan cropping; the shell selects them through the ABI and the
   core applies them to its own picture;
-- an ImGui FPS/frame-time overlay drawn by the core;
+- an ImGui FPS/frame-time overlay drawn by the core, plus a diagnostics panel
+  with guest and output frame rates, frame times, draw calls, VRAM, renderer and
+  audio statistics;
 - a core-side presentation pacer with an unlimited or fixed frame-rate limit and
   optional skipping of missed presentation deadlines;
 - a headless `XGDS` sink for frame counting;
 - a core-side screenshot request that writes the PNG without the shell reading
   a frame.
 
-The shell selects the filter/overlay/pacing through the ABI (or
-`XGRID_PRESENT_FILTER`/`XGRID_FPS_OVERLAY`/`XGRID_FPS_LIMIT`/`XGRID_FRAME_SKIP`
-for a separate process). Colour and geometry use
+The shell selects the filter/overlays/pacing through the ABI (or
+`XGRID_PRESENT_FILTER`/`XGRID_FPS_OVERLAY`/`XGRID_DIAGNOSTIC_OVERLAY`/
+`XGRID_FPS_LIMIT`/`XGRID_FRAME_SKIP` for a separate process). Colour and geometry use
 `xgrid_core_set_color_adjust` and `xgrid_core_set_geometry`, or the
 `display.color` and `display.geometry` sections of `xemu.toml`. No shell frame
 canvas or per-frame Avalonia copy exists.

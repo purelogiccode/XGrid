@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 
@@ -60,6 +61,39 @@ public sealed record HeadlessReport
     /// <summary>Gets the average interval between presented frames, in milliseconds.</summary>
     public double FrameTimeMs => Fps > 0 ? 1000.0 / Fps : 0;
 
+    /// <summary>Gets the median guest frame time, or null on an older core.</summary>
+    public double? FrameTimeP50Ms { get; init; }
+
+    /// <summary>Gets the p95 guest frame time, or null on an older core.</summary>
+    public double? FrameTimeP95Ms { get; init; }
+
+    /// <summary>Gets the p99 guest frame time, or null on an older core.</summary>
+    public double? FrameTimeP99Ms { get; init; }
+
+    /// <summary>Gets the average rate of the slowest 1% of guest frames.</summary>
+    public uint? OnePercentLowFps { get; init; }
+
+    /// <summary>Gets the number of presentations that missed their deadline.</summary>
+    public uint? PresentLateCount { get; init; }
+
+    /// <summary>Gets the worst presentation lateness in milliseconds.</summary>
+    public double? PresentLateMaxMs { get; init; }
+
+    /// <summary>Gets texture uploads in the last completed guest frame.</summary>
+    public uint? TextureUploads { get; init; }
+
+    /// <summary>Gets surface downloads in the last completed guest frame.</summary>
+    public uint? SurfaceDownloads { get; init; }
+
+    /// <summary>Gets surface uploads in the last completed guest frame.</summary>
+    public uint? SurfaceUploads { get; init; }
+
+    /// <summary>Gets surface-to-texture CPU fallbacks in the last completed guest frame.</summary>
+    public uint? SurfaceToTextureFallbacks { get; init; }
+
+    /// <summary>Gets shader generations in the last completed guest frame.</summary>
+    public uint? ShaderGenerations { get; init; }
+
     /// <summary>Gets why the run stopped: <c>duration</c>, <c>frames</c>, <c>core</c> or <c>cancel</c>.</summary>
     public string Stop { get; init; } = string.Empty;
 
@@ -76,23 +110,37 @@ public sealed record HeadlessReport
         string size = Width.ToString(CultureInfo.InvariantCulture)
                       + "x"
                       + Height.ToString(CultureInfo.InvariantCulture);
-        return string.Join(
-                   Environment.NewLine,
-                   "xgrid: core=" + Core,
-                   "xgrid: disc=" + (string.IsNullOrEmpty(Disc) ? "(dashboard)" : Disc),
-                   "xgrid: renderer=" + Renderer
-                   + " scale=" + SurfaceScale.ToString(CultureInfo.InvariantCulture)
-                   + " filtering=" + Filtering
-                   + " filter=" + PresentationFilter
-                   + " size=" + size,
-                   "xgrid: audio=" + Audio,
-                   "xgrid: frames=" + Frames.ToString(CultureInfo.InvariantCulture)
-                   + " seconds=" + Seconds.ToString("0.00", CultureInfo.InvariantCulture)
-                   + " firstFrame=" + FirstFrameSeconds.ToString("0.00", CultureInfo.InvariantCulture)
-                   + " fps=" + Fps.ToString("0.00", CultureInfo.InvariantCulture)
-                   + " frameTime=" + FrameTimeMs.ToString("0.00", CultureInfo.InvariantCulture) + "ms"
-                   + " stop=" + Stop
-                   + " exit=" + ExitCode.ToString(CultureInfo.InvariantCulture)) + Environment.NewLine;
+        var lines = new List<string>
+        {
+            "xgrid: core=" + Core,
+            "xgrid: disc=" + (string.IsNullOrEmpty(Disc) ? "(dashboard)" : Disc),
+            "xgrid: renderer=" + Renderer
+            + " scale=" + SurfaceScale.ToString(CultureInfo.InvariantCulture)
+            + " filtering=" + Filtering
+            + " filter=" + PresentationFilter
+            + " size=" + size,
+            "xgrid: audio=" + Audio,
+            "xgrid: frames=" + Frames.ToString(CultureInfo.InvariantCulture)
+            + " seconds=" + Seconds.ToString("0.00", CultureInfo.InvariantCulture)
+            + " firstFrame=" + FirstFrameSeconds.ToString("0.00", CultureInfo.InvariantCulture)
+            + " fps=" + Fps.ToString("0.00", CultureInfo.InvariantCulture)
+            + " frameTime=" + FrameTimeMs.ToString("0.00", CultureInfo.InvariantCulture) + "ms"
+            + " stop=" + Stop
+            + " exit=" + ExitCode.ToString(CultureInfo.InvariantCulture),
+        };
+
+        if (FrameTimeP50Ms is { } p50)
+        {
+            lines.Add(
+                "xgrid: frameTimes p50=" + p50.ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms p95=" + (FrameTimeP95Ms ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms p99=" + (FrameTimeP99Ms ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms onePercentLow=" + (OnePercentLowFps ?? 0).ToString(CultureInfo.InvariantCulture)
+                + "fps late=" + (PresentLateCount ?? 0).ToString(CultureInfo.InvariantCulture)
+                + " maxLate=" + (PresentLateMaxMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture) + "ms");
+        }
+
+        return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
 
     /// <summary>Serializes the report as indented JSON.</summary>

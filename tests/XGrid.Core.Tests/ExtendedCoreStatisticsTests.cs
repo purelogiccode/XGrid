@@ -1,0 +1,50 @@
+using System.Runtime.InteropServices;
+using XGrid.Core.Xemu;
+using Xunit;
+
+namespace XGrid.Core.Tests;
+
+/// <summary>Pins the managed mirror of the extended core statistics ABI.</summary>
+public sealed class ExtendedCoreStatisticsTests
+{
+    [Fact]
+    public void LayoutMatchesTheNativeSnapshot()
+    {
+        Assert.Equal(128, Marshal.SizeOf<ExtendedCoreStatistics>());
+        Assert.Equal(0, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.StructSize)).ToInt32());
+        Assert.Equal(8, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameCount)).ToInt32());
+        Assert.Equal(56, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioUnderruns)).ToInt32());
+        Assert.Equal(64, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameTimeP50Microseconds)).ToInt32());
+        Assert.Equal(120, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InlineDraws)).ToInt32());
+    }
+
+    [Fact]
+    public void ToCoreStatisticsKeepsTheCompatibleFields()
+    {
+        var extended = new ExtendedCoreStatistics
+        {
+            FrameCount = 42,
+            FrameRate = 30,
+            FrameTimeMicroseconds = 33333,
+            DrawCalls = 17,
+            VramBytes = 64 * 1024 * 1024,
+            TitleId = 0x54540001,
+            AudioMode = 1,
+            AudioBufferFrames = 970,
+            AudioFrequency = 44100,
+            AudioPaddingFrames = 500,
+            AudioUnderruns = 3,
+        };
+
+        CoreStatistics basic = extended.ToCoreStatistics();
+
+        Assert.Equal(42UL, basic.FrameCount);
+        Assert.Equal(30U, basic.FrameRate);
+        Assert.Equal(33333U, basic.FrameTimeMicroseconds);
+        Assert.Equal(17U, basic.DrawCalls);
+        Assert.Equal(64U, basic.VramMegabytes);
+        Assert.Equal("54540001", basic.TitleIdText);
+        Assert.Equal("shared", basic.AudioModeText);
+        Assert.Equal(3UL, basic.AudioUnderruns);
+    }
+}

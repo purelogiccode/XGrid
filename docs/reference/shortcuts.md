@@ -60,7 +60,7 @@ All bindings except **Space** are configurable in **Settings → Input**. See
 | --- | --- |
 | **File** | Open Disc…, Open Chihiro GD-ROM…, Choose Disc Image…, Eject Disc, Open Config Folder, Open Screenshots Folder, Open Recordings Folder, Exit |
 | **Emulation** | Power On / Off, Stop, Pause / Resume, Step One Frame, Record Input / Stop Input Recording, Replay Input / Stop Input Replay, Save State (slot submenu), Load State, Delete State, Fullscreen |
-| **View** | Library, Settings, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Save Instant Replay, Show Log Dock, FPS Overlay, Fullscreen |
+| **View** | Library, Screenshots, Settings, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Save Instant Replay, Show Log Dock, FPS Overlay, Diagnostics Overlay, Fullscreen |
 | **Help** | About XGrid |
 
 `Ctrl+O`, `F8`, `F9` and `Ctrl+F9` are also exposed in the File and View menus.

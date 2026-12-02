@@ -23,6 +23,7 @@ public sealed class HeadlessReportTests
         Assert.Contains("size=1280x960", text, System.StringComparison.Ordinal);
         Assert.Contains("audio=none", text, System.StringComparison.Ordinal);
         Assert.Contains("frames=1800 seconds=30.00 firstFrame=1.50 fps=60.00 frameTime=16.67ms stop=duration exit=0", text, System.StringComparison.Ordinal);
+        Assert.Contains("frameTimes p50=16.00ms p95=17.00ms p99=18.00ms onePercentLow=55fps late=2 maxLate=4.00ms", text, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -41,6 +42,12 @@ public sealed class HeadlessReportTests
         Assert.Equal("duration", root.GetProperty("stop").GetString());
         Assert.Equal(0, root.GetProperty("result").GetInt32());
         Assert.True(root.TryGetProperty("presentationFilter", out _));
+        Assert.Equal(16.0, root.GetProperty("frameTimeP50Ms").GetDouble(), 3);
+        Assert.Equal(17.0, root.GetProperty("frameTimeP95Ms").GetDouble(), 3);
+        Assert.Equal(18.0, root.GetProperty("frameTimeP99Ms").GetDouble(), 3);
+        Assert.Equal(55U, root.GetProperty("onePercentLowFps").GetUInt32());
+        Assert.Equal(2U, root.GetProperty("presentLateCount").GetUInt32());
+        Assert.Equal(4.0, root.GetProperty("presentLateMaxMs").GetDouble(), 3);
     }
 
     private static HeadlessReport Sample()
@@ -59,6 +66,17 @@ public sealed class HeadlessReportTests
             Seconds = 30,
             FirstFrameSeconds = 1.5,
             Fps = 60,
+            FrameTimeP50Ms = 16,
+            FrameTimeP95Ms = 17,
+            FrameTimeP99Ms = 18,
+            OnePercentLowFps = 55,
+            PresentLateCount = 2,
+            PresentLateMaxMs = 4,
+            TextureUploads = 3,
+            SurfaceDownloads = 4,
+            SurfaceUploads = 5,
+            SurfaceToTextureFallbacks = 1,
+            ShaderGenerations = 2,
             Stop = "duration",
             ExitCode = 0,
             Result = 0,

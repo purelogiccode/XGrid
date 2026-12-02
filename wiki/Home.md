@@ -58,8 +58,8 @@ display/input plumbing, screenshots and packaging.
 - **Media:** ISO/XISO (optimized or full Redump), compressed CHD, CCI, ZArchive
   (entry form or file tree), raw/qcow2 HDD.
 - **Display:** core-owned picture, presentation filters, colour adjustments,
-  integer scaling and overscan, FPS overlay, frame-rate limit and skip,
-  screenshots, video recording with instant replay and `.xgin` input
+  integer scaling and overscan, FPS and diagnostics overlays, frame-rate limit
+  and skip, screenshots, video recording with instant replay and `.xgin` input
   recording/replay.
 - **Console profile:** EEPROM region, language and video standard without hand
   editing; auto region from the disc certificate.

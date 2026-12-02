@@ -33,8 +33,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
   recording/replay and snapshot ABI.
 - `xemu/xgrid-core/block/` — `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar` and
   shared XDVDFS/XGD detection.
-- `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, FPS overlay and
-  the headless `XGDS` frame sink.
+- `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, FPS and diagnostics overlays and the headless `XGDS` frame sink.
 - `xemu/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and virtual-time replayer.
 - `xemu/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `xemu/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
