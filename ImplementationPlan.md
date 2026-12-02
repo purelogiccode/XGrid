@@ -512,9 +512,10 @@ launch.
       touch the four manual slots.
 - [ ] On the next launch, offer Resume. Declining, or a successful resume,
       deletes the snapshot.
-- [ ] Record the core build, title ID and timestamp beside the snapshot. Warn
-      when the build differs and let the user cancel instead of failing during
-      the load.
+- [x] Record the core build, title ID and timestamp beside the snapshot. The
+      shell writes `xemu/xgrid-session.json`; a build, title or HDD mismatch
+      skips automatic resume with an Activity warning and leaves the snapshot
+      in the store for a later matching launch.
 - [ ] Test a crash, a forced power loss and a core rebase.
 
 Acceptance: a crashed or cleanly stopped session offers the last stable snapshot

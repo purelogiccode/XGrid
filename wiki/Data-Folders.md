@@ -31,6 +31,7 @@ Override the shell folder with `--data-dir <path>` or
     xemu.toml
     xgrid.log
     xgrid-control.port
+    xgrid-session.json
     audio.wav
     d3d11-shader-cache/
     vulkan-cache/

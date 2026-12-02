@@ -76,6 +76,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _sessionResumeFound;
     private long _sessionResumeNotBefore;
     private int _sessionLoadAttempts;
+    private readonly SessionStateStore _sessionStateStore = new();
+    private string _activeCorePath = string.Empty;
+    private string _activeCoreVersion = string.Empty;
+    private string _activeHddPath = string.Empty;
     private bool _windowReady;
     private SaveStateRunner? _saveStates;
     private PlaybackController? _playback;
@@ -1305,6 +1309,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             + $"diagnostics={launch.DiagnosticOverlay} "
             + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled}");
         _core.Start(launch);
+        _activeCorePath = launch.CorePath;
+        _activeCoreVersion = CoreCapabilities.Read(launch.CorePath)?.Version ?? string.Empty;
+        _activeHddPath = launch.HddPath;
         BeginTitlePatches(game, effective);
         ApplyInstantReplaySetting();
         _saveStates = new SaveStateRunner(_core.SaveStates);
@@ -3765,6 +3772,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && _sessionSavePending)
         {
             _sessionSavePending = false;
+            if (result.Succeeded)
+            {
+                _sessionStateStore.Save(BuildSessionStateMetadata());
+            }
+
             StatusText = "Stopping";
             StatusDetail = result.Succeeded
                 ? "Session state saved. Powering off..."
@@ -3782,6 +3794,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 _loadSessionWhenReady = false;
                 _sessionLoadAttempts = 0;
+
+                string? mismatch = DescribeSessionMismatch();
+                if (mismatch is not null)
+                {
+                    AddLog(LogLevel.Warning, "Not resuming the saved session: " + mismatch, reportBug: false);
+                    ShowToast("The saved session was not resumed.");
+                    return;
+                }
+
                 _sessionResumeFound = true;
                 AddLog(LogLevel.Info, "Saved session found; it will resume after the console boots.");
             }
@@ -3800,10 +3821,50 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         if (result.Succeeded
+            && session
+            && operation == XemuSaveStateOperation.Delete)
+        {
+            _sessionStateStore.Delete();
+        }
+
+        if (result.Succeeded
             && operation is XemuSaveStateOperation.Save or XemuSaveStateOperation.Delete)
         {
             _ = runner.TryRefresh(out _);
         }
+    }
+
+    private SessionStateMetadata BuildSessionStateMetadata()
+    {
+        return new SessionStateMetadata
+        {
+            CoreVersion = _activeCoreVersion,
+            CorePath = _activeCorePath,
+            TitleId = CurrentGame?.TitleId ?? 0,
+            Title = CurrentGame?.Title ?? "Xbox dashboard",
+            DiscPath = CurrentGame?.LaunchPath ?? string.Empty,
+            HddPath = _activeHddPath,
+            SavedAtUtc = DateTimeOffset.UtcNow,
+        };
+    }
+
+    private string? DescribeSessionMismatch()
+    {
+        if (!_sessionStateStore.Exists)
+        {
+            // Snapshots written before the sidecar existed stay resumable.
+            return null;
+        }
+
+        if (!_sessionStateStore.TryLoad(out SessionStateMetadata metadata))
+        {
+            return "the session sidecar could not be read";
+        }
+
+        return metadata.DescribeIncompatibility(
+            _activeCoreVersion,
+            CurrentGame?.TitleId ?? 0,
+            _activeHddPath);
     }
 
     private static bool CoverSettingsChanged(CoverSettings previous, CoverSettings current)

@@ -1,0 +1,92 @@
+using System;
+using System.IO;
+
+namespace XGrid.Frontend.Avalonia.Services;
+
+/// <summary>
+/// Compatibility record for the automatic session snapshot. The snapshot lives
+/// in the core's qcow2 store; this sidecar records which build and title wrote
+/// it so a later launch does not load an incompatible machine state.
+/// </summary>
+public sealed class SessionStateMetadata
+{
+    /// <summary>The sidecar format written by this build.</summary>
+    public const int CurrentSchemaVersion = 1;
+
+    /// <summary>Gets or sets the sidecar format version.</summary>
+    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+
+    /// <summary>Gets or sets the core version that wrote the snapshot.</summary>
+    public string CoreVersion { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the core executable path used for the save.</summary>
+    public string CorePath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the guest title id, or 0 for the dashboard.</summary>
+    public uint TitleId { get; set; }
+
+    /// <summary>Gets or sets the guest title shown when this snapshot was saved.</summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the disc image path, or an empty string for the dashboard.</summary>
+    public string DiscPath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the hard-disk image path used for the save.</summary>
+    public string HddPath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets when the snapshot was saved.</summary>
+    public DateTimeOffset SavedAtUtc { get; set; }
+
+    /// <summary>
+    /// Explains why this sidecar cannot be resumed by the current launch, or
+    /// null when the core build and title are compatible.
+    /// </summary>
+    /// <param name="coreVersion">Core version of the current launch.</param>
+    /// <param name="titleId">Current guest title id, or 0 for the dashboard.</param>
+    /// <param name="hddPath">Current hard-disk path, or an empty string.</param>
+    /// <returns>A readable mismatch description, or null when compatible.</returns>
+    public string? DescribeIncompatibility(
+        string coreVersion,
+        uint titleId,
+        string hddPath)
+    {
+        if (!string.IsNullOrWhiteSpace(CoreVersion)
+            && !string.IsNullOrWhiteSpace(coreVersion)
+            && !string.Equals(CoreVersion, coreVersion, StringComparison.Ordinal))
+        {
+            return $"the snapshot was written by core {CoreVersion}, this launch uses {coreVersion}";
+        }
+
+        if (TitleId != 0 && titleId != 0 && TitleId != titleId)
+        {
+            string savedTitle = string.IsNullOrWhiteSpace(Title) ? $"title {TitleId:X8}" : Title;
+            return $"the snapshot belongs to {savedTitle}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(HddPath)
+            && !string.IsNullOrWhiteSpace(hddPath)
+            && !PathEquals(HddPath, hddPath))
+        {
+            return "the snapshot belongs to a different hard-disk image";
+        }
+
+        return null;
+    }
+
+    private static bool PathEquals(string left, string right)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        try
+        {
+            return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), comparison);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+                                              or NotSupportedException
+                                              or PathTooLongException)
+        {
+            return string.Equals(left, right, comparison);
+        }
+    }
+}

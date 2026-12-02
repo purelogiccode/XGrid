@@ -46,6 +46,9 @@ Power On / Off starts the dashboard.
 - The console finishes early boot first, so the dashboard may appear for about
   12 seconds before the snapshot restores.
 - A missing or unreadable snapshot falls back to a normal boot.
+- `xemu/xgrid-session.json` records the core build, title, disc, HDD and save
+  time. A build, title or HDD mismatch skips automatic resume with an Activity
+  warning; the snapshot stays for a later launch with a matching configuration.
 
 ## Caveats
 
