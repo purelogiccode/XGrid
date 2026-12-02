@@ -191,6 +191,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Settings = new SettingsViewModel(this);
         MemoryCards = new MemoryCardsViewModel(this);
         Library = new LibraryViewModel(this);
+        Screenshots = new ScreenshotsViewModel(this);
         Logs = new LogsViewModel(this);
         About = new AboutViewModel(this);
 
@@ -201,6 +202,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         [
             new NavigationItem(PageKind.Library, "Library", AppIcons.Library, Library),
             new NavigationItem(PageKind.Game, "Game", AppIcons.Home, Game),
+            new NavigationItem(PageKind.Screenshots, "Screenshots", AppIcons.Camera, Screenshots),
             new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
             new NavigationItem(PageKind.Logs, "Activity", AppIcons.Logs, Logs),
@@ -222,6 +224,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the library page.</summary>
     public LibraryViewModel Library { get; }
+
+    /// <summary>Gets the screenshots page.</summary>
+    public ScreenshotsViewModel Screenshots { get; }
 
     /// <summary>Gets the settings page.</summary>
     public SettingsViewModel Settings { get; }
@@ -274,6 +279,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the library page is selected.</summary>
     public bool IsLibraryPage => SelectedNavigationItem?.Kind == PageKind.Library;
+
+    /// <summary>Gets a value indicating whether the screenshots page is selected.</summary>
+    public bool IsScreenshotsPage => SelectedNavigationItem?.Kind == PageKind.Screenshots;
 
     /// <summary>Gets a value indicating whether the settings page is selected.</summary>
     public bool IsSettingsPage => SelectedNavigationItem?.Kind == PageKind.Settings;
@@ -671,6 +679,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StopGamepadVibration();
         _core.Dispose();
         Library.Dispose();
+        Screenshots.Dispose();
         foreach (IHostPadReader? reader in _gamepads)
         {
             reader?.Dispose();
@@ -1551,7 +1560,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             AddLog(LogLevel.Info, "Screenshot saved to " + path);
             ShowToast("Screenshot saved: " + Path.GetFileName(path));
-            Library.RefreshScreenshots();
+            Screenshots.RefreshScreenshots();
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -1595,7 +1604,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 {
                     AddLog(LogLevel.Info, "Screenshot saved to " + newest);
                     ShowToast("Screenshot saved: " + name);
-                    Library.RefreshScreenshots();
+                    Screenshots.RefreshScreenshots();
                 });
                 return;
             }
@@ -3398,6 +3407,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(IsGamePage));
         OnPropertyChanged(nameof(IsLibraryPage));
+        OnPropertyChanged(nameof(IsScreenshotsPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(IsMemoryCardsPage));
         OnPropertyChanged(nameof(IsLogsPage));
@@ -3412,9 +3422,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             MemoryCards.OnNavigatedTo();
         }
-        else if (value?.Kind == PageKind.Library)
+        else if (value?.Kind == PageKind.Screenshots)
         {
-            Library.RefreshScreenshots();
+            Screenshots.OnNavigatedTo();
         }
     }
 

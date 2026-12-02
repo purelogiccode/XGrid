@@ -33,6 +33,9 @@ public enum PageKind
     /// <summary>Game library.</summary>
     Library,
 
+    /// <summary>Saved screenshot captures.</summary>
+    Screenshots,
+
     /// <summary>Emulator settings.</summary>
     Settings,
 

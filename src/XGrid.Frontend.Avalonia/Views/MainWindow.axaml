@@ -112,6 +112,8 @@
       <MenuItem Header="View" ToolTip.Tip="Switch pages, the log dock and the layout.">
         <MenuItem Header="Library" Click="OnMenuLibrary"
                   ToolTip.Tip="Show the game library" />
+        <MenuItem Header="Screenshots" Click="OnMenuScreenshots"
+                  ToolTip.Tip="Recent captures (F8). Click a picture to open it." />
         <MenuItem Header="Settings" Click="OnMenuSettings"
                   ToolTip.Tip="Show the settings page" />
         <MenuItem Header="Memory cards" Click="OnMenuMemoryCards"
@@ -245,6 +247,12 @@
               <TextBlock Text="Cards" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Button Classes="toolbar" Click="OnMenuScreenshots" ToolTip.Tip="Browse saved screenshots">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Camera}" />
+              <TextBlock Text="Shots" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
 
           <Border Width="1" Margin="7,6" Background="{DynamicResource XgBorderBrush}" />
 
@@ -321,6 +329,7 @@
          window that must not be destroyed when the user opens settings. -->
     <Grid Grid.Row="2" Margin="{Binding PageMargin}">
       <views:LibraryView DataContext="{Binding Library}" IsVisible="{Binding IsActive}" />
+      <views:ScreenshotsView DataContext="{Binding Screenshots}" IsVisible="{Binding IsActive}" />
       <views:GameView DataContext="{Binding Game}" IsVisible="{Binding IsActive}" />
       <views:MemoryCardsView DataContext="{Binding MemoryCards}" IsVisible="{Binding IsActive}" />
       <views:SettingsView DataContext="{Binding Settings}" IsVisible="{Binding IsActive}" />

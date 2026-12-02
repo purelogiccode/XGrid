@@ -153,9 +153,9 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 Open the folder with **View → Open screenshots folder**. See
 [Screenshots](screenshots.md) for file names and sharing notes.
 
-The Library page shows the newest captures as a thumbnail strip. Click a picture
-to open it, use **Refresh** to re-read the folder, or **Open folder** to browse
-the PNGs.
+Open **View → Screenshots** to browse captures in the dedicated gallery page.
+Click a picture to open it, use **Refresh** to re-read the folder, or **Open
+folder** to browse the PNGs.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264) and
 **Ctrl+F9** saves the last moments from the replay buffer. The core samples the

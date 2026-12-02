@@ -11,13 +11,16 @@ namespace XGrid.Frontend.Avalonia.Services;
 public readonly record struct ScreenshotFile(string Path, DateTime CapturedAt);
 
 /// <summary>
-/// Lists the screenshots the shell has written, newest first, so the Library
-/// can show them without exposing the data folder layout.
+/// Lists the screenshots the shell has written, newest first, so the
+/// Screenshots page can show them without exposing the data folder layout.
 /// </summary>
 public static class ScreenshotLibrary
 {
-    /// <summary>The number of captures the Library shows at once.</summary>
+    /// <summary>The default number of captures returned to a caller.</summary>
     public const int DefaultLimit = 24;
+
+    /// <summary>The number of captures the Screenshots page shows at once.</summary>
+    public const int PageLimit = 120;
 
     /// <summary>
     /// Reads the capture folder. A missing folder is an empty library; a file

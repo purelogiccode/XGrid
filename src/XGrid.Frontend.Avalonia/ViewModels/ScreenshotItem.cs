@@ -11,8 +11,8 @@ using XGrid.Frontend.Avalonia.Services;
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
 /// <summary>
-/// One capture in the Library's screenshot strip: a thumbnail decoded from the
-/// PNG, the capture time, and the commands to open the file or its folder.
+/// One capture in the Screenshots page: a thumbnail decoded from the PNG, the
+/// capture time, and the command to open the file.
 /// </summary>
 public sealed class ScreenshotItem : IDisposable
 {

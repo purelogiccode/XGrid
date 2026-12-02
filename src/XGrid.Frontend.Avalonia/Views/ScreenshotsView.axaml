@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:local="using:XGrid.Frontend.Avalonia"
+             x:Class="XGrid.Frontend.Avalonia.Views.ScreenshotsView"
+             x:DataType="vm:ScreenshotsViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Screenshots" Classes="h1" />
+        <TextBlock Classes="body"
+                   TextWrapping="Wrap"
+                   Text="Recent captures (F8). Click a picture to open it." />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="ghost"
+              Content="Refresh"
+              Command="{Binding RefreshScreenshotsCommand}"
+              ToolTip.Tip="Re-read the screenshots folder" />
+      <Button Grid.Column="2"
+              Classes="ghost"
+              Content="Open folder"
+              Command="{Binding OpenFolderCommand}"
+              ToolTip.Tip="Show the screenshots folder in the file manager" />
+    </Grid>
+
+    <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsEmpty}">
+      <StackPanel Spacing="10"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="480">
+        <PathIcon Data="{x:Static local:AppIcons.Camera}"
+                  Width="34"
+                  Height="34"
+                  Foreground="{DynamicResource XgTextMutedBrush}" />
+        <TextBlock Text="No screenshots yet" Classes="h3" HorizontalAlignment="Center" />
+        <Button Classes="primary"
+                Content="Open folder"
+                Command="{Binding OpenFolderCommand}"
+                HorizontalAlignment="Center"
+                ToolTip.Tip="Show the screenshots folder in the file manager" />
+      </StackPanel>
+    </Border>
+
+    <ScrollViewer Grid.Row="1"
+                  IsVisible="{Binding HasScreenshots}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Screenshots}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ScreenshotItem">
+            <Button Classes="subtle"
+                    Padding="0"
+                    Margin="0,0,12,12"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Command="{Binding OpenCommand}"
+                    ToolTip.Tip="{Binding FileName}">
+              <Border Classes="card" Width="288" Padding="8">
+                <StackPanel Spacing="6">
+                  <Border Height="162"
+                          CornerRadius="4"
+                          ClipToBounds="True"
+                          Background="#050608">
+                    <Image Source="{Binding Thumbnail}"
+                           Stretch="UniformToFill"
+                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                  </Border>
+                  <TextBlock Text="{Binding FileName}"
+                             Classes="mono"
+                             FontSize="11"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding CapturedText}" Classes="hint" FontSize="10" />
+                </StackPanel>
+              </Border>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

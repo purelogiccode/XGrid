@@ -219,12 +219,9 @@ If a game appears but does not boot, see
 
 ## Screenshots
 
-The bottom of the library page shows the newest captures from
-`<data>/screenshots/` as thumbnails:
-
-- Click a picture to open it in the default image viewer.
-- **Refresh** re-reads the folder after captures are added or removed.
-- **Open folder** shows the PNGs in the file manager.
+Screenshots no longer occupy a strip under the game list. Use **View →
+Screenshots** to open the dedicated gallery page, where you can click a picture
+to open it, **Refresh** the folder, or **Open folder** in the file manager.
 
 **F8** saves the console picture while a game is running; with no console, it
 saves the shell window. See [Screenshots](screenshots.md).

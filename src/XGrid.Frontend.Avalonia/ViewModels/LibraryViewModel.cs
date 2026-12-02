@@ -24,8 +24,6 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private readonly List<GameListItem> _visible = [];
     private readonly CoverArtCache _covers = new();
     private readonly LibraryCache _cache = new();
-    private readonly Dictionary<string, ScreenshotItem> _screenshotCache =
-        new(StringComparer.OrdinalIgnoreCase);
     private int _loadedCount;
 
     private CancellationTokenSource? _scanCts;
@@ -69,16 +67,10 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private string _coverStatusText = string.Empty;
 
     [ObservableProperty]
-    private bool _hasScreenshots;
-
-    [ObservableProperty]
     private GameListItem? _selectedGame;
 
     /// <summary>Gets the currently visible games.</summary>
     public ObservableCollection<GameListItem> Games { get; } = [];
-
-    /// <summary>Gets the recent captures shown under the game list.</summary>
-    public ObservableCollection<ScreenshotItem> Screenshots { get; } = [];
 
     /// <summary>Gets a value indicating whether the detailed row list is shown.</summary>
     public bool IsListView => !IsGridView;
@@ -333,61 +325,6 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         return RefreshAsync();
     }
 
-    /// <summary>Public command: re-reads the screenshots folder.</summary>
-    [RelayCommand]
-    public void RefreshScreenshots()
-    {
-        string directory = ScreenshotNaming.Directory(SettingsStore.ResolveDirectory());
-        IReadOnlyList<ScreenshotFile> files;
-        try
-        {
-            files = ScreenshotLibrary.List(directory);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Shell.AddLog(LogLevel.Warning, "Could not read the screenshots folder: " + exception.Message);
-            return;
-        }
-
-        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var next = new List<ScreenshotItem>(files.Count);
-        foreach (ScreenshotFile file in files)
-        {
-            keep.Add(file.Path);
-            if (_screenshotCache.TryGetValue(file.Path, out ScreenshotItem? existing)
-                && existing.CapturedAt == file.CapturedAt)
-            {
-                next.Add(existing);
-                continue;
-            }
-
-            existing?.Dispose();
-            var item = new ScreenshotItem(file, Shell);
-            _screenshotCache[file.Path] = item;
-            next.Add(item);
-        }
-
-        foreach (KeyValuePair<string, ScreenshotItem> pair in _screenshotCache.ToList())
-        {
-            if (!keep.Contains(pair.Key))
-            {
-                pair.Value.Dispose();
-                _screenshotCache.Remove(pair.Key);
-            }
-        }
-
-        if (!next.SequenceEqual(Screenshots))
-        {
-            Screenshots.Clear();
-            foreach (ScreenshotItem item in next)
-            {
-                Screenshots.Add(item);
-            }
-        }
-
-        HasScreenshots = next.Count > 0;
-    }
-
     /// <summary>Public command: adds a folder and rescans.</summary>
     [RelayCommand]
     private async Task AddFolderAsync()
@@ -513,14 +450,6 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         _coverService?.Dispose();
         _coverService = null;
         _covers.Dispose();
-        foreach (ScreenshotItem item in _screenshotCache.Values)
-        {
-            item.Dispose();
-        }
-
-        _screenshotCache.Clear();
-        Screenshots.Clear();
-        HasScreenshots = false;
         ClearItems();
     }
 

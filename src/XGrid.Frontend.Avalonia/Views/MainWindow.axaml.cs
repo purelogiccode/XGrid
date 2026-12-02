@@ -170,6 +170,11 @@ public partial class MainWindow : Window
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Library));
     }
 
+    private void OnMenuScreenshots(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Screenshots));
+    }
+
     private void OnMenuSettings(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Settings));

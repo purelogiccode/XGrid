@@ -80,13 +80,19 @@ With no game running, **Esc** leaves fullscreen outside the library and closes
 XGrid from the library. On Windows the active fullscreen shell covers the
 taskbar; switching to another window releases it.
 
-## Screenshots and FPS overlay
+## Screenshots, FPS and diagnostics overlays
 
 **F8** saves a PNG to `<data>/screenshots/`. The core captures its own picture
 in both hosting modes, through the ABI in-process and the control channel in a
 separate process. Only when no console is running does the shell capture its own
-window. The Library page shows the newest captures as a thumbnail strip; click
-one to open it or use **Refresh** to re-read the folder.
+window. Use **View → Screenshots** to browse the gallery page; click a capture
+to open it or use **Refresh** to re-read the folder.
+
+**Settings → Graphics → Diagnostics Overlay** (or **View → Diagnostics Overlay**)
+draws a larger core-side panel with guest and output frame rates, guest frame
+times and p95/p99/1% low, present lateness, draw calls, cache counters, VRAM,
+the renderer and audio statistics. If both overlays are on, the diagnostics
+panel replaces the one-line FPS overlay.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264), and
 **Ctrl+F9** saves the last moments from the in-memory replay buffer. The picture

@@ -23,8 +23,9 @@ captures the window so the library, settings and Activity pages can be included
 in a bug report. If the core does not answer the screenshot request, the shell
 falls back to the window capture and records the saved path in Activity.
 
-Recent captures also appear in the Library page's thumbnail strip; click one to
-open it.
+Open **View → Screenshots** to browse captures in the dedicated gallery page.
+Click a picture to open it, use **Refresh** to re-read the folder, or **Open
+folder** to browse the PNGs. The library page no longer shows the strip.
 
 The confirmation toast is shown in the toolbar. In fullscreen the toolbar is
 hidden, so the capture is still written and logged but no toast is visible.
@@ -54,8 +55,8 @@ patterns sort chronologically in a file browser.
 ## What is captured
 
 - The core capture includes the emulated picture, the selected presentation
-  filter, the colour and overscan adjustments and the core's FPS overlay if it
-  is enabled.
+  filter, the colour and overscan adjustments and the core's FPS or diagnostics
+  overlay if it is enabled.
 - The shell capture is used only when no console is running (or the core does
   not answer), and then includes the whole XGrid window.
 - The shell never invents a frame for the core capture. If the core cannot

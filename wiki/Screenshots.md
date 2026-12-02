@@ -2,6 +2,9 @@
 
 XGrid writes PNG captures to `<data>/screenshots/`.
 
+Open **View → Screenshots** to browse the gallery page. Click a picture to open
+it, **Refresh** to re-read the folder, or **Open folder** to browse the PNGs.
+
 ## Capture
 
 | Action | Shortcut | Menu |
@@ -19,9 +22,9 @@ shell captures the embedded core canvas and writes
 whole window is captured instead. Same-second captures get `-1`, `-2` and so on.
 
 The capture includes the selected presentation filter, the colour and overscan
-adjustments and the FPS overlay when enabled. The shell canvas capture excludes
-the XGrid toolbar, log dock and status bar; the no-console fallback includes the
-whole window.
+adjustments and the FPS or diagnostics overlay when enabled. The shell canvas
+capture excludes the XGrid toolbar, log dock and status bar; the no-console
+fallback includes the whole window.
 
 ## Privacy
 
