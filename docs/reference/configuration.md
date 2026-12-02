@@ -232,11 +232,21 @@ When network play is active, `[net]` replaces the core's NAT with a loopback UDP
 Ethernet tunnel; the shell's bridge supplies DHCP (`10.77.0.100` or
 `10.77.0.101`), ARP and the gateway, and relays frames through the lobby.
 
-The presentation filter, frame-rate limit and frame-skip choice are selected
-outside the TOML: through the in-process ABI, or through the
-`XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` environment
-variables for a separate core process. `XGRID_FPS_OVERLAY` and
-`XGRID_DIAGNOSTIC_OVERLAY` are still accepted but no longer draw anything.
+Runtime selections resolve in a fixed order: launch arguments
+(`-xgrid-config key=value`, repeatable), the command/ABI layer, the
+environment, the generated TOML and then built-in defaults. The presentation
+filter, colour adjustments and integer scaling/overscan read
+`display.filtering`, `display.color.*` and `display.geometry.*` from the TOML;
+the frame-rate limit, frame skip, overlays and embedding have no TOML key and
+fall back to the environment or the default. `CONFIG` on the loopback control
+channel returns the effective values as JSON with the winning source, and the
+core emits one `config` event per setting.
+
+The presentation filter, frame-rate limit and frame-skip choice can also be
+selected through the in-process ABI, or through the `XGRID_PRESENT_FILTER`,
+`XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` environment variables for a separate
+core process. `XGRID_FPS_OVERLAY` and `XGRID_DIAGNOSTIC_OVERLAY` are still
+accepted but no longer draw anything.
 
 ### Core capability manifest
 

@@ -19,6 +19,7 @@ is a patch rebase, not a re-port.
 | `block/xgridchd.c` | QEMU block driver that decodes CHD hunks on demand and maps the detected game partition. |
 | `block/xgridzar.c` | QEMU block driver for ZArchive discs: serves an entry-form archive's `.iso` entry directly and synthesizes an XDVDFS volume for a file-tree archive, decoding zstd blocks on demand. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
+| `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command/ABI > environment > TOML > default, with the effective JSON and `config` events. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
@@ -54,13 +55,10 @@ ABI is `xgrid_core_start(config, display_sink, input_sink, argv, argc)`,
 
 The shell selects one of nearest, bilinear, scanline, CRT, sharp-bilinear,
 crt-curved, bicubic, Lanczos, Scale2x, crt-slot, crt-shadow, CAS or FSR 1.0.
-The final blit shader in `ui/xui/gl-helpers.cc` applies it at source resolution;
+The final blit shader in `ui/xemu-present.cc` applies it at source resolution;
 FSR runs EASU into a full-size GPU texture and RCAS in a second pass. The shell
-never processes pixels. The frame-rate overlay is drawn by the core's ImGui HUD
-in `ui/xui/main.cc`. They are patch-recorded in
-`xemu-patches/0010-ui-presentation-filter-overlay.patch`,
-`xemu-patches/0026-ui-gpu-filter-expansion.patch` and
-`xemu-patches/0027-ui-more-gpu-filters.patch`.
+never processes pixels. The frame-rate and diagnostics overlays are accepted
+for compatibility but no longer draw.
 
 The render loop in `ui/xemu.c` owns presentation pacing. `xgrid_present_frame_limit`
 returns 0 for the historical unlimited pace or a 1..1000 fps cap;
@@ -69,6 +67,18 @@ deadlines or catches up with a burst. The guest clock is untouched. Fast-forward
 multiplies the limit by the speed multiplier. The separate-process path passes
 the initial values through `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
 `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP`.
+
+### Runtime settings
+
+`settings/xgrid-settings.c` is the one resolver for the integer settings shared
+by the display, the in-process ABI and the command channel. Precedence is fixed:
+`-xgrid-config key=value`, then `CONFIG SET`/the ABI setters, then the
+`XGRID_*` environment variables, then the TOML feed from `xemu-settings`, then
+the built-in default. Each layer keeps its own value, so clearing a command
+override falls back to the environment or TOML instead of a stale copy.
+`CONFIG` returns the effective JSON with the winning source and every key emits
+one `config` event. `tests/unit/test-xgrid-settings.c` pins the order and the
+range checks.
 
 ### Recording and instant replay
 

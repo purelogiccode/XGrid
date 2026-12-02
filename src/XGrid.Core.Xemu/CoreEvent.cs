@@ -14,6 +14,9 @@ public static class CoreEventType
 
     /// <summary>A crash report.</summary>
     public const uint Crash = 3;
+
+    /// <summary>One effective runtime setting.</summary>
+    public const uint Config = 4;
 }
 
 /// <summary>Severities carried by a core event.</summary>

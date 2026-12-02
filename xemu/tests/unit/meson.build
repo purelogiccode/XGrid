@@ -49,6 +49,10 @@ tests = {
   'test-interval-tree': [],
   'test-fifo': [],
   'test-xgrid-command': ['../../xgrid-core/command/xgrid-command.c'],
+  'test-xgrid-settings': [
+    '../../xgrid-core/settings/xgrid-settings.c',
+    '../../xgrid-core/events/xgrid-events.c',
+  ],
 }
 
 if have_system or have_tools

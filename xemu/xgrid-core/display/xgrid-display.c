@@ -10,7 +10,8 @@
 
 #include "xgrid-display.h"
 
-#include <limits.h>
+#include "../settings/xgrid-settings.h"
+
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,69 +42,17 @@ static uint32_t g_height;
 static uint32_t g_stride;
 static uint64_t g_frame;
 
-/* -1 means "not selected yet": the environment or the core config decides. */
-static atomic_int g_present_filter = ATOMIC_VAR_INIT(-1);
-static atomic_int g_present_overlay = ATOMIC_VAR_INIT(-1);
-static atomic_int g_diagnostic_overlay = ATOMIC_VAR_INIT(-1);
+/* Presentation lateness is written by the render thread every frame. */
 static atomic_uint_fast64_t g_present_late_count = ATOMIC_VAR_INIT(0);
 static atomic_uint g_present_late_max_us = ATOMIC_VAR_INIT(0);
-static atomic_int g_present_brightness = ATOMIC_VAR_INIT(INT_MIN);
-static atomic_int g_present_contrast = ATOMIC_VAR_INIT(INT_MIN);
-static atomic_int g_present_saturation = ATOMIC_VAR_INIT(INT_MIN);
-static atomic_int g_present_gamma = ATOMIC_VAR_INIT(INT_MIN);
-static atomic_int g_present_integer_scale = ATOMIC_VAR_INIT(-1);
-static atomic_int g_present_overscan = ATOMIC_VAR_INIT(INT_MIN);
-static atomic_int g_frame_limit = ATOMIC_VAR_INIT(-1);
-static atomic_int g_frame_skip = ATOMIC_VAR_INIT(-1);
-static atomic_int g_embed = ATOMIC_VAR_INIT(-1);
 
 #define XGRID_FRAME_LIMIT_MAX 1000
 
-static int filter_from_environment(void)
+static void xgrid_present_setting(XGridSettingKey key, int value)
 {
-    const char *value = getenv("XGRID_PRESENT_FILTER");
-
-    if (value == NULL) {
-        return -1;
+    if (xgrid_setting_set(key, value, XGRID_SETTING_COMMAND)) {
+        xgrid_setting_emit_one(key);
     }
-    if (strcmp(value, "bilinear") == 0) {
-        return XGRID_FILTER_BILINEAR;
-    }
-    if (strcmp(value, "scanline") == 0) {
-        return XGRID_FILTER_SCANLINE;
-    }
-    if (strcmp(value, "crt") == 0) {
-        return XGRID_FILTER_CRT;
-    }
-    if (strcmp(value, "sharp-bilinear") == 0) {
-        return XGRID_FILTER_SHARP_BILINEAR;
-    }
-    if (strcmp(value, "crt-curved") == 0) {
-        return XGRID_FILTER_CRT_CURVED;
-    }
-    if (strcmp(value, "bicubic") == 0) {
-        return XGRID_FILTER_BICUBIC;
-    }
-    if (strcmp(value, "lanczos") == 0) {
-        return XGRID_FILTER_LANCZOS;
-    }
-    if (strcmp(value, "scale2x") == 0) {
-        return XGRID_FILTER_SCALE2X;
-    }
-    if (strcmp(value, "crt-slot") == 0) {
-        return XGRID_FILTER_CRT_SLOT;
-    }
-    if (strcmp(value, "crt-shadow") == 0) {
-        return XGRID_FILTER_CRT_SHADOW;
-    }
-    if (strcmp(value, "cas") == 0) {
-        return XGRID_FILTER_CAS;
-    }
-    if (strcmp(value, "fsr") == 0) {
-        return XGRID_FILTER_FSR;
-    }
-
-    return XGRID_FILTER_NEAREST;
 }
 
 int xgrid_present_set_filter(int filter)
@@ -112,67 +61,35 @@ int xgrid_present_set_filter(int filter)
         return -1;
     }
 
-    atomic_store_explicit(&g_present_filter, filter, memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_FILTER, filter);
     return 0;
 }
 
 int xgrid_present_filter(void)
 {
-    int value = atomic_load_explicit(&g_present_filter, memory_order_acquire);
-
-    if (value >= 0) {
-        return value;
-    }
-
-    /* The shell may only provide the choice through the environment (the
-     * separate-process path), so resolve it once and keep it. */
-    value = filter_from_environment();
-    if (value < 0) {
-        return -1;
-    }
-
-    atomic_store_explicit(&g_present_filter, value, memory_order_release);
-    return value;
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, NULL);
 }
 
 void xgrid_present_set_overlay(bool enabled)
 {
-    atomic_store_explicit(&g_present_overlay, enabled ? 1 : 0,
-                          memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_FPS_OVERLAY, enabled ? 1 : 0);
 }
 
 bool xgrid_present_overlay(void)
 {
-    int value = atomic_load_explicit(&g_present_overlay, memory_order_acquire);
-
-    if (value >= 0) {
-        return value != 0;
-    }
-
-    const char *enabled = getenv("XGRID_FPS_OVERLAY");
-    value = enabled != NULL && enabled[0] == '1' ? 1 : 0;
-    atomic_store_explicit(&g_present_overlay, value, memory_order_release);
-    return value != 0;
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_OVERLAY, NULL) != 0;
 }
 
 void xgrid_present_set_diagnostic_overlay(bool enabled)
 {
-    atomic_store_explicit(&g_diagnostic_overlay, enabled ? 1 : 0,
-                          memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY,
+                          enabled ? 1 : 0);
 }
 
 bool xgrid_present_diagnostic_overlay(void)
 {
-    int value = atomic_load_explicit(&g_diagnostic_overlay, memory_order_acquire);
-
-    if (value >= 0) {
-        return value != 0;
-    }
-
-    const char *enabled = getenv("XGRID_DIAGNOSTIC_OVERLAY");
-    value = enabled != NULL && enabled[0] == '1' ? 1 : 0;
-    atomic_store_explicit(&g_diagnostic_overlay, value, memory_order_release);
-    return value != 0;
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY, NULL) !=
+           0;
 }
 
 void xgrid_present_note_late(uint32_t late_us)
@@ -214,39 +131,29 @@ int xgrid_present_set_color(int brightness, int contrast, int saturation,
         return -1;
     }
 
-    atomic_store_explicit(&g_present_brightness, brightness,
-                          memory_order_release);
-    atomic_store_explicit(&g_present_contrast, contrast,
-                          memory_order_release);
-    atomic_store_explicit(&g_present_saturation, saturation,
-                          memory_order_release);
-    atomic_store_explicit(&g_present_gamma, gamma, memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_BRIGHTNESS, brightness);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_CONTRAST, contrast);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_SATURATION, saturation);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_GAMMA, gamma);
     return 0;
 }
 
 bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
                          int *gamma)
 {
-    int value =
-        atomic_load_explicit(&g_present_brightness, memory_order_acquire);
-
-    if (value == INT_MIN) {
-        return false;
-    }
-
     if (brightness != NULL) {
-        *brightness = value;
+        *brightness =
+            xgrid_setting_get(XGRID_SETTING_PRESENT_BRIGHTNESS, NULL);
     }
     if (contrast != NULL) {
-        *contrast =
-            atomic_load_explicit(&g_present_contrast, memory_order_acquire);
+        *contrast = xgrid_setting_get(XGRID_SETTING_PRESENT_CONTRAST, NULL);
     }
     if (saturation != NULL) {
         *saturation =
-            atomic_load_explicit(&g_present_saturation, memory_order_acquire);
+            xgrid_setting_get(XGRID_SETTING_PRESENT_SATURATION, NULL);
     }
     if (gamma != NULL) {
-        *gamma = atomic_load_explicit(&g_present_gamma, memory_order_acquire);
+        *gamma = xgrid_setting_get(XGRID_SETTING_PRESENT_GAMMA, NULL);
     }
     return true;
 }
@@ -257,49 +164,22 @@ int xgrid_present_set_geometry(int integer_scale, int overscan)
         return -1;
     }
 
-    atomic_store_explicit(&g_present_integer_scale, integer_scale != 0 ? 1 : 0,
-                          memory_order_release);
-    atomic_store_explicit(&g_present_overscan, overscan,
-                          memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_INTEGER_SCALE,
+                          integer_scale != 0 ? 1 : 0);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_OVERSCAN, overscan);
     return 0;
 }
 
 bool xgrid_present_geometry(int *integer_scale, int *overscan)
 {
-    int value =
-        atomic_load_explicit(&g_present_integer_scale, memory_order_acquire);
-
-    if (value < 0) {
-        return false;
-    }
-
     if (integer_scale != NULL) {
-        *integer_scale = value != 0;
+        *integer_scale =
+            xgrid_setting_get(XGRID_SETTING_PRESENT_INTEGER_SCALE, NULL) != 0;
     }
     if (overscan != NULL) {
-        *overscan =
-            atomic_load_explicit(&g_present_overscan, memory_order_acquire);
+        *overscan = xgrid_setting_get(XGRID_SETTING_PRESENT_OVERSCAN, NULL);
     }
     return true;
-}
-
-static int frame_limit_from_environment(void)
-{
-    const char *value = getenv("XGRID_FPS_LIMIT");
-    char *end = NULL;
-    long limit;
-
-    if (value == NULL || value[0] == '\0') {
-        return 0;
-    }
-
-    limit = strtol(value, &end, 10);
-    if (end == value || *end != '\0' || limit < 0 ||
-        limit > XGRID_FRAME_LIMIT_MAX) {
-        return 0;
-    }
-
-    return (int)limit;
 }
 
 int xgrid_present_set_frame_limit(int fps)
@@ -308,41 +188,23 @@ int xgrid_present_set_frame_limit(int fps)
         return -1;
     }
 
-    atomic_store_explicit(&g_frame_limit, fps, memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_FPS_LIMIT, fps);
     return 0;
 }
 
 int xgrid_present_frame_limit(void)
 {
-    int value = atomic_load_explicit(&g_frame_limit, memory_order_acquire);
-
-    if (value >= 0) {
-        return value;
-    }
-
-    value = frame_limit_from_environment();
-    atomic_store_explicit(&g_frame_limit, value, memory_order_release);
-    return value;
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, NULL);
 }
 
 void xgrid_present_set_frame_skip(bool enabled)
 {
-    atomic_store_explicit(&g_frame_skip, enabled ? 1 : 0,
-                          memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_FRAME_SKIP, enabled ? 1 : 0);
 }
 
 bool xgrid_present_frame_skip(void)
 {
-    int value = atomic_load_explicit(&g_frame_skip, memory_order_acquire);
-
-    if (value >= 0) {
-        return value != 0;
-    }
-
-    const char *enabled = getenv("XGRID_FRAME_SKIP");
-    value = enabled != NULL && enabled[0] == '1' ? 1 : 0;
-    atomic_store_explicit(&g_frame_skip, value, memory_order_release);
-    return value != 0;
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, NULL) != 0;
 }
 
 static const char *sink_name(void)
@@ -510,18 +372,12 @@ bool xgrid_embed_enabled(void)
      * window into the shell; macOS remains a separate window until the core
      * can be hosted in-process there.
      */
-    int value = atomic_load_explicit(&g_embed, memory_order_acquire);
-    if (value >= 0) {
-        return value != 0;
-    }
-
-    const char *environment = getenv("XGRID_EMBED");
-    return environment != NULL && environment[0] == '1';
+    return xgrid_setting_get(XGRID_SETTING_EMBED, NULL) != 0;
 }
 
 void xgrid_present_set_embed(bool enabled)
 {
-    atomic_store_explicit(&g_embed, enabled ? 1 : 0, memory_order_release);
+    xgrid_present_setting(XGRID_SETTING_EMBED, enabled ? 1 : 0);
 }
 
 bool xgrid_display_enabled(void)

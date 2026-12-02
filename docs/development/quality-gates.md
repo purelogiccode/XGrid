@@ -169,6 +169,17 @@ xemu/build/tests/unit/test-xgrid-command.exe
 It covers version and argument validation, unknown ids, handler execution and
 duplicate registration.
 
+Runtime settings have their own native test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-settings.exe
+xemu/build/tests/unit/test-xgrid-settings.exe
+```
+
+It pins the launch > command > environment > TOML > default order, the
+read-only layers, value ranges, assignment parsing, the JSON report and the
+`config` event.
+
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
 `[core:core] stopped`. It needs firmware, the HDD image and one game image, so

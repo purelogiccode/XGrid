@@ -847,10 +847,10 @@ static int ClampPictureValue(int value, int minimum, int maximum)
 
 static void GetColorAdjust(float values[4])
 {
-    int brightness = g_config.display.color.brightness;
-    int contrast = g_config.display.color.contrast;
-    int saturation = g_config.display.color.saturation;
-    int gamma = g_config.display.color.gamma;
+    int brightness = 0;
+    int contrast = 0;
+    int saturation = 0;
+    int gamma = 100;
 
     xgrid_present_color(&brightness, &contrast, &saturation, &gamma);
 
@@ -866,8 +866,8 @@ static void GetColorAdjust(float values[4])
 
 static void GetGeometry(bool *integer_scale, int *overscan)
 {
-    int integer = g_config.display.geometry.integer_scale ? 1 : 0;
-    int amount = g_config.display.geometry.overscan;
+    int integer = 0;
+    int amount = 0;
 
     xgrid_present_geometry(&integer, &amount);
 
@@ -901,10 +901,9 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
      * selection (-1) and keeps the core's configured filter method.
      */
     int filter = xgrid_present_filter();
+
     if (filter < 0) {
-        filter = g_config.display.filtering == CONFIG_DISPLAY_FILTERING_LINEAR
-                     ? XGRID_FILTER_BILINEAR
-                     : XGRID_FILTER_NEAREST;
+        filter = XGRID_FILTER_BILINEAR;
     }
 
     switch (filter) {

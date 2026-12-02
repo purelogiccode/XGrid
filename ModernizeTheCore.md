@@ -92,9 +92,14 @@ transport is a codec over the same dispatcher.
       *Status:* the in-process transport subscribes to the event ring and the
       separate process polls `EVENTS <sequence>`; both mirror events into
       Serilog and Activity.
-- [ ] **A8. Settings precedence.** Define and test the order
+- [x] **A8. Settings precedence.** Define and test the order
       (launch args > ABI command > environment > TOML > defaults) and expose
       the effective configuration as a `config` event.
+      *Status:* `settings/xgrid-settings.c` resolves the runtime settings in
+      that order: `-xgrid-config key=value`, `CONFIG SET`/the ABI setters,
+      `XGRID_*`, the TOML feed from `xemu-settings` and the built-in defaults.
+      `CONFIG` returns the effective JSON; one `config` event per key reports
+      its value and source.
 - [x] **A9. Protocol tests.** A table-driven C test for decode/validate and a
       managed test that runs the same command sequence over both transports.
       *Status:* `tests/unit/test-xgrid-command.c` covers ping, unknown id,

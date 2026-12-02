@@ -64,6 +64,9 @@ block_ss.add(files('block/xgridchd.c'))
 block_ss.add(files('block/xgridiso.c'))
 block_ss.add(files('block/xgridzar.c'))
 
+# Runtime settings resolver: launch > command > environment > TOML > default.
+system_ss.add(files('settings/xgrid-settings.c'))
+
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 

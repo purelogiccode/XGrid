@@ -71,6 +71,12 @@ public sealed class CoreEventTests
     }
 
     [Fact]
+    public void Config_HasTheWireTypeTheCoreUses()
+    {
+        Assert.Equal(4u, CoreEventType.Config);
+    }
+
+    [Fact]
     public void Parse_ReturnsNoEventsForAnEmptyArray()
     {
         Assert.Empty(CoreEventJson.Parse("[]"));

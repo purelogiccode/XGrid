@@ -126,6 +126,19 @@ another thread. The pause, step, speed,
 screenshot, snapshot, disc, memory-card and statistics exports are shims over
 that command. Only the paused-state query remains direct.
 
+Runtime settings resolve through five layers, highest first:
+
+1. launch arguments (`-xgrid-config key=value`);
+2. the command layer (`CONFIG SET` or the `xgrid_core_set_*` ABI setters);
+3. the environment (`XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`, ...);
+4. the TOML feed from `xemu-settings` (filtering, colour, geometry);
+5. built-in defaults.
+
+`CONFIG` returns the effective configuration as JSON with the winning source
+for every key, and each key emits one `config` event. The resolver lives in
+`xgrid-core/settings/xgrid-settings.c`; display code reads it instead of
+keeping parallel atomics.
+
 The event ring is the other half of the contract:
 
 ```c
@@ -136,12 +149,13 @@ int      xgrid_core_event_get(uint32_t sequence, XGridEvent *event);
 
 Events are fixed width (`XGridEvent`) and carry a type, level, sequence,
 timestamp, integer value, subsystem and message. The callback runs on the
-emitting thread; the ring keeps the last 256 events for polling. Start/stop and
-notification/error messages emit today. The separate-process channel exposes
-the ring as `EVENTS <after-sequence>`, which returns a base64 JSON array so a
-host can poll without a second protocol. The shell subscribes in-process, polls
-the same command for the separate process, and mirrors events into Serilog and
-Activity. A crash event remains.
+emitting thread; the ring keeps the last 256 events for polling. Start/stop,
+notification/error and one `config` event per effective setting emit today.
+The separate-process channel exposes the ring as `EVENTS <after-sequence>`,
+which returns a base64 JSON array so a host can poll without a second protocol.
+The shell subscribes in-process, polls the same command for the separate
+process, and mirrors events into Serilog and Activity. A crash event is written
+beside the dump because the ring dies with the process.
 
 ```c
 int  xgrid_core_start(const char *config_path,
@@ -343,10 +357,13 @@ devices.
 `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN`. It binds a random port on
 `127.0.0.1`, writes the port to the file and accepts one authenticated client.
 Commands are LF-terminated text lines; string arguments and error text use
-base64 so paths and names need no escaping. The channel calls the same ABI
-functions as the in-process shell for pause/resume, frame step, speed, snapshot
-save/load/delete/refresh/status/list and disc load/eject/status. It is not a
-second emulation path and carries no picture or guest memory.
+base64 so paths and names need no escaping. The channel decodes each line into
+the same command dispatcher as the in-process shell for pause/resume, frame
+step, speed, snapshot save/load/delete/refresh/status/list, disc
+load/eject/status, `CONFIG` and `EVENTS`. It is not a second emulation path and
+carries no picture or guest memory. `CONFIG` returns the effective settings
+JSON; `CONFIG SET key=value` selects the command layer and `CONFIG RESET [key]`
+clears it, falling back to the environment, TOML or default.
 
 The core's `xgrid_core_standalone_started()` marks a standalone run as live for
 those ABI calls; `xgrid_core_standalone_stopped()` clears it at shutdown. The

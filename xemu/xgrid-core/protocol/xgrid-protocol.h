@@ -79,6 +79,12 @@ typedef enum XGridCommandId {
     XGRID_CMD_XMU_ATTACHED = 34,
     /** args: player, slot; returns the path in the result text. */
     XGRID_CMD_XMU_PATH = 35,
+    /** Returns the effective configuration as JSON in the result text. */
+    XGRID_CMD_CONFIG_GET = 40,
+    /** text: "key=value"; selects the command layer. */
+    XGRID_CMD_CONFIG_SET = 41,
+    /** text: key to clear, or NULL to clear every command-layer value. */
+    XGRID_CMD_CONFIG_RESET = 42,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

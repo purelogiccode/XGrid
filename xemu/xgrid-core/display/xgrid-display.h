@@ -52,8 +52,8 @@ typedef enum XGridPresentFilter {
 int xgrid_present_set_filter(int filter);
 
 /**
- * Returns the active filter, or -1 when the shell has not selected one. A
- * standalone launch falls back to the core's configured filter method.
+ * Returns the active filter. The command, environment, TOML or default layer
+ * decided it; there is no "not selected" value.
  */
 int xgrid_present_filter(void);
 
@@ -96,8 +96,8 @@ int xgrid_present_set_color(int brightness, int contrast, int saturation,
                             int gamma);
 
 /**
- * Reads the live colour adjustments. Returns false when the shell has not
- * selected any, in which case the caller uses the core configuration.
+ * Reads the live colour adjustments. The command, TOML or default layer
+ * decided them.
  */
 bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
                          int *gamma);
@@ -113,8 +113,8 @@ bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
 int xgrid_present_set_geometry(int integer_scale, int overscan);
 
 /**
- * Reads the live geometry selection. Returns false when the shell has not
- * selected one, in which case the caller uses the core configuration.
+ * Reads the live geometry selection. The command, TOML or default layer
+ * decided it.
  */
 bool xgrid_present_geometry(int *integer_scale, int *overscan);
 

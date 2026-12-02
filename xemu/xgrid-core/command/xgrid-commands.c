@@ -12,6 +12,7 @@
 
 #include "../abi/xgrid-core.h"
 #include "../abi/xgrid-core-internal.h"
+#include "../settings/xgrid-settings.h"
 #include "xgrid-command.h"
 #include "xgrid-commands.h"
 
@@ -70,6 +71,7 @@ static int xgrid_cmd_stop(void *opaque, const XGridCommand *command,
 
 static XGridCoreStatsEx g_stats_snapshot;
 static char *g_events_json;
+static char *g_config_json;
 static char g_xmu_path[4096];
 
 static int xgrid_cmd_snapshot_refresh(void *opaque,
@@ -298,6 +300,66 @@ static int xgrid_cmd_stats(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_config_get(void *opaque, const XGridCommand *command,
+                                XGridCommandResult *result)
+{
+    size_t length = 0;
+
+    (void)opaque;
+    (void)command;
+
+    g_free(g_config_json);
+    g_config_json = xgrid_setting_to_json(&length);
+    result->value = 0;
+    result->text = g_config_json;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_config_set(void *opaque, const XGridCommand *command,
+                                XGridCommandResult *result)
+{
+    XGridSettingKey key;
+    int value;
+
+    (void)opaque;
+
+    if (command->text == NULL ||
+        !xgrid_setting_parse(command->text, &key, &value) ||
+        !xgrid_setting_set(key, value, XGRID_SETTING_COMMAND)) {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    xgrid_setting_emit_one(key);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_config_reset(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    XGridSettingKey key;
+
+    (void)opaque;
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        xgrid_setting_clear_source(XGRID_SETTING_COMMAND);
+        xgrid_setting_emit_all();
+        result->value = 0;
+        return XGRID_STATUS_OK;
+    }
+
+    if (!xgrid_setting_key_from_name(command->text, &key)) {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    (void)xgrid_setting_clear(key, XGRID_SETTING_COMMAND);
+    xgrid_setting_emit_one(key);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
 void xgrid_commands_register(void)
 {
     xgrid_command_init();
@@ -353,4 +415,10 @@ void xgrid_commands_register(void)
                                  xgrid_cmd_stats);
     (void)xgrid_command_register(XGRID_CMD_EVENTS, "EVENTS", 0, 1,
                                  xgrid_cmd_events);
+    (void)xgrid_command_register(XGRID_CMD_CONFIG_GET, "CONFIG", 0, 0,
+                                 xgrid_cmd_config_get);
+    (void)xgrid_command_register(XGRID_CMD_CONFIG_SET, "CONFIG", 0, 0,
+                                 xgrid_cmd_config_set);
+    (void)xgrid_command_register(XGRID_CMD_CONFIG_RESET, "CONFIG", 0, 0,
+                                 xgrid_cmd_config_reset);
 }

@@ -1,0 +1,252 @@
+/*
+ * XGrid runtime settings tests.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+
+#include "../../xgrid-core/display/xgrid-display.h"
+#include "../../xgrid-core/events/xgrid-events.h"
+#include "../../xgrid-core/settings/xgrid-settings.h"
+
+static bool g_event_seen;
+static XGridEvent g_event;
+
+static void clear_environment(void)
+{
+    g_unsetenv("XGRID_PRESENT_FILTER");
+    g_unsetenv("XGRID_FPS_LIMIT");
+    g_unsetenv("XGRID_FRAME_SKIP");
+    g_unsetenv("XGRID_FPS_OVERLAY");
+    g_unsetenv("XGRID_DIAGNOSTIC_OVERLAY");
+    g_unsetenv("XGRID_EMBED");
+}
+
+static void reset_settings(void)
+{
+    clear_environment();
+    xgrid_setting_reset();
+}
+
+static void test_defaults(void)
+{
+    XGridSettingSource source = XGRID_SETTING_LAUNCH;
+
+    reset_settings();
+
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_BILINEAR);
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, &source), ==, 0);
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_GAMMA, &source), ==, 100);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, &source), ==, 0);
+    g_assert_cmpint(xgrid_setting_get(XGRID_SETTING_EMBED, &source), ==, 0);
+}
+
+static void test_precedence(void)
+{
+    XGridSettingSource source;
+
+    reset_settings();
+
+    g_setenv("XGRID_PRESENT_FILTER", "scanline", TRUE);
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
+                                    XGRID_FILTER_CRT, XGRID_SETTING_TOML));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_SCANLINE);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
+                                    XGRID_FILTER_FSR, XGRID_SETTING_COMMAND));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_FSR);
+    g_assert_cmpint(source, ==, XGRID_SETTING_COMMAND);
+
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
+                                    XGRID_FILTER_CAS, XGRID_SETTING_LAUNCH));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_CAS);
+    g_assert_cmpint(source, ==, XGRID_SETTING_LAUNCH);
+
+    g_assert_true(xgrid_setting_clear(XGRID_SETTING_PRESENT_FILTER,
+                                      XGRID_SETTING_LAUNCH));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_FSR);
+    g_assert_cmpint(source, ==, XGRID_SETTING_COMMAND);
+
+    g_assert_true(xgrid_setting_clear(XGRID_SETTING_PRESENT_FILTER,
+                                      XGRID_SETTING_COMMAND));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_SCANLINE);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+}
+
+static void test_toml(void)
+{
+    XGridSettingSource source;
+
+    reset_settings();
+
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
+                                    XGRID_FILTER_CRT, XGRID_SETTING_TOML));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_CRT);
+    g_assert_cmpint(source, ==, XGRID_SETTING_TOML);
+
+    g_assert_true(xgrid_setting_clear(XGRID_SETTING_PRESENT_FILTER,
+                                      XGRID_SETTING_TOML));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_BILINEAR);
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+}
+
+static void test_rejects_invalid_values(void)
+{
+    reset_settings();
+
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER, 99,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_FPS_LIMIT, 1001,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA, 10,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, 21,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER, 1,
+                                     XGRID_SETTING_ENVIRONMENT));
+    g_assert_false(xgrid_setting_clear(XGRID_SETTING_PRESENT_FILTER,
+                                       XGRID_SETTING_DEFAULT));
+}
+
+static void test_environment(void)
+{
+    XGridSettingSource source;
+
+    reset_settings();
+
+    g_setenv("XGRID_FPS_LIMIT", "60", TRUE);
+    g_setenv("XGRID_FRAME_SKIP", "true", TRUE);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, &source), ==, 60);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, &source), ==, 1);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+
+    /* An invalid value is ignored instead of becoming zero. */
+    g_setenv("XGRID_FPS_LIMIT", "banana", TRUE);
+    xgrid_setting_reset();
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, &source), ==, 0);
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+
+    /* An unknown filter name falls through to the next layer. */
+    g_setenv("XGRID_PRESENT_FILTER", "bogus", TRUE);
+    xgrid_setting_reset();
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FILTER, &source), ==,
+        XGRID_FILTER_BILINEAR);
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+}
+
+static void test_parse_assignment(void)
+{
+    XGridSettingKey key = XGRID_SETTING_EMBED;
+    int value = -1;
+
+    g_assert_true(
+        xgrid_setting_parse("present.filter=crt", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_FILTER);
+    g_assert_cmpint(value, ==, XGRID_FILTER_CRT);
+
+    g_assert_true(
+        xgrid_setting_parse("present.frame-skip=on", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_FRAME_SKIP);
+    g_assert_cmpint(value, ==, 1);
+
+    g_assert_true(
+        xgrid_setting_parse("present.fps-limit=144", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_FPS_LIMIT);
+    g_assert_cmpint(value, ==, 144);
+
+    g_assert_false(xgrid_setting_parse("unknown=1", &key, &value));
+    g_assert_false(xgrid_setting_parse("present.filter=bogus", &key, &value));
+    g_assert_false(xgrid_setting_parse("present.filter", &key, &value));
+}
+
+static void test_json(void)
+{
+    size_t length = 0;
+    char *json;
+
+    reset_settings();
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
+                                    XGRID_FILTER_CRT, XGRID_SETTING_TOML));
+
+    json = xgrid_setting_to_json(&length);
+    g_assert_nonnull(json);
+    g_assert_cmpuint(length, >, 0);
+    g_assert_nonnull(strstr(json, "\"version\":1"));
+    g_assert_nonnull(strstr(json, "\"key\":\"present.filter\""));
+    g_assert_nonnull(strstr(json, "\"source\":\"toml\""));
+    g_free(json);
+}
+
+static void event_callback(const XGridEvent *event, void *opaque)
+{
+    (void)opaque;
+
+    if (event->type == XGRID_EVENT_CONFIG) {
+        g_event_seen = true;
+        g_event = *event;
+    }
+}
+
+static void test_event(void)
+{
+    reset_settings();
+    g_event_seen = false;
+    xgrid_event_set_callback(event_callback, NULL);
+
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA, 150,
+                                    XGRID_SETTING_TOML));
+    xgrid_setting_emit_one(XGRID_SETTING_PRESENT_GAMMA);
+
+    g_assert_true(g_event_seen);
+    g_assert_cmpint(g_event.type, ==, XGRID_EVENT_CONFIG);
+    g_assert_cmpint(g_event.level, ==, XGRID_EVENT_INFO);
+    g_assert_cmpint(g_event.value, ==, 150);
+    g_assert_nonnull(strstr(g_event.message, "\"key\":\"present.gamma\""));
+    g_assert_nonnull(strstr(g_event.message, "\"source\":\"toml\""));
+
+    xgrid_event_set_callback(NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    g_test_init(&argc, &argv, NULL);
+
+    g_test_add_func("/xgrid/settings/defaults", test_defaults);
+    g_test_add_func("/xgrid/settings/precedence", test_precedence);
+    g_test_add_func("/xgrid/settings/toml", test_toml);
+    g_test_add_func("/xgrid/settings/invalid", test_rejects_invalid_values);
+    g_test_add_func("/xgrid/settings/environment", test_environment);
+    g_test_add_func("/xgrid/settings/parse", test_parse_assignment);
+    g_test_add_func("/xgrid/settings/json", test_json);
+    g_test_add_func("/xgrid/settings/event", test_event);
+
+    return g_test_run();
+}

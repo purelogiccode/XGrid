@@ -3,10 +3,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * One bounded event ring for logs, state changes and renderer notices. Hosts
- * either subscribe in-process (a callback on the emitting thread) or poll the
- * ring by sequence number over a transport. The struct is fixed width so it can
- * be serialized without a schema generator.
+ * One bounded event ring for logs, state changes, renderer notices and effective
+ * settings. Hosts either subscribe in-process (a callback on the emitting
+ * thread) or poll the ring by sequence number over a transport. The struct is
+ * fixed width so it can be serialized without a schema generator.
  */
 
 #ifndef XGRID_EVENTS_H
@@ -30,6 +30,7 @@ typedef enum XGridEventType {
     XGRID_EVENT_STATE = 1,
     XGRID_EVENT_RENDERER = 2,
     XGRID_EVENT_CRASH = 3,
+    XGRID_EVENT_CONFIG = 4,
 } XGridEventType;
 
 /** Event severity. */

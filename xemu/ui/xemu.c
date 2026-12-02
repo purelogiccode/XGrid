@@ -47,8 +47,10 @@
 #include "system/cpu-timers.h"
 #include "xemu-present.hh"
 #include "../xgrid-core/events/xgrid-events.h"
+#include "../xgrid-core/display/xgrid-display.h"
 #include "../xgrid-core/display/xgrid-frame-sink.h"
 #include "../xgrid-core/command/xgrid-command.h"
+#include "../xgrid-core/settings/xgrid-settings.h"
 #include "xemu-input.h"
 #include "xemu-settings.h"
 #include "xemu-snapshots.h"
@@ -1722,6 +1724,84 @@ int main(int argc, char **argv)
     return xemu_run(argc, argv, false);
 }
 
+static int xgrid_settings_clamp(int value, int minimum, int maximum)
+{
+    return value < minimum ? minimum : value > maximum ? maximum : value;
+}
+
+/*
+ * TOML is the persisted layer. Only keys the file actually stores are fed;
+ * everything else falls through to the built-in default.
+ */
+static void xgrid_settings_load_toml(void)
+{
+    const struct display *display = &g_config.display;
+
+    xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
+                      display->filtering == CONFIG_DISPLAY_FILTERING_LINEAR
+                          ? XGRID_FILTER_BILINEAR
+                          : XGRID_FILTER_NEAREST,
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_BRIGHTNESS,
+                      xgrid_settings_clamp(display->color.brightness,
+                                           XGRID_COLOR_MIN, XGRID_COLOR_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_CONTRAST,
+                      xgrid_settings_clamp(display->color.contrast,
+                                           XGRID_COLOR_MIN, XGRID_COLOR_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_SATURATION,
+                      xgrid_settings_clamp(display->color.saturation,
+                                           XGRID_COLOR_MIN, XGRID_COLOR_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA,
+                      xgrid_settings_clamp(display->color.gamma,
+                                           XGRID_GAMMA_MIN, XGRID_GAMMA_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_INTEGER_SCALE,
+                      display->geometry.integer_scale ? 1 : 0,
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN,
+                      xgrid_settings_clamp(display->geometry.overscan, 0,
+                                           XGRID_OVERSCAN_MAX),
+                      XGRID_SETTING_TOML);
+}
+
+/*
+ * `-xgrid-config key=value` is the launch-argument layer, one generic option
+ * for every runtime setting. The pair is removed from argv before QEMU parses
+ * the command line, like -config_path.
+ */
+static void xgrid_settings_parse_arguments(int argc, char **argv)
+{
+    for (int i = 1; i < argc; i++) {
+        XGridSettingKey key;
+        int value;
+
+        if (argv[i] == NULL || strcmp(argv[i], "-xgrid-config") != 0) {
+            continue;
+        }
+
+        if (i + 1 < argc && argv[i + 1] != NULL) {
+            const char *argument = argv[i + 1];
+
+            if (!xgrid_setting_parse(argument, &key, &value) ||
+                !xgrid_setting_set(key, value, XGRID_SETTING_LAUNCH)) {
+                char message[XGRID_EVENT_MESSAGE_MAX];
+
+                fprintf(stderr, "xgrid: ignoring settings argument '%s'\n",
+                        argument);
+                g_snprintf(message, sizeof(message),
+                           "ignoring settings argument '%s'", argument);
+                xgrid_event_emit(XGRID_EVENT_LOG, XGRID_EVENT_WARNING,
+                                 "config", 0, message);
+            }
+            argv[i + 1] = NULL;
+        }
+        argv[i] = NULL;
+    }
+}
+
 /*
  * Runs one machine to completion. `main` calls it for the standalone binary;
  * xgrid_core_start() calls it from the shell's process. QEMU's global state is
@@ -1793,6 +1873,10 @@ int xemu_run(int argc, char **argv, bool library_mode)
         return 1;
     }
     atexit(xemu_settings_save);
+
+    xgrid_settings_load_toml();
+    xgrid_settings_parse_arguments(argc, argv);
+    xgrid_setting_emit_all();
 
 #ifdef _WIN32
     if (g_config.display.setup_nvidia_profile) {

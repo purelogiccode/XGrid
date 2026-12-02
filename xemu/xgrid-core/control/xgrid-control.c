@@ -552,7 +552,23 @@ static bool control_command(ControlClient *client, char *line)
         goto out;
     }
 
-    if (strcmp(parts[0], "PING") == 0 && count == 1) {
+    if (strcmp(parts[0], "CONFIG") == 0) {
+        if (count == 1) {
+            keep_going = control_run(client, XGRID_CMD_CONFIG_GET, 0, NULL,
+                                     NULL, CONTROL_RESULT_STRING);
+        } else if (count == 2 && strcmp(parts[1], "RESET") == 0) {
+            keep_going = control_run(client, XGRID_CMD_CONFIG_RESET, 0, NULL,
+                                     NULL, CONTROL_RESULT_PLAIN);
+        } else if (count == 3 && strcmp(parts[1], "SET") == 0) {
+            keep_going = control_run(client, XGRID_CMD_CONFIG_SET, 0, NULL,
+                                     parts[2], CONTROL_RESULT_PLAIN);
+        } else if (count == 3 && strcmp(parts[1], "RESET") == 0) {
+            keep_going = control_run(client, XGRID_CMD_CONFIG_RESET, 0, NULL,
+                                     parts[2], CONTROL_RESULT_PLAIN);
+        } else {
+            keep_going = control_write_error(client, -2);
+        }
+    } else if (strcmp(parts[0], "PING") == 0 && count == 1) {
         keep_going = control_run(client, XGRID_CMD_PING, 0, NULL, NULL, CONTROL_RESULT_INT);
     } else if (strcmp(parts[0], "STOP") == 0 && count == 1) {
         keep_going = control_run(client, XGRID_CMD_STOP, 0, NULL, NULL, CONTROL_RESULT_PLAIN);
