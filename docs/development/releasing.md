@@ -43,7 +43,7 @@ license set, release notes, `VERSION`, per-RID checksums and
 `package-manifest.json`.
 
 For a Windows core, `package-manifest.json` also records every shipped
-`core/xemu/*.dll` name, version resource and SHA-256 under `core.libraries`.
+`core/xgrid/*.dll` name, version resource and SHA-256 under `core.libraries`.
 Verification fails when the archive and that record disagree, so the dependency
 inventory stays visible in the release artifacts.
 
@@ -60,17 +60,17 @@ available:
 # win-x64
 XGrid.exe
 XGrid.Cli.exe
-core/xemu/xemu.exe
-core/xemu/xgrid_core.dll
-core/xemu/xgrid-core.json
+core/xgrid/XGridCore.exe
+core/xgrid/xgrid_core.dll
+core/xgrid/xgrid-core.json
 <runtime DLLs>
 
 # linux-x64 and osx-arm64
 XGrid
 XGrid.Cli
-core/xemu/xemu
-core/xemu/xgrid-core.json
-core/xemu/LICENSE.txt
+core/xgrid/XGridCore
+core/xgrid/xgrid-core.json
+core/xgrid/LICENSE.txt
 ```
 
 [Build the core first](building.md) on its own host:
@@ -256,11 +256,11 @@ It uploads:
 
 ```text
 xgrid-cores/
-  win-x64/       # xemu/dist: xemu.exe, xgrid_core.dll, xgrid-core.json, DLLs
+  win-x64/       # xemu/dist: XGridCore.exe, xgrid_core.dll, xgrid-core.json, DLLs
   win-arm64/     # same layout
-  linux-x64/     # xemu, xgrid-core.json, LICENSE.txt
+  linux-x64/     # XGridCore, xgrid-core.json, LICENSE.txt
   linux-arm64/   # same layout
-  osx-arm64/     # xemu, xgrid-core.json, LICENSE.txt
+  osx-arm64/     # XGridCore, xgrid-core.json, LICENSE.txt
 
 xgrid-appimages/
   linux-x64/XGrid-linux-x64.AppImage

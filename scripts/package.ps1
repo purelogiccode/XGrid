@@ -45,7 +45,7 @@ Intermediate publish directory (default `publish`, already git-ignored).
 
 .PARAMETER CoreRoot
 Directory that holds per-RID core build folders (`win-x64/`, `win-arm64/`, `linux-x64/`, `linux-arm64/`, `osx-arm64/`). A Windows, Linux or macOS folder is that host's `xemu/dist`
-output; a macOS folder must be a flat `xemu` binary with `xgrid-core.json` and
+output; a macOS folder must be a flat `XGridCore` binary with `xgrid-core.json` and
 `LICENSE.txt`. Use it when one host packages several RIDs and the cores were
 built on their own platforms. Without it, the host's `xemu/dist` is used when
 it matches the RID being packaged.
@@ -71,7 +71,7 @@ tree and in that RID's checksums.
 Path to `ISCC.exe`. Only used with `-Installer`.
 
 .PARAMETER SkipCore
-Do not bundle the xemu core into any bundle. Development only: a release
+Do not bundle the XGrid core into any bundle. Development only: a release
 bundle without the core cannot emulate anything.
 
 .PARAMETER NoVerify
@@ -213,7 +213,7 @@ try {
         finally { $stream.Dispose() }
     }
 
-    # `XemuPaths` looks for the core at `core/xemu/` beside the application. A
+    # `XemuPaths` looks for the core at `core/xgrid/` beside the application. A
     # core build output is per platform, so packaging selects it by RID; without
     # `-CoreRoot` the host's own `xemu/dist` is used when it matches.
     $coreVersion = if (Test-Path (Join-Path $repo 'xemu/XEMU_VERSION')) {
@@ -259,10 +259,10 @@ try {
 
     function Get-CoreExecutable([string]$Rid) {
         if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-            return 'xemu.exe'
+            return 'XGridCore.exe'
         }
 
-        return 'xemu'
+        return 'XGridCore'
     }
 
     function Test-CoreDirectory([string]$Directory, [string]$Rid) {
@@ -297,11 +297,11 @@ try {
         return $false
     }
 
-    function Copy-XemuCore([string]$Source, [string]$Destination, [string]$Rid) {
-        $coreDirectory = Join-Path $Destination 'core/xemu'
+    function Copy-XGridCore([string]$Source, [string]$Destination, [string]$Rid) {
+        $coreDirectory = Join-Path $Destination 'core/xgrid'
         New-Item -ItemType Directory -Path $coreDirectory -Force | Out-Null
         if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-            foreach ($required in 'xemu.exe', 'xgrid_core.dll', 'xgrid-core.json') {
+            foreach ($required in 'XGridCore.exe', 'xgrid_core.dll', 'xgrid-core.json') {
                 if (-not (Test-Path (Join-Path $Source $required))) {
                     throw "the $Rid core at $Source is missing $required"
                 }
@@ -312,16 +312,16 @@ try {
                 Copy-Item $file.FullName (Join-Path $coreDirectory $file.Name) -Force
             }
 
-            $stripTargets = @('xemu.exe', 'xgrid_core.dll')
+            $stripTargets = @('XGridCore.exe', 'xgrid_core.dll')
         }
         else {
-            foreach ($required in 'xemu', 'xgrid-core.json', 'LICENSE.txt') {
+            foreach ($required in 'XGridCore', 'xgrid-core.json', 'LICENSE.txt') {
                 if (-not (Test-Path (Join-Path $Source $required))) {
                     throw "the $Rid core at $Source is missing $required"
                 }
             }
 
-            Copy-Item (Join-Path $Source 'xemu') (Join-Path $coreDirectory 'xemu') -Force
+            Copy-Item (Join-Path $Source 'XGridCore') (Join-Path $coreDirectory 'XGridCore') -Force
             Copy-Item (Join-Path $Source 'xgrid-core.json') (Join-Path $coreDirectory 'xgrid-core.json') -Force
             Copy-Item (Join-Path $Source 'LICENSE.txt') (Join-Path $coreDirectory 'LICENSE.txt') -Force
             # The macOS core loads its slirp dylib from beside the binary.
@@ -329,7 +329,7 @@ try {
                 Copy-Item $library.FullName (Join-Path $coreDirectory $library.Name) -Force
             }
 
-            $stripTargets = @('xemu')
+            $stripTargets = @('XGridCore')
         }
 
         # The development build carries full debug information; a release
@@ -350,7 +350,7 @@ try {
             }
         }
         $bytes = (Get-ChildItem $coreDirectory -File | Measure-Object Length -Sum).Sum
-        Write-Host ("  core {0} -> core/xemu/{1} ({2:N1} MB)" -f $coreVersion, $Rid, ($bytes / 1MB))
+        Write-Host ("  core {0} -> core/xgrid/{1} ({2:N1} MB)" -f $coreVersion, $Rid, ($bytes / 1MB))
     }
 
     function Get-CoreLibraryRecord([string]$Directory) {
@@ -460,11 +460,11 @@ try {
         $executables.Add($frontendName)
         $executables.Add($cliName)
         if ($coreSources.ContainsKey($rid)) {
-            Copy-XemuCore -Source $coreSources[$rid] -Destination $publishDirectory -Rid $rid
+            Copy-XGridCore -Source $coreSources[$rid] -Destination $publishDirectory -Rid $rid
             if ($isWindowsRid) {
-                $coreLibraryRecords[$rid] = Get-CoreLibraryRecord (Join-Path $publishDirectory 'core/xemu')
+                $coreLibraryRecords[$rid] = Get-CoreLibraryRecord (Join-Path $publishDirectory 'core/xgrid')
             }
-            $executables.Add("core/xemu/$(Get-CoreExecutable $rid)")
+            $executables.Add("core/xgrid/$(Get-CoreExecutable $rid)")
         }
 
         $file = "XGrid-$rid$extension"
@@ -572,13 +572,13 @@ try {
         rids = @($Rids)
         core = if ($bundleCore) {
             [ordered]@{
-                name = 'xemu'
+                name = 'xgrid'
                 version = $coreVersion
                 commit = if (Test-Path (Join-Path $repo 'xemu/XEMU_COMMIT')) {
                     (Get-Content (Join-Path $repo 'xemu/XEMU_COMMIT') -TotalCount 1).Trim()
                 }
                 else { '' }
-                path = 'core/xemu'
+                path = 'core/xgrid'
                 rids = $coreRids
                 libraries = @(
                     foreach ($libraryRid in @($coreLibraryRecords.Keys | Sort-Object)) {

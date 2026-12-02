@@ -104,5 +104,5 @@ The file is created when the core starts with the WAV backend. The core uses
 | Audio after loading a state | A save state restores the audio device state; wait a moment for the core to run. |
 | Chihiro game is silent | Known upstream xemu Chihiro limitation; the Xbox audio path is unaffected. |
 
-The core's own log (`<data>/xemu/xemu.log` in separate-process mode) contains
+The core's own log (`<data>/xemu/xgrid.log` in separate-process mode) contains
 audio backend errors. See [Logs and diagnostics](diagnostics.md).

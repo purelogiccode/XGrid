@@ -8,19 +8,19 @@ per-user local application-data folder.
 
 1. Is a BIOS configured and found?
 2. Are the MCPX, EEPROM and HDD images present?
-3. Is the core under `core/xemu/` or at the configured path?
+3. Is the core under `core/xgrid/` or at the configured path?
 4. On Linux/macOS, is the core's own window visible?
 5. What is the first error in Activity?
 
 Use **File → Open Config Folder** to reach `settings.json` and `xemu.toml`.
-Separate-process mode also writes `<data>/xemu/xemu.log`.
+Separate-process mode also writes `<data>/xemu/xgrid.log`.
 
 ## Power-on
 
 | Message | Fix |
 | --- | --- |
 | "Choose a BIOS image first." | Set **Settings → System → BIOS image**. |
-| "The emulator binary was not found." | Set **Emulator binary**, `XGRID_XEMU_CORE`, or build `xemu/dist`. |
+| "The emulator binary was not found." | Set **Emulator binary**, `XGRID_CORE`, or build `xemu/dist`. |
 | "The in-process core library is not available…" | Build `xgrid_core.dll` or use the separate process deliberately. |
 | The core opens its own window | Wayland or macOS hosting; X11 and Windows embed the picture. |
 | Save-state entries disabled | The core control channel did not start; use a matching core build and check Activity. |

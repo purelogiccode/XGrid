@@ -1310,7 +1310,7 @@ static bool display_very_early_init(DisplayOptions *o)
         SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-    char *title = g_strdup_printf("xemu | v%s"
+    char *title = g_strdup_printf("XGridCore | v%s"
 #ifdef XEMU_DEBUG_BUILD
                                   " Debug"
 #endif
@@ -1610,7 +1610,7 @@ static void setup_nvidia_profile(void)
 
     if (nvapi_init()) {
         nvapi_setup_profile((NvApiProfileOpts){
-            .profile_name = L"xemu",
+            .profile_name = L"XGridCore",
             .executable_name = exe_name,
             .threaded_optimization = false,
             .present_method = OGL_CPL_PREFER_DXPRESENT_PREFER_DISABLED,
@@ -1622,13 +1622,13 @@ static void setup_nvidia_profile(void)
 
 static void init_sdl_app_metadata(void)
 {
-    SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, "xemu");
+    SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, "XGridCore");
     SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_VERSION_STRING,
                                xemu_version);
     SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_IDENTIFIER_STRING,
-                               "app.xemu.xemu");
+                               "app.xgrid.xgridcore");
     SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_URL_STRING,
-                               "https://xemu.app");
+                               "https://github.com/purelogiccode/XGrid");
 }
 
 int main(int argc, char **argv)
@@ -1647,12 +1647,12 @@ int main(int argc, char **argv)
         }
     } else {
         // Launched without a console. Redirect stdout and stderr to a log file.
-        HANDLE logfile = CreateFileA("xemu.log",
+        HANDLE logfile = CreateFileA("xgrid.log",
             GENERIC_WRITE, FILE_SHARE_WRITE|FILE_SHARE_READ,
             NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
         if (logfile != INVALID_HANDLE_VALUE) {
-            freopen("xemu.log", "a", stdout);
-            freopen("xemu.log", "a", stderr);
+            freopen("xgrid.log", "a", stdout);
+            freopen("xgrid.log", "a", stderr);
         }
     }
 

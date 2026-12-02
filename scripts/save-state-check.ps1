@@ -36,7 +36,7 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
     $WorkDir = Join-Path $root 'wt-data/save-state-check'
 }
 
-$core = Join-Path $root 'xemu/dist/xemu.exe'
+$core = Join-Path $root 'xemu/dist/XGridCore.exe'
 $library = Join-Path $root 'xemu/dist/xgrid_core.dll'
 # The build leaves the QEMU tools in the object tree; older layouts shipped
 # them beside the core.

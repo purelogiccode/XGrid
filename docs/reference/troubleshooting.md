@@ -9,12 +9,12 @@ full exception and stack trace.
 1. Is the console powered on and the status bar showing **Running**?
 2. Is a BIOS image configured and found on disk?
 3. Are the MCPX, EEPROM and HDD images present?
-4. Is the core executable present under `core/xemu/` (or at the configured path)?
+4. Is the core executable present under `core/xgrid/` (or at the configured path)?
 5. On Linux/macOS, is the core's own window visible?
 6. What is the first error in **Activity**, not the last?
 
 Use **File → Open Config Folder** to reach `settings.json` and the generated
-`xemu.toml`. In separate-process mode, `xemu/xemu.log` has the core's own log.
+`xemu.toml`. In separate-process mode, `xemu/xgrid.log` has the core's own log.
 
 The shell's rolling log lives under `%LOCALAPPDATA%\XGrid\logs` on Windows (the
 per-user local application-data folder elsewhere). See
@@ -25,7 +25,7 @@ per-user local application-data folder elsewhere). See
 | Message | Cause | Fix |
 | --- | --- | --- |
 | “Choose a BIOS image first.” | No BIOS path, or the file is missing. | Set **Settings → System → BIOS image**. |
-| “The emulator binary was not found.” | The packaged core is missing and no path is set. | Set **Emulator binary**, set `XGRID_XEMU_CORE`, or build `xemu/dist`. |
+| “The emulator binary was not found.” | The packaged core is missing and no path is set. | Set **Emulator binary**, set `XGRID_CORE`, or build `xemu/dist`. |
 | “The in-process core library is not available; starting a separate core process.” | `xgrid_core.dll` is missing or incompatible. | Build the core, or use separate process deliberately. |
 | “Power-on failed: …” | Validation or process-start error. | Read the full message and the Activity log. |
 | The core opens its own window | Wayland or macOS hosting; X11 and Windows embed the picture. | Use the core window; headless runs use the shared-memory sink instead. |

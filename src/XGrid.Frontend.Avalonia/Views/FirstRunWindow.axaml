@@ -16,7 +16,7 @@
           <TextBlock Text="Welcome to XGrid" Classes="h1" />
           <TextBlock Classes="body"
                      TextWrapping="Wrap"
-                     Text="XGrid emulates the Xbox with the xemu core. It does not ship firmware, EEPROMs, hard-disk images or games, so the first step is to point it at your own files." />
+                     Text="XGrid emulates the Xbox with the XGrid core. It does not ship firmware, EEPROMs, hard-disk images or games, so the first step is to point it at your own files." />
         </StackPanel>
 
         <Border Classes="card">

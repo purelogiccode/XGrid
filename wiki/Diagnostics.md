@@ -28,7 +28,7 @@ Files are `xgrid-YYYYMMDD.log`; 14 days are kept. Override with
 `Information`, `Warning`, `Error` or `Fatal`. `XGRID_FRONTEND_TRACE=1` enables
 debug-level frontend/native diagnostics.
 
-In separate-process mode the core writes `<data>/xemu/xemu.log`.
+In separate-process mode the core writes `<data>/xemu/xgrid.log`.
 
 ## Bug reports and statistics
 

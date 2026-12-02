@@ -28,7 +28,7 @@ Override the shell folder with `--data-dir <path>` or
   recordings/
   xemu/
     xemu.toml
-    xemu.log
+    xgrid.log
     xgrid-control.port
     audio.wav
     d3d11-shader-cache/

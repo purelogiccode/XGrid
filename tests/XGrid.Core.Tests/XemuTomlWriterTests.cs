@@ -709,7 +709,7 @@ public sealed class XemuTomlWriterTests
     {
         return new XemuLaunchSettings
         {
-            CorePath = "C:\\core\\xemu.exe",
+            CorePath = "C:\\core\\XGridCore.exe",
             BootRomPath = "C:\\firmware\\mcpx_1.0.bin",
             FlashRomPath = "C:\\firmware\\Complex_4627.bin",
             EepromPath = "C:\\firmware\\eeprom.bin",
@@ -733,7 +733,7 @@ public sealed class XemuTomlWriterTests
             _ = Directory.CreateDirectory(_directory);
             Settings = new XemuLaunchSettings
             {
-                CorePath = Touch("xemu.exe"),
+                CorePath = Touch("XGridCore.exe"),
                 BootRomPath = Touch("mcpx_1.0.bin"),
                 FlashRomPath = Touch("Complex_4627.bin"),
                 EepromPath = Touch("eeprom.bin"),

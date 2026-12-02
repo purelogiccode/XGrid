@@ -341,8 +341,8 @@ bash scripts/build-native-xemu.sh
 dotnet run --project src/XGrid.Frontend.Avalonia
 ```
 
-The Windows core build produces `xemu/dist/xemu.exe`, `xgrid_core.dll` and the
-runtime DLLs. Linux produces `xemu/dist/xemu` and `xgrid-core.json`. The `xemu/`
+The Windows core build produces `xemu/dist/XGridCore.exe`, `xgrid_core.dll` and the
+runtime DLLs. Linux produces `xemu/dist/XGridCore` and `xgrid-core.json`. The `xemu/`
 path is retained for provenance; this is the XGrid-maintained core. See
 [Building from source](docs/development/building.md) for the toolchain and
 [Quality gates](docs/development/quality-gates.md) for the checks.

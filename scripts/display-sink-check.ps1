@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent $PSScriptRoot
-$core = Join-Path $root 'xemu/dist/xemu.exe'
+$core = Join-Path $root 'xemu/dist/XGridCore.exe'
 if (-not (Test-Path $core)) { throw "Missing core: $core (build it with scripts/build-native-xemu.ps1)" }
 $fw = Join-Path $root 'data/xemu'
 $dir = Join-Path $root 'wt-data/display-sink'
@@ -54,7 +54,7 @@ Set-Content $configPath $config -NoNewline
 Get-ChildItem (Join-Path $root 'xemu/dist') -Filter *.dll | ForEach-Object {
     Copy-Item $_.FullName $dir -Force
 }
-Copy-Item $core (Join-Path $dir 'xemu.exe') -Force
+Copy-Item $core (Join-Path $dir 'XGridCore.exe') -Force
 
 function Read-SinkFrame([string]$name, [string]$path) {
     $map = [System.IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting(
@@ -103,7 +103,7 @@ $env:PATH = 'C:\msys64\mingw64\bin;' + $env:PATH
 $env:XGRID_DISPLAY_SHM = $Name
 $started = Get-Date
 $psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = (Join-Path $dir 'xemu.exe')
+$psi.FileName = (Join-Path $dir 'XGridCore.exe')
 $psi.Arguments = '-config_path "' + $configPath + '"'
 $psi.WorkingDirectory = $dir
 $psi.UseShellExecute = $false

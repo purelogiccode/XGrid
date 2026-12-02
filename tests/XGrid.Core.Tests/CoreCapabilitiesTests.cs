@@ -24,7 +24,7 @@ public sealed class CoreCapabilitiesTests : IDisposable
     public void Read_ReportsTheRenderersTheBuildLists()
     {
         string core = Core();
-        Manifest("""{"core":"xemu","version":"0.8.139","renderers":["OPENGL","NULL"]}""");
+        Manifest("""{"core":"xgrid","version":"0.8.139","renderers":["OPENGL","NULL"]}""");
 
         CoreCapabilities? capabilities = CoreCapabilities.Read(core);
 
@@ -73,7 +73,7 @@ public sealed class CoreCapabilitiesTests : IDisposable
     public void Read_WithoutAManifestReportsNothing()
     {
         Assert.Null(CoreCapabilities.ReadFromDirectory(_directory));
-        Assert.Null(CoreCapabilities.Read(Path.Combine(_directory, "xemu.exe")));
+        Assert.Null(CoreCapabilities.Read(Path.Combine(_directory, "XGridCore.exe")));
         Assert.Null(CoreCapabilities.Read(null));
     }
 
@@ -92,7 +92,7 @@ public sealed class CoreCapabilitiesTests : IDisposable
 
     private string Core()
     {
-        string path = Path.Combine(_directory, OperatingSystem.IsWindows() ? "xemu.exe" : "xemu");
+        string path = Path.Combine(_directory, OperatingSystem.IsWindows() ? "XGridCore.exe" : "XGridCore");
         File.WriteAllBytes(path, []);
         return path;
     }

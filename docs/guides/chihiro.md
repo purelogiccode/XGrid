@@ -347,4 +347,4 @@ boot-tested table.
 | No input | The core window must have keyboard focus. See [Chihiro controls](chihiro-controls.md). |
 
 The core log is in **Activity** and, in separate-process mode,
-`<data>/xemu/xemu.log`.
+`<data>/xemu/xgrid.log`.

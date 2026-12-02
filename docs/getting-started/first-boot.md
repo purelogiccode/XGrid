@@ -98,7 +98,7 @@ the data files from the shell.
 | `<data>/screenshots/` | `F8` captures. |
 | `<data>/recordings/` | `F9` videos, saved instant replays and `.xgin` input recordings. |
 | `<data>/xemu/xemu.toml` | Generated core configuration for the current launch. |
-| `<data>/xemu/xemu.log` | Core log in separate-process mode. |
+| `<data>/xemu/xgrid.log` | Core log in separate-process mode. |
 | `<data>/xemu/audio.wav` | Audio capture when the WAV backend is selected. |
 
 The HDD image and your game images stay wherever you put them. XGrid never

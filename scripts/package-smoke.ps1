@@ -27,7 +27,7 @@ try {
     ) -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
 
-    foreach ($file in 'XGrid.exe', 'XGrid.Cli.exe', 'core\xemu\xemu.exe') {
+    foreach ($file in 'XGrid.exe', 'XGrid.Cli.exe', 'core\xgrid\XGridCore.exe') {
         if (-not (Test-Path (Join-Path $install $file))) { throw "installed tree is missing $file" }
     }
     $version = (& (Join-Path $install 'XGrid.Cli.exe') --version | Out-String).Trim()

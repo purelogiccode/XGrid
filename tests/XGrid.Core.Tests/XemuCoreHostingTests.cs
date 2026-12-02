@@ -24,7 +24,7 @@ public sealed class XemuCoreHostingTests : IDisposable
     [Fact]
     public void TryLoad_ReturnsNullWithoutTheCoreLibrary()
     {
-        string core = Path.Combine(_root, "xemu.exe");
+        string core = Path.Combine(_root, "XGridCore.exe");
         File.WriteAllBytes(core, []);
 
         Assert.Null(XemuInProcessCore.TryLoad(core, out string libraryPath));

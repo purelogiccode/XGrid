@@ -22,7 +22,7 @@
 | **NV2A** | The Xbox GPU. |
 | **QEMU TCG** | Tiny Code Generator, the dynamic translation CPU core used by xemu. |
 | **Save state** | A QEMU/xemu snapshot of the machine stored in the HDD image or Chihiro snapshot store. |
-| **Separate process** | Hosting mode where the core runs as `xemu.exe` beside the shell and reaches playback, save states, disc changes and memory-unit operations through the local control channel. |
+| **Separate process** | Hosting mode where the core runs as `XGridCore.exe` beside the shell and reaches playback, save states, disc changes and memory-unit operations through the local control channel. |
 | **Shell** | The XGrid Avalonia desktop application. |
 | **Snapshot** | The core's stored machine state; exposed as slots 1–4 and `xgrid-session`. |
 | **Surface scale** | Multiplier for the core's internal rendering resolution. |

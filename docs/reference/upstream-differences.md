@@ -45,7 +45,7 @@ hooks.
 
 | Capability | Upstream xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
-| **Process model** | Standalone `xemu.exe` / `xemu` | Standalone binary **plus** `xgrid_core.dll` for in-process hosting |
+| **Process model** | Standalone `XGridCore.exe` / `xemu` | Standalone binary **plus** `xgrid_core.dll` for in-process hosting |
 | **Shell integration** | None | Embedding, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
@@ -450,7 +450,7 @@ because they carry more than one feature.
   an additional backend, not a replacement.
 - The XBE, XDVDFS and FATX readers and the upstream snapshot format are
   unchanged.
-- The standalone `xemu.exe` still exists and still uses the upstream UI. The
+- The standalone `XGridCore.exe` still exists and still uses the upstream UI. The
   XGrid shell uses the ABI or the separate process; it does not reimplement the
   Xbox.
 - Game compatibility is inherited from xemu 0.8.139, plus the media drivers and

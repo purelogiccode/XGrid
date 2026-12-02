@@ -192,7 +192,7 @@ public sealed class LaunchArgumentsTests
             "--fit", "stretch",
             "--ram", "128",
             "--audio", "none",
-            "--core", "core/xemu.exe",
+            "--core", "core/xgrid.exe",
             "--bios", "fw/Complex_4627.bin",
             "--mcpx", "fw/mcpx_1.0.bin",
             "--eeprom", "fw/eeprom.bin",
@@ -208,7 +208,7 @@ public sealed class LaunchArgumentsTests
         Assert.Equal("stretch", options.Fit);
         Assert.Equal(128, options.RamMb);
         Assert.Equal(AudioSettings.BackendNone, options.AudioBackend);
-        Assert.Equal(Path.GetFullPath("core/xemu.exe"), options.CorePath);
+        Assert.Equal(Path.GetFullPath("core/xgrid.exe"), options.CorePath);
         Assert.Equal(Path.GetFullPath("fw/Complex_4627.bin"), options.BiosPath);
         Assert.Equal(Path.GetFullPath("fw/mcpx_1.0.bin"), options.McpxRomPath);
         Assert.Equal(Path.GetFullPath("fw/eeprom.bin"), options.EepromPath);

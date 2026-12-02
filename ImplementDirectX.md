@@ -100,7 +100,7 @@ Direct3D-specific:
 Acceptance: Windows core builds and reports `D3D11`; selecting it starts the
 core without the OpenGL renderer being initialized; all C# gates stay green.
 
-Verified on 2026-11-25: `xemu/dist/xemu.exe` reports
+Verified on 2026-11-25: `xemu/dist/XGridCore.exe` reports
 `renderers D3D11, OPENGL, VULKAN, NULL`, the core logs
 `Direct3D 11 adapter: NVIDIA GeForce RTX 4070`, and the C# build/tests pass.
 

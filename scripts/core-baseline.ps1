@@ -34,7 +34,7 @@ if ($abi.Count -eq 0) { throw "no xgrid_core_* exports found in $headerPath" }
 if ($Refresh) {
     $baseline = [ordered]@{ version = $version; commit = $commit; abi = $abi }
     $baseline | ConvertTo-Json -Depth 4 | Set-Content -Path $baselinePath -Encoding utf8
-    Write-Host ("baseline written: xemu {0} {1}, {2} ABI exports" -f $version, $commit.Substring(0, 12), $abi.Count)
+    Write-Host ("baseline written: XGridCore {0} {1}, {2} ABI exports" -f $version, $commit.Substring(0, 12), $abi.Count)
     exit 0
 }
 
@@ -43,10 +43,10 @@ $baseline = Get-Content $baselinePath -Raw | ConvertFrom-Json
 $problems = [System.Collections.Generic.List[string]]::new()
 
 if ($baseline.version -ne $version) {
-    $problems.Add("xemu version is $version, baseline expects $($baseline.version)")
+    $problems.Add("XGridCore version is $version, baseline expects $($baseline.version)")
 }
 if ($baseline.commit -ne $commit) {
-    $problems.Add("xemu commit is $commit, baseline expects $($baseline.commit)")
+    $problems.Add("XGridCore commit is $commit, baseline expects $($baseline.commit)")
 }
 
 $expected = @($baseline.abi | Sort-Object -Unique)
@@ -89,4 +89,4 @@ if ($problems.Count -gt 0) {
     exit 1
 }
 
-Write-Host ("CORE BASELINE OK: xemu {0} {1}, {2} ABI exports" -f $version, $commit.Substring(0, 12), $abi.Count)
+Write-Host ("CORE BASELINE OK: XGridCore {0} {1}, {2} ABI exports" -f $version, $commit.Substring(0, 12), $abi.Count)

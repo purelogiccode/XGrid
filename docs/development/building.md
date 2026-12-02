@@ -3,7 +3,7 @@
 XGrid has two build products:
 
 1. the **Avalonia shell** (managed .NET); and
-2. the **xemu core** (native C, built with meson/ninja).
+2. the **XGrid core** (native C, built with meson/ninja).
 
 The release build combines them. The core builds on Windows with MSYS2 and
 natively on Linux and Apple Silicon macOS; the shell builds on Windows, Linux
@@ -108,7 +108,7 @@ The script:
 
 - enters the MINGW64 environment;
 - runs xemu's `build.sh` with a local `make`→`ninja` shim;
-- builds `xemu.exe`;
+- builds `XGridCore.exe`;
 - builds `xgrid_core.dll` from the same objects for in-process hosting;
 - builds `qemu-img`/`qemu-io` for media checks;
 - copies runtime DLLs into `xemu/dist/`;
@@ -192,7 +192,7 @@ Windows:
 
 ```text
 xemu/dist/
-  xemu.exe
+  XGridCore.exe
   xgrid_core.dll
   xgrid-core.json
   <runtime DLLs>
@@ -202,7 +202,7 @@ Linux:
 
 ```text
 xemu/dist/
-  xemu
+  XGridCore
   xgrid-core.json
   LICENSE.txt
 ```
@@ -219,8 +219,8 @@ dotnet run --project src/XGrid.Frontend.Avalonia
 `XemuPaths` looks for the core in this order:
 
 1. the explicit **Emulator binary** setting;
-2. `XGRID_XEMU_CORE`;
-3. `core/xemu/` beside the application (packaged layout);
+2. `XGRID_CORE`;
+3. `core/xgrid/` beside the application (packaged layout);
 4. `xemu/dist/` found by walking up from the application or current directory;
 5. `data/xemu/` found the same way (development layout).
 
@@ -259,7 +259,7 @@ pwsh -File scripts/package.ps1
 pwsh -File scripts/package-verify.ps1
 ```
 
-The Windows, Linux and macOS bundles must contain `core/xemu/`; build the core
+The Windows, Linux and macOS bundles must contain `core/xgrid/`; build the core
 on its own host or stage per-RID builds with `-CoreRoot`, or pass `-SkipCore`
 for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Releasing](releasing.md).
 
@@ -267,10 +267,10 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 
 - The Avalonia shell builds normally with the .NET SDK on both platforms.
 - On Linux, build the core with `bash scripts/build-native-xemu.sh`. The shell
-  finds `xemu/dist/xemu` automatically, or point it there with
-  `XGRID_XEMU_CORE` or **Emulator binary**.
+  finds `xemu/dist/XGridCore` automatically, or point it there with
+  `XGRID_CORE` or **Emulator binary**.
 - The `linux-x64` and `linux-arm64` release archives carry the Linux core under
-  `core/xemu/`. The shell runs it as a separate process with its own window.
+  `core/xgrid/`. The shell runs it as a separate process with its own window.
   Build on the matching architecture; the script has no cross-compiler mode.
 - `scripts/build-linux-appimage.sh` turns a published Linux frontend directory
   into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
@@ -294,7 +294,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   bash scripts/build-native-xemu-macos.sh
   ```
 
-  The script writes `xemu/dist/xemu`, `xgrid-core.json` and `LICENSE.txt`.
+  The script writes `xemu/dist/XGridCore`, `xgrid-core.json` and `LICENSE.txt`.
   `scripts/build-macos-dmg.sh` then bundles the Homebrew dylibs, assembles
   `XGrid.app`, ad-hoc signs it and writes `XGrid-osx-arm64.dmg`. macOS Intel is
   not built.
@@ -312,7 +312,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 | `ModuleNotFoundError: No module named 'yaml'` | Install PyYAML into the Python that runs meson. |
 | Vulkan not listed after build | The core was built with `-NoVulkan`, or the Vulkan subprojects could not be fetched. Re-run without it; OpenGL still builds. |
 | `xgrid_core.dll` missing | Build the `xgrid_core` target; check `wt-data/xemu-build.log`. |
-| Shell cannot find the core | Set **Emulator binary** or `XGRID_XEMU_CORE`. |
+| Shell cannot find the core | Set **Emulator binary** or `XGRID_CORE`. |
 
 ## Related pages
 

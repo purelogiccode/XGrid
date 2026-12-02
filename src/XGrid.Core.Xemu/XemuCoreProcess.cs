@@ -39,7 +39,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         ConfigPath = Path.Combine(settings.WorkingDirectory, "xemu.toml");
-        LogPath = Path.Combine(settings.WorkingDirectory, "xemu.log");
+        LogPath = Path.Combine(settings.WorkingDirectory, "xgrid.log");
         _controlPath = Path.Combine(settings.WorkingDirectory, "xgrid-control.port");
         _controlToken = Guid.NewGuid().ToString("N");
         _control = new CoreControlClient(_controlPath, _controlToken);
@@ -52,7 +52,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <summary>Gets the generated core configuration path.</summary>
     public string ConfigPath { get; }
 
-    /// <summary>Gets the core's log path (<c>xemu.log</c> in its working directory).</summary>
+    /// <summary>Gets the core's log path (<c>xgrid.log</c> in its working directory).</summary>
     public string LogPath { get; }
 
     /// <summary>

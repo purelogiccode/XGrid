@@ -110,7 +110,7 @@ The console output and JSON report are documented in
   patches/               user-supplied per-title JSON patches
   xemu/
     xemu.toml            generated core configuration
-    xemu.log             core log (separate-process mode)
+    xgrid.log             core log (separate-process mode)
     audio.wav            WAV capture, when selected
     d3d11-shader-cache/  compiled HLSL blobs (safe to delete)
     vulkan-cache/        Vulkan pipeline and SPIR-V cache (safe to delete)
@@ -236,7 +236,7 @@ environment variables for a separate core process.
 
 ```json
 {
-  "core": "xemu",
+  "core": "xgrid",
   "version": "0.8.139",
   "renderers": ["OPENGL", "VULKAN", "NULL"],
   "audioDrivers": ["wasapi", "dsound", "none"]
@@ -252,7 +252,7 @@ fall back.
 | Variable | Effect |
 | --- | --- |
 | `XGRID_FRONTEND_DATA_DIR` | Override the shell data folder (equivalent to `--data-dir`). |
-| `XGRID_XEMU_CORE` | Override the core executable path. |
+| `XGRID_CORE` | Override the core executable path. `XGRID_XEMU_CORE` is accepted as a legacy alias. |
 | `XGRID_DISPLAY_SHM` | Display sink name (set by the shell for a separate core process; named file mapping on Windows, POSIX shared memory on Unix). |
 | `XGRID_INPUT_SHM` | Input sink name or shared-memory file path (set by the shell for the separate process). |
 | `XGRID_CONTROL_FILE` | File that receives the separate core's loopback control port. |
@@ -362,7 +362,7 @@ cable.
 ## Core working directory
 
 The shell creates `<data>/xemu/` and uses it as the core's current directory. That
-is where `xemu.toml`, `xemu.log` and `audio.wav` live.
+is where `xemu.toml`, `xgrid.log` and `audio.wav` live.
 
 ## Related pages
 

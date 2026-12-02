@@ -1,6 +1,6 @@
 # XGrid frontend (Avalonia)
 
-Cross-platform desktop shell for the maintained xemu core. The same project
+Cross-platform desktop shell for the maintained XGrid core. The same project
 builds for Windows, Linux and macOS. Windows and Linux release archives bundle
 the core; macOS and ARM64 are deferred.
 
@@ -33,7 +33,7 @@ separate-process hosting, the display/input sinks and the save-state wrapper.
 
 - **In-process** loads `xgrid_core.dll`; frames and input use shared sections
   (Windows only).
-- **Separate process** starts `xemu.exe` or `xemu` with the generated
+- **Separate process** starts `XGridCore.exe` or `xemu` with the generated
   configuration.
 - **Frame sink** lets the shell present and filter frames (Windows only).
 - **Embedded window** lets the core paint with its own swapchain (Windows only).

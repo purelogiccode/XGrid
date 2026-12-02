@@ -52,8 +52,8 @@ if [ ! -x "$source_dir/XGrid" ]; then
     echo "publish the renamed frontend first (the 0.1.0 archive used XGrid.Frontend.Avalonia)." >&2
     exit 1
 fi
-if [ ! -x "$source_dir/core/xemu/xemu" ]; then
-    echo "source directory has no core at core/xemu/xemu: $source_dir" >&2
+if [ ! -x "$source_dir/core/xgrid/XGridCore" ]; then
+    echo "source directory has no core at core/xgrid/XGridCore: $source_dir" >&2
     exit 1
 fi
 
@@ -103,7 +103,7 @@ cat > "$appdir/AppRun" <<'APPRUN'
 #!/bin/sh
 set -eu
 APPDIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-export XGRID_XEMU_CORE="$APPDIR/usr/lib/xgrid/core/xemu/xemu"
+export XGRID_CORE="$APPDIR/usr/lib/xgrid/core/xgrid/XGridCore"
 export LD_LIBRARY_PATH="$APPDIR/usr/lib/xgrid/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$APPDIR/usr/lib/xgrid/XGrid" "$@"
 APPRUN

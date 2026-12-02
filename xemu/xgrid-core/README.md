@@ -160,7 +160,7 @@ The Chihiro JVS input in the same file also reads per-device gun pointers from
 the host: Raw Input on Windows, evdev on Linux and IOHID on macOS. The first two
 absolute devices aim players 1 and 2, and relative mice start at the centre of
 the picture. `chihiro.settings.pointer_p1` and `pointer_p2` can pin a device by
-name; the shell fills those names from the pointer lines in `xemu.log`. This is
+name; the shell fills those names from the pointer lines in `xgrid.log`. This is
 recorded with the Chihiro patch.
 
 ### Input recording and replay
@@ -262,7 +262,7 @@ See [Native dependencies](../../docs/development/dependencies.md) for the policy
 ## Build
 
 ```powershell
-pwsh -File scripts/build-native-xemu.ps1     # MSYS2 MINGW64 build, produces xemu/dist
+pwsh -File scripts/build-native-xemu.ps1     # MSYS2 MINGW64 build, produces xemu/dist/XGridCore.exe
 ```
 
 The solution also carries `xemu/XGrid.Xemu.Tree.csproj`; the native build is

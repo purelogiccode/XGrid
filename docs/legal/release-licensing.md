@@ -17,7 +17,7 @@ Checksums and `package-manifest.json` are published beside the archives.
 The `win-x64` bundle also redistributes:
 
 - `XGrid.Cli.exe` - the validation CLI;
-- `xemu.exe`;
+- `XGridCore.exe`;
 - `xgrid_core.dll`;
 - `xgrid-core.json`;
 - the runtime DLLs those binaries import.
@@ -51,7 +51,7 @@ audio and udev libraries are not bundled.
 
 The DMG redistributes the shell, the `XGrid.Cli` validation CLI and the core
 inside `XGrid.app`, including the
-core's non-system libraries under `Contents/MacOS/core/xemu/libs`. Those
+core's non-system libraries under `Contents/MacOS/core/xgrid/libs`. Those
 libraries keep their upstream licenses, which `THIRD_PARTY_NOTICES.md` records.
 The bundle is ad-hoc signed and not notarized.
 

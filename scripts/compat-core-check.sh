@@ -45,7 +45,7 @@ if [ -z "$bundle" ] || [ -z "$firmware" ] || [ -z "$hdd" ] || [ -z "$disc" ] || 
     echo "--bundle, --firmware, --hdd, --disc, --name and --out are required" >&2
     exit 2
 fi
-if [ ! -x "$bundle/XGrid" ] || [ ! -x "$bundle/core/xemu/xemu" ]; then
+if [ ! -x "$bundle/XGrid" ] || [ ! -x "$bundle/core/xgrid/XGridCore" ]; then
     echo "missing the shell or core under $bundle" >&2
     exit 2
 fi
@@ -83,7 +83,7 @@ export XGRID_DISABLE_UPDATE_CHECKS=1
 
 "$bundle/XGrid" --autostart \
     --data-dir "$work/data" \
-    --core "$bundle/core/xemu/xemu" \
+    --core "$bundle/core/xgrid/XGridCore" \
     --bios "$firmware/Complex_4627.bin" \
     --mcpx "$firmware/mcpx_1.0.bin" \
     --eeprom "$firmware/eeprom.bin" \
@@ -96,9 +96,9 @@ shell_pid=$!
 cleanup() {
     kill -TERM "$shell_pid" 2>/dev/null || true
     wait "$shell_pid" 2>/dev/null || true
-    pkill -TERM -x xemu 2>/dev/null || true
+    pkill -TERM -x XGridCore 2>/dev/null || true
     sleep 2
-    pkill -KILL -x xemu 2>/dev/null || true
+    pkill -KILL -x XGridCore 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -117,7 +117,7 @@ fi
 
 window=''
 for _ in $(seq 1 120); do
-    window=$(xdotool search --name 'xemu' 2>/dev/null | tail -n 1 || true)
+    window=$(xdotool search --name 'XGridCore' 2>/dev/null | tail -n 1 || true)
     [ -n "$window" ] && break
     sleep 0.25
 done

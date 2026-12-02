@@ -15,7 +15,7 @@ to follow upstream releases one-for-one.
 
 ## What language is the emulator written in?
 
-The **emulator core** is the native xemu/QEMU codebase. The **shell** is
+The **emulator core** is the native XGrid core, based on xemu/QEMU. The **shell** is
 C#/Avalonia. The managed validation projects are a test oracle, not the product
 path.
 

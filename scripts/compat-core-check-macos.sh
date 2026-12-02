@@ -61,7 +61,7 @@ export XGRID_DISABLE_UPDATE_CHECKS=1
 
 "$bundle/XGrid" --autostart \
     --data-dir "$work/data" \
-    --core "$bundle/core/xemu/xemu" \
+    --core "$bundle/core/xgrid/XGridCore" \
     --bios "$firmware/Complex_4627.bin" \
     --mcpx "$firmware/mcpx_1.0.bin" \
     --eeprom "$firmware/eeprom.bin" \
@@ -74,7 +74,7 @@ shell_pid=$!
 cleanup() {
     kill "$shell_pid" 2>/dev/null || true
     wait "$shell_pid" 2>/dev/null || true
-    pkill -x xemu 2>/dev/null || true
+    pkill -x XGridCore 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -95,7 +95,7 @@ sleep "$seconds"
 
 region=$(osascript <<'APPLESCRIPT' 2>/dev/null || true
 tell application "System Events"
-    tell process "xemu"
+    tell process "XGridCore"
         set p to position of window 1
         set s to size of window 1
         return (item 1 of p as text) & "," & (item 2 of p as text) & "," & (item 1 of s as text) & "," & (item 2 of s as text)

@@ -43,7 +43,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
   recordings/                   F9 videos, saved instant replays and input recordings
   xemu/
     xemu.toml                   generated core configuration
-    xemu.log                    core log in separate-process mode
+    xgrid.log                    core log in separate-process mode
     xgrid-control.port          live control-channel port while the core runs
     audio.wav                   WAV capture, when selected
     d3d11-shader-cache/         compiled HLSL blobs
@@ -63,7 +63,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
 | `recordings/` | Only if you do not need the videos or input files | MP4 recordings and saved replays; MJPEG AVI without x264. Input recordings use `.xgin`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
-| `xemu/xemu.log` | Yes | Separate-process core log. |
+| `xemu/xgrid.log` | Yes | Separate-process core log. |
 | `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
 | `xemu/d3d11-shader-cache/` | Yes | Rebuilt by the core. |

@@ -33,7 +33,7 @@ package is published yet, build the tree with
 | Linux AppImage | `chmod +x XGrid-linux-*.AppImage`, then run it |
 | macOS Apple Silicon | Open the DMG and drag XGrid to Applications |
 
-Keep the extracted folder together. The packaged core lives under `core/xemu/`.
+Keep the extracted folder together. The packaged core lives under `core/xgrid/`.
 
 ## 2. Finish the first-run wizard
 
@@ -97,7 +97,7 @@ See [Keyboard shortcuts](../reference/shortcuts.md) and
 
 1. Open **Activity** and read the last error.
 2. Confirm the BIOS, EEPROM and HDD paths exist.
-3. Confirm the core is present under `core/xemu/`.
+3. Confirm the core is present under `core/xgrid/`.
 4. Read [Troubleshooting](../reference/troubleshooting.md).
 
 ## Next steps

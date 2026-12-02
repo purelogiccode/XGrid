@@ -90,10 +90,10 @@ notice remains available in that project's `LICENSE` file.
 ## Runtime libraries redistributed with the native core packages
 
 The `win-x64` and `win-arm64` frontend archives carry the built core under
-`core/xemu/` (`xemu.exe`, `xgrid_core.dll`) together with the DLLs they
+`core/xgrid/` (`XGridCore.exe`, `xgrid_core.dll`) together with the DLLs they
 import, as produced by the MSYS2/MINGW64 build. The Linux AppImages and the
 macOS DMG bundle the core's non-system dependencies as well, under
-`usr/lib/xgrid/lib` and `XGrid.app/Contents/MacOS/core/xemu/libs`
+`usr/lib/xgrid/lib` and `XGrid.app/Contents/MacOS/core/xgrid/libs`
 respectively, using the platform's library names (`libSDL3.so.0` or
 `libSDL3.0.dylib`, and so on). Those binaries are redistributed, so their
 licenses are recorded here. The core is GPL-2.0; these are its dependencies,
@@ -147,7 +147,7 @@ Every archive carries `licenses/` beside `COPYING` and `LICENSE`:
 
 | Text | Covers |
 | --- | --- |
-| `GPL-2.0.txt` | XGrid, the xemu core and its QEMU base, the ported DSP modules, libCCI |
+| `GPL-2.0.txt` | XGrid, the XGrid core (xemu lineage) and its QEMU base, the ported DSP modules, libCCI |
 | `LGPL-2.1.txt` | GLib, gettext, libiconv, libusb, LGPL files inside xemu/QEMU |
 | `LGPL-3.0.txt` | libidn2, libunistring |
 | `GPL-3.0.txt`, `GCC-exception-3.1.txt` | The GCC runtime DLLs |

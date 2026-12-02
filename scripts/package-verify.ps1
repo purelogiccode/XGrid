@@ -11,7 +11,7 @@ things a GPL-2.0-or-later binary distribution can get wrong without anyone notic
      every source file that declares itself ported is recorded in the notices;
   2. package integrity - one bundle exists for every RID, contains the frontend,
      the validation CLI, the release metadata and (when built) the emulator under
-     core/xemu/, carries no symbols or firmware/game data, and matches its
+     core/xgrid/, carries no symbols or firmware/game data, and matches its
      SHA-256 sum and the package manifest. Every Unix executable entry is mode
      0755 so the extracted bundle can run.
 
@@ -404,7 +404,7 @@ try {
             }
         }
 
-        $coreEntries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xemu/*' })
+        $coreEntries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xgrid/*' })
         $hasCore = $coreRids -contains $rid
         if (-not $hasCore -and $coreEntries.Count -gt 0) {
             Fail "$file carries core files but package-manifest.json does not list $rid"
@@ -413,12 +413,12 @@ try {
             # The bundle carries the emulator itself; a frontend without it can
             # present nothing.
             if ($rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-                foreach ($entry in 'core/xemu/xemu.exe', 'core/xemu/xgrid_core.dll', 'core/xemu/xgrid-core.json') {
+                foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid_core.dll', 'core/xgrid/xgrid-core.json') {
                     if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
                 }
-                $coreLibraries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xemu/*.dll' })
+                $coreLibraries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xgrid/*.dll' })
                 if ($coreLibraries.Count -lt 5) {
-                    Fail "$file ships $($coreLibraries.Count) files under core/xemu; the core needs its runtime DLLs"
+                    Fail "$file ships $($coreLibraries.Count) files under core/xgrid; the core needs its runtime DLLs"
                 }
                 $recordedLibraries = @()
                 if ($manifest -and $manifest.core -and
@@ -433,16 +433,16 @@ try {
                     $recordedNames = @($recordedLibraries | ForEach-Object { [string]$_.name } | Sort-Object)
                     foreach ($name in $actualNames) {
                         if ($recordedNames -notcontains $name) {
-                            Fail "$file ships core/xemu/$name but package-manifest.json does not record it"
+                            Fail "$file ships core/xgrid/$name but package-manifest.json does not record it"
                         }
                     }
                     foreach ($name in $recordedNames) {
                         if ($actualNames -notcontains $name) {
-                            Fail "package-manifest.json records core/xemu/$name but $file does not ship it"
+                            Fail "package-manifest.json records core/xgrid/$name but $file does not ship it"
                         }
                     }
                 }
-                foreach ($entry in 'core/xemu/xemu.exe', 'core/xemu/xgrid_core.dll') {
+                foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid_core.dll') {
                     if ($archive.Head.ContainsKey($entry)) {
                         $magic = -join ($archive.Head[$entry][0..3] | ForEach-Object { $_.ToString('x2') })
                         if (-not $magic.StartsWith('4d5a', [StringComparison]::Ordinal)) {
@@ -458,10 +458,10 @@ try {
                 }
             }
             else {
-                foreach ($entry in 'core/xemu/xemu', 'core/xemu/xgrid-core.json', 'core/xemu/LICENSE.txt') {
+                foreach ($entry in 'core/xgrid/XGridCore', 'core/xgrid/xgrid-core.json', 'core/xgrid/LICENSE.txt') {
                     if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
                 }
-                $coreName = 'core/xemu/xemu'
+                $coreName = 'core/xgrid/XGridCore'
                 if ($archive.Head.ContainsKey($coreName)) {
                     $magic = -join ($archive.Head[$coreName][0..3] | ForEach-Object { $_.ToString('x2') })
                     $matchesPlatform = if ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {

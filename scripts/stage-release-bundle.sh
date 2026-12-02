@@ -4,7 +4,7 @@
 #
 # The layout is the one scripts/package.ps1 writes before it archives a bundle:
 # the single-file frontend, XGrid.Cli, the license files, the release notes and
-# the core under core/xemu. The native media workflow uses this on a Linux or
+# the core under core/xgrid. The native media workflow uses this on a Linux or
 # macOS runner, where package.ps1 would also need PowerShell.
 #
 # Usage:
@@ -47,8 +47,8 @@ if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-
     echo "version '$version' is not a bare semantic version (no leading 'v')" >&2
     exit 2
 fi
-if [ ! -f "$core/xemu" ] || [ ! -f "$core/xgrid-core.json" ]; then
-    echo "the $rid core at $core is missing xemu or xgrid-core.json" >&2
+if [ ! -f "$core/XGridCore" ] || [ ! -f "$core/xgrid-core.json" ]; then
+    echo "the $rid core at $core is missing XGridCore or xgrid-core.json" >&2
     exit 1
 fi
 if ! command -v dotnet >/dev/null 2>&1; then
@@ -95,15 +95,15 @@ if [ -f "$notes" ]; then
 fi
 printf '%s' "$version" > "$output/VERSION"
 
-mkdir -p "$output/core/xemu"
-cp "$core/xemu" "$output/core/xemu/xemu"
-cp "$core/xgrid-core.json" "$output/core/xemu/xgrid-core.json"
+mkdir -p "$output/core/xgrid"
+cp "$core/XGridCore" "$output/core/xgrid/XGridCore"
+cp "$core/xgrid-core.json" "$output/core/xgrid/xgrid-core.json"
 if [ -f "$core/LICENSE.txt" ]; then
-    cp "$core/LICENSE.txt" "$output/core/xemu/LICENSE.txt"
+    cp "$core/LICENSE.txt" "$output/core/xgrid/LICENSE.txt"
 fi
 if [ "$rid" = "osx-arm64" ]; then
-    cp "$core"/*.dylib "$output/core/xemu/" 2>/dev/null || true
+    cp "$core"/*.dylib "$output/core/xgrid/" 2>/dev/null || true
 fi
-chmod 0755 "$output/XGrid" "$output/XGrid.Cli" "$output/core/xemu/xemu"
+chmod 0755 "$output/XGrid" "$output/XGrid.Cli" "$output/core/xgrid/XGridCore"
 
 printf 'staged: %s (%s core, %s)\n' "$output" "$rid" "$version"

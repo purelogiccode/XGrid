@@ -131,9 +131,9 @@ jobs:
         run: |
           set -euo pipefail
           if command -v pwsh >/dev/null 2>&1; then
-            pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/xemu -AudioDriversOnly
+            pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/XGridCore -AudioDriversOnly
           else
-            ./xemu/dist/xemu -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
+            ./xemu/dist/XGridCore -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
             grep -qx none "$RUNNER_TEMP/audio.txt"
             grep -qx wav "$RUNNER_TEMP/audio.txt"
           fi
@@ -212,7 +212,7 @@ jobs:
 
       - name: Start the machine with the NULL renderer
         shell: pwsh
-        run: pwsh -File scripts/core-smoke.ps1 -Exe native-core/xemu.exe -TimeoutSeconds 90
+        run: pwsh -File scripts/core-smoke.ps1 -Exe native-core/XGridCore.exe -TimeoutSeconds 90
 
   # ---------------------------------------------------------------------------
   # Deterministic build: two clean builds must produce identical assemblies.

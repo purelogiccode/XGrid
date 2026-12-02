@@ -1,8 +1,8 @@
-# Build the maintained xemu core from the vendored, tracked tree (xemu/).
+# Build the XGrid core from the vendored, tracked tree (xemu/).
 #
 # The tree at xemu/ is the source of truth: xemu 0.8.139 plus the XGrid
 # additions in xemu/xgrid-core and the patch record in xemu/xemu-patches.
-# The output is xemu/dist, which the shell launches as its core.
+# The output is xemu/dist/XGridCore.exe, which the shell launches as its core.
 param(
     [int]$Jobs = 12,
     [switch]$Clean,
@@ -67,7 +67,7 @@ $arm64Flag = if ($isArm64) { '1' } else { '0' }
 
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 
-Write-Host "Building native xemu core (MSYS2 $msystem)..."
+Write-Host "Building native XGrid core (MSYS2 $msystem)..."
 Write-Host "  log: $log"
 $buildStarted = Get-Date
 
@@ -102,9 +102,17 @@ echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.l
   | tee $rootPosix/wt-data/xemu-build.log \
   | grep --line-buffered -E '^\[[0-9]+/[0-9]+\]|^Configuring|^Building|^Linking|^Compiling|^Generating|^Program |^\[xemu\]|^ERROR|^FAILED|error:|no work to do'
 status=`${PIPESTATUS[0]}
+# Stage the maintained core under its product name. xemu's build.sh still
+# writes dist/xemu.exe for upstream compatibility; the shell launches only
+# XGridCore.exe.
+if [ `$status -eq 0 ]; then
+  echo "[xgrid] staging XGridCore.exe"
+  cp -f build/qemu-system-i386w.exe dist/XGridCore.exe
+  rm -f dist/xemu.exe
+fi
 # The shell loads the core as a DLL so the loader initialises its CRT.
 if [ `$status -eq 0 ]; then
-  echo "[xemu] building xgrid_core.dll"
+  echo "[xgrid] building xgrid_core.dll"
   ninja -C build xgrid_core.dll >> $rootPosix/wt-data/xemu-build.log 2>&1 || status=`$?
 fi
 # The media checks read snapshot lists and disc descriptors with the QEMU
@@ -171,7 +179,7 @@ else {
     Write-Warning 'x264 was not found; recording falls back to MJPEG AVI.'
 }
 
-$exe = Join-Path $tree 'dist/xemu.exe'
+$exe = Join-Path $tree 'dist/XGridCore.exe'
 if (-not (Test-Path $exe)) { throw "Build finished but $exe is missing." }
 
 # The shell offers only the renderers this build can actually start, so the
@@ -221,7 +229,7 @@ if ($audioDrivers.Count -eq 0) {
 }
 
 [ordered]@{
-    core = 'xemu'
+    core = 'xgrid'
     version = $version
     renderers = $renderers
     audioDrivers = $audioDrivers

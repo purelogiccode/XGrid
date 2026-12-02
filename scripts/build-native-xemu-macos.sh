@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build the native Apple Silicon xemu core on macOS.
+# Build the native Apple Silicon XGrid core on macOS.
 #
 # Prerequisites: Xcode command-line tools, Homebrew, and the packages named in
-# docs/development/building.md. The script writes xemu/dist/xemu, its capability
-# manifest and LICENSE.txt; use scripts/build-macos-dmg.sh to make the .app and
-# bundle the Homebrew dylibs.
+# docs/development/building.md. The script writes xemu/dist/XGridCore, its
+# capability manifest and LICENSE.txt; use scripts/build-macos-dmg.sh to make
+# the .app and bundle the Homebrew dylibs.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -75,21 +75,22 @@ ninja -C build -j "$jobs" "$target"
 
 mkdir -p dist
 if [ "$target" = qemu-system-i386-unsigned ]; then
-    cp -f build/qemu-system-i386-unsigned dist/xemu
+    cp -f build/qemu-system-i386-unsigned dist/XGridCore
     # The subproject libslirp sits beside the core in dist and in the packaged
     # core folder; the Homebrew rpath does not cover it.
-    install_name_tool -add_rpath @loader_path dist/xemu 2>/dev/null || true
-    echo "xgrid: ad-hoc signing dist/xemu"
-    if codesign --force --sign - dist/xemu; then
+    install_name_tool -add_rpath @loader_path dist/XGridCore 2>/dev/null || true
+    echo "xgrid: ad-hoc signing dist/XGridCore"
+    if codesign --force --sign - dist/XGridCore; then
         echo "xgrid: core signed"
     else
         echo "xgrid: codesign failed; the linker signature is kept"
     fi
 else
-    cp -f build/qemu-system-i386 dist/xemu
+    cp -f build/qemu-system-i386 dist/XGridCore
 fi
 cp -f build/subprojects/slirp/libslirp.0.dylib dist/
-chmod 0755 dist/xemu
+rm -f dist/xemu
+chmod 0755 dist/XGridCore
 
 if [ -f "$root/COPYING" ]; then
     cp -f "$root/COPYING" dist/LICENSE.txt
@@ -104,7 +105,7 @@ if grep -q '^#define CONFIG_VULKAN\b' build/config-host.h; then
 fi
 audio_probe=$(mktemp "${TMPDIR:-/tmp}/xgrid-audio.XXXXXX")
 audio_probe_err=$(mktemp "${TMPDIR:-/tmp}/xgrid-audio-err.XXXXXX")
-if ./dist/xemu -audio-drivers > "$audio_probe" 2> "$audio_probe_err"; then
+if ./dist/XGridCore -audio-drivers > "$audio_probe" 2> "$audio_probe_err"; then
     audio_drivers=$(awk 'found && NF { print } /^Available audio drivers:/ { found = 1 }' "$audio_probe")
 else
     probe_status=$?
@@ -119,10 +120,10 @@ if [ -z "$audio_drivers" ]; then
 fi
 audio_json=$(printf '%s\n' "$audio_drivers" | sed 's/.*/"&"/' | paste -sd, -)
 version=$(head -n 1 XEMU_VERSION | tr -d '\r')
-printf '{\n  "core": "xemu",\n  "version": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
+printf '{\n  "core": "xgrid",\n  "version": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
     "$version" "$renderers" "$audio_json" > dist/xgrid-core.json
 
-size=$(stat -f%z dist/xemu)
+size=$(stat -f%z dist/XGridCore)
 printf 'core: %s (%.1f MB, renderers %s, audio %s)\n' \
-    "$tree/dist/xemu" "$(awk "BEGIN { print $size / 1048576 }")" "$renderers" \
+    "$tree/dist/XGridCore" "$(awk "BEGIN { print $size / 1048576 }")" "$renderers" \
     "$(printf '%s' "$audio_drivers" | tr '\n' ' ')"

@@ -29,7 +29,7 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
     $WorkDir = Join-Path $root 'wt-data/headless-check'
 }
 
-if ([string]::IsNullOrWhiteSpace($Core)) { $Core = Join-Path $root 'xemu/dist/xemu.exe' }
+if ([string]::IsNullOrWhiteSpace($Core)) { $Core = Join-Path $root 'xemu/dist/XGridCore.exe' }
 if ([string]::IsNullOrWhiteSpace($Frontend)) {
     $Frontend = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.exe'
 }

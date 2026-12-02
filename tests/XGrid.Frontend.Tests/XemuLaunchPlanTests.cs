@@ -24,7 +24,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         _ = Directory.CreateDirectory(Path.Combine(_root, "firmware"));
         _ = Directory.CreateDirectory(Path.Combine(_root, "media"));
         _ = Directory.CreateDirectory(Path.Combine(_root, "work"));
-        Touch(Path.Combine(_root, "firmware", "xemu.exe"));
+        Touch(Path.Combine(_root, "firmware", "XGridCore.exe"));
         Touch(Path.Combine(_root, "firmware", "mcpx_1.0.bin"));
         Touch(Path.Combine(_root, "firmware", "Complex_4627.bin"));
         Touch(Path.Combine(_root, "firmware", "eeprom.bin"));
@@ -48,7 +48,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             settings, null, 640, 480, Path.Combine(_root, "work"));
 
-        Assert.Equal(Path.Combine(_root, "firmware", "xemu.exe"), launch.CorePath);
+        Assert.Equal(Path.Combine(_root, "firmware", "XGridCore.exe"), launch.CorePath);
         Assert.Equal(Path.Combine(_root, "firmware", "Complex_4627.bin"), launch.FlashRomPath);
         Assert.Equal(Path.Combine(_root, "media", "game.iso"), launch.DvdPath);
         Assert.Equal(128, launch.RamMb);
@@ -477,7 +477,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         var settings = new EmulatorSettings
         {
             BiosPath = Path.Combine(_root, "firmware", "Complex_4627.bin"),
-            XemuCorePath = Path.Combine(_root, "firmware", "xemu.exe"),
+            XemuCorePath = Path.Combine(_root, "firmware", "XGridCore.exe"),
         };
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
@@ -703,7 +703,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         // reason; the fixture core keeps this independent of the build layout.
         var noBios = new EmulatorSettings
         {
-            XemuCorePath = Path.Combine(_root, "firmware", "xemu.exe"),
+            XemuCorePath = Path.Combine(_root, "firmware", "XGridCore.exe"),
             BiosPath = string.Empty,
         };
         Assert.Contains(
@@ -768,7 +768,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
             HddPath = hddPath ?? Path.Combine(_root, "firmware", "xbox_hdd.qcow2"),
             DvdPath = Path.Combine(_root, "media", "game.iso"),
             RamMb = 128,
-            XemuCorePath = Path.Combine(_root, "firmware", "xemu.exe"),
+            XemuCorePath = Path.Combine(_root, "firmware", "XGridCore.exe"),
         };
     }
 

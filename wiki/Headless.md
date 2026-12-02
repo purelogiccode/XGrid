@@ -29,7 +29,7 @@ Use explicit firmware and an isolated data folder:
 ```text
 XGrid.exe --headless --seconds 20 ^
   --data-dir D:\Bench\data ^
-  --core xemu\dist\xemu.exe ^
+  --core xemu\dist\XGridCore.exe ^
   --bios data\xemu\Complex_4627.bin ^
   --mcpx data\xemu\mcpx_1.0.bin ^
   --eeprom data\xemu\eeprom.bin ^

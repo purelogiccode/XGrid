@@ -68,7 +68,7 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] ISO/XISO, compressed CHD and entry-form ZAR discs.
 - [x] XDVDFS synthesis for file-tree ZArchive discs.
 - [x] Entry-form ZArchive creation documented and covered by directory tests.
-- [x] `win-x64` frontend archive carries the core under `core/xemu/`.
+- [x] `win-x64` frontend archive carries the core under `core/xgrid/`.
 - [x] Package gate: licenses, archive contents, checksums, manifest and CLI
       smoke verified for all five release RIDs (`win-x64`, `win-arm64`,
       `linux-x64`, `linux-arm64`, `osx-arm64`).

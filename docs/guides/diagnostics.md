@@ -48,7 +48,7 @@ Files are named `xgrid-YYYYMMDD.log`; the last 14 days are kept. Set
 embedding diagnostics.
 
 In separate-process mode the core writes its own log to
-`<data>/xemu/xemu.log`. In-process hosting has no separate core log; its messages
+`<data>/xemu/xgrid.log`. In-process hosting has no separate core log; its messages
 reach Activity and the rolling log.
 
 ## What is logged
@@ -134,7 +134,7 @@ Set `XGRID_DISABLE_UPDATE_CHECK=1` to skip it.
 | Variable | Effect |
 | --- | --- |
 | `XGRID_FRONTEND_DATA_DIR` | Data folder override. |
-| `XGRID_XEMU_CORE` | Core executable override. |
+| `XGRID_CORE` | Core executable override (`XGRID_XEMU_CORE` is a legacy alias). |
 | `XGRID_LOG_DIRECTORY` | Log folder override. |
 | `XGRID_LOG_LEVEL` | Minimum Serilog level. |
 | `XGRID_FRONTEND_TRACE` | `1` enables debug-level frontend/native diagnostics. |

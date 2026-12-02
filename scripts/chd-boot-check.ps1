@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent $PSScriptRoot
-$core = Join-Path $root 'xemu/dist/xemu.exe'
+$core = Join-Path $root 'xemu/dist/XGridCore.exe'
 if (-not (Test-Path $core)) { throw "Missing core: $core (build it with scripts/build-native-xemu.ps1)" }
 if (-not [System.IO.Path]::IsPathRooted($Disc)) {
     $Disc = [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $Disc))
@@ -58,7 +58,7 @@ Set-Content $configPath $config -NoNewline
 Get-ChildItem (Join-Path $root 'xemu/dist') -Filter *.dll | ForEach-Object {
     Copy-Item $_.FullName $dir -Force
 }
-Copy-Item $core (Join-Path $dir 'xemu.exe') -Force
+Copy-Item $core (Join-Path $dir 'XGridCore.exe') -Force
 
 Add-Type @'
 using System;
@@ -85,7 +85,7 @@ $env:PATH = 'C:\msys64\mingw64\bin;' + $env:PATH
 $stdout = Join-Path $dir 'boot-stdout.txt'
 $stderr = Join-Path $dir 'boot-stderr.txt'
 $psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = (Join-Path $dir 'xemu.exe')
+$psi.FileName = (Join-Path $dir 'XGridCore.exe')
 $psi.Arguments = '-config_path "' + $configPath + '"'
 $psi.WorkingDirectory = $dir
 $psi.UseShellExecute = $false

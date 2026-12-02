@@ -17,7 +17,7 @@ public sealed class HeadlessReportTests
 
         string text = report.ToText();
 
-        Assert.Contains("core=D:\\core\\xemu.exe", text, System.StringComparison.Ordinal);
+        Assert.Contains("core=D:\\core\\XGridCore.exe", text, System.StringComparison.Ordinal);
         Assert.Contains("disc=(dashboard)", text, System.StringComparison.Ordinal);
         Assert.Contains("renderer=OPENGL scale=2 filtering=nearest", text, System.StringComparison.Ordinal);
         Assert.Contains("size=1280x960", text, System.StringComparison.Ordinal);
@@ -54,7 +54,7 @@ public sealed class HeadlessReportTests
     {
         return new HeadlessReport
         {
-            Core = "D:\\core\\xemu.exe",
+            Core = "D:\\core\\XGridCore.exe",
             Renderer = "OPENGL",
             SurfaceScale = 2,
             Filtering = "nearest",

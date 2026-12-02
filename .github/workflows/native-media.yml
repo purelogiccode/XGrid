@@ -123,13 +123,13 @@ jobs:
         run: bash scripts/build-native-xemu.sh -j"$(nproc)"
 
       - name: Probe the audio drivers
-        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/xemu -AudioDriversOnly
+        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/XGridCore -AudioDriversOnly
 
       - name: Stage the core
         run: |
           set -euo pipefail
           mkdir -p "cores/${{ matrix.rid }}"
-          cp xemu/dist/xemu xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
+          cp xemu/dist/XGridCore xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
             "cores/${{ matrix.rid }}/"
 
       - uses: actions/upload-artifact@v7
@@ -158,13 +158,13 @@ jobs:
         run: bash scripts/build-native-xemu-macos.sh
 
       - name: Probe the audio drivers
-        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/xemu -AudioDriversOnly
+        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/XGridCore -AudioDriversOnly
 
       - name: Stage the core
         run: |
           set -euo pipefail
           mkdir -p cores/osx-arm64
-          cp xemu/dist/xemu xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
+          cp xemu/dist/XGridCore xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
             cores/osx-arm64/
           cp xemu/dist/*.dylib cores/osx-arm64/ 2>/dev/null || true
 

@@ -358,7 +358,7 @@ Windows:
 pwsh -File scripts/build-native-xemu.ps1
 ```
 
-Output: `xemu/dist/xemu.exe`, `xemu/dist/xgrid_core.dll`,
+Output: `xemu/dist/XGridCore.exe`, `xemu/dist/xgrid_core.dll`,
 `xemu/dist/xgrid-core.json` and the runtime DLLs. The manifest lists the compiled
 renderers and audio drivers; the shell offers only those backends.
 
@@ -368,7 +368,7 @@ Linux:
 bash scripts/build-native-xemu.sh
 ```
 
-Output: `xemu/dist/xemu`, `xemu/dist/xgrid-core.json` and
+Output: `xemu/dist/XGridCore`, `xemu/dist/xgrid-core.json` and
 `xemu/dist/LICENSE.txt`. This is the standalone core; the in-process
 `xgrid_core` library and its save-state ABI are Windows-only.
 

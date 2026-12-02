@@ -4,32 +4,55 @@ using System.IO;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// Locates the core executable and its default firmware images. The packaged
-/// layout puts the core beside the application (<c>core/xemu/xemu.exe</c>);
-/// the development layout keeps the prebuilt core under <c>data/xemu</c> in
-/// the repository root, so a walk up the directory tree finds it.
+/// Locates the XGrid core executable and its default firmware images. The
+/// packaged layout puts the core beside the application
+/// (<c>core/xgrid/XGridCore.exe</c>); the development layout keeps the built
+/// core under <c>xemu/dist</c> and a prebuilt core under <c>data/xemu</c>.
+/// Legacy xemu-named paths are still accepted so an older package starts.
 /// </summary>
 public static class XemuPaths
 {
     /// <summary>Environment variable that overrides the core executable path.</summary>
-    public const string CorePathVariable = "XGRID_XEMU_CORE";
+    public const string CorePathVariable = "XGRID_CORE";
 
-    /// <summary>Relative path of the packaged core.</summary>
+    /// <summary>Legacy environment variable kept as a fallback for older scripts.</summary>
+    public const string LegacyCorePathVariable = "XGRID_XEMU_CORE";
+
+    /// <summary>Relative path of the packaged XGrid core.</summary>
     public static string PackagedCoreRelativePath
     {
-        get { return Path.Combine("core", "xemu", OperatingSystem.IsWindows() ? "xemu.exe" : "xemu"); }
+        get { return Path.Combine("core", "xgrid", CoreExecutableName); }
     }
 
     /// <summary>Relative path of the core built from the tracked <c>xemu/</c> tree.</summary>
     public static string BuiltCoreRelativePath
     {
-        get { return Path.Combine("xemu", "dist", OperatingSystem.IsWindows() ? "xemu.exe" : "xemu"); }
+        get { return Path.Combine("xemu", "dist", CoreExecutableName); }
     }
 
     /// <summary>Relative path of the development core (repository layout).</summary>
     public static string DevelopmentCoreRelativePath
     {
-        get { return Path.Combine("data", "xemu", OperatingSystem.IsWindows() ? "xemu.exe" : "xemu"); }
+        get { return Path.Combine("data", "xemu", CoreExecutableName); }
+    }
+
+    private static string CoreExecutableName => OperatingSystem.IsWindows() ? "XGridCore.exe" : "XGridCore";
+
+    private static string LegacyCoreExecutableName => OperatingSystem.IsWindows() ? "xemu.exe" : "xemu";
+
+    private static string LegacyPackagedCoreRelativePath
+    {
+        get { return Path.Combine("core", "xemu", LegacyCoreExecutableName); }
+    }
+
+    private static string LegacyBuiltCoreRelativePath
+    {
+        get { return Path.Combine("xemu", "dist", LegacyCoreExecutableName); }
+    }
+
+    private static string LegacyDevelopmentCoreRelativePath
+    {
+        get { return Path.Combine("data", "xemu", LegacyCoreExecutableName); }
     }
 
     /// <summary>
@@ -47,10 +70,10 @@ public static class XemuPaths
             return Path.GetFullPath(explicitPath);
         }
 
-        string? fromEnvironment = Environment.GetEnvironmentVariable(CorePathVariable);
-        if (!string.IsNullOrWhiteSpace(fromEnvironment) && File.Exists(fromEnvironment))
+        string? fromEnvironment = FindEnvironmentCore();
+        if (fromEnvironment is not null)
         {
-            return Path.GetFullPath(fromEnvironment);
+            return fromEnvironment;
         }
 
         string packaged = Path.Combine(AppContext.BaseDirectory, PackagedCoreRelativePath);
@@ -59,18 +82,22 @@ public static class XemuPaths
             return Path.GetFullPath(packaged);
         }
 
+        string legacyPackaged = Path.Combine(AppContext.BaseDirectory, LegacyPackagedCoreRelativePath);
+        if (File.Exists(legacyPackaged))
+        {
+            return Path.GetFullPath(legacyPackaged);
+        }
+
         // The maintained core is built from the tracked xemu/ tree; prefer it
         // over the prebuilt reference so a development run exercises the tree
         // the solution actually edits.
-        string? built = FindUpwards(AppContext.BaseDirectory, BuiltCoreRelativePath)
-                        ?? FindUpwards(Environment.CurrentDirectory, BuiltCoreRelativePath);
+        string? built = FindFirstUpwards(BuiltCoreRelativePath, LegacyBuiltCoreRelativePath);
         if (built is not null)
         {
             return built;
         }
 
-        return FindUpwards(AppContext.BaseDirectory, DevelopmentCoreRelativePath)
-               ?? FindUpwards(Environment.CurrentDirectory, DevelopmentCoreRelativePath);
+        return FindFirstUpwards(DevelopmentCoreRelativePath, LegacyDevelopmentCoreRelativePath);
     }
 
     /// <summary>
@@ -92,6 +119,35 @@ public static class XemuPaths
 
         return FindUpwards(AppContext.BaseDirectory, Path.Combine("data", "xemu"))
                ?? FindUpwards(Environment.CurrentDirectory, Path.Combine("data", "xemu"));
+    }
+
+    private static string? FindEnvironmentCore()
+    {
+        foreach (string name in new[] { CorePathVariable, LegacyCorePathVariable })
+        {
+            string? value = Environment.GetEnvironmentVariable(name);
+            if (!string.IsNullOrWhiteSpace(value) && File.Exists(value))
+            {
+                return Path.GetFullPath(value);
+            }
+        }
+
+        return null;
+    }
+
+    private static string? FindFirstUpwards(params string[] relativePaths)
+    {
+        foreach (string relativePath in relativePaths)
+        {
+            string? found = FindUpwards(AppContext.BaseDirectory, relativePath)
+                            ?? FindUpwards(Environment.CurrentDirectory, relativePath);
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static string? FindUpwards(string? start, string relativePath)

@@ -5,7 +5,7 @@ XGrid welcomes focused fixes and features. Read this page and
 
 ## Before you start
 
-- The product is the **Avalonia shell + native xemu core**.
+- The product is the **Avalonia shell + native XGrid core**.
 - The managed validation projects are an oracle, not the product path.
 - XGrid is GPL-2.0-or-later. Do not add code you cannot license compatibly.
 - Never commit firmware, BIOS images, EEPROMs, HDD images or game data.

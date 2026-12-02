@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build the maintained xemu core from the vendored, tracked tree (xemu/) on
-# Linux. The tree at xemu/ is the source of truth: xemu 0.8.139 plus the XGrid
+# Build the XGrid core from the vendored, tracked tree (xemu/) on Linux.
+# The tree at xemu/ is the source of truth: xemu 0.8.139 plus the XGrid
 # additions in xemu/xgrid-core and the patch record in xemu/xemu-patches.
 #
-# Output: xemu/dist/xemu and xemu/dist/xgrid-core.json. The shell looks in
+# Output: xemu/dist/XGridCore and xemu/dist/xgrid-core.json. The shell looks in
 # xemu/dist/ automatically, so a source checkout is ready to run the shell
-# without setting XGRID_XEMU_CORE.
+# without setting XGRID_CORE.
 #
 # Usage: bash scripts/build-native-xemu.sh [-j N] [--clean]
 #
@@ -120,6 +120,10 @@ fi
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
     -Dzstd=enabled --enable-tools --disable-curl
 
+# xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
+# launches the product-named core only.
+mv -f dist/xemu dist/XGridCore
+
 # The media checks use the QEMU tools from the object tree; they are not part
 # of the packaged core.
 ninja -C build qemu-img qemu-io
@@ -133,17 +137,17 @@ if grep -q '^#define CONFIG_VULKAN\b' build/config-host.h; then
 else
     renderers='["OPENGL", "NULL"]'
 fi
-audio_drivers=$(./dist/xemu -audio-drivers 2>/dev/null |
+audio_drivers=$(./dist/XGridCore -audio-drivers 2>/dev/null |
     awk 'found && NF { print } /^Available audio drivers:/ { found = 1 }')
 if [ -z "$audio_drivers" ]; then
     audio_drivers=$'none\nwav'
 fi
 audio_json=$(printf '%s\n' "$audio_drivers" | sed 's/.*/"&"/' | paste -sd, -)
-printf '{\n  "core": "xemu",\n  "version": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
+printf '{\n  "core": "xgrid",\n  "version": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
     "$version" "$renderers" "$audio_json" > dist/xgrid-core.json
 
-size=$(wc -c < dist/xemu)
+size=$(wc -c < dist/XGridCore)
 printf 'core: %s (%.1f MB, renderers %s, audio %s)\n' \
-    "$tree/dist/xemu" "$(awk "BEGIN { print $size / 1048576 }")" "$renderers" \
+    "$tree/dist/XGridCore" "$(awk "BEGIN { print $size / 1048576 }")" "$renderers" \
     "$(printf '%s' "$audio_drivers" | tr '\n' ' ')"
-printf 'run: %s --version\n' "$tree/dist/xemu"
+printf 'run: %s --version\n' "$tree/dist/XGridCore"

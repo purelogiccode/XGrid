@@ -41,13 +41,13 @@ Outputs:
 
 ```text
 # Windows
-xemu/dist/xemu.exe
+xemu/dist/XGridCore.exe
 xemu/dist/xgrid_core.dll
 xemu/dist/xgrid-core.json
 <runtime DLLs>
 
 # Linux
-xemu/dist/xemu
+xemu/dist/XGridCore
 xemu/dist/xgrid-core.json
 xemu/dist/LICENSE.txt
 ```
@@ -62,7 +62,7 @@ dotnet run --project src/XGrid.Frontend.Avalonia
 ```
 
 The shell finds the core in this order: explicit **Emulator binary**,
-`XGRID_XEMU_CORE`, `core/xemu/`, `xemu/dist/` walking up, then `data/xemu/`.
+`XGRID_CORE`, `core/xgrid/`, `xemu/dist/` walking up, then `data/xemu/`.
 
 ## Development firmware
 

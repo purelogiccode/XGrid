@@ -27,7 +27,7 @@ $settings = [ordered]@{
     DvdPath      = $Iso
     RamMb        = 64
     Core         = 'xemu'
-    XemuCorePath = (Join-Path $root 'xemu/dist/xemu.exe')
+    XemuCorePath = (Join-Path $root 'xemu/dist/XGridCore.exe')
 }
 $settings | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $data 'settings.json')
 
@@ -94,12 +94,12 @@ $core = $null
 $coreDeadline = (Get-Date).AddSeconds(40)
 while ((Get-Date) -lt $coreDeadline) {
     Start-Sleep -Milliseconds 500
-    $core = Get-Process xemu -ErrorAction SilentlyContinue |
+    $core = Get-Process XGridCore -ErrorAction SilentlyContinue |
         Where-Object { $_.StartTime -ge $started } |
         Select-Object -First 1
     if ($core) { break }
 }
-if (-not $core) { throw 'No xemu core process was started by the shell.' }
+if (-not $core) { throw 'No XGridCore process was started by the shell.' }
 Write-Output "core: pid=$($core.Id)"
 
 $embedDeadline = (Get-Date).AddSeconds(40)
@@ -157,7 +157,7 @@ while ((Get-Date) -lt $exitDeadline) {
 }
 if (-not $app.HasExited) { $app.Kill(); Write-Output 'cleanup: shell had to be killed' }
 Start-Sleep -Seconds 2
-$orphan = Get-Process xemu -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $started }
+$orphan = Get-Process XGridCore -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $started }
 Write-Output "teardown: shellExit=$($app.HasExited) coreLeft=$([bool]$orphan)"
 if ($orphan) { $orphan | Stop-Process -Force }
 

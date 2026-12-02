@@ -99,7 +99,7 @@ a **reference oracle** for validation. They are not the product path.
 
 ### Separate process
 
-- The shell starts `xemu.exe` (or `xemu` on Linux) with
+- The shell starts `XGridCore.exe` (or `xemu` on Linux) with
   `-config_path <generated xemu.toml>`.
 - The process gets the input sink name (Windows) or shared-memory file path
   (Linux/macOS) through `XGRID_INPUT_SHM`.
@@ -115,7 +115,7 @@ a **reference oracle** for validation. They are not the product path.
   named file and accepts one authenticated shell connection. The shell maps the
   channel onto the same playback, save-state, disc and memory-unit services it
   uses in-process.
-- The core writes `xemu.log` in its working directory.
+- The core writes `xgrid.log` in its working directory.
 - Video/input recording and guest memory access still need the in-process core;
   the control channel currently carries pause/step, speed, snapshots, disc
   changes, memory units and screenshot requests.
@@ -389,7 +389,7 @@ The core build scripts (`scripts/build-native-xemu.ps1` on Windows and
 
 ```json
 {
-  "core": "xemu",
+  "core": "xgrid",
   "version": "0.8.139",
   "renderers": ["OPENGL", "VULKAN", "NULL"],
   "audioDrivers": ["wasapi", "dsound", "none"]

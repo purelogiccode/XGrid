@@ -118,7 +118,7 @@ osv-scanner scan source --lockfile native-sbom.cdx.json `
 
 ## Packaging
 
-`scripts/package.ps1` records every `core/xemu/*.dll` name, version resource and
+`scripts/package.ps1` records every `core/xgrid/*.dll` name, version resource and
 SHA-256 under `core.libraries` in `package-manifest.json`.
 `scripts/package-verify.ps1` fails when a shipped DLL is missing from the
 manifest or the manifest lists a DLL the archive does not carry. The hash
