@@ -136,7 +136,7 @@ native area:
 
 - `xemu/xgrid-core/` and its Meson hooks;
 - the in-process ABI and shell-facing status codes;
-- presentation filters, the FPS overlay, frame-rate limit and frame skipping;
+- presentation filters, frame-rate limit and frame skipping;
 - fast-forward clock scaling and the vblank pace;
 - the embedded window, DXGI presentation and input sink;
 - Chihiro and presentation modules;
@@ -205,7 +205,7 @@ on a development machine:
 - boot the dashboard and one game;
 - test each renderer the build reports;
 - check the presentation filters and the embedded window resize path;
-- check the FPS overlay, frame-rate limit and frame skip;
+- check the frame-rate limit and frame skip;
 - check 4× fast-forward from Space and the Emulation menu;
 - check keyboard, gamepad and (for Chihiro) pointer input;
 - save and load a state, then power off and resume;

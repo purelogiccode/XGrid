@@ -18,7 +18,7 @@ display/input plumbing, screenshots and packaging.
 | [Playing games](Playing-Games) | Power, pause, fast-forward, disc swap and screenshots. |
 | [Network play](Network-Play) | Two-player Xbox System Link over the internet. |
 | [Settings](Settings) | Every tab and option. |
-| [Display and filters](Display-and-Filters) | Embedded window, core filters, FPS overlay, frame-rate limit/skip, fullscreen. |
+| [Display and filters](Display-and-Filters) | Embedded window, core filters, frame-rate limit/skip, fullscreen. |
 | [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
 | [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
 | [Video recording and replay](Recording) | F9 MP4 recording (AVI fallback), instant replay and the recordings folder. |
@@ -58,7 +58,7 @@ display/input plumbing, screenshots and packaging.
 - **Media:** ISO/XISO (optimized or full Redump), compressed CHD, CCI, ZArchive
   (entry form or file tree), raw/qcow2 HDD.
 - **Display:** core-owned picture, presentation filters, colour adjustments,
-  integer scaling and overscan, FPS and diagnostics overlays, frame-rate limit
+  integer scaling and overscan, frame-rate limit
   and skip, screenshots, video recording with instant replay and `.xgin` input
   recording/replay.
 - **Console profile:** EEPROM region, language and video standard without hand

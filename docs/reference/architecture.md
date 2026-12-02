@@ -44,7 +44,7 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `block/xgridcci.c` | CCI block driver; LZ4 sectors through vendored libCCI, split sets and partition-offset detection. |
 | `block/xgridchd.c` | Real-time CHD block driver (vendored libchdr) with partition-offset detection. |
 | `block/xgridzar.c` | Real-time ZArchive block driver (zstd); entry form and synthesized file tree. |
-| `display/xgrid-display.c` | Presentation filter/overlay selection and the headless frame sink. |
+| `display/xgrid-display.c` | Presentation filter selection and the headless frame sink. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |
 | `abi/xgrid-core.c` | In-process start/stop/join/version, playback and save-state bridge. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
@@ -79,13 +79,13 @@ a **reference oracle** for validation. They are not the product path.
 - The core's own window is embedded in the game view and paints with its own
   swapchain. The shell copies no frames.
 - The shell publishes pad records to a named shared section.
-- Presentation filters, the FPS and diagnostics overlays, the presented
-  frame-rate limit, frame skipping, colour adjustments and integer
-  scaling/overscan are core features selected through the ABI
-  (`xgrid_core_set_present_filter`, `xgrid_core_set_fps_overlay`,
-  `xgrid_core_set_diagnostic_overlay`, `xgrid_core_set_fps_limit`,
+- Presentation filters, the presented frame-rate limit, frame skipping, colour
+  adjustments and integer scaling/overscan are core features selected through
+  the ABI (`xgrid_core_set_present_filter`, `xgrid_core_set_fps_limit`,
   `xgrid_core_set_frame_skip`, `xgrid_core_set_color_adjust`,
-  `xgrid_core_set_geometry`); the shell never touches a pixel.
+  `xgrid_core_set_geometry`); the shell never touches a pixel. The core has no
+  user interface, so it draws no overlay; the statistics ABI feeds the shell's
+  Activity page.
 - Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
   H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay,
   core-side `.xgin` input recording/replay, and RAM-only guest memory
@@ -104,11 +104,12 @@ a **reference oracle** for validation. They are not the product path.
   (Linux/macOS) through `XGRID_INPUT_SHM`.
 - `XGRID_EMBED=1` asks the core to create its window hidden and titled
   `XGridCore`, ready for the shell to reparent without a flash.
-- `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`,
-  `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` carry the initial presentation
-  selection. Colour and geometry adjustments come from the generated
-  `display.color` and `display.geometry` sections; changing those live still
-  needs the in-process ABI.
+- `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` carry the
+  initial presentation selection. `XGRID_FPS_OVERLAY` and
+  `XGRID_DIAGNOSTIC_OVERLAY` are accepted for compatibility but draw nothing.
+  Colour and geometry adjustments come from the generated `display.color` and
+  `display.geometry` sections; changing those live still needs the in-process
+  ABI.
 - `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the
@@ -125,7 +126,7 @@ The packaged `linux-x64` and `linux-arm64` archives, the Linux AppImages and the
 macOS app bundle carry the shell, the validation CLI and the standalone core.
 The shell starts it as a separate process. On X11 the core's SDL window is
 reparented into the game view; on Wayland the core keeps its own window.
-Presentation, filters and overlay stay inside the core. On X11 Xbox keyboard
+Presentation and filters stay inside the core. On X11 Xbox keyboard
 and pad records travel from the shell through the portable input sink, so focus
 stays with the shell and the picture is input-transparent. Wayland and macOS
 keep the core's own SDL input because their window is not hosted by the shell;
@@ -143,8 +144,8 @@ being killed.
 
 ## Picture ownership
 
-The core owns every emulated pixel. It renders, filters, overlays, paces and
-presents with its own window and swapchain. The Avalonia shell owns chrome,
+The core owns every emulated pixel. It renders, filters, paces and presents
+with its own window and swapchain. The Avalonia shell owns chrome,
 layout and controls only. It must not receive frames, keep a frame bitmap, apply
 a filter or draw an overlay over the picture; doing so reintroduces a
 per-frame copy and a shell redraw into the hot path.
@@ -152,7 +153,7 @@ per-frame copy and a shell redraw into the hot path.
 Presentation pacing is a core decision. The guest's vblank thread decides when
 new guest frames exist; the render loop decides how often the latest one is
 presented. A frame-rate limit and frame skipping therefore live in the core next
-to the filter and overlay, and the shell only selects them. The guest clock is
+to the filter, and the shell only selects them. The guest clock is
 not touched, so a 60 fps limit changes the presentation rate, not the game
 speed. Fast-forward scales the limit with the speed multiplier.
 
@@ -243,7 +244,7 @@ download/upload, surface-to-texture fallback, shader-generation, pipeline-bind
 and inline-draw counters.
 
 The counters come from the core's frame and NV2A profiling state. The shell
-reads them for the Activity page, diagnostics overlay, and headless reports; it
+reads them for the Activity page and headless reports; it
 never samples the picture. A separate process reaches the same snapshots over
 the control channel's `STATS` command. An older core returns only the original
 snapshot.

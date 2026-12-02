@@ -101,8 +101,8 @@ saving.
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
 | **Window startup size** | various | Used when the core starts in a window; the shell still embeds it. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
-| **Frame-rate overlay** | on/off | Draws the present rate and average frame time over the picture. |
-| **Diagnostics Overlay** | on/off | Draws guest and output frame rates, guest frame-time percentiles and 1% low, present lateness, draw calls, cache counters, VRAM and audio statistics over the picture. The core owns the overlay. |
+| **Frame-rate overlay** | on/off | Kept for compatibility; the core no longer draws it. Live statistics are on the Activity page. |
+| **Diagnostics Overlay** | on/off | Kept for compatibility; the core no longer draws it. Activity shows the same counters. |
 | **Frame-rate limit** | Unlimited, 30, 60, 90, 120, 144, 240 fps | Caps presented frames without changing the guest clock. Unlimited is the historical pace; 60 is a fixed real-time target. Fast-forward scales the chosen limit. |
 | **Skip missed frames** | on/off | Drops late presentations instead of showing a catch-up burst. Applies only with a frame-rate limit. |
 | **Brightness**, **contrast**, **saturation** | -100 to 100% | Final-blit colour adjustments. 0 is neutral; -100 saturation is greyscale. |
@@ -251,10 +251,9 @@ platforms. **Save settings** persists the choice.
 - `Ctrl+S` saves while the Settings page is open.
 - Failed writes are reported in the Activity log.
 - Settings apply on the next power-on; a running core keeps its generated
-  configuration. The presentation filter, FPS and diagnostics overlays,
-  frame-rate limit and frame-skip choice are the exceptions: in-process hosting
-  applies them live, and a separate core process picks them up on the next
-  launch.
+  configuration. The presentation filter, frame-rate limit and frame-skip
+  choice are the exceptions: in-process hosting applies them live, and a
+  separate core process picks them up on the next launch.
 - Invalid values are repaired on load: RAM is 64, 128 or 256, scale is clamped to
   1–8, unknown renderers fall back to OpenGL, unknown filters fall back to
   nearest, and empty override rows are dropped.

@@ -240,7 +240,7 @@ present-late count and worst lateness, texture uploads, surface
 downloads/uploads, surface-to-texture fallbacks, shader generations, pipeline
 binds and inline draws. The caller passes its buffer size; the core writes the
 filled size and layout version. The endpoint is written to the core log. The
-Activity page uses the original snapshot; the diagnostics overlay and headless
+Activity page uses the original snapshot; the headless
 reports use the extended one. Older cores expose only the original snapshot.
 
 Recording and instant replay use the same core-owned picture. The render loop

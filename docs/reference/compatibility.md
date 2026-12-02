@@ -43,7 +43,7 @@ and renderers.
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
-| Core FPS and diagnostics overlays | Supported, in-process live; next launch for a separate process |
+| Core FPS and diagnostics overlays | Removed; the core has no UI. Live statistics are on the Activity page. |
 | EEPROM region/language/video profile | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
 | Per-title override (memory, renderer, filters) | Supported |
 | Disc swap while running | Supported in-process and through the separate-process control channel |
@@ -79,7 +79,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | --- | --- |
 | **Windows is the fully integrated host** | In-process hosting, core-side video/input recording and guest memory are Windows-only. Linux X11 embeds the separate core picture and macOS/Wayland keep their own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
 | **Control-channel features** | Pause/step, speed, save states, disc changes and screenshots work in-process and in the separate process through the local control channel. Video/input recording, instant replay and guest memory access still require in-process hosting. |
-| **Separate-process presentation settings** | Presentation filters, colour/geometry, the FPS overlay and pacing are selected at launch through the generated configuration. Changing them live needs in-process hosting; pause/step, speed, snapshots and disc changes are live in both modes. |
+| **Separate-process presentation settings** | Presentation filters, colour/geometry and pacing are selected at launch through the generated configuration. Changing them live needs in-process hosting; pause/step, speed, snapshots and disc changes are live in both modes. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |
 | **Network play scope** | Two XGrid instances can share one Ethernet segment through the lobby for Xbox System Link, or carry a two-cabinet Chihiro link through the lobby's TCP relay. This is not Xbox Live and does not provide deterministic lockstep. Three- or four-cabinet Chihiro links remain LAN/direct only. |

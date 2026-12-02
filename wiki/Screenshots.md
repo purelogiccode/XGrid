@@ -22,7 +22,7 @@ shell captures the embedded core canvas and writes
 whole window is captured instead. Same-second captures get `-1`, `-2` and so on.
 
 The capture includes the selected presentation filter, the colour and overscan
-adjustments and the FPS or diagnostics overlay when enabled. The shell canvas
+adjustments. The core draws no overlay, so nothing is composited over it. The shell canvas
 capture excludes the XGrid toolbar, log dock and status bar; the no-console
 fallback includes the whole window.
 

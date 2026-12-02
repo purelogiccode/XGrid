@@ -78,10 +78,9 @@ See [Network play](Network-Play).
 - **Texture filtering** — Linear or Nearest.
 - **Window startup size**, **Vertical sync**, **Start fullscreen**,
   **Exclusive fullscreen**.
-- **Frame-rate overlay** - present rate and frame time over the picture.
-- **Diagnostics Overlay** - guest and output frame rates, guest frame-time
-  percentiles and 1% low, present lateness, draw calls, cache counters, VRAM,
-  renderer and audio statistics, drawn by the core.
+- - **Frame-rate overlay** - kept for compatibility; the core draws no overlay.
+- **Diagnostics Overlay** - kept for compatibility; the counters are on the
+  Activity page.
 - **Frame-rate limit** - Unlimited or 30/60/90/120/144/240 fps. Presentation only;
   the guest clock is unchanged and fast-forward scales the limit.
 - **Skip missed frames** - drop late presentations when a limit is set.

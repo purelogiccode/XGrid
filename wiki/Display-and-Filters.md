@@ -80,7 +80,7 @@ With no game running, **Esc** leaves fullscreen outside the library and closes
 XGrid from the library. On Windows the active fullscreen shell covers the
 taskbar; switching to another window releases it.
 
-## Screenshots, FPS and diagnostics overlays
+## Screenshots and statistics
 
 **F8** saves a PNG to `<data>/screenshots/`. The core captures its own picture
 in both hosting modes, through the ABI in-process and the control channel in a

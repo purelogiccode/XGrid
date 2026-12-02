@@ -10,7 +10,7 @@ surface is attached to the Avalonia window**.
 | --- | --- | --- |
 | Windows x64 | Core window reparented into the game view (Win32 child HWND) | Implemented |
 | Windows ARM64 | Same Win32 path | Native ARM64 core and `win-arm64` packaging are in place |
-| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented and validated on linuxgpu (attach, resize, fullscreen, focus, filters, FPS overlay, core-side screenshots) |
+| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented and validated on linuxgpu (attach, resize, fullscreen, focus, filters, core-side screenshots) |
 | Linux x64/ARM64, Wayland | Core creates a `wl_subsurface` under the Avalonia surface (or a DMA-BUF texture bridge) | Not implemented; core opens its own window |
 | macOS Apple Silicon | Core's `NSView` added as a subview of the Avalonia host view | Not implemented; needs in-process core hosting (an `NSView` cannot cross processes) |
 
@@ -98,7 +98,7 @@ Linux X11 (2026-12-01, `linuxgpu`, Mesa Intel HD 4000, 1920x1080): the shell
 attached the `XGridCore` window as a child of its native host, the picture
 rendered in the game view, windowed and fullscreen resizes propagated, and the
 X input focus was on the core window so SDL receives the keyboard. A CRT filter
-and the FPS overlay rendered inside the embedded picture, and **F8** captured
+rendered inside the embedded picture, and **F8** captured
 the core picture (640x480 PNG) through the control channel rather than the
 shell canvas. With no console running, **F8** fell back to a whole-window
 capture. Save states over the control channel were exercised on the same host:
@@ -112,7 +112,7 @@ Each backend must pass the same acceptance checks:
 - The game picture updates with no Avalonia invalidation between frames.
 - The shell CPU usage stays flat while the core presents.
 - Resize, fullscreen and page navigation do not destroy the core surface.
-- Filters and the FPS overlay are visible and selectable from the shell.
+- Filters are visible and selectable from the shell.
 - Screenshots include the native picture on that platform.
 
 ## Related pages
