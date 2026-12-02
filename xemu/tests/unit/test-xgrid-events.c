@@ -73,6 +73,25 @@ static void test_json_has_code(void)
     g_free(json);
 }
 
+static void test_log_helper(void)
+{
+    xgrid_event_init();
+    g_seen = false;
+    xgrid_event_set_callback(event_callback, NULL);
+    g_assert_true(xgrid_event_has_callback());
+
+    xgrid_event_log(XGRID_EVENT_WARNING, "test", "value %d", 7);
+    g_assert_true(g_seen);
+    g_assert_cmpint(g_event.type, ==, XGRID_EVENT_LOG);
+    g_assert_cmpint(g_event.level, ==, XGRID_EVENT_WARNING);
+    g_assert_cmpuint(g_event.code, ==, XGRID_EVENT_CODE_NONE);
+    g_assert_cmpstr(g_event.subsystem, ==, "test");
+    g_assert_cmpstr(g_event.message, ==, "value 7");
+
+    xgrid_event_set_callback(NULL, NULL);
+    g_assert_false(xgrid_event_has_callback());
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -80,6 +99,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/events/code", test_emit_code);
     g_test_add_func("/xgrid/events/plain", test_plain_emit_has_no_code);
     g_test_add_func("/xgrid/events/json", test_json_has_code);
+    g_test_add_func("/xgrid/events/log", test_log_helper);
 
     return g_test_run();
 }

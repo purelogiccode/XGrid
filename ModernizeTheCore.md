@@ -178,8 +178,12 @@ second returns a clean policy error); no new file reads a global directly.
       *Status:* `XGridEvent.code` is a stable wire value; `value` carries the
       code-specific integer. Disc, snapshot, renderer fallback and crash
       failures emit codes. The event JSON and `CoreEvent` mirror them.
-- [ ] **D2. Core log bridge.** `fprintf(stderr)` in core modules becomes
+- [x] **D2. Core log bridge.** `fprintf(stderr)` in core modules becomes
       `xgrid_event_log()`; stderr remains a fallback sink.
+      *Status:* `xgrid_event_log` formats, emits a log event and writes to
+      stderr only when no in-process subscriber is registered. The control and
+      input modules use it. The crash handler keeps direct writes because it
+      runs after the process may already be corrupt.
 - [ ] **D3. Shell mirror.** Serilog and the Activity log consume the event
       stream; notifications stop being a separate path.
 - [x] **D4. Crash events.** The crash handler emits one `crash` event with the

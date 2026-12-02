@@ -10,6 +10,7 @@
 
 #include "xgrid-input.h"
 #include "xgrid-input-record.h"
+#include "../events/xgrid-events.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -146,9 +147,9 @@ static bool header_valid(void)
 
     if (!g_layout_warned) {
         g_layout_warned = true;
-        fprintf(stderr,
-                "xgrid input: layout version %u does not match the core's "
-                "version %u\n", header[1], XGRID_INPUT_VERSION);
+        xgrid_event_log(XGRID_EVENT_WARNING, "input",
+                        "layout version %u does not match the core's version %u",
+                        header[1], XGRID_INPUT_VERSION);
     }
 
     return false;
@@ -210,8 +211,8 @@ bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
 
     if (!g_announced) {
         g_announced = true;
-        fprintf(stderr, "xgrid input: %d pads read the shell state\n",
-                XGRID_INPUT_PADS);
+        xgrid_event_log(XGRID_EVENT_INFO, "input",
+                        "%d pads read the shell state", XGRID_INPUT_PADS);
     }
 
     return true;

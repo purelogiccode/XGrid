@@ -173,6 +173,11 @@ beside the dump because the ring dies with the process.
 
 New codes are appended, never renumbered.
 
+`xgrid_event_log(level, subsystem, format, ...)` is the core's log entry
+point. It emits a `log` event with that level and writes the same line to
+stderr only when no in-process subscriber is registered, so a separate-process
+core still leaves a log file while an embedded core uses the event stream.
+
 ```c
 int  xgrid_core_start(const char *config_path,
                       const char *display_sink,

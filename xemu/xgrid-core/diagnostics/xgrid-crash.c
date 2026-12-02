@@ -10,8 +10,6 @@
 
 #include "xgrid-crash.h"
 
-#include "../events/xgrid-events.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

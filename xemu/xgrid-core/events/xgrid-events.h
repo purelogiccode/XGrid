@@ -94,6 +94,17 @@ void xgrid_event_emit_code(uint32_t type, uint32_t level, uint32_t code,
                            const char *subsystem, int32_t value,
                            const char *message);
 
+/**
+ * Formats a log line and emits it as a log event. When no in-process
+ * subscriber is registered, the same line also goes to stderr as the fallback
+ * sink.
+ */
+void xgrid_event_log(uint32_t level, const char *subsystem,
+                     const char *format, ...);
+
+/** Returns true when an in-process subscriber is registered. */
+bool xgrid_event_has_callback(void);
+
 /** Returns the most recent sequence number (0 before the first event). */
 uint32_t xgrid_event_sequence(void);
 

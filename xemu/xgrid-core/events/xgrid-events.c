@@ -14,6 +14,7 @@
 
 #include "xgrid-events.h"
 
+#include <stdarg.h>
 #include <string.h>
 
 #define XGRID_EVENT_RING 256u
@@ -87,6 +88,39 @@ void xgrid_event_emit_code(uint32_t type, uint32_t level, uint32_t code,
     if (callback != NULL) {
         callback(&event, opaque);
     }
+}
+
+bool xgrid_event_has_callback(void)
+{
+    bool has_callback;
+
+    xgrid_event_init();
+    qemu_mutex_lock(&g_events_lock);
+    has_callback = g_callback != NULL;
+    qemu_mutex_unlock(&g_events_lock);
+    return has_callback;
+}
+
+void xgrid_event_log(uint32_t level, const char *subsystem,
+                     const char *format, ...)
+{
+    char message[XGRID_EVENT_MESSAGE_MAX];
+    const char *name = subsystem != NULL ? subsystem : "core";
+    va_list args;
+
+    if (format == NULL) {
+        message[0] = '\0';
+    } else {
+        va_start(args, format);
+        vsnprintf(message, sizeof(message), format, args);
+        va_end(args);
+    }
+
+    if (!xgrid_event_has_callback()) {
+        fprintf(stderr, "[core:%s] %s\n", name, message);
+    }
+
+    xgrid_event_emit(XGRID_EVENT_LOG, level, name, 0, message);
 }
 
 uint32_t xgrid_event_sequence(void)

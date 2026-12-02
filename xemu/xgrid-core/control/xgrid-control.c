@@ -28,6 +28,7 @@
 
 #include "../command/xgrid-command.h"
 #include "../command/xgrid-commands.h"
+#include "../events/xgrid-events.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -722,7 +723,7 @@ static void *control_thread(void *opaque)
                     continue;
                 }
 #endif
-                fprintf(stderr, "xgrid control: select failed (%d)\n", error);
+                xgrid_event_log(XGRID_EVENT_ERROR, "control", "select failed (%d)", error);
                 break;
             }
             continue;
@@ -763,7 +764,7 @@ bool xgrid_control_start(const char *port_file, const char *token)
 
     if (port_file == NULL || port_file[0] == '\0' || token == NULL ||
         token[0] == '\0' || strlen(token) >= sizeof(g_token)) {
-        fprintf(stderr, "xgrid control: invalid port file or token\n");
+        xgrid_event_log(XGRID_EVENT_ERROR, "control", "invalid port file or token");
         return false;
     }
 
@@ -774,7 +775,7 @@ bool xgrid_control_start(const char *port_file, const char *token)
         WSADATA data;
 
         if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
-            fprintf(stderr, "xgrid control: WSAStartup failed\n");
+            xgrid_event_log(XGRID_EVENT_ERROR, "control", "WSAStartup failed");
             return false;
         }
     }
@@ -782,8 +783,8 @@ bool xgrid_control_start(const char *port_file, const char *token)
 
     g_listen_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (g_listen_fd == CONTROL_INVALID_SOCKET) {
-        fprintf(stderr, "xgrid control: cannot create the listener: %s\n",
-                strerror(errno));
+        xgrid_event_log(XGRID_EVENT_ERROR, "control",
+                        "cannot create the listener: %s", strerror(errno));
         goto fail;
     }
 
@@ -796,20 +797,21 @@ bool xgrid_control_start(const char *port_file, const char *token)
     address.sin_port = 0;
 
     if (bind(g_listen_fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
-        fprintf(stderr, "xgrid control: cannot bind loopback: %s\n",
-                strerror(errno));
+        xgrid_event_log(XGRID_EVENT_ERROR, "control",
+                        "cannot bind loopback: %s", strerror(errno));
         goto fail;
     }
 
     if (listen(g_listen_fd, 4) != 0) {
-        fprintf(stderr, "xgrid control: cannot listen: %s\n", strerror(errno));
+        xgrid_event_log(XGRID_EVENT_ERROR, "control",
+                        "cannot listen: %s", strerror(errno));
         goto fail;
     }
 
     if (getsockname(g_listen_fd, (struct sockaddr *)&address,
                     &address_length) != 0) {
-        fprintf(stderr, "xgrid control: cannot read the bound port: %s\n",
-                strerror(errno));
+        xgrid_event_log(XGRID_EVENT_ERROR, "control",
+                        "cannot read the bound port: %s", strerror(errno));
         goto fail;
     }
 
@@ -818,7 +820,8 @@ bool xgrid_control_start(const char *port_file, const char *token)
     snprintf(g_token, sizeof(g_token), "%s", token);
     g_snprintf(port_text, sizeof(port_text), "%u\n", (unsigned)port);
     if (!g_file_set_contents(port_file, port_text, -1, NULL)) {
-        fprintf(stderr, "xgrid control: cannot write %s\n", port_file);
+        xgrid_event_log(XGRID_EVENT_ERROR, "control", "cannot write %s",
+                        port_file);
         goto fail;
     }
 
