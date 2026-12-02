@@ -193,6 +193,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ConfigureGamepads();
         _core = new XemuCoreSession();
         _core.Log += OnCoreLog;
+        _core.CoreEventReceived += OnCoreEvent;
         _core.Stopped += OnCoreStopped;
 
         Game = new GameViewModel(this);
@@ -3637,6 +3638,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 // after the first session, but the user should know why save
                 // states and pause are no longer available.
                 ShowToast("In-process core already ran; this game uses a separate process.");
+            }
+        });
+    }
+
+    private void OnCoreEvent(object? sender, CoreEvent coreEvent)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            LogLevel level = coreEvent.Level switch
+            {
+                CoreEventLevel.Error => LogLevel.Error,
+                CoreEventLevel.Warning => LogLevel.Warning,
+                _ => LogLevel.Info,
+            };
+
+            AddLog(level, coreEvent.Format());
+            if (coreEvent.IsError || coreEvent.IsWarning)
+            {
+                ShowToast(coreEvent.Message);
             }
         });
     }

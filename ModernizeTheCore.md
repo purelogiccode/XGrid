@@ -184,8 +184,11 @@ second returns a clean policy error); no new file reads a global directly.
       stderr only when no in-process subscriber is registered. The control and
       input modules use it. The crash handler keeps direct writes because it
       runs after the process may already be corrupt.
-- [ ] **D3. Shell mirror.** Serilog and the Activity log consume the event
+- [x] **D3. Shell mirror.** Serilog and the Activity log consume the event
       stream; notifications stop being a separate path.
+      *Status:* `XemuCoreSession.CoreEventReceived` carries the event object;
+      the Activity log uses its level, and warning/error events become toasts.
+      Core notifications already emit log events.
 - [x] **D4. Crash events.** The crash handler emits one `crash` event with the
       dump path before terminating.
       *Status:* the event is written as a durable JSON sidecar beside the dump

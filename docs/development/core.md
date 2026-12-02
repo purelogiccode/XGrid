@@ -154,8 +154,9 @@ notification/error and one `config` event per effective setting emit today.
 The separate-process channel exposes the ring as `EVENTS <after-sequence>`,
 which returns a base64 JSON array so a host can poll without a second protocol.
 The shell subscribes in-process, polls the same command for the separate
-process, and mirrors events into Serilog and Activity. A crash event is written
-beside the dump because the ring dies with the process.
+process, and mirrors events into Serilog and Activity. Warning and error
+events also become shell toasts; the event level and code decide both. A crash
+event is written beside the dump because the ring dies with the process.
 
 `code` is a stable wire value; `value` carries the code-specific integer:
 

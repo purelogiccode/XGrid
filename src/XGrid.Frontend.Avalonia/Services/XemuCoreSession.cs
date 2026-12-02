@@ -53,8 +53,11 @@ public sealed class XemuCoreSession : IDisposable
     {
     }
 
-    /// <summary>Raised for each diagnostic line the shell should log.</summary>
+    /// <summary>Raised for each shell diagnostic line the shell should log.</summary>
     public event EventHandler<string>? Log;
+
+    /// <summary>Raised for each event the core emits.</summary>
+    public event EventHandler<CoreEvent>? CoreEventReceived;
 
     /// <summary>Raised when the core process ends, by request or on its own.</summary>
     public event EventHandler<XemuCoreStoppedEventArgs>? Stopped;
@@ -437,7 +440,7 @@ public sealed class XemuCoreSession : IDisposable
             Serilog.Log.Information("Core event: {Message}", text);
         }
 
-        Log?.Invoke(this, text);
+        CoreEventReceived?.Invoke(this, coreEvent);
     }
 
     private XemuInProcessRuntime? StartInProcess(XemuLaunchSettings launch)

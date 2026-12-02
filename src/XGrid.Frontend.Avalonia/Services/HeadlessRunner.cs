@@ -216,6 +216,8 @@ public static class HeadlessRunner
             exitSignal.TrySetResult(true);
         };
         session.Log += (_, message) => HeadlessConsole.WriteLine("xgrid: " + message);
+        session.CoreEventReceived += (_, coreEvent) =>
+            HeadlessConsole.WriteLine("xgrid: " + coreEvent.Format());
 
         ConsoleCancelEventHandler cancelHandler = (_, args) =>
         {
