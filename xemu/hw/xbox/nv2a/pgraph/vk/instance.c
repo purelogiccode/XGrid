@@ -19,6 +19,18 @@
 
 #include "qemu/osdep.h"
 #include "ui/xemu-settings.h"
+#include "xgrid-core/host/xgrid-window.h"
+
+#ifndef _WIN32
+/* The platform surface structs live behind these opt-in macros. */
+#ifndef VK_USE_PLATFORM_XLIB_KHR
+#define VK_USE_PLATFORM_XLIB_KHR 1
+#endif
+#ifndef VK_USE_PLATFORM_WAYLAND_KHR
+#define VK_USE_PLATFORM_WAYLAND_KHR 1
+#endif
+#endif
+
 #include "renderer.h"
 #include "xemu-version.h"
 
@@ -29,16 +41,6 @@ static bool enable_validation = false;
 
 static char const *const validation_layers[] = {
     "VK_LAYER_KHRONOS_validation",
-};
-
-static char const *const required_device_extensions[] = {
-#ifdef WIN32
-    VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME,
-    VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME,
-#else
-    VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
-    VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
-#endif
 };
 
 static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
@@ -132,11 +134,51 @@ add_extension_if_available(VkExtensionPropertiesArray *available_extensions,
 }
 
 static void
+add_surface_instance_extension_names(PGRAPHState *pg,
+                                     VkExtensionPropertiesArray *available_extensions,
+                                     StringArray *enabled_extension_names)
+{
+    XGridWindow window;
+    const char *platform_extension = NULL;
+
+    if (!xgrid_window_get_native(&window)) {
+        return;
+    }
+
+    switch (window.kind) {
+    case XGRID_WINDOW_WIN32:
+        platform_extension = "VK_KHR_win32_surface";
+        break;
+    case XGRID_WINDOW_X11:
+        platform_extension = "VK_KHR_xlib_surface";
+        break;
+    case XGRID_WINDOW_WAYLAND:
+        platform_extension = "VK_KHR_wayland_surface";
+        break;
+    default:
+        return;
+    }
+
+    if (!add_extension_if_available(available_extensions,
+                                    enabled_extension_names,
+                                    VK_KHR_SURFACE_EXTENSION_NAME) ||
+        !add_extension_if_available(available_extensions,
+                                    enabled_extension_names,
+                                    platform_extension)) {
+        fprintf(stderr, "Vulkan surface extensions are unavailable; "
+                        "presentation will be disabled.\n");
+    }
+}
+
+static void
 add_optional_instance_extension_names(PGRAPHState *pg,
                                       VkExtensionPropertiesArray *available_extensions,
                                       StringArray *enabled_extension_names)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+
+    add_surface_instance_extension_names(pg, available_extensions,
+                                         enabled_extension_names);
 
     r->debug_utils_extension_enabled =
         g_config.display.vulkan.validation_layers &&
@@ -151,6 +193,61 @@ add_optional_instance_extension_names(PGRAPHState *pg,
 #else
 #define MAX_VK_API_VERSION VK_API_VERSION_1_2
 #endif
+
+static bool create_platform_surface(PGRAPHState *pg, Error **errp)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    XGridWindow window;
+    VkResult result;
+
+    if (!xgrid_window_get_native(&window)) {
+        return true;
+    }
+
+    switch (window.kind) {
+#ifdef WIN32
+    case XGRID_WINDOW_WIN32: {
+        VkWin32SurfaceCreateInfoKHR info = {
+            .sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,
+            .hinstance = (HINSTANCE)window.display,
+            .hwnd = (HWND)window.handle,
+        };
+        result = vkCreateWin32SurfaceKHR(r->instance, &info, NULL, &r->surface);
+        break;
+    }
+#else
+    case XGRID_WINDOW_X11: {
+        VkXlibSurfaceCreateInfoKHR info = {
+            .sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR,
+            .dpy = (Display *)window.display,
+            .window = (Window)window.handle,
+        };
+        result = vkCreateXlibSurfaceKHR(r->instance, &info, NULL, &r->surface);
+        break;
+    }
+    case XGRID_WINDOW_WAYLAND: {
+        VkWaylandSurfaceCreateInfoKHR info = {
+            .sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
+            .display = (struct wl_display *)window.display,
+            .surface = (struct wl_surface *)window.handle,
+        };
+        result = vkCreateWaylandSurfaceKHR(r->instance, &info, NULL,
+                                           &r->surface);
+        break;
+    }
+#endif
+    default:
+        return true;
+    }
+
+    if (result != VK_SUCCESS) {
+        error_setg(errp, "Failed to create the Vulkan window surface (%d)",
+                   result);
+        return false;
+    }
+
+    return true;
+}
 
 static bool create_instance(PGRAPHState *pg, Error **errp)
 {
@@ -243,6 +340,10 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
 
     volkLoadInstance(r->instance);
 
+    if (!create_platform_surface(pg, errp)) {
+        return false;
+    }
+
     if (r->debug_utils_extension_enabled) {
         VkDebugUtilsMessengerCreateInfoEXT messenger_info = {
             .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
@@ -266,7 +367,8 @@ static bool is_queue_family_indicies_complete(QueueFamilyIndices indices)
     return indices.queue_family >= 0;
 }
 
-QueueFamilyIndices pgraph_vk_find_queue_families(VkPhysicalDevice device)
+QueueFamilyIndices pgraph_vk_find_queue_families(VkPhysicalDevice device,
+                                                 VkSurfaceKHR surface)
 {
     QueueFamilyIndices indices = {
         .queue_family = -1,
@@ -282,9 +384,16 @@ QueueFamilyIndices pgraph_vk_find_queue_families(VkPhysicalDevice device)
 
     for (int i = 0; i < num_queue_families; i++) {
         VkQueueFamilyProperties queueFamily = queue_families[i];
-        // FIXME: Support independent graphics, compute queues
+        // FIXME: Support independent graphics, compute and present queues
         int required_flags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
-        if ((queueFamily.queueFlags & required_flags) == required_flags) {
+        VkBool32 present = VK_TRUE;
+
+        if (surface != VK_NULL_HANDLE) {
+            vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &present);
+        }
+
+        if ((queueFamily.queueFlags & required_flags) == required_flags &&
+            present) {
             indices.queue_family = i;
         }
         if (is_queue_family_indicies_complete(indices)) {
@@ -314,14 +423,16 @@ get_available_device_extensions(VkPhysicalDevice device)
     return extensions;
 }
 
-static StringArray *get_required_device_extension_names(void)
+static StringArray *get_required_device_extension_names(PGRAPHState *pg)
 {
+    PGRAPHVkState *r = pg->vk_renderer_state;
     StringArray *extensions =
-        g_array_sized_new(FALSE, FALSE, sizeof(char *),
-                          ARRAY_SIZE(required_device_extensions));
+        g_array_new(FALSE, FALSE, sizeof(char *));
 
-    g_array_append_vals(extensions, required_device_extensions,
-                        ARRAY_SIZE(required_device_extensions));
+    if (r->surface != VK_NULL_HANDLE) {
+        const char *swapchain = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+        g_array_append_val(extensions, swapchain);
+    }
 
     return extensions;
 }
@@ -341,21 +452,44 @@ static void add_optional_device_extension_names(
         VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
 }
 
-static bool check_device_support_required_extensions(VkPhysicalDevice device)
+static bool check_device_support_required_extensions(PGRAPHState *pg,
+                                                     VkPhysicalDevice device)
 {
+    PGRAPHVkState *r = pg->vk_renderer_state;
     g_autoptr(VkExtensionPropertiesArray) available_extensions =
         get_available_device_extensions(device);
 
-    for (int i = 0; i < ARRAY_SIZE(required_device_extensions); i++) {
-        if (!is_extension_available(available_extensions,
-                                    required_device_extensions[i])) {
-            fprintf(stderr, "required device extension not found: %s\n",
-                    required_device_extensions[i]);
-            return false;
-        }
+    if (r->surface != VK_NULL_HANDLE &&
+        !is_extension_available(available_extensions,
+                                VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        fprintf(stderr, "required device extension not found: %s\n",
+                VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+        return false;
     }
 
     return true;
+}
+
+static bool check_device_support_swapchain(PGRAPHState *pg,
+                                          VkPhysicalDevice device)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    uint32_t count = 0;
+    VkResult result;
+
+    if (r->surface == VK_NULL_HANDLE) {
+        return true;
+    }
+
+    result = vkGetPhysicalDeviceSurfaceFormatsKHR(device, r->surface, &count,
+                                                  NULL);
+    if (result != VK_SUCCESS || count == 0) {
+        return false;
+    }
+
+    result = vkGetPhysicalDeviceSurfacePresentModesKHR(device, r->surface,
+                                                       &count, NULL);
+    return result == VK_SUCCESS && count > 0;
 }
 
 static bool check_device_support_required_formats(VkPhysicalDevice device)
@@ -418,18 +552,21 @@ static bool check_device_support_required_formats(VkPhysicalDevice device)
     return all_supported;
 }
 
-static bool is_device_compatible(VkPhysicalDevice device)
+static bool is_device_compatible(PGRAPHState *pg, VkPhysicalDevice device)
 {
+    PGRAPHVkState *r = pg->vk_renderer_state;
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(device, &props);
     if (props.apiVersion < VK_API_VERSION_1_1) {
         return false;
     }
 
-    QueueFamilyIndices indices = pgraph_vk_find_queue_families(device);
+    QueueFamilyIndices indices =
+        pgraph_vk_find_queue_families(device, r->surface);
 
     return is_queue_family_indicies_complete(indices) &&
-           check_device_support_required_extensions(device) &&
+           check_device_support_required_extensions(pg, device) &&
+           check_device_support_swapchain(pg, device) &&
            check_device_support_required_formats(device);
     // FIXME: Check vram
 }
@@ -471,11 +608,11 @@ static bool select_physical_device(PGRAPHState *pg, Error **errp)
     r->physical_device = VK_NULL_HANDLE;
 
     if (preferred_device_index >= 0 &&
-        is_device_compatible(devices[preferred_device_index])) {
+        is_device_compatible(pg, devices[preferred_device_index])) {
         r->physical_device = devices[preferred_device_index];
     } else {
         for (int i = 0; i < num_physical_devices; i++) {
-            if (is_device_compatible(devices[i])) {
+            if (is_device_compatible(pg, devices[i])) {
                 r->physical_device = devices[i];
                 break;
             }
@@ -511,13 +648,13 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     VkResult result;
 
     QueueFamilyIndices indices =
-        pgraph_vk_find_queue_families(r->physical_device);
+        pgraph_vk_find_queue_families(r->physical_device, r->surface);
 
     g_autoptr(VkExtensionPropertiesArray) available_extensions =
         get_available_device_extensions(r->physical_device);
 
     g_autoptr(StringArray) enabled_extension_names =
-        get_required_device_extension_names();
+        get_required_device_extension_names(pg);
 
     add_optional_device_extension_names(pg, available_extensions,
                                         enabled_extension_names);

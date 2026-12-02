@@ -24,7 +24,7 @@ static void create_command_pool(PGRAPHState *pg)
     PGRAPHVkState *r = pg->vk_renderer_state;
 
     QueueFamilyIndices indices =
-        pgraph_vk_find_queue_families(r->physical_device);
+        pgraph_vk_find_queue_families(r->physical_device, r->surface);
 
     VkCommandPoolCreateInfo create_info = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,

@@ -15,11 +15,16 @@
 #define XGRID_FRAME_SINK_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "xgrid-frame.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** Sink layout version. */
-#define XGRID_FRAME_SINK_VERSION 1u
+#define XGRID_FRAME_SINK_VERSION 2u
 
 typedef struct XGridFrameSink {
     uint32_t version;
@@ -36,6 +41,20 @@ typedef struct XGridFrameSink {
     /** Writes the frame as a PNG screenshot when the sink supports it. */
     bool (*save_screenshot)(void *opaque, const XGridFrameSurface *frame,
                             bool flip);
+
+    /**
+     * Reads the last presented picture as BGRA. The caller owns the returned
+     * buffer (g_free). Used by the headless display sink.
+     */
+    bool (*read_bgra)(void *opaque, const XGridFrameSurface *frame, bool flip,
+                      void **pixels, int *width, int *height, int *stride);
+
+    /**
+     * Encodes the last presented picture as a PNG thumbnail. The caller owns
+     * the returned buffer (g_free).
+     */
+    bool (*thumbnail_png)(void *opaque, const XGridFrameSurface *frame,
+                          void **png, size_t *size);
 } XGridFrameSink;
 
 /** Registers the sink for this process. Pass NULL to clear it. */
@@ -54,5 +73,18 @@ bool xgrid_frame_sink_present(const XGridFrameSurface *frame, int width,
 
 /** Writes @p frame as a screenshot through the registered sink. */
 bool xgrid_frame_sink_screenshot(const XGridFrameSurface *frame, bool flip);
+
+/** Reads the presented picture as BGRA through the registered sink. */
+bool xgrid_frame_sink_read_bgra(const XGridFrameSurface *frame, bool flip,
+                                void **pixels, int *width, int *height,
+                                int *stride);
+
+/** Encodes the presented picture as a PNG thumbnail through the sink. */
+bool xgrid_frame_sink_thumbnail_png(const XGridFrameSurface *frame, void **png,
+                                    size_t *size);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* XGRID_FRAME_SINK_H */

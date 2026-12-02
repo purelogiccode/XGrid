@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * A renderer publishes one surface per presented frame. The display path reads
- * only this struct, so presentation and screenshots no longer depend on a GL
- * texture name. Vulkan currently still shares its image into GL and publishes
- * the GL name; moving it to XGRID_FRAME_KIND_VULKAN_IMAGE is the next step.
+ * only this struct, so presentation and screenshots do not depend on a GL
+ * texture name. Vulkan publishes its display image together with the device and
+ * image view that own it.
  */
 
 #ifndef XGRID_FRAME_H
@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 /** Frame surface layout version. */
-#define XGRID_FRAME_SURFACE_VERSION 1u
+#define XGRID_FRAME_SURFACE_VERSION 2u
 
 /** The native object behind a frame surface. */
 typedef enum XGridFrameKind {
@@ -53,8 +53,15 @@ typedef struct XGridFrameSurface {
     uint32_t height;
     uint32_t stride;
     uint32_t reserved;
-    /** GL name, native image handle, or 0. */
+    /** GL name, VkImage or 0. */
     intptr_t handle;
+    /** VkDevice that owns a VULKAN_IMAGE handle, or 0. */
+    intptr_t device;
+    /** VkImageView for a VULKAN_IMAGE handle, or 0. */
+    intptr_t view;
+    /** Current VkImageLayout when kind is VULKAN_IMAGE. */
+    uint32_t image_layout;
+    uint32_t reserved2;
     /** CPU pixels for XGRID_FRAME_KIND_MEMORY. */
     void *memory;
     size_t size;
@@ -78,6 +85,10 @@ static inline void xgrid_frame_surface_init(XGridFrameSurface *surface)
     surface->stride = 0;
     surface->reserved = 0;
     surface->handle = 0;
+    surface->device = 0;
+    surface->view = 0;
+    surface->image_layout = 0;
+    surface->reserved2 = 0;
     surface->memory = NULL;
     surface->size = 0;
     surface->fence = 0;

@@ -286,7 +286,7 @@ static CONFIG_DISPLAY_RENDERER get_default_renderer(void)
     return CONFIG_DISPLAY_RENDERER_NULL;
 }
 
-void nv2a_context_init(void)
+int nv2a_renderer_select(void)
 {
     if (!renderers[g_config.display.renderer]) {
         g_config.display.renderer = get_default_renderer();
@@ -295,17 +295,19 @@ void nv2a_context_init(void)
                 renderers[g_config.display.renderer]->name);
     }
 
+    return g_config.display.renderer;
+}
+
+void nv2a_context_init(void)
+{
+    int selected = nv2a_renderer_select();
+    const PGRAPHRenderer *r = renderers[selected];
+
     // FIXME: We need a mechanism for renderer to initialize new GL contexts
-    //        on the main thread at run time. For now, just let them all create
-    //        what they need.
-    for (int i = 0; i < ARRAY_SIZE(renderers); i++) {
-        const PGRAPHRenderer *r = renderers[i];
-        if (!r) {
-            continue;
-        }
-        if (r->ops.early_context_init) {
-            r->ops.early_context_init();
-        }
+    //        on the main thread at run time. For now, just let the selected
+    //        backend create what it needs.
+    if (r->ops.early_context_init) {
+        r->ops.early_context_init();
     }
 }
 
@@ -417,6 +419,24 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
     qemu_mutex_lock(&pg->renderer_lock);
     bool found = pg->renderer->ops.get_framebuffer_surface != NULL &&
                  pg->renderer->ops.get_framebuffer_surface(d, surface);
+    qemu_mutex_unlock(&pg->renderer_lock);
+    return found;
+}
+
+bool nv2a_try_get_framebuffer_surface(XGridFrameSurface *surface)
+{
+    NV2AState *d = g_nv2a;
+    PGRAPHState *pg;
+
+    if (surface == NULL || d == NULL) {
+        return false;
+    }
+
+    pg = &d->pgraph;
+    xgrid_frame_surface_init(surface);
+
+    qemu_mutex_lock(&pg->renderer_lock);
+    bool found = xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface);
     qemu_mutex_unlock(&pg->renderer_lock);
     return found;
 }

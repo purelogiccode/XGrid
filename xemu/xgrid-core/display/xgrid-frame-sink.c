@@ -46,3 +46,25 @@ bool xgrid_frame_sink_screenshot(const XGridFrameSurface *frame, bool flip)
 
     return g_sink.save_screenshot(g_sink.opaque, frame, flip);
 }
+
+bool xgrid_frame_sink_read_bgra(const XGridFrameSurface *frame, bool flip,
+                                void **pixels, int *width, int *height,
+                                int *stride)
+{
+    if (frame == NULL || g_sink.read_bgra == NULL) {
+        return false;
+    }
+
+    return g_sink.read_bgra(g_sink.opaque, frame, flip, pixels, width, height,
+                            stride);
+}
+
+bool xgrid_frame_sink_thumbnail_png(const XGridFrameSurface *frame, void **png,
+                                    size_t *size)
+{
+    if (frame == NULL || g_sink.thumbnail_png == NULL) {
+        return false;
+    }
+
+    return g_sink.thumbnail_png(g_sink.opaque, frame, png, size);
+}

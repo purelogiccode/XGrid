@@ -90,7 +90,7 @@ static void create_pvideo_image(PGRAPHState *pg, int width, int height)
         .mipLevels = 1,
         .arrayLayers = 1,
         .format = VK_FORMAT_R8G8B8A8_UNORM,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .tiling = VK_IMAGE_TILING_LINEAR,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
         .samples = VK_SAMPLE_COUNT_1_BIT,
@@ -544,19 +544,6 @@ static void destroy_current_display_image(PGRAPHState *pg)
 
     destroy_frame_buffer(pg);
 
-#if HAVE_EXTERNAL_MEMORY
-    glDeleteTextures(1, &d->gl_texture_id);
-    d->gl_texture_id = 0;
-
-    glDeleteMemoryObjectsEXT(1, &d->gl_memory_obj);
-    d->gl_memory_obj = 0;
-
-#ifdef WIN32
-    CloseHandle(d->handle);
-    d->handle = 0;
-#endif
-#endif
-
     vkDestroyImageView(r->device, d->image_view, NULL);
     d->image_view = VK_NULL_HANDLE;
 
@@ -569,9 +556,6 @@ static void destroy_current_display_image(PGRAPHState *pg)
     d->draw_time = 0;
 }
 
-// FIXME: We may need to use two images. One for actually rendering display,
-// and another for GL in the correct tiling mode
-
 static void create_display_image(PGRAPHState *pg, int width, int height)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
@@ -581,29 +565,6 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
         destroy_current_display_image(pg);
     }
 
-    const GLint gl_internal_format = GL_RGBA8;
-    bool use_optimal_tiling = true;
-
-#if HAVE_EXTERNAL_MEMORY
-    GLint num_tiling_types;
-    glGetInternalformativ(GL_TEXTURE_2D, gl_internal_format,
-                          GL_NUM_TILING_TYPES_EXT, 1, &num_tiling_types);
-    // XXX: Apparently on AMD GL_OPTIMAL_TILING_EXT is reported to be
-    // supported, but doesn't work? On nVidia, GL_LINEAR_TILING_EXT may not
-    // be supported so we must use optimal. Default to optimal unless
-    // linear is explicitly specified...
-    GLint tiling_types[num_tiling_types];
-    glGetInternalformativ(GL_TEXTURE_2D, gl_internal_format,
-                          GL_TILING_TYPES_EXT, num_tiling_types, tiling_types);
-    for (int i = 0; i < num_tiling_types; i++) {
-        if (tiling_types[i] == GL_LINEAR_TILING_EXT) {
-            use_optimal_tiling = false;
-            break;
-        }
-    }
-#endif
-
-    // Create image
     VkImageCreateInfo image_create_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
@@ -613,26 +574,17 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
         .mipLevels = 1,
         .arrayLayers = 1,
         .format = VK_FORMAT_R8G8B8A8_UNORM,
-        .tiling = use_optimal_tiling ? VK_IMAGE_TILING_OPTIMAL : VK_IMAGE_TILING_LINEAR,
+        .tiling = VK_IMAGE_TILING_LINEAR,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT |
+                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         .samples = VK_SAMPLE_COUNT_1_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
 
-    VkExternalMemoryImageCreateInfo external_memory_image_create_info = {
-        .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
-#ifdef WIN32
-        .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT,
-#else
-        .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT_KHR,
-#endif
-    };
-    image_create_info.pNext = &external_memory_image_create_info;
-
     VK_CHECK(vkCreateImage(r->device, &image_create_info, NULL, &d->image));
 
-    // Allocate and bind image memory
     VkMemoryRequirements memory_requirements;
     vkGetImageMemoryRequirements(r->device, d->image, &memory_requirements);
 
@@ -643,23 +595,9 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
             pgraph_vk_get_memory_type(pg, memory_requirements.memoryTypeBits,
                                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
     };
-
-    VkExportMemoryAllocateInfo export_memory_alloc_info = {
-        .sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
-        .handleTypes =
-#ifdef WIN32
-            VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT_KHR
-#else
-            VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT
-#endif
-            ,
-    };
-    alloc_info.pNext = &export_memory_alloc_info;
-
     VK_CHECK(vkAllocateMemory(r->device, &alloc_info, NULL, &d->memory));
     VK_CHECK(vkBindImageMemory(r->device, d->image, d->memory, 0));
 
-    // Create Image View
     VkImageViewCreateInfo image_view_create_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = d->image,
@@ -671,52 +609,6 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
     };
     VK_CHECK(vkCreateImageView(r->device, &image_view_create_info, NULL,
                                &d->image_view));
-
-#if HAVE_EXTERNAL_MEMORY
-
-#ifdef WIN32
-
-    VkMemoryGetWin32HandleInfoKHR handle_info = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR,
-        .memory = d->memory,
-        .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT_KHR
-    };
-    VK_CHECK(vkGetMemoryWin32HandleKHR(r->device, &handle_info, &d->handle));
-
-    glCreateMemoryObjectsEXT(1, &d->gl_memory_obj);
-    glImportMemoryWin32HandleEXT(d->gl_memory_obj, memory_requirements.size, GL_HANDLE_TYPE_OPAQUE_WIN32_EXT, d->handle);
-    ASSERT_NO_GL_ERROR();
-
-#else
-
-    VkMemoryGetFdInfoKHR fd_info = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR,
-        .memory = d->memory,
-        .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT,
-    };
-    VK_CHECK(vkGetMemoryFdKHR(r->device, &fd_info, &d->fd));
-
-    glCreateMemoryObjectsEXT(1, &d->gl_memory_obj);
-    glImportMemoryFdEXT(d->gl_memory_obj, memory_requirements.size,
-                        GL_HANDLE_TYPE_OPAQUE_FD_EXT, d->fd);
-    assert(glIsMemoryObjectEXT(d->gl_memory_obj));
-    ASSERT_NO_GL_ERROR();
-
-#endif // WIN32
-
-    glGenTextures(1, &d->gl_texture_id);
-    glBindTexture(GL_TEXTURE_2D, d->gl_texture_id);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_TILING_EXT,
-                    use_optimal_tiling ? GL_OPTIMAL_TILING_EXT :
-                                         GL_LINEAR_TILING_EXT);
-    glTexStorageMem2DEXT(GL_TEXTURE_2D, 1, gl_internal_format,
-                         image_create_info.extent.width,
-                         image_create_info.extent.height, d->gl_memory_obj, 0);
-    ASSERT_NO_GL_ERROR();
-
-#endif // HAVE_EXTERNAL_MEMORY
 
     d->width = image_create_info.extent.width;
     d->height = image_create_info.extent.height;
@@ -931,12 +823,17 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
         pg, cmd, disp->image, VK_FORMAT_R8G8B8A8_UNORM,
         VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
+    VkClearValue clear_value = {
+        .color = { .float32 = { 1.0f, 0.0f, 0.0f, 1.0f } },
+    };
     VkRenderPassBeginInfo render_pass_begin_info = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
         .renderPass = disp->render_pass,
         .framebuffer = disp->framebuffer,
         .renderArea.extent.width = disp->width,
         .renderArea.extent.height = disp->height,
+        .clearValueCount = 1,
+        .pClearValues = &clear_value,
     };
     vkCmdBeginRenderPass(cmd, &render_pass_begin_info,
                          VK_SUBPASS_CONTENTS_INLINE);

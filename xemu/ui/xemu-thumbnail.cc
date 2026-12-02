@@ -25,14 +25,30 @@
 
 #include "xemu-snapshots.h"
 #include "xemu-present.hh"
+#include "../xgrid-core/display/xgrid-frame-sink.h"
 
 static GLuint display_tex = 0;
 static bool display_flip = false;
+static XGridFrameSurface display_surface;
+static bool display_surface_valid = false;
 
 void xemu_snapshots_set_framebuffer_texture(GLuint tex, bool flip)
 {
     display_tex = tex;
     display_flip = flip;
+}
+
+void xemu_snapshots_set_frame_surface(const XGridFrameSurface *surface)
+{
+    if (surface != NULL) {
+        display_surface = *surface;
+        display_surface_valid = true;
+    }
+}
+
+void xemu_snapshots_clear_frame_surface(void)
+{
+    display_surface_valid = false;
 }
 
 bool xemu_snapshots_load_png_to_texture(GLuint tex, void *buf, size_t size)
@@ -59,6 +75,14 @@ bool xemu_snapshots_load_png_to_texture(GLuint tex, void *buf, size_t size)
 
 void *xemu_snapshots_create_framebuffer_thumbnail_png(size_t *size)
 {
+    if (display_surface_valid) {
+        void *png = NULL;
+
+        if (xgrid_frame_sink_thumbnail_png(&display_surface, &png, size)) {
+            return png;
+        }
+    }
+
     /*
      * Avoids crashing if a snapshot is made on a thread with no GL context
      * Normally, this is not an issue, but it is better to fail safe than assert

@@ -20,28 +20,11 @@
 #include "hw/xbox/nv2a/nv2a_int.h"
 #include "renderer.h"
 
-#include "gloffscreen.h"
-
-#if HAVE_EXTERNAL_MEMORY
-static GloContext *g_gl_context;
-#endif
-
-static void early_context_init(void)
-{
-#if HAVE_EXTERNAL_MEMORY
-    g_gl_context = glo_context_create();
-#endif
-}
-
 static void pgraph_vk_init(NV2AState *d, Error **errp)
 {
     PGRAPHState *pg = &d->pgraph;
 
     pg->vk_renderer_state = (PGRAPHVkState *)g_malloc0(sizeof(PGRAPHVkState));
-
-#if HAVE_EXTERNAL_MEMORY
-    glo_set_current(g_gl_context);
-#endif
 
     pgraph_vk_debug_init();
 
@@ -59,6 +42,7 @@ static void pgraph_vk_init(NV2AState *d, Error **errp)
     pgraph_vk_init_reports(pg);
     pgraph_vk_init_compute(pg);
     pgraph_vk_init_display(pg);
+    pgraph_vk_init_present(pg);
 
     pgraph_vk_update_vertex_ram_buffer(&d->pgraph, 0, d->vram_ptr,
                                    memory_region_size(d->vram));
@@ -70,6 +54,7 @@ static void pgraph_vk_finalize(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
 
+    pgraph_vk_finalize_present(pg);
     pgraph_vk_finalize_display(pg);
     pgraph_vk_finalize_compute(pg);
     pgraph_vk_finalize_reports(pg);
@@ -118,19 +103,22 @@ static void pgraph_vk_sync(NV2AState *d)
     pgraph_vk_save_pipeline_cache(pg);
     pgraph_vk_render_display(pg);
 
-#if HAVE_EXTERNAL_MEMORY
-    if (r->display.gl_texture_id != 0) {
+    if (r->display.image != VK_NULL_HANDLE &&
+        r->display.image_view != VK_NULL_HANDLE) {
         XGridFrameSurface frame;
         xgrid_frame_surface_init(&frame);
-        frame.kind = XGRID_FRAME_KIND_GL_TEXTURE;
-        frame.handle = (intptr_t)r->display.gl_texture_id;
+        frame.kind = XGRID_FRAME_KIND_VULKAN_IMAGE;
+        frame.format = XGRID_FRAME_FORMAT_RGBA8;
+        frame.handle = (intptr_t)r->display.image;
+        frame.device = (intptr_t)r->device;
+        frame.view = (intptr_t)r->display.image_view;
+        frame.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        frame.width = r->display.width;
+        frame.height = r->display.height;
         xgrid_frame_mailbox_publish(&pg->frame_mailbox, &frame);
     } else {
         xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
     }
-#else
-    xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
-#endif
 
     qatomic_set(&pg->sync_pending, false);
     qemu_event_set(&pg->sync_complete);
@@ -214,24 +202,26 @@ static bool pgraph_vk_get_framebuffer_surface(NV2AState *d,
 
     surface->frame_time = pg->frame_time;
 
-#if HAVE_EXTERNAL_MEMORY
     qemu_event_reset(&d->pgraph.sync_complete);
     qatomic_set(&pg->sync_pending, true);
     pfifo_kick(d);
     qemu_mutex_unlock(&d->pfifo.lock);
     qemu_event_wait(&d->pgraph.sync_complete);
-    if (r->display.gl_texture_id == 0) {
+
+    if (r->display.image == VK_NULL_HANDLE ||
+        r->display.image_view == VK_NULL_HANDLE) {
         return false;
     }
 
-    frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
-    frame->handle = (intptr_t)r->display.gl_texture_id;
+    frame->kind = XGRID_FRAME_KIND_VULKAN_IMAGE;
+    frame->format = XGRID_FRAME_FORMAT_RGBA8;
+    frame->handle = (intptr_t)r->display.image;
+    frame->device = (intptr_t)r->device;
+    frame->view = (intptr_t)r->display.image_view;
+    frame->image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    frame->width = r->display.width;
+    frame->height = r->display.height;
     return true;
-#else
-    qemu_mutex_unlock(&d->pfifo.lock);
-    pgraph_vk_wait_for_surface_download(surface);
-    return false;
-#endif
 }
 
 static PGRAPHRenderer pgraph_vk_renderer = {
@@ -239,7 +229,6 @@ static PGRAPHRenderer pgraph_vk_renderer = {
     .name = "Vulkan",
     .ops = {
         .init = pgraph_vk_init,
-        .early_context_init = early_context_init,
         .finalize = pgraph_vk_finalize,
         .clear_report_value = pgraph_vk_clear_report_value,
         .clear_surface = pgraph_vk_clear_surface,

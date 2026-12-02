@@ -27,8 +27,14 @@ void nv2a_init(PCIBus *bus, int devfn, MemoryRegion *ram);
 /* Chihiro: name the running game for shader-cache tagging. The XGrid core
  * keeps no per-game shader tag yet, so this is a no-op. */
 void nv2a_set_game_name(const char *name, const char *before);
+/* Applies the configured renderer, or the first available one, and returns its
+ * CONFIG_DISPLAY_RENDERER value. Call before creating the host window so the
+ * window flags match the backend. */
+int nv2a_renderer_select(void);
 void nv2a_context_init(void);
 bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface);
+/* Non-blocking mailbox check: does not kick the FIFO or wait for a sync. */
+bool nv2a_try_get_framebuffer_surface(XGridFrameSurface *surface);
 void nv2a_release_framebuffer_surface(void);
 void nv2a_set_surface_scale_factor(unsigned int scale);
 unsigned int nv2a_get_surface_scale_factor(void);

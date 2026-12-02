@@ -41,8 +41,6 @@
 #include "constants.h"
 #include "glsl.h"
 
-#define HAVE_EXTERNAL_MEMORY 1
-
 typedef struct QueueFamilyIndices {
     int queue_family;
 } QueueFamilyIndices;
@@ -285,15 +283,6 @@ typedef struct PGRAPHVkDisplayState {
 
     int width, height;
     int draw_time;
-
-    // OpenGL Interop
-#ifdef WIN32
-    HANDLE handle;
-#else
-    int fd;
-#endif
-    GLuint gl_memory_obj;
-    GLuint gl_texture_id;
 } PGRAPHVkDisplayState;
 
 typedef struct ComputePipelineKey {
@@ -321,6 +310,7 @@ typedef struct PGRAPHVkComputeState {
 typedef struct PGRAPHVkState {
     uint32_t vk_api_version;
     VkInstance instance;
+    VkSurfaceKHR surface;
     VkDebugUtilsMessengerEXT debug_messenger;
     int debug_depth;
 
@@ -338,6 +328,9 @@ typedef struct PGRAPHVkState {
     VkQueue queue;
     VkCommandPool command_pool;
     VkCommandBuffer command_buffers[2];
+
+    /* Platform swapchain presenter; NULL when no native window is available. */
+    struct PGRAPHVkPresenter *presenter;
 
     VkCommandBuffer command_buffer;
     VkSemaphore command_buffer_semaphore;
@@ -451,7 +444,8 @@ void pgraph_vk_end_debug_marker(PGRAPHVkState *r, VkCommandBuffer cmd);
 // instance.c
 void pgraph_vk_init_instance(PGRAPHState *pg, Error **errp);
 void pgraph_vk_finalize_instance(PGRAPHState *pg);
-QueueFamilyIndices pgraph_vk_find_queue_families(VkPhysicalDevice device);
+QueueFamilyIndices pgraph_vk_find_queue_families(VkPhysicalDevice device,
+                                                 VkSurfaceKHR surface);
 uint32_t pgraph_vk_get_memory_type(PGRAPHState *pg, uint32_t type_bits,
                                    VkMemoryPropertyFlags properties);
 
@@ -556,6 +550,10 @@ void pgraph_vk_unpack_depth_stencil(PGRAPHState *pg, SurfaceBinding *surface,
 void pgraph_vk_init_display(PGRAPHState *pg);
 void pgraph_vk_finalize_display(PGRAPHState *pg);
 void pgraph_vk_render_display(PGRAPHState *pg);
+
+// present.c
+void pgraph_vk_init_present(PGRAPHState *pg);
+void pgraph_vk_finalize_present(PGRAPHState *pg);
 
 // texture.c
 void pgraph_vk_init_textures(PGRAPHState *pg);

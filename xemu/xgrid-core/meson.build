@@ -67,6 +67,9 @@ block_ss.add(files('block/xgridzar.c'))
 # Runtime settings resolver: launch > command > environment > TOML > default.
 system_ss.add(files('settings/xgrid-settings.c'))
 
+# Native window handle shared by the host and the Vulkan presenter.
+system_ss.add(files('host/xgrid-window.c'))
+
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 

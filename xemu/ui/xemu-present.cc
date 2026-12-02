@@ -25,6 +25,7 @@
 #include "ui/xemu-settings.h"
 #include "ui/xemu-notifications.h"
 #include "ui/xemu-present.hh"
+#include "ui/xemu-screenshot.h"
 #include "ui/xemu-widescreen.h"
 #include "ui/xemu-input.h"
 #include "../xgrid-core/display/xgrid-display.h"
@@ -1194,6 +1195,102 @@ void SaveScreenshot(GLuint tex, bool flip)
     }
     fclose(fd);
     g_free(path);
+}
+
+static bool BgraToRgb(const void *pixels, int width, int height, bool flip,
+                      std::vector<uint8_t> &rgb)
+{
+    const uint8_t *source = (const uint8_t *)pixels;
+
+    if (source == NULL || width <= 0 || height <= 0) {
+        return false;
+    }
+
+    rgb.resize((size_t)width * height * 3);
+    for (int y = 0; y < height; y++) {
+        const uint8_t *row =
+            source + (size_t)(flip ? height - 1 - y : y) * width * 4;
+        uint8_t *dest = rgb.data() + (size_t)y * width * 3;
+        for (int x = 0; x < width; x++) {
+            dest[x * 3 + 0] = row[x * 4 + 2];
+            dest[x * 3 + 1] = row[x * 4 + 1];
+            dest[x * 3 + 2] = row[x * 4 + 0];
+        }
+    }
+    return true;
+}
+
+extern "C" bool xemu_screenshot_encode_bgra(const void *pixels, int width,
+                                            int height, bool flip, void **png,
+                                            size_t *size)
+{
+    std::vector<uint8_t> rgb;
+
+    if (png == NULL || size == NULL ||
+        !BgraToRgb(pixels, width, height, flip, rgb)) {
+        return false;
+    }
+
+    std::vector<uint8_t> encoded;
+    if (!fpng::fpng_encode_image_to_memory(rgb.data(), width, height, 3,
+                                           encoded)) {
+        return false;
+    }
+
+    void *buffer = g_malloc(encoded.size());
+    memcpy(buffer, encoded.data(), encoded.size());
+    *png = buffer;
+    *size = encoded.size();
+    return true;
+}
+
+extern "C" bool xemu_screenshot_save_bgra(const void *pixels, int width,
+                                          int height, bool flip)
+{
+    char fname[128];
+    std::vector<uint8_t> rgb;
+    std::vector<uint8_t> png;
+
+    if (!BgraToRgb(pixels, width, height, flip, rgb) ||
+        !fpng::fpng_encode_image_to_memory(rgb.data(), width, height, 3,
+                                           png)) {
+        xemu_queue_error_message("Failed to encode PNG image");
+        return false;
+    }
+
+    time_t t = time(NULL);
+    struct tm *tmp = localtime(&t);
+    if (tmp) {
+        strftime(fname, sizeof(fname), "xemu-%Y-%m-%d-%H-%M-%S.png", tmp);
+    } else {
+        strcpy(fname, "xemu.png");
+    }
+
+    const char *output_dir = g_config.general.screenshot_dir;
+    if (!strlen(output_dir)) {
+        output_dir = ".";
+    }
+    char *path = g_strdup_printf("%s/%s", output_dir, fname);
+    FILE *fd = qemu_fopen(path, "wb");
+    if (fd == NULL) {
+        xemu_queue_error_message(g_strdup_printf("Failed to open %s for writing",
+                                                 path));
+        g_free(path);
+        return false;
+    }
+
+    bool ok = false;
+    if (fwrite(png.data(), png.size(), 1, fd) != 1) {
+        xemu_queue_error_message(g_strdup_printf("Failed to write %s", path));
+    } else {
+        char *msg = g_strdup_printf("Screenshot Saved: %s", fname);
+        xemu_queue_notification(msg);
+        free(msg);
+        ok = true;
+    }
+    fclose(fd);
+    g_free(path);
+    return ok;
 }
 
 void xemu_present_init(void)
