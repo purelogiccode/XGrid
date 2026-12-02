@@ -45,7 +45,7 @@
 #include "system/runstate-action.h"
 #include "system/system.h"
 #include "system/cpu-timers.h"
-#include "xui/xemu-hud.h"
+#include "xemu-present.hh"
 #include "xemu-input.h"
 #include "xemu-settings.h"
 #include "xemu-snapshots.h"
@@ -70,7 +70,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include "xui/win32-dxgi-present.h"
+#include "win32-dxgi-present.h"
 #endif
 
 #include "../xgrid-core/display/xgrid-display.h"
@@ -278,6 +278,18 @@ void xemu_main_loop_unlock(void)
 SDL_Window *xemu_get_window(void)
 {
     return m_window;
+}
+
+/*
+ * The shell asks for a screenshot through the ABI. The frame path owns the
+ * display texture, so the request is latched here and served after the next
+ * presented frame.
+ */
+static bool screenshot_pending;
+
+void xemu_request_screenshot(void)
+{
+    screenshot_pending = true;
 }
 
 static struct xemu_console *get_scon_from_window(uint32_t window_id)
@@ -1123,7 +1135,6 @@ static bool gl_render_frame(struct xemu_console *scon)
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     xemu_snapshots_set_framebuffer_texture(tex, flip_required);
-    xemu_hud_set_framebuffer_texture(tex, flip_required);
 
     /* FIXME: Finer locking. Event handlers in segments of the code expect
      * to be running on the main thread with the BQL. For now, acquire the
@@ -1131,10 +1142,17 @@ static bool gl_render_frame(struct xemu_console *scon)
      * possible lengthy blocking (for vsync).
      */
     xemu_main_loop_lock();
-    xemu_hud_update();
+    int present_w = 0, present_h = 0;
+    SDL_GetWindowSizeInPixels(m_window, &present_w, &present_h);
+    if (present_w > 0 && present_h > 0) {
+        xemu_present_frame(tex, present_w, present_h, flip_required);
+    }
+    if (screenshot_pending) {
+        screenshot_pending = false;
+        xemu_present_save_screenshot(tex, flip_required);
+    }
     xemu_main_loop_unlock();
 
-    xemu_hud_render();
     glFinish();
 
     if (release_surface_texture) {
@@ -1213,24 +1231,16 @@ static void poll_events(struct xemu_console *scon)
     SDL_Event ev1, *ev = &ev1;
     bool allow_close = true;
 
-    int kbd = 0, mouse = 0;
-    xemu_hud_should_capture_kbd_mouse(&kbd, &mouse);
-
     while (SDL_PollEvent(ev)) {
         xemu_main_loop_lock();
 
-        // HUD must process events first so that if a controller is detached,
-        // a latent rebind request can cancel before the state is freed
-        xemu_hud_process_sdl_events(ev);
         xemu_input_process_sdl_events(ev);
 
         switch (ev->type) {
         case SDL_EVENT_KEY_DOWN:
-            if (kbd) break;
             handle_keydown(ev);
             break;
         case SDL_EVENT_KEY_UP:
-            if (kbd) break;
             handle_keyup(ev);
             break;
         case SDL_EVENT_QUIT:
@@ -1243,16 +1253,13 @@ static void poll_events(struct xemu_console *scon)
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
-            if (mouse) break;
             handle_mousemotion(ev);
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (mouse) break;
             handle_mousebutton(ev);
             break;
         case SDL_EVENT_MOUSE_WHEEL:
-            if (mouse) break;
             handle_mousewheel(ev);
             break;
         case SDL_EVENT_WINDOW_FIRST ... SDL_EVENT_WINDOW_LAST:
@@ -1448,7 +1455,7 @@ static void display_early_init(DisplayOptions *o)
 #ifdef _WIN32
     win32_dxgi_present_init(m_window);
 #endif
-    xemu_hud_init(m_window, m_context);
+    xemu_present_init();
 }
 
 static const DisplayChangeListenerOps dcl_gl_ops = {
@@ -1537,6 +1544,7 @@ static void display_finalize(void)
 #ifdef _WIN32
     win32_dxgi_present_cleanup();
 #endif
+    xemu_present_cleanup();
     SDL_GL_MakeCurrent(NULL, NULL);
     SDL_GL_DestroyContext(m_context);
     SDL_DestroyWindow(m_window);

@@ -62,6 +62,13 @@ hooks.
 
 ## Current patch record
 
+A later patch, `0057-ui-remove-imgui.patch`, removes the `ui/xui/` subtree and
+the ImGui/ImPlot dependency entirely: the core has no user interface, the
+presentation filter and screenshot helpers moved to `ui/xemu-present.cc`, and
+the DXGI presenter moved to `ui/win32-dxgi-present.cc`. The rows below record
+the upstream changes at the time they landed; where they name a `ui/xui/` file,
+read the current location from the map at the end of this page.
+
 | Patch | Area | Existing upstream files touched |
 | --- | --- | --- |
 | `0007-ui-in-process-core.patch` | In-process host, thread stack, `sigsetjmp` shim, library mode, `xgrid_core.dll` | `include/qemu/thread.h`, `include/system/os-win32.h`, `meson.build`, `ui/xemu.c`, `util/oslib-win32.c`, `util/qemu-thread-win32.c` |
@@ -254,9 +261,9 @@ selection. XGrid keeps the picture in the core and adds:
 - final-blit brightness, contrast, saturation and gamma adjustments, integer
   scaling and overscan cropping; the shell selects them through the ABI and the
   core applies them to its own picture;
-- an ImGui FPS/frame-time overlay drawn by the core, plus a diagnostics panel
-  with guest and output frame rates, frame times, draw calls, VRAM, renderer and
-  audio statistics;
+- the core has no user interface and draws no overlay; guest and output frame
+  rates, frame times, draw calls, VRAM, renderer and audio statistics are
+  published through the statistics ABI for the shell's Activity page;
 - a core-side presentation pacer with an unlimited or fixed frame-rate limit and
   optional skipping of missed presentation deadlines;
 - a headless `XGDS` sink for frame counting;
@@ -422,13 +429,8 @@ because they carry more than one feature.
 | `ui/xemu-snapshots.c` | Open the dedicated snapshot store and read its metadata instead of the HDD. |
 | `ui/xemu-snapshots.h` | Declare the core-side screenshot request. |
 | `ui/xemu.c` | Add library mode, the audio probe, fast-forward, the display sink and the standalone run split. |
-| `ui/xui/compat.cc` | Compile the compatibility reporter only on non-ARM64 Windows. |
-| `ui/xui/compat.hh` | Keep the compatibility reporter declaration off the Windows ARM64 build. |
-| `ui/xui/gl-helpers.cc` | Add the presentation filter shader, colour/geometry uniforms, filter uniforms and the Chihiro gun viewport mapping. |
-| `ui/xui/main.cc` | Draw the FPS overlay, honor gun-mode menu suppression, handle screenshot requests and Chihiro state; omit the ARM64 compatibility reporter. |
-| `ui/xui/menubar.cc` | Hide the compatibility-reporter menu item on Windows ARM64. |
-| `ui/xui/notifications.cc` | Implement the warning notification. |
-| `ui/xui/win32-dxgi-present.cc` | Exit cleanup and WGL/DXGI interop presentation fixes. |
+| `ui/xemu-present.cc` | The presentation filter shader, colour/geometry uniforms and the screenshot/thumbnail readback, extracted from the removed UI subtree. |
+| `ui/win32-dxgi-present.cc` | Exit cleanup and WGL/DXGI interop presentation fixes. |
 | `util/oslib-win32.c` | Implement the context capture/restore shim. |
 | `util/qemu-thread-win32.c` | Use the configurable thread stack size. |
 

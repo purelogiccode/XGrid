@@ -194,10 +194,12 @@ int  xgrid_core_set_geometry(int integer_scale, int overscan);
 `xgrid_core_set_fps_limit` accepts 0 for the historical unlimited pace or a
 1..1000 frames-per-second cap. Frame skipping drops missed presentation
 deadlines instead of presenting a catch-up burst and only applies with a limit.
-The diagnostics overlay is a core-side ImGui panel over the final picture: it
-shows the guest flip rate, the presentation-loop rate, frame times, draw calls,
-VRAM, the renderer and the audio pipeline counters from `XGridCoreStats`. The
-shell only toggles it; no picture pixels cross the ABI.
+The core draws no overlay: it has no user interface. The shell reads the guest
+flip rate, the presentation-loop rate, frame times, draw calls, VRAM, the
+renderer and the audio pipeline counters from `XGridCoreStats` and renders them
+in its own Activity page. `xgrid_core_set_fps_overlay` and
+`xgrid_core_set_diagnostic_overlay` remain in the ABI for older shells and are
+accepted without drawing anything.
 Colour values are percentages: brightness/contrast/saturation in -100..100 and
 gamma in 50..300. Geometry selects whole-multiple scaling and an overscan crop
 of 0..20% per edge. All of these live in the core's final blit; the guest clock

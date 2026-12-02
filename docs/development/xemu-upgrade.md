@@ -80,8 +80,8 @@ Practical rules:
 - Read **XGrid patch** and **XGrid-owned** changes first. These are where a
   conflict can silently break the shell, the ABI, Chihiro or presentation.
 - Prefer upstream security, correctness and compatibility fixes.
-- Be conservative with changes to `ui/xemu.c`, `ui/xui/*`, `system/cpus.c`,
-  NV2A and the in-process ABI.
+- Be conservative with changes to `ui/xemu.c`, `ui/xemu-present.cc`,
+  `system/cpus.c`, NV2A and the in-process ABI.
 - Do not adopt a change merely because it is newer.
 - Review `.wrap` revisions separately; they are Meson dependency locks, not
   XGrid commits.

@@ -58,7 +58,8 @@ handler ignores input while a text control has focus.
   or use **Select all** and **Copy** on the Activity page.
 - The display can be scaled with the resolution-scale and window-size controls;
   the shell layout follows the desktop scale factor.
-- Fullscreen hides the shell chrome, not the console picture or the core's HUD.
+- Fullscreen hides the shell chrome, not the console picture. The core draws no
+  overlay, so the picture is exactly what the console rendered and filtered.
 
 ## Screen readers
 

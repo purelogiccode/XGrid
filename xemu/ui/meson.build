@@ -24,23 +24,23 @@ xemu_ss.add(files(
   'xemu-input.c',
   'xemu-monitor.c',
   'xemu-net.c',
+  'xemu-notifications.c',
   'xemu-settings.cc',
   'xemu-controllers.cc',
 
   'xemu.c',
   'xemu-data.c',
+  'xemu-present.cc',
   'xemu-snapshots.c',
   'xemu-thumbnail.cc',
   'xemu-widescreen.c',
 ))
 
 if host_os == 'windows'
-  d3d11 = cc.find_library('d3d11', required: true)
-  dxgi = cc.find_library('dxgi', required: true)
-  xemu_ss.add(nvapi, d3d11, dxgi)
+  d3d11_lib = cc.find_library('d3d11', required: true)
+  dxgi_lib = cc.find_library('dxgi', required: true)
+  xemu_ss.add(nvapi, d3d11_lib, dxgi_lib, files('win32-dxgi-present.cc'))
 endif
-
-subdir('xui')
 
 if host_os == 'darwin'
   xemu_cocoa = dependency('appleframeworks', modules: 'Cocoa')
@@ -58,7 +58,7 @@ elif host_os == 'windows'
 elif host_os == 'darwin'
   xemu_ss.add(files('xemu-os-utils-macos.m'))
 endif
-xemu_ss.add(imgui, implot, stb_image, sdl, opengl, fa, fpng, json, fatx, tomlplusplus, genconfig)
+xemu_ss.add(stb_image, sdl, opengl, fa, fpng, json, fatx, tomlplusplus, genconfig)
 system_ss.add_all(xemu_ss)
 
 system_ss.add(when: pixman, if_true: files('console-vc.c'), if_false: files('console-vc-stubs.c'))

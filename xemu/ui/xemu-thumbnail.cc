@@ -21,8 +21,10 @@
 #include <fpng.h>
 #include <vector>
 
+#include <SDL3/SDL.h>
+
 #include "xemu-snapshots.h"
-#include "xui/gl-helpers.hh"
+#include "xemu-present.hh"
 
 static GLuint display_tex = 0;
 static bool display_flip = false;
