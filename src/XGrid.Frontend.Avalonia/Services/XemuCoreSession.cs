@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using XGrid.Core.Xemu;
 
@@ -43,6 +44,8 @@ public sealed class XemuCoreSession : IDisposable
     private int _embedFailures;
     private bool _embedFailureReported;
     private bool _startWaitReported;
+    private uint _coreEventSequence;
+    private int _eventPollTicks;
     private bool _disposed;
 
     /// <summary>Creates a session that hosts one core launch.</summary>
@@ -397,6 +400,27 @@ public sealed class XemuCoreSession : IDisposable
      * Core events arrive on the core thread. The session log handler marshals
      * to the UI thread, and Serilog is thread-safe, so both paths are safe.
      */
+    private void PollCoreEvents(XemuCoreProcess process)
+    {
+        if (!process.TryReadEvents(_coreEventSequence,
+                                   out IReadOnlyList<CoreEvent> events,
+                                   out string problem))
+        {
+            if (!string.IsNullOrEmpty(problem))
+            {
+                Serilog.Log.Debug("Core event poll failed: {Problem}", problem);
+            }
+
+            return;
+        }
+
+        foreach (CoreEvent coreEvent in events)
+        {
+            _coreEventSequence = coreEvent.Sequence;
+            OnCoreEvent(coreEvent);
+        }
+    }
+
     private void OnCoreEvent(CoreEvent coreEvent)
     {
         string text = coreEvent.Format();
@@ -719,6 +743,12 @@ public sealed class XemuCoreSession : IDisposable
                     Log?.Invoke(
                         this,
                         "The emulator has not created its display yet. Stop the console and try again if the picture stays blank.");
+                }
+
+                if ((++_eventPollTicks % 4) == 0 &&
+                    runtime is XemuCoreProcess process)
+                {
+                    PollCoreEvents(process);
                 }
 
                 TryEmbed();

@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using XGrid.Core.Xemu;
 using Xunit;
 
@@ -47,6 +48,38 @@ public sealed class CoreEventTests
         // 16 bytes of header, 8-byte timestamp, 8 bytes of value/reserved,
         // 24-byte subsystem and 256-byte message.
         Assert.Equal(312, Marshal.SizeOf(native));
+    }
+
+    [Fact]
+    public void Parse_ReadsTheWireFields()
+    {
+        const string json = """
+            [{"version":1,"sequence":2,"timestampMs":1234,"type":0,
+              "level":1,"value":5,"subsystem":"core","message":"hello"}]
+            """;
+
+        CoreEvent coreEvent = Assert.Single(CoreEventJson.Parse(json));
+
+        Assert.Equal(1u, coreEvent.Version);
+        Assert.Equal(2u, coreEvent.Sequence);
+        Assert.Equal(1234ul, coreEvent.TimestampMs);
+        Assert.Equal(CoreEventType.Log, coreEvent.Type);
+        Assert.Equal(CoreEventLevel.Warning, coreEvent.Level);
+        Assert.Equal(5, coreEvent.Value);
+        Assert.Equal("core", coreEvent.Subsystem);
+        Assert.Equal("hello", coreEvent.Message);
+    }
+
+    [Fact]
+    public void Parse_ReturnsNoEventsForAnEmptyArray()
+    {
+        Assert.Empty(CoreEventJson.Parse("[]"));
+    }
+
+    [Fact]
+    public void Parse_RejectsANonArrayPayload()
+    {
+        Assert.Throws<JsonException>(() => CoreEventJson.Parse("{}"));
     }
 
     private static CoreEvent Create(uint level, string subsystem, string message)

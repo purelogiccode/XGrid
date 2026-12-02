@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -231,6 +232,17 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
     /// <inheritdoc />
     public ICoreMemory? Memory => null;
+
+    /// <summary>Reads the events newer than a sequence from the core ring.</summary>
+    /// <param name="after">Last sequence the shell consumed.</param>
+    /// <param name="events">Receives the events in wire order.</param>
+    /// <param name="problem">Describes a failed read.</param>
+    /// <returns>True when the read succeeded.</returns>
+    public bool TryReadEvents(uint after, out IReadOnlyList<CoreEvent> events,
+                              out string problem)
+    {
+        return _control.TryGetEvents(after, out events, out problem);
+    }
 
     /// <inheritdoc />
     public bool TryRequestScreenshot()

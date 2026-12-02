@@ -82,12 +82,12 @@ transport is a codec over the same dispatcher.
 - [ ] **A6. HTTP/JSON transport (optional).** A loopback HTTP listener that
       maps `POST /command` and `GET /events` onto A2/A5. Same token auth, same
       schema; no second implementation.
-- [~] **A7. Shell client.** One transport-agnostic client in
+- [x] **A7. Shell client.** One transport-agnostic client in
       `src/XGrid.Core.Xemu` used by both `XemuInProcessCore` and
       `XemuCoreProcess`; command payloads are defined once.
-      *Status:* the in-process transport subscribes to the event ring and
-      mirrors events into Serilog and Activity. The separate-process poller
-      over `EVENTS` remains.
+      *Status:* the in-process transport subscribes to the event ring and the
+      separate process polls `EVENTS <sequence>`; both mirror events into
+      Serilog and Activity.
 - [ ] **A8. Settings precedence.** Define and test the order
       (launch args > ABI command > environment > TOML > defaults) and expose
       the effective configuration as a `config` event.

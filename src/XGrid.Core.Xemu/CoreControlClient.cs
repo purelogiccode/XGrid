@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -177,6 +179,32 @@ internal sealed class CoreControlClient : IDisposable
         {
             value = [];
             problem = "The core sent an invalid binary control response.";
+            return false;
+        }
+    }
+
+    /// <summary>Reads the events newer than @p after from the core ring.</summary>
+    public bool TryGetEvents(uint after, out IReadOnlyList<CoreEvent> events,
+                             out string problem)
+    {
+        events = [];
+        if (!TryGetBytes(
+                "EVENTS " + after.ToString(CultureInfo.InvariantCulture),
+                out byte[] payload,
+                out problem))
+        {
+            return false;
+        }
+
+        try
+        {
+            events = CoreEventJson.Parse(Encoding.UTF8.GetString(payload));
+            problem = string.Empty;
+            return true;
+        }
+        catch (JsonException)
+        {
+            problem = "The core sent an invalid event payload.";
             return false;
         }
     }

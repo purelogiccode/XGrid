@@ -136,9 +136,9 @@ timestamp, integer value, subsystem and message. The callback runs on the
 emitting thread; the ring keeps the last 256 events for polling. Start/stop and
 notification/error messages emit today. The separate-process channel exposes
 the ring as `EVENTS <after-sequence>`, which returns a base64 JSON array so a
-host can poll without a second protocol. The shell subscribes in-process and
-mirrors events into Serilog and Activity; the separate-process poller and a
-crash event remain.
+host can poll without a second protocol. The shell subscribes in-process, polls
+the same command for the separate process, and mirrors events into Serilog and
+Activity. A crash event remains.
 
 ```c
 int  xgrid_core_start(const char *config_path,
