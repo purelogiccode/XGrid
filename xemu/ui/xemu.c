@@ -51,6 +51,7 @@
 #include "../xgrid-core/display/xgrid-frame-sink.h"
 #include "../xgrid-core/command/xgrid-command.h"
 #include "../xgrid-core/context/xgrid-context.h"
+#include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
 #include "../xgrid-core/settings/xgrid-settings.h"
 #include "xemu-input.h"
 #include "xemu-settings.h"
@@ -1808,9 +1809,250 @@ static void xgrid_settings_parse_arguments(int argc, char **argv)
  * xgrid_core_start() calls it from the shell's process. QEMU's global state is
  * single-use, so a process may call this exactly once.
  */
+typedef struct XemuRunState {
+    int argc;
+    char **argv;
+    bool library_mode;
+    bool display_initialized;
+    bool thread_created;
+    bool standalone_live;
+    bool control_started;
+    bool stop_sent;
+    int exit_status;
+    QemuThread thread;
+    struct xemu_console *scon;
+} XemuRunState;
+
+static bool xemu_lifecycle_parse(void *opaque, char *error, size_t size)
+{
+    XemuRunState *state = opaque;
+    char policy_error[256];
+    XGridContext *context;
+
+    xemu_library_mode = state->library_mode;
+
+    context = xgrid_context_ensure(policy_error, sizeof(policy_error));
+    if (context == NULL) {
+        snprintf(error, size, "%s", policy_error);
+        return false;
+    }
+
+    if (!xgrid_context_machine_claimed(context) &&
+        !xgrid_context_claim_machine(context, policy_error,
+                                     sizeof(policy_error))) {
+        xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
+                              XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
+                              policy_error);
+        snprintf(error, size, "%s", policy_error);
+        return false;
+    }
+    xgrid_context_set_machine_running(context, true);
+
+    xgrid_event_init();
+    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core",
+                     state->library_mode ? 1 : 0, "starting");
+
+    fprintf(stderr, "xemu_version: %s\n", xemu_version);
+    fprintf(stderr, "xemu_commit: %s\n", xemu_commit);
+    fprintf(stderr, "xemu_date: %s\n", xemu_date);
+
+    init_sdl_app_metadata();
+
+    gArgc = state->argc;
+    gArgv = state->argv;
+
+    for (int i = 1; i < state->argc; i++) {
+        if (state->argv[i] != NULL &&
+            strcmp(state->argv[i], "-config_path") == 0) {
+            state->argv[i] = NULL;
+            if (i < state->argc - 1 && state->argv[i + 1] != NULL) {
+                xemu_settings_set_path(state->argv[i + 1]);
+                state->argv[i + 1] = NULL;
+            }
+            break;
+        }
+    }
+
+    if (!xemu_settings_load()) {
+        const char *err_msg = xemu_settings_get_error_message();
+
+        fprintf(stderr, "%s", err_msg);
+        if (!state->library_mode) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                "Failed to load xemu config file", err_msg,
+                m_window);
+        }
+        SDL_Quit();
+        snprintf(error, size, "%s", err_msg);
+        return false;
+    }
+    atexit(xemu_settings_save);
+    return true;
+}
+
+static bool xemu_lifecycle_configure(void *opaque, char *error, size_t size)
+{
+    XemuRunState *state = opaque;
+
+    (void)error;
+    (void)size;
+
+    xgrid_settings_load_toml();
+    xgrid_settings_parse_arguments(state->argc, state->argv);
+    xgrid_setting_emit_all();
+
+#ifdef _WIN32
+    if (g_config.display.setup_nvidia_profile) {
+        setup_nvidia_profile();
+    }
+#endif
+
+    return true;
+}
+
+static bool xemu_lifecycle_create(void *opaque, char *error, size_t size)
+{
+    XemuRunState *state = opaque;
+
+    if (!display_very_early_init(NULL)) {
+        snprintf(error, size, "display initialization failed");
+        return false;
+    }
+    state->display_initialized = true;
+
+    qemu_sem_init(&display_init_sem, 0);
+    qemu_sem_init(&display_shutdown_sem, 0);
+    qemu_thread_create(&state->thread, "qemu_main", qemu_main,
+                       NULL, QEMU_THREAD_JOINABLE);
+    state->thread_created = true;
+    qemu_sem_wait(&display_init_sem);
+    fprintf(stderr, "xgrid-core: machine ready\n");
+
+    /*
+     * The separate-process host opens a loopback control channel. The
+     * in-process path already calls the ABI directly and never starts this.
+     * A standalone run is also live for the core's own diagnostics overlay,
+     * which reads the same statistics without a host.
+     */
+    if (!state->library_mode) {
+        const char *control_file = getenv("XGRID_CONTROL_FILE");
+        const char *control_token = getenv("XGRID_CONTROL_TOKEN");
+
+        xgrid_core_standalone_started();
+        state->standalone_live = true;
+        if (control_file != NULL && control_file[0] != '\0' &&
+            control_token != NULL && control_token[0] != '\0') {
+            state->control_started =
+                xgrid_control_start(control_file, control_token);
+        }
+    }
+
+    gui_grab = 0;
+    if (gui_fullscreen) {
+        grab_start(0);
+        set_full_screen(&scon_list[0], gui_fullscreen);
+    }
+
+    /*
+     * FIXME: May want to create a callback mechanism for main QEMU thread
+     * to just run functions to avoid TLS bugs and locking issues.
+     */
+    tcg_register_init_ctx();
+    qemu_set_current_aio_context(qemu_get_aio_context());
+
+    xemu_main_loop_lock();
+    xemu_input_init();
+    xemu_main_loop_unlock();
+
+    state->scon = &scon_list[0];
+    return true;
+}
+
+static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
+{
+    XemuRunState *state = opaque;
+    struct xemu_console *scon = state->scon;
+
+    (void)error;
+    (void)size;
+
+    while (!qatomic_read(&qemu_exiting)) {
+        if (!state->stop_sent && qatomic_read(&xemu_stop_requested)) {
+            state->stop_sent = true;
+            qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
+        }
+        poll_events(scon);
+
+        /*
+         * Pace presentation from the core, never from the frontend. The
+         * guest keeps running at its own pace; the limit only decides how
+         * often the latest guest picture is sampled and presented.
+         */
+        int frame_limit = xgrid_present_frame_limit();
+        present_reconfigure(frame_limit > 0
+                                ? present_target_interval_ns(frame_limit)
+                                : 0);
+        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+        int64_t delay = present_delay_ns(now);
+        if (delay > 0) {
+            SDL_DelayPrecise(delay);
+            now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+        }
+
+        if (present_due(now) && gl_render_frame(scon)) {
+            present_advance(now);
+        }
+    }
+
+    return true;
+}
+
+static bool xemu_lifecycle_stop(void *opaque, char *error, size_t size)
+{
+    XemuRunState *state = opaque;
+
+    (void)error;
+    (void)size;
+
+    if (state->control_started) {
+        xgrid_control_stop();
+    }
+    if (state->standalone_live) {
+        xgrid_core_standalone_stopped();
+    }
+
+    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", exit_status,
+                     "stopped");
+
+    if (state->thread_created) {
+        qemu_sem_post(&display_shutdown_sem);
+        qemu_thread_join(&state->thread);
+    }
+    if (state->display_initialized) {
+        display_finalize();
+    }
+    xgrid_context_set_machine_running(xgrid_context_current(), false);
+    state->exit_status = exit_status;
+    return true;
+}
+
 int xemu_run(int argc, char **argv, bool library_mode)
 {
-    QemuThread thread;
+    XemuRunState state = {
+        .argc = argc,
+        .argv = argv,
+        .library_mode = library_mode,
+        .exit_status = 1,
+    };
+    XGridLifecycleOps ops = {
+        .parse = xemu_lifecycle_parse,
+        .configure = xemu_lifecycle_configure,
+        .create = xemu_lifecycle_create,
+        .run = xemu_lifecycle_run,
+        .stop = xemu_lifecycle_stop,
+        .opaque = &state,
+    };
+    char error[256];
 
     setlocale(LC_NUMERIC, "C");
     xemu_library_mode = library_mode;
@@ -1838,171 +2080,14 @@ int xemu_run(int argc, char **argv, bool library_mode)
         }
     }
 
-    {
-        char error[256];
-        XGridContext *context = xgrid_context_current();
-
-        if (context == NULL) {
-            context = xgrid_context_create(error, sizeof(error));
-            if (context == NULL) {
-                fprintf(stderr, "xgrid: %s\n", error);
-                return 1;
-            }
-        }
-
-        if (!xgrid_context_machine_claimed(context) &&
-            !xgrid_context_claim_machine(context, error, sizeof(error))) {
-            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
-                                  XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
-                                  error);
-            fprintf(stderr, "xgrid: %s\n", error);
-            return 1;
-        }
-        xgrid_context_set_machine_running(context, true);
-    }
-
-    xgrid_event_init();
-    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core",
-                     library_mode ? 1 : 0, "starting");
-
-    fprintf(stderr, "xemu_version: %s\n", xemu_version);
-    fprintf(stderr, "xemu_commit: %s\n", xemu_commit);
-    fprintf(stderr, "xemu_date: %s\n", xemu_date);
-
-    init_sdl_app_metadata();
-
-    gArgc = argc;
-    gArgv = argv;
-
-    for (int i = 1; i < argc; i++) {
-        if (argv[i] && strcmp(argv[i], "-config_path") == 0) {
-            argv[i] = NULL;
-            if (i < argc - 1 && argv[i+1]) {
-                xemu_settings_set_path(argv[i+1]);
-                argv[i+1] = NULL;
-            }
-            break;
-        }
-    }
-
-    if (!xemu_settings_load()) {
-        const char *err_msg = xemu_settings_get_error_message();
-        fprintf(stderr, "%s", err_msg);
-        if (!library_mode) {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                "Failed to load xemu config file", err_msg,
-                m_window);
-        }
-        SDL_Quit();
-        return 1;
-    }
-    atexit(xemu_settings_save);
-
-    xgrid_settings_load_toml();
-    xgrid_settings_parse_arguments(argc, argv);
-    xgrid_setting_emit_all();
-
-#ifdef _WIN32
-    if (g_config.display.setup_nvidia_profile) {
-        setup_nvidia_profile();
-    }
-#endif
-
-    if (!display_very_early_init(NULL)) {
+    if (!xgrid_lifecycle_run(&ops, error, sizeof(error))) {
+        fprintf(stderr, "xgrid: %s\n", error[0] != '\0' ? error
+                                                         : "launch failed");
         return 1;
     }
 
-    qemu_sem_init(&display_init_sem, 0);
-    qemu_sem_init(&display_shutdown_sem, 0);
-    qemu_thread_create(&thread, "qemu_main", qemu_main,
-                       NULL, QEMU_THREAD_JOINABLE);
-    qemu_sem_wait(&display_init_sem);
-    fprintf(stderr, "xgrid-core: machine ready\n");
-
-    /*
-     * The separate-process host opens a loopback control channel. The
-     * in-process path already calls the ABI directly and never starts this.
-     * A standalone run is also live for the core's own diagnostics overlay,
-     * which reads the same statistics without a host.
-     */
-    bool standalone_live = false;
-    bool control_started = false;
-    if (!library_mode) {
-        const char *control_file = getenv("XGRID_CONTROL_FILE");
-        const char *control_token = getenv("XGRID_CONTROL_TOKEN");
-
-        xgrid_core_standalone_started();
-        standalone_live = true;
-        if (control_file != NULL && control_file[0] != '\0' &&
-            control_token != NULL && control_token[0] != '\0') {
-            control_started = xgrid_control_start(control_file, control_token);
-        }
-    }
-
-    gui_grab = 0;
-    if (gui_fullscreen) {
-        grab_start(0);
-        set_full_screen(&scon_list[0], gui_fullscreen);
-    }
-
-    /*
-     * FIXME: May want to create a callback mechanism for main QEMU thread
-     * to just run functions to avoid TLS bugs and locking issues.
-     */
-    tcg_register_init_ctx();
-    qemu_set_current_aio_context(qemu_get_aio_context());
-
-    xemu_main_loop_lock();
-    xemu_input_init();
-    xemu_main_loop_unlock();
-
-    struct xemu_console *scon = &scon_list[0];
-    bool stop_sent = false;
-    while (!qatomic_read(&qemu_exiting)) {
-        if (!stop_sent && qatomic_read(&xemu_stop_requested)) {
-            stop_sent = true;
-            qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
-        }
-        poll_events(scon);
-
-        /*
-         * Pace presentation from the core, never from the frontend. The
-         * guest keeps running at its own pace; the limit only decides how
-         * often the latest guest picture is sampled and presented.
-         */
-        int frame_limit = xgrid_present_frame_limit();
-        present_reconfigure(frame_limit > 0
-                                ? present_target_interval_ns(frame_limit)
-                                : 0);
-        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
-        int64_t delay = present_delay_ns(now);
-        if (delay > 0) {
-            SDL_DelayPrecise(delay);
-            now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
-        }
-
-        if (present_due(now) && gl_render_frame(scon)) {
-            present_advance(now);
-        }
-    }
-
-    if (control_started) {
-        xgrid_control_stop();
-    }
-    if (standalone_live) {
-        xgrid_core_standalone_stopped();
-    }
-
-    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", exit_status,
-                     "stopped");
-
-    qemu_sem_post(&display_shutdown_sem);
-    qemu_thread_join(&thread);
-    display_finalize();
-    xgrid_context_set_machine_running(xgrid_context_current(), false);
-    return exit_status;
+    return state.exit_status;
 }
-
 void xemu_request_shutdown(void)
 {
     qatomic_set(&xemu_stop_requested, true);

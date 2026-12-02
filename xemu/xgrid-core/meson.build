@@ -70,6 +70,9 @@ system_ss.add(files('settings/xgrid-settings.c'))
 # Core identity and the one-machine-per-process policy.
 system_ss.add(files('context/xgrid-context.c'))
 
+# Ordered parse -> configure -> create -> run -> stop lifecycle.
+system_ss.add(files('lifecycle/xgrid-lifecycle.c'))
+
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 

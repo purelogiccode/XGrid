@@ -64,6 +64,9 @@ public static class CoreEventCode
 
     /// <summary>A machine already ran in this process.</summary>
     public const uint MachineClaimed = 9;
+
+    /// <summary>A lifecycle phase failed.</summary>
+    public const uint LifecycleFailed = 10;
 }
 
 /// <summary>

@@ -61,6 +61,10 @@ tests = {
     '../../xgrid-core/settings/xgrid-settings.c',
   ],
   'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
+  'test-xgrid-lifecycle': [
+    '../../xgrid-core/lifecycle/xgrid-lifecycle.c',
+    '../../xgrid-core/events/xgrid-events.c',
+  ],
   'test-xgrid-settings': [
     '../../xgrid-core/settings/xgrid-settings.c',
     '../../xgrid-core/events/xgrid-events.c',

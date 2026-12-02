@@ -157,10 +157,14 @@ match across backends.
       command registry, event ring and settings resolver. Transports, events
       and settings use it; machine, display, input and audio still use their
       globals.
-- [ ] **C2. Lifecycle split.** Split `xemu_run()` into
+- [x] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the
       in-process ABI.
+      *Status:* `xgrid_lifecycle_run()` owns the order, failure event and
+      stop-on-failure. `xemu_run()` supplies the five host callbacks and
+      returns their exit status; the callbacks remain in `ui/xemu.c` because
+      they touch the SDL window and static display helpers.
 - [ ] **C3. Explicit renderer registry.** Register renderers by string id from
       the lifecycle code, not from constructors into a fixed enum; the
       manifest is generated from the same table.

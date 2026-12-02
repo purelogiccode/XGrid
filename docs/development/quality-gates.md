@@ -200,6 +200,16 @@ xemu/build/tests/unit/test-xgrid-context.exe
 It checks one context per process, one machine per process across context
 lifetimes, and the running flag.
 
+The lifecycle has a native test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-lifecycle.exe
+xemu/build/tests/unit/test-xgrid-lifecycle.exe
+```
+
+It checks phase order, stop-on-failure, the code 10 event, and the required
+step set.
+
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
 `[core:core] stopped`. It needs firmware, the HDD image and one game image, so

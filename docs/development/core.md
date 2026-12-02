@@ -133,6 +133,12 @@ the standalone control path dispatch through the context's registry; event
 producers and settings use its ring and resolver. Machine, display, input and
 audio still use their process globals until they move behind the context.
 
+`xemu_run()` is a thin adapter over `xgrid-core/lifecycle/`: `parse`,
+`configure`, `create`, `run` and `stop`. The runner enforces the order, emits
+one `state` event with code 10 when a phase fails, and still calls `stop` so a
+partially created machine is released. The host callbacks stay in `ui/xemu.c`
+because they own the SDL window and the display loop.
+
 Runtime settings resolve through five layers, highest first:
 
 1. launch arguments (`-xgrid-config key=value`);
@@ -179,6 +185,7 @@ event is written beside the dump because the ring dies with the process.
 | 7 | invalid configuration |
 | 8 | crash |
 | 9 | machine already claimed in this process |
+| 10 | lifecycle phase failed |
 
 New codes are appended, never renumbered.
 
