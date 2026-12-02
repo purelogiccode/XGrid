@@ -35,6 +35,7 @@
 #include "xgrid-core.h"
 #include "../display/xgrid-display.h"
 #include "../diagnostics/xgrid-crash.h"
+#include "../context/xgrid-context.h"
 #include "../command/xgrid-command.h"
 #include "xgrid-core-internal.h"
 #include "../command/xgrid-commands.h"
@@ -65,6 +66,7 @@ static void *xgrid_core_thread(void *opaque)
 
     qatomic_set(&g_exit_code, status);
     qatomic_set(&g_running, false);
+    xgrid_context_set_machine_running(xgrid_context_current(), false);
     return NULL;
 }
 
@@ -163,6 +165,7 @@ static void xgrid_core_snapshot_free_names(void)
 /* Runs on the core's main loop, with the BQL held. */
 static void xgrid_core_snapshot_run(void *opaque)
 {
+    assert(bql_locked());
     XGridSnapshotRequest request;
     char *name;
     Error *err = NULL;
@@ -671,6 +674,7 @@ static void xgrid_core_disc_eject_medium(Error **errp)
 /* Runs on the core's main loop, with the BQL held. */
 static void xgrid_core_disc_run(void *opaque)
 {
+    assert(bql_locked());
     XGridDiscRequest request;
     char *path;
     Error *err = NULL;
@@ -770,6 +774,32 @@ XGRID_CORE_EXPORT int xgrid_core_start(const char *config_path,
     }
     if (extra_argc < 0 || (extra_argc > 0 && extra_argv == NULL)) {
         return -3;
+    }
+
+    {
+        char policy_error[256];
+        XGridContext *context = xgrid_context_current();
+
+        if (context == NULL) {
+            context = xgrid_context_create(policy_error,
+                                           sizeof(policy_error));
+            if (context == NULL) {
+                xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
+                                      XGRID_EVENT_CODE_MACHINE_CLAIMED,
+                                      "core", -1, policy_error);
+                return -1;
+            }
+        }
+
+        if (!xgrid_context_claim_machine(context, policy_error,
+                                         sizeof(policy_error))) {
+            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
+                                  XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
+                                  policy_error);
+            return -1;
+        }
+
+        xgrid_context_set_machine_running(context, true);
     }
 
     xgrid_core_snapshot_lock();

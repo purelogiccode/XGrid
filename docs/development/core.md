@@ -171,6 +171,7 @@ event is written beside the dump because the ring dies with the process.
 | 6 | control authentication rejected |
 | 7 | invalid configuration |
 | 8 | crash |
+| 9 | machine already claimed in this process |
 
 New codes are appended, never renumbered.
 

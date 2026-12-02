@@ -67,6 +67,9 @@ block_ss.add(files('block/xgridzar.c'))
 # Runtime settings resolver: launch > command > environment > TOML > default.
 system_ss.add(files('settings/xgrid-settings.c'))
 
+# Core identity and the one-machine-per-process policy.
+system_ss.add(files('context/xgrid-context.c'))
+
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 

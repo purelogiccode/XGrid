@@ -190,6 +190,16 @@ xemu/build/tests/unit/test-xgrid-events.exe
 It covers the stable code, the callback, the sequence lookup and the JSON
 encoding.
 
+The context policy has a native test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-context.exe
+xemu/build/tests/unit/test-xgrid-context.exe
+```
+
+It checks one context per process, one machine per process across context
+lifetimes, and the running flag.
+
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
 `[core:core] stopped`. It needs firmware, the HDD image and one game image, so

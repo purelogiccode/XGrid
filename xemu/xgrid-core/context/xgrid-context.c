@@ -1,0 +1,169 @@
+/*
+ * XGrid core context.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+#include "qemu/thread.h"
+
+#include "xgrid-context.h"
+
+#include <string.h>
+
+struct XGridContext {
+    uint32_t version;
+    bool machine_claimed;
+    bool machine_running;
+    char error[256];
+
+    /*
+     * Subsystems attach here as they are moved out of process globals:
+     * settings, machine, display, input, audio, command dispatcher and event
+     * ring. The fields are intentionally opaque until each module has a
+     * context-friendly API.
+     */
+    void *settings;
+    void *machine;
+    void *display;
+    void *input;
+    void *audio;
+    void *commands;
+    void *events;
+};
+
+static QemuMutex g_context_lock;
+static gsize g_context_lock_once;
+static XGridContext *g_current;
+static bool g_machine_claimed;
+
+static void xgrid_context_init(void)
+{
+    if (g_once_init_enter(&g_context_lock_once)) {
+        qemu_mutex_init(&g_context_lock);
+        g_once_init_leave(&g_context_lock_once, 1);
+    }
+}
+
+static void set_error(char *error, size_t size, const char *message)
+{
+    if (error != NULL && size > 0) {
+        snprintf(error, size, "%s", message != NULL ? message : "");
+    }
+}
+
+XGridContext *xgrid_context_create(char *error, size_t size)
+{
+    XGridContext *context;
+
+    xgrid_context_init();
+    qemu_mutex_lock(&g_context_lock);
+    if (g_current != NULL) {
+        qemu_mutex_unlock(&g_context_lock);
+        set_error(error, size, "a core context already exists in this process");
+        return NULL;
+    }
+
+    context = g_malloc0(sizeof(*context));
+    context->version = XGRID_CONTEXT_VERSION;
+    g_current = context;
+    qemu_mutex_unlock(&g_context_lock);
+    set_error(error, size, "");
+    return context;
+}
+
+void xgrid_context_destroy(XGridContext *context)
+{
+    if (context == NULL) {
+        return;
+    }
+
+    xgrid_context_init();
+    qemu_mutex_lock(&g_context_lock);
+    if (g_current == context) {
+        g_current = NULL;
+    }
+    qemu_mutex_unlock(&g_context_lock);
+
+    g_free(context);
+}
+
+XGridContext *xgrid_context_current(void)
+{
+    XGridContext *context;
+
+    xgrid_context_init();
+    qemu_mutex_lock(&g_context_lock);
+    context = g_current;
+    qemu_mutex_unlock(&g_context_lock);
+    return context;
+}
+
+bool xgrid_context_claim_machine(XGridContext *context, char *error,
+                                 size_t size)
+{
+    bool claimed = true;
+
+    if (context == NULL) {
+        set_error(error, size, "no core context");
+        return false;
+    }
+
+    xgrid_context_init();
+    qemu_mutex_lock(&g_context_lock);
+    if (g_machine_claimed) {
+        claimed = false;
+    } else {
+        g_machine_claimed = true;
+        context->machine_claimed = true;
+    }
+    if (!claimed) {
+        snprintf(context->error, sizeof(context->error), "%s",
+                 "a machine already ran in this process");
+    }
+    qemu_mutex_unlock(&g_context_lock);
+
+    if (!claimed) {
+        set_error(error, size, "a machine already ran in this process");
+        return false;
+    }
+
+    set_error(error, size, "");
+    return true;
+}
+
+void xgrid_context_set_machine_running(XGridContext *context, bool running)
+{
+    if (context == NULL) {
+        return;
+    }
+
+    xgrid_context_init();
+    qemu_mutex_lock(&g_context_lock);
+    context->machine_running = running;
+    qemu_mutex_unlock(&g_context_lock);
+}
+
+bool xgrid_context_machine_running(const XGridContext *context)
+{
+    bool running;
+
+    if (context == NULL) {
+        return false;
+    }
+
+    xgrid_context_init();
+    qemu_mutex_lock(&g_context_lock);
+    running = context->machine_running;
+    qemu_mutex_unlock(&g_context_lock);
+    return running;
+}
+
+const char *xgrid_context_error(const XGridContext *context)
+{
+    if (context == NULL) {
+        return "";
+    }
+
+    return context->error;
+}

@@ -49,6 +49,7 @@
   - [Building from source](development/building.md)
   - [Repository layout](development/repository-layout.md)
   - [The native core](development/core.md)
+  - [Core thread contract](development/threading.md)
   - [Core lineage and upstream](development/xemu-upstream.md)
   - [Updating from upstream xemu](development/xemu-upgrade.md)
   - [Native dependencies](development/dependencies.md)

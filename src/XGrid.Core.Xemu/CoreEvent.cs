@@ -61,6 +61,9 @@ public static class CoreEventCode
 
     /// <summary>The core crashed.</summary>
     public const uint Crash = 8;
+
+    /// <summary>A machine already ran in this process.</summary>
+    public const uint MachineClaimed = 9;
 }
 
 /// <summary>

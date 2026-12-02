@@ -1,0 +1,68 @@
+/*
+ * XGrid context tests.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "qemu/osdep.h"
+
+#include "../../xgrid-core/context/xgrid-context.h"
+
+static void test_one_context(void)
+{
+    char error[256];
+    XGridContext *first = xgrid_context_create(error, sizeof(error));
+    XGridContext *second;
+
+    g_assert_nonnull(first);
+    g_assert_cmpstr(error, ==, "");
+    g_assert_true(xgrid_context_current() == first);
+
+    second = xgrid_context_create(error, sizeof(error));
+    g_assert_null(second);
+    g_assert_nonnull(strstr(error, "already exists"));
+
+    xgrid_context_destroy(first);
+    g_assert_null(xgrid_context_current());
+}
+
+static void test_one_machine_per_process(void)
+{
+    char error[256];
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+
+    g_assert_nonnull(context);
+    g_assert_false(xgrid_context_machine_running(context));
+
+    g_assert_true(xgrid_context_claim_machine(context, error, sizeof(error)));
+    g_assert_false(xgrid_context_claim_machine(context, error, sizeof(error)));
+    g_assert_nonnull(strstr(error, "already ran"));
+    g_assert_nonnull(strstr(xgrid_context_error(context), "already ran"));
+
+    xgrid_context_set_machine_running(context, true);
+    g_assert_true(xgrid_context_machine_running(context));
+    xgrid_context_set_machine_running(context, false);
+    g_assert_false(xgrid_context_machine_running(context));
+
+    xgrid_context_destroy(context);
+
+    /*
+     * A second context is allowed after teardown, but it cannot claim a
+     * second machine in the same process.
+     */
+    context = xgrid_context_create(error, sizeof(error));
+    g_assert_nonnull(context);
+    g_assert_false(xgrid_context_claim_machine(context, error, sizeof(error)));
+    g_assert_nonnull(strstr(error, "already ran"));
+    xgrid_context_destroy(context);
+}
+
+int main(int argc, char **argv)
+{
+    g_test_init(&argc, &argv, NULL);
+
+    g_test_add_func("/xgrid/context/one-context", test_one_context);
+    g_test_add_func("/xgrid/context/one-machine", test_one_machine_per_process);
+
+    return g_test_run();
+}

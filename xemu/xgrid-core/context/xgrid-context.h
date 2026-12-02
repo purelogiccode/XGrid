@@ -1,0 +1,60 @@
+/*
+ * XGrid core context.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * The context is the identity of one core instance. Subsystems attach to it
+ * incrementally: the command dispatcher and event ring are already
+ * process-global and will move behind these pointers next. For now the context
+ * owns the process policy that QEMU's globals cannot express: one machine per
+ * process.
+ */
+
+#ifndef XGRID_CONTEXT_H
+#define XGRID_CONTEXT_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define XGRID_CONTEXT_VERSION 1u
+
+typedef struct XGridContext XGridContext;
+
+/**
+ * Creates the process context. Only one context can exist at a time.
+ *
+ * @return the context, or NULL with @p error filled when one already exists.
+ */
+XGridContext *xgrid_context_create(char *error, size_t size);
+
+/** Destroys the context. The one-machine-per-process claim is not released. */
+void xgrid_context_destroy(XGridContext *context);
+
+/** Returns the current context, or NULL before creation. */
+XGridContext *xgrid_context_current(void);
+
+/**
+ * Claims the process for one machine. Succeeds once per process; a second call
+ * returns false with a policy error.
+ */
+bool xgrid_context_claim_machine(XGridContext *context, char *error,
+                                 size_t size);
+
+/** Records whether the claimed machine is currently running. */
+void xgrid_context_set_machine_running(XGridContext *context, bool running);
+
+/** Returns true when the claimed machine is running. */
+bool xgrid_context_machine_running(const XGridContext *context);
+
+/** Returns the last error recorded on the context, or an empty string. */
+const char *xgrid_context_error(const XGridContext *context);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XGRID_CONTEXT_H */

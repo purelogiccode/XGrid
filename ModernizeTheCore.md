@@ -149,10 +149,13 @@ match across backends.
 
 **Goal:** the core is created, configured, run and destroyed explicitly.
 
-- [ ] **C1. Context.** `xgrid-core/context/xgrid-context.h` with settings,
+- [~] **C1. Context.** `xgrid-core/context/xgrid-context.h` with settings,
       machine, display, input, audio, command dispatcher and event queue.
       Replace `g_nv2a`/`g_config` reads module by module; a temporary global
       pointer keeps the transition buildable.
+      *Status:* the context exists with slots for those subsystems and owns the
+      process policy. The modules still use their globals; moving them behind
+      the context is the next step.
 - [ ] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the
@@ -160,10 +163,16 @@ match across backends.
 - [ ] **C3. Explicit renderer registry.** Register renderers by string id from
       the lifecycle code, not from constructors into a fixed enum; the
       manifest is generated from the same table.
-- [ ] **C4. Thread contract.** Document ownership (BQL, FIFO, render, present,
+- [x] **C4. Thread contract.** Document ownership (BQL, FIFO, render, present,
       audio) and add debug assertions at every boundary.
-- [ ] **C5. One machine per process.** Keep the policy, but enforce it in the
+      *Status:* `docs/development/threading.md` owns the table and rules;
+      snapshot and disc bottom halves assert `bql_locked()`.
+- [x] **C5. One machine per process.** Keep the policy, but enforce it in the
       context factory with a clear error instead of relying on QEMU globals.
+      *Status:* `xgrid_context_claim_machine()` claims once per process;
+      `xgrid_core_start` returns -1 and emits `code: 9` on a second attempt.
+      `tests/unit/test-xgrid-context.c` covers the policy across context
+      lifetimes.
 
 **Acceptance:** the core can be constructed twice in a test process (the
 second returns a clean policy error); no new file reads a global directly.
