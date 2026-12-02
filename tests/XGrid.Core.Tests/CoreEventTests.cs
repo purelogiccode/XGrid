@@ -66,8 +66,24 @@ public sealed class CoreEventTests
         Assert.Equal(CoreEventType.Log, coreEvent.Type);
         Assert.Equal(CoreEventLevel.Warning, coreEvent.Level);
         Assert.Equal(5, coreEvent.Value);
+        Assert.Equal(CoreEventCode.None, coreEvent.Code);
         Assert.Equal("core", coreEvent.Subsystem);
         Assert.Equal("hello", coreEvent.Message);
+    }
+
+    [Fact]
+    public void Parse_ReadsTheStableCode()
+    {
+        const string json = """
+            [{"version":1,"sequence":3,"timestampMs":1234,"type":2,
+              "level":1,"value":1,"code":2,"subsystem":"renderer",
+              "message":"fallback"}]
+            """;
+
+        CoreEvent coreEvent = Assert.Single(CoreEventJson.Parse(json));
+
+        Assert.Equal(CoreEventCode.RendererFallback, coreEvent.Code);
+        Assert.Equal(1, coreEvent.Value);
     }
 
     [Fact]
@@ -90,6 +106,7 @@ public sealed class CoreEventTests
 
     private static CoreEvent Create(uint level, string subsystem, string message)
     {
-        return new CoreEvent(1, CoreEventType.Log, level, 7, 1234, 0, subsystem, message);
+        return new CoreEvent(1, CoreEventType.Log, level, 7, 1234, 0,
+            CoreEventCode.None, subsystem, message);
     }
 }

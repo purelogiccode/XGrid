@@ -52,7 +52,7 @@ only the crashing process can describe its exit:
 
 - **Windows** writes `xemu/dumps/xgrid-crash-<time>-<pid>.dmp` (a minidump),
   the matching `.txt` summary with the exception code and address, and a
-  `.json` event (`type: 3`, `level: 2`) for tools and the shell.
+  `.json` event (`type: 3`, `level: 2`, `code: 8`) for tools and the shell.
 - **Linux and macOS** write `xemu/dumps/xgrid-crash-<time>-<pid>.txt` with a
   backtrace, then re-raise the signal so the host's core-dump policy still
   applies.

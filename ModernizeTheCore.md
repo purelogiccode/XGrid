@@ -172,15 +172,21 @@ second returns a clean policy error); no new file reads a global directly.
 
 **Goal:** one structured stream, consumed by the shell and the logs.
 
-- [ ] **D1. Event schema.** Level, subsystem, code, message and typed data;
+- [x] **D1. Event schema.** Level, subsystem, code, message and typed data;
       stable codes for known failures (device lost, missing firmware, bad
       disc, snapshot mismatch).
+      *Status:* `XGridEvent.code` is a stable wire value; `value` carries the
+      code-specific integer. Disc, snapshot, renderer fallback and crash
+      failures emit codes. The event JSON and `CoreEvent` mirror them.
 - [ ] **D2. Core log bridge.** `fprintf(stderr)` in core modules becomes
       `xgrid_event_log()`; stderr remains a fallback sink.
 - [ ] **D3. Shell mirror.** Serilog and the Activity log consume the event
       stream; notifications stop being a separate path.
-- [ ] **D4. Crash events.** The crash handler emits one `crash` event with the
+- [x] **D4. Crash events.** The crash handler emits one `crash` event with the
       dump path before terminating.
+      *Status:* the event is written as a durable JSON sidecar beside the dump
+      (`type: 3`, `level: 2`, `code: 8`); the in-memory ring cannot survive the
+      crashing process.
 - [ ] **D5. Stats cadence.** The shell subscribes at a chosen rate; no
       per-frame polling from the host.
 

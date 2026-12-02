@@ -147,15 +147,31 @@ uint32_t xgrid_core_event_sequence(void);
 int      xgrid_core_event_get(uint32_t sequence, XGridEvent *event);
 ```
 
-Events are fixed width (`XGridEvent`) and carry a type, level, sequence,
-timestamp, integer value, subsystem and message. The callback runs on the
-emitting thread; the ring keeps the last 256 events for polling. Start/stop,
+Events are fixed width (`XGridEvent`) and carry a type, level, stable code,
+sequence, timestamp, integer value, subsystem and message. The callback runs on
+the emitting thread; the ring keeps the last 256 events for polling. Start/stop,
 notification/error and one `config` event per effective setting emit today.
 The separate-process channel exposes the ring as `EVENTS <after-sequence>`,
 which returns a base64 JSON array so a host can poll without a second protocol.
 The shell subscribes in-process, polls the same command for the separate
 process, and mirrors events into Serilog and Activity. A crash event is written
 beside the dump because the ring dies with the process.
+
+`code` is a stable wire value; `value` carries the code-specific integer:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | none |
+| 1 | renderer device lost |
+| 2 | renderer fallback |
+| 3 | firmware missing |
+| 4 | disc invalid |
+| 5 | snapshot mismatch |
+| 6 | control authentication rejected |
+| 7 | invalid configuration |
+| 8 | crash |
+
+New codes are appended, never renumbered.
 
 ```c
 int  xgrid_core_start(const char *config_path,

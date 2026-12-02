@@ -24,6 +24,7 @@
 #include "hw/xbox/nv2a/nv2a_int.h"
 #include "ui/xemu-notifications.h"
 #include "ui/xemu-settings.h"
+#include "xgrid-core/events/xgrid-events.h"
 #include "util.h"
 #include "swizzle.h"
 #include "nv2a_vsh_emulator.h"
@@ -293,6 +294,11 @@ void nv2a_context_init(void)
         fprintf(stderr,
                 "Warning: Configured renderer unavailable. Switching to %s.\n",
                 renderers[g_config.display.renderer]->name);
+        xgrid_event_emit_code(
+            XGRID_EVENT_RENDERER, XGRID_EVENT_WARNING,
+            XGRID_EVENT_CODE_RENDERER_FALLBACK, "renderer",
+            g_config.display.renderer,
+            "configured renderer unavailable; using the default backend");
     }
 
     // FIXME: We need a mechanism for renderer to initialize new GL contexts

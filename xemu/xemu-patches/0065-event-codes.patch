@@ -1,0 +1,36 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index d4284b5e..2f928195 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -24,6 +24,7 @@
+ #include "hw/xbox/nv2a/nv2a_int.h"
+ #include "ui/xemu-notifications.h"
+ #include "ui/xemu-settings.h"
++#include "xgrid-core/events/xgrid-events.h"
+ #include "util.h"
+ #include "swizzle.h"
+ #include "nv2a_vsh_emulator.h"
+@@ -293,6 +294,11 @@ void nv2a_context_init(void)
+         fprintf(stderr,
+                 "Warning: Configured renderer unavailable. Switching to %s.\n",
+                 renderers[g_config.display.renderer]->name);
++        xgrid_event_emit_code(
++            XGRID_EVENT_RENDERER, XGRID_EVENT_WARNING,
++            XGRID_EVENT_CODE_RENDERER_FALLBACK, "renderer",
++            g_config.display.renderer,
++            "configured renderer unavailable; using the default backend");
+     }
+ 
+     // FIXME: We need a mechanism for renderer to initialize new GL contexts
+diff --git a/xemu/tests/unit/meson.build b/xemu/tests/unit/meson.build
+index 96328533..ecc21f26 100644
+--- a/xemu/tests/unit/meson.build
++++ b/xemu/tests/unit/meson.build
+@@ -49,6 +49,7 @@ tests = {
+   'test-interval-tree': [],
+   'test-fifo': [],
+   'test-xgrid-command': ['../../xgrid-core/command/xgrid-command.c'],
++  'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
+   'test-xgrid-settings': [
+     '../../xgrid-core/settings/xgrid-settings.c',
+     '../../xgrid-core/events/xgrid-events.c',

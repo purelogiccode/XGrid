@@ -110,7 +110,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
         public uint Sequence;
         public ulong TimestampMs;
         public int Value;
-        public uint Reserved;
+        public uint Code;
 
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 24)]
         public byte[] Subsystem;
@@ -464,6 +464,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
                 native.Sequence,
                 native.TimestampMs,
                 native.Value,
+                native.Code,
                 DecodeText(native.Subsystem),
                 DecodeText(native.Message)));
         }

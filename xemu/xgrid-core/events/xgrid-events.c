@@ -51,6 +51,14 @@ void xgrid_event_set_callback(XGridEventCallback callback, void *opaque)
 void xgrid_event_emit(uint32_t type, uint32_t level, const char *subsystem,
                       int32_t value, const char *message)
 {
+    xgrid_event_emit_code(type, level, XGRID_EVENT_CODE_NONE, subsystem, value,
+                          message);
+}
+
+void xgrid_event_emit_code(uint32_t type, uint32_t level, uint32_t code,
+                           const char *subsystem, int32_t value,
+                           const char *message)
+{
     XGridEvent event;
     XGridEventCallback callback;
     void *opaque;
@@ -61,6 +69,7 @@ void xgrid_event_emit(uint32_t type, uint32_t level, const char *subsystem,
     event.version = XGRID_EVENT_VERSION;
     event.type = type;
     event.level = level;
+    event.code = code;
     event.timestamp_ms = (uint64_t)qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
     event.value = value;
     g_strlcpy(event.subsystem, subsystem != NULL ? subsystem : "",
@@ -177,10 +186,10 @@ char *xgrid_events_to_json(uint32_t after, size_t *length)
         g_string_append_printf(
             out,
             "{\"version\":%u,\"sequence\":%u,\"timestampMs\":%llu,"
-            "\"type\":%u,\"level\":%u,\"value\":%d,\"subsystem\":",
+            "\"type\":%u,\"level\":%u,\"code\":%u,\"value\":%d,\"subsystem\":",
             event.version, event.sequence,
             (unsigned long long)event.timestamp_ms, event.type, event.level,
-            event.value);
+            event.code, event.value);
         append_json_string(out, event.subsystem);
         g_string_append(out, ",\"message\":");
         append_json_string(out, event.message);

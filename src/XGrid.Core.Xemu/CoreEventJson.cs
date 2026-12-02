@@ -34,6 +34,9 @@ internal static class CoreEventJson
                 element.GetProperty("sequence").GetUInt32(),
                 element.GetProperty("timestampMs").GetUInt64(),
                 element.GetProperty("value").GetInt32(),
+                element.TryGetProperty("code", out JsonElement code)
+                    ? code.GetUInt32()
+                    : 0,
                 element.GetProperty("subsystem").GetString() ?? string.Empty,
                 element.GetProperty("message").GetString() ?? string.Empty));
         }

@@ -40,6 +40,24 @@ typedef enum XGridEventLevel {
     XGRID_EVENT_ERROR = 2,
 } XGridEventLevel;
 
+/**
+ * Stable event codes. The numeric values are wire values; add new codes at the
+ * end and never renumber an existing one. `value` carries the code-specific
+ * integer (the renderer id, the disc status, ...).
+ */
+typedef enum XGridEventCode {
+    XGRID_EVENT_CODE_NONE = 0,
+    XGRID_EVENT_CODE_RENDERER_DEVICE_LOST = 1,
+    XGRID_EVENT_CODE_RENDERER_FALLBACK = 2,
+    XGRID_EVENT_CODE_FIRMWARE_MISSING = 3,
+    XGRID_EVENT_CODE_DISC_INVALID = 4,
+    XGRID_EVENT_CODE_SNAPSHOT_MISMATCH = 5,
+    XGRID_EVENT_CODE_CONTROL_AUTH = 6,
+    XGRID_EVENT_CODE_CONFIG_INVALID = 7,
+    XGRID_EVENT_CODE_CRASH = 8,
+    XGRID_EVENT_CODE__COUNT
+} XGridEventCode;
+
 /** One event. Fixed width and pointer-free so a transport can copy it. */
 typedef struct XGridEvent {
     uint32_t version;
@@ -48,7 +66,7 @@ typedef struct XGridEvent {
     uint32_t sequence;
     uint64_t timestamp_ms;
     int32_t value;
-    uint32_t reserved;
+    uint32_t code;
     char subsystem[XGRID_EVENT_SUBSYSTEM_MAX];
     char message[XGRID_EVENT_MESSAGE_MAX];
 } XGridEvent;
@@ -68,6 +86,13 @@ void xgrid_event_set_callback(XGridEventCallback callback, void *opaque);
 /** Emits one event. Safe to call from any core thread after init. */
 void xgrid_event_emit(uint32_t type, uint32_t level, const char *subsystem,
                       int32_t value, const char *message);
+
+/**
+ * Emits one event with a stable code. See XGridEventCode.
+ */
+void xgrid_event_emit_code(uint32_t type, uint32_t level, uint32_t code,
+                           const char *subsystem, int32_t value,
+                           const char *message);
 
 /** Returns the most recent sequence number (0 before the first event). */
 uint32_t xgrid_event_sequence(void);

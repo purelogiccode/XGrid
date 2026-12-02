@@ -180,6 +180,16 @@ It pins the launch > command > environment > TOML > default order, the
 read-only layers, value ranges, assignment parsing, the JSON report and the
 `config` event.
 
+The event ring has a native test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-events.exe
+xemu/build/tests/unit/test-xgrid-events.exe
+```
+
+It covers the stable code, the callback, the sequence lookup and the JSON
+encoding.
+
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
 `[core:core] stopped`. It needs firmware, the HDD image and one game image, so

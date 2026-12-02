@@ -10,6 +10,8 @@
 
 #include "xgrid-crash.h"
 
+#include "../events/xgrid-events.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -209,7 +211,7 @@ static LONG WINAPI xgrid_crash_filter(EXCEPTION_POINTERS *info)
         snprintf(json_path, sizeof(json_path), "%s\\xgrid-crash-%s-%lu.json",
                  g_crash_dir, stamp, (unsigned long)GetCurrentProcessId());
         snprintf(json, sizeof(json),
-                 "{\"version\":1,\"type\":3,\"level\":2,\"sequence\":0,"
+                 "{\"version\":1,\"type\":3,\"level\":2,\"code\":8,\"sequence\":0,"
                  "\"timestampMs\":%llu,\"value\":%lu,\"subsystem\":\"core\","
                  "\"message\":\"unexpected exit\",\"dump\":\"%s\","
                  "\"exception\":\"0x%08lx\",\"address\":\"%p\"}\n",
@@ -297,7 +299,7 @@ static void xgrid_crash_write_summary(int signal_number)
         snprintf(json_path, sizeof(json_path), "%s/xgrid-crash-%s-%ld.json",
                  g_crash_dir, stamp, (long)getpid());
         snprintf(json, sizeof(json),
-                 "{\"version\":1,\"type\":3,\"level\":2,\"sequence\":0,"
+                 "{\"version\":1,\"type\":3,\"level\":2,\"code\":8,\"sequence\":0,"
                  "\"timestampMs\":%llu,\"value\":%d,\"subsystem\":\"core\","
                  "\"message\":\"unexpected exit\",\"signal\":%d,\"pid\":%ld,"
                  "\"report\":\"%s\"}\n",

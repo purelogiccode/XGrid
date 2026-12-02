@@ -32,6 +32,37 @@ public static class CoreEventLevel
     public const uint Error = 2;
 }
 
+/// <summary>Stable event codes carried by <see cref="CoreEvent.Code"/>.</summary>
+public static class CoreEventCode
+{
+    /// <summary>No specific code.</summary>
+    public const uint None = 0;
+
+    /// <summary>The renderer lost its device.</summary>
+    public const uint RendererDeviceLost = 1;
+
+    /// <summary>The configured renderer was unavailable and a fallback ran.</summary>
+    public const uint RendererFallback = 2;
+
+    /// <summary>Required firmware is missing.</summary>
+    public const uint FirmwareMissing = 3;
+
+    /// <summary>A disc image could not be read or changed.</summary>
+    public const uint DiscInvalid = 4;
+
+    /// <summary>A save state did not match the running machine.</summary>
+    public const uint SnapshotMismatch = 5;
+
+    /// <summary>The control channel rejected authentication.</summary>
+    public const uint ControlAuth = 6;
+
+    /// <summary>A setting was invalid.</summary>
+    public const uint ConfigInvalid = 7;
+
+    /// <summary>The core crashed.</summary>
+    public const uint Crash = 8;
+}
+
 /// <summary>
 /// One event from the core's ring. The shell mirrors these into Serilog and the
 /// Activity log; the core is the only producer.
@@ -42,6 +73,7 @@ public static class CoreEventLevel
 /// <param name="Sequence">Monotonic event sequence.</param>
 /// <param name="TimestampMs">Producer timestamp in milliseconds.</param>
 /// <param name="Value">Event-specific integer (exit code, renderer id, ...).</param>
+/// <param name="Code">Stable <see cref="CoreEventCode"/>; 0 when unspecified.</param>
 /// <param name="Subsystem">Short subsystem name such as <c>core</c>.</param>
 /// <param name="Message">Human-readable message.</param>
 public sealed record CoreEvent(
@@ -51,6 +83,7 @@ public sealed record CoreEvent(
     uint Sequence,
     ulong TimestampMs,
     int Value,
+    uint Code,
     string Subsystem,
     string Message)
 {

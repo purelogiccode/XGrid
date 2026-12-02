@@ -123,13 +123,19 @@ static void xgrid_core_snapshot_unlock(void)
 
 static void xgrid_core_snapshot_set_failed(const char *message)
 {
+    const char *text =
+        message != NULL && message[0] != '\0' ? message : "Snapshot failed";
+
     xgrid_core_snapshot_lock();
     g_snapshot_status = XGRID_SNAPSHOT_FAILED;
-    snprintf(g_snapshot_error, sizeof(g_snapshot_error), "%s",
-             message != NULL && message[0] != '\0' ? message : "Snapshot failed");
+    snprintf(g_snapshot_error, sizeof(g_snapshot_error), "%s", text);
     g_snapshot_request = XGRID_SNAPSHOT_REQUEST_NONE;
     g_snapshot_request_name = NULL;
     xgrid_core_snapshot_unlock();
+
+    xgrid_event_emit_code(XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
+                          XGRID_EVENT_CODE_SNAPSHOT_MISMATCH, "snapshot",
+                          XGRID_SNAPSHOT_FAILED, text);
 }
 
 static void xgrid_core_snapshot_set_completed(void)
@@ -591,11 +597,17 @@ static void xgrid_core_disc_unlock(void)
 
 static void xgrid_core_disc_set_failed(const char *message)
 {
+    const char *text =
+        message != NULL && message[0] != '\0' ? message : "Disc change failed";
+
     xgrid_core_disc_lock();
     g_disc_status = XGRID_DISC_FAILED;
-    snprintf(g_disc_error, sizeof(g_disc_error), "%s",
-             message != NULL && message[0] != '\0' ? message : "Disc change failed");
+    snprintf(g_disc_error, sizeof(g_disc_error), "%s", text);
     xgrid_core_disc_unlock();
+
+    xgrid_event_emit_code(XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
+                          XGRID_EVENT_CODE_DISC_INVALID, "disc",
+                          XGRID_DISC_FAILED, text);
 }
 
 static const char *xgrid_core_disc_format(const char *path)
