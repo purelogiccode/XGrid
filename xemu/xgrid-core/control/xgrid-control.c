@@ -602,6 +602,27 @@ static bool control_command(ControlClient *client, char *line)
     } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {
         keep_going = control_run(client, XGRID_CMD_SCREENSHOT, 0, NULL, NULL,
                                  CONTROL_RESULT_PLAIN);
+    } else if (strcmp(parts[0], "EVENTS") == 0 && count <= 2) {
+        int32_t after = 0;
+        bool parsed_ok = true;
+
+        if (count == 2) {
+            char *end = NULL;
+            long value = g_ascii_strtoll(parts[1], &end, 10);
+
+            if (end == parts[1] || *end != '\0' || value < 0 ||
+                value > G_MAXINT) {
+                parsed_ok = false;
+            } else {
+                after = (int32_t)value;
+            }
+        }
+
+        keep_going =
+            parsed_ok
+                ? control_run(client, XGRID_CMD_EVENTS, count == 2 ? 1 : 0,
+                              &after, NULL, CONTROL_RESULT_DATA)
+                : control_write_error(client, -2);
     } else if (strcmp(parts[0], "STATS") == 0 && count == 1) {
         keep_going = control_run(client, XGRID_CMD_STATS, 0, NULL, NULL,
                                  CONTROL_RESULT_DATA);

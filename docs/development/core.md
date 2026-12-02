@@ -126,8 +126,10 @@ int      xgrid_core_event_get(uint32_t sequence, XGridEvent *event);
 Events are fixed width (`XGridEvent`) and carry a type, level, sequence,
 timestamp, integer value, subsystem and message. The callback runs on the
 emitting thread; the ring keeps the last 256 events for polling. Start/stop and
-notification/error messages emit today; a JSON-lines transport and a crash
-event are the remaining A5 work.
+notification/error messages emit today. The separate-process channel exposes
+the ring as `EVENTS <after-sequence>`, which returns a base64 JSON array so a
+host can poll without a second protocol. A crash event and the shell client
+remain.
 
 ```c
 int  xgrid_core_start(const char *config_path,

@@ -41,6 +41,8 @@ typedef enum XGridCommandId {
     XGRID_CMD_STOP = 6,
     /** Returns XGridCoreStatsEx in the result data. */
     XGRID_CMD_STATS = 7,
+    /** args[0]: last seen sequence; returns a JSON array in the result data. */
+    XGRID_CMD_EVENTS = 8,
     /** Asks the main loop to refresh the snapshot list. */
     XGRID_CMD_SNAPSHOT_REFRESH = 10,
     /** Returns one of the XGRID_SNAPSHOT_* status values. */

@@ -68,6 +68,7 @@ static int xgrid_cmd_stop(void *opaque, const XGridCommand *command,
 }
 
 static XGridCoreStatsEx g_stats_snapshot;
+static char *g_events_json;
 static char g_xmu_path[4096];
 
 static int xgrid_cmd_snapshot_refresh(void *opaque,
@@ -265,6 +266,20 @@ static int xgrid_cmd_xmu_path(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_events(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    size_t length = 0;
+
+    (void)opaque;
+    g_free(g_events_json);
+    g_events_json = xgrid_events_to_json(
+        command->argc > 0 ? (uint32_t)command->args[0] : 0, &length);
+    result->data = g_events_json;
+    result->size = (uint32_t)length;
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_stats(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
@@ -335,4 +350,6 @@ void xgrid_commands_register(void)
                                  xgrid_cmd_xmu_path);
     (void)xgrid_command_register(XGRID_CMD_STATS, "STATS", 0, 0,
                                  xgrid_cmd_stats);
+    (void)xgrid_command_register(XGRID_CMD_EVENTS, "EVENTS", 0, 1,
+                                 xgrid_cmd_events);
 }

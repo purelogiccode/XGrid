@@ -76,8 +76,9 @@ transport is a codec over the same dispatcher.
       The TCP transport writes JSON lines; the in-process transport delivers
       through a callback. One event schema for both.
       *Status:* the ring, in-process callback and three ABI calls exist;
-      start/stop and notification/error events emit. JSON-lines delivery,
-      crash events and the shell client remain.
+      start/stop and notification/error events emit; the control channel
+      returns the ring as a base64 JSON array through `EVENTS <sequence>`.
+      Crash events and the shell client remain.
 - [ ] **A6. HTTP/JSON transport (optional).** A loopback HTTP listener that
       maps `POST /command` and `GET /events` onto A2/A5. Same token auth, same
       schema; no second implementation.

@@ -46,6 +46,7 @@
 #include "system/system.h"
 #include "system/cpu-timers.h"
 #include "xemu-present.hh"
+#include "../xgrid-core/events/xgrid-events.h"
 #include "xemu-input.h"
 #include "xemu-settings.h"
 #include "xemu-snapshots.h"
@@ -1706,6 +1707,10 @@ int xemu_run(int argc, char **argv, bool library_mode)
         }
     }
 
+    xgrid_event_init();
+    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core",
+                     library_mode ? 1 : 0, "starting");
+
     fprintf(stderr, "xemu_version: %s\n", xemu_version);
     fprintf(stderr, "xemu_commit: %s\n", xemu_commit);
     fprintf(stderr, "xemu_date: %s\n", xemu_date);
@@ -1829,6 +1834,9 @@ int xemu_run(int argc, char **argv, bool library_mode)
     if (standalone_live) {
         xgrid_core_standalone_stopped();
     }
+
+    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", exit_status,
+                     "stopped");
 
     qemu_sem_post(&display_shutdown_sem);
     qemu_thread_join(&thread);

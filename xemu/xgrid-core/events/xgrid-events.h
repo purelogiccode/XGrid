@@ -78,4 +78,11 @@ uint32_t xgrid_event_sequence(void);
  */
 bool xgrid_event_get(uint32_t sequence, XGridEvent *event);
 
+/**
+ * Builds a JSON array of the events after @p after.
+ *
+ * The caller owns the returned string. An empty selection returns `[]`.
+ */
+char *xgrid_events_to_json(uint32_t after, size_t *length);
+
 #endif /* XGRID_EVENTS_H */

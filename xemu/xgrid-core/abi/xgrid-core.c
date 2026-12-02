@@ -62,8 +62,6 @@ static void *xgrid_core_thread(void *opaque)
 {
     int status = xemu_run(g_argc, g_argv, true);
 
-    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", status,
-                     "stopped");
     qatomic_set(&g_exit_code, status);
     qatomic_set(&g_running, false);
     return NULL;
@@ -803,9 +801,6 @@ XGRID_CORE_EXPORT int xgrid_core_start(const char *config_path,
     g_started = true;
     qatomic_set(&g_exit_code, 0);
     qatomic_set(&g_running, true);
-    xgrid_event_init();
-    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", 0,
-                     "starting");
 #ifdef _WIN32
     qemu_thread_stack_size = XGRID_CORE_THREAD_STACK;
 #endif

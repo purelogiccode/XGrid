@@ -109,3 +109,87 @@ bool xgrid_event_get(uint32_t sequence, XGridEvent *event)
     qemu_mutex_unlock(&g_events_lock);
     return found;
 }
+
+static void append_json_string(GString *out, const char *text)
+{
+    const unsigned char *p = (const unsigned char *)text;
+
+    g_string_append_c(out, '"');
+    for (; *p != '\0'; p++) {
+        switch (*p) {
+        case '"':
+            g_string_append(out, "\\\"");
+            break;
+        case '\\':
+            g_string_append(out, "\\\\");
+            break;
+        case '\b':
+            g_string_append(out, "\\b");
+            break;
+        case '\f':
+            g_string_append(out, "\\f");
+            break;
+        case '\n':
+            g_string_append(out, "\\n");
+            break;
+        case '\r':
+            g_string_append(out, "\\r");
+            break;
+        case '\t':
+            g_string_append(out, "\\t");
+            break;
+        default:
+            if (*p < 0x20) {
+                g_string_append_printf(out, "\\u%04x", (unsigned int)*p);
+            } else {
+                g_string_append_c(out, (char)*p);
+            }
+            break;
+        }
+    }
+    g_string_append_c(out, '"');
+}
+
+char *xgrid_events_to_json(uint32_t after, size_t *length)
+{
+    GString *out = g_string_new("[");
+    uint32_t current;
+    uint32_t sequence;
+    bool first = true;
+
+    xgrid_event_init();
+    current = xgrid_event_sequence();
+
+    for (sequence = after + 1; sequence != 0 && sequence <= current;
+         sequence++) {
+        XGridEvent event;
+
+        if (!xgrid_event_get(sequence, &event)) {
+            /* A concurrent emit overwrote the slot; skip the gap. */
+            continue;
+        }
+
+        if (!first) {
+            g_string_append_c(out, ',');
+        }
+        first = false;
+
+        g_string_append_printf(
+            out,
+            "{\"version\":%u,\"sequence\":%u,\"timestampMs\":%llu,"
+            "\"type\":%u,\"level\":%u,\"value\":%d,\"subsystem\":",
+            event.version, event.sequence,
+            (unsigned long long)event.timestamp_ms, event.type, event.level,
+            event.value);
+        append_json_string(out, event.subsystem);
+        g_string_append(out, ",\"message\":");
+        append_json_string(out, event.message);
+        g_string_append_c(out, '}');
+    }
+
+    g_string_append_c(out, ']');
+    if (length != NULL) {
+        *length = out->len;
+    }
+    return g_string_free(out, FALSE);
+}
