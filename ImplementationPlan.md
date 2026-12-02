@@ -108,6 +108,10 @@ release work is:
 
 ### Validation and compatibility
 
+- [ ] Run the parked Vulkan presenter under
+      `VK_LAYER_KHRONOS_validation` with synchronization validation on a
+      Windows GPU host, then repeat on Linux X11/Wayland. The layer is not
+      installed on the current development host.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
@@ -146,6 +150,15 @@ The core has OpenGL, Vulkan and NULL render backends plus DXGI presentation on
 Windows. Direct3D 11 was a Windows-only development backend and has been
 removed: Vulkan already covers Windows, and keeping two Windows GPU paths split
 the renderer work for no product gain.
+
+On `master`, Vulkan still shares its display image into a GL texture for the
+final blit; direct Vulkan presentation is not a product path yet. The parked
+`wip/vulkan-presenter` branch has the swapchain, filter/FSR pass, `VK_IMAGE`
+publication and VGA upload, but is blocked on device loss when presentation
+shares the NV2A queue. Do not expose a “Vulkan direct presentation” option until
+that branch is stable, rebased, validated with `VK_LAYER_KHRONOS_validation`
+(including synchronization validation) and compared against OpenGL frame
+hashes.
 
 ### Library
 
@@ -470,7 +483,39 @@ persistent TCG code caches, RSX FIFO flattening, generic RSX DMA offload, or
 the shader interpreter. They are Cell/RSX-specific or would move GL work off
 the render thread without a matching win.
 
-### 3.6 Backlog order
+### 3.6 Core architecture modernization
+
+The headless-core work is tracked checkpoint-by-checkpoint in
+[ModernizeTheCore.md](ModernizeTheCore.md). Current state:
+
+- [x] One command dispatcher shared by the in-process ABI and the loopback
+      channel; the context owns the command registry.
+- [x] One context-owned event ring with a stable `code`, per-key `config`
+      events, a `core` log bridge and a shell mirror into Serilog, Activity and
+      toasts.
+- [x] Settings precedence: launch > command/ABI > environment > TOML >
+      default, with `CONFIG` returning the effective JSON and source.
+- [x] Ordered lifecycle: parse → configure → create → run → stop, with
+      stop-on-failure and a structured failure event.
+- [x] One machine per process enforced in the context factory; the second start
+      returns a policy error (code 9).
+- [x] Thread contract documented, with BQL assertions at the snapshot and disc
+      boundaries.
+- [ ] Finish the context migration: machine, display, input and audio still use
+      their process globals.
+- [ ] Explicit renderer registry; the manifest is still derived from the
+      compiled backend list rather than one string-keyed table.
+- [ ] **Direct Vulkan presentation** — a full swapchain/filter/VGA prototype is
+      parked on local branch `wip/vulkan-presenter`. It is blocked on an AMD
+      device-lost when presentation shares the NV2A queue/command pool.
+      Remaining work: dedicated queue or device with explicit GPU
+      synchronization, `VK_LAYER_KHRONOS_validation` runs, verified VGA and
+      readback paths, rebase onto the context/lifecycle changes, X11/Wayland
+      and macOS surfaces, and GL/Vulkan golden frame hashes.
+- [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
+      behavior.
+
+### 3.7 Backlog order
 
 When the goal is frame time rather than a new feature, diagnostics v2 is
 shipped; run the rest of the section 3.5 track next: double-buffered present

@@ -27,17 +27,47 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 ## Where we are
 
 - One native core, two hosts: in-process DLL (flat C ABI) and separate process
-  (line-based control channel). Settings arrive as TOML, CLI flags,
-  environment and ABI calls.
-- `xemu_run()` mixes argument parsing, settings, SDL/GL setup, machine
-  construction and the main loop.
-- Presentation is GL-shaped: `get_framebuffer_surface()` returns a `GLuint`,
-  Vulkan shares its output into a GL texture, and the filters live in
-  `ui/xemu-present.cc`.
-- State is global and single-instance: `g_nv2a`, `g_config`, constructor-based
-  renderer registration.
-- Errors, logs and telemetry use four unrelated paths (`Error**`, stderr,
-  Serilog, crash files).
+  (line-based control channel). Both dispatch the same command registry and
+  poll/callback the same event ring.
+- `xemu_run()` is a thin adapter over `xgrid-core/lifecycle`: parse, configure,
+  create, run, stop. The host callbacks still live in `ui/xemu.c`.
+- `XGridContext` owns the command registry, the event ring, the settings
+  resolver and the one-machine-per-process claim. Machine, display, input and
+  audio still use their process globals.
+- Settings resolve launch > command/ABI > environment > TOML > default, and
+  the effective values are available as JSON and `config` events.
+- Presentation is still GL-shaped on `master`: the GL sink owns filtering and
+  final blit, and the Vulkan renderer shares its display image into a GL
+  texture. A direct Vulkan presenter exists only on the parked
+  `wip/vulkan-presenter` branch.
+- Events carry a stable code; the shell mirrors them into Serilog, Activity and
+  toasts. Crash reports add a durable JSON event beside the dump.
+- The remaining global state is `g_nv2a`, `g_config`, the display/input/audio
+  modules and constructor-based renderer registration.
+
+**Repository state at session close:** `master` carries the landed checkpoints
+below; `wip/vulkan-presenter` (`a9de667a`) is local and unpushed, based on an
+older master. It is a prototype, not a merge candidate.
+
+## Parked: Vulkan direct presentation
+
+The `wip/vulkan-presenter` branch contains a Win32/X11/Wayland surface,
+swapchain, the full Vulkan filter/FSR pass, `VK_IMAGE` publication, a VGA upload
+and screenshot/readback. It is blocked on:
+
+- a **device-lost** after the first presented frame when the presenter submits
+  on the NV2A renderer's `VkQueue` and command pool; a dedicated queue/device or
+  explicit renderer→presenter synchronization is required;
+- explicit GPU synchronization instead of BQL/queue-idle serialization;
+- verified VGA, screenshot, thumbnail and headless-readback paths;
+- rebasing onto the context, lifecycle, event-code and frame-sink changes on
+  current `master`;
+- X11/Wayland compilation and macOS presentation;
+- validation-layer runs (`VK_LAYER_KHRONOS_validation`, including
+  synchronization validation), golden GL/Vulkan frame hashes and a patch
+  record.
+
+Do not mark B4, B5 or B8 done until that branch is stable and merged.
 
 ---
 
@@ -51,19 +81,20 @@ transport is a codec over the same dispatcher.
       width integers, no pointers in wire structs; strings are length-prefixed
       UTF-8. Document the compatibility rule: additive fields only, version
       bump for incompatible changes.
-- [x] **A2. Dispatcher.** `xgrid-core/command/xgrid-command.c`: a static
-      command table `{id, name, validate, execute, thread}`. Commands declare
-      whether they run on the caller thread, the main loop or the core thread;
-      the dispatcher performs the handoff and returns a status code. Unknown or
-      malformed requests return a structured error, never a crash.
+- [x] **A2. Dispatcher.** `xgrid-core/command/xgrid-command.c`: an
+      `XGridCommandRegistry` table `{id, name, validate, execute, thread}`
+      owned by the context. Commands declare whether they run on the caller
+      thread, the main loop or the core thread; the dispatcher performs the
+      handoff and returns a status code. Unknown or malformed requests return a
+      structured error, never a crash.
       *Status:* CALLER/MAIN declarations and the main-loop handoff exist;
       current handlers stay CALLER because their internals already queue their
       work on the main loop. The inline MAIN path is tested; the queued branch
       has no product caller yet.
 - [x] **A3. In-process transport.** Replace the growing flat ABI surface with
-      `xgrid_core_command(handle, request, response)` plus a small lifecycle
-      set (`create`, `start`, `stop`, `destroy`). Keep the old exports as thin
-      shims for one release; mark them deprecated in `abi-baseline.json`.
+      `xgrid_core_command(request, response)` plus a small lifecycle
+      set (`start`, `stop`, `join`). Keep the old exports as thin shims for one
+      release; mark them deprecated in `abi-baseline.json`.
       *Status:* every host operation (playback, snapshot, disc, memory unit,
       screenshot and statistics) goes through `xgrid_core_command`. Only
       `xgrid_core_is_paused` remains a direct state query.
@@ -71,18 +102,19 @@ transport is a codec over the same dispatcher.
       lines into A2 requests instead of its own `strcmp` ladder. Keep the
       token handshake and the port file.
       *Status:* every command (`PING`, `PAUSE`, `STEP`, `SPEED`, `SCREENSHOT`,
-      `STOP`, `SNAPSHOT`, `DISC`, `XMU`, `STATS`) executes through the
-      dispatcher; the line parser remains the transport's syntax decoder.
-- [x] **A5. Event stream.** A bounded event queue (`log`, `stats`, `error`,
-      `renderer`, `crash`, `state`) with a drop policy and a sequence number.
-      The TCP transport writes JSON lines; the in-process transport delivers
-      through a callback. One event schema for both.
-      *Status:* the ring, in-process callback and three ABI calls exist;
-      start/stop and notification/error events emit; the control channel
-      returns the ring as a base64 JSON array through `EVENTS <sequence>`.
-      The crash handler writes one durable `type: 3` JSON event beside the
-      dump; the in-memory ring cannot survive the process. The shell client is
-      complete (A7).
+      `STOP`, `SNAPSHOT`, `DISC`, `XMU`, `STATS`, `EVENTS`, `CONFIG`) executes
+      through the context dispatcher; the line parser remains the transport's
+      syntax decoder.
+- [x] **A5. Event stream.** A bounded event queue (`log`, `state`, `renderer`,
+      `crash`, `config`) with a drop policy, a stable code and a sequence
+      number. The TCP transport writes JSON lines; the in-process transport
+      delivers through a callback. One event schema for both.
+      *Status:* the ring is context-owned, the in-process callback and three
+      ABI calls exist; start/stop, config, notification/error and renderer
+      fallback events emit; the control channel returns the ring as a base64
+      JSON array through `EVENTS <sequence>`. The crash handler writes one
+      durable `type: 3` JSON event beside the dump; the in-memory ring cannot
+      survive the process. The shell client is complete (A7).
 - [ ] **A6. HTTP/JSON transport (optional).** A loopback HTTP listener that
       maps `POST /command` and `GET /events` onto A2/A5. Same token auth, same
       schema; no second implementation.
@@ -103,9 +135,11 @@ transport is a codec over the same dispatcher.
 - [x] **A9. Protocol tests.** A table-driven C test for decode/validate and a
       managed test that runs the same command sequence over both transports.
       *Status:* `tests/unit/test-xgrid-command.c` covers ping, unknown id,
-      bad version, argument bounds, handler execution, NULL input and duplicate
-      registration; `scripts/event-check.ps1` covers the event stream end to
-      end through the shell.
+      bad version, argument bounds, handler execution, NULL input, duplicate
+      registration and independent registries; `tests/unit/test-xgrid-events.c`
+      covers codes, JSON, the log helper and independent rings. Settings,
+      context and lifecycle have their own native tests. `scripts/event-check.ps1`
+      covers the event stream end to end through the shell.
 
 **Acceptance:** pause/step/speed, snapshots, disc change, memory units,
 screenshots and stats work over the in-process and TCP transports with one
@@ -121,25 +155,29 @@ implementation; no new env var or export is needed for a new feature.
 - [x] **B2. Sink vtable.** `submit`, `acquire`, `release`, `resize`,
       `shutdown`. The display path calls only this interface.
       *Status:* `xgrid_frame_sink` receives the surface for presentation and
-      screenshots; the GL sink lives in `ui/xemu.c`. A Vulkan sink registers
-      the same contract.
+      screenshots; the GL sink lives in `ui/xemu.c`. The parked Vulkan branch
+      has a second sink over the same contract.
 - [x] **B3. GL backend.** Publish its display texture as a frame surface;
       remove `GLuint` from the renderer ops.
-- [ ] **B4. Vulkan backend.** Publish the Vulkan image directly (Win32
+- [~] **B4. Vulkan backend.** Publish the Vulkan image directly (Win32
       handle, X11 DRI3/DMABUF, macOS IOSurface later); delete the
       `glTexStorageMem2DEXT` bridge in `vk/display.c`.
+      *Status:* `wip/vulkan-presenter` publishes a `VK_IMAGE` and removes the
+      bridge, but is blocked on device loss and is not merged.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
-      *Status:* the GL filter/present pass runs behind the GL sink; a Vulkan
-      sink has no filter pass yet.
+      *Status:* the GL filter/present pass runs behind the GL sink. The parked
+      branch ports it to Vulkan, including FSR, but the output is unverified.
 - [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip in
       `pgraph.c`; a late frame is dropped, not waited on.
 - [x] **B7. Screenshots and thumbnails.** They read the frame surface through
       the sink, not a GL texture name.
-- [ ] **B8. Platform presenters.** `host/window` implementations for Windows
+- [~] **B8. Platform presenters.** `host/window` implementations for Windows
       (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
+      *Status:* the parked branch adds Win32/X11/Wayland surface creation and a
+      Win32-tested swapchain; X11/Wayland are uncompiled and macOS is absent.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -190,8 +228,9 @@ second returns a clean policy error); no new file reads a global directly.
       stable codes for known failures (device lost, missing firmware, bad
       disc, snapshot mismatch).
       *Status:* `XGridEvent.code` is a stable wire value; `value` carries the
-      code-specific integer. Disc, snapshot, renderer fallback and crash
-      failures emit codes. The event JSON and `CoreEvent` mirror them.
+      code-specific integer. Disc, snapshot, renderer fallback, crash,
+      machine-claim and lifecycle failures emit codes. The event JSON and
+      `CoreEvent` mirror them.
 - [x] **D2. Core log bridge.** `fprintf(stderr)` in core modules becomes
       `xgrid_event_log()`; stderr remains a fallback sink.
       *Status:* `xgrid_event_log` formats, emits a log event and writes to
@@ -210,6 +249,8 @@ second returns a clean policy error); no new file reads a global directly.
       crashing process.
 - [ ] **D5. Stats cadence.** The shell subscribes at a chosen rate; no
       per-frame polling from the host.
+      *Status:* the shell polls `STATS` at 100 ms for the status bar; a
+      subscription event/cadence is still pending.
 
 **Acceptance:** a single test can assert on events for a failed launch,
 a renderer fallback and a crash, without scraping stderr.
@@ -255,8 +296,11 @@ vice versa; the check fails on a violation.
       XDVDFS, ZAR, CHD and CCI; short CI corpus and a nightly longer pass.
 - [ ] **G2. Golden render tests.** Deterministic scene per backend with a
       frame hash; GL and Vulkan must match within a tolerance.
-- [ ] **G3. Crash dumps everywhere.** Windows minidump (done), Linux/macOS
+- [~] **G3. Crash dumps everywhere.** Windows minidump (done), Linux/macOS
       core dump or backtrace, symbolized and attached to the event stream.
+      *Status:* Windows writes a minidump, summary and JSON event; POSIX writes
+      a backtrace summary and JSON event. Symbolization and host-side attach
+      are still pending.
 - [ ] **G4. Soak.** Snapshots, disc changes and renderer switches over a long
       run with bounded memory.
 
@@ -275,15 +319,29 @@ vice versa; the check fails on a violation.
 
 ---
 
+## Checkpoint status
+
+| Area | Done | In progress | Not started |
+| --- | --- | --- | --- |
+| A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
+| B. Frame sink | B1–B3, B6, B7 | B4, B5, B8 (parked) | — |
+| C. Context/lifecycle | C2, C4, C5 | C1 (commands, events, settings owned) | C3 |
+| D. Events/logs | D1–D4 | — | D5 |
+| E. Media | — | — | E1–E4 |
+| F. Host isolation | — | — | F1–F4 |
+| G. Safety | — | G3 (Windows/POSIX reports exist) | G1, G2, G4 |
+| H. Release | H1 | — | H2–H4 |
+
 ## Order of work
 
-1. **A1–A4** (protocol, dispatcher, both transports) — the seam everything
-   else plugs into.
-2. **B1–B4** (frame surface, sink, GL/Vulkan backends) — removes the GL
-   chokepoint.
-3. **C1–C2** (context, lifecycle split) — makes the code testable.
-4. **D1–D3** (events) and **A8** (settings precedence) — cheap, pervasive.
-5. **E** (media), **F** (host isolation), **G** (safety), **H** (release).
+1. **Finish C1** — display, input and audio objects, then machine (`g_nv2a`)
+   and configuration (`g_config`).
+2. **C3** — replace constructor registration with an explicit renderer table
+   and generate the manifest from it.
+3. **B4/B5/B8** — resume the parked Vulkan presenter with a dedicated queue or
+   device, synchronization validation and GL/Vulkan frame hashes.
+4. **D5, E, F, G, H** — stats cadence, core media probing, host isolation,
+   safety and release work.
 
 ## Definition of done
 
