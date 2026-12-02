@@ -41,9 +41,8 @@ static void vk_cache_init(void)
 
     if (g_config.general.shader_cache_dir &&
         g_config.general.shader_cache_dir[0]) {
-        g_autofree char *parent =
-            g_path_get_dirname(g_config.general.shader_cache_dir);
-        vk_cache_dir = g_build_filename(parent, "vulkan-cache", NULL);
+        vk_cache_dir = g_build_filename(g_config.general.shader_cache_dir,
+                                        "vulkan-cache", NULL);
     } else {
         const char *config_path = xemu_settings_get_path();
         if (config_path != NULL && config_path[0] != '\0') {

@@ -34,8 +34,7 @@ Override the shell folder with `--data-dir <path>` or
     xgrid-session.json
     xgrid-crash.json
     audio.wav
-    d3d11-shader-cache/
-    vulkan-cache/
+    shader-cache/<title>/
     xbox_snapshots.qcow2
     chihiro_snapshots.qcow2
 ```
@@ -44,8 +43,8 @@ Override the shell folder with `--data-dir <path>` or
 instant replays and `.xgin` input recordings. `patches/` holds optional
 user-supplied per-title JSON patch files. `xgrid-control.port` is a transient
 file that tells the shell which loopback port the separate core is using; it is
-removed on a clean stop. `covers-cache/`, `chihiro-cache/` and `xemu.toml` are
-safe to delete and are rebuilt. Save states live in the HDD image, or in
+removed on a clean stop. `covers-cache/`, `chihiro-cache/`, `shader-cache/` and
+`xemu.toml` are safe to delete and are rebuilt. Save states live in the HDD image, or in
 `xbox_snapshots.qcow2` when the HDD cannot hold them; a Chihiro launch uses its
 own snapshot store.
 

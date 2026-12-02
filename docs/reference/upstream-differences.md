@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0049`; 43 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0050`; 44 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -107,6 +107,7 @@ hooks.
 | `0047-core-apu-monitor-qemu-audio.patch` | Feed the APU monitor mix to the selected QEMU backend through a ring and callback, keeping SDL as a muted pacing fallback | `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/monitor.c` |
 | `0048-core-xgridcore-branding.patch` | Rename the standalone core window, SDL metadata, NVIDIA profile and log to XGridCore | `ui/xemu.c` |
 | `0049-gl-atomic-cache-writes.patch` | Write the OpenGL shader binary and LRU list through GLib's atomic file replacement | `hw/xbox/nv2a/pgraph/gl/shaders.c` |
+| `0050-per-title-cache-dirs.patch` | Put OpenGL and Vulkan caches under the shell-selected per-title `shader_cache_dir` | `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/vk/cache.c` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing

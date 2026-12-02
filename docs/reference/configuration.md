@@ -115,8 +115,7 @@ The console output and JSON report are documented in
     xgrid-session.json   compatibility sidecar for the session snapshot
     xgrid-crash.json     crash marker and consecutive-exit count
     audio.wav            WAV capture, when selected
-    d3d11-shader-cache/  compiled HLSL blobs (safe to delete)
-    vulkan-cache/        Vulkan pipeline and SPIR-V cache (safe to delete)
+    shader-cache/        per-title OpenGL, Vulkan and D3D11 caches (safe to delete)
     xbox_snapshots.qcow2  Xbox snapshot store, when the HDD is raw/read-only
     chihiro_snapshots.qcow2  Chihiro snapshot store, when used
 ```
@@ -213,9 +212,9 @@ complete file, so two launches cannot inherit each other's state.
 | `[net]` | Network play only: `enable = true`, `backend = 'udp'` |
 | `[net.udp]` | Network play only: loopback `bind_addr` for the core and `remote_addr` for the bridge |
 
-`shader_cache_dir` selects the D3D11 HLSL cache folder; the Vulkan backend
-writes its pipeline and SPIR-V cache to `vulkan-cache/` in the same parent
-directory.
+`shader_cache_dir` selects the per-title cache folder. OpenGL writes its
+`shader_cache_list` and `shaders/` there; Vulkan writes `vulkan-cache/` below
+it; D3D11 writes its HLSL blobs directly in it.
 
 The `[input.peripherals.*]` sections are written only when at least one memory
 card is configured. The core attaches those cards when it binds the controller

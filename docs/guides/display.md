@@ -95,9 +95,10 @@ These belong to the emulator and affect the picture before the final blit:
 
 When the core reports that Vulkan is not compiled in, XGrid removes Vulkan from
 the renderer list and coerces a saved Vulkan choice to OpenGL with a warning in
-the Activity log. Direct3D 11 is disabled in the 0.4.0 release core. The Vulkan
-backend stores compiled shaders and its pipeline cache in `xemu/vulkan-cache/`;
-the first session compiles and later sessions reuse the files.
+the Activity log. Direct3D 11 is disabled in the 0.4.0 release core. Each title
+has its own `xemu/shader-cache/<title>/` folder for OpenGL, Vulkan and D3D11
+shaders and pipeline caches; the first session compiles and later sessions reuse
+the files.
 
 ## Colour and geometry
 

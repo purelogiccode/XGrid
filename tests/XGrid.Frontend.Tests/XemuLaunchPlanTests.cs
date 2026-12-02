@@ -55,8 +55,59 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal(640, launch.WindowWidth);
         Assert.Equal(480, launch.WindowHeight);
         Assert.Equal(Path.Combine(_root, "screenshots"), launch.ScreenshotDirectory);
-        Assert.Equal(Path.Combine(_root, "work", "d3d11-shader-cache"), launch.ShaderCacheDirectory);
+        Assert.Equal(
+            Path.Combine(
+                _root,
+                "work",
+                "shader-cache",
+                XemuLaunchPlan.CacheNamespace(0, Path.Combine(_root, "media", "game.iso"))),
+            launch.ShaderCacheDirectory);
         Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_NamespacesTheShaderCacheByTitleId()
+    {
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(),
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameTitleId: 0x4D530004);
+
+        Assert.Equal(
+            Path.Combine(_root, "work", "shader-cache", "title-4D530004"),
+            launch.ShaderCacheDirectory);
+    }
+
+    [Fact]
+    public void Create_UsesTheDashboardCacheWithoutADisc()
+    {
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(), string.Empty, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(
+            Path.Combine(_root, "work", "shader-cache", "dashboard"),
+            launch.ShaderCacheDirectory);
+    }
+
+    [Fact]
+    public void CacheNamespace_IsStableAndDiscSpecific()
+    {
+        string game = Path.Combine(_root, "media", "game.iso");
+        string other = Path.Combine(_root, "media", "other.iso");
+
+        Assert.StartsWith("game-", XemuLaunchPlan.CacheNamespace(0, game), StringComparison.Ordinal);
+        Assert.NotEqual(
+            XemuLaunchPlan.CacheNamespace(0, game),
+            XemuLaunchPlan.CacheNamespace(0, other),
+            StringComparer.Ordinal);
+        Assert.Equal(
+            XemuLaunchPlan.CacheNamespace(0, game),
+            XemuLaunchPlan.CacheNamespace(0, game),
+            StringComparer.Ordinal);
+        Assert.Equal("title-4D530004", XemuLaunchPlan.CacheNamespace(0x4D530004, game));
     }
 
     [Fact]

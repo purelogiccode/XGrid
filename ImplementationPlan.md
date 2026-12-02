@@ -462,7 +462,10 @@ Candidates, ordered by leverage:
 - [ ] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
       directories keyed by title ID + XBE timestamp/size, one global cache
       budget with 80% LRU trimming, atomic list writes and boot preload.
-      Source: `rsx_cache`, `cache_utils`. Low risk; improves warm starts.
+      Per-title directories (title ID, disc-name fallback) and atomic GL lists
+      are in place; XBE timestamp/size keys, the global budget and cross-backend
+      boot preload remain. Source: `rsx_cache`, `cache_utils`. Low risk;
+      improves warm starts.
 - [ ] **Async pipeline compilation (M, conditional)** - placeholder binding,
       a small compiler worker pool and a completion callback. Most useful for
       D3D11; measure GL/D3D11 compile time first because NV2A shaders are

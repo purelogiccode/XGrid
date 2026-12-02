@@ -39,12 +39,14 @@ XGrid records the effective choice in Activity. See
 
 ## Shader caches
 
-The Vulkan backend stores compiled SPIR-V shaders and the driver pipeline cache
-in `xemu/vulkan-cache/`, beside the core configuration. The first Vulkan session
-for a title compiles shaders; later sessions reuse them and only build pipelines
-that are new. Cache files carry a digest and are discarded when unreadable, so a
-truncated or outdated file costs a rebuild rather than a failed launch. Deleting
-the folder is safe; the next session recreates it.
+Each title gets its own folder under `xemu/shader-cache/`, named by title id
+(`title-4D530004`) or, when the certificate has no id, by the disc name and a
+stable hash. OpenGL, Vulkan and D3D11 write their shaders and pipelines there.
+The first session for a title compiles; later sessions reuse the files and only
+build pipelines that are new. Cache files carry a digest or are replaced
+atomically and are discarded when unreadable, so a truncated or outdated file
+costs a rebuild rather than a failed launch. Deleting a folder is safe; the next
+session recreates it.
 
 ## Internal resolution
 

@@ -255,16 +255,26 @@ static void generate_shaders(PGRAPHGLState *r, ShaderBinding *binding)
 static const char *shader_gl_vendor = NULL;
 static const char *shader_gl_version = NULL;
 
+static const char *shader_get_cache_root(void)
+{
+    if (g_config.general.shader_cache_dir && g_config.general.shader_cache_dir[0]) {
+        return g_config.general.shader_cache_dir;
+    }
+    return xemu_settings_get_base_path();
+}
+
 static void shader_create_cache_folder(void)
 {
-    char *shader_path = g_strdup_printf("%sshaders", xemu_settings_get_base_path());
-    qemu_mkdir(shader_path);
+    const char *cache_root = shader_get_cache_root();
+    g_mkdir_with_parents(cache_root, 0700);
+    char *shader_path = g_strdup_printf("%s/shaders", cache_root);
+    g_mkdir_with_parents(shader_path, 0700);
     g_free(shader_path);
 }
 
 static char *shader_get_lru_cache_path(void)
 {
-    return g_strdup_printf("%s/shader_cache_list", xemu_settings_get_base_path());
+    return g_strdup_printf("%s/shader_cache_list", shader_get_cache_root());
 }
 
 static void shader_write_lru_list_entry_to_disk(Lru *lru, LruNode *node, void *opaque)
@@ -366,9 +376,9 @@ bool pgraph_gl_shader_load_from_memory(ShaderBinding *binding)
 
 static char *shader_get_bin_directory(uint64_t hash)
 {
-    const char *cfg_dir = xemu_settings_get_base_path();
     char *shader_bin_dir =
-        g_strdup_printf("%s/shaders/%04x", cfg_dir, (uint32_t)(hash >> 48));
+        g_strdup_printf("%s/shaders/%04x", shader_get_cache_root(),
+                        (uint32_t)(hash >> 48));
     return shader_bin_dir;
 }
 

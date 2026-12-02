@@ -1,5 +1,7 @@
 using System;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Localization;
@@ -32,6 +34,10 @@ public static class XemuLaunchPlan
     /// XBE certificate game-region mask used when the EEPROM region is
     /// <c>auto</c>, or 0 when no disc certificate is available.
     /// </param>
+    /// <param name="gameTitleId">
+    /// XBE certificate title id used to namespace the shader cache, or 0 when
+    /// the disc name should be used instead.
+    /// </param>
     public static XemuLaunchSettings Create(
         EmulatorSettings settings,
         string? discPath,
@@ -40,7 +46,8 @@ public static class XemuLaunchPlan
         string workingDirectory,
         XemuNetplayTunnel? netplay = null,
         ChihiroLinkSettings? chihiroLinkOverride = null,
-        uint gameRegion = 0)
+        uint gameRegion = 0,
+        uint gameTitleId = 0)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -195,7 +202,10 @@ public static class XemuLaunchPlan
             ScreenshotDirectory = Path.Combine(
                 Path.GetDirectoryName(workingDirectory) ?? workingDirectory,
                 ScreenshotNaming.FolderName),
-            ShaderCacheDirectory = Path.Combine(workingDirectory, "d3d11-shader-cache"),
+            ShaderCacheDirectory = Path.Combine(
+                workingDirectory,
+                "shader-cache",
+                CacheNamespace(gameTitleId, dvd)),
         };
     }
 
@@ -366,6 +376,60 @@ public static class XemuLaunchPlan
     {
         string path = ResolveChihiro(directory, fileName, firmwareDirectory);
         return File.Exists(path) ? path : string.Empty;
+    }
+
+    /// <summary>
+    /// Builds the folder that isolates one title's shader and pipeline caches.
+    /// The title id is preferred; a disc path falls back to a sanitized name
+    /// plus a stable hash, and the dashboard uses a fixed folder.
+    /// </summary>
+    /// <param name="titleId">XBE certificate title id, or 0 when unknown.</param>
+    /// <param name="discPath">Disc image path, or null for the dashboard.</param>
+    /// <returns>A filesystem-safe cache folder name.</returns>
+    internal static string CacheNamespace(uint titleId, string? discPath)
+    {
+        if (titleId != 0)
+        {
+            return "title-" + titleId.ToString("X8", CultureInfo.InvariantCulture);
+        }
+
+        if (string.IsNullOrWhiteSpace(discPath))
+        {
+            return "dashboard";
+        }
+
+        string name = Path.GetFileNameWithoutExtension(discPath);
+        var builder = new StringBuilder(name.Length);
+        foreach (char character in name)
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                builder.Append(char.ToLowerInvariant(character));
+            }
+            else if (builder.Length > 0 && builder[^1] != '-')
+            {
+                builder.Append('-');
+            }
+        }
+
+        string sanitized = builder.ToString().Trim('-');
+        if (sanitized.Length == 0)
+        {
+            sanitized = "disc";
+        }
+        else if (sanitized.Length > 48)
+        {
+            sanitized = sanitized[..48].TrimEnd('-');
+        }
+
+        ulong hash = 14695981039346656037UL;
+        foreach (char character in discPath)
+        {
+            hash ^= char.ToLowerInvariant(character);
+            hash *= 1099511628211UL;
+        }
+
+        return sanitized + "-" + hash.ToString("x16", CultureInfo.InvariantCulture);
     }
 
     private static string HddFormatFor(string path)
