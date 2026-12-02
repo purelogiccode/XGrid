@@ -544,13 +544,15 @@ Effort S-M.
 `settings.json` is already safe on write. The cards and caches need the same
 care.
 
-- [ ] Add an explicit settings schema version and a migration chain. Refuse a
+- [x] Add an explicit settings schema version and a migration chain. Refuse a
       file from a newer schema with a readable message instead of silently
       normalizing unknown fields.
 - [x] Back up a memory-card image before a rewrite and offer Restore in the
       card page. Card edits already use temp + verify + rename and now keep the
       previous image as `<image>.bak`.
-- [ ] Use the same temp + rename discipline for cache writes.
+- [x] Use the same temp + rename discipline for cache writes. The managed
+      library and cover caches already did; the GL shader binary and LRU list
+      now write through GLib's atomic file replacement.
 - [ ] Test corrupt JSON, a read-only folder, a full disk and an interrupted
       write.
 

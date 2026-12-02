@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0047`; 43 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0049`; 43 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -105,6 +105,8 @@ hooks.
 | `0045-core-apu-lock-yield.patch` | Yield the APU lock between DSP frames so a slow audio thread does not starve the guest or block a snapshot quiesce | `hw/xbox/mcpx/apu/apu.c` |
 | `0046-core-apu-monitor-mute.patch` | Mute the APU monitor SDL stream for the null and WAV sinks and expose the selected QEMU driver name | `audio/audio.c`, `include/qemu/audio.h`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/monitor.c` |
 | `0047-core-apu-monitor-qemu-audio.patch` | Feed the APU monitor mix to the selected QEMU backend through a ring and callback, keeping SDL as a muted pacing fallback | `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/monitor.c` |
+| `0048-core-xgridcore-branding.patch` | Rename the standalone core window, SDL metadata, NVIDIA profile and log to XGridCore | `ui/xemu.c` |
+| `0049-gl-atomic-cache-writes.patch` | Write the OpenGL shader binary and LRU list through GLib's atomic file replacement | `hw/xbox/nv2a/pgraph/gl/shaders.c` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
