@@ -1,0 +1,149 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index 6d9712e4..71f0a880 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -1756,11 +1756,7 @@ DEF_METHOD_INC(NV097, SET_TEXTURE_MATRIX_ENABLE)
+ 
+ DEF_METHOD(NV097, SET_POINT_SIZE)
+ {
+-    if (parameter > NV097_SET_POINT_SIZE_V_MAX) {
+-        return;
+-    }
+-
+-    pgraph_reg_w(pg, NV_PGRAPH_POINTSIZE, parameter);
++    pgraph_set_point_size(pg, parameter);
+ }
+ 
+ DEF_METHOD_INC(NV097, SET_PROJECTION_MATRIX)
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index 6a7622e9..6e4237c6 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -321,6 +321,19 @@ static inline void pgraph_reg_w(PGRAPHState *pg, unsigned int r, uint32_t v)
+     pg->regs_[r] = v;
+ }
+ 
++static inline void pgraph_set_point_size(PGRAPHState *pg, uint32_t parameter)
++{
++    if (pg->primitive_mode != PRIM_TYPE_INVALID) {
++        return;
++    }
++
++    if (parameter > NV097_SET_POINT_SIZE_V_MAX) {
++        return;
++    }
++
++    pgraph_reg_w(pg, NV_PGRAPH_POINTSIZE, parameter);
++}
++
+ void pgraph_clear_dirty_reg_map(PGRAPHState *pg);
+ 
+ static inline bool pgraph_is_reg_dirty(PGRAPHState *pg, unsigned int reg)
+diff --git a/xemu/tests/xbox/meson.build b/xemu/tests/xbox/meson.build
+index 78b61f26..0b315b9a 100644
+--- a/xemu/tests/xbox/meson.build
++++ b/xemu/tests/xbox/meson.build
+@@ -1,2 +1,3 @@
++subdir('point_size')
+ subdir('ptimer')
+ subdir('vsh_carryover')
+diff --git a/xemu/tests/xbox/point_size/meson.build b/xemu/tests/xbox/point_size/meson.build
+new file mode 100644
+index 00000000..4513ebdd
+--- /dev/null
++++ b/xemu/tests/xbox/point_size/meson.build
+@@ -0,0 +1,30 @@
++test_nv2a_point_size = executable(
++  'test-nv2a-point-size',
++  files(
++    'test-nv2a-point-size.c',
++  ),
++  c_args: [
++    '-DCOMPILING_PER_TARGET',
++    '-DCONFIG_TARGET="i386-softmmu-config-target.h"',
++    '-DCONFIG_DEVICES="i386-softmmu-config-devices.h"',
++  ],
++  include_directories: [
++    include_directories('../../../target/i386'),
++    include_directories('../../../hw/xbox/nv2a/pgraph'),
++  ],
++  dependencies: [qemuutil],
++  build_by_default: false,
++)
++
++test_env = environment()
++if host_os == 'darwin'
++  macos_arch = host_machine.cpu() == 'aarch64' ? 'arm64' : host_machine.cpu()
++  test_env.prepend('DYLD_FALLBACK_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++  test_env.prepend('DYLD_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++endif
++
++test('test-nv2a-point-size', test_nv2a_point_size,
++     args: ['--tap', '-k'],
++     protocol: 'tap',
++     env: test_env,
++     suite: ['xbox'])
+diff --git a/xemu/tests/xbox/point_size/test-nv2a-point-size.c b/xemu/tests/xbox/point_size/test-nv2a-point-size.c
+new file mode 100644
+index 00000000..e4139392
+--- /dev/null
++++ b/xemu/tests/xbox/point_size/test-nv2a-point-size.c
+@@ -0,0 +1,58 @@
++/*
++ * Unit tests for Xbox NV2A point size state updates
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include <glib.h>
++#include "hw/xbox/nv2a/nv2a_regs.h"
++#include "hw/xbox/nv2a/pgraph/pgraph.h"
++
++static void test_point_size_ignored_inside_begin_end(void)
++{
++    PGRAPHState *pg = g_new0(PGRAPHState, 1);
++
++    pg->primitive_mode = NV097_SET_BEGIN_END_OP_END;
++    pgraph_set_point_size(pg, 4);
++    g_assert_cmpuint(pgraph_reg_r(pg, NV_PGRAPH_POINTSIZE), ==, 4);
++
++    pg->primitive_mode = NV097_SET_BEGIN_END_OP_POINTS;
++    pgraph_set_point_size(pg, 32);
++    g_assert_cmpuint(pgraph_reg_r(pg, NV_PGRAPH_POINTSIZE), ==, 4);
++
++    pg->primitive_mode = NV097_SET_BEGIN_END_OP_TRIANGLES;
++    pgraph_set_point_size(pg, 32);
++    g_assert_cmpuint(pgraph_reg_r(pg, NV_PGRAPH_POINTSIZE), ==, 4);
++
++    pg->primitive_mode = NV097_SET_BEGIN_END_OP_END;
++    pgraph_set_point_size(pg, 16);
++    g_assert_cmpuint(pgraph_reg_r(pg, NV_PGRAPH_POINTSIZE), ==, 16);
++
++    g_free(pg);
++}
++
++static void test_point_size_maximum(void)
++{
++    PGRAPHState *pg = g_new0(PGRAPHState, 1);
++
++    pg->primitive_mode = NV097_SET_BEGIN_END_OP_END;
++    pgraph_set_point_size(pg, NV097_SET_POINT_SIZE_V_MAX);
++    g_assert_cmpuint(pgraph_reg_r(pg, NV_PGRAPH_POINTSIZE), ==,
++                     NV097_SET_POINT_SIZE_V_MAX);
++
++    pgraph_set_point_size(pg, NV097_SET_POINT_SIZE_V_MAX + 1);
++    g_assert_cmpuint(pgraph_reg_r(pg, NV_PGRAPH_POINTSIZE), ==,
++                     NV097_SET_POINT_SIZE_V_MAX);
++
++    g_free(pg);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    g_test_add_func("/nv2a/point-size/ignored-inside-begin-end",
++                    test_point_size_ignored_inside_begin_end);
++    g_test_add_func("/nv2a/point-size/maximum", test_point_size_maximum);
++    return g_test_run();
++}

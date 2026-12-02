@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0050`; 44 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0051`; 45 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | --- | --- |
 | Existing upstream source/build files changed | 60 |
 | Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 39 |
+| Patch files in the current record | 45 |
 | New Sega Chihiro files | 34 |
 | New Direct3D 11 and HLSL files | 24 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
@@ -108,6 +108,7 @@ hooks.
 | `0048-core-xgridcore-branding.patch` | Rename the standalone core window, SDL metadata, NVIDIA profile and log to XGridCore | `ui/xemu.c` |
 | `0049-gl-atomic-cache-writes.patch` | Write the OpenGL shader binary and LRU list through GLib's atomic file replacement | `hw/xbox/nv2a/pgraph/gl/shaders.c` |
 | `0050-per-title-cache-dirs.patch` | Put OpenGL and Vulkan caches under the shell-selected per-title `shader_cache_dir` | `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/vk/cache.c` |
+| `0051-point-size-begin-end.patch` | Ignore `SET_POINT_SIZE` inside a `BEGIN/END` block and add the point-size unit test | `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `tests/xbox/point_size/` |
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing
@@ -387,8 +388,8 @@ because they carry more than one feature.
 | `hw/xbox/nv2a/nv2a.h` | Declares the hooks above. |
 | `hw/xbox/nv2a/pgraph/gl/display.c` | Black out rows below the guest surface and clamp presentation edge sampling. |
 | `hw/xbox/nv2a/pgraph/meson.build` | Add the D3D11/HLSL subdirectories when D3D11 is compiled. |
-| `hw/xbox/nv2a/pgraph/pgraph.c` | Register/select the D3D11 renderer. |
-| `hw/xbox/nv2a/pgraph/pgraph.h` | Add the D3D11 renderer state and `post_load` operation. |
+| `hw/xbox/nv2a/pgraph/pgraph.c` | Register/select the D3D11 renderer; route point-size writes through the begin/end check. |
+| `hw/xbox/nv2a/pgraph/pgraph.h` | Add the D3D11 renderer state and `post_load` operation; add `pgraph_set_point_size`. |
 | `hw/xbox/smbus_xbox_smc.c` | Chihiro AV pack, tray state and QuickReboot scratch handling. |
 | `hw/xbox/xbox.c` | Add the `chihiro` machine property, media/base boards, DIMM image load, FS454, QC/SC USB and save flush. |
 | `hw/xbox/xbox.h` | Add the Chihiro machine flag. |

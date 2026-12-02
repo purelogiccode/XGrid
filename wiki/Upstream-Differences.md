@@ -51,7 +51,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0050`:
+The current patch record is `xemu/xemu-patches/0007`-`0051`:
 
 | Patch | Area |
 | --- | --- |
@@ -99,6 +99,7 @@ The current patch record is `xemu/xemu-patches/0007`-`0050`:
 | 0048 | Rename the standalone core branding to XGridCore |
 | 0049 | Write GL shader caches atomically |
 | 0050 | Put OpenGL and Vulkan caches under the per-title directory |
+| 0051 | Ignore point-size writes inside a `BEGIN/END` block |
 
 Sixty existing source/build files are changed, about +6,225/-209 lines.
 `ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
