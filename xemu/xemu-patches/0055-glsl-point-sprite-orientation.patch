@@ -1,0 +1,118 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+index b7325c36..5a13400d 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+@@ -1098,7 +1098,7 @@ static MString* psh_convert(struct PixelShader *ps)
+     mstring_append(vars, "vec4 pT2 = vtxT2;\n");
+     if (ps->state->point_sprite) {
+         assert(!ps->state->rect_tex[3]);
+-        mstring_append(vars, "vec4 pT3 = vec4(gl_PointCoord, 1.0, 1.0);\n");
++        pgraph_glsl_append_point_sprite_coord(vars);
+     } else {
+         mstring_append(vars, "vec4 pT3 = vtxT3;\n");
+     }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
+index 0c31e807..979a5eb7 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
+@@ -100,6 +100,17 @@ typedef struct GenPshGlslOptions {
+     int tex_binding;
+ } GenPshGlslOptions;
+ 
++/*
++ * The guest's point-sprite texture origin is top-left, while gl_PointCoord
++ * uses the same upper-left origin with t increasing downward. The guest's
++ * texture sampling uses the opposite vertical direction, so flip t here.
++ */
++static inline void pgraph_glsl_append_point_sprite_coord(MString *vars)
++{
++    mstring_append(vars,
++                   "vec4 pT3 = vec4(gl_PointCoord.x, 1.0 - gl_PointCoord.y, 1.0, 1.0);\n");
++}
++
+ MString *pgraph_glsl_gen_psh(const PshState *state, GenPshGlslOptions opts);
+ 
+ void pgraph_glsl_set_psh_uniform_values(PGRAPHState *pg,
+diff --git a/xemu/tests/xbox/glsl_point_sprite/meson.build b/xemu/tests/xbox/glsl_point_sprite/meson.build
+new file mode 100644
+index 00000000..b9a9fd62
+--- /dev/null
++++ b/xemu/tests/xbox/glsl_point_sprite/meson.build
+@@ -0,0 +1,31 @@
++test_nv2a_glsl_point_sprite = executable(
++  'test-nv2a-glsl-point-sprite',
++  files(
++    'test-nv2a-glsl-point-sprite.c',
++  ),
++  c_args: [
++    '-DCOMPILING_PER_TARGET',
++    '-DCONFIG_TARGET="i386-softmmu-config-target.h"',
++    '-DCONFIG_DEVICES="i386-softmmu-config-devices.h"',
++  ],
++  include_directories: [
++    include_directories('../../../target/i386'),
++    include_directories('../../../hw/xbox/nv2a/pgraph'),
++    include_directories('../../../hw/xbox/nv2a/pgraph/glsl'),
++  ],
++  dependencies: [qemuutil],
++  build_by_default: false,
++)
++
++test_env = environment()
++if host_os == 'darwin'
++  macos_arch = host_machine.cpu() == 'aarch64' ? 'arm64' : host_machine.cpu()
++  test_env.prepend('DYLD_FALLBACK_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++  test_env.prepend('DYLD_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++endif
++
++test('test-nv2a-glsl-point-sprite', test_nv2a_glsl_point_sprite,
++     args: ['--tap', '-k'],
++     protocol: 'tap',
++     env: test_env,
++     suite: ['xbox'])
+diff --git a/xemu/tests/xbox/glsl_point_sprite/test-nv2a-glsl-point-sprite.c b/xemu/tests/xbox/glsl_point_sprite/test-nv2a-glsl-point-sprite.c
+new file mode 100644
+index 00000000..2dcf719d
+--- /dev/null
++++ b/xemu/tests/xbox/glsl_point_sprite/test-nv2a-glsl-point-sprite.c
+@@ -0,0 +1,30 @@
++/*
++ * Unit tests for Xbox NV2A GLSL point-sprite texture coordinates
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include <glib.h>
++#include "hw/xbox/nv2a/pgraph/glsl/psh.h"
++
++static void test_point_sprite_flips_vertical_coordinate(void)
++{
++    MString *vars = mstring_new();
++
++    pgraph_glsl_append_point_sprite_coord(vars);
++
++    const char *text = mstring_get_str(vars);
++    g_assert_nonnull(strstr(text, "gl_PointCoord.x"));
++    g_assert_nonnull(strstr(text, "1.0 - gl_PointCoord.y"));
++
++    mstring_unref(vars);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    g_test_add_func("/nv2a/glsl-point-sprite/flips-vertical-coordinate",
++                    test_point_sprite_flips_vertical_coordinate);
++    return g_test_run();
++}
+diff --git a/xemu/tests/xbox/meson.build b/xemu/tests/xbox/meson.build
+index f34c4e03..e4b2e1bd 100644
+--- a/xemu/tests/xbox/meson.build
++++ b/xemu/tests/xbox/meson.build
+@@ -1,4 +1,5 @@
+ subdir('glsl_point_size')
++subdir('glsl_point_sprite')
+ subdir('point_size')
+ subdir('ptimer')
+ subdir('vertex_inline')

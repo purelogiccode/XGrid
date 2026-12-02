@@ -100,6 +100,17 @@ typedef struct GenPshGlslOptions {
     int tex_binding;
 } GenPshGlslOptions;
 
+/*
+ * The guest's point-sprite texture origin is top-left, while gl_PointCoord
+ * uses the same upper-left origin with t increasing downward. The guest's
+ * texture sampling uses the opposite vertical direction, so flip t here.
+ */
+static inline void pgraph_glsl_append_point_sprite_coord(MString *vars)
+{
+    mstring_append(vars,
+                   "vec4 pT3 = vec4(gl_PointCoord.x, 1.0 - gl_PointCoord.y, 1.0, 1.0);\n");
+}
+
 MString *pgraph_glsl_gen_psh(const PshState *state, GenPshGlslOptions opts);
 
 void pgraph_glsl_set_psh_uniform_values(PGRAPHState *pg,
