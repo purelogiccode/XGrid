@@ -474,7 +474,14 @@ public sealed class XemuCoreSession : IDisposable
     public void LogTail()
     {
         IXemuCoreRuntime? runtime = _runtime;
-        string tail = runtime?.ReadLogTail(2048) ?? string.Empty;
+        if (runtime is not null)
+        {
+            LogTail(runtime.ReadLogTail(2048));
+        }
+    }
+
+    private void LogTail(string tail)
+    {
         if (tail.Length == 0)
         {
             return;
@@ -735,15 +742,51 @@ public sealed class XemuCoreSession : IDisposable
         // holding the session lock, or a stuck core freezes the UI.
         embedder?.Dispose();
 
+        // The runtime is detached from the session above, so read the tail
+        // through this local before it is disposed.
+        string tail = runtime.ReadLogTail(2048);
         bool faulted = !requested && exitCode != 0;
         string message = requested
             ? $"The emulator stopped after {runtime.Uptime.TotalSeconds:F1} s."
             : faulted
-                ? $"The emulator exited unexpectedly (code {exitCode})."
+                ? DescribeFault(exitCode, tail)
                 : "The emulator powered off.";
 
-        LogTail();
+        LogTail(tail);
         Stopped?.Invoke(this, new XemuCoreStoppedEventArgs(faulted, message, exitCode));
         runtime.Dispose();
+    }
+
+    /// <summary>
+    /// Builds the crash summary and appends the core's last log line, which is
+    /// often the only explanation when the native process aborts.
+    /// </summary>
+    /// <param name="exitCode">Process exit code.</param>
+    /// <param name="tail">Tail of the core log.</param>
+    /// <returns>A one-line crash summary.</returns>
+    internal static string DescribeFault(int exitCode, string tail)
+    {
+        string message = $"The emulator exited unexpectedly (code {exitCode}).";
+        string[] lines = tail.Split(
+            '\n',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (int index = lines.Length - 1; index >= 0; index--)
+        {
+            string line = lines[index];
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            const int maximum = 400;
+            if (line.Length > maximum)
+            {
+                line = line[..maximum] + "...";
+            }
+
+            return message + " " + line;
+        }
+
+        return message;
     }
 }
