@@ -53,11 +53,13 @@ it. The shell still receives no frame.
   headless shared-memory sink; no GL texture is involved.
 - **NULL** has no picture; the shell shows the stopped state.
 
-Vulkan direct presentation currently covers standalone windows and headless
-runs. The embedded Windows shell still falls back to OpenGL: a DXGI flip-model
-swapchain cannot target the reparented child window, so the Vulkan image needs
-the DXGI bridge before the shell can host it. The core reports the fallback as
-a renderer event.
+Vulkan direct presentation is **experimental**. Headless runs use it to
+publish frames to the shared-section sink, and screenshots read the Vulkan
+image back. The standalone window and the embedded Windows shell are not
+product paths yet: the standalone swapchain can lose the device on the test
+host, and the embedded shell stays on OpenGL. No frame reaches the CPU on the
+live OpenGL path; the Vulkan readback is used only for headless output and
+screenshots.
 
 ## Presentation filters
 

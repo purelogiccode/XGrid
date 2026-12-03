@@ -188,16 +188,20 @@ implementation; no new env var or export is needed for a new feature.
       `glTexStorageMem2DEXT` bridge in `vk/display.c`.
       *Status:* the bridge is gone. The frame surface is version 2 with a
       Vulkan description; `pgraph_vk_get_display_frame()` publishes the
-      `VkImage`, `pgraph_vk_read_display_pixels()` reads it back for
-      screenshots and the headless sink, and `ui/xemu-vk-present.cc` presents
-      it through a Vulkan swapchain on a second queue with an explicit fence.
-      Verified: headless Vulkan (frames published through the shared-section
-      sink), standalone window presentation, screenshots, and all filters
-      compile (FSR runs a two-pass EASU/RCAS path). Remaining: the Windows
-      DXGI bridge for the embedded shell (DXGI flip-model swapchains cannot
-      target a reparented child window, so the embedded product still falls
-      back to OpenGL), VGA-surface upload, X11/Wayland/macOS surfaces, and
-      validation-layer runs.
+      `VkImage` and `pgraph_vk_read_display_pixels()` reads it back for
+      screenshots and the headless sink. The Vulkan sink compiles the shared
+      GLSL filter body and runs it in its own render pass (including FSR) with
+      the DAC palette in a uniform block. Verified: headless Vulkan publishes
+      frames through the shared-section sink, screenshots decode correctly, and
+      every filter compiles. **Not product-ready:** on the NVIDIA test host the
+      standalone swapchain path can lose the device on the first display
+      submit, and a sustained 293 fps headless readback can lose it during
+      shutdown. The embedded Windows shell falls back to OpenGL. A D3D11
+      shared-texture bridge was prototyped (NT handle, `D3D11_TEXTURE_BIT`,
+      intermediate copy); it imported on the same adapter but the presented
+      image was garbled, so it was withdrawn rather than shipped. Remaining:
+      presentation stability, the Windows presentation path, VGA upload,
+      X11/Wayland/macOS surfaces and validation-layer runs.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
@@ -221,8 +225,10 @@ implementation; no new env var or export is needed for a new feature.
       *Status:* Windows uses a D3D11/DXGI swapchain with WGL interop
       (`ui/win32-dxgi-present.cc`). Linux X11 reparents the core window
       (`ui/xemu-os-utils-linux.c`, `docs/development/platform-embedding.md`).
-      The Vulkan sink has a Win32 surface; the embedded Windows path needs the
-      DXGI bridge, and Wayland/macOS have no embedding path.
+      The Vulkan sink has a Win32 surface; the embedded Windows path stays on
+      OpenGL because the Vulkan-to-D3D11 bridge garbles the image and a DXGI
+      flip-model swapchain cannot target the reparented child window. Wayland
+      and macOS have no embedding path.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots

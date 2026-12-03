@@ -153,12 +153,13 @@ removed: Vulkan already covers Windows, and keeping two Windows GPU paths split
 the renderer work for no product gain.
 
 On `master`, Vulkan still shares its display image into a GL texture for the
-final blit; direct Vulkan presentation is not a product path yet. A prototype
-swapchain/filter/FSR presenter was developed on a second machine and was never
-pushed; it is not in this repository. The rebuild on `master` follows
-`ModernizeTheCore.md` (frame surface v2, `VK_IMAGE` publication, a dedicated
-present queue, explicit synchronization and a Vulkan filter pass). Do not expose
-a “Vulkan direct presentation” option until that path is validated with
+final blit; direct Vulkan presentation is not a product path yet. The rebuild
+on `master` publishes the `VK_IMAGE` through the frame sink, runs the filter
+pass in Vulkan and reads frames back for headless output and screenshots. The
+standalone swapchain path can lose the device on the test host, and a
+Vulkan-to-D3D11 bridge for the embedded shell garbled the image, so the
+embedded shell falls back to OpenGL. Do not expose a “Vulkan direct
+presentation” option until the presentation path is stable, validated with
 `VK_LAYER_KHRONOS_validation` (including synchronization validation) and
 compared against OpenGL frame hashes.
 

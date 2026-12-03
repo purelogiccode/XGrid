@@ -1,5 +1,5 @@
 diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
-index 2f928195..fdc9a62d 100644
+index 2f928195..813bb664 100644
 --- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
 +++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
 @@ -24,6 +24,8 @@
@@ -11,30 +11,31 @@ index 2f928195..fdc9a62d 100644
  #include "xgrid-core/events/xgrid-events.h"
  #include "util.h"
  #include "swizzle.h"
-@@ -301,6 +303,29 @@ void nv2a_context_init(void)
+@@ -301,6 +303,30 @@ void nv2a_context_init(void)
              "configured renderer unavailable; using the default backend");
      }
  
 +#ifdef _WIN32
 +    /*
-+     * Direct Vulkan presentation cannot target the reparented shell window
-+     * yet: DXGI flip-model swapchains require a top-level window. Keep the
-+     * embedded product on OpenGL until the Vulkan image is presented through
-+     * the DXGI bridge; standalone and headless Vulkan runs are unaffected.
++     * The Windows shell reparents the core window into its own surface. A
++     * DXGI flip-model swapchain cannot target that child window, and the
++     * Vulkan-to-D3D11 presentation bridge is not reliable yet, so the embedded
++     * product stays on OpenGL. Standalone and headless Vulkan runs are
++     * unaffected.
 +     */
 +    if (g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
 +        (xgrid_embed_enabled() ||
 +         (xemu_is_library_mode() && !xgrid_display_enabled())) &&
 +        renderers[CONFIG_DISPLAY_RENDERER_OPENGL]) {
 +        g_config.display.renderer = CONFIG_DISPLAY_RENDERER_OPENGL;
-+        fprintf(stderr, "Warning: Vulkan direct presentation is unavailable in "
-+                        "the embedded shell; using OpenGL.\n");
++        fprintf(stderr, "Warning: Vulkan presentation is unavailable in the "
++                        "embedded shell; using OpenGL.\n");
 +        xgrid_event_emit_code(
 +            XGRID_EVENT_RENDERER, XGRID_EVENT_WARNING,
 +            XGRID_EVENT_CODE_RENDERER_FALLBACK, "renderer",
 +            CONFIG_DISPLAY_RENDERER_OPENGL,
-+            "Vulkan direct presentation is unavailable in the embedded "
-+            "window; using OpenGL");
++            "Vulkan presentation is unavailable in the embedded window; "
++            "using OpenGL");
 +    }
 +#endif
 +
@@ -1300,7 +1301,7 @@ index 00000000..19f59ecf
 +}
 diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
 new file mode 100644
-index 00000000..b416ef99
+index 00000000..74350436
 --- /dev/null
 +++ b/xemu/ui/xemu-vk-present.cc
 @@ -0,0 +1,1975 @@
@@ -1894,7 +1895,7 @@ index 00000000..b416ef99
 +
 +)GLSL";
 +
-+const uint32_t kParamsStride = 256;
++const uint32_t kParamsStride = 1280;
 +
 +struct Presenter {
 +    VkInstance instance = VK_NULL_HANDLE;

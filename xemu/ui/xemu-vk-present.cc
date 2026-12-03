@@ -588,7 +588,7 @@ void main()
 
 )GLSL";
 
-const uint32_t kParamsStride = 256;
+const uint32_t kParamsStride = 1280;
 
 struct Presenter {
     VkInstance instance = VK_NULL_HANDLE;
