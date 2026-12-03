@@ -208,13 +208,23 @@ void pgraph_context_switch(NV2AState *d, unsigned int channel_id)
     }
 }
 
-static const PGRAPHRenderer *renderers[CONFIG_DISPLAY_RENDERER__COUNT];
+#ifdef CONFIG_OPENGL
+extern const PGRAPHRenderer pgraph_gl_renderer;
+#endif
+#ifdef CONFIG_VULKAN
+extern const PGRAPHRenderer pgraph_vk_renderer;
+#endif
+extern const PGRAPHRenderer pgraph_null_renderer;
 
-void pgraph_renderer_register(const PGRAPHRenderer *renderer)
-{
-    assert(renderer->type < CONFIG_DISPLAY_RENDERER__COUNT);
-    renderers[renderer->type] = renderer;
-}
+static const PGRAPHRenderer *const renderers[CONFIG_DISPLAY_RENDERER__COUNT] = {
+#ifdef CONFIG_OPENGL
+    [CONFIG_DISPLAY_RENDERER_OPENGL] = &pgraph_gl_renderer,
+#endif
+#ifdef CONFIG_VULKAN
+    [CONFIG_DISPLAY_RENDERER_VULKAN] = &pgraph_vk_renderer,
+#endif
+    [CONFIG_DISPLAY_RENDERER_NULL] = &pgraph_null_renderer,
+};
 
 void pgraph_init(NV2AState *d)
 {

@@ -539,10 +539,9 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       boundaries.
 - [~] Finish the context migration: machine (`g_nv2a`), config (`g_config`),
       display, input and audio still use their process globals.
-- [ ] Explicit renderer registry; the manifest is still derived from the
-      compiled backend list rather than one string-keyed table. Renderer
-      initialization is now selected-only, but registration is still
-      constructor-based.
+- [~] Explicit renderer registry; the constructors are gone and one static
+      table drives selection, while initialization is selected-only. The build
+      manifest is still a hard-coded list rather than generated from the table.
 - [~] **Direct Vulkan presentation** - the Win32 path is in the product: frame
       surface v2, `VK_IMAGE` publication, a Vulkan filter pass, a real Win32
       swapchain in the separate game window, GL-free startup, VGA/2D upload,
@@ -672,7 +671,7 @@ logical change with tests, docs and provenance.
    swapchain is already in the product path.
 2. **Present handoff and renderer performance** - finish the display/3D present
    handoff, then surface-to-texture, deferred ZPASS and state pruning.
-3. **Context and renderer table** - finish C1 and C3.
+3. **Context and renderer table** - finish C1 and the C3 manifest generation.
 4. **Separate window on the remaining hosts** - Linux X11 verification, macOS
    and Wayland, focus/fullscreen and shell pad/rumble/audio device changes.
 5. **Input and audio closure** - shell-pad rumble manual test, WASAPI soak and

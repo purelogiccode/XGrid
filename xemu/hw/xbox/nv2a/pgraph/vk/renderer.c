@@ -197,7 +197,7 @@ static bool pgraph_vk_get_framebuffer_surface(NV2AState *d,
     return pgraph_vk_get_display_frame(pg, frame);
 }
 
-static PGRAPHRenderer pgraph_vk_renderer = {
+const PGRAPHRenderer pgraph_vk_renderer = {
     .type = CONFIG_DISPLAY_RENDERER_VULKAN,
     .name = "Vulkan",
     .ops = {
@@ -226,10 +226,7 @@ static PGRAPHRenderer pgraph_vk_renderer = {
     }
 };
 
-static void __attribute__((constructor)) register_renderer(void)
-{
-    pgraph_renderer_register(&pgraph_vk_renderer);
-}
+
 
 void pgraph_vk_check_memory_budget(PGRAPHState *pg)
 {

@@ -166,7 +166,7 @@ static bool pgraph_null_get_framebuffer_surface(NV2AState *d,
     return false;
 }
 
-static PGRAPHRenderer pgraph_null_renderer = {
+const PGRAPHRenderer pgraph_null_renderer = {
     .type = CONFIG_DISPLAY_RENDERER_NULL,
     .name = "Null",
     .ops = {
@@ -191,8 +191,3 @@ static PGRAPHRenderer pgraph_null_renderer = {
         .get_framebuffer_surface = pgraph_null_get_framebuffer_surface,
     },
 };
-
-static void __attribute__((constructor)) register_renderer(void)
-{
-    pgraph_renderer_register(&pgraph_null_renderer);
-}

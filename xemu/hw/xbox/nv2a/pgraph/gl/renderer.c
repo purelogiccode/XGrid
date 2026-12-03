@@ -187,7 +187,7 @@ static void pgraph_gl_pre_shutdown_wait(NV2AState *d)
     qemu_event_wait(&r->shader_cache_writeback_complete);
 }
 
-static PGRAPHRenderer pgraph_gl_renderer = {
+const PGRAPHRenderer pgraph_gl_renderer = {
     .type = CONFIG_DISPLAY_RENDERER_OPENGL,
     .name = "OpenGL",
     .ops = {
@@ -216,8 +216,3 @@ static PGRAPHRenderer pgraph_gl_renderer = {
         .get_gpu_properties = pgraph_gl_get_gpu_properties,
     }
 };
-
-static void __attribute__((constructor)) register_renderer(void)
-{
-    pgraph_renderer_register(&pgraph_gl_renderer);
-}
