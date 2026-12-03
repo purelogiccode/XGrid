@@ -57,6 +57,9 @@ manual dispatch:
   60% line / 50% branch floor.
 - Native core build on Linux from the tracked `xemu/` tree, with the
   `-audio-drivers` probe.
+- Host include boundary: `xemu/hw/` and `xemu/system/` may not include a
+  platform SDK directly; the gate fails on a new include and on a stale
+  baseline entry.
 - Native core build on Windows x64 and ARM64 under MSYS2 (MINGW64 and
   CLANGARM64), with the same probe, on manual and nightly runs. The x64 null run
   follows on the self-hosted Windows host.
@@ -108,6 +111,22 @@ pwsh -File scripts/msys2-lock.ps1          # Windows build host
 The first command is offline and verifies the manifest against the tree. The
 second compares the installed MSYS2 packages with `xemu/msys2-packages.lock`.
 See [Native dependencies](dependencies.md).
+
+The portable core trees are checked for host SDK includes before the native
+build:
+
+```powershell
+python .github/scripts/host_include_check.py
+python .github/scripts/test_host_include_check.py
+```
+
+`xemu/hw/` and `xemu/system/` are compiled on every host, so a direct
+`<windows.h>`, `<X11/...>`, `<Cocoa/...>` or SDL include there belongs behind a
+host interface instead. The gate fails on a new include and on a baseline entry
+that has become stale; recorded exceptions live in
+`.github/scripts/host-include-baseline.json` and the list can only shrink.
+`.github/scripts/test_host_include_check.py` covers the scanner, the comment
+handling, every platform pattern and the baseline ratchet.
 
 The native core is built locally, and the `native-core` CI job rebuilds it on
 Linux from the tracked tree:

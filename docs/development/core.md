@@ -59,6 +59,23 @@ selective fixes, not a release-for-release merge obligation. See
 and the weekly report, and [Native dependencies](dependencies.md) for the
 dependency manifest, the Windows host lock and the update policy.
 
+### Host boundary
+
+`hw/` and `system/` are compiled on Windows, Linux and macOS. Their code must
+not include `<windows.h>`, `<X11/...>`, `<Cocoa/...>` or SDL directly; platform
+calls belong behind a host interface. The gate scans both trees:
+
+```powershell
+python .github/scripts/host_include_check.py
+```
+
+It fails on a new include and on a baseline entry that no longer exists; its
+unit test is `.github/scripts/test_host_include_check.py`.
+`.github/scripts/host-include-baseline.json` records the remaining SDL leaks
+(APU monitor and USB audio capture, the macOS GL debug loader, the vendored
+offscreen GL helper and the SDL `main()` wrapper in `system/main.c`); the list
+can only shrink. The native-core CI job runs the same check.
+
 ## Renderers
 
 The NV2A has three renderer backends:

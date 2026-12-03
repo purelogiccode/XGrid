@@ -143,7 +143,8 @@ Ordered by product impact:
 
 - [ ] `media.probe` and `media.browse`; move the shell off
       `XGrid.Xbe`/`XGrid.XboxFs` for product behavior.
-- [ ] `host/window`, `host/audio`, `host/input` and the CI include check.
+- [~] `host/window`, `host/audio`, `host/input` and the CI include check.
+      The rule and its CI gate exist; the recorded SDL exceptions remain.
 
 **Reliability and release (G/H)**
 
@@ -428,9 +429,16 @@ the oracle tests still compare both implementations.
       *Status:* the XGD shared section is portable
       (`xgrid-core/input/xgrid-input.c`), but the shell and core pad backends
       are not behind one host interface.
-- [ ] **F4. Include check.** A CI rule that `hw/` and `system/` do not include
+- [~] **F4. Include check.** A CI rule that `hw/` and `system/` do not include
       `<windows.h>`, `<X11/*>`, `<Cocoa/*>` or `<SDL3/*>` outside `host/`.
-      *Status:* not started; no check script exists.
+      *Status:* `.github/scripts/host_include_check.py` scans `hw/` and
+      `system/`, ignores comments, and fails on a new platform include or a
+      stale baseline entry; the native-core CI job runs it. Five existing SDL
+      includes are recorded in `.github/scripts/host-include-baseline.json`
+      (APU monitor and USB audio capture, the macOS GL debug loader, the
+      vendored offscreen GL helper and `system/main.c`). The remaining work is
+      to move those call sites behind `host/audio`, `host/window` and the GL
+      loader, then empty the baseline.
 
 **Acceptance:** a Linux build compiles with no Windows SDK include path and
 vice versa; the check fails on a violation.
@@ -493,15 +501,16 @@ vice versa; the check fails on a violation.
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | — | — | E1–E4 |
-| F. Host isolation | — | — | F1–F4 |
+| F. Host isolation | — | F4 (gate with five recorded SDL exceptions) | F1–F3 |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
 Verified against the local tree: A2/A4 dispatch through the context registry
 (`control/xgrid-control.c`), A5 events and A9 tests exist under
 `xemu/tests/unit/`, C2 phases exist in `lifecycle/xgrid-lifecycle.c`, C5 is
-covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, and
-H1/H3 are enforced by `scripts/package-verify.ps1` and `release.yml`.
+covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, F4 is
+enforced by `.github/scripts/host_include_check.py`, and H1/H3 are enforced by
+`scripts/package-verify.ps1` and `release.yml`.
 
 B4/B5/B8 stay in progress until platform surfaces, the Linux/dedicated-scene
 parity run and the Vulkan 3D flip drain land. The Win32 Vulkan swapchain,

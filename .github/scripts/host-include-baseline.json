@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "path": "xemu/hw/xbox/mcpx/apu/apu_int.h",
+      "include": "SDL3/SDL.h",
+      "reason": "The APU monitor keeps an SDL stream as its fallback clock; move it behind host/audio (F2)."
+    },
+    {
+      "path": "xemu/hw/xbox/nv2a/pgraph/gl/debug.c",
+      "include": "SDL3/SDL.h",
+      "reason": "macOS resolves GL debug entry points through SDL; use the GL loader the other hosts use."
+    },
+    {
+      "path": "xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c",
+      "include": "SDL3/SDL.h",
+      "reason": "The vendored offscreen GL helper still creates an SDL context; the product path does not use it."
+    },
+    {
+      "path": "xemu/hw/xbox/xblc.c",
+      "include": "SDL3/SDL.h",
+      "reason": "USB audio capture still opens an SDL audio stream directly; move it behind host/audio (F2)."
+    },
+    {
+      "path": "xemu/system/main.c",
+      "include": "SDL.h",
+      "reason": "SDL renames main() on some hosts; the platform entry point should move behind host/window."
+    }
+  ]
+}
