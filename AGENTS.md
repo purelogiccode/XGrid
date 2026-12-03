@@ -93,6 +93,23 @@ D:\repos\CSharp_XGrid\References2\xqemu-master
 
 "E:\Microsoft Xbox"
 "E:\Sega Chihiro"
+"H:\Tests\XBOXReady"
+"H:\Tests\XBOXTest"
+
+## Requirements
+
+D:\repos\CSharp_XGrid\data\requirements\chiriro
+D:\repos\CSharp_XGrid\data\requirements\xbox
+D:\repos\CSharp_XGrid\data\requirements\chiriro\chihiro_xbox_bios.bin
+D:\repos\CSharp_XGrid\data\requirements\chiriro\fpr21042_m29w160et.bin
+D:\repos\CSharp_XGrid\data\requirements\chiriro\ic10_g24lc64.bin
+D:\repos\CSharp_XGrid\data\requirements\chiriro\ic11_24lc024.bin
+D:\repos\CSharp_XGrid\data\requirements\chiriro\pc20_g24lc64.bin
+D:\repos\CSharp_XGrid\data\requirements\chiriro\ver1305.bin
+D:\repos\CSharp_XGrid\data\requirements\xbox\Complex_4627.bin
+D:\repos\CSharp_XGrid\data\requirements\xbox\eeprom.bin
+D:\repos\CSharp_XGrid\data\requirements\xbox\mcpx_1.0.bin
+D:\repos\CSharp_XGrid\data\requirements\xbox\xbox_hdd.qcow2
 
 ## Version control
 
