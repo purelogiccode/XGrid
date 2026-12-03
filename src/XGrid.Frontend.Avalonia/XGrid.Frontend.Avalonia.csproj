@@ -28,10 +28,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" VersionOverride="12.2.0" />
-    <PackageReference Include="Avalonia.Desktop" VersionOverride="12.2.0" />
-    <PackageReference Include="Avalonia.Themes.Fluent" VersionOverride="12.2.0" />
-    <PackageReference Include="Avalonia.Fonts.Inter" VersionOverride="12.2.0" />
+    <PackageReference Include="Avalonia" VersionOverride="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" VersionOverride="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" VersionOverride="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" VersionOverride="12.2.1" />
     <PackageReference Include="CommunityToolkit.Mvvm" VersionOverride="8.4.2" />
   </ItemGroup>
 
