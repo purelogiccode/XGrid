@@ -1,0 +1,180 @@
+diff --git a/xemu/data/meson.build b/xemu/data/meson.build
+index 4a82350d..651383ae 100644
+--- a/xemu/data/meson.build
++++ b/xemu/data/meson.build
+@@ -4,6 +4,7 @@ pfiles = [
+   'xmu_mask.png',
+   'logo_sdf.png',
+   'xemu_64x64.png',
++  'xgrid-icon.png',
+   'abxy.ttf',
+   'Roboto-Medium.ttf',
+   'RobotoCondensed-Regular.ttf',
+diff --git a/xemu/data/xgrid-icon.png b/xemu/data/xgrid-icon.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..46f69ded5a5bd0a6494d7458608684b4b6a83b3e
+GIT binary patch
+literal 7133
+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
+QD>*<-MeAX?l6Bbs1FZ*p@Bjb+
+
+literal 0
+HcmV?d00001
+
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 7b171efd..60e49795 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -65,7 +65,7 @@
+ #include "../xgrid-core/control/xgrid-control.h"
+ #include "../xgrid-core/input/xgrid-input.h"
+ 
+-#include "data/xemu_64x64.png.h"
++#include "data/xgrid-icon.png.h"
+ 
+ #include "hw/xbox/smbus.h" // For eject, drive tray
+ #include "hw/xbox/nv2a/nv2a.h"
+@@ -1658,7 +1658,7 @@ static bool display_very_early_init(DisplayOptions *o)
+ 
+     int width, height, channels = 0;
+     stbi_set_flip_vertically_on_load(0);
+-    unsigned char *icon_data = stbi_load_from_memory(xemu_64x64_data, xemu_64x64_size, &width, &height, &channels, 4);
++    unsigned char *icon_data = stbi_load_from_memory(xgrid_icon_data, xgrid_icon_size, &width, &height, &channels, 4);
+     if (icon_data) {
+         SDL_Surface *icon = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, icon_data, width*4);
+         if (icon) {

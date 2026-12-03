@@ -65,7 +65,7 @@
 #include "../xgrid-core/control/xgrid-control.h"
 #include "../xgrid-core/input/xgrid-input.h"
 
-#include "data/xemu_64x64.png.h"
+#include "data/xgrid-icon.png.h"
 
 #include "hw/xbox/smbus.h" // For eject, drive tray
 #include "hw/xbox/nv2a/nv2a.h"
@@ -1658,7 +1658,7 @@ static bool display_very_early_init(DisplayOptions *o)
 
     int width, height, channels = 0;
     stbi_set_flip_vertically_on_load(0);
-    unsigned char *icon_data = stbi_load_from_memory(xemu_64x64_data, xemu_64x64_size, &width, &height, &channels, 4);
+    unsigned char *icon_data = stbi_load_from_memory(xgrid_icon_data, xgrid_icon_size, &width, &height, &channels, 4);
     if (icon_data) {
         SDL_Surface *icon = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, icon_data, width*4);
         if (icon) {
