@@ -44,9 +44,16 @@ extern "C" {
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#elif defined(VK_USE_PLATFORM_XLIB_KHR)
+#elif defined(__APPLE__)
+#include <SDL3/SDL_metal.h>
+#else
+#if defined(VK_USE_PLATFORM_XLIB_KHR)
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#endif
+#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+#include <wayland-client.h>
+#endif
 #endif
 
 namespace {
@@ -602,6 +609,10 @@ struct Presenter {
     uint32_t queue_family = 0;
 
     VkSurfaceKHR surface = VK_NULL_HANDLE;
+#if defined(__APPLE__)
+    /* Owned Metal view backing the MoltenVK surface. */
+    SDL_MetalView metal_view = NULL;
+#endif
     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
     VkExtent2D extent = { 0, 0 };
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
@@ -658,6 +669,29 @@ Presenter g_presenter;
 /* Protects the presenter-to-renderer semaphore ring across threads. */
 static GMutex g_present_done_mutex;
 static gsize g_present_done_mutex_ready;
+
+/* Serializes queue submissions when the presenter shares the renderer queue. */
+static GMutex g_queue_mutex;
+static gsize g_queue_mutex_ready;
+
+static void ensure_queue_mutex(void)
+{
+    if (g_once_init_enter(&g_queue_mutex_ready)) {
+        g_mutex_init(&g_queue_mutex);
+        g_once_init_leave(&g_queue_mutex_ready, 1);
+    }
+}
+
+extern "C" void xemu_vk_queue_lock(void)
+{
+    ensure_queue_mutex();
+    g_mutex_lock(&g_queue_mutex);
+}
+
+extern "C" void xemu_vk_queue_unlock(void)
+{
+    g_mutex_unlock(&g_queue_mutex);
+}
 
 static void ensure_present_done_mutex(void)
 {
@@ -1234,6 +1268,24 @@ VkSurfaceFormatKHR choose_surface_format(
     return formats[0];
 }
 
+VkCompositeAlphaFlagBitsKHR
+choose_composite_alpha(const VkSurfaceCapabilitiesKHR &caps)
+{
+    static const VkCompositeAlphaFlagBitsKHR candidates[] = {
+        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+        VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+        VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
+    };
+
+    for (VkCompositeAlphaFlagBitsKHR candidate : candidates) {
+        if (caps.supportedCompositeAlpha & candidate) {
+            return candidate;
+        }
+    }
+    return VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+}
+
 bool ensure_swapchain(int width, int height)
 {
     Presenter &p = g_presenter;
@@ -1266,7 +1318,9 @@ bool ensure_swapchain(int width, int height)
         return true;
     }
 
+    xemu_vk_queue_lock();
     vkDeviceWaitIdle(p.device);
+    xemu_vk_queue_unlock();
     destroy_render_targets();
 
     uint32_t format_count = 0;
@@ -1327,7 +1381,7 @@ bool ensure_swapchain(int width, int height)
     swapchain_info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     swapchain_info.preTransform = caps.currentTransform;
-    swapchain_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    swapchain_info.compositeAlpha = choose_composite_alpha(caps);
     swapchain_info.presentMode = present_mode;
     swapchain_info.clipped = VK_TRUE;
 
@@ -1654,7 +1708,10 @@ bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &p.command_buffer;
-    if (vkQueueSubmit(p.queue, 1, &submit, p.fence) != VK_SUCCESS ||
+    xemu_vk_queue_lock();
+    VkResult submit_result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
+    xemu_vk_queue_unlock();
+    if (submit_result != VK_SUCCESS ||
         vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX) !=
             VK_SUCCESS) {
         vkDestroyBuffer(p.device, buffer, nullptr);
@@ -1707,6 +1764,76 @@ extern "C" bool xemu_vk_present_requested(void)
            xemu_get_main_window() != NULL && !xgrid_display_enabled();
 }
 
+#if defined(VK_USE_PLATFORM_XLIB_KHR)
+static bool create_xlib_surface(SDL_Window *window)
+{
+    Presenter &p = g_presenter;
+    Display *display = (Display *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
+        NULL);
+    Window xwindow = (Window)SDL_GetNumberProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    if (display == NULL || xwindow == 0) {
+        return false;
+    }
+
+    VkXlibSurfaceCreateInfoKHR info = {};
+    info.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
+    info.dpy = display;
+    info.window = xwindow;
+    return vkCreateXlibSurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
+           VK_SUCCESS;
+}
+#endif
+
+#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+static bool create_wayland_surface(SDL_Window *window)
+{
+    Presenter &p = g_presenter;
+    struct wl_display *display = (struct wl_display *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
+        NULL);
+    struct wl_surface *surface = (struct wl_surface *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER,
+        NULL);
+    if (display == NULL || surface == NULL) {
+        return false;
+    }
+
+    VkWaylandSurfaceCreateInfoKHR info = {};
+    info.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
+    info.display = display;
+    info.surface = surface;
+    return vkCreateWaylandSurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
+           VK_SUCCESS;
+}
+#endif
+
+#if defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
+static bool create_metal_surface(SDL_Window *window)
+{
+    Presenter &p = g_presenter;
+
+    if (p.metal_view == NULL) {
+        p.metal_view = SDL_Metal_CreateView(window);
+        if (p.metal_view == NULL) {
+            return false;
+        }
+    }
+
+    void *layer = SDL_Metal_GetLayer(p.metal_view);
+    if (layer == NULL) {
+        return false;
+    }
+
+    VkMetalSurfaceCreateInfoEXT info = {};
+    info.sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
+    info.pLayer = layer;
+    return vkCreateMetalSurfaceEXT(p.instance, &info, nullptr, &p.surface) ==
+           VK_SUCCESS;
+}
+#endif
+
 extern "C" bool xemu_vk_present_create_surface(void *instance)
 {
     Presenter &p = g_presenter;
@@ -1732,24 +1859,36 @@ extern "C" bool xemu_vk_present_create_surface(void *instance)
     info.hwnd = hwnd;
     return vkCreateWin32SurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
            VK_SUCCESS;
-#elif defined(VK_USE_PLATFORM_XLIB_KHR)
-    Display *display = (Display *)SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
-        NULL);
-    Window xwindow = (Window)SDL_GetNumberProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
-    if (display == NULL || xwindow == 0) {
-        return false;
-    }
-
-    VkXlibSurfaceCreateInfoKHR info = {};
-    info.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
-    info.dpy = display;
-    info.window = xwindow;
-    return vkCreateXlibSurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
-           VK_SUCCESS;
+#elif defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
+    return create_metal_surface(window);
 #else
-    (void)window;
+    const char *driver = SDL_GetCurrentVideoDriver();
+    bool wayland = driver != NULL && strcmp(driver, "wayland") == 0;
+
+#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+    if (wayland && create_wayland_surface(window)) {
+        return true;
+    }
+#endif
+#if defined(VK_USE_PLATFORM_XLIB_KHR)
+    if (!wayland && create_xlib_surface(window)) {
+        return true;
+    }
+#endif
+    /*
+     * SDL can create the window before the video driver name settles, and a
+     * user can force a backend. Try the other platform property as a fallback.
+     */
+#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+    if (!wayland && create_wayland_surface(window)) {
+        return true;
+    }
+#endif
+#if defined(VK_USE_PLATFORM_XLIB_KHR)
+    if (wayland && create_xlib_surface(window)) {
+        return true;
+    }
+#endif
     return false;
 #endif
 }
@@ -1905,7 +2044,9 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         sent_present_done = true;
     }
 
+    xemu_vk_queue_lock();
     VkResult result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
+    xemu_vk_queue_unlock();
     if (result == VK_SUCCESS && sent_present_done) {
         p.present_done_count++;
     }
@@ -1924,7 +2065,9 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     present.pSwapchains = &p.swapchain;
     present.pImageIndices = &image_index;
 
+    xemu_vk_queue_lock();
     result = vkQueuePresentKHR(p.queue, &present);
+    xemu_vk_queue_unlock();
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
         /* The filter pass still owns the old swapchain images. */
         (void)vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
@@ -2031,7 +2174,9 @@ extern "C" void xemu_vk_present_cleanup(void)
     Presenter &p = g_presenter;
 
     if (p.device != VK_NULL_HANDLE) {
+        xemu_vk_queue_lock();
         vkDeviceWaitIdle(p.device);
+        xemu_vk_queue_unlock();
     }
 
     destroy_render_targets();
@@ -2119,6 +2264,12 @@ extern "C" void xemu_vk_present_cleanup(void)
         vkDestroySurfaceKHR(p.instance, p.surface, nullptr);
         p.surface = VK_NULL_HANDLE;
     }
+#if defined(__APPLE__)
+    if (p.metal_view != NULL) {
+        SDL_Metal_DestroyView(p.metal_view);
+        p.metal_view = NULL;
+    }
+#endif
 
     p.instance = VK_NULL_HANDLE;
     p.physical_device = VK_NULL_HANDLE;

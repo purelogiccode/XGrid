@@ -33,8 +33,9 @@ bool xemu_vk_present_requested(void);
 
 /**
  * Creates the window surface on @p instance. Called by the Vulkan instance
- * setup before device selection. Returns false when the window has no
- * supported surface or no surface could be created.
+ * setup before device selection. Supports Win32, X11, Wayland and MoltenVK
+ * Metal windows; returns false when the window has no supported surface or no
+ * surface could be created.
  */
 bool xemu_vk_present_create_surface(void *instance);
 
@@ -72,6 +73,14 @@ uint8_t *xemu_vk_present_read_pixels(const struct XGridFrameSurface *frame,
 
 /** Releases the swapchain, surface and presenter device objects. */
 void xemu_vk_present_cleanup(void);
+
+/*
+ * Serializes host queue submissions. The presenter and the renderer share one
+ * queue when the device exposes a single present-capable queue family queue;
+ * Vulkan requires external synchronization for every queue call.
+ */
+void xemu_vk_queue_lock(void);
+void xemu_vk_queue_unlock(void);
 
 #ifdef __cplusplus
 }

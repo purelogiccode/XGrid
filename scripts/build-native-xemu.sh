@@ -7,16 +7,18 @@
 # xemu/dist/ automatically, so a source checkout is ready to run the shell
 # without setting XGRID_CORE.
 #
-# Usage: bash scripts/build-native-xemu.sh [-j N] [--clean]
+# Usage: bash scripts/build-native-xemu.sh [-j N] [--clean] [--no-vulkan]
 #
 # Prerequisites are listed in docs/development/building.md. In short: a C/C++
 # toolchain, make, ninja, pkg-config, meson >= 1.5, Python 3 with PyYAML, and
 # the development headers for GLib, zlib, zstd, lz4, libepoxy, libusb, libpcap,
-# libsamplerate, GMP, SDL3 (3.4.x) and x264.
+# libsamplerate, GMP, SDL3 (3.4.x), Vulkan (loader plus wayland-client for a
+# Wayland-capable presenter) and x264.
 set -euo pipefail
 
 jobs=$(nproc 2>/dev/null || echo 12)
 clean=0
+vulkan=1
 
 usage() {
     sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
@@ -35,6 +37,10 @@ while [ $# -gt 0 ]; do
             ;;
         --clean)
             clean=1
+            shift
+            ;;
+        --no-vulkan)
+            vulkan=0
             shift
             ;;
         -h|--help)
@@ -101,6 +107,15 @@ for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap sample
     fi
 done
 
+if [ "$vulkan" -eq 1 ] && ! pkg-config --exists vulkan; then
+    echo "missing pkg-config dependency: vulkan (use --no-vulkan for an OpenGL-only build)" >&2
+    exit 1
+fi
+
+if [ "$vulkan" -eq 1 ] && ! pkg-config --exists wayland-client; then
+    echo "warning: wayland-client was not found; the Vulkan presenter is X11-only" >&2
+fi
+
 # x264 is optional: without it the core records MJPEG AVI instead of H.264 MP4.
 if ! pkg-config --exists x264; then
     echo "warning: x264 was not found; recording falls back to MJPEG AVI" >&2
@@ -114,11 +129,16 @@ fi
 # QEMU's optional Rust components are not part of XGrid. Keep them explicitly
 # disabled so the build does not require rustc; the generated build options are
 # re-read during `make` and would otherwise fail on a Rust-less host.
+vulkan_option=""
+if [ "$vulkan" -eq 1 ]; then
+    vulkan_option="-Dxgrid_vulkan=true"
+fi
+
 ./build.sh -j"$jobs" \
     --disable-werror --disable-docs --disable-guest-agent \
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
-    -Dzstd=enabled --enable-tools --disable-curl
+    -Dzstd=enabled --enable-tools --disable-curl $vulkan_option
 
 # xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
 # launches the product-named core only.

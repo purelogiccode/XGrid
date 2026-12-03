@@ -877,7 +877,9 @@ static void end_display_commands(PGRAPHState *pg, VkCommandBuffer cmd,
         .commandBufferCount = 1,
         .pCommandBuffers = &cmd,
     };
+    xemu_vk_queue_lock();
     VK_CHECK(vkQueueSubmit(queue, 1, &submit_info, disp->fence));
+    xemu_vk_queue_unlock();
     disp->fence_pending = true;
     nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_5);
 }

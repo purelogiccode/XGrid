@@ -1,0 +1,691 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/buffer.c b/xemu/hw/xbox/nv2a/pgraph/vk/buffer.c
+index d87c875a..f4bcdcab 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/buffer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/buffer.c
+@@ -75,6 +75,7 @@ void pgraph_vk_init_buffers(NV2AState *d)
+     r->storage_buffers[BUFFER_COMPUTE_DST] = (StorageBuffer){
+         .alloc_info = device_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT |
++                 VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+         .buffer_size = (1024 * 10) * (1024 * 10) * 8,
+     };
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/command.c b/xemu/hw/xbox/nv2a/pgraph/vk/command.c
+index 0e9fc9a2..b5c401d8 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/command.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/command.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "renderer.h"
++#include "ui/xemu-vk-present.h"
+ 
+ static void create_command_pool(PGRAPHState *pg)
+ {
+@@ -99,9 +100,11 @@ void pgraph_vk_end_single_time_commands(PGRAPHState *pg, VkCommandBuffer cmd)
+         .commandBufferCount = 1,
+         .pCommandBuffers = &cmd,
+     };
++    xemu_vk_queue_lock();
+     VK_CHECK(vkQueueSubmit(r->queue, 1, &submit_info, VK_NULL_HANDLE));
+     nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_AUX);
+     VK_CHECK(vkQueueWaitIdle(r->queue));
++    xemu_vk_queue_unlock();
+ 
+     r->in_aux_command_buffer = false;
+ }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/display.c b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+index 2bb9b7b5..f1c815fe 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -877,7 +877,9 @@ static void end_display_commands(PGRAPHState *pg, VkCommandBuffer cmd,
+         .commandBufferCount = 1,
+         .pCommandBuffers = &cmd,
+     };
++    xemu_vk_queue_lock();
+     VK_CHECK(vkQueueSubmit(queue, 1, &submit_info, disp->fence));
++    xemu_vk_queue_unlock();
+     disp->fence_pending = true;
+     nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_5);
+ }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
+index 6005c853..0cf85285 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -20,6 +20,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu/fast-hash.h"
+ #include "renderer.h"
++#include "ui/xemu-vk-present.h"
+ #include <math.h>
+ 
+ void pgraph_vk_draw_begin(NV2AState *d)
+@@ -1314,8 +1315,10 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
+         };
+         nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT);
+         vkResetFences(r->device, 1, &r->command_buffer_fence);
++        xemu_vk_queue_lock();
+         VK_CHECK(vkQueueSubmit(r->queue, ARRAY_SIZE(submit_infos), submit_infos,
+                                r->command_buffer_fence));
++        xemu_vk_queue_unlock();
+         r->submit_count += 1;
+ 
+         bool check_budget = false;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c b/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c
+index ecc8bb38..4fca34df 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c
+@@ -19,6 +19,7 @@
+ 
+ #include "debug.h"
+ #include "renderer.h"
++#include "ui/xemu-vk-present.h"
+ 
+ static GPUProperties pgraph_vk_gpu_properties;
+ 
+@@ -451,8 +452,10 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
+         .pCommandBuffers = &r->command_buffer,
+     };
+ 
++    xemu_vk_queue_lock();
+     VK_CHECK(vkQueueSubmit(r->queue, 1, &submit_info, VK_NULL_HANDLE));
+     VK_CHECK(vkQueueWaitIdle(r->queue));
++    xemu_vk_queue_unlock();
+ 
+     void *data;
+     VK_CHECK(
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+index c443514c..7c8d2f41 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -32,16 +32,6 @@ static char const *const validation_layers[] = {
+     "VK_LAYER_KHRONOS_validation",
+ };
+ 
+-static char const *const required_device_extensions[] = {
+-#ifdef WIN32
+-    VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME,
+-    VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME,
+-#else
+-    VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+-    VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
+-#endif
+-};
+-
+ static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
+     VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
+     VkDebugUtilsMessageTypeFlagsEXT messageType,
+@@ -132,18 +122,33 @@ add_extension_if_available(VkExtensionPropertiesArray *available_extensions,
+     return false;
+ }
+ 
+-static void
++static bool
+ add_optional_instance_extension_names(PGRAPHState *pg,
+                                       VkExtensionPropertiesArray *available_extensions,
+                                       StringArray *enabled_extension_names)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
++    bool portability_enumeration = false;
+ 
+     r->debug_utils_extension_enabled =
+         g_config.display.vulkan.validation_layers &&
+         add_extension_if_available(available_extensions, enabled_extension_names,
+                                    VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+ 
++#if defined(VK_USE_PLATFORM_METAL_EXT) && \
++    defined(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)
++    /*
++     * MoltenVK exposes a portability-subset device. The loader only returns it
++     * when the instance opts into portability enumeration.
++     */
++    if (is_extension_available(available_extensions,
++                               VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
++        g_array_append_val(enabled_extension_names,
++                           VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
++        portability_enumeration = true;
++    }
++#endif
++
+     /*
+      * A window surface is only needed when the display sink presents the
+      * Vulkan image itself. Headless runs and the shared-section sink do not
+@@ -160,6 +165,9 @@ add_optional_instance_extension_names(PGRAPHState *pg,
+ #endif
+ #if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+             VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME,
++#endif
++#if defined(VK_USE_PLATFORM_METAL_EXT)
++            VK_EXT_METAL_SURFACE_EXTENSION_NAME,
+ #endif
+         };
+ 
+@@ -171,6 +179,8 @@ add_optional_instance_extension_names(PGRAPHState *pg,
+             }
+         }
+     }
++
++    return portability_enumeration;
+ }
+ 
+ #if defined(VK_API_VERSION_1_4)
+@@ -219,8 +229,9 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
+     g_autoptr(StringArray) enabled_extension_names =
+         g_array_new(FALSE, FALSE, sizeof(char *));
+ 
+-    add_optional_instance_extension_names(pg, available_extensions,
+-                                          enabled_extension_names);
++    bool portability_enumeration =
++        add_optional_instance_extension_names(pg, available_extensions,
++                                              enabled_extension_names);
+ 
+     if (enabled_extension_names->len > 0) {
+         fprintf(stderr, "Enabled instance extensions:\n");
+@@ -235,9 +246,17 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
+         .pApplicationInfo = &app_info,
+         .enabledExtensionCount = enabled_extension_names->len,
+         .ppEnabledExtensionNames =
+-            &g_array_index(enabled_extension_names, const char *, 0),
++            enabled_extension_names->len > 0
++                ? &g_array_index(enabled_extension_names, const char *, 0)
++                : NULL,
+     };
+ 
++#if defined(VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR)
++    if (portability_enumeration) {
++        create_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
++    }
++#endif
++
+     enable_validation = g_config.display.vulkan.validation_layers;
+ 
+     VkValidationFeatureEnableEXT enables[] = {
+@@ -354,12 +373,7 @@ get_available_device_extensions(VkPhysicalDevice device)
+ 
+ static StringArray *get_required_device_extension_names(void)
+ {
+-    StringArray *extensions =
+-        g_array_sized_new(FALSE, FALSE, sizeof(char *),
+-                          ARRAY_SIZE(required_device_extensions));
+-
+-    g_array_append_vals(extensions, required_device_extensions,
+-                        ARRAY_SIZE(required_device_extensions));
++    StringArray *extensions = g_array_new(FALSE, FALSE, sizeof(char *));
+ 
+     if (xemu_vk_present_requested()) {
+         const char *swapchain = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+@@ -389,15 +403,6 @@ static bool check_device_support_required_extensions(VkPhysicalDevice device)
+     g_autoptr(VkExtensionPropertiesArray) available_extensions =
+         get_available_device_extensions(device);
+ 
+-    for (int i = 0; i < ARRAY_SIZE(required_device_extensions); i++) {
+-        if (!is_extension_available(available_extensions,
+-                                    required_device_extensions[i])) {
+-            fprintf(stderr, "required device extension not found: %s\n",
+-                    required_device_extensions[i]);
+-            return false;
+-        }
+-    }
+-
+     if (xemu_vk_present_requested() &&
+         !is_extension_available(available_extensions,
+                                 VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+@@ -570,6 +575,16 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+     g_autoptr(StringArray) enabled_extension_names =
+         get_required_device_extension_names();
+ 
++#if defined(VK_USE_PLATFORM_METAL_EXT) && \
++    defined(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME)
++    /*
++     * MoltenVK requires the portability subset extension to be enabled on the
++     * device. It is advertised by the portability-subset physical device.
++     */
++    add_extension_if_available(available_extensions, enabled_extension_names,
++                               VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
++#endif
++
+     add_optional_device_extension_names(pg, available_extensions,
+                                         enabled_extension_names);
+ 
+@@ -703,7 +718,9 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+         .pEnabledFeatures = &r->enabled_physical_device_features,
+         .enabledExtensionCount = enabled_extension_names->len,
+         .ppEnabledExtensionNames =
+-            &g_array_index(enabled_extension_names, const char *, 0),
++            enabled_extension_names->len > 0
++                ? &g_array_index(enabled_extension_names, const char *, 0)
++                : NULL,
+         .pNext = next_struct,
+     };
+ 
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 37419abf..75003740 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -41,8 +41,6 @@
+ #include "constants.h"
+ #include "glsl.h"
+ 
+-#define HAVE_EXTERNAL_MEMORY 1
+-
+ typedef struct QueueFamilyIndices {
+     int queue_family;
+     uint32_t queue_count;
+diff --git a/xemu/meson.build b/xemu/meson.build
+index e4beb86f..78d3396a 100644
+--- a/xemu/meson.build
++++ b/xemu/meson.build
+@@ -2399,15 +2399,31 @@ endif
+ 
+ vulkan = not_found
+ libglslang = not_found
++wayland_client = not_found
+ 
+ if get_option('xgrid_vulkan')
+   if host_os == 'windows'
+     vulkan = declare_dependency(compile_args: ['-DVK_USE_PLATFORM_WIN32_KHR'])
+   elif host_os == 'linux'
++    vulkan_deps = [dependency('vulkan')]
++    vulkan_args = ['-DVK_USE_PLATFORM_XLIB_KHR']
++    wayland_client = dependency('wayland-client', required: false)
++    if wayland_client.found()
++      vulkan_deps += wayland_client
++      vulkan_args += ['-DVK_USE_PLATFORM_WAYLAND_KHR']
++    endif
+     vulkan = declare_dependency(
+-      dependencies: dependency('vulkan'),
+-      compile_args: ['-DVK_USE_PLATFORM_XLIB_KHR'],
++      dependencies: vulkan_deps,
++      compile_args: vulkan_args,
+     )
++  elif host_os == 'darwin'
++    vulkan_loader = dependency('vulkan', required: false)
++    if vulkan_loader.found()
++      vulkan = declare_dependency(
++        dependencies: vulkan_loader,
++        compile_args: ['-DVK_USE_PLATFORM_METAL_EXT'],
++      )
++    endif
+   endif
+ endif
+ 
+@@ -2433,6 +2449,11 @@ if vulkan.found()
+     volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_WIN32_KHR=1')
+   elif host_os == 'linux'
+     volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_XLIB_KHR=1')
++    if wayland_client.found()
++      volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_WAYLAND_KHR=1')
++    endif
++  elif host_os == 'darwin'
++    volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_METAL_EXT=1')
+   endif
+   volk_subproj = cmake.subproject('volk', options: volk_opts)
+   volk = declare_dependency(compile_args: ['-DVK_NO_PROTOTYPES'],
+diff --git a/xemu/scripts/gen-license.py b/xemu/scripts/gen-license.py
+index aec974ff..928b0cd6 100644
+--- a/xemu/scripts/gen-license.py
++++ b/xemu/scripts/gen-license.py
+@@ -238,22 +238,6 @@ def head(self):
+         pkg_mac="libslirp",
+         pkg_ubuntu="libslirp-dev",
+     ),
+-    Lib(
+-        "imgui",
+-        "https://github.com/ocornut/imgui",
+-        mit,
+-        "https://raw.githubusercontent.com/ocornut/imgui/master/LICENSE.txt",
+-        ships_static=all_platforms,
+-        submodule=Submodule("subprojects/imgui.wrap"),
+-    ),
+-    Lib(
+-        "implot",
+-        "https://github.com/epezent/implot",
+-        mit,
+-        "https://raw.githubusercontent.com/epezent/implot/master/LICENSE",
+-        ships_static=all_platforms,
+-        submodule=Submodule("subprojects/implot.wrap"),
+-    ),
+     Lib(
+         "stb_image",
+         "https://github.com/nothings/stb",
+diff --git a/xemu/ui/xemu-vk-present-stub.c b/xemu/ui/xemu-vk-present-stub.c
+index 04aaedaf..3b252ee0 100644
+--- a/xemu/ui/xemu-vk-present-stub.c
++++ b/xemu/ui/xemu-vk-present-stub.c
+@@ -66,3 +66,11 @@ uint8_t *xemu_vk_present_read_pixels(const XGridFrameSurface *frame,
+ void xemu_vk_present_cleanup(void)
+ {
+ }
++
++void xemu_vk_queue_lock(void)
++{
++}
++
++void xemu_vk_queue_unlock(void)
++{
++}
+diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
+index 1fe6bc43..6d326721 100644
+--- a/xemu/ui/xemu-vk-present.cc
++++ b/xemu/ui/xemu-vk-present.cc
+@@ -44,10 +44,17 @@ extern "C" {
+ #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
+-#elif defined(VK_USE_PLATFORM_XLIB_KHR)
++#elif defined(__APPLE__)
++#include <SDL3/SDL_metal.h>
++#else
++#if defined(VK_USE_PLATFORM_XLIB_KHR)
+ #include <X11/Xlib.h>
+ #include <X11/Xutil.h>
+ #endif
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++#include <wayland-client.h>
++#endif
++#endif
+ 
+ namespace {
+ 
+@@ -602,6 +609,10 @@ struct Presenter {
+     uint32_t queue_family = 0;
+ 
+     VkSurfaceKHR surface = VK_NULL_HANDLE;
++#if defined(__APPLE__)
++    /* Owned Metal view backing the MoltenVK surface. */
++    SDL_MetalView metal_view = NULL;
++#endif
+     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
+     VkExtent2D extent = { 0, 0 };
+     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
+@@ -659,6 +670,29 @@ Presenter g_presenter;
+ static GMutex g_present_done_mutex;
+ static gsize g_present_done_mutex_ready;
+ 
++/* Serializes queue submissions when the presenter shares the renderer queue. */
++static GMutex g_queue_mutex;
++static gsize g_queue_mutex_ready;
++
++static void ensure_queue_mutex(void)
++{
++    if (g_once_init_enter(&g_queue_mutex_ready)) {
++        g_mutex_init(&g_queue_mutex);
++        g_once_init_leave(&g_queue_mutex_ready, 1);
++    }
++}
++
++extern "C" void xemu_vk_queue_lock(void)
++{
++    ensure_queue_mutex();
++    g_mutex_lock(&g_queue_mutex);
++}
++
++extern "C" void xemu_vk_queue_unlock(void)
++{
++    g_mutex_unlock(&g_queue_mutex);
++}
++
+ static void ensure_present_done_mutex(void)
+ {
+     if (g_once_init_enter(&g_present_done_mutex_ready)) {
+@@ -1234,6 +1268,24 @@ VkSurfaceFormatKHR choose_surface_format(
+     return formats[0];
+ }
+ 
++VkCompositeAlphaFlagBitsKHR
++choose_composite_alpha(const VkSurfaceCapabilitiesKHR &caps)
++{
++    static const VkCompositeAlphaFlagBitsKHR candidates[] = {
++        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
++        VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
++        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
++        VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
++    };
++
++    for (VkCompositeAlphaFlagBitsKHR candidate : candidates) {
++        if (caps.supportedCompositeAlpha & candidate) {
++            return candidate;
++        }
++    }
++    return VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++}
++
+ bool ensure_swapchain(int width, int height)
+ {
+     Presenter &p = g_presenter;
+@@ -1266,7 +1318,9 @@ bool ensure_swapchain(int width, int height)
+         return true;
+     }
+ 
++    xemu_vk_queue_lock();
+     vkDeviceWaitIdle(p.device);
++    xemu_vk_queue_unlock();
+     destroy_render_targets();
+ 
+     uint32_t format_count = 0;
+@@ -1327,7 +1381,7 @@ bool ensure_swapchain(int width, int height)
+     swapchain_info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+     swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+     swapchain_info.preTransform = caps.currentTransform;
+-    swapchain_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++    swapchain_info.compositeAlpha = choose_composite_alpha(caps);
+     swapchain_info.presentMode = present_mode;
+     swapchain_info.clipped = VK_TRUE;
+ 
+@@ -1654,7 +1708,10 @@ bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
+     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+     submit.commandBufferCount = 1;
+     submit.pCommandBuffers = &p.command_buffer;
+-    if (vkQueueSubmit(p.queue, 1, &submit, p.fence) != VK_SUCCESS ||
++    xemu_vk_queue_lock();
++    VkResult submit_result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
++    xemu_vk_queue_unlock();
++    if (submit_result != VK_SUCCESS ||
+         vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX) !=
+             VK_SUCCESS) {
+         vkDestroyBuffer(p.device, buffer, nullptr);
+@@ -1707,6 +1764,76 @@ extern "C" bool xemu_vk_present_requested(void)
+            xemu_get_main_window() != NULL && !xgrid_display_enabled();
+ }
+ 
++#if defined(VK_USE_PLATFORM_XLIB_KHR)
++static bool create_xlib_surface(SDL_Window *window)
++{
++    Presenter &p = g_presenter;
++    Display *display = (Display *)SDL_GetPointerProperty(
++        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
++        NULL);
++    Window xwindow = (Window)SDL_GetNumberProperty(
++        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
++    if (display == NULL || xwindow == 0) {
++        return false;
++    }
++
++    VkXlibSurfaceCreateInfoKHR info = {};
++    info.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
++    info.dpy = display;
++    info.window = xwindow;
++    return vkCreateXlibSurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
++           VK_SUCCESS;
++}
++#endif
++
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++static bool create_wayland_surface(SDL_Window *window)
++{
++    Presenter &p = g_presenter;
++    struct wl_display *display = (struct wl_display *)SDL_GetPointerProperty(
++        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
++        NULL);
++    struct wl_surface *surface = (struct wl_surface *)SDL_GetPointerProperty(
++        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER,
++        NULL);
++    if (display == NULL || surface == NULL) {
++        return false;
++    }
++
++    VkWaylandSurfaceCreateInfoKHR info = {};
++    info.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
++    info.display = display;
++    info.surface = surface;
++    return vkCreateWaylandSurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
++           VK_SUCCESS;
++}
++#endif
++
++#if defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
++static bool create_metal_surface(SDL_Window *window)
++{
++    Presenter &p = g_presenter;
++
++    if (p.metal_view == NULL) {
++        p.metal_view = SDL_Metal_CreateView(window);
++        if (p.metal_view == NULL) {
++            return false;
++        }
++    }
++
++    void *layer = SDL_Metal_GetLayer(p.metal_view);
++    if (layer == NULL) {
++        return false;
++    }
++
++    VkMetalSurfaceCreateInfoEXT info = {};
++    info.sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
++    info.pLayer = layer;
++    return vkCreateMetalSurfaceEXT(p.instance, &info, nullptr, &p.surface) ==
++           VK_SUCCESS;
++}
++#endif
++
+ extern "C" bool xemu_vk_present_create_surface(void *instance)
+ {
+     Presenter &p = g_presenter;
+@@ -1732,24 +1859,36 @@ extern "C" bool xemu_vk_present_create_surface(void *instance)
+     info.hwnd = hwnd;
+     return vkCreateWin32SurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
+            VK_SUCCESS;
+-#elif defined(VK_USE_PLATFORM_XLIB_KHR)
+-    Display *display = (Display *)SDL_GetPointerProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
+-        NULL);
+-    Window xwindow = (Window)SDL_GetNumberProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+-    if (display == NULL || xwindow == 0) {
+-        return false;
+-    }
+-
+-    VkXlibSurfaceCreateInfoKHR info = {};
+-    info.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
+-    info.dpy = display;
+-    info.window = xwindow;
+-    return vkCreateXlibSurfaceKHR(p.instance, &info, nullptr, &p.surface) ==
+-           VK_SUCCESS;
++#elif defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
++    return create_metal_surface(window);
+ #else
+-    (void)window;
++    const char *driver = SDL_GetCurrentVideoDriver();
++    bool wayland = driver != NULL && strcmp(driver, "wayland") == 0;
++
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++    if (wayland && create_wayland_surface(window)) {
++        return true;
++    }
++#endif
++#if defined(VK_USE_PLATFORM_XLIB_KHR)
++    if (!wayland && create_xlib_surface(window)) {
++        return true;
++    }
++#endif
++    /*
++     * SDL can create the window before the video driver name settles, and a
++     * user can force a backend. Try the other platform property as a fallback.
++     */
++#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
++    if (!wayland && create_wayland_surface(window)) {
++        return true;
++    }
++#endif
++#if defined(VK_USE_PLATFORM_XLIB_KHR)
++    if (wayland && create_xlib_surface(window)) {
++        return true;
++    }
++#endif
+     return false;
+ #endif
+ }
+@@ -1905,7 +2044,9 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         sent_present_done = true;
+     }
+ 
++    xemu_vk_queue_lock();
+     VkResult result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
++    xemu_vk_queue_unlock();
+     if (result == VK_SUCCESS && sent_present_done) {
+         p.present_done_count++;
+     }
+@@ -1924,7 +2065,9 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+     present.pSwapchains = &p.swapchain;
+     present.pImageIndices = &image_index;
+ 
++    xemu_vk_queue_lock();
+     result = vkQueuePresentKHR(p.queue, &present);
++    xemu_vk_queue_unlock();
+     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
+         /* The filter pass still owns the old swapchain images. */
+         (void)vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
+@@ -2031,7 +2174,9 @@ extern "C" void xemu_vk_present_cleanup(void)
+     Presenter &p = g_presenter;
+ 
+     if (p.device != VK_NULL_HANDLE) {
++        xemu_vk_queue_lock();
+         vkDeviceWaitIdle(p.device);
++        xemu_vk_queue_unlock();
+     }
+ 
+     destroy_render_targets();
+@@ -2119,6 +2264,12 @@ extern "C" void xemu_vk_present_cleanup(void)
+         vkDestroySurfaceKHR(p.instance, p.surface, nullptr);
+         p.surface = VK_NULL_HANDLE;
+     }
++#if defined(__APPLE__)
++    if (p.metal_view != NULL) {
++        SDL_Metal_DestroyView(p.metal_view);
++        p.metal_view = NULL;
++    }
++#endif
+ 
+     p.instance = VK_NULL_HANDLE;
+     p.physical_device = VK_NULL_HANDLE;
+diff --git a/xemu/ui/xemu-vk-present.h b/xemu/ui/xemu-vk-present.h
+index ca2cab5a..c564e928 100644
+--- a/xemu/ui/xemu-vk-present.h
++++ b/xemu/ui/xemu-vk-present.h
+@@ -33,8 +33,9 @@ bool xemu_vk_present_requested(void);
+ 
+ /**
+  * Creates the window surface on @p instance. Called by the Vulkan instance
+- * setup before device selection. Returns false when the window has no
+- * supported surface or no surface could be created.
++ * setup before device selection. Supports Win32, X11, Wayland and MoltenVK
++ * Metal windows; returns false when the window has no supported surface or no
++ * surface could be created.
+  */
+ bool xemu_vk_present_create_surface(void *instance);
+ 
+@@ -73,6 +74,14 @@ uint8_t *xemu_vk_present_read_pixels(const struct XGridFrameSurface *frame,
+ /** Releases the swapchain, surface and presenter device objects. */
+ void xemu_vk_present_cleanup(void);
+ 
++/*
++ * Serializes host queue submissions. The presenter and the renderer share one
++ * queue when the device exposes a single present-capable queue family queue;
++ * Vulkan requires external synchronization for every queue call.
++ */
++void xemu_vk_queue_lock(void);
++void xemu_vk_queue_unlock(void);
++
+ #ifdef __cplusplus
+ }
+ #endif

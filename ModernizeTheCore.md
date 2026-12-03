@@ -46,11 +46,11 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - Presentation is renderer-neutral and **windowed**, like RPCS3: the core opens
   its own game window and presents with its own swapchain. The Vulkan backend
   publishes its `VkImage`, runs the filter pass in Vulkan and presents through a
-  real Vulkan swapchain; OpenGL presents through its GL/DXGI swapchain. A
-  Vulkan launch initializes no GL context, and VGA/2D frames upload into the
-  Vulkan display image. The shell manages the launch and never receives a
-  frame. Reparented child-window embedding is parked because child windows
-  cannot host the Vulkan swapchain.
+  real Vulkan swapchain on Win32, X11, Wayland and MoltenVK Metal; OpenGL
+  presents through its GL/DXGI swapchain. A Vulkan launch initializes no GL
+  context, and VGA/2D frames upload into the Vulkan display image. The shell
+  manages the launch and never receives a frame. Reparented child-window
+  embedding is parked because child windows cannot host the Vulkan swapchain.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
 - The remaining process-global state is the host audio module, tracked under
@@ -65,8 +65,9 @@ reports no validation errors. The SPIR-V 1.6 `discard` path enables the
 demote-to-helper-invocation device feature, and the presenter hands the display
 image back to the renderer through a semaphore ring. A headless fixed-scene
 screenshot check compares GL and Vulkan captures and passes for a tested title
-on the Windows host. A Linux X11/Wayland run and a CI job are still
-missing.
+on the Windows host. The Linux X11 and Wayland runs now pass the same explicit
+synchronization validation with a windowed 3D frame and no errors; a CI job and
+the macOS run remain.
 
 ## Vulkan direct presentation
 
@@ -86,9 +87,10 @@ the remaining gaps:
    Vulkan renderer's GL offscreen context are deleted.
 3. **Readback.** Done: `pgraph_vk_read_display_pixels()` feeds screenshots and
    `xgrid_display_publish_rgba()` for the shared-section sink.
-4. **Surface and device.** Done for Win32: `VK_KHR_surface`,
-   `VK_KHR_win32_surface`, `VK_KHR_swapchain` and a second queue from the
-   present-capable family. Headless runs create no surface.
+4. **Surface and device.** Done for Win32, X11, Wayland and MoltenVK Metal:
+   `VK_KHR_surface` plus the platform surface extension, `VK_KHR_swapchain` and
+   a second queue from the present-capable family. Headless runs create no
+   surface.
 5. **Presenter.** Done: `ui/xemu-vk-present.cc` owns the swapchain, the filter
    pipeline and the presentation command buffers. The GLSL filter body is
    shared with `ui/xemu-present.cc`; the DAC palette lives in a uniform block.
@@ -111,7 +113,11 @@ the remaining gaps:
 10. **VGA upload.** Done: the 2D/VGA surface is converted to RGBA8 and uploaded
     into the Vulkan display image. Verified with the dashboard and a 3D title;
     the 3D path remains zero-copy.
-11. **X11/Wayland/macOS surfaces** and the `host/window` split from F1.
+11. **X11/Wayland/macOS surfaces.** Done: the presenter creates an Xlib
+    surface from the SDL X11 window, a Wayland surface from the SDL Wayland
+    window, and a MoltenVK Metal surface from SDL's Metal view. macOS enables
+    portability enumeration and the portability-subset device extension. The
+    `host/window` split from F1 remains parked.
 12. **GL-free Vulkan startup.** Done: a Vulkan launch creates a Vulkan window,
     skips the GL context and GL filter, and initializes only the selected
     renderer. Verified by the absence of the GL driver log on a Vulkan run and
@@ -132,14 +138,17 @@ Ordered by product impact:
 
 **Close the Vulkan backend (B4/B5/B8)**
 
-- [~] Explicit synchronization validation is clean on the Windows test host.
-      The fixed-scene GL/Vulkan screenshot comparison is available through
-      `scripts/frame-parity-check.ps1` (headless guest-frame limit plus a
-      core-side capture); it passes for a tested title on the Windows host.
-      The Linux run, a CI job and a dedicated deterministic test scene remain.
+- [~] Explicit synchronization validation is clean on the Windows and Linux
+      X11/Wayland hosts. The fixed-scene GL/Vulkan screenshot comparison is
+      available through `scripts/frame-parity-check.ps1` (headless guest-frame
+      limit plus a core-side capture); it passes for a tested title on the
+      Windows host. A CI job and a dedicated deterministic test scene remain.
 - [~] Complete the present handoff: the Vulkan display pass and the GL present
       are fenced, but the Vulkan 3D flip still drains the renderer queue.
-- [ ] X11, Wayland and macOS surfaces; the `host/window` split.
+- [x] X11 and Wayland surfaces. The Win32 path is in the product; the X11 and
+      Wayland paths are verified with a windowed 3D frame under explicit
+      synchronization validation. The macOS MoltenVK Metal path is implemented
+      and needs its verification run; the `host/window` split stays with F1.
 - [ ] Restart-based fallback when Vulkan device creation fails; a Vulkan
       launch has no GL context to switch to in-process.
 
@@ -290,11 +299,17 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       overwrites the display image, and SPIR-V 1.6 discard shaders enable
       `shaderDemoteToHelperInvocation`; GL releases one pass later on its own
       fence instead of calling `glFinish()`. A fixed-scene GL/Vulkan screenshot
-      comparison exists and passes for a tested title on the Windows host.
-      Remaining: X11/Wayland/macOS surfaces, long-run stability, the Vulkan 3D
-      flip drain in `pgraph_vk_finish(PRESENTING)` and a restart-based
-      device-failure fallback. The D3D11 bridge and embedding experiments are
-      withdrawn.
+      comparison exists and passes for a tested title on the Windows host. The
+      presenter now creates Win32, X11, Wayland and MoltenVK Metal surfaces from
+      the SDL window; a Vulkan build no longer requires the unused external
+      memory/semaphore device extensions. The Linux X11 and Wayland runs load
+      the Khronos layer with explicit synchronization validation and present a
+      windowed 3D frame with no validation errors; that pass found and fixed a
+      missing `TRANSFER_SRC` usage and unsynchronized queue use when the device
+      exposes only one queue. Remaining: the macOS verification run, long-run
+      stability, the Vulkan 3D flip drain in `pgraph_vk_finish(PRESENTING)` and
+      a restart-based device-failure fallback. The D3D11 bridge and embedding
+      experiments are withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
@@ -320,9 +335,12 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
       *Status:* the product uses separate game windows like RPCS3. Windows
       presents OpenGL through DXGI and Vulkan through its own Win32 swapchain;
-      Linux X11 uses the same SDL window. Wayland and macOS need verification.
-      The `host/window` abstraction and child-window embedding are parked; the
-      overlay and D3D11 bridge experiments were withdrawn.
+      the Vulkan presenter creates X11, Wayland and MoltenVK Metal surfaces
+      from the SDL window, and Linux and macOS keep the core's top-level SDL
+      window. Linux X11 and Wayland are verified with a windowed Vulkan 3D
+      frame and explicit synchronization validation; macOS verification
+      remains. The `host/window` abstraction and child-window embedding are
+      parked; the overlay and D3D11 bridge experiments were withdrawn.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -546,18 +564,18 @@ E1/E2 live in `media/xgrid-media*.c` and are covered by `test-xgrid-media`,
 F4 is enforced by `.github/scripts/host_include_check.py`, and H1/H3 are
 enforced by `scripts/package-verify.ps1` and `release.yml`.
 
-B4/B5/B8 stay in progress until platform surfaces, the Linux/dedicated-scene
-parity run and the Vulkan 3D flip drain land. The Win32 Vulkan swapchain,
-GL-free startup, VGA upload, the synchronization-valid 3D present path, both
-present fences and the Windows fixed-scene screenshot comparison are already in
-the product path.
+B4/B5/B8 stay in progress until the macOS verification run, the
+Linux/dedicated-scene parity run and the Vulkan 3D flip drain land. The Win32
+and Linux X11/Wayland Vulkan swapchains, GL-free startup, VGA upload, the
+synchronization-valid 3D present path, both present fences and the Windows
+fixed-scene screenshot comparison are already in the product path.
 
 ## Order of work
 
 1. **Vulkan validation and parity** - explicit synchronization validation is
-   clean on Windows and the fixed-scene GL/Vulkan screenshot check passes for a
-   tested title; add the Linux/CI runs and a dedicated deterministic scene to
-   finish the functional B4/B5 path.
+   clean on Windows and on Linux X11/Wayland; the fixed-scene GL/Vulkan
+   screenshot check passes for a tested title. Add the macOS run, a CI job and
+   a dedicated deterministic scene to finish the functional B4/B5 path.
 2. **Present handoff and renderer performance** - the Vulkan display pass and
    the GL present are fenced, and the presenter returns the display image
    through a semaphore ring; remove the remaining Vulkan 3D flip drain, then

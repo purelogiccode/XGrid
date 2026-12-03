@@ -2399,15 +2399,31 @@ endif
 
 vulkan = not_found
 libglslang = not_found
+wayland_client = not_found
 
 if get_option('xgrid_vulkan')
   if host_os == 'windows'
     vulkan = declare_dependency(compile_args: ['-DVK_USE_PLATFORM_WIN32_KHR'])
   elif host_os == 'linux'
+    vulkan_deps = [dependency('vulkan')]
+    vulkan_args = ['-DVK_USE_PLATFORM_XLIB_KHR']
+    wayland_client = dependency('wayland-client', required: false)
+    if wayland_client.found()
+      vulkan_deps += wayland_client
+      vulkan_args += ['-DVK_USE_PLATFORM_WAYLAND_KHR']
+    endif
     vulkan = declare_dependency(
-      dependencies: dependency('vulkan'),
-      compile_args: ['-DVK_USE_PLATFORM_XLIB_KHR'],
+      dependencies: vulkan_deps,
+      compile_args: vulkan_args,
     )
+  elif host_os == 'darwin'
+    vulkan_loader = dependency('vulkan', required: false)
+    if vulkan_loader.found()
+      vulkan = declare_dependency(
+        dependencies: vulkan_loader,
+        compile_args: ['-DVK_USE_PLATFORM_METAL_EXT'],
+      )
+    endif
   endif
 endif
 
@@ -2433,6 +2449,11 @@ if vulkan.found()
     volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_WIN32_KHR=1')
   elif host_os == 'linux'
     volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_XLIB_KHR=1')
+    if wayland_client.found()
+      volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_WAYLAND_KHR=1')
+    endif
+  elif host_os == 'darwin'
+    volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_METAL_EXT=1')
   endif
   volk_subproj = cmake.subproject('volk', options: volk_opts)
   volk = declare_dependency(compile_args: ['-DVK_NO_PROTOTYPES'],

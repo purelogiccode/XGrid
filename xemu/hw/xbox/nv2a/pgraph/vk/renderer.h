@@ -41,8 +41,6 @@
 #include "constants.h"
 #include "glsl.h"
 
-#define HAVE_EXTERNAL_MEMORY 1
-
 typedef struct QueueFamilyIndices {
     int queue_family;
     uint32_t queue_count;

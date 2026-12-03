@@ -52,8 +52,10 @@ xemu/dist/xgrid-core.json
 xemu/dist/LICENSE.txt
 ```
 
-Vulkan is built by default on Windows; pass `-NoVulkan` for an OpenGL-only core.
-Use `-Clean` for a clean rebuild.
+Vulkan is built by default on Windows and Linux; pass `-NoVulkan` or
+`--no-vulkan` for an OpenGL-only core. The macOS script builds OpenGL by
+default and takes `--vulkan` when MoltenVK and the Vulkan loader are installed.
+Use `-Clean`/`--clean` for a clean rebuild.
 
 ## Run
 

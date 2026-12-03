@@ -239,22 +239,6 @@ LIBS = [
         pkg_ubuntu="libslirp-dev",
     ),
     Lib(
-        "imgui",
-        "https://github.com/ocornut/imgui",
-        mit,
-        "https://raw.githubusercontent.com/ocornut/imgui/master/LICENSE.txt",
-        ships_static=all_platforms,
-        submodule=Submodule("subprojects/imgui.wrap"),
-    ),
-    Lib(
-        "implot",
-        "https://github.com/epezent/implot",
-        mit,
-        "https://raw.githubusercontent.com/epezent/implot/master/LICENSE",
-        ships_static=all_platforms,
-        submodule=Submodule("subprojects/implot.wrap"),
-    ),
-    Lib(
         "stb_image",
         "https://github.com/nothings/stb",
         mit,

@@ -32,16 +32,6 @@ static char const *const validation_layers[] = {
     "VK_LAYER_KHRONOS_validation",
 };
 
-static char const *const required_device_extensions[] = {
-#ifdef WIN32
-    VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME,
-    VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME,
-#else
-    VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
-    VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
-#endif
-};
-
 static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
     VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
     VkDebugUtilsMessageTypeFlagsEXT messageType,
@@ -132,17 +122,32 @@ add_extension_if_available(VkExtensionPropertiesArray *available_extensions,
     return false;
 }
 
-static void
+static bool
 add_optional_instance_extension_names(PGRAPHState *pg,
                                       VkExtensionPropertiesArray *available_extensions,
                                       StringArray *enabled_extension_names)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+    bool portability_enumeration = false;
 
     r->debug_utils_extension_enabled =
         g_config.display.vulkan.validation_layers &&
         add_extension_if_available(available_extensions, enabled_extension_names,
                                    VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+
+#if defined(VK_USE_PLATFORM_METAL_EXT) && \
+    defined(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)
+    /*
+     * MoltenVK exposes a portability-subset device. The loader only returns it
+     * when the instance opts into portability enumeration.
+     */
+    if (is_extension_available(available_extensions,
+                               VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
+        g_array_append_val(enabled_extension_names,
+                           VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+        portability_enumeration = true;
+    }
+#endif
 
     /*
      * A window surface is only needed when the display sink presents the
@@ -161,6 +166,9 @@ add_optional_instance_extension_names(PGRAPHState *pg,
 #if defined(VK_USE_PLATFORM_WAYLAND_KHR)
             VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME,
 #endif
+#if defined(VK_USE_PLATFORM_METAL_EXT)
+            VK_EXT_METAL_SURFACE_EXTENSION_NAME,
+#endif
         };
 
         for (int i = 0; i < ARRAY_SIZE(surface_extensions); i++) {
@@ -171,6 +179,8 @@ add_optional_instance_extension_names(PGRAPHState *pg,
             }
         }
     }
+
+    return portability_enumeration;
 }
 
 #if defined(VK_API_VERSION_1_4)
@@ -219,8 +229,9 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
     g_autoptr(StringArray) enabled_extension_names =
         g_array_new(FALSE, FALSE, sizeof(char *));
 
-    add_optional_instance_extension_names(pg, available_extensions,
-                                          enabled_extension_names);
+    bool portability_enumeration =
+        add_optional_instance_extension_names(pg, available_extensions,
+                                              enabled_extension_names);
 
     if (enabled_extension_names->len > 0) {
         fprintf(stderr, "Enabled instance extensions:\n");
@@ -235,8 +246,16 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
         .pApplicationInfo = &app_info,
         .enabledExtensionCount = enabled_extension_names->len,
         .ppEnabledExtensionNames =
-            &g_array_index(enabled_extension_names, const char *, 0),
+            enabled_extension_names->len > 0
+                ? &g_array_index(enabled_extension_names, const char *, 0)
+                : NULL,
     };
+
+#if defined(VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR)
+    if (portability_enumeration) {
+        create_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+    }
+#endif
 
     enable_validation = g_config.display.vulkan.validation_layers;
 
@@ -354,12 +373,7 @@ get_available_device_extensions(VkPhysicalDevice device)
 
 static StringArray *get_required_device_extension_names(void)
 {
-    StringArray *extensions =
-        g_array_sized_new(FALSE, FALSE, sizeof(char *),
-                          ARRAY_SIZE(required_device_extensions));
-
-    g_array_append_vals(extensions, required_device_extensions,
-                        ARRAY_SIZE(required_device_extensions));
+    StringArray *extensions = g_array_new(FALSE, FALSE, sizeof(char *));
 
     if (xemu_vk_present_requested()) {
         const char *swapchain = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
@@ -388,15 +402,6 @@ static bool check_device_support_required_extensions(VkPhysicalDevice device)
 {
     g_autoptr(VkExtensionPropertiesArray) available_extensions =
         get_available_device_extensions(device);
-
-    for (int i = 0; i < ARRAY_SIZE(required_device_extensions); i++) {
-        if (!is_extension_available(available_extensions,
-                                    required_device_extensions[i])) {
-            fprintf(stderr, "required device extension not found: %s\n",
-                    required_device_extensions[i]);
-            return false;
-        }
-    }
 
     if (xemu_vk_present_requested() &&
         !is_extension_available(available_extensions,
@@ -570,6 +575,16 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     g_autoptr(StringArray) enabled_extension_names =
         get_required_device_extension_names();
 
+#if defined(VK_USE_PLATFORM_METAL_EXT) && \
+    defined(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME)
+    /*
+     * MoltenVK requires the portability subset extension to be enabled on the
+     * device. It is advertised by the portability-subset physical device.
+     */
+    add_extension_if_available(available_extensions, enabled_extension_names,
+                               VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
+#endif
+
     add_optional_device_extension_names(pg, available_extensions,
                                         enabled_extension_names);
 
@@ -703,7 +718,9 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
         .pEnabledFeatures = &r->enabled_physical_device_features,
         .enabledExtensionCount = enabled_extension_names->len,
         .ppEnabledExtensionNames =
-            &g_array_index(enabled_extension_names, const char *, 0),
+            enabled_extension_names->len > 0
+                ? &g_array_index(enabled_extension_names, const char *, 0)
+                : NULL,
         .pNext = next_struct,
     };
 

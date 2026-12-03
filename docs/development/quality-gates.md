@@ -272,6 +272,15 @@ The layer is staged in `wt-data/vk-layer` on the Windows test host; point
 `VK_LAYER_PATH` at another installation when needed. This is a development and
 release-host check because hosted CI runners have no GPU surface.
 
+On a Linux GPU host the same check runs the core directly with
+`[display.vulkan] validation_layers = true` in the launch TOML. An X11 run must
+log `VK_KHR_xlib_surface`; a Wayland run (start a compositor and set
+`SDL_VIDEODRIVER=wayland`) must log `VK_KHR_wayland_surface`. Both must reach
+`[vk present] first frame presented` without a `Validation Error`, `VUID-` or
+`SYNC-` message. The X11 and Wayland platform checks are manual because hosted
+runners have no Vulkan surface; set `VK_ICD_FILENAMES` to the real GPU ICD or to
+lavapipe for a code-path check.
+
 `scripts/frame-parity-check.ps1` compares a fixed scene between OpenGL and
 Vulkan. It runs both renderers with `--guest-frames`, captures the core's final
 picture with `--screenshot`, and passes on byte-identical PNGs or within the

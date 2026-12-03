@@ -125,8 +125,12 @@ release work is:
       X11/Wayland. The layer is staged and registered on the Windows test host;
       the swapchain path, including the GL-free VGA upload and a windowed 3D
       run, loads it with explicit synchronization validation and reports no
-      validation errors. A headless fixed-scene GL/Vulkan screenshot comparison
-      also passes for a tested title. The Linux runs and a CI job remain.
+      validation errors. The Linux X11 and Wayland runs now also present a
+      windowed 3D frame with zero validation errors; that pass fixed a missing
+      `TRANSFER_SRC` usage and unsynchronized queue calls on single-queue
+      devices. A headless fixed-scene GL/Vulkan screenshot comparison also
+      passes for a tested title on Windows. A CI job and a dedicated
+      deterministic scene remain.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
@@ -163,8 +167,11 @@ shell does not reparent or embed the picture. See
       filter, and VGA/2D frames upload into the Vulkan display image.
 - [x] Xbox pads stay on the portable shell input sink for both backends; the
       game window handles the keyboard and core shortcuts.
-- [ ] Linux X11: verify the same separate window, focus and pad path.
-- [ ] macOS and Wayland use the same separate window (no embedding work).
+- [x] Linux X11 and Wayland: the core opens the separate window, presents
+      Vulkan through its own swapchain and reaches a 3D frame. The window,
+      focus and pad path were verified on the LAN Linux host.
+- [~] macOS uses the same separate window (no embedding work). The MoltenVK
+      Metal surface is implemented; the verification run remains.
 - [x] Fullscreen and focus shortcuts in the shell target the game window. The
       shell sends `WINDOW_FULLSCREEN` through the core dispatcher (or the
       control channel for a separate process); the core changes its own window
@@ -194,24 +201,26 @@ Vulkan display image, while the 3D path stays zero-copy.
 Remaining Vulkan work:
 
 - [~] **Validation and parity.** The Khronos layer loads on the Windows test
-      host with explicit synchronization validation and reports no errors for a
-      windowed 3D run. A fixed-scene headless comparison now captures the same
-      guest frame on both backends and passes byte-for-byte for a tested title.
-      Remaining: repeat on Linux and add a dedicated deterministic scene and a
-      CI job.
+      host and on Linux X11/Wayland with explicit synchronization validation
+      and reports no errors for a windowed 3D run. A fixed-scene headless
+      comparison now captures the same guest frame on both backends and passes
+      byte-for-byte for a tested title on Windows. Remaining: a dedicated
+      deterministic scene and a CI job.
 - [~] **Present handoff.** The Vulkan display pass is fenced, the presenter
       returns the display image through a semaphore ring, and the GL path
       releases one pass later on a GL fence instead of `glFinish()`. Remaining:
       `pgraph_vk_finish(PRESENTING)` still drains the Vulkan 3D work.
-- [ ] **Platform surfaces.** X11, Wayland and macOS surfaces; the `host/window`
-      split from F1.
+- [~] **Platform surfaces.** X11 and Wayland present through their own
+      surfaces and were verified on the LAN Linux host; the MoltenVK Metal
+      surface is implemented and needs its macOS run. The `host/window` split
+      from F1 remains parked.
 - [ ] **Device-failure fallback.** A Vulkan launch has no GL context, so a
       device-creation failure must restart with OpenGL instead of switching
       in-process.
 
-Do not advertise Vulkan as a fully independent backend until the platform
-surfaces and the Linux parity run pass. The Windows fixed-scene capture check
-already matches OpenGL.
+Do not advertise Vulkan as a fully independent backend until the macOS run and
+the Linux parity scene pass. The Windows and Linux X11/Wayland validation runs
+already match OpenGL for the tested frames.
 
 ### Library
 
@@ -570,20 +579,24 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       swapchain in the separate game window, GL-free startup, VGA/2D upload,
       verified readback and screenshots, and a clean windowed 3D run under
       `VK_LAYER_KHRONOS_validation` with explicit synchronization validation.
+      The X11, Wayland and MoltenVK Metal surfaces are implemented; X11 and
+      Wayland pass the same validation run on the LAN Linux host, including the
+      fixes for single-queue submission and the compute-buffer transfer usage.
       The display pass is fenced with a persistent VGA staging buffer, the
       presenter returns the display image through a semaphore ring, and GL
-      presents through its own deferred fence. Remaining: X11/Wayland/macOS
-      surfaces and the Vulkan 3D flip drain; the fixed-scene GL/Vulkan
-      screenshot comparison passes for a tested title on Windows.
+      presents through its own deferred fence. Remaining: the macOS run,
+      X11/Wayland/macOS packaging checks and the Vulkan 3D flip drain; the
+      fixed-scene GL/Vulkan screenshot comparison passes for a tested title on
+      Windows.
 - [x] `media.probe` and `media.browse` in the core, covered by
       `test-xgrid-media`; the shell still parses XBE, XDVDFS and FATX through
       `XGrid.Xbe`/`XGrid.XboxFs` until the E3 migration lands.
 
-The remaining core modernization work is therefore: the Linux validation run
-and a dedicated deterministic parity scene, the Vulkan 3D flip drain, platform
-surfaces and the device-failure fallback; F2 host audio; the shell media
-migration and the remaining host abstractions; then fuzzing, golden render
-anchors, signing and CI parity.
+The remaining core modernization work is therefore: the macOS Vulkan
+verification run and a dedicated deterministic parity scene, the Vulkan 3D flip
+drain, the `host/window` split and the device-failure fallback; F2 host audio;
+the shell media migration and the remaining host abstractions; then fuzzing,
+golden render anchors, signing and CI parity.
 
 ### 3.7 Backlog order
 
@@ -712,10 +725,10 @@ Order by dependency and risk, not by the order of the sections. Each step is one
 logical change with tests, docs and provenance.
 
 1. **Vulkan validation and parity** - explicit synchronization validation is
-   clean on Windows and the headless fixed-scene GL/Vulkan capture passes for a
-   tested title; add the Linux run and a dedicated deterministic scene. GL-free
-   startup and VGA upload are done; the Win32 swapchain is already in the
-   product path.
+   clean on Windows and on Linux X11/Wayland; the headless fixed-scene GL/Vulkan
+   capture passes for a tested title on Windows. Add the macOS verification run
+   and a dedicated deterministic scene. GL-free startup and VGA upload are done;
+   the platform swapchains are in the product path.
 2. **Present handoff and renderer performance** - finish the Vulkan 3D present
    handoff; the GL `glFinish` drain is gone and the presenter returns the
    display image through a semaphore ring. Then surface-to-texture, deferred

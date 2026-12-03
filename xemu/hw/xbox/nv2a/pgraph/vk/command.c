@@ -18,6 +18,7 @@
  */
 
 #include "renderer.h"
+#include "ui/xemu-vk-present.h"
 
 static void create_command_pool(PGRAPHState *pg)
 {
@@ -99,9 +100,11 @@ void pgraph_vk_end_single_time_commands(PGRAPHState *pg, VkCommandBuffer cmd)
         .commandBufferCount = 1,
         .pCommandBuffers = &cmd,
     };
+    xemu_vk_queue_lock();
     VK_CHECK(vkQueueSubmit(r->queue, 1, &submit_info, VK_NULL_HANDLE));
     nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_AUX);
     VK_CHECK(vkQueueWaitIdle(r->queue));
+    xemu_vk_queue_unlock();
 
     r->in_aux_command_buffer = false;
 }

@@ -53,7 +53,8 @@ the lock with `-Write` only after reviewing the package changes. See
   0.61), so use a virtual environment when in doubt.
 - Python modules: PyYAML, plus `tomli` on Python older than 3.11.
 - Development headers: GLib, zlib, zstd, lz4, libepoxy, libusb, libpcap,
-  libsamplerate, GMP, SDL3, libx264 and the X11 libraries.
+  libsamplerate, GMP, SDL3, libx264, the Vulkan loader and the X11/Wayland
+  client libraries.
 
 On Ubuntu 22.04 the tested package set is:
 
@@ -65,7 +66,8 @@ sudo apt install build-essential ninja-build pkg-config cmake \
   libusb-1.0-0-dev libpcap-dev libasound2-dev libpulse-dev libx11-dev \
   libxext-dev libxrandr-dev libxi-dev libxcursor-dev libxfixes-dev \
   libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev \
-  libsamplerate0-dev libgmp-dev libx264-dev
+  libsamplerate0-dev libgmp-dev libx264-dev libvulkan-dev \
+  libwayland-dev wayland-protocols libdecor-0-dev
 ```
 
 The core needs SDL3 3.4.x. Ubuntu 22.04 does not package it, so build it once:
@@ -171,9 +173,9 @@ bash scripts/build-native-xemu.sh
 The script checks the toolchain, runs xemu's `build.sh` with the XGrid media
 drivers, builds `qemu-img`/`qemu-io` for the media checks, and writes the
 renderer/audio manifest beside the core. Use `-j N` to set the job count and
-`--clean` for a clean rebuild. The script leaves `xgrid_vulkan` off; add
-`-Dxgrid_vulkan=true` to the underlying Meson configure when the Vulkan
-dependencies are installed.
+`--clean` for a clean rebuild. Vulkan is enabled when the loader and headers are
+present; pass `--no-vulkan` for an OpenGL-only core. The Vulkan presenter
+supports X11 and Wayland when `wayland-client` is installed at build time.
 
 The Linux build is the standalone core. The in-process `xgrid_core` library and
 four save-state slots remain Windows-only; on Linux the shell launches the core
@@ -272,8 +274,8 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
 - The in-process core and the Windows display sink are Windows-only for the
-  normal shell UI. Linux X11 embeds the separate core window; Wayland and macOS
-  keep a separate window. Host pads travel through the portable input sink when
+  normal shell UI. The core opens its own window on Linux and macOS; the shell
+  does not reparent it. Host pads travel through the portable input sink when
   the shell hosts the picture (Windows and Linux X11); Wayland and macOS use
   the core's SDL input. The shell still owns
   the library, settings and diagnostics. Pause/step, speed, save states, disc
@@ -289,6 +291,10 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
       libpcap libsamplerate gmp sdl3 x264
   bash scripts/build-native-xemu-macos.sh
   ```
+
+  Add `molten-vk vulkan-loader` to the Homebrew list and pass `--vulkan` to
+  build the Vulkan renderer on macOS. The presenter publishes through a
+  MoltenVK Metal surface; the default build remains OpenGL-only.
 
   The script writes `xemu/dist/XGridCore`, `xgrid-core.json` and `LICENSE.txt`.
   `scripts/build-macos-dmg.sh` then bundles the Homebrew dylibs, assembles
@@ -306,7 +312,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 | `Dependency "samplerate" not found` | Install `libsamplerate0-dev`. |
 | `Dependency "gmp" not found` | Install `libgmp-dev`. |
 | `ModuleNotFoundError: No module named 'yaml'` | Install PyYAML into the Python that runs meson. |
-| Vulkan not listed after build | The core was built with `-NoVulkan`, or the Vulkan subprojects could not be fetched. Re-run without it; OpenGL still builds. |
+| Vulkan not listed after build | The core was built with `-NoVulkan`/`--no-vulkan`, the macOS build did not pass `--vulkan`, or the Vulkan dependencies/subprojects could not be fetched. Re-run with Vulkan enabled; OpenGL still builds. |
 | `xgrid_core.dll` missing | Build the `xgrid_core` target; check `wt-data/xemu-build.log`. |
 | Shell cannot find the core | Set **Emulator binary** or `XGRID_CORE`. |
 

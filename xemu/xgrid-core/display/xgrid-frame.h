@@ -13,6 +13,7 @@
 #ifndef XGRID_FRAME_H
 #define XGRID_FRAME_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /** Frame surface layout version. Version 2 adds the Vulkan description. */

@@ -5,16 +5,20 @@
 # docs/development/building.md. The script writes xemu/dist/XGridCore, its
 # capability manifest and LICENSE.txt; use scripts/build-macos-dmg.sh to make
 # the .app and bundle the Homebrew dylibs.
+#
+# Usage: bash scripts/build-native-xemu-macos.sh [-j N] [--vulkan]
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 tree=$root/xemu
 jobs=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
+vulkan=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
         -j) jobs=$2; shift 2 ;;
         -j*) jobs=${1#-j}; shift ;;
+        --vulkan) vulkan=1; shift ;;
         -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
@@ -45,6 +49,16 @@ for package in sdl3 glib-2.0 zlib libzstd liblz4 epoxy libusb-1.0 libpcap sample
     fi
 done
 
+vulkan_option="-Dxgrid_vulkan=false"
+if [ "$vulkan" -eq 1 ]; then
+    if ! pkg-config --exists vulkan; then
+        echo "missing pkg-config dependency: vulkan" >&2
+        echo "install MoltenVK and the Vulkan loader: brew install molten-vk vulkan-loader" >&2
+        exit 1
+    fi
+    vulkan_option="-Dxgrid_vulkan=true"
+fi
+
 # GitHub's macOS image aborts inside QEMU's entitlement custom step (Rez,
 # SetFile and codesign), so build the unsigned executable and ad-hoc sign it.
 # The Finder icon and the HVF entitlement are not used by the Xbox core; the
@@ -64,7 +78,7 @@ cd "$tree"
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
     --disable-curl --disable-cocoa \
-    -Dzstd=enabled --enable-tools -Dxgrid_vulkan=false -Dxgrid_d3d11=false
+    -Dzstd=enabled --enable-tools $vulkan_option -Dxgrid_d3d11=false
 
 # configure recreates the Meson venv; its build helpers import PyYAML.
 if [ -x build/pyvenv/bin/python ]; then

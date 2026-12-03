@@ -129,6 +129,13 @@ jobs:
           python3 .github/scripts/test_host_include_check.py
           python3 .github/scripts/host_include_check.py
 
+      - name: Ensure the Vulkan and Wayland build dependencies
+        run: |
+          if ! pkg-config --exists vulkan || ! pkg-config --exists wayland-client; then
+            sudo apt-get update
+            sudo apt-get install -y libvulkan-dev libwayland-dev wayland-protocols
+          fi
+
       - name: Build xemu core
         run: bash scripts/build-native-xemu.sh -j"$(nproc)"
 

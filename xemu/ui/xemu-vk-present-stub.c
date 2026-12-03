@@ -66,3 +66,11 @@ uint8_t *xemu_vk_present_read_pixels(const XGridFrameSurface *frame,
 void xemu_vk_present_cleanup(void)
 {
 }
+
+void xemu_vk_queue_lock(void)
+{
+}
+
+void xemu_vk_queue_unlock(void)
+{
+}

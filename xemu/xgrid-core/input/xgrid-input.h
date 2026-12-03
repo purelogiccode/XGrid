@@ -33,6 +33,7 @@
 #define XGRID_INPUT_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /** Number of pads the shell publishes, one per Xbox port. */

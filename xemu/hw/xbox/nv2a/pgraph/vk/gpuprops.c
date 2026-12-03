@@ -19,6 +19,7 @@
 
 #include "debug.h"
 #include "renderer.h"
+#include "ui/xemu-vk-present.h"
 
 static GPUProperties pgraph_vk_gpu_properties;
 
@@ -451,8 +452,10 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
         .pCommandBuffers = &r->command_buffer,
     };
 
+    xemu_vk_queue_lock();
     VK_CHECK(vkQueueSubmit(r->queue, 1, &submit_info, VK_NULL_HANDLE));
     VK_CHECK(vkQueueWaitIdle(r->queue));
+    xemu_vk_queue_unlock();
 
     void *data;
     VK_CHECK(

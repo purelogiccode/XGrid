@@ -20,6 +20,7 @@
 #include "qemu/osdep.h"
 #include "qemu/fast-hash.h"
 #include "renderer.h"
+#include "ui/xemu-vk-present.h"
 #include <math.h>
 
 void pgraph_vk_draw_begin(NV2AState *d)
@@ -1314,8 +1315,10 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
         };
         nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT);
         vkResetFences(r->device, 1, &r->command_buffer_fence);
+        xemu_vk_queue_lock();
         VK_CHECK(vkQueueSubmit(r->queue, ARRAY_SIZE(submit_infos), submit_infos,
                                r->command_buffer_fence));
+        xemu_vk_queue_unlock();
         r->submit_count += 1;
 
         bool check_budget = false;

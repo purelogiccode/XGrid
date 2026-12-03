@@ -53,7 +53,7 @@ and renderers.
 | Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture with in-process hosting; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
-| macOS core | Apple Silicon only; OpenGL/NULL, separate SDL window |
+| macOS core | Apple Silicon only; OpenGL/NULL by default, Vulkan through MoltenVK when the core is built with `--vulkan`; separate SDL window |
 
 ## Sega Chihiro
 
@@ -77,7 +77,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the fully integrated host** | In-process hosting, core-side video/input recording and guest memory are Windows-only. Linux X11 embeds the separate core picture and macOS/Wayland keep their own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
+| **Windows is the fully integrated host** | In-process hosting, core-side video/input recording and guest memory are Windows-only. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
 | **Control-channel features** | Pause/step, speed, save states, disc changes and screenshots work in-process and in the separate process through the local control channel. Video/input recording, instant replay and guest memory access still require in-process hosting. |
 | **Separate-process presentation settings** | Presentation filters, colour/geometry and pacing are selected at launch through the generated configuration. Changing them live needs in-process hosting; pause/step, speed, snapshots and disc changes are live in both modes. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |

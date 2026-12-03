@@ -9,7 +9,8 @@ swapchain; the shell never copies, filters or redraws a frame.
   natively. OpenGL uses the GL/DXGI swapchain; Vulkan uses its own Win32
   swapchain. The shell never receives or reparents the picture.
 - **Linux X11, Wayland and macOS:** the core opens its own SDL game window and
-  presents through the backend's swapchain.
+  presents through the backend's swapchain. The Vulkan sink creates an X11,
+  Wayland or MoltenVK Metal surface from that window.
 - **Vulkan:** a Vulkan launch creates no OpenGL context. VGA/2D frames are
   uploaded into the Vulkan display image; the 3D path stays zero-copy.
 - **Headless:** the core renders off-screen into a shared-memory display sink for

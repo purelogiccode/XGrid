@@ -140,11 +140,12 @@ shell publishes pads through the portable input sink, and the game window
 handles keyboard input. A Chihiro launch reads its cabinet controls in the
 core. The shell keeps the library, settings, logs, screenshots and recordings.
 
-Separate-window presentation covers Windows, Linux X11 and macOS; Wayland uses
-the same SDL window. Pause/step, save states, speed, fullscreen and disc changes
-work through the control channel on Linux and macOS too; video/input recording
-and guest memory access remain in-process features. The macOS app uses the same
-separate-process path.
+Separate-window presentation covers Windows, Linux X11, Wayland and macOS. The
+Vulkan sink creates its surface from the SDL window for each host: Win32, X11,
+Wayland or a MoltenVK Metal layer. Pause/step, save states, speed, fullscreen
+and disc changes work through the control channel on Linux and macOS too;
+video/input recording and guest memory access remain in-process features. The
+macOS app uses the same separate-process path.
 
 On Unix, `RequestStop` sends `SIGTERM` when the control channel is unavailable,
 which QEMU handles as a shutdown request, so the core flushes storage instead of
