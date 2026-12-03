@@ -132,8 +132,11 @@ release work is:
 - [ ] Add a netplay end-to-end check: two shell instances over loopback, the
       lobby protocol, host/join, System Link Ethernet and the Chihiro relay. The
       current tests cover framing, the datagram codec and the bridge, not a real
-      room. Add a protocol version field, reject a mismatch with a clear
-      message, and surface lobby health in diagnostics.
+      room. The room's emulator tag and a non-zero protocol version are now
+      checked on create and join responses and on the public room status before
+      a join consumes the host's second slot; a mismatch is refused with one
+      clear message. Remaining: the end-to-end check and lobby health in
+      diagnostics.
 - [ ] Add a performance budget: store benchmark baselines per runner (median
       frame time, 1% low and startup) and fail only on large regressions. Use
       the stable self-hosted LAN runner; hosted runners are too noisy.

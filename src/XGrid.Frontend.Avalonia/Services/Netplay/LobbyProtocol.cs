@@ -36,6 +36,62 @@ internal static class LobbyProtocol
 
     /// <summary>The magic at the start of every TCP relay paired preamble.</summary>
     internal static ReadOnlySpan<byte> RelayPairedMagic => "5DLP"u8;
+
+    /// <summary>
+    /// Checks that a room created or joined by this build uses the same
+    /// emulator tag and network-play protocol.
+    /// </summary>
+    /// <remarks>
+    /// A legacy lobby may omit both values; an omitted or zero version is
+    /// accepted so an older service still works. A non-zero version that does
+    /// not match is refused before the join consumes the host's second slot,
+    /// because the two sides would otherwise fail later in the session with no
+    /// useful message.
+    /// </remarks>
+    /// <param name="room">Room connection information returned by the lobby.</param>
+    /// <exception cref="LobbyApiException">
+    /// The room belongs to another emulator or speaks another protocol version.
+    /// </exception>
+    internal static void EnsureCompatible(RoomConnectionInfo room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        EnsureCompatible(room.Emulator, room.ProtocolVersion);
+    }
+
+    /// <summary>
+    /// Checks that a public room status uses this build's emulator tag and
+    /// network-play protocol.
+    /// </summary>
+    /// <param name="room">Public room status returned by the lobby.</param>
+    /// <exception cref="LobbyApiException">
+    /// The room belongs to another emulator or speaks another protocol version.
+    /// </exception>
+    internal static void EnsureCompatible(RoomStatus room)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        EnsureCompatible(room.Emulator, room.ProtocolVersion);
+    }
+
+    private static void EnsureCompatible(string? emulator, int protocolVersion)
+    {
+        if (!string.IsNullOrEmpty(emulator)
+            && !string.Equals(emulator, Emulator, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new LobbyApiException(
+                HttpStatusCode.Conflict,
+                "emulator_mismatch",
+                $"The room belongs to the {emulator} emulator. This build can only join XGrid rooms.");
+        }
+
+        if (protocolVersion > 0 && protocolVersion != Version)
+        {
+            throw new LobbyApiException(
+                HttpStatusCode.UpgradeRequired,
+                "protocol_mismatch",
+                $"The room uses network-play protocol {protocolVersion}, but this build uses "
+                + $"protocol {Version}. Update XGrid or select a compatible lobby.");
+        }
+    }
 }
 
 /// <summary>Kinds of datagrams exchanged with the lobby UDP endpoints.</summary>

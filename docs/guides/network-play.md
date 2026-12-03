@@ -44,7 +44,10 @@ title's System Link screen.
 4. Press **Start network game**.
 
 The room's content id is checked before the join request, so a room for another
-title is rejected without using the host's second slot.
+title is rejected without using the host's second slot. The room's emulator tag
+and network-play protocol version are checked at the same point; a room from
+another emulator or a newer protocol is refused with an update message instead of
+starting a session that would fail later.
 
 ## Chihiro cabinet link
 
@@ -130,6 +133,8 @@ reach the lobby while closing, the room expires on its own.
 | Symptom | Check |
 | --- | --- |
 | "That room is for ... Select the same game" | Select the exact title the host used. Title IDs must match, or the file names when no title ID is available. |
+| "protocol N, but this build uses protocol M" | Update XGrid on both computers so they use the same network-play protocol, or select a compatible lobby. |
+| "The room belongs to the ... emulator" | The room is not an XGrid room; copy the code from the other XGrid player. |
 | "Waiting for player 2" | The other player has not joined. Share the code; check the lobby address. |
 | "Player 2 joined, waiting for game traffic" | The other console is in the room but the game has not sent network traffic yet. Open the title's System Link/LAN screen. |
 | The game cannot find the other console | Set the Xbox dashboard network to **Automatic**, then reboot the game. Check the Activity log for `guest 10.77.0.10x configured`. |

@@ -83,6 +83,9 @@ the per-room TCP control relay instead; after the connect header and paired
 preamble it is byte-transparent. The lobby sees the players' public IP addresses
 and packet sizes; it does not inspect the game data. The room slot token
 authenticates a player to the UDP rendezvous, the TCP relay and the UDP relay.
+The client accepts a missing protocol version from an older lobby, but refuses a
+non-zero version or emulator tag that does not match this build, so a protocol
+change produces one clear message instead of a broken session.
 More: [Network play](../guides/network-play.md).
 
 ## Timeouts and failure behavior

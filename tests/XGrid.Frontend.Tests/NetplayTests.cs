@@ -198,6 +198,99 @@ public sealed class NetplayTests
     }
 
     [Fact]
+    public void RoomParsing_RejectsAnotherEmulator()
+    {
+        var lobbyUri = new Uri("https://lobby.example.com");
+        var response = new CreateRoomResponse
+        {
+            Room = BuildRoom(emulator: "another-emulator"),
+            HostToken = Guid.NewGuid().ToString("N"),
+        };
+
+        LobbyApiException exception = Assert.Throws<LobbyApiException>(
+            () => NetplayRoom.FromHost(lobbyUri, response));
+
+        Assert.Equal("emulator_mismatch", exception.Code);
+        Assert.Contains("another-emulator", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RoomParsing_RejectsAnotherProtocolVersion()
+    {
+        var lobbyUri = new Uri("https://lobby.example.com");
+        var response = new JoinRoomResponse
+        {
+            Room = BuildRoom(protocolVersion: LobbyProtocol.Version + 1),
+            SlotToken = Guid.NewGuid().ToString("N"),
+            Slot = 1,
+        };
+
+        LobbyApiException exception = Assert.Throws<LobbyApiException>(
+            () => NetplayRoom.FromJoin(lobbyUri, response));
+
+        Assert.Equal("protocol_mismatch", exception.Code);
+        Assert.Contains(
+            $"protocol {LobbyProtocol.Version + 1}",
+            exception.Message,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"protocol {LobbyProtocol.Version}",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RoomParsing_AcceptsALegacyRoomWithoutProtocolMetadata()
+    {
+        var lobbyUri = new Uri("https://lobby.example.com");
+        var response = new CreateRoomResponse
+        {
+            Room = BuildRoom(emulator: string.Empty, protocolVersion: 0),
+            HostToken = Guid.NewGuid().ToString("N"),
+        };
+
+        NetplayRoom room = NetplayRoom.FromHost(lobbyUri, response);
+
+        Assert.Equal("ABC123", room.JoinCode);
+        Assert.True(room.IsHost);
+    }
+
+    [Fact]
+    public void RoomStatus_RejectsAnotherProtocolBeforeJoining()
+    {
+        var status = new RoomStatus
+        {
+            UdpRoomId = "0c476a35b478a9d0",
+            JoinCode = "ABC123",
+            Emulator = LobbyProtocol.Emulator,
+            ProtocolVersion = LobbyProtocol.Version + 1,
+            ContentId = "title:4D530064",
+            MaxPlayers = LobbyProtocol.PlayerSlots,
+        };
+
+        LobbyApiException exception = Assert.Throws<LobbyApiException>(
+            () => LobbyProtocol.EnsureCompatible(status));
+
+        Assert.Equal("protocol_mismatch", exception.Code);
+    }
+
+    [Fact]
+    public void RoomStatus_AcceptsTheCurrentProtocol()
+    {
+        var status = new RoomStatus
+        {
+            UdpRoomId = "0c476a35b478a9d0",
+            JoinCode = "ABC123",
+            Emulator = LobbyProtocol.Emulator,
+            ProtocolVersion = LobbyProtocol.Version,
+            ContentId = "title:4D530064",
+            MaxPlayers = LobbyProtocol.PlayerSlots,
+        };
+
+        LobbyProtocol.EnsureCompatible(status);
+    }
+
+    [Fact]
     public async Task NetplaySession_BridgesEthernetAndDhcp_WhenTheLiveProbeIsEnabledAsync()
     {
         if (!string.Equals(
@@ -487,6 +580,26 @@ public sealed class NetplayTests
         frame[12] = 0x88;
         frame[13] = 0xB5;
         return frame;
+    }
+
+    private static RoomConnectionInfo BuildRoom(
+        string emulator = LobbyProtocol.Emulator,
+        int protocolVersion = LobbyProtocol.Version)
+    {
+        return new RoomConnectionInfo
+        {
+            UdpRoomId = "0c476a35b478a9d0",
+            JoinCode = "ABC123",
+            Emulator = emulator,
+            ProtocolVersion = protocolVersion,
+            ContentId = "title:4D530064",
+            MaxPlayers = LobbyProtocol.PlayerSlots,
+            Signal = new LobbyEndpoint("lobby.example.com", 443),
+            SignalPath = "/v1/rooms/ABC123/signal",
+            ControlRelay = new LobbyEndpoint("relay.example.com", 40000),
+            UdpRendezvous = new LobbyEndpoint("rendezvous.example.com", 5700),
+            UdpRelay = new LobbyEndpoint("relay.example.com", 41000),
+        };
     }
 
     private static byte[] BuildDhcpRequest()

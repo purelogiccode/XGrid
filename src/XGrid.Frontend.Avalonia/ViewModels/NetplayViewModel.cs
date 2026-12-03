@@ -280,6 +280,8 @@ public sealed partial class NetplayViewModel : ObservableObject
                 return;
             }
 
+            LobbyProtocol.EnsureCompatible(room);
+
             if (!NetplayContent.Matches(_game, room.ContentId))
             {
                 SetProblem(

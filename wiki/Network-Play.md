@@ -36,7 +36,8 @@ start before the other player joins.
 4. Press **Start network game**.
 
 The room's game is checked before the join request, so a mismatch does not use
-the second slot.
+the second slot. The room's emulator tag and protocol version are checked at the
+same point; another emulator or a newer protocol is refused with a clear message.
 
 ## Chihiro cabinet link
 
@@ -97,6 +98,8 @@ leaves its slot. Rooms expire on their own if the lobby cannot be reached.
 | Symptom | Check |
 | --- | --- |
 | Room is for another game | Select the exact title the host used. |
+| Room speaks a newer protocol | Update XGrid on both computers, or select a compatible lobby. |
+| Room belongs to another emulator | Copy the code from the other XGrid player. |
 | Waiting for player 2 | Share the code; check the lobby address. |
 | Player 2 joined, waiting for game traffic | Open the game's System Link/LAN screen. |
 | Game cannot find the other console | Set the dashboard network to Automatic and reboot the game. Check the Activity log for the DHCP lease. |

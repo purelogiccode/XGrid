@@ -64,6 +64,7 @@ public sealed record NetplayRoom
         ArgumentNullException.ThrowIfNull(response);
         RoomConnectionInfo room = response.Room
                                   ?? throw new ArgumentException("The lobby response has no room.", nameof(response));
+        LobbyProtocol.EnsureCompatible(room);
         return new NetplayRoom
         {
             LobbyUri = lobbyUri,
@@ -94,6 +95,7 @@ public sealed record NetplayRoom
         ArgumentNullException.ThrowIfNull(response);
         RoomConnectionInfo room = response.Room
                                   ?? throw new ArgumentException("The lobby response has no room.", nameof(response));
+        LobbyProtocol.EnsureCompatible(room);
         if (response.Slot is < 1 or >= LobbyProtocol.PlayerSlots)
         {
             throw new FormatException("The lobby returned an unsupported player slot.");
