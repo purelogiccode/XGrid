@@ -8,6 +8,7 @@
 
 #include "../../xgrid-core/context/xgrid-context.h"
 #include "../../xgrid-core/display/xgrid-display.h"
+#include "../../xgrid-core/input/xgrid-input-state.h"
 
 static void test_one_context(void)
 {
@@ -82,6 +83,30 @@ static void test_display_belongs_to_context(void)
     xgrid_context_destroy(context);
 }
 
+static void test_input_belongs_to_context(void)
+{
+    char error[256];
+    XGridContext *context;
+
+    g_unsetenv("XGRID_INPUT_SHM");
+
+    context = xgrid_context_create(error, sizeof(error));
+    g_assert_nonnull(context);
+    g_assert_nonnull(xgrid_context_input(context));
+    g_assert_false(xgrid_input_state_enabled());
+
+    xgrid_input_state_set_sink("xgrid-context-test");
+    g_assert_true(xgrid_input_state_enabled());
+
+    xgrid_context_destroy(context);
+
+    /* A fresh context does not inherit the previous input sink. */
+    context = xgrid_context_create(error, sizeof(error));
+    g_assert_nonnull(context);
+    g_assert_false(xgrid_input_state_enabled());
+    xgrid_context_destroy(context);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -89,6 +114,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/context/one-context", test_one_context);
     g_test_add_func("/xgrid/context/one-machine", test_one_machine_per_process);
     g_test_add_func("/xgrid/context/display", test_display_belongs_to_context);
+    g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
 
     return g_test_run();
 }

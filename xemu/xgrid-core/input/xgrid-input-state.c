@@ -1,0 +1,278 @@
+/*
+ * XGrid shared-section input state.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * See input/xgrid-input-state.h. Windows uses a named section and POSIX hosts
+ * use a shared-memory file created by the shell.
+ */
+
+#include "xgrid-input-state.h"
+
+#include "../context/xgrid-context.h"
+#include "../events/xgrid-events.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' little endian */
+#define XGRID_INPUT_SIZE \
+    (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
+
+_Static_assert(XGRID_INPUT_STRIDE == 48, "XGDI pad record layout");
+_Static_assert(XGRID_INPUT_SIZE == 208, "XGDI section layout");
+
+struct XGridInput {
+    char configured_name[256];
+#ifdef _WIN32
+    HANDLE mapping;
+#else
+    int fd;
+#endif
+    uint8_t *view;
+    bool announced;
+    bool layout_warned;
+    uint32_t rumble_sequence[XGRID_INPUT_PADS];
+};
+
+XGridInput *xgrid_input_create(void)
+{
+    XGridInput *input = calloc(1, sizeof(*input));
+
+#ifndef _WIN32
+    if (input != NULL) {
+        input->fd = -1;
+    }
+#endif
+    return input;
+}
+
+void xgrid_input_destroy(XGridInput *input)
+{
+    if (input == NULL) {
+        return;
+    }
+
+#ifdef _WIN32
+    if (input->view != NULL) {
+        UnmapViewOfFile(input->view);
+    }
+    if (input->mapping != NULL) {
+        CloseHandle(input->mapping);
+    }
+#else
+    if (input->view != NULL) {
+        munmap(input->view, XGRID_INPUT_SIZE);
+    }
+    if (input->fd >= 0) {
+        close(input->fd);
+    }
+#endif
+    free(input);
+}
+
+static XGridInput *input_current(void)
+{
+    XGridContext *context = xgrid_context_current();
+
+    return context != NULL ? xgrid_context_input(context) : NULL;
+}
+
+static const char *source_name(XGridInput *input)
+{
+    const char *configured;
+
+    if (input->configured_name[0] != '\0') {
+        return input->configured_name;
+    }
+
+    configured = getenv("XGRID_INPUT_SHM");
+
+    if (configured == NULL || configured[0] == '\0') {
+        return NULL;
+    }
+
+    return configured;
+}
+
+void xgrid_input_state_set_sink(const char *name)
+{
+    XGridInput *input = input_current();
+
+    if (input == NULL) {
+        return;
+    }
+
+    if (name == NULL || name[0] == '\0') {
+        input->configured_name[0] = '\0';
+        return;
+    }
+
+    snprintf(input->configured_name, sizeof(input->configured_name), "%s",
+             name);
+}
+
+bool xgrid_input_state_enabled(void)
+{
+    XGridInput *input = input_current();
+
+    return input != NULL && source_name(input) != NULL;
+}
+
+static bool ensure_open(XGridInput *input)
+{
+    const char *name;
+
+    if (input->view != NULL) {
+        return true;
+    }
+
+    name = source_name(input);
+    if (name == NULL) {
+        return false;
+    }
+
+#ifdef _WIN32
+    input->mapping =
+        OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
+    if (input->mapping == NULL) {
+        return false;
+    }
+
+    input->view = (uint8_t *)MapViewOfFile(
+        input->mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, XGRID_INPUT_SIZE);
+    if (input->view == NULL) {
+        CloseHandle(input->mapping);
+        input->mapping = NULL;
+        return false;
+    }
+#else
+    struct stat status;
+
+    input->fd = open(name, O_RDWR | O_CLOEXEC);
+    if (input->fd < 0) {
+        return false;
+    }
+
+    if (fstat(input->fd, &status) != 0 ||
+        status.st_size < (off_t)XGRID_INPUT_SIZE) {
+        close(input->fd);
+        input->fd = -1;
+        return false;
+    }
+
+    void *view = mmap(NULL, XGRID_INPUT_SIZE, PROT_READ | PROT_WRITE,
+                      MAP_SHARED, input->fd, 0);
+    if (view == MAP_FAILED) {
+        close(input->fd);
+        input->fd = -1;
+        return false;
+    }
+
+    input->view = (uint8_t *)view;
+#endif
+
+    return true;
+}
+
+static bool header_valid(XGridInput *input)
+{
+    uint32_t header[4];
+
+    memcpy(header, input->view, sizeof(header));
+    if (header[0] == XGRID_INPUT_MAGIC && header[1] == XGRID_INPUT_VERSION &&
+        header[2] == XGRID_INPUT_PADS) {
+        return true;
+    }
+
+    if (!input->layout_warned) {
+        input->layout_warned = true;
+        xgrid_event_log(
+            XGRID_EVENT_WARNING, "input",
+            "layout version %u does not match the core's version %u", header[1],
+            XGRID_INPUT_VERSION);
+    }
+
+    return false;
+}
+
+bool xgrid_input_state_read(int pad, uint32_t values[8])
+{
+    XGridInput *input = input_current();
+
+    if (input == NULL || pad < 0 || pad >= XGRID_INPUT_PADS) {
+        return false;
+    }
+
+    if (!ensure_open(input) || !header_valid(input)) {
+        return false;
+    }
+
+    memcpy(values,
+           input->view + XGRID_INPUT_HEADER + (size_t)pad * XGRID_INPUT_STRIDE,
+           sizeof(uint32_t) * 8);
+
+    if (!input->announced) {
+        input->announced = true;
+        xgrid_event_log(XGRID_EVENT_INFO, "input",
+                        "%d pads read the shell state", XGRID_INPUT_PADS);
+    }
+
+    return true;
+}
+
+void xgrid_input_state_set_speed(int multiplier)
+{
+    XGridInput *input = input_current();
+    uint32_t speed;
+
+    if (multiplier < 1) {
+        multiplier = 1;
+    } else if (multiplier > 8) {
+        multiplier = 8;
+    }
+
+    if (input == NULL || !ensure_open(input)) {
+        return;
+    }
+
+    speed = (uint32_t)multiplier;
+    memcpy(input->view + 12, &speed, sizeof(speed));
+}
+
+bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right)
+{
+    XGridInput *input = input_current();
+    uint32_t sequence;
+    uint8_t *output;
+
+    if (input == NULL || pad < 0 || pad >= XGRID_INPUT_PADS) {
+        return false;
+    }
+
+    if (!ensure_open(input) || !header_valid(input)) {
+        return false;
+    }
+
+    output = input->view + XGRID_INPUT_HEADER +
+             (size_t)pad * XGRID_INPUT_STRIDE + XGRID_INPUT_INPUT;
+    memcpy(output, &left, sizeof(left));
+    memcpy(output + sizeof(left), &right, sizeof(right));
+
+    sequence = ++input->rumble_sequence[pad];
+    __atomic_store_n((uint32_t *)(output + 4), sequence, __ATOMIC_RELEASE);
+    return true;
+}

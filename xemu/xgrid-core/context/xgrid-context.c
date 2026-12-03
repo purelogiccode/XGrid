@@ -10,6 +10,7 @@
 #include "../command/xgrid-command.h"
 #include "../display/xgrid-display.h"
 #include "../events/xgrid-events.h"
+#include "../input/xgrid-input-state.h"
 #include "../settings/xgrid-settings.h"
 #include "xgrid-context.h"
 
@@ -23,13 +24,13 @@ struct XGridContext {
 
     /*
      * Subsystems attach here as they are moved out of process globals.
-     * Settings, display, commands and events are context-owned; machine, input
+     * Settings, display, input, commands and events are context-owned; machine
      * and audio still live in their process globals.
      */
     XGridSettings *settings;
     void *machine;
     XGridDisplay *display;
-    void *input;
+    XGridInput *input;
     void *audio;
     XGridCommandRegistry *commands;
     XGridEventRing *events;
@@ -73,6 +74,7 @@ XGridContext *xgrid_context_create(char *error, size_t size)
     context->events = xgrid_event_ring_create();
     context->settings = xgrid_settings_create();
     context->display = xgrid_display_create();
+    context->input = xgrid_input_create();
     xgrid_event_select_ring(context->events);
     xgrid_settings_select(context->settings);
     g_current = context;
@@ -107,6 +109,7 @@ void xgrid_context_destroy(XGridContext *context)
     xgrid_event_ring_destroy(context->events);
     xgrid_settings_destroy(context->settings);
     xgrid_display_destroy(context->display);
+    xgrid_input_destroy(context->input);
     g_free(context);
 }
 
@@ -223,4 +226,9 @@ XGridSettings *xgrid_context_settings(XGridContext *context)
 XGridDisplay *xgrid_context_display(XGridContext *context)
 {
     return context != NULL ? context->display : NULL;
+}
+
+XGridInput *xgrid_context_input(XGridContext *context)
+{
+    return context != NULL ? context->input : NULL;
 }

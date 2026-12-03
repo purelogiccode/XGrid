@@ -1,0 +1,753 @@
+diff --git a/xemu/tests/unit/meson.build b/xemu/tests/unit/meson.build
+index b538216d..24b7a3e1 100644
+--- a/xemu/tests/unit/meson.build
++++ b/xemu/tests/unit/meson.build
+@@ -53,6 +53,7 @@ tests = {
+     '../../xgrid-core/context/xgrid-context.c',
+     '../../xgrid-core/display/xgrid-display.c',
+     '../../xgrid-core/events/xgrid-events.c',
++    '../../xgrid-core/input/xgrid-input-state.c',
+     '../../xgrid-core/settings/xgrid-settings.c',
+   ],
+   'test-xgrid-context': [
+@@ -60,6 +61,7 @@ tests = {
+     '../../xgrid-core/command/xgrid-command.c',
+     '../../xgrid-core/display/xgrid-display.c',
+     '../../xgrid-core/events/xgrid-events.c',
++    '../../xgrid-core/input/xgrid-input-state.c',
+     '../../xgrid-core/settings/xgrid-settings.c',
+   ],
+   'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
+diff --git a/xemu/tests/unit/test-xgrid-context.c b/xemu/tests/unit/test-xgrid-context.c
+index ae7f6b0d..4c76b551 100644
+--- a/xemu/tests/unit/test-xgrid-context.c
++++ b/xemu/tests/unit/test-xgrid-context.c
+@@ -8,6 +8,7 @@
+ 
+ #include "../../xgrid-core/context/xgrid-context.h"
+ #include "../../xgrid-core/display/xgrid-display.h"
++#include "../../xgrid-core/input/xgrid-input-state.h"
+ 
+ static void test_one_context(void)
+ {
+@@ -82,6 +83,30 @@ static void test_display_belongs_to_context(void)
+     xgrid_context_destroy(context);
+ }
+ 
++static void test_input_belongs_to_context(void)
++{
++    char error[256];
++    XGridContext *context;
++
++    g_unsetenv("XGRID_INPUT_SHM");
++
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_nonnull(xgrid_context_input(context));
++    g_assert_false(xgrid_input_state_enabled());
++
++    xgrid_input_state_set_sink("xgrid-context-test");
++    g_assert_true(xgrid_input_state_enabled());
++
++    xgrid_context_destroy(context);
++
++    /* A fresh context does not inherit the previous input sink. */
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_false(xgrid_input_state_enabled());
++    xgrid_context_destroy(context);
++}
++
+ int main(int argc, char **argv)
+ {
+     g_test_init(&argc, &argv, NULL);
+@@ -89,6 +114,7 @@ int main(int argc, char **argv)
+     g_test_add_func("/xgrid/context/one-context", test_one_context);
+     g_test_add_func("/xgrid/context/one-machine", test_one_machine_per_process);
+     g_test_add_func("/xgrid/context/display", test_display_belongs_to_context);
++    g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
+ 
+     return g_test_run();
+ }
+diff --git a/xemu/xgrid-core/context/xgrid-context.c b/xemu/xgrid-core/context/xgrid-context.c
+index d2d21e1b..07fc1c14 100644
+--- a/xemu/xgrid-core/context/xgrid-context.c
++++ b/xemu/xgrid-core/context/xgrid-context.c
+@@ -10,6 +10,7 @@
+ #include "../command/xgrid-command.h"
+ #include "../display/xgrid-display.h"
+ #include "../events/xgrid-events.h"
++#include "../input/xgrid-input-state.h"
+ #include "../settings/xgrid-settings.h"
+ #include "xgrid-context.h"
+ 
+@@ -23,13 +24,13 @@ struct XGridContext {
+ 
+     /*
+      * Subsystems attach here as they are moved out of process globals.
+-     * Settings, display, commands and events are context-owned; machine, input
++     * Settings, display, input, commands and events are context-owned; machine
+      * and audio still live in their process globals.
+      */
+     XGridSettings *settings;
+     void *machine;
+     XGridDisplay *display;
+-    void *input;
++    XGridInput *input;
+     void *audio;
+     XGridCommandRegistry *commands;
+     XGridEventRing *events;
+@@ -73,6 +74,7 @@ XGridContext *xgrid_context_create(char *error, size_t size)
+     context->events = xgrid_event_ring_create();
+     context->settings = xgrid_settings_create();
+     context->display = xgrid_display_create();
++    context->input = xgrid_input_create();
+     xgrid_event_select_ring(context->events);
+     xgrid_settings_select(context->settings);
+     g_current = context;
+@@ -107,6 +109,7 @@ void xgrid_context_destroy(XGridContext *context)
+     xgrid_event_ring_destroy(context->events);
+     xgrid_settings_destroy(context->settings);
+     xgrid_display_destroy(context->display);
++    xgrid_input_destroy(context->input);
+     g_free(context);
+ }
+ 
+@@ -224,3 +227,8 @@ XGridDisplay *xgrid_context_display(XGridContext *context)
+ {
+     return context != NULL ? context->display : NULL;
+ }
++
++XGridInput *xgrid_context_input(XGridContext *context)
++{
++    return context != NULL ? context->input : NULL;
++}
+diff --git a/xemu/xgrid-core/context/xgrid-context.h b/xemu/xgrid-core/context/xgrid-context.h
+index d5650a62..18ea11d0 100644
+--- a/xemu/xgrid-core/context/xgrid-context.h
++++ b/xemu/xgrid-core/context/xgrid-context.h
+@@ -4,9 +4,9 @@
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  *
+  * The context is the identity of one core instance. It owns the command
+- * dispatcher, event ring, settings resolver and display sink. Machine, input
+- * and audio attach incrementally. The context also owns the process policy
+- * that QEMU's globals cannot express: one machine per process.
++ * dispatcher, event ring, settings resolver, display sink and input sink.
++ * Machine and audio attach incrementally. The context also owns the process
++ * policy that QEMU's globals cannot express: one machine per process.
+  */
+ 
+ #ifndef XGRID_CONTEXT_H
+@@ -26,6 +26,7 @@ typedef struct XGridCommandRegistry XGridCommandRegistry;
+ typedef struct XGridEventRing XGridEventRing;
+ typedef struct XGridSettings XGridSettings;
+ typedef struct XGridDisplay XGridDisplay;
++typedef struct XGridInput XGridInput;
+ 
+ /**
+  * Creates the process context. Only one context can exist at a time.
+@@ -74,6 +75,9 @@ XGridSettings *xgrid_context_settings(XGridContext *context);
+ /** Returns the display sink state owned by the context. */
+ XGridDisplay *xgrid_context_display(XGridContext *context);
+ 
++/** Returns the input sink state owned by the context. */
++XGridInput *xgrid_context_input(XGridContext *context);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/xemu/xgrid-core/input/xgrid-input-state.c b/xemu/xgrid-core/input/xgrid-input-state.c
+new file mode 100644
+index 00000000..64701f85
+--- /dev/null
++++ b/xemu/xgrid-core/input/xgrid-input-state.c
+@@ -0,0 +1,278 @@
++/*
++ * XGrid shared-section input state.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * See input/xgrid-input-state.h. Windows uses a named section and POSIX hosts
++ * use a shared-memory file created by the shell.
++ */
++
++#include "xgrid-input-state.h"
++
++#include "../context/xgrid-context.h"
++#include "../events/xgrid-events.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#else
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
++#define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' little endian */
++#define XGRID_INPUT_SIZE \
++    (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
++
++_Static_assert(XGRID_INPUT_STRIDE == 48, "XGDI pad record layout");
++_Static_assert(XGRID_INPUT_SIZE == 208, "XGDI section layout");
++
++struct XGridInput {
++    char configured_name[256];
++#ifdef _WIN32
++    HANDLE mapping;
++#else
++    int fd;
++#endif
++    uint8_t *view;
++    bool announced;
++    bool layout_warned;
++    uint32_t rumble_sequence[XGRID_INPUT_PADS];
++};
++
++XGridInput *xgrid_input_create(void)
++{
++    XGridInput *input = calloc(1, sizeof(*input));
++
++#ifndef _WIN32
++    if (input != NULL) {
++        input->fd = -1;
++    }
++#endif
++    return input;
++}
++
++void xgrid_input_destroy(XGridInput *input)
++{
++    if (input == NULL) {
++        return;
++    }
++
++#ifdef _WIN32
++    if (input->view != NULL) {
++        UnmapViewOfFile(input->view);
++    }
++    if (input->mapping != NULL) {
++        CloseHandle(input->mapping);
++    }
++#else
++    if (input->view != NULL) {
++        munmap(input->view, XGRID_INPUT_SIZE);
++    }
++    if (input->fd >= 0) {
++        close(input->fd);
++    }
++#endif
++    free(input);
++}
++
++static XGridInput *input_current(void)
++{
++    XGridContext *context = xgrid_context_current();
++
++    return context != NULL ? xgrid_context_input(context) : NULL;
++}
++
++static const char *source_name(XGridInput *input)
++{
++    const char *configured;
++
++    if (input->configured_name[0] != '\0') {
++        return input->configured_name;
++    }
++
++    configured = getenv("XGRID_INPUT_SHM");
++
++    if (configured == NULL || configured[0] == '\0') {
++        return NULL;
++    }
++
++    return configured;
++}
++
++void xgrid_input_state_set_sink(const char *name)
++{
++    XGridInput *input = input_current();
++
++    if (input == NULL) {
++        return;
++    }
++
++    if (name == NULL || name[0] == '\0') {
++        input->configured_name[0] = '\0';
++        return;
++    }
++
++    snprintf(input->configured_name, sizeof(input->configured_name), "%s",
++             name);
++}
++
++bool xgrid_input_state_enabled(void)
++{
++    XGridInput *input = input_current();
++
++    return input != NULL && source_name(input) != NULL;
++}
++
++static bool ensure_open(XGridInput *input)
++{
++    const char *name;
++
++    if (input->view != NULL) {
++        return true;
++    }
++
++    name = source_name(input);
++    if (name == NULL) {
++        return false;
++    }
++
++#ifdef _WIN32
++    input->mapping =
++        OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
++    if (input->mapping == NULL) {
++        return false;
++    }
++
++    input->view = (uint8_t *)MapViewOfFile(
++        input->mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, XGRID_INPUT_SIZE);
++    if (input->view == NULL) {
++        CloseHandle(input->mapping);
++        input->mapping = NULL;
++        return false;
++    }
++#else
++    struct stat status;
++
++    input->fd = open(name, O_RDWR | O_CLOEXEC);
++    if (input->fd < 0) {
++        return false;
++    }
++
++    if (fstat(input->fd, &status) != 0 ||
++        status.st_size < (off_t)XGRID_INPUT_SIZE) {
++        close(input->fd);
++        input->fd = -1;
++        return false;
++    }
++
++    void *view = mmap(NULL, XGRID_INPUT_SIZE, PROT_READ | PROT_WRITE,
++                      MAP_SHARED, input->fd, 0);
++    if (view == MAP_FAILED) {
++        close(input->fd);
++        input->fd = -1;
++        return false;
++    }
++
++    input->view = (uint8_t *)view;
++#endif
++
++    return true;
++}
++
++static bool header_valid(XGridInput *input)
++{
++    uint32_t header[4];
++
++    memcpy(header, input->view, sizeof(header));
++    if (header[0] == XGRID_INPUT_MAGIC && header[1] == XGRID_INPUT_VERSION &&
++        header[2] == XGRID_INPUT_PADS) {
++        return true;
++    }
++
++    if (!input->layout_warned) {
++        input->layout_warned = true;
++        xgrid_event_log(
++            XGRID_EVENT_WARNING, "input",
++            "layout version %u does not match the core's version %u", header[1],
++            XGRID_INPUT_VERSION);
++    }
++
++    return false;
++}
++
++bool xgrid_input_state_read(int pad, uint32_t values[8])
++{
++    XGridInput *input = input_current();
++
++    if (input == NULL || pad < 0 || pad >= XGRID_INPUT_PADS) {
++        return false;
++    }
++
++    if (!ensure_open(input) || !header_valid(input)) {
++        return false;
++    }
++
++    memcpy(values,
++           input->view + XGRID_INPUT_HEADER + (size_t)pad * XGRID_INPUT_STRIDE,
++           sizeof(uint32_t) * 8);
++
++    if (!input->announced) {
++        input->announced = true;
++        xgrid_event_log(XGRID_EVENT_INFO, "input",
++                        "%d pads read the shell state", XGRID_INPUT_PADS);
++    }
++
++    return true;
++}
++
++void xgrid_input_state_set_speed(int multiplier)
++{
++    XGridInput *input = input_current();
++    uint32_t speed;
++
++    if (multiplier < 1) {
++        multiplier = 1;
++    } else if (multiplier > 8) {
++        multiplier = 8;
++    }
++
++    if (input == NULL || !ensure_open(input)) {
++        return;
++    }
++
++    speed = (uint32_t)multiplier;
++    memcpy(input->view + 12, &speed, sizeof(speed));
++}
++
++bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right)
++{
++    XGridInput *input = input_current();
++    uint32_t sequence;
++    uint8_t *output;
++
++    if (input == NULL || pad < 0 || pad >= XGRID_INPUT_PADS) {
++        return false;
++    }
++
++    if (!ensure_open(input) || !header_valid(input)) {
++        return false;
++    }
++
++    output = input->view + XGRID_INPUT_HEADER +
++             (size_t)pad * XGRID_INPUT_STRIDE + XGRID_INPUT_INPUT;
++    memcpy(output, &left, sizeof(left));
++    memcpy(output + sizeof(left), &right, sizeof(right));
++
++    sequence = ++input->rumble_sequence[pad];
++    __atomic_store_n((uint32_t *)(output + 4), sequence, __ATOMIC_RELEASE);
++    return true;
++}
+diff --git a/xemu/xgrid-core/input/xgrid-input-state.h b/xemu/xgrid-core/input/xgrid-input-state.h
+new file mode 100644
+index 00000000..d250dd63
+--- /dev/null
++++ b/xemu/xgrid-core/input/xgrid-input-state.h
+@@ -0,0 +1,55 @@
++/*
++ * XGrid shared-section input state.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * The shell publishes pad records into a named section or shared-memory file.
++ * This module owns the process-side mapping and rumble sequence state; the
++ * public input API and the recorder sit on top of it.
++ */
++
++#ifndef XGRID_INPUT_STATE_H
++#define XGRID_INPUT_STATE_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#include "xgrid-input.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++typedef struct XGridInput XGridInput;
++
++/** Creates the input sink state owned by one core context. */
++XGridInput *xgrid_input_create(void);
++
++/** Releases the mapping and frees the input state. */
++void xgrid_input_destroy(XGridInput *input);
++
++/** Selects the shared-section source by name instead of the environment. */
++void xgrid_input_state_set_sink(const char *name);
++
++/** Returns true when a shared-section source was requested. */
++bool xgrid_input_state_enabled(void);
++
++/**
++ * Reads the latest shell state for @p pad into the XID words.
++ *
++ * @return false when the source is absent, the layout does not match or the
++ *         shell has not published a state yet.
++ */
++bool xgrid_input_state_read(int pad, uint32_t values[8]);
++
++/** Publishes the current speed multiplier into the section header. */
++void xgrid_input_state_set_speed(int multiplier);
++
++/** Publishes one pad's rumble output into the section. */
++bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif /* XGRID_INPUT_STATE_H */
+diff --git a/xemu/xgrid-core/input/xgrid-input.c b/xemu/xgrid-core/input/xgrid-input.c
+index 3596ca24..0037013c 100644
+--- a/xemu/xgrid-core/input/xgrid-input.c
++++ b/xemu/xgrid-core/input/xgrid-input.c
+@@ -4,155 +4,22 @@
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  *
+  * See input/xgrid-input.h. The shell publishes the pad; the core publishes
+- * rumble output in the same shared section. Windows uses a named section and
+- * POSIX hosts use a shared-memory file created by the shell.
++ * rumble output in the same shared section. The context owns the mapping state
++ * in xgrid-input-state.c; this file adds the recorder/replayer layer.
+  */
+ 
+ #include "xgrid-input.h"
+ #include "xgrid-input-record.h"
+-#include "../events/xgrid-events.h"
+-
+-#include <stdio.h>
+-#include <stdlib.h>
+-#include <string.h>
+-
+-#define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' little endian */
+-#define XGRID_INPUT_SIZE \
+-    (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
+-
+-_Static_assert(XGRID_INPUT_STRIDE == 48, "XGDI pad record layout");
+-_Static_assert(XGRID_INPUT_SIZE == 208, "XGDI section layout");
+-
+-#ifdef _WIN32
+-#ifndef WIN32_LEAN_AND_MEAN
+-#define WIN32_LEAN_AND_MEAN
+-#endif
+-#include <windows.h>
+-
+-static HANDLE g_mapping;
+-#else
+-
+-#include <fcntl.h>
+-#include <sys/mman.h>
+-#include <sys/stat.h>
+-#include <unistd.h>
+-
+-static int g_fd = -1;
+-#endif
+-
+-static uint8_t *g_view;
+-static bool g_announced;
+-static bool g_layout_warned;
+-static uint32_t g_rumble_sequence[XGRID_INPUT_PADS];
+-static char g_configured_name[256];
++#include "xgrid-input-state.h"
+ 
+ void xgrid_input_set_sink(const char *name)
+ {
+-    if (name == NULL || name[0] == '\0') {
+-        g_configured_name[0] = '\0';
+-        return;
+-    }
+-
+-    snprintf(g_configured_name, sizeof(g_configured_name), "%s", name);
+-}
+-
+-static const char *source_name(void)
+-{
+-    static char name[256];
+-    const char *configured;
+-
+-    if (g_configured_name[0] != '\0') {
+-        return g_configured_name;
+-    }
+-
+-    configured = getenv("XGRID_INPUT_SHM");
+-
+-    if (configured == NULL || configured[0] == '\0') {
+-        return NULL;
+-    }
+-
+-    snprintf(name, sizeof(name), "%s", configured);
+-    return name;
++    xgrid_input_state_set_sink(name);
+ }
+ 
+ bool xgrid_input_enabled(void)
+ {
+-    return source_name() != NULL;
+-}
+-
+-static bool ensure_open(void)
+-{
+-    const char *name;
+-
+-    if (g_view != NULL) {
+-        return true;
+-    }
+-
+-    name = source_name();
+-    if (name == NULL) {
+-        return false;
+-    }
+-
+-#ifdef _WIN32
+-    g_mapping = OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
+-    if (g_mapping == NULL) {
+-        return false;
+-    }
+-
+-    g_view = (uint8_t *)MapViewOfFile(g_mapping, FILE_MAP_READ | FILE_MAP_WRITE,
+-                                      0, 0, XGRID_INPUT_SIZE);
+-    if (g_view == NULL) {
+-        CloseHandle(g_mapping);
+-        g_mapping = NULL;
+-        return false;
+-    }
+-#else
+-    struct stat status;
+-
+-    g_fd = open(name, O_RDWR | O_CLOEXEC);
+-    if (g_fd < 0) {
+-        return false;
+-    }
+-
+-    if (fstat(g_fd, &status) != 0 ||
+-        status.st_size < (off_t)XGRID_INPUT_SIZE) {
+-        close(g_fd);
+-        g_fd = -1;
+-        return false;
+-    }
+-
+-    void *view = mmap(NULL, XGRID_INPUT_SIZE, PROT_READ | PROT_WRITE,
+-                      MAP_SHARED, g_fd, 0);
+-    if (view == MAP_FAILED) {
+-        close(g_fd);
+-        g_fd = -1;
+-        return false;
+-    }
+-
+-    g_view = (uint8_t *)view;
+-#endif
+-
+-    return true;
+-}
+-
+-static bool header_valid(void)
+-{
+-    uint32_t header[4];
+-
+-    memcpy(header, g_view, sizeof(header));
+-    if (header[0] == XGRID_INPUT_MAGIC && header[1] == XGRID_INPUT_VERSION &&
+-        header[2] == XGRID_INPUT_PADS) {
+-        return true;
+-    }
+-
+-    if (!g_layout_warned) {
+-        g_layout_warned = true;
+-        xgrid_event_log(XGRID_EVENT_WARNING, "input",
+-                        "layout version %u does not match the core's version %u",
+-                        header[1], XGRID_INPUT_VERSION);
+-    }
+-
+-    return false;
++    return xgrid_input_state_enabled();
+ }
+ 
+ bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
+@@ -168,14 +35,10 @@ bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
+         return true;
+     }
+ 
+-    if (!ensure_open() || !header_valid()) {
++    if (!xgrid_input_state_read(pad, values)) {
+         return false;
+     }
+ 
+-    memcpy(values,
+-           g_view + XGRID_INPUT_HEADER + (size_t)pad * XGRID_INPUT_STRIDE,
+-           sizeof(values));
+-
+     if (buttons != NULL) {
+         *buttons = values[0];
+     }
+@@ -208,53 +71,15 @@ bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
+                                (int32_t)values[2], (int32_t)values[3],
+                                (int32_t)values[4], (int32_t)values[5],
+                                (int32_t)values[6]);
+-
+-    if (!g_announced) {
+-        g_announced = true;
+-        xgrid_event_log(XGRID_EVENT_INFO, "input",
+-                        "%d pads read the shell state", XGRID_INPUT_PADS);
+-    }
+-
+     return true;
+ }
+ 
+ void xgrid_input_set_speed(int multiplier)
+ {
+-    uint32_t speed;
+-
+-    if (multiplier < 1) {
+-        multiplier = 1;
+-    } else if (multiplier > 8) {
+-        multiplier = 8;
+-    }
+-
+-    if (!ensure_open()) {
+-        return;
+-    }
+-
+-    speed = (uint32_t)multiplier;
+-    memcpy(g_view + 12, &speed, sizeof(speed));
++    xgrid_input_state_set_speed(multiplier);
+ }
+ 
+ bool xgrid_input_write_rumble(int pad, uint16_t left, uint16_t right)
+ {
+-    uint32_t sequence;
+-    uint8_t *output;
+-
+-    if (pad < 0 || pad >= XGRID_INPUT_PADS) {
+-        return false;
+-    }
+-
+-    if (!ensure_open() || !header_valid()) {
+-        return false;
+-    }
+-
+-    output = g_view + XGRID_INPUT_HEADER + (size_t)pad * XGRID_INPUT_STRIDE +
+-             XGRID_INPUT_INPUT;
+-    memcpy(output, &left, sizeof(left));
+-    memcpy(output + sizeof(left), &right, sizeof(right));
+-
+-    sequence = ++g_rumble_sequence[pad];
+-    __atomic_store_n((uint32_t *)(output + 4), sequence, __ATOMIC_RELEASE);
+-    return true;
++    return xgrid_input_state_write_rumble(pad, left, right);
+ }
+diff --git a/xemu/xgrid-core/meson.build b/xemu/xgrid-core/meson.build
+index 5b5e6e74..05ddf1ff 100644
+--- a/xemu/xgrid-core/meson.build
++++ b/xemu/xgrid-core/meson.build
+@@ -85,6 +85,7 @@ system_ss.add(files(
+ 
+ # Host input source (port 1 pad from the shell) and its recorder/replayer.
+ system_ss.add(files(
++  'input/xgrid-input-state.c',
+   'input/xgrid-input.c',
+   'input/xgrid-input-record.c',
+ ))

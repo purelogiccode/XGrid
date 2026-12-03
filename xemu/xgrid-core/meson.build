@@ -85,6 +85,7 @@ system_ss.add(files(
 
 # Host input source (port 1 pad from the shell) and its recorder/replayer.
 system_ss.add(files(
+  'input/xgrid-input-state.c',
   'input/xgrid-input.c',
   'input/xgrid-input-record.c',
 ))

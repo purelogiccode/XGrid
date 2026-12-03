@@ -53,6 +53,7 @@ tests = {
     '../../xgrid-core/context/xgrid-context.c',
     '../../xgrid-core/display/xgrid-display.c',
     '../../xgrid-core/events/xgrid-events.c',
+    '../../xgrid-core/input/xgrid-input-state.c',
     '../../xgrid-core/settings/xgrid-settings.c',
   ],
   'test-xgrid-context': [
@@ -60,6 +61,7 @@ tests = {
     '../../xgrid-core/command/xgrid-command.c',
     '../../xgrid-core/display/xgrid-display.c',
     '../../xgrid-core/events/xgrid-events.c',
+    '../../xgrid-core/input/xgrid-input-state.c',
     '../../xgrid-core/settings/xgrid-settings.c',
   ],
   'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
