@@ -251,7 +251,9 @@ implementation; no new env var or export is needed for a new feature.
       separate game window, the picture is upright, and a short run loads the
       Khronos validation layer without validation errors. A Vulkan launch
       creates no GL context, initializes only the Vulkan renderer, and uploads
-      VGA/2D frames into the Vulkan display image. Remaining: fixed-scene
+      VGA/2D frames into the Vulkan display image. Headless readback runs on the
+      presenter queue, and VGA frames stay in the frame mailbox until the host
+      releases them. Remaining: fixed-scene
       GL/Vulkan parity, X11/Wayland/macOS surfaces, long-run stability, the
       double-buffered present handoff and a restart-based device-failure
       fallback. The D3D11 bridge and embedding experiments are withdrawn.

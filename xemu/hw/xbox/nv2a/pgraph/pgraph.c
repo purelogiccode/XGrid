@@ -442,10 +442,26 @@ bool nv2a_present_vga_frame(const XGridFrameSurface *source,
         return false;
     }
 
+    bool presented = false;
+    bool acquired = false;
+
+    /*
+     * Keep the pgraph lock across the mailbox handoff so a renderer publish
+     * cannot slip between publishing this VGA frame and marking it in use.
+     */
     qemu_mutex_lock(&pg->lock);
-    bool presented = pg->renderer->ops.present_vga(d, source, surface);
+    if (xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
+        presented = pg->renderer->ops.present_vga(d, source, surface);
+        if (presented) {
+            xgrid_frame_mailbox_publish(&pg->frame_mailbox, surface);
+            acquired = xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface);
+        } else {
+            xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+        }
+    }
     qemu_mutex_unlock(&pg->lock);
-    return presented;
+
+    return presented && acquired;
 }
 
 void nv2a_release_framebuffer_surface(void)

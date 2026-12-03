@@ -583,11 +583,12 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     uint32_t queue_count = 1;
 
     /*
-     * Presentation runs on its own queue so a present submission never shares
-     * the renderer's command pool. When the family only exposes one queue the
-     * presenter shares it; the renderer is idle at the publish point.
+     * Presentation and headless readback run on their own queue so they never
+     * submit to the renderer's queue from the display thread. When the family
+     * only exposes one queue the presenter shares it; the renderer is idle at
+     * the publish point.
      */
-    if (xemu_vk_present_requested() && indices.queue_count > 1) {
+    if (indices.queue_count > 1) {
         queue_count = 2;
     }
 
