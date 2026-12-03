@@ -48,8 +48,9 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   cannot host the Vulkan swapchain.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
-- The remaining global state is the audio module. Renderers are selected from
-  one explicit static table, and the build manifest is generated from it.
+- The remaining process-global state is the host audio module, tracked under
+  F2. Renderers are selected from one explicit static table, and the build
+  manifest is generated from it.
 
 **Validation status:** the Khronos validation layer is staged in the untracked
 `wt-data/vk-layer` directory and registered as an explicit layer on the Windows
@@ -124,10 +125,6 @@ Ordered by product impact:
 - [ ] X11, Wayland and macOS surfaces; the `host/window` split.
 - [ ] Restart-based fallback when Vulkan device creation fails; a Vulkan
       launch has no GL context to switch to in-process.
-
-**Architecture (C1/C3)**
-
-- [ ] Move audio off its process globals with the F2 host audio boundary.
 
 
 **Media and host isolation (E/F)**
@@ -296,15 +293,14 @@ match across backends.
 
 **Goal:** the core is created, configured, run and destroyed explicitly.
 
-- [~] **C1. Context.** `xgrid-core/context/xgrid-context.h` with settings,
-      machine, display, input, audio, command dispatcher and event queue.
-      The active machine and effective configuration are context-owned; audio
-      is the remaining subsystem.
+- [x] **C1. Context.** `xgrid-core/context/xgrid-context.h` with settings,
+      machine, display, input, command dispatcher, event queue and effective
+      configuration. Host audio drivers remain behind F2.
       *Status:* the context owns the command registry, event ring, settings
       resolver, display sink, input sink and active machine, and registers the
       process-wide effective configuration. Transports, events, settings, both
-      sinks, PGRAPH and the settings readers use it; audio still uses its
-      globals.
+      sinks, PGRAPH and the settings readers use it. The APU monitor is machine
+      state; the WASAPI/DirectSound backends are host state for F2.
 - [x] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the
@@ -461,7 +457,7 @@ vice versa; the check fails on a violation.
 | --- | --- | --- | --- |
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
 | B. Frame sink | B1–B3, B6, B7 (GL) | B4, B5, B8 | — |
-| C. Context/lifecycle | C2, C3, C4, C5 | C1 (commands, events, settings, display, input, machine, config owned) | - |
+| C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D4 | — | D5 |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
@@ -487,10 +483,10 @@ already in the product path.
    fenced; remove the remaining 3D flip drain and GL `glFinish()`, then
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
-3. **Finish C1** - audio with F2. Display, input, the active machine and the
-   effective configuration already belong to the context.
-4. **D5, E, F, G, H** - stats cadence, core media probing, host isolation,
-   safety and release work.
+3. **F2 host audio** - move the QEMU audio drivers and APU monitor behind one
+   host interface; this is the remaining audio work.
+4. **D5, E, F1/F3/F4, G, H** - stats cadence, core media probing, the remaining
+   host boundaries, safety and release work.
 
 ## Definition of done
 

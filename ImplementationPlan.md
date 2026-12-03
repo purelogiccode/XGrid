@@ -537,9 +537,10 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       returns a policy error (code 9).
 - [x] Thread contract documented, with BQL assertions at the snapshot and disc
       boundaries.
-- [~] Finish the context migration: audio still uses its process globals;
-      display, input and the active machine are context-owned, and the
-      effective configuration is registered with the context.
+- [x] Context migration for core-owned state: display, input, the active
+      machine and the effective configuration are context-backed. The APU
+      monitor is machine state and the WASAPI/DirectSound drivers are host
+      state, tracked under F2.
 - [x] Explicit renderer registry: one static table drives selection,
       initialization is selected-only, and the build probes the table to write
       `xgrid-core.json`.
@@ -556,13 +557,15 @@ The headless-core work is tracked checkpoint-by-checkpoint in
 
 The remaining core modernization work is therefore: synchronization
 validation and GL/Vulkan parity, the full present handoff, platform surfaces and
-the device-failure fallback; C1; `media.probe` and the host abstractions;
+the device-failure fallback; F2 host audio; `media.probe` and the remaining
+host abstractions;
 then fuzzing, golden renders, signing and CI parity.
 
 ### 3.7 Backlog order
 
 Before new features, close the remaining Vulkan gaps (synchronization
-validation and parity) and finish C1. When the goal is frame time rather
+validation and parity) and finish the F2 host audio boundary. When the goal is
+frame time rather
 than a new feature, diagnostics v2 is shipped; run the rest of the section 3.5
 track next: finish the present handoff, then surface-to-texture, deferred ZPASS
 and state pruning. Cache hygiene can land in parallel; async pipeline compilation
@@ -672,7 +675,7 @@ logical change with tests, docs and provenance.
    swapchain is already in the product path.
 2. **Present handoff and renderer performance** - finish the display/3D present
    handoff, then surface-to-texture, deferred ZPASS and state pruning.
-3. **Context migration** - finish C1.
+3. **Host audio boundary** - finish F2 and retire the remaining audio globals.
 4. **Separate window on the remaining hosts** - Linux X11 verification, macOS
    and Wayland, focus/fullscreen and shell pad/rumble/audio device changes.
 5. **Input and audio closure** - shell-pad rumble manual test, WASAPI soak and
