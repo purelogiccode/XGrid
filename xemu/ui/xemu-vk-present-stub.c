@@ -41,6 +41,12 @@ bool xemu_vk_present_frame(const XGridFrameSurface *frame, int width, int height
     return false;
 }
 
+bool xemu_vk_present_take_present_done(uint64_t *semaphore)
+{
+    (void)semaphore;
+    return false;
+}
+
 bool xemu_vk_present_screenshot(const XGridFrameSurface *frame, bool flip)
 {
     (void)frame;

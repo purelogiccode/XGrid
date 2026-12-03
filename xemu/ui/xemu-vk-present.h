@@ -21,6 +21,9 @@ extern "C" {
 
 struct XGridFrameSurface;
 
+/** Maximum presenter-to-renderer handoff semaphores kept in flight. */
+#define XEMU_VK_PRESENT_DONE_MAX 8u
+
 /**
  * Returns true when the Vulkan renderer should create a window surface and a
  * swapchain. False for headless runs and when the shell presents through the
@@ -48,6 +51,13 @@ bool xemu_vk_present_supports_family(void *physical_device, uint32_t family);
  */
 bool xemu_vk_present_frame(const struct XGridFrameSurface *frame, int width,
                            int height, bool flip);
+
+/**
+ * Consumes the presenter-to-renderer handoff semaphore, if one is pending.
+ * The renderer must wait on it before it reuses the display image. The handle
+ * is returned as an integer so this header does not need the Vulkan types.
+ */
+bool xemu_vk_present_take_present_done(uint64_t *semaphore);
 
 /** Writes one Vulkan frame as a screenshot. */
 bool xemu_vk_present_screenshot(const struct XGridFrameSurface *frame,

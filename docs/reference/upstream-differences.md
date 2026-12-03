@@ -119,6 +119,10 @@ read the current location from the map at the end of this page.
 | `0053-gl-unpack-alignment.patch` | Read GL texture uploads at byte alignment so narrow 1 BPP textures are not corrupted | `hw/xbox/nv2a/pgraph/gl/texture.c` |
 | `0054-glsl-point-size-scale.patch` | Apply the resolution scale once at `gl_PointSize` so programmable sprites keep their size | `hw/xbox/nv2a/pgraph/glsl/vsh.c`, `hw/xbox/nv2a/pgraph/glsl/vsh-ff.c`, `tests/xbox/glsl_point_size/` |
 | `0055-glsl-point-sprite-orientation.patch` | Flip the point-sprite texture coordinate vertically and add the orientation test | `hw/xbox/nv2a/pgraph/glsl/psh.c`, `hw/xbox/nv2a/pgraph/glsl/psh.h`, `tests/xbox/glsl_point_sprite/` |
+| `0084-vulkan-validation-handoff.patch` | Enable the SPIR-V 1.6 demote-to-helper-invocation feature and hand the display image back to the renderer through a semaphore ring | `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/display.c`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h`, `ui/xemu-vk-present-stub.c` |
+
+Later patch records 0056-0084 are kept in the same directory; this table is
+selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
 feature. The patch files are the provenance record for edits to existing

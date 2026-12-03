@@ -625,6 +625,10 @@ struct Presenter {
     VkFence fence = VK_NULL_HANDLE;
     VkSemaphore image_available = VK_NULL_HANDLE;
     VkSemaphore render_finished = VK_NULL_HANDLE;
+    /* Signals the renderer that a frame's filter pass is done. */
+    VkSemaphore present_done[XEMU_VK_PRESENT_DONE_MAX] = {};
+    uint32_t present_done_head = 0;
+    uint32_t present_done_count = 0;
 
     VkBuffer params_buffer = VK_NULL_HANDLE;
     VkDeviceMemory params_memory = VK_NULL_HANDLE;
@@ -650,6 +654,29 @@ struct Presenter {
 };
 
 Presenter g_presenter;
+
+/* Protects the presenter-to-renderer semaphore ring across threads. */
+static GMutex g_present_done_mutex;
+static gsize g_present_done_mutex_ready;
+
+static void ensure_present_done_mutex(void)
+{
+    if (g_once_init_enter(&g_present_done_mutex_ready)) {
+        g_mutex_init(&g_present_done_mutex);
+        g_once_init_leave(&g_present_done_mutex_ready, 1);
+    }
+}
+
+static void lock_present_done(void)
+{
+    ensure_present_done_mutex();
+    g_mutex_lock(&g_present_done_mutex);
+}
+
+static void unlock_present_done(void)
+{
+    g_mutex_unlock(&g_present_done_mutex);
+}
 
 VkImage frame_image(const XGridFrameSurface *frame)
 {
@@ -938,6 +965,17 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
                           &p.render_finished) != VK_SUCCESS) {
         return false;
     }
+    lock_present_done();
+    for (uint32_t i = 0; i < XEMU_VK_PRESENT_DONE_MAX; i++) {
+        if (vkCreateSemaphore(p.device, &semaphore_info, nullptr,
+                              &p.present_done[i]) != VK_SUCCESS) {
+            unlock_present_done();
+            return false;
+        }
+    }
+    p.present_done_head = 0;
+    p.present_done_count = 0;
+    unlock_present_done();
 
     VkDescriptorSetLayoutBinding bindings[2] = {};
     bindings[0].binding = 0;
@@ -1839,6 +1877,8 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
 
     VkPipelineStageFlags wait_stage =
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSemaphore signal_semaphores[2] = { p.render_finished, VK_NULL_HANDLE };
+
     VkSubmitInfo submit = {};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.waitSemaphoreCount = 1;
@@ -1847,9 +1887,29 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &p.command_buffer;
     submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &p.render_finished;
+    submit.pSignalSemaphores = signal_semaphores;
+
+    /*
+     * Hand the display image back to the renderer. Repeated presents of the
+     * same image are possible before the renderer starts its next pass, so
+     * keep a small ring of semaphores instead of reusing one binary semaphore.
+     * Publish the slot only after the submit succeeds; the renderer cannot
+     * wait on a semaphore that has not been queued.
+     */
+    lock_present_done();
+    bool sent_present_done = false;
+    if (p.present_done_count < XEMU_VK_PRESENT_DONE_MAX) {
+        uint32_t slot = (p.present_done_head + p.present_done_count) %
+                        XEMU_VK_PRESENT_DONE_MAX;
+        signal_semaphores[submit.signalSemaphoreCount++] = p.present_done[slot];
+        sent_present_done = true;
+    }
 
     VkResult result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
+    if (result == VK_SUCCESS && sent_present_done) {
+        p.present_done_count++;
+    }
+    unlock_present_done();
     if (result != VK_SUCCESS) {
         p.failed = true;
         log_error("Vulkan present submit failed", result);
@@ -1866,6 +1926,8 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
 
     result = vkQueuePresentKHR(p.queue, &present);
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
+        /* The filter pass still owns the old swapchain images. */
+        (void)vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
         destroy_render_targets();
         return true;
     }
@@ -1876,9 +1938,8 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     }
 
     /*
-     * Explicit handoff: the GPU must finish sampling the display image before
-     * the next guest frame reuses it. The renderer waits for its own queue,
-     * not this one.
+     * Keep the host ordered with this presentation pass. The queue-level
+     * handoff back to the renderer is the present_done semaphore above.
      */
     result = vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
     if (result != VK_SUCCESS) {
@@ -1892,6 +1953,29 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         fprintf(stderr, "[vk present] first frame presented\n");
     }
 
+    return true;
+}
+
+extern "C" bool xemu_vk_present_take_present_done(uint64_t *semaphore)
+{
+    Presenter &p = g_presenter;
+    VkSemaphore done = VK_NULL_HANDLE;
+
+    lock_present_done();
+    if (p.present_done_count > 0) {
+        done = p.present_done[p.present_done_head];
+        p.present_done_head =
+            (p.present_done_head + 1) % XEMU_VK_PRESENT_DONE_MAX;
+        p.present_done_count--;
+    }
+    unlock_present_done();
+
+    if (done == VK_NULL_HANDLE) {
+        return false;
+    }
+    if (semaphore != nullptr) {
+        *semaphore = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(done));
+    }
     return true;
 }
 
@@ -2012,6 +2096,16 @@ extern "C" void xemu_vk_present_cleanup(void)
         vkDestroySemaphore(p.device, p.render_finished, nullptr);
         p.render_finished = VK_NULL_HANDLE;
     }
+    lock_present_done();
+    for (uint32_t i = 0; i < XEMU_VK_PRESENT_DONE_MAX; i++) {
+        if (p.present_done[i] != VK_NULL_HANDLE) {
+            vkDestroySemaphore(p.device, p.present_done[i], nullptr);
+            p.present_done[i] = VK_NULL_HANDLE;
+        }
+    }
+    p.present_done_head = 0;
+    p.present_done_count = 0;
+    unlock_present_done();
     if (p.fence != VK_NULL_HANDLE) {
         vkDestroyFence(p.device, p.fence, nullptr);
         p.fence = VK_NULL_HANDLE;

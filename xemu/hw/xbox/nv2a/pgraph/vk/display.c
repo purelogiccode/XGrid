@@ -18,6 +18,7 @@
  */
 
 #include "renderer.h"
+#include "ui/xemu-vk-present.h"
 #include <math.h>
 
 static uint8_t *convert_texture_data__CR8YB8CB8YA8(uint8_t *data_out,
@@ -850,8 +851,29 @@ static void end_display_commands(PGRAPHState *pg, VkCommandBuffer cmd,
     VK_CHECK(vkEndCommandBuffer(cmd));
     VK_CHECK(vkResetFences(r->device, 1, &disp->fence));
 
+    /*
+     * The presenter samples the display image on its own queue. Wait for the
+     * previous filter pass before this pass overwrites the image; the host
+     * fence wait alone is not a queue-level dependency.
+     */
+    VkSemaphore present_wait[XEMU_VK_PRESENT_DONE_MAX];
+    VkPipelineStageFlags present_wait_stages[XEMU_VK_PRESENT_DONE_MAX];
+    uint32_t present_wait_count = 0;
+    uint64_t present_done = 0;
+
+    while (present_wait_count < XEMU_VK_PRESENT_DONE_MAX &&
+           xemu_vk_present_take_present_done(&present_done)) {
+        present_wait[present_wait_count] = (VkSemaphore)(uintptr_t)present_done;
+        present_wait_stages[present_wait_count] =
+            VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+        present_wait_count++;
+    }
+
     VkSubmitInfo submit_info = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .waitSemaphoreCount = present_wait_count,
+        .pWaitSemaphores = present_wait_count ? present_wait : NULL,
+        .pWaitDstStageMask = present_wait_count ? present_wait_stages : NULL,
         .commandBufferCount = 1,
         .pCommandBuffers = &cmd,
     };

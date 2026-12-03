@@ -224,6 +224,21 @@ xemu/build/tests/unit/test-xgrid-lifecycle.exe
 It checks phase order, stop-on-failure, the code 10 event, and the required
 step set.
 
+`scripts/vulkan-validation-check.ps1` runs a windowed Vulkan core with the
+Khronos validation layer and explicit synchronization validation enabled. It
+fails on any `Validation Error`, `VUID-` or `SYNC-` message, or when no frame is
+presented. The dashboard run covers the VGA path; pass a 3D title to cover the
+display pass and the presenter handoff:
+
+```powershell
+pwsh -File scripts/vulkan-validation-check.ps1
+pwsh -File scripts/vulkan-validation-check.ps1 -Disc 'D:\Games\Halo.iso'
+```
+
+The layer is staged in `wt-data/vk-layer` on the Windows test host; point
+`VK_LAYER_PATH` at another installation when needed. This is a development and
+release-host check because hosted CI runners have no GPU surface.
+
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
 `[core:core] stopped`. It needs firmware, the HDD image and one game image, so

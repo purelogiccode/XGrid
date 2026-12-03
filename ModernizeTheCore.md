@@ -54,10 +54,12 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 
 **Validation status:** the Khronos validation layer is staged in the untracked
 `wt-data/vk-layer` directory and registered as an explicit layer on the Windows
-test host. The current Vulkan swapchain path, including the VGA upload, loads
-the layer and presents without validation errors in a short windowed run.
-Explicit synchronization validation, a Linux X11/Wayland run and a CI job are
-still missing.
+test host. The current Vulkan swapchain path, including the VGA upload and a
+windowed 3D run, loads the layer with explicit synchronization validation and
+reports no validation errors. The SPIR-V 1.6 `discard` path enables the
+demote-to-helper-invocation device feature, and the presenter hands the display
+image back to the renderer through a semaphore ring. A Linux
+X11/Wayland run and a CI job are still missing.
 
 ## Vulkan direct presentation
 
@@ -86,10 +88,10 @@ the remaining gaps:
 6. **Synchronization.** Done: the renderer completes the display image before
    publishing; the presenter uses its own command pool and fence and waits for
    the fence before returning.
-7. **Validation.** In progress: the Khronos layer loads on the Windows test
-   host and the current swapchain path reports no validation errors in a short
-   run. Explicit synchronization validation, a Linux X11/Wayland run and a CI
-   job remain.
+7. **Validation.** Done for Windows: the Khronos layer loads on the test host
+   with explicit synchronization validation and the swapchain path, including a
+   windowed 3D run, reports no validation errors. A Linux X11/Wayland run and a
+   CI job remain.
 8. **Separate game window.** Done: the core opens its own top-level window for
    both backends; the shell focuses it, manages the launch and keeps the
    controls. Child-window embedding, the DXGI bridge and the overlay window are
@@ -106,11 +108,13 @@ the remaining gaps:
     by correct VGA and 3D screenshots.
 13. **Present handoff.** In progress: the Vulkan display pass submits with a
     display fence, the presenter and headless readback wait on it, and the VGA
-    staging buffer is persistent and reused only after the fence. The GL path
-    now releases its frame one pass later on a GL fence instead of calling
-    `glFinish()`. The Vulkan 3D flip still waits in
-    `pgraph_vk_finish(PRESENTING)`. Remaining: overlap the 3D command buffer
-    with the display pass. Validate with synchronization validation.
+    staging buffer is persistent and reused only after the fence. The presenter
+    signals a semaphore ring that the renderer waits on before it overwrites the
+    display image, and the SPIR-V 1.6 discard path enables
+    `shaderDemoteToHelperInvocation`. The GL path releases its frame one pass
+    later on a GL fence instead of calling `glFinish()`. The Vulkan 3D flip
+    still waits in `pgraph_vk_finish(PRESENTING)`. Remaining: overlap the 3D
+    command buffer with the display pass.
 
 ## What is missing
 
@@ -118,8 +122,9 @@ Ordered by product impact:
 
 **Close the Vulkan backend (B4/B5/B8)**
 
-- [ ] Explicit synchronization validation and a fixed-scene GL/Vulkan frame
-      hash and screenshot comparison.
+- [~] Explicit synchronization validation is clean on the Windows test host;
+      a fixed-scene GL/Vulkan frame hash and screenshot comparison, the Linux
+      run and a CI job remain.
 - [~] Complete the present handoff: the Vulkan display pass and the GL present
       are fenced, but the Vulkan 3D flip still drains the renderer queue.
 - [ ] X11, Wayland and macOS surfaces; the `host/window` split.
@@ -249,18 +254,21 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       screenshots and the headless sink. The Vulkan sink compiles the shared
       GLSL filter body and runs it in its own render pass (including FSR) with
       the DAC palette in a uniform block. The Win32 swapchain runs in the
-      separate game window, the picture is upright, and a short run loads the
-      Khronos validation layer without validation errors. A Vulkan launch
-      creates no GL context, initializes only the Vulkan renderer, and uploads
-      VGA/2D frames into the Vulkan display image. Headless readback runs on the
-      presenter queue, and VGA frames stay in the frame mailbox until the host
-      releases them. The display pass is submitted with a display fence; the
-      presenter and headless readback wait on it instead of the renderer
-      draining the queue, and the VGA staging buffer is reused only after the
-      fence; GL releases one pass later on its own fence instead of calling
-      `glFinish()`. Remaining: fixed-scene GL/Vulkan parity, X11/Wayland/macOS
-      surfaces, long-run stability, the Vulkan 3D flip drain in
-      `pgraph_vk_finish(PRESENTING)` and a restart-based device-failure
+      separate game window, the picture is upright, and a windowed 3D run
+      loads the Khronos validation layer with explicit synchronization
+      validation without validation errors. A Vulkan launch creates no GL
+      context, initializes only the Vulkan renderer, and uploads VGA/2D frames
+      into the Vulkan display image. Headless readback runs on the presenter
+      queue, and VGA frames stay in the frame mailbox until the host releases
+      them. The display pass is submitted with a display fence; the presenter
+      and headless readback wait on it instead of the renderer draining the
+      queue, and the VGA staging buffer is reused only after the fence. The
+      presenter signals a semaphore ring that the renderer waits on before it
+      overwrites the display image, and SPIR-V 1.6 discard shaders enable
+      `shaderDemoteToHelperInvocation`; GL releases one pass later on its own
+      fence instead of calling `glFinish()`. Remaining: fixed-scene GL/Vulkan
+      parity, X11/Wayland/macOS surfaces, long-run stability, the Vulkan 3D flip
+      drain in `pgraph_vk_finish(PRESENTING)` and a restart-based device-failure
       fallback. The D3D11 bridge and embedding experiments are withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
@@ -476,16 +484,18 @@ covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, and
 H1/H3 are enforced by `scripts/package-verify.ps1` and `release.yml`.
 
 B4/B5/B8 stay in progress until parity, platform surfaces and the Vulkan 3D
-flip drain land. The Win32 Vulkan swapchain, GL-free startup, VGA upload and
-both present fences are already in the product path.
+flip drain land. The Win32 Vulkan swapchain, GL-free startup, VGA upload, the
+synchronization-valid 3D present path and both present fences are already in
+the product path.
 
 ## Order of work
 
-1. **Vulkan validation and parity** - explicit synchronization validation and
-   GL/Vulkan frame parity. GL-free startup and VGA upload are done; this
-   finishes the functional B4/B5 path.
+1. **Vulkan validation and parity** - explicit synchronization validation is
+   clean on Windows; add fixed-scene GL/Vulkan frame parity and the Linux/CI
+   runs to finish the functional B4/B5 path.
 2. **Present handoff and renderer performance** - the Vulkan display pass and
-   the GL present are fenced; remove the remaining Vulkan 3D flip drain, then
+   the GL present are fenced, and the presenter returns the display image
+   through a semaphore ring; remove the remaining Vulkan 3D flip drain, then
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
 3. **F2 host audio** - move the QEMU audio drivers and APU monitor behind one

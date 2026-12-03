@@ -328,6 +328,8 @@ typedef struct PGRAPHVkState {
     bool debug_utils_extension_enabled;
     bool custom_border_color_extension_enabled;
     bool memory_budget_extension_enabled;
+    /* True when SPIR-V 1.6 discard shaders may use OpDemoteToHelperInvocation. */
+    bool shader_demote_to_helper_invocation;
 
     VkPhysicalDevice physical_device;
     VkPhysicalDeviceFeatures enabled_physical_device_features;

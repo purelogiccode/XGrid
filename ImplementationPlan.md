@@ -115,9 +115,9 @@ release work is:
 - [~] Run the Vulkan presenter under `VK_LAYER_KHRONOS_validation` with
       synchronization validation on a Windows GPU host, then repeat on Linux
       X11/Wayland. The layer is staged and registered on the Windows test host;
-      the current swapchain path, including the GL-free VGA upload, loads it
-      and presents without validation errors in a short run. Explicit
-      synchronization validation, the Linux runs and a CI job remain.
+      the swapchain path, including the GL-free VGA upload and a windowed 3D
+      run, loads it with explicit synchronization validation and reports no
+      validation errors. The Linux runs and a CI job remain.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
@@ -178,10 +178,12 @@ Vulkan display image, while the 3D path stays zero-copy.
 
 Remaining Vulkan work:
 
-- [ ] **Validation and parity.** The Khronos layer loads on the Windows test
-      host; run explicit synchronization validation and compare a fixed scene
-      between GL and Vulkan by frame hash and screenshot.
-- [~] **Present handoff.** The Vulkan display pass is fenced and the GL path
+- [~] **Validation and parity.** The Khronos layer loads on the Windows test
+      host with explicit synchronization validation and reports no errors for a
+      windowed 3D run. Remaining: compare a fixed scene between GL and Vulkan
+      by frame hash and screenshot, and repeat on Linux.
+- [~] **Present handoff.** The Vulkan display pass is fenced, the presenter
+      returns the display image through a semaphore ring, and the GL path
       releases one pass later on a GL fence instead of `glFinish()`. Remaining:
       `pgraph_vk_finish(PRESENTING)` still drains the Vulkan 3D work.
 - [ ] **Platform surfaces.** X11, Wayland and macOS surfaces; the `host/window`
@@ -548,24 +550,24 @@ The headless-core work is tracked checkpoint-by-checkpoint in
 - [~] **Direct Vulkan presentation** - the Win32 path is in the product: frame
       surface v2, `VK_IMAGE` publication, a Vulkan filter pass, a real Win32
       swapchain in the separate game window, GL-free startup, VGA/2D upload,
-      verified readback and screenshots, and a clean short run under
-      `VK_LAYER_KHRONOS_validation`. The display pass is fenced with a
-      persistent VGA staging buffer; GL presents through its own deferred
-      fence. Remaining: explicit synchronization validation, GL/Vulkan
-      frame-hash parity, X11/Wayland/macOS surfaces, and the Vulkan 3D flip
-      drain.
+      verified readback and screenshots, and a clean windowed 3D run under
+      `VK_LAYER_KHRONOS_validation` with explicit synchronization validation.
+      The display pass is fenced with a persistent VGA staging buffer, the
+      presenter returns the display image through a semaphore ring, and GL
+      presents through its own deferred fence. Remaining: GL/Vulkan frame-hash
+      parity, X11/Wayland/macOS surfaces, and the Vulkan 3D flip drain.
 - [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
       behavior.
 
-The remaining core modernization work is therefore: synchronization
-validation and GL/Vulkan parity, the Vulkan 3D flip drain, platform surfaces and
-the device-failure fallback; F2 host audio; `media.probe` and the remaining
-host abstractions; then fuzzing, golden renders, signing and CI parity.
+The remaining core modernization work is therefore: GL/Vulkan parity and the
+Linux validation run, the Vulkan 3D flip drain, platform surfaces and the
+device-failure fallback; F2 host audio; `media.probe` and the remaining host
+abstractions; then fuzzing, golden renders, signing and CI parity.
 
 ### 3.7 Backlog order
 
-Before new features, close the remaining Vulkan gaps (synchronization
-validation and parity) and finish the F2 host audio boundary. When the goal is
+Before new features, close the remaining Vulkan gaps (GL/Vulkan parity and the
+Linux validation run) and finish the F2 host audio boundary. When the goal is
 frame time rather than a new feature, diagnostics v2 is shipped; run the rest
 of the section 3.5 track next: finish the present handoff, then
 surface-to-texture, deferred ZPASS
@@ -671,11 +673,13 @@ Effort S-M.
 Order by dependency and risk, not by the order of the sections. Each step is one
 logical change with tests, docs and provenance.
 
-1. **Vulkan validation and parity** - explicit synchronization validation and
-   GL/Vulkan frame parity. GL-free startup and VGA upload are done; the Win32
-   swapchain is already in the product path.
+1. **Vulkan validation and parity** - explicit synchronization validation is
+   clean on Windows; add GL/Vulkan frame parity and the Linux run. GL-free
+   startup and VGA upload are done; the Win32 swapchain is already in the
+   product path.
 2. **Present handoff and renderer performance** - finish the Vulkan 3D present
-   handoff; the GL `glFinish` drain is gone. Then surface-to-texture, deferred
+   handoff; the GL `glFinish` drain is gone and the presenter returns the
+   display image through a semaphore ring. Then surface-to-texture, deferred
    ZPASS and state pruning.
 3. **Host audio boundary** - finish F2 and retire the remaining audio globals.
 4. **Separate window on the remaining hosts** - Linux X11 verification, macOS

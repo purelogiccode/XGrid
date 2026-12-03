@@ -26,7 +26,7 @@
 #include <stdio.h>
 
 /* Bump when the GLSL source generator or compiler settings change. */
-#define VK_SPV_CACHE_KEY_VERSION 1
+#define VK_SPV_CACHE_KEY_VERSION 2
 
 static const glslang_resource_t
     resource_limits = { .max_lights = 32,
@@ -152,13 +152,15 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
     glslang_target_language_version_t target_spv;
 
 #ifdef VK_API_VERSION_1_4
-    if (r->vk_api_version >= VK_API_VERSION_1_4) {
+    if (r->shader_demote_to_helper_invocation &&
+        r->vk_api_version >= VK_API_VERSION_1_4) {
         client_version = GLSLANG_TARGET_VULKAN_1_4;
         target_spv = GLSLANG_TARGET_SPV_1_6;
     } else
 #endif
 #ifdef VK_API_VERSION_1_3
-    if (r->vk_api_version >= VK_API_VERSION_1_3) {
+    if (r->shader_demote_to_helper_invocation &&
+        r->vk_api_version >= VK_API_VERSION_1_3) {
         client_version = GLSLANG_TARGET_VULKAN_1_3;
         target_spv = GLSLANG_TARGET_SPV_1_6;
     } else
@@ -399,9 +401,9 @@ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     info->refcnt = 0;
     info->glsl = strdup(glsl);
 
-    g_autofree char *key =
-        g_strdup_printf("%u:%u:%u:%s", VK_SPV_CACHE_KEY_VERSION, stage,
-                        r->vk_api_version, glsl);
+    g_autofree char *key = g_strdup_printf(
+        "%u:%u:%u:%d:%s", VK_SPV_CACHE_KEY_VERSION, stage, r->vk_api_version,
+        r->shader_demote_to_helper_invocation, glsl);
     g_autofree char *hash =
         g_compute_checksum_for_string(G_CHECKSUM_SHA256, key, -1);
     g_autofree char *name = g_strdup_printf("spirv-%s.spv", hash);

@@ -80,9 +80,9 @@ Every presented frame is published as an `XGridFrameSurface`
 (`xgrid-core/display/xgrid-frame.h`): a versioned, pointer-free description
 with a kind (GL texture, Vulkan image or CPU memory), format, size, native
 handle, memory pointer and a fence slot. `nv2a_get_framebuffer_surface()` fills
-it and the display path reads only that contract. OpenGL and Vulkan publish a
-GL texture today (Vulkan through its external-memory interop); publishing the
-Vulkan image directly is the next step and does not change the display code.
+it and the display path reads only that contract. OpenGL publishes its display
+texture; Vulkan publishes the `VkImage` directly and presents it through the
+Vulkan sink, so the display path never receives a copied frame.
 
 ## Shell cover art
 
