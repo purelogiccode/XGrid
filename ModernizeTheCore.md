@@ -154,14 +154,17 @@ Ordered by product impact:
       the raw stream and CHD/CCI/ZArchive through their block drivers.
       `MEDIA BROWSE <path> [index...]` lists XDVDFS and FATX directories,
       including memory-unit images, with a 4096-entry cap. The shell migration
-      remains.
+      remains: `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
+      `HeadlessRunner`, `SettingsViewModel` and the CLI still call the managed
+      readers directly.
 - [~] `host/window`, `host/audio`, `host/input` and the CI include check.
       The rule and its CI gate exist; the recorded SDL exceptions remain.
 
 **Reliability and release (G/H)**
 
-- [~] Parser fuzzing, golden render tests, a long soak and symbolized POSIX
-      crash reports.
+- [~] Parser fuzzing (G1), golden render tests (G2) and symbolized POSIX
+      crash reports (G3).
+- [ ] Long soak with snapshots, disc changes and renderer switches (G4).
 - [ ] Windows code signing and full CI parity (macOS and ARM64).
 
 **After the core is closed**
@@ -507,8 +510,10 @@ vice versa; the check fails on a violation.
       rejects a stale notices line or a shipped `d3dcompiler`/`d3d11.dll`.
 - [ ] **H2. Signing.** Code-sign the Windows executables and installer;
       document the SmartScreen/Gatekeeper path.
-      *Status:* not started. The macOS release verifies an existing signature
-      (`codesign --verify`); there is no signing step for Windows or the DMG.
+      *Status:* not started for Windows. The macOS DMG build ad-hoc signs the
+      app and dylibs (`codesign --sign -`) and the release verifies that
+      signature; there is no Developer ID signature or notarization, and no
+      Windows signing step.
 - [x] **H3. SBOM.** Keep CycloneDX per RID and the `osv-scanner` pass green.
       *Status:* `release.yml` generates the native CycloneDX SBOM and runs
       `osv-scanner` on the source and native manifests.
@@ -525,7 +530,7 @@ vice versa; the check fails on a violation.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
-| B. Frame sink | B1–B3, B6, B7 (GL), Windows parity | B4, B5, B8 | — |
+| B. Frame sink | B1–B3, B6, B7, Windows parity | B4, B5, B8 | — |
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | E1, E2 | — | E3–E4 |
@@ -536,9 +541,10 @@ vice versa; the check fails on a violation.
 Verified against the local tree: A2/A4 dispatch through the context registry
 (`control/xgrid-control.c`), A5 events and A9 tests exist under
 `xemu/tests/unit/`, C2 phases exist in `lifecycle/xgrid-lifecycle.c`, C5 is
-covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, F4 is
-enforced by `.github/scripts/host_include_check.py`, and H1/H3 are enforced by
-`scripts/package-verify.ps1` and `release.yml`.
+covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`,
+E1/E2 live in `media/xgrid-media*.c` and are covered by `test-xgrid-media`,
+F4 is enforced by `.github/scripts/host_include_check.py`, and H1/H3 are
+enforced by `scripts/package-verify.ps1` and `release.yml`.
 
 B4/B5/B8 stay in progress until platform surfaces, the Linux/dedicated-scene
 parity run and the Vulkan 3D flip drain land. The Win32 Vulkan swapchain,

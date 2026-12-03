@@ -13,13 +13,16 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Menu, toolbar, log dock, status bar and toast messages.
 - [x] Library scan of ISO/CHD/ZAR/XBE with title parsing and launch.
 - [x] Settings tabs: System, Graphics, Audio, Input, Titles, Library, Appearance.
-- [x] Keyboard and XInput bindings with capture, dead zones and trigger threshold.
+- [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux and
+      macOS) with capture, dead zones and trigger threshold.
 - [x] Per-title overrides (memory, renderer, texture filtering, presentation filter) keyed by title ID or path.
 - [x] Pause, resume and single-frame stepping.
 - [x] 4x fast-forward toggled with Space.
-- [x] Fullscreen Esc pauses a running game, then closes the shell on the next press.
+- [x] Fullscreen Esc sequence: pause and leave fullscreen, then stop the game
+      and show the library, then close the shell.
 - [x] Command-line launch switches: `--autostart`, `-fullscreen`/`--fullscreen`/`-f`.
-- [x] Disc swap and eject through the in-process ABI.
+- [x] Disc swap and eject through the in-process ABI and the separate-process
+      control channel.
 - [x] Dedicated Screenshots page (the Library strip was removed).
 - [x] Local cover art from the user covers folder, keyed by title ID or title.
 - [x] First-run wizard with a shortcut sheet.
@@ -29,9 +32,9 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Command-line settings overrides and headless runs with console and JSON
       reports for automation and benchmarks.
 - [x] Multiple library roots, a recently played list and `--benchmark` runs.
-- [x] Core-side FPS overlay with present rate and average frame time.
-- [x] Core-side diagnostics overlay with guest and output rates, frame times,
-      draw calls, VRAM, renderer and audio statistics.
+- [x] Live statistics on the Activity page and status bar: present rate,
+      average frame time, draw calls, VRAM, renderer and audio statistics. The
+      core draws no overlay.
 - [x] Diagnostics v2: p50/p95/p99/1% low guest frame times, present-late
       counters, NV2A cache/shader counters, a size-negotiated stats ABI, a
       `STATS` control-channel command and headless-report fields.
@@ -60,8 +63,13 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Generated `xemu.toml` per launch.
 - [x] Firmware, storage, RAM, AV pack, renderer, scale, filtering, aspect, audio
       and DSP settings.
-- [x] Four save-state slots through the in-process ABI.
+- [x] Four save-state slots through the in-process ABI and the
+      separate-process control channel.
 - [x] Renderer capability manifest (`xgrid-core.json`).
+- [x] Core-side `MEDIA PROBE` and `MEDIA BROWSE` over every disc driver,
+      including FATX memory-unit listings. The shell still parses media with
+      `XGrid.Xbe`/`XGrid.XboxFs`; that migration is E3 in
+      [ModernizeTheCore.md](ModernizeTheCore.md).
 - [x] Review and test all graphic filters.
 
 
@@ -481,7 +489,7 @@ Candidates, ordered by leverage:
       ring. Adds p50/p95/p99/1% low frame times, present late-count/late-max and
       the existing `NV2A_PROF_*` cache/shader counters. A size-negotiated stats
       ABI and a `STATS` control-channel command expose the same fields to the
-      overlay and headless reports. Per-thread CPU utilisation remains a
+      Activity page and headless reports. Per-thread CPU utilisation remains a
       follow-up. Source: `perf_meter`, `perf_monitor`, `overlay_perf_metrics`.
 - [~] **Present handoff (M)** - the Vulkan display pass submits with a display
       fence; the presenter and headless readback wait on it, and the VGA staging
@@ -567,9 +575,9 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       presents through its own deferred fence. Remaining: X11/Wayland/macOS
       surfaces and the Vulkan 3D flip drain; the fixed-scene GL/Vulkan
       screenshot comparison passes for a tested title on Windows.
-- [x] `media.probe` and `media.browse` in the core; the shell can stop parsing
-      XBE, XDVDFS and FATX itself once the library and memory-card pages move
-      onto the commands.
+- [x] `media.probe` and `media.browse` in the core, covered by
+      `test-xgrid-media`; the shell still parses XBE, XDVDFS and FATX through
+      `XGrid.Xbe`/`XGrid.XboxFs` until the E3 migration lands.
 
 The remaining core modernization work is therefore: the Linux validation run
 and a dedicated deterministic parity scene, the Vulkan 3D flip drain, platform
@@ -588,7 +596,8 @@ surface-to-texture, deferred ZPASS
 and state pruning. Cache hygiene can land in parallel; async pipeline compilation
 and the two research items wait for measurements.
 
-1. Texture packs when test packs exist; the substitution hooks are in place.
+1. Texture packs when test packs exist; no core hash/substitution hook exists
+   yet.
 2. Core-native Chihiro GD-ROM mount.
 3. Disc/video accuracy and APU/Chihiro audio.
 4. CPU clock control; rewind stays a research project.
