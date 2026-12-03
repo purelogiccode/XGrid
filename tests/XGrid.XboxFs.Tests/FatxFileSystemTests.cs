@@ -117,6 +117,19 @@ public sealed class FatxFileSystemTests
         Assert.Throws<InvalidDataException>(() => fs.ReadFile("\\BIG.BIN"));
     }
 
+    [Theory]
+    [InlineData(uint.MaxValue)]
+    [InlineData(PartSectors * 512u)]
+    public void ReadFile_RejectsAnEntryLargerThanTheDataArea(uint size)
+    {
+        var fs = OpenFixture(out _);
+        var entry = new FatxFileSystem.Entry("HUGE.BIN", 0, 2, size);
+
+        InvalidDataException exception =
+            Assert.Throws<InvalidDataException>(() => fs.ReadFile(entry));
+        Assert.Contains("data area", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WideEntries_Parse32BitChains()
     {

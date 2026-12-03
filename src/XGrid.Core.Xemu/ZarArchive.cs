@@ -28,6 +28,7 @@ public sealed class ZarArchive
     private const uint Version = 0x61BF3A01;
     private const int FooterSize = 144;
     private const int TreeEntrySize = 16;
+    private const int MaxDirectoryBytes = 64 * 1024 * 1024;
 
     private ZarArchive(IReadOnlyList<ZarEntry> entries)
     {
@@ -91,17 +92,26 @@ public sealed class ZarArchive
             }
 
             ulong namesOffset = BinaryPrimitives.ReadUInt64BigEndian(footer[32..]);
-            int namesSize = (int)BinaryPrimitives.ReadUInt64BigEndian(footer[40..]);
+            ulong namesSizeValue = BinaryPrimitives.ReadUInt64BigEndian(footer[40..]);
             ulong treeOffset = BinaryPrimitives.ReadUInt64BigEndian(footer[48..]);
-            int treeSize = (int)BinaryPrimitives.ReadUInt64BigEndian(footer[56..]);
-            if (namesSize <= 0 || treeSize < TreeEntrySize || treeSize % TreeEntrySize != 0)
+            ulong treeSizeValue = BinaryPrimitives.ReadUInt64BigEndian(footer[56..]);
+            if (!TryGetDirectoryRange((ulong)length, namesOffset, namesSizeValue,
+                                      out int namesSize)
+                || !TryGetDirectoryRange((ulong)length, treeOffset, treeSizeValue,
+                                         out int treeSize)
+                || namesSize <= 0
+                || treeSize < TreeEntrySize
+                || treeSize % TreeEntrySize != 0)
             {
                 return false;
             }
 
             byte[] names = ReadAt(stream, namesOffset, namesSize);
             byte[] tree = ReadAt(stream, treeOffset, treeSize);
-            var entries = new List<ZarEntry>(treeSize / TreeEntrySize);
+            // The tree size comes from an untrusted footer. Cap the initial
+            // capacity so a large but valid file cannot make the reader
+            // reserve one list slot per declared entry before parsing.
+            var entries = new List<ZarEntry>(Math.Min(treeSize / TreeEntrySize, 4096));
             for (int i = 0; i < tree.Length; i += TreeEntrySize)
             {
                 ReadOnlySpan<byte> entry = tree.AsSpan(i, TreeEntrySize);
@@ -137,8 +147,38 @@ public sealed class ZarArchive
         }
     }
 
+    /// <summary>
+    /// Validates one directory table range against the file and the reader's
+    /// allocation limit. A malformed footer must be rejected before an array
+    /// is sized from its values.
+    /// </summary>
+    private static bool TryGetDirectoryRange(
+        ulong fileLength,
+        ulong offset,
+        ulong size,
+        out int length)
+    {
+        length = 0;
+        if (size == 0
+            || size > MaxDirectoryBytes
+            || offset > fileLength
+            || size > fileLength - offset)
+        {
+            return false;
+        }
+
+        length = (int)size;
+        return true;
+    }
+
     private static byte[] ReadAt(FileStream stream, ulong offset, int size)
     {
+        if (offset > (ulong)stream.Length
+            || (ulong)size > (ulong)stream.Length - offset)
+        {
+            throw new IOException("The archive directory extends past the file.");
+        }
+
         var buffer = new byte[size];
         stream.Seek((long)offset, SeekOrigin.Begin);
         if (stream.Read(buffer, 0, size) != size)

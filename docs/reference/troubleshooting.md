@@ -102,7 +102,8 @@ checking that it does not contain guest memory you want to keep private.
 
 | Symptom | Cause | Action |
 | --- | --- | --- |
-| `.zar` refused | The archive is corrupt or stores a file name XDVDFS cannot represent. | Check Activity for the entry; rebuild the archive. |
+| `.zar` refused | The archive is corrupt, a directory table extends past the file, or it stores a file name XDVDFS cannot represent. | Check Activity for the entry; rebuild the archive. |
+| Disc or XBE reports a size larger than the file | Corrupt image metadata, such as a FATX/XDVDFS entry or XBE section total that cannot fit in the container. | Replace or rebuild the image; XGrid rejects it before allocating the declared size. |
 | `.cci` refused | A later part of a split set was opened. | Open the first part (`game.1.cci`). |
 | Full Redump ISO shows the video partition | The game partition was not detected. | Check that the image is complete and not truncated. |
 | CHD will not boot | Corrupt or unsupported CHD. | Verify with another tool; try the ISO. |

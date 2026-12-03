@@ -98,6 +98,25 @@ public sealed class XdvdfsFileSystemTests : IDisposable
     }
 
     [Fact]
+    public void Open_TruncatedImageThrowsInvalidData()
+    {
+        byte[] image = BuildImage(helloSize: 100);
+        string path = WriteTemp(image.AsSpan(0, 100).ToArray());
+
+        Assert.Throws<InvalidDataException>(() => XdvdfsFileSystem.Open(path));
+    }
+
+    [Fact]
+    public void ReadFile_RejectsAnEntryLargerThanTheImage()
+    {
+        using var fs = OpenFixture(helloSize: 0x00100000u);
+
+        InvalidDataException exception =
+            Assert.Throws<InvalidDataException>(() => fs.ReadFile("\\HELLO.TXT"));
+        Assert.Contains("image is", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UseAfterDispose_Throws()
     {
         var fs = OpenFixture();
@@ -125,12 +144,18 @@ public sealed class XdvdfsFileSystemTests : IDisposable
         }
     }
 
-    private XdvdfsFileSystem OpenFixture()
+    private XdvdfsFileSystem OpenFixture(uint helloSize = 100)
+    {
+        return XdvdfsFileSystem.Open(WriteTemp(BuildImage(helloSize)));
+    }
+
+    private static byte[] BuildImage(uint helloSize)
     {
         byte[] image = new byte[(NestedSector + 1) * SectorSize];
         WriteDescriptor(image);
         var root = new List<byte>();
-        WriteEntry(root, left: 0, right: 0, start: HelloSector, size: 100, attributes: 0x20, name: "HELLO.TXT");
+        WriteEntry(root, left: 0, right: 0, start: HelloSector, size: helloSize, attributes: 0x20,
+            name: "HELLO.TXT");
         int subOffset = Pad(root);
         SetRight(root, 0, (ushort)(subOffset / 4));
         WriteEntry(root, left: 0, right: 0xFFFF, start: SubTableSector, size: SectorSize, attributes: 0x10,
@@ -151,7 +176,7 @@ public sealed class XdvdfsFileSystemTests : IDisposable
             image[(NestedSector * SectorSize) + i] = i == 0 ? (byte)'N' : i == 15 ? (byte)'D' : (byte)'B';
         }
 
-        return XdvdfsFileSystem.Open(WriteTemp(image));
+        return image;
     }
 
     private static void WriteDescriptor(byte[] image)

@@ -666,6 +666,11 @@ Effort S-M.
 Upstream xemu has OSS-Fuzz targets; XGrid's XBE, FATX, XDVDFS and ZAR readers
 do not.
 
+- [x] Bound every directory allocation by the container before reading it:
+      ZAR name/tree tables by the file length and a 64 MiB limit, FATX entries
+      by the partition data area, XDVDFS entries by the image length, and XBE
+      section totals by the image size. Regression tests cover oversized
+      tables and entries plus truncated ZAR and XDVDFS images.
 - [ ] Add fuzz targets for the certificate and section parser, FATX
       directories, XDVDFS and ZAR entry tables.
 - [ ] Run a short corpus in CI and a longer pass nightly; keep new crashes as

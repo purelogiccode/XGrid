@@ -107,6 +107,48 @@ public sealed class ZarArchiveTests
         }
     }
 
+    [Fact]
+    public void DirectoryTablesPastTheFileAreRejectedBeforeAllocation()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "xgrid-zar-" + Guid.NewGuid().ToString("N") + ".zar");
+        try
+        {
+            WriteArchive(path, [("hello.iso", 655360UL)]);
+            ulong length = (ulong)new FileInfo(path).Length;
+
+            PatchFooter(path, namesSize: length + 1, treeSize: null);
+            Assert.False(ZarArchive.TryOpen(path, out _));
+
+            PatchFooter(path, namesSize: null, treeSize: 1UL << 30);
+            Assert.False(ZarArchive.TryOpen(path, out _));
+
+            PatchFooter(path, namesSize: null, treeSize: length);
+            Assert.False(ZarArchive.TryOpen(path, out _));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ATruncatedArchiveIsRejected()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "xgrid-zar-" + Guid.NewGuid().ToString("N") + ".zar");
+        try
+        {
+            WriteArchive(path, [("hello.iso", 655360UL)]);
+            byte[] file = File.ReadAllBytes(path);
+            File.WriteAllBytes(path, file.AsSpan(0, file.Length - 1).ToArray());
+
+            Assert.False(ZarArchive.TryOpen(path, out _));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     /// <summary>
     /// Writes a minimal ZArchive with the footer, name table and tree the
     /// reader parses. The block payload is never read by the shell, so this
@@ -157,6 +199,28 @@ public sealed class ZarArchiveTests
         BinaryPrimitives.WriteUInt32BigEndian(footer[140..], magic);
 
         File.WriteAllBytes(path, file);
+    }
+
+    /// <summary>Rewrites one directory-table size in the last footer.</summary>
+    private static void PatchFooter(string path, ulong? namesSize, ulong? treeSize)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
+        long footer = stream.Length - 144;
+        if (namesSize is { } names)
+        {
+            stream.Seek(footer + 40, SeekOrigin.Begin);
+            Span<byte> value = stackalloc byte[8];
+            BinaryPrimitives.WriteUInt64BigEndian(value, names);
+            stream.Write(value);
+        }
+
+        if (treeSize is { } tree)
+        {
+            stream.Seek(footer + 56, SeekOrigin.Begin);
+            Span<byte> value = stackalloc byte[8];
+            BinaryPrimitives.WriteUInt64BigEndian(value, tree);
+            stream.Write(value);
+        }
     }
 
     private static string? FindSample(string name)

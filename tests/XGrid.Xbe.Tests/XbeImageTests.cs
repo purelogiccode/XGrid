@@ -127,6 +127,31 @@ public sealed class XbeImageTests
         Assert.Throws<InvalidDataException>(() => XbeImage.Load([]));
     }
 
+    [Fact]
+    public void Load_SectionDataTotalsLargerThanTheImage_Throws()
+    {
+        const int sectionCount = 256;
+        const int tableOffset = 0x1000;
+        const int rawOffset = 0x5000;
+        const int rawSize = 0x100000;
+        byte[] image = new byte[rawOffset + rawSize];
+        BuildImage(XbeImage.ImageType.Retail, out _, out _).CopyTo(image, 0);
+        WriteU32(image, 0x11C, sectionCount);
+        WriteU32(image, 0x120, Base + tableOffset);
+        for (int i = 0; i < sectionCount; i++)
+        {
+            int entry = tableOffset + (i * 0x38);
+            WriteU32(image, entry + 0x00, 0x4u);
+            WriteU32(image, entry + 0x04, 0x11000u);
+            WriteU32(image, entry + 0x08, rawSize);
+            WriteU32(image, entry + 0x0C, rawOffset);
+            WriteU32(image, entry + 0x10, rawSize);
+            WriteU32(image, entry + 0x14, 0u);
+        }
+
+        Assert.Throws<InvalidDataException>(() => XbeImage.Load(image));
+    }
+
     private static byte[] BuildImage(XbeImage.ImageType type, out uint entry, out uint thunk)
     {
         const int headersSize = 0x688;

@@ -268,6 +268,7 @@ public sealed class XbeImage
         uint tableAddr = ReadU32(image, 0x120);
         uint offset = ToFileOffset(tableAddr, image.Length, "section table");
         var sections = new List<Section>();
+        ulong totalRawSize = 0;
         for (uint i = 0; i < count; i++)
         {
             if (offset + 0x38 > (uint)image.Length)
@@ -284,6 +285,16 @@ public sealed class XbeImage
             if ((ulong)rawAddr + rawSize > (ulong)image.Length)
             {
                 throw new InvalidDataException($"Section at 0x{va:X8} extends past the file.");
+            }
+
+            // Sections are views of the image, so their raw bytes cannot add
+            // up to more than the file. Reject a table that would make the
+            // parser copy the same bytes once per entry.
+            totalRawSize += rawSize;
+            if (totalRawSize > (ulong)image.Length)
+            {
+                throw new InvalidDataException(
+                    $"XBE section data totals {totalRawSize} bytes for a {image.Length}-byte file.");
             }
 
             string name = ReadCString(image, nameAddr);

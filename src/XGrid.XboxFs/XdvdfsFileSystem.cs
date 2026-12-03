@@ -23,11 +23,13 @@ namespace XGrid.XboxFs;
 public sealed class XdvdfsFileSystem : IDisposable
 {
     private readonly XisoExplorer _explorer;
+    private readonly long _imageLength;
     private bool _disposed;
 
-    private XdvdfsFileSystem(XisoExplorer explorer)
+    private XdvdfsFileSystem(XisoExplorer explorer, long imageLength)
     {
         _explorer = explorer;
+        _imageLength = imageLength;
     }
 
     /// <summary>A parsed XDVDFS directory entry.</summary>
@@ -69,6 +71,7 @@ public sealed class XdvdfsFileSystem : IDisposable
         ArgumentNullException.ThrowIfNull(isoPath);
         try
         {
+            long imageLength = new FileInfo(isoPath).Length;
             var explorer = new XisoExplorer(isoPath, new XisoExplorerOptions { KeepOpen = true });
             if (!explorer.Volume.IsValid)
             {
@@ -76,7 +79,7 @@ public sealed class XdvdfsFileSystem : IDisposable
                 throw new InvalidDataException($"Not an XDVDFS volume: '{isoPath}'.");
             }
 
-            return new XdvdfsFileSystem(explorer);
+            return new XdvdfsFileSystem(explorer, imageLength);
         }
         catch (XisoFormatException exception)
         {
@@ -139,8 +142,16 @@ public sealed class XdvdfsFileSystem : IDisposable
             throw new InvalidOperationException($"'{node.Name}' is a directory.");
         }
 
+        // The directory entry's size is image data, not a trusted allocation
+        // request. A file cannot be larger than the image that contains it.
+        if (node.Size < 0 || node.Size > int.MaxValue || node.Size > _imageLength)
+        {
+            throw new InvalidDataException(
+                $"File '{node.FullPath}' declares {node.Size} bytes, but the image is {_imageLength} bytes.");
+        }
+
         using Stream stream = _explorer.OpenReadStream(node);
-        byte[] data = new byte[node.Size];
+        byte[] data = new byte[(int)node.Size];
         int offset = 0;
         while (offset < data.Length)
         {

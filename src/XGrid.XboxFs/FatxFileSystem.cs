@@ -161,6 +161,20 @@ public sealed class FatxFileSystem
             throw new InvalidOperationException($"'{entry.Name}' is a directory.");
         }
 
+        // The size comes from a directory entry. Bound it by the volume's data
+        // area before allocating: a corrupt entry must not request a buffer
+        // larger than the image can possibly hold.
+        ulong dataStartByte = (ulong)_dataStart * 512;
+        ulong volumeEndByte = ((ulong)_base + _sectors) * 512;
+        ulong capacity = dataStartByte <= volumeEndByte
+            ? volumeEndByte - dataStartByte
+            : 0;
+        if (entry.Size > int.MaxValue || entry.Size > capacity)
+        {
+            throw new InvalidDataException(
+                $"File '{entry.Name}' declares {entry.Size} bytes, but the FATX data area holds {capacity}.");
+        }
+
         byte[] data = new byte[entry.Size];
         if (entry.Size == 0)
         {

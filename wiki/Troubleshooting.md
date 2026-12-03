@@ -72,7 +72,8 @@ uploads it.
 
 | Symptom | Fix |
 | --- | --- |
-| `.zar` refused | Corrupt archive or a name XDVDFS cannot store; check Activity. |
+| `.zar` refused | Corrupt archive, a directory table past the file end, or a name XDVDFS cannot store; check Activity. |
+| Disc or XBE reports a size larger than the file | Corrupt image metadata; XGrid rejects the entry before allocating the declared size. Replace or rebuild the image. |
 | `.cci` refused | Open the first part of a split set. |
 | Full Redump shows the video partition | The game partition was not detected; check the image. |
 | `.xbe` won't launch | Wrap it in ISO/CHD/CCI/ZAR. |

@@ -10,7 +10,7 @@ condition.
 | --- | --- |
 | `XGrid.Diagnostics.Tests` | Serilog report text, environment snapshot, version comparison, diagnostics HTTP clients, bug-report queue and donation verification. |
 | `XGrid.Frontend.Tests` | Settings persistence, launch arguments, input mapping, library scanning, cover matching and caching, locale catalogs, static-view and tooltip coverage, filters/sorts, frame filters, pacing, screenshots, save-state/playback runners, updates and presentation models. |
-| `XGrid.Core.Tests` | Core capabilities, launch settings, TOML writer, paths, display sink and the core hosting contract. |
+| `XGrid.Core.Tests` | Core capabilities, launch settings, TOML writer, paths, display sink, ZArchive directory parsing and the core hosting contract. |
 | `XGrid.Cpu.Tests` | Decoder, interpreter and JIT execution, paging, interrupts, FPU/SSE and the CPU oracle corpus. |
 | `XGrid.Memory.Tests` | Address space, physical memory, endianness, snapshots and dirty-watch behavior. |
 | `XGrid.Bus.Tests` | PCI, PIC, PIT, SMBus, USB/OHCI, ACI, NVNet, pad input and socket helpers. |
@@ -20,8 +20,8 @@ condition.
 | `XGrid.Nv2a.Tests` | PFIFO, PGRAPH, shaders, textures, scanout and register reports. |
 | `XGrid.GpuGl.Tests` | OpenGL state mapping, shader generation, presentation and live GPU paths. |
 | `XGrid.Input.Tests` | Pad mapping, XInput and SDL3 translation. |
-| `XGrid.Xbe.Tests` | XBE headers, sections, libraries, TLS and malformed files. |
-| `XGrid.XboxFs.Tests` | FATX and XDVDFS readers. |
+| `XGrid.Xbe.Tests` | XBE headers, sections, libraries, TLS, oversized section totals and malformed files. |
+| `XGrid.XboxFs.Tests` | FATX and XDVDFS readers, including oversized entries and truncated images. |
 | `XGrid.Integration.Tests` | Machine boot, discs, EEPROM, snapshots and network integration. |
 
 ## Commands

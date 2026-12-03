@@ -147,7 +147,7 @@ Ordered by product impact:
 
 **Reliability and release (G/H)**
 
-- [ ] Parser fuzzing, golden render tests, a long soak and symbolized POSIX
+- [~] Parser fuzzing, golden render tests, a long soak and symbolized POSIX
       crash reports.
 - [ ] Windows code signing and full CI parity (macOS and ARM64).
 
@@ -437,10 +437,15 @@ vice versa; the check fails on a violation.
 
 ## G. Reliability and safety
 
-- [ ] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories,
+- [~] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories,
       XDVDFS, ZAR, CHD and CCI; short CI corpus and a nightly longer pass.
-      *Status:* not started. QEMU's own fuzz targets exist under
-      `xemu/tests/qtest/fuzz`; none covers an XGrid reader.
+      *Status:* the directory readers now reject a declared size that exceeds
+      the file before allocating: ZAR directory tables are bounded by the file
+      and a 64 MiB table limit, FATX entries by the partition data area, XDVDFS
+      entries by the image length, and XBE section totals by the image size.
+      Regression tests cover oversized tables/entries, truncation and the
+      existing malformed cases. A corpus fuzz pass, CHD/CCI targets and the
+      nightly run remain.
 - [~] **G2. Golden render tests.** Deterministic scene per backend with a
       frame hash; GL and Vulkan must match within a tolerance.
       *Status:* the headless `--guest-frames` limit plus `--screenshot` captures
@@ -489,7 +494,7 @@ vice versa; the check fails on a violation.
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
-| G. Safety | — | G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G1, G4 |
+| G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
 Verified against the local tree: A2/A4 dispatch through the context registry
