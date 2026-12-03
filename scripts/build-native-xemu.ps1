@@ -178,20 +178,31 @@ else {
 $exe = Join-Path $tree 'dist/XGridCore.exe'
 if (-not (Test-Path $exe)) { throw "Build finished but $exe is missing." }
 
-# The shell offers only the renderers this build can actually start, so the
-# build writes what it compiled beside the core. `CONFIG_VULKAN` is a meson
-# feature: when the Vulkan dependencies are absent it stays undefined.
-$configHeader = Join-Path $tree 'build/config-host.h'
-$hasVulkan = (Test-Path $configHeader) -and
-    [bool](Select-String -Path $configHeader -Pattern '^#define CONFIG_VULKAN\b' -Quiet)
+# The shell offers only the renderers this build can actually start. The core
+# prints its explicit renderer table, so the manifest cannot drift from the
+# compiled backends. The probe exits before SDL/GL.
 $version = if (Test-Path (Join-Path $tree 'XEMU_VERSION')) {
     (Get-Content (Join-Path $tree 'XEMU_VERSION') -TotalCount 1).Trim()
 }
 else { '' }
 $renderers = @()
-$renderers += 'OPENGL'
-if ($hasVulkan) { $renderers += 'VULKAN' }
-$renderers += 'NULL'
+$rendererProbeOut = Join-Path $root 'wt-data/renderers.txt'
+$rendererProbeErr = Join-Path $root 'wt-data/renderers-err.txt'
+try {
+    $probe = Start-Process -FilePath $exe -ArgumentList @('-renderers') -Wait -PassThru `
+        -RedirectStandardOutput $rendererProbeOut -RedirectStandardError $rendererProbeErr
+    if ($probe.ExitCode -eq 0 -and (Test-Path $rendererProbeOut)) {
+        $renderers = @(Get-Content $rendererProbeOut |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_.Length -gt 0 })
+    }
+}
+catch {
+    Write-Warning "Could not read the core renderers: $($_.Exception.Message)"
+}
+if ($renderers.Count -eq 0) {
+    throw "The core did not report any renderers; check $rendererProbeErr."
+}
 
 # The shell offers only audio backends this binary actually registered. The
 # probe exits before SDL/GL, so it is safe to run on a build host.

@@ -226,6 +226,22 @@ static const PGRAPHRenderer *const renderers[CONFIG_DISPLAY_RENDERER__COUNT] = {
     [CONFIG_DISPLAY_RENDERER_NULL] = &pgraph_null_renderer,
 };
 
+void pgraph_renderers_print(void)
+{
+    static const CONFIG_DISPLAY_RENDERER order[] = {
+        CONFIG_DISPLAY_RENDERER_OPENGL,
+        CONFIG_DISPLAY_RENDERER_VULKAN,
+        CONFIG_DISPLAY_RENDERER_NULL,
+    };
+
+    for (int i = 0; i < ARRAY_SIZE(order); i++) {
+        const PGRAPHRenderer *renderer = renderers[order[i]];
+        if (renderer != NULL) {
+            printf("%s\n", renderer->id);
+        }
+    }
+}
+
 void pgraph_init(NV2AState *d)
 {
     g_nv2a = d;

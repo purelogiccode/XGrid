@@ -168,6 +168,7 @@ static bool pgraph_null_get_framebuffer_surface(NV2AState *d,
 
 const PGRAPHRenderer pgraph_null_renderer = {
     .type = CONFIG_DISPLAY_RENDERER_NULL,
+    .id = "NULL",
     .name = "Null",
     .ops = {
         .early_context_init = early_context_init,

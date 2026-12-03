@@ -99,10 +99,12 @@ else
     : > dist/LICENSE.txt
 fi
 
-renderers='["OPENGL", "NULL"]'
-if grep -q '^#define CONFIG_VULKAN\b' build/config-host.h; then
-    renderers='["OPENGL", "VULKAN", "NULL"]'
+if ! renderer_lines=$(./dist/XGridCore -renderers 2>/dev/null) ||
+   [ -z "$renderer_lines" ]; then
+    echo "xgrid: the core did not report any renderers" >&2
+    exit 1
 fi
+renderers="[$(printf '%s\n' "$renderer_lines" | sed 's/.*/"&"/' | paste -sd, -)]"
 audio_probe=$(mktemp "${TMPDIR:-/tmp}/xgrid-audio.XXXXXX")
 audio_probe_err=$(mktemp "${TMPDIR:-/tmp}/xgrid-audio-err.XXXXXX")
 if ./dist/XGridCore -audio-drivers > "$audio_probe" 2> "$audio_probe_err"; then

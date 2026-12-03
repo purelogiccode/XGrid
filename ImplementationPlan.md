@@ -539,9 +539,9 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       boundaries.
 - [~] Finish the context migration: machine (`g_nv2a`), config (`g_config`),
       display, input and audio still use their process globals.
-- [~] Explicit renderer registry; the constructors are gone and one static
-      table drives selection, while initialization is selected-only. The build
-      manifest is still a hard-coded list rather than generated from the table.
+- [x] Explicit renderer registry: one static table drives selection,
+      initialization is selected-only, and the build probes the table to write
+      `xgrid-core.json`.
 - [~] **Direct Vulkan presentation** - the Win32 path is in the product: frame
       surface v2, `VK_IMAGE` publication, a Vulkan filter pass, a real Win32
       swapchain in the separate game window, GL-free startup, VGA/2D upload,
@@ -555,13 +555,13 @@ The headless-core work is tracked checkpoint-by-checkpoint in
 
 The remaining core modernization work is therefore: synchronization
 validation and GL/Vulkan parity, the full present handoff, platform surfaces and
-the device-failure fallback; C1 and C3; `media.probe` and the host abstractions;
+the device-failure fallback; C1; `media.probe` and the host abstractions;
 then fuzzing, golden renders, signing and CI parity.
 
 ### 3.7 Backlog order
 
 Before new features, close the remaining Vulkan gaps (synchronization
-validation and parity) and finish C1/C3. When the goal is frame time rather
+validation and parity) and finish C1. When the goal is frame time rather
 than a new feature, diagnostics v2 is shipped; run the rest of the section 3.5
 track next: finish the present handoff, then surface-to-texture, deferred ZPASS
 and state pruning. Cache hygiene can land in parallel; async pipeline compilation
@@ -671,7 +671,7 @@ logical change with tests, docs and provenance.
    swapchain is already in the product path.
 2. **Present handoff and renderer performance** - finish the display/3D present
    handoff, then surface-to-texture, deferred ZPASS and state pruning.
-3. **Context and renderer table** - finish C1 and the C3 manifest generation.
+3. **Context migration** - finish C1.
 4. **Separate window on the remaining hosts** - Linux X11 verification, macOS
    and Wayland, focus/fullscreen and shell pad/rumble/audio device changes.
 5. **Input and audio closure** - shell-pad rumble manual test, WASAPI soak and

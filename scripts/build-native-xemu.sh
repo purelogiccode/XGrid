@@ -132,11 +132,12 @@ ninja -C build qemu-img qemu-io
 # Windows build script writes the same manifest; `-audio-drivers` exits before
 # SDL/GL, so it is safe on a headless build host.
 version=$(head -n 1 XEMU_VERSION | tr -d '\r')
-if grep -q '^#define CONFIG_VULKAN\b' build/config-host.h; then
-    renderers='["OPENGL", "VULKAN", "NULL"]'
-else
-    renderers='["OPENGL", "NULL"]'
+renderer_lines=$(./dist/XGridCore -renderers 2>/dev/null)
+if [ -z "$renderer_lines" ]; then
+    echo "The core did not report any renderers." >&2
+    exit 1
 fi
+renderers="[$(printf '%s\n' "$renderer_lines" | sed 's/.*/"&"/' | paste -sd, -)]"
 audio_drivers=$(./dist/XGridCore -audio-drivers 2>/dev/null |
     awk 'found && NF { print } /^Available audio drivers:/ { found = 1 }')
 if [ -z "$audio_drivers" ]; then

@@ -29,6 +29,8 @@ void nv2a_init(PCIBus *bus, int devfn, MemoryRegion *ram);
 void nv2a_set_game_name(const char *name, const char *before);
 /** Resolves the configured renderer to one that is compiled in. */
 void nv2a_context_select_renderer(void);
+/** Prints the compiled renderer ids, one per line, for build manifests. */
+void pgraph_renderers_print(void);
 void nv2a_context_init(void);
 bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface);
 /**

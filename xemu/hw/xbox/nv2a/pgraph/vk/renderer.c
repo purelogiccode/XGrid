@@ -199,6 +199,7 @@ static bool pgraph_vk_get_framebuffer_surface(NV2AState *d,
 
 const PGRAPHRenderer pgraph_vk_renderer = {
     .type = CONFIG_DISPLAY_RENDERER_VULKAN,
+    .id = "VULKAN",
     .name = "Vulkan",
     .ops = {
         .init = pgraph_vk_init,

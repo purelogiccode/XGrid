@@ -2241,6 +2241,10 @@ int xemu_run(int argc, char **argv, bool library_mode)
                 audio_help();
                 return 0;
             }
+            if (argv[i] != NULL && strcmp(argv[i], "-renderers") == 0) {
+                pgraph_renderers_print();
+                return 0;
+            }
         }
     }
 

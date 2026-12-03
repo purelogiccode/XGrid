@@ -48,7 +48,8 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
 - The remaining global state is `g_nv2a`, `g_config` and the display/input/audio
-  modules. Renderers are selected from one explicit static table.
+  modules. Renderers are selected from one explicit static table, and the build
+  manifest is generated from it.
 
 **Validation status:** the Khronos validation layer is staged in the untracked
 `wt-data/vk-layer` directory and registered as an explicit layer on the Windows
@@ -127,9 +128,7 @@ Ordered by product impact:
 **Architecture (C1/C3)**
 
 - [ ] Move machine, config, display, input and audio off their process globals.
-- [~] Generate the renderer manifest from the explicit renderer table. The
-      constructor registration is gone and only the selected backend is
-      initialized.
+
 
 **Media and host isolation (E/F)**
 
@@ -313,14 +312,14 @@ match across backends.
       stop-on-failure. `xemu_run()` supplies the five host callbacks and
       returns their exit status; the callbacks remain in `ui/xemu.c` because
       they touch the SDL window and static display helpers.
-- [~] **C3. Explicit renderer registry.** Register renderers by string id from
+- [x] **C3. Explicit renderer registry.** Register renderers by string id from
       the lifecycle code, not from constructors into a fixed enum; the
       manifest is generated from the same table.
       *Status:* the constructors are gone. `pgraph.c` owns one static
       `renderers[]` table, and `nv2a_context_init()` initializes only the
       selected backend, so a Vulkan launch no longer creates GL or NULL
-      contexts. The build still writes `xgrid-core.json` from a hard-coded
-      list rather than from the table.
+      contexts. The build runs `XGridCore -renderers` and writes that list into
+      `xgrid-core.json`, so the manifest is generated from the same table.
 - [x] **C4. Thread contract.** Document ownership (BQL, FIFO, render, present,
       audio) and add debug assertions at every boundary.
       *Status:* `docs/development/threading.md` owns the table and rules;
@@ -461,7 +460,7 @@ vice versa; the check fails on a violation.
 | --- | --- | --- | --- |
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
 | B. Frame sink | B1–B3, B6, B7 (GL) | B4, B5, B8 | — |
-| C. Context/lifecycle | C2, C4, C5 | C1 (commands, events, settings owned), C3 (table done; manifest pending) | - |
+| C. Context/lifecycle | C2, C3, C4, C5 | C1 (commands, events, settings owned) | - |
 | D. Events/logs | D1–D4 | — | D5 |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
@@ -489,9 +488,7 @@ already in the product path.
    game.
 3. **Finish C1** - display, input and audio objects, then machine (`g_nv2a`)
    and configuration (`g_config`).
-4. **Finish C3** - generate the renderer manifest from the explicit table. The
-   constructors are gone and only the selected backend is initialized.
-5. **D5, E, F, G, H** - stats cadence, core media probing, host isolation,
+4. **D5, E, F, G, H** - stats cadence, core media probing, host isolation,
    safety and release work.
 
 ## Definition of done

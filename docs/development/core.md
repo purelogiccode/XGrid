@@ -69,11 +69,12 @@ The NV2A has three renderer backends:
 | Vulkan | `hw/xbox/nv2a/pgraph/vk/`, shaders in `pgraph/glsl/` | Builds with Vulkan |
 | NULL | `hw/xbox/nv2a/pgraph/null/` | All |
 
-Each backend registers a `PGRAPHRenderer`; PGRAPH owns state extraction and
-calls the selected backend's operations. A build lists only the renderers it
-compiled in `xgrid-core.json`. Direct3D 11 was a Windows-only development
-backend and has been removed; Vulkan covers Windows on the same source as the
-other platforms.
+Each backend is one entry in PGRAPH's static `PGRAPHRenderer` table; PGRAPH owns
+state extraction and calls the selected backend's operations. The build runs
+`XGridCore -renderers`, which prints the table ids, and writes that list into
+`xgrid-core.json`. A build therefore lists exactly the backends it compiled.
+Direct3D 11 was a Windows-only development backend and has been removed; Vulkan
+covers Windows on the same source as the other platforms.
 
 Every presented frame is published as an `XGridFrameSurface`
 (`xgrid-core/display/xgrid-frame.h`): a versioned, pointer-free description
@@ -466,8 +467,9 @@ pwsh -File scripts/build-native-xemu.ps1
 ```
 
 Output: `xemu/dist/XGridCore.exe`, `xemu/dist/xgrid_core.dll`,
-`xemu/dist/xgrid-core.json` and the runtime DLLs. The manifest lists the compiled
-renderers and audio drivers; the shell offers only those backends.
+`xemu/dist/xgrid-core.json` and the runtime DLLs. The core's `-renderers` probe
+supplies the renderer list and `-audio-drivers` the audio list; the shell offers
+only those backends.
 
 Linux:
 

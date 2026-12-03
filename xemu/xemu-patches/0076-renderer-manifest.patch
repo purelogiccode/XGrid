@@ -1,0 +1,112 @@
+diff --git a/xemu/hw/xbox/nv2a/nv2a.h b/xemu/hw/xbox/nv2a/nv2a.h
+index 2bc851ac..4a5b22a6 100644
+--- a/xemu/hw/xbox/nv2a/nv2a.h
++++ b/xemu/hw/xbox/nv2a/nv2a.h
+@@ -29,6 +29,8 @@ void nv2a_init(PCIBus *bus, int devfn, MemoryRegion *ram);
+ void nv2a_set_game_name(const char *name, const char *before);
+ /** Resolves the configured renderer to one that is compiled in. */
+ void nv2a_context_select_renderer(void);
++/** Prints the compiled renderer ids, one per line, for build manifests. */
++void pgraph_renderers_print(void);
+ void nv2a_context_init(void);
+ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface);
+ /**
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c
+index 3a203dcb..0970c34d 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c
+@@ -189,6 +189,7 @@ static void pgraph_gl_pre_shutdown_wait(NV2AState *d)
+ 
+ const PGRAPHRenderer pgraph_gl_renderer = {
+     .type = CONFIG_DISPLAY_RENDERER_OPENGL,
++    .id = "OPENGL",
+     .name = "OpenGL",
+     .ops = {
+         .init = pgraph_gl_init,
+diff --git a/xemu/hw/xbox/nv2a/pgraph/null/renderer.c b/xemu/hw/xbox/nv2a/pgraph/null/renderer.c
+index ce38e6e6..01bd93b4 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/null/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/null/renderer.c
+@@ -168,6 +168,7 @@ static bool pgraph_null_get_framebuffer_surface(NV2AState *d,
+ 
+ const PGRAPHRenderer pgraph_null_renderer = {
+     .type = CONFIG_DISPLAY_RENDERER_NULL,
++    .id = "NULL",
+     .name = "Null",
+     .ops = {
+         .early_context_init = early_context_init,
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index 98e58e38..fce1d9b5 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -226,6 +226,22 @@ static const PGRAPHRenderer *const renderers[CONFIG_DISPLAY_RENDERER__COUNT] = {
+     [CONFIG_DISPLAY_RENDERER_NULL] = &pgraph_null_renderer,
+ };
+ 
++void pgraph_renderers_print(void)
++{
++    static const CONFIG_DISPLAY_RENDERER order[] = {
++        CONFIG_DISPLAY_RENDERER_OPENGL,
++        CONFIG_DISPLAY_RENDERER_VULKAN,
++        CONFIG_DISPLAY_RENDERER_NULL,
++    };
++
++    for (int i = 0; i < ARRAY_SIZE(order); i++) {
++        const PGRAPHRenderer *renderer = renderers[order[i]];
++        if (renderer != NULL) {
++            printf("%s\n", renderer->id);
++        }
++    }
++}
++
+ void pgraph_init(NV2AState *d)
+ {
+     g_nv2a = d;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index 304036f9..0876ce52 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -112,6 +112,7 @@ typedef struct GPUProperties {
+ 
+ typedef struct PGRAPHRenderer {
+     CONFIG_DISPLAY_RENDERER type;
++    const char *id;
+     const char *name;
+     struct {
+         void (*early_context_init)(void);
+@@ -285,6 +286,8 @@ typedef struct PGRAPHState {
+ void pgraph_init(NV2AState *d);
+ void pgraph_init_thread(NV2AState *d);
+ void pgraph_destroy(PGRAPHState *pg);
++/** Prints the compiled renderer ids, one per line, for build manifests. */
++void pgraph_renderers_print(void);
+ void pgraph_context_switch(NV2AState *d, unsigned int channel_id);
+ void pgraph_process_pending(NV2AState *d);
+ void pgraph_process_pending_reports(NV2AState *d);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+index 68a4dc86..f8f3b13b 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -199,6 +199,7 @@ static bool pgraph_vk_get_framebuffer_surface(NV2AState *d,
+ 
+ const PGRAPHRenderer pgraph_vk_renderer = {
+     .type = CONFIG_DISPLAY_RENDERER_VULKAN,
++    .id = "VULKAN",
+     .name = "Vulkan",
+     .ops = {
+         .init = pgraph_vk_init,
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index ed766cf4..035f6514 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -2241,6 +2241,10 @@ int xemu_run(int argc, char **argv, bool library_mode)
+                 audio_help();
+                 return 0;
+             }
++            if (argv[i] != NULL && strcmp(argv[i], "-renderers") == 0) {
++                pgraph_renderers_print();
++                return 0;
++            }
+         }
+     }
+ 

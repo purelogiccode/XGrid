@@ -189,6 +189,7 @@ static void pgraph_gl_pre_shutdown_wait(NV2AState *d)
 
 const PGRAPHRenderer pgraph_gl_renderer = {
     .type = CONFIG_DISPLAY_RENDERER_OPENGL,
+    .id = "OPENGL",
     .name = "OpenGL",
     .ops = {
         .init = pgraph_gl_init,
