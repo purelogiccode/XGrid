@@ -26,6 +26,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     private readonly string _controlPath;
     private readonly string _controlToken;
     private Process? _process;
+    private CoreProcessJob? _lifetimeJob;
     private IntPtr _window;
     private long _startedAt;
     private long _stoppedAt;
@@ -526,6 +527,13 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             _exitCode = null;
             _stopRequested = false;
             Process started = _process;
+            if (OperatingSystem.IsWindows())
+            {
+                // Tie the core to this process: a shell crash must not leave an
+                // orphaned game window behind.
+                _lifetimeJob = CoreProcessJob.TryAssign(started);
+            }
+
             // Record the code from the exit event: a Process handle can be
             // released between a wait and a later read, and the shell reports
             // the code in its log.
@@ -783,6 +791,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         _disposed = true;
         _ = Stop(TimeSpan.FromSeconds(5));
+        _lifetimeJob?.Dispose();
+        _lifetimeJob = null;
         _control.Dispose();
         _process?.Dispose();
         _process = null;

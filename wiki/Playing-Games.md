@@ -10,7 +10,8 @@ the library in place. There is no separate Console page.
 
 Settings and Activity can be opened while a game runs. Both have a **Return to
 game** button, and saving Settings returns to the running game automatically (or
-to the Library when no game is running).
+to the Library when no game is running). Closing XGrid also closes the game
+window.
 
 ## Network play
 

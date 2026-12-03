@@ -121,6 +121,8 @@ a **reference oracle** for validation. They are not the product path.
   named file and accepts one authenticated shell connection. The shell maps the
   channel onto the same playback, save-state, disc and memory-unit services it
   uses in-process.
+- The shell assigns the core process to a Windows job that kills it when the
+  shell exits, so closing or crashing XGrid also closes the game window.
 - The core writes `xgrid.log` in its working directory.
 - Video/input recording and guest memory access still need the in-process core;
   the control channel currently carries pause/step, speed, snapshots, disc
