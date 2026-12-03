@@ -130,7 +130,7 @@ static void xgrid_core_snapshot_unlock(void)
     qemu_mutex_unlock(&g_snapshot_mutex);
 }
 
-static void xgrid_core_snapshot_set_failed(const char *message)
+static void xgrid_core_snapshot_set_failed(const char *message, bool emit_event)
 {
     const char *text =
         message != NULL && message[0] != '\0' ? message : "Snapshot failed";
@@ -142,9 +142,16 @@ static void xgrid_core_snapshot_set_failed(const char *message)
     g_snapshot_request_name = NULL;
     xgrid_core_snapshot_unlock();
 
-    xgrid_event_emit_code(XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
-                          XGRID_EVENT_CODE_SNAPSHOT_MISMATCH, "snapshot",
-                          XGRID_SNAPSHOT_FAILED, text);
+    /*
+     * A list refresh can run before the block layer exposes the HDD; the
+     * shell retries it and reports the final result from the status fields.
+     * Do not turn every retry into an error event (and a bug report).
+     */
+    if (emit_event) {
+        xgrid_event_emit_code(XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
+                              XGRID_EVENT_CODE_SNAPSHOT_MISMATCH, "snapshot",
+                              XGRID_SNAPSHOT_FAILED, text);
+    }
 }
 
 static void xgrid_core_snapshot_set_completed(void)
@@ -231,7 +238,8 @@ static void xgrid_core_snapshot_run(void *opaque)
     if (err != NULL) {
         char *message = g_strdup(error_get_pretty(err));
         error_free(err);
-        xgrid_core_snapshot_set_failed(message);
+        xgrid_core_snapshot_set_failed(message,
+                                       request != XGRID_SNAPSHOT_REQUEST_REFRESH);
         g_free(message);
     } else if (request != XGRID_SNAPSHOT_REQUEST_NONE) {
         xgrid_core_snapshot_set_completed();

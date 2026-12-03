@@ -3051,8 +3051,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             EjectDiscCommand.NotifyCanExecuteChanged();
             StatusText = "Idle";
             StatusDetail = "Power-on failed";
-            AddLog(LogLevel.Error, "Power-on failed: " + exception.Message);
+            bool configuration = exception is XemuConfigurationException;
+            AddLog(
+                configuration ? LogLevel.Warning : LogLevel.Error,
+                "Power-on failed: " + exception.Message,
+                reportBug: !configuration);
             ShowToast("Power-on failed: " + exception.Message);
+            if (configuration)
+            {
+                NavigateTo(PageKind.Settings);
+            }
         }
     }
 
@@ -3366,7 +3374,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             StatusText = "Idle";
             StatusDetail = "Chihiro disc failed";
-            AddLog(LogLevel.Error, "Chihiro disc preparation failed: " + exception.Message);
+            bool expected = exception is InvalidDataException
+                or IOException
+                or UnauthorizedAccessException
+                or ArgumentException
+                or XemuConfigurationException;
+            AddLog(
+                LogLevel.Error,
+                "Chihiro disc preparation failed: " + exception.Message,
+                reportBug: !expected);
             ShowToast("Chihiro disc failed: " + exception.Message);
         }
     }
@@ -3926,19 +3942,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         // A power-on refresh can reach the block layer before the HDD or the
         // snapshot store is open. Retry quietly instead of reporting a
         // transient failure that the next tick fixes.
-        if (operation == XemuSaveStateOperation.Refresh && !result.Succeeded
-            && _saveStateRefreshFailures < MaxSaveStateRefreshAttempts)
-        {
-            _saveStateRefreshFailures++;
-            _saveStatesNeedRefresh = true;
-            FrontendTrace.Write(
-                $"save state refresh retry {_saveStateRefreshFailures}: {result.Message}");
-            return;
-        }
-
         if (operation == XemuSaveStateOperation.Refresh)
         {
+            if (!result.Succeeded
+                && _saveStateRefreshFailures < MaxSaveStateRefreshAttempts)
+            {
+                _saveStateRefreshFailures++;
+                _saveStatesNeedRefresh = true;
+                FrontendTrace.Write(
+                    $"save state refresh retry {_saveStateRefreshFailures}: {result.Message}");
+                return;
+            }
+
             _saveStateRefreshFailures = 0;
+
+            // Bookkeeping, not a player action. A core without a snapshot
+            // store is a configuration problem, so keep it out of bug reports.
+            AddLog(
+                result.Succeeded ? LogLevel.Info : LogLevel.Warning,
+                result.Message,
+                reportBug: false);
+            FrontendTrace.Write(
+                $"save state refresh {(result.Succeeded ? "ok" : "failed")} - {result.Message}");
+            return;
         }
 
         AddLog(result.Succeeded ? LogLevel.Info : LogLevel.Error, result.Message);
@@ -3946,11 +3972,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             $"save state {operation} {(session ? runner.Name : "slot " + runner.Slot.ToString(CultureInfo.InvariantCulture))}: "
             + $"{(result.Succeeded ? "ok" : "failed")} - {result.Message}");
 
-        // A refresh is bookkeeping; the player only asked for the slot change.
-        if (operation != XemuSaveStateOperation.Refresh)
-        {
-            ShowToast(result.Message);
-        }
+        ShowToast(result.Message);
 
         if (session
             && operation == XemuSaveStateOperation.Save
