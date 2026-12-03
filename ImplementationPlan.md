@@ -108,10 +108,11 @@ release work is:
 
 ### Validation and compatibility
 
-- [ ] Run the parked Vulkan presenter under
-      `VK_LAYER_KHRONOS_validation` with synchronization validation on a
-      Windows GPU host, then repeat on Linux X11/Wayland. The layer is not
-      installed on the current development host.
+- [ ] Run the Vulkan presenter under `VK_LAYER_KHRONOS_validation` with
+      synchronization validation on a Windows GPU host, then repeat on Linux
+      X11/Wayland. The layer is not installed on the current development host.
+      The presenter is being rebuilt on `master`; the earlier prototype was
+      lost with a work machine and is not recoverable.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
@@ -152,13 +153,14 @@ removed: Vulkan already covers Windows, and keeping two Windows GPU paths split
 the renderer work for no product gain.
 
 On `master`, Vulkan still shares its display image into a GL texture for the
-final blit; direct Vulkan presentation is not a product path yet. The parked
-`wip/vulkan-presenter` branch has the swapchain, filter/FSR pass, `VK_IMAGE`
-publication and VGA upload, but is blocked on device loss when presentation
-shares the NV2A queue. Do not expose a “Vulkan direct presentation” option until
-that branch is stable, rebased, validated with `VK_LAYER_KHRONOS_validation`
-(including synchronization validation) and compared against OpenGL frame
-hashes.
+final blit; direct Vulkan presentation is not a product path yet. A prototype
+swapchain/filter/FSR presenter was developed on a second machine and was never
+pushed; it is not in this repository. The rebuild on `master` follows
+`ModernizeTheCore.md` (frame surface v2, `VK_IMAGE` publication, a dedicated
+present queue, explicit synchronization and a Vulkan filter pass). Do not expose
+a “Vulkan direct presentation” option until that path is validated with
+`VK_LAYER_KHRONOS_validation` (including synchronization validation) and
+compared against OpenGL frame hashes.
 
 ### Library
 
@@ -505,13 +507,13 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       their process globals.
 - [ ] Explicit renderer registry; the manifest is still derived from the
       compiled backend list rather than one string-keyed table.
-- [ ] **Direct Vulkan presentation** — a full swapchain/filter/VGA prototype is
-      parked on local branch `wip/vulkan-presenter`. It is blocked on an AMD
-      device-lost when presentation shares the NV2A queue/command pool.
-      Remaining work: dedicated queue or device with explicit GPU
-      synchronization, `VK_LAYER_KHRONOS_validation` runs, verified VGA and
-      readback paths, rebase onto the context/lifecycle changes, X11/Wayland
-      and macOS surfaces, and GL/Vulkan golden frame hashes.
+- [ ] **Direct Vulkan presentation** — rebuild on `master` from the interop code
+      that is present: frame surface v2, `VK_IMAGE` publication, a Vulkan
+      swapchain presenter with a dedicated present queue and explicit
+      synchronization, verified readback and screenshot paths,
+      `VK_LAYER_KHRONOS_validation` runs, X11/Wayland and macOS surfaces, and
+      GL/Vulkan golden frame hashes. The earlier prototype was never pushed and
+      is not recoverable.
 - [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
       behavior.
 

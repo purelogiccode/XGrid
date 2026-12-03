@@ -36,38 +36,57 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   audio still use their process globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
-- Presentation is still GL-shaped on `master`: the GL sink owns filtering and
-  final blit, and the Vulkan renderer shares its display image into a GL
-  texture. A direct Vulkan presenter exists only on the parked
-  `wip/vulkan-presenter` branch.
+- Presentation is GL-shaped: the GL sink owns filtering and the final blit. The
+  Vulkan renderer still exports its display image and imports it into a GL
+  texture in `pgraph/vk/display.c`; there is no Vulkan swapchain.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
 - The remaining global state is `g_nv2a`, `g_config`, the display/input/audio
   modules and constructor-based renderer registration.
 
-**Repository state at session close:** `master` carries the landed checkpoints
-below; `wip/vulkan-presenter` (`a9de667a`) is local and unpushed, based on an
-older master. It is a prototype, not a merge candidate.
+**Repository state:** only this clone is available. A direct Vulkan presenter
+prototype was developed on a second machine and was never pushed; it is not in
+this repository's object database, reflog or remote. The rewrite on `master`
+starts from the interop code that is present here. The `wip/vulkan-presenter`
+branch is not a recoverable input and must not be referenced as one.
 
-## Parked: Vulkan direct presentation
+## Vulkan direct presentation (rebuild)
 
-The `wip/vulkan-presenter` branch contains a Win32/X11/Wayland surface,
-swapchain, the full Vulkan filter/FSR pass, `VK_IMAGE` publication, a VGA upload
-and screenshot/readback. It is blocked on:
+The target is one picture path for the Vulkan backend: the renderer publishes
+its `VkImage` through the frame sink, a Vulkan sink runs the filter pass in its
+own command buffers, presents through a swapchain, and reads frames back for
+headless runs and screenshots. The GL bridge is deleted, not kept as a
+fallback.
 
-- a **device-lost** after the first presented frame when the presenter submits
-  on the NV2A renderer's `VkQueue` and command pool; a dedicated queue/device or
-  explicit renderer→presenter synchronization is required;
-- explicit GPU synchronization instead of BQL/queue-idle serialization;
-- verified VGA, screenshot, thumbnail and headless-readback paths;
-- rebasing onto the context, lifecycle, event-code and frame-sink changes on
-  current `master`;
-- X11/Wayland compilation and macOS presentation;
-- validation-layer runs (`VK_LAYER_KHRONOS_validation`, including
-  synchronization validation), golden GL/Vulkan frame hashes and a patch
-  record.
+The rebuild is ordered so every step is independently testable:
 
-Do not mark B4, B5 or B8 done until that branch is stable and merged.
+1. **Frame surface v2.** `XGridFrameSurface` carries a `XGridVulkanFrameInfo`
+   (instance, physical device, device, queues, layout). Version bumped to 2.
+2. **Publish.** `pgraph_vk_get_display_frame()` fills the surface from the
+   display image; `pgraph_vk_sync()` publishes the same surface to the frame
+   mailbox. Delete the external-memory/GL-import block and the GL offscreen
+   context from the Vulkan renderer.
+3. **Readback.** `pgraph_vk_read_display_pixels()` copies the display image to
+   a host-visible buffer. Screenshots and the shared-section display sink use
+   it; no GL texture is involved.
+4. **Surface and device.** The Vulkan instance enables `VK_KHR_surface` and the
+   platform surface extension; the device enables `VK_KHR_swapchain` and
+   requests a second queue from the present-capable family. Headless runs
+   create no surface.
+5. **Presenter.** `ui/xemu-vk-present.cc` owns the swapchain, the filter
+   pipeline and the presentation command buffers. The GLSL filter body is the
+   same one `ui/xemu-present.cc` uses, with a Vulkan prologue and a uniform
+   buffer for the DAC palette.
+6. **Synchronization.** The renderer finishes the display image before it
+   publishes (`vkQueueWaitIdle` in the single-time command path). The presenter
+   submits on its own queue with its own command pool and fence, and waits for
+   that fence before returning, so the next guest frame cannot overwrite an
+   image the GPU is still sampling.
+7. **Validation.** Run with `VK_LAYER_KHRONOS_validation` including
+   synchronization validation; compare GL and Vulkan frames for a fixed scene;
+   verify VGA, screenshots and the headless sink.
+
+Do not mark B4, B5 or B8 done until steps 1-7 are complete and tested.
 
 ---
 
@@ -155,29 +174,37 @@ implementation; no new env var or export is needed for a new feature.
 - [x] **B2. Sink vtable.** `submit`, `acquire`, `release`, `resize`,
       `shutdown`. The display path calls only this interface.
       *Status:* `xgrid_frame_sink` receives the surface for presentation and
-      screenshots; the GL sink lives in `ui/xemu.c`. The parked Vulkan branch
-      has a second sink over the same contract.
+      screenshots; the GL sink lives in `ui/xemu.c`. The Vulkan sink is part of
+      the B4 rebuild over the same contract.
 - [x] **B3. GL backend.** Publish its display texture as a frame surface;
       remove `GLuint` from the renderer ops.
 - [~] **B4. Vulkan backend.** Publish the Vulkan image directly (Win32
       handle, X11 DRI3/DMABUF, macOS IOSurface later); delete the
       `glTexStorageMem2DEXT` bridge in `vk/display.c`.
-      *Status:* `wip/vulkan-presenter` publishes a `VK_IMAGE` and removes the
-      bridge, but is blocked on device loss and is not merged.
+      *Status:* rebuild in progress. The frame surface is version 2 with a
+      Vulkan description; `pgraph_vk_get_display_frame()` publishes the
+      `VkImage` and the external-memory/GL-import block is removed. The
+      swapchain, readback verification and validation runs are pending.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
-      *Status:* the GL filter/present pass runs behind the GL sink. The parked
-      branch ports it to Vulkan, including FSR, but the output is unverified.
+      *Status:* the GL filter/present pass runs behind the GL sink. The Vulkan
+      port will compile the same GLSL body with a Vulkan prologue and a uniform
+      buffer for the DAC palette; it is not wired yet.
 - [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip in
       `pgraph.c`; a late frame is dropped, not waited on.
 - [x] **B7. Screenshots and thumbnails.** They read the frame surface through
       the sink, not a GL texture name.
-- [~] **B8. Platform presenters.** `host/window` implementations for Windows
+      *Status:* GL frames use `xemu_present_save_screenshot`. Vulkan readback
+      (`pgraph_vk_read_display_pixels`) is part of the B4 rebuild and is not
+      verified yet.
+- [ ] **B8. Platform presenters.** `host/window` implementations for Windows
       (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
-      *Status:* the parked branch adds Win32/X11/Wayland surface creation and a
-      Win32-tested swapchain; X11/Wayland are uncompiled and macOS is absent.
+      *Status:* Windows presents through a D3D11/DXGI swapchain with WGL
+      interop (`ui/win32-dxgi-present.cc`). Linux X11 reparents the core window
+      (`ui/xemu-os-utils-linux.c`, `docs/development/platform-embedding.md`).
+      There is no Vulkan surface and no Wayland or macOS embedding.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -206,10 +233,13 @@ match across backends.
 - [ ] **C3. Explicit renderer registry.** Register renderers by string id from
       the lifecycle code, not from constructors into a fixed enum; the
       manifest is generated from the same table.
+      *Status:* not started. The GL, Vulkan and NULL renderers each register
+      from `__attribute__((constructor))` in their own `renderer.c`.
 - [x] **C4. Thread contract.** Document ownership (BQL, FIFO, render, present,
       audio) and add debug assertions at every boundary.
       *Status:* `docs/development/threading.md` owns the table and rules;
-      snapshot and disc bottom halves assert `bql_locked()`.
+      snapshot and disc bottom halves assert `bql_locked()` in
+      `xgrid-core/abi/xgrid-core.c`.
 - [x] **C5. One machine per process.** Keep the policy, but enforce it in the
       context factory with a clear error instead of relying on QEMU globals.
       *Status:* `xgrid_context_claim_machine()` claims once per process;
@@ -239,9 +269,10 @@ second returns a clean policy error); no new file reads a global directly.
       runs after the process may already be corrupt.
 - [x] **D3. Shell mirror.** Serilog and the Activity log consume the event
       stream; notifications stop being a separate path.
-      *Status:* `XemuCoreSession.CoreEventReceived` carries the event object;
-      the Activity log uses its level, and warning/error events become toasts.
-      Core notifications already emit log events.
+      *Status:* `XemuCoreSession.CoreEventReceived` in
+      `src/XGrid.Frontend.Avalonia` carries the event object; the Activity log
+      uses its level, and warning/error events become toasts. Core
+      notifications already emit log events.
 - [x] **D4. Crash events.** The crash handler emits one `crash` event with the
       dump path before terminating.
       *Status:* the event is written as a durable JSON sidecar beside the dump
@@ -279,13 +310,21 @@ the oracle tests still compare both implementations.
 - [ ] **F1. `host/window`.** Embed, resize, fullscreen, focus, present. Move
       `win32-dxgi-present.cc`, the X11 reparent path and the future Wayland
       subsurface behind it.
+      *Status:* not started. Both paths live under `ui/`; `xemu/host/` is
+      QEMU's CPU host headers, not this abstraction.
 - [ ] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one
       device interface; the QEMU mixer stays.
+      *Status:* not started. The backends are QEMU audio drivers under
+      `xemu/audio/`.
 - [ ] **F3. `host/input`.** One shared-memory transport on all platforms and
       one pad interface; XInput/SDL are implementations, not branches in the
       sink.
+      *Status:* the XGD shared section is portable
+      (`xgrid-core/input/xgrid-input.c`), but the shell and core pad backends
+      are not behind one host interface.
 - [ ] **F4. Include check.** A CI rule that `hw/` and `system/` do not include
       `<windows.h>`, `<X11/*>`, `<Cocoa/*>` or `<SDL3/*>` outside `host/`.
+      *Status:* not started; no check script exists.
 
 **Acceptance:** a Linux build compiles with no Windows SDK include path and
 vice versa; the check fails on a violation.
@@ -294,8 +333,12 @@ vice versa; the check fails on a violation.
 
 - [ ] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories,
       XDVDFS, ZAR, CHD and CCI; short CI corpus and a nightly longer pass.
+      *Status:* not started. QEMU's own fuzz targets exist under
+      `xemu/tests/qtest/fuzz`; none covers an XGrid reader.
 - [ ] **G2. Golden render tests.** Deterministic scene per backend with a
       frame hash; GL and Vulkan must match within a tolerance.
+      *Status:* not started. `scripts/frame-*.py` compare captured frames, but
+      no test hashes a GL and a Vulkan frame of the same scene.
 - [~] **G3. Crash dumps everywhere.** Windows minidump (done), Linux/macOS
       core dump or backtrace, symbolized and attached to the event stream.
       *Status:* Windows writes a minidump, summary and JSON event; POSIX writes
@@ -313,9 +356,16 @@ vice versa; the check fails on a violation.
       rejects a stale notices line or a shipped `d3dcompiler`/`d3d11.dll`.
 - [ ] **H2. Signing.** Code-sign the Windows executables and installer;
       document the SmartScreen/Gatekeeper path.
-- [ ] **H3. SBOM.** Keep CycloneDX per RID and the `osv-scanner` pass green.
+      *Status:* not started. The macOS release verifies an existing signature
+      (`codesign --verify`); there is no signing step for Windows or the DMG.
+- [x] **H3. SBOM.** Keep CycloneDX per RID and the `osv-scanner` pass green.
+      *Status:* `release.yml` generates the native CycloneDX SBOM and runs
+      `osv-scanner` on the source and native manifests.
 - [ ] **H4. CI parity.** Same gates for Windows x64/ARM64, Linux x64/ARM64
       and macOS arm64; native core build plus managed tests.
+      *Status:* `ci.yml` runs hosted `ubuntu-latest` and `windows-latest` plus
+      self-hosted Linux/Windows jobs. There is no macOS job and no hosted
+      ARM64 job in `ci.yml`.
 
 ---
 
@@ -324,22 +374,29 @@ vice versa; the check fails on a violation.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
-| B. Frame sink | B1–B3, B6, B7 | B4, B5, B8 (parked) | — |
+| B. Frame sink | B1–B3, B6, B7 (GL) | B4, B5, B8 | — |
 | C. Context/lifecycle | C2, C4, C5 | C1 (commands, events, settings owned) | C3 |
 | D. Events/logs | D1–D4 | — | D5 |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
 | G. Safety | — | G3 (Windows/POSIX reports exist) | G1, G2, G4 |
-| H. Release | H1 | — | H2–H4 |
+| H. Release | H1, H3 | — | H2, H4 |
+
+Verified against the local tree: A2/A4 dispatch through the context registry
+(`control/xgrid-control.c`), A5 events and A9 tests exist under
+`xemu/tests/unit/`, C2 phases exist in `lifecycle/xgrid-lifecycle.c`, C5 is
+covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, and
+H1/H3 are enforced by `scripts/package-verify.ps1` and `release.yml`.
 
 ## Order of work
 
-1. **Finish C1** — display, input and audio objects, then machine (`g_nv2a`)
+1. **Vulkan direct presentation** — B4, B5, B8 on `master`, following the
+   rebuild steps above. This is the lost work and the only path to a
+   renderer-neutral picture.
+2. **Finish C1** — display, input and audio objects, then machine (`g_nv2a`)
    and configuration (`g_config`).
-2. **C3** — replace constructor registration with an explicit renderer table
+3. **C3** — replace constructor registration with an explicit renderer table
    and generate the manifest from it.
-3. **B4/B5/B8** — resume the parked Vulkan presenter with a dedicated queue or
-   device, synchronization validation and GL/Vulkan frame hashes.
 4. **D5, E, F, G, H** — stats cadence, core media probing, host isolation,
    safety and release work.
 
@@ -352,7 +409,8 @@ A checkpoint is done when:
 - the ABI, manifest or schema baselines are updated in the same change;
 - `docs/` and `wiki/` describe the behavior;
 - upstream edits have a patch record in `xemu/xemu-patches/`;
-- the package gate passes for release-affecting changes.
+- the package gate passes for release-affecting changes;
+- `scripts/git-audit.ps1` prints `CLEAN` and the change is pushed to `origin`.
 
 ## Non-goals
 
