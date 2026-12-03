@@ -1316,8 +1316,6 @@ static bool gl_render_frame(struct xemu_console *scon)
         glDeleteTextures(1, &tex);
     }
 
-    nv2a_release_framebuffer_surface();
-
     if (xgrid_display_enabled()) {
         if (vulkan_frame) {
             uint32_t sink_w = 0, sink_h = 0;
@@ -1342,6 +1340,13 @@ static bool gl_render_frame(struct xemu_console *scon)
             }
         }
     }
+
+    /*
+     * Keep the frame mailbox held through the headless readback. Releasing it
+     * earlier lets the renderer overwrite the display image while the sink is
+     * still reading it.
+     */
+    nv2a_release_framebuffer_surface();
 
     if (!vulkan_frame) {
 #ifdef _WIN32

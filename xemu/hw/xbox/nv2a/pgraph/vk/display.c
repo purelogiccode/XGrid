@@ -814,6 +814,52 @@ static void update_uniforms(PGRAPHState *pg, SurfaceBinding *surface)
     }
 }
 
+static void wait_display_fence(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    PGRAPHVkDisplayState *disp = &r->display;
+
+    if (disp->fence_pending) {
+        VK_CHECK(
+            vkWaitForFences(r->device, 1, &disp->fence, VK_TRUE, UINT64_MAX));
+        disp->fence_pending = false;
+    }
+}
+
+static VkCommandBuffer begin_display_commands(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    PGRAPHVkDisplayState *disp = &r->display;
+
+    wait_display_fence(pg);
+
+    VkCommandBufferBeginInfo begin_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    VK_CHECK(vkBeginCommandBuffer(disp->command_buffer, &begin_info));
+    return disp->command_buffer;
+}
+
+static void end_display_commands(PGRAPHState *pg, VkCommandBuffer cmd,
+                                 VkQueue queue)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    PGRAPHVkDisplayState *disp = &r->display;
+
+    VK_CHECK(vkEndCommandBuffer(cmd));
+    VK_CHECK(vkResetFences(r->device, 1, &disp->fence));
+
+    VkSubmitInfo submit_info = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .commandBufferCount = 1,
+        .pCommandBuffers = &cmd,
+    };
+    VK_CHECK(vkQueueSubmit(queue, 1, &submit_info, disp->fence));
+    disp->fence_pending = true;
+    nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_5);
+}
+
 static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
 {
     NV2AState *d = container_of(pg, NV2AState, pgraph);
@@ -835,7 +881,7 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
     update_uniforms(pg, surface);
     update_descriptor_set(pg, surface);
 
-    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+    VkCommandBuffer cmd = begin_display_commands(pg);
     pgraph_vk_begin_debug_marker(r, cmd, RGBA_YELLOW,
         "Display Surface %08"HWADDR_PRIx, surface->vram_addr);
 
@@ -914,8 +960,7 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
     pgraph_vk_end_debug_marker(r, cmd);
-    pgraph_vk_end_single_time_commands(pg, cmd);
-    nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_5);
+    end_display_commands(pg, cmd, r->queue);
 
     disp->draw_time = surface->draw_time;
 }
@@ -953,22 +998,71 @@ static void destroy_surface_sampler(PGRAPHState *pg)
 
 void pgraph_vk_init_display(PGRAPHState *pg)
 {
+    PGRAPHVkState *r = pg->vk_renderer_state;
+
     create_descriptor_pool(pg);
     create_descriptor_set_layout(pg);
     create_descriptor_sets(pg);
     create_render_pass(pg);
     create_display_pipeline(pg);
     create_surface_sampler(pg);
+
+    VkFenceCreateInfo fence_info = {
+        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+        .flags = VK_FENCE_CREATE_SIGNALED_BIT,
+    };
+    VK_CHECK(vkCreateFence(r->device, &fence_info, NULL, &r->display.fence));
+    r->display.fence_pending = false;
+    r->display.vga_buffer = VK_NULL_HANDLE;
+    r->display.vga_memory = VK_NULL_HANDLE;
+    r->display.vga_buffer_size = 0;
+
+    VkCommandBufferAllocateInfo command_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = r->command_pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+    VK_CHECK(vkAllocateCommandBuffers(r->device, &command_info,
+                                      &r->display.command_buffer));
 }
 
 void pgraph_vk_finalize_display(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
+    if (r->display.fence_pending) {
+        VK_CHECK(vkWaitForFences(r->device, 1, &r->display.fence, VK_TRUE,
+                                 UINT64_MAX));
+        r->display.fence_pending = false;
+    }
+
     destroy_pvideo_image(pg);
 
     if (r->display.image != VK_NULL_HANDLE) {
         destroy_current_display_image(pg);
+    }
+
+    if (r->display.vga_buffer != VK_NULL_HANDLE) {
+        vkDestroyBuffer(r->device, r->display.vga_buffer, NULL);
+        r->display.vga_buffer = VK_NULL_HANDLE;
+    }
+
+    if (r->display.vga_memory != VK_NULL_HANDLE) {
+        vkFreeMemory(r->device, r->display.vga_memory, NULL);
+        r->display.vga_memory = VK_NULL_HANDLE;
+    }
+    r->display.vga_buffer_size = 0;
+
+    if (r->display.command_buffer != VK_NULL_HANDLE) {
+        vkFreeCommandBuffers(r->device, r->command_pool, 1,
+                             &r->display.command_buffer);
+        r->display.command_buffer = VK_NULL_HANDLE;
+    }
+
+    if (r->display.fence != VK_NULL_HANDLE) {
+        vkDestroyFence(r->device, r->display.fence, NULL);
+        r->display.fence = VK_NULL_HANDLE;
     }
 
     destroy_surface_sampler(pg);
@@ -1004,6 +1098,7 @@ void pgraph_vk_render_display(PGRAPHState *pg)
     pgraph_apply_scaling_factor(pg, &width, &height);
 
     PGRAPHVkDisplayState *disp = &r->display;
+    wait_display_fence(pg);
     if (!disp->image || disp->width != width || disp->height != height) {
         create_display_image(pg, width, height);
     }
@@ -1043,6 +1138,7 @@ bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)
     frame->height = (uint32_t)d->height;
     frame->stride = (uint32_t)d->width * 4;
     frame->handle = (intptr_t)d->image;
+    frame->fence = (uint64_t)(uintptr_t)d->fence;
     frame->vulkan = &d->frame_info;
     return true;
 }
@@ -1070,6 +1166,12 @@ bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
         return false;
     }
 
+    /*
+     * The previous display pass may still be reading the current image and
+     * staging buffer. Wait before either can be recreated or rewritten.
+     */
+    wait_display_fence(pg);
+
     if (disp->image == VK_NULL_HANDLE || disp->width != (int)width ||
         disp->height != (int)height) {
         create_display_image(pg, (int)width, (int)height);
@@ -1082,56 +1184,79 @@ bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
     }
 
     VkDeviceSize size = (VkDeviceSize)rgba_size;
-    VkBufferCreateInfo buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = size,
-        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-    };
-    if (vkCreateBuffer(r->device, &buffer_info, NULL, &buffer) != VK_SUCCESS) {
-        g_free(rgba);
-        return false;
-    }
 
-    VkMemoryRequirements requirements;
-    vkGetBufferMemoryRequirements(r->device, buffer, &requirements);
-    VkMemoryAllocateInfo alloc_info = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize = requirements.size,
-        .memoryTypeIndex = pgraph_vk_get_memory_type(
-            pg, requirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
-    };
-    if (vkAllocateMemory(r->device, &alloc_info, NULL, &memory) != VK_SUCCESS ||
-        vkBindBufferMemory(r->device, buffer, memory, 0) != VK_SUCCESS) {
-        if (memory != VK_NULL_HANDLE) {
-            vkFreeMemory(r->device, memory, NULL);
+    /*
+     * The staging buffer persists across frames. It is safe to rewrite now
+     * that the previous display pass has been waited above; never free it
+     * while the GPU is copying.
+     */
+    if (disp->vga_buffer == VK_NULL_HANDLE || disp->vga_buffer_size < size) {
+        if (disp->vga_buffer != VK_NULL_HANDLE) {
+            vkDestroyBuffer(r->device, disp->vga_buffer, NULL);
+            disp->vga_buffer = VK_NULL_HANDLE;
         }
-        vkDestroyBuffer(r->device, buffer, NULL);
-        g_free(rgba);
-        return false;
+        if (disp->vga_memory != VK_NULL_HANDLE) {
+            vkFreeMemory(r->device, disp->vga_memory, NULL);
+            disp->vga_memory = VK_NULL_HANDLE;
+        }
+        disp->vga_buffer_size = 0;
+
+        VkBufferCreateInfo buffer_info = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+            .size = size,
+            .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        };
+        if (vkCreateBuffer(r->device, &buffer_info, NULL, &buffer) !=
+            VK_SUCCESS) {
+            g_free(rgba);
+            return false;
+        }
+
+        VkMemoryRequirements requirements;
+        vkGetBufferMemoryRequirements(r->device, buffer, &requirements);
+        VkMemoryAllocateInfo alloc_info = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .allocationSize = requirements.size,
+            .memoryTypeIndex = pgraph_vk_get_memory_type(
+                pg, requirements.memoryTypeBits,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
+        };
+        if (vkAllocateMemory(r->device, &alloc_info, NULL, &memory) !=
+                VK_SUCCESS ||
+            vkBindBufferMemory(r->device, buffer, memory, 0) != VK_SUCCESS) {
+            if (memory != VK_NULL_HANDLE) {
+                vkFreeMemory(r->device, memory, NULL);
+            }
+            vkDestroyBuffer(r->device, buffer, NULL);
+            g_free(rgba);
+            return false;
+        }
+
+        disp->vga_buffer = buffer;
+        disp->vga_memory = memory;
+        disp->vga_buffer_size = size;
     }
 
     void *mapped = NULL;
-    if (vkMapMemory(r->device, memory, 0, size, 0, &mapped) != VK_SUCCESS) {
-        vkFreeMemory(r->device, memory, NULL);
-        vkDestroyBuffer(r->device, buffer, NULL);
+    if (vkMapMemory(r->device, disp->vga_memory, 0, size, 0, &mapped) !=
+        VK_SUCCESS) {
         g_free(rgba);
         return false;
     }
     memcpy(mapped, rgba, size);
-    vkUnmapMemory(r->device, memory);
+    vkUnmapMemory(r->device, disp->vga_memory);
     g_free(rgba);
 
-    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+    VkCommandBuffer cmd = begin_display_commands(pg);
     VkBufferMemoryBarrier host_barrier = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
         .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
         .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .buffer = buffer,
+        .buffer = disp->vga_buffer,
         .offset = 0,
         .size = size,
     };
@@ -1149,16 +1274,14 @@ bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
         .imageExtent.height = height,
         .imageExtent.depth = 1,
     };
-    vkCmdCopyBufferToImage(cmd, buffer, disp->image,
+    vkCmdCopyBufferToImage(cmd, disp->vga_buffer, disp->image,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     pgraph_vk_transition_image_layout(pg, cmd, disp->image,
                                       VK_FORMAT_R8G8B8A8_UNORM,
                                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    pgraph_vk_end_single_time_commands(pg, cmd);
-
-    vkDestroyBuffer(r->device, buffer, NULL);
-    vkFreeMemory(r->device, memory, NULL);
+    end_display_commands(pg, cmd,
+                         r->present_queue_ready ? r->present_queue : r->queue);
 
     if (!pgraph_vk_get_display_frame(pg, surface)) {
         return false;

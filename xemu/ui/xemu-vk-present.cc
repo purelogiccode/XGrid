@@ -1084,6 +1084,25 @@ bool ensure_display_view(const XGridFrameSurface *frame)
            VK_SUCCESS;
 }
 
+bool wait_display_fence(const XGridFrameSurface *frame)
+{
+    Presenter &p = g_presenter;
+
+    if (frame->fence == 0) {
+        return true;
+    }
+
+    VkFence fence =
+        reinterpret_cast<VkFence>(static_cast<uintptr_t>(frame->fence));
+    VkResult result = vkWaitForFences(p.device, 1, &fence, VK_TRUE, UINT64_MAX);
+    if (result != VK_SUCCESS) {
+        p.failed = true;
+        log_error("Vulkan display fence failed", result);
+        return false;
+    }
+    return true;
+}
+
 bool ensure_fsr_target(uint32_t width, uint32_t height)
 {
     Presenter &p = g_presenter;
@@ -1514,6 +1533,10 @@ bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
         return false;
     }
 
+    if (!wait_display_fence(frame)) {
+        return false;
+    }
+
     VkImage image = frame_image(frame);
     VkDeviceSize size = (VkDeviceSize)frame->width * frame->height * 4;
 
@@ -1719,7 +1742,8 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         return false;
     }
 
-    if (!create_device_state(frame->vulkan) || !ensure_display_view(frame)) {
+    if (!create_device_state(frame->vulkan) || !wait_display_fence(frame) ||
+        !ensure_display_view(frame)) {
         return false;
     }
 

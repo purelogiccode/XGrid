@@ -102,13 +102,13 @@ the remaining gaps:
     skips the GL context and GL filter, and initializes only the selected
     renderer. Verified by the absence of the GL driver log on a Vulkan run and
     by correct VGA and 3D screenshots.
-13. **Present handoff.** Vulkan flips drain the renderer queue with
-    `pgraph_vk_finish(PRESENTING)` and GL flips call `glFinish()`. The display
-    image is `VK_SHARING_MODE_EXCLUSIVE`, so a semaphore-only cross-queue
-    handoff is not enough: use double-buffered display images or concurrent
-    sharing with explicit release/acquire ownership, per-image fences and the
-    semaphore handoff, then remove the per-flip drain. Validate with
-    synchronization validation before re-landing.
+13. **Present handoff.** In progress: the Vulkan display pass submits with a
+    display fence, the presenter and headless readback wait on it, and the VGA
+    staging buffer is persistent and reused only after the fence. The 3D flip
+    still waits in `pgraph_vk_finish(PRESENTING)`, and GL still calls
+    `glFinish()`. Remaining: overlap the 3D command buffer with the display
+    pass, then remove the GL per-flip drain. Validate with synchronization
+    validation.
 
 ## What is missing
 
@@ -118,7 +118,8 @@ Ordered by product impact:
 
 - [ ] Explicit synchronization validation and a fixed-scene GL/Vulkan frame
       hash and screenshot comparison.
-- [ ] Double-buffered present handoff with correct display-image ownership.
+- [~] Complete the present handoff: the display pass is fenced, but the 3D
+      flip still drains the renderer queue and GL still calls `glFinish()`.
 - [ ] X11, Wayland and macOS surfaces; the `host/window` split.
 - [ ] Restart-based fallback when Vulkan device creation fails; a Vulkan
       launch has no GL context to switch to in-process.
@@ -253,10 +254,14 @@ implementation; no new env var or export is needed for a new feature.
       creates no GL context, initializes only the Vulkan renderer, and uploads
       VGA/2D frames into the Vulkan display image. Headless readback runs on the
       presenter queue, and VGA frames stay in the frame mailbox until the host
-      releases them. Remaining: fixed-scene
-      GL/Vulkan parity, X11/Wayland/macOS surfaces, long-run stability, the
-      double-buffered present handoff and a restart-based device-failure
-      fallback. The D3D11 bridge and embedding experiments are withdrawn.
+      releases them. The display pass is submitted with a display fence; the
+      presenter and headless readback wait on it instead of the renderer
+      draining the queue, and the VGA staging buffer is reused only after the
+      fence. Remaining: fixed-scene GL/Vulkan parity, X11/Wayland/macOS
+      surfaces, long-run stability, the full present handoff (the 3D flip still
+      waits in `pgraph_vk_finish(PRESENTING)` and GL still calls `glFinish()`)
+      and a restart-based device-failure fallback. The D3D11 bridge and
+      embedding experiments are withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
@@ -477,9 +482,10 @@ already in the product path.
 1. **Vulkan validation and parity** - explicit synchronization validation and
    GL/Vulkan frame parity. GL-free startup and VGA upload are done; this
    finishes the functional B4/B5 path.
-2. **Present handoff and renderer performance** - double-buffered display
-   handoff with correct image ownership, then surface-to-texture, deferred
-   ZPASS and state pruning. This affects every game.
+2. **Present handoff and renderer performance** - the display pass is now
+   fenced; remove the remaining 3D flip drain and GL `glFinish()`, then
+   surface-to-texture, deferred ZPASS and state pruning. This affects every
+   game.
 3. **Finish C1** - display, input and audio objects, then machine (`g_nv2a`)
    and configuration (`g_config`).
 4. **C3** - replace constructor registration with an explicit renderer table,

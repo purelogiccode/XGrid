@@ -178,10 +178,11 @@ Remaining Vulkan work:
 - [ ] **Validation and parity.** The Khronos layer loads on the Windows test
       host; run explicit synchronization validation and compare a fixed scene
       between GL and Vulkan by frame hash and screenshot.
-- [ ] **Present handoff.** Vulkan flips call
-      `pgraph_vk_finish(PRESENTING)` and GL flips call `glFinish()`. Remove the
-      per-flip drain with double-buffered display images, correct cross-queue
-      image ownership and per-image fences.
+- [~] **Present handoff.** The Vulkan display pass now submits with a display
+      fence; the presenter and headless readback wait on it, and the VGA staging
+      buffer is reused only after the fence. Remaining:
+      `pgraph_vk_finish(PRESENTING)` still drains the 3D work and GL still calls
+      `glFinish()`.
 - [ ] **Platform surfaces.** X11, Wayland and macOS surfaces; the `host/window`
       split from F1.
 - [ ] **Device-failure fallback.** A Vulkan launch has no GL context, so a
@@ -469,16 +470,14 @@ Candidates, ordered by leverage:
       ABI and a `STATS` control-channel command expose the same fields to the
       overlay and headless reports. Per-thread CPU utilisation remains a
       follow-up. Source: `perf_meter`, `perf_monitor`, `overlay_perf_metrics`.
-- [ ] **Double-buffered present handoff (M)** - publish the previous completed
-      display image and recycle it on a fence instead of draining the GPU every
-      frame (`glFinish` in `ui/xemu.c`, `pgraph_vk_finish(PRESENTING)` in the
-      Vulkan backend). The Vulkan display image is `VK_SHARING_MODE_EXCLUSIVE`;
-      a semaphore-only cross-queue handoff was withdrawn after a device loss
-      because it did not transfer image ownership. Use concurrent sharing or
-      explicit release/acquire barriers, per-image fences and semaphores, then
-      remove the per-flip drain. Validate with synchronization validation.
-      Source: `RSXThread.cpp` `request_emu_flip`/`handle_emu_flip`. This affects
-      every game.
+- [~] **Present handoff (M)** - the Vulkan display pass now submits with a
+      display fence; the presenter and headless readback wait on it, and the
+      VGA staging buffer persists until the fence instead of being freed after
+      submission. The display image stays in the frame mailbox while the host
+      reads it. Remaining: overlap the 3D command buffer with the display pass
+      (`pgraph_vk_finish(PRESENTING)` still drains) and remove `glFinish` in the
+      GL path. Source: `RSXThread.cpp` `request_emu_flip`/`handle_emu_flip`.
+      This affects every game.
 - [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
       region-aware sampling of compatible render targets. Start with
@@ -548,22 +547,24 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       surface v2, `VK_IMAGE` publication, a Vulkan filter pass, a real Win32
       swapchain in the separate game window, GL-free startup, VGA/2D upload,
       verified readback and screenshots, and a clean short run under
-      `VK_LAYER_KHRONOS_validation`. Remaining: explicit synchronization
+      `VK_LAYER_KHRONOS_validation`. The display pass is fenced with a
+      persistent VGA staging buffer. Remaining: explicit synchronization
       validation, GL/Vulkan frame-hash parity, X11/Wayland/macOS surfaces, and
-      the double-buffered present handoff.
+      the full present handoff (3D flip and GL drain).
 - [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
       behavior.
 
-The remaining core modernization work is therefore: GL-free Vulkan and VGA
-upload, validation/parity and the present handoff; C1 and C3; `media.probe` and
-the host abstractions; then fuzzing, golden renders, signing and CI parity.
+The remaining core modernization work is therefore: synchronization
+validation and GL/Vulkan parity, the full present handoff, platform surfaces and
+the device-failure fallback; C1 and C3; `media.probe` and the host abstractions;
+then fuzzing, golden renders, signing and CI parity.
 
 ### 3.7 Backlog order
 
 Before new features, close the remaining Vulkan gaps (synchronization
 validation and parity) and finish C1/C3. When the goal is frame time rather
 than a new feature, diagnostics v2 is shipped; run the rest of the section 3.5
-track next: double-buffered present handoff, surface-to-texture, deferred ZPASS
+track next: finish the present handoff, then surface-to-texture, deferred ZPASS
 and state pruning. Cache hygiene can land in parallel; async pipeline compilation
 and the two research items wait for measurements.
 
@@ -669,8 +670,8 @@ logical change with tests, docs and provenance.
 1. **Vulkan validation and parity** - explicit synchronization validation and
    GL/Vulkan frame parity. GL-free startup and VGA upload are done; the Win32
    swapchain is already in the product path.
-2. **Present handoff and renderer performance** - double-buffered handoff,
-   surface-to-texture, deferred ZPASS and state pruning.
+2. **Present handoff and renderer performance** - finish the display/3D present
+   handoff, then surface-to-texture, deferred ZPASS and state pruning.
 3. **Context and renderer table** - finish C1 and C3.
 4. **Separate window on the remaining hosts** - Linux X11 verification, macOS
    and Wayland, focus/fullscreen and shell pad/rumble/audio device changes.

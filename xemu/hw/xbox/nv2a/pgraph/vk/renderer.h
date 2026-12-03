@@ -274,6 +274,12 @@ typedef struct PGRAPHVkDisplayState {
     VkImageView image_view;
     VkDeviceMemory memory;
     VkSampler sampler;
+    VkCommandBuffer command_buffer;
+    VkFence fence;
+    bool fence_pending;
+    VkBuffer vga_buffer;
+    VkDeviceMemory vga_memory;
+    VkDeviceSize vga_buffer_size;
 
     struct {
         PvideoState state;
