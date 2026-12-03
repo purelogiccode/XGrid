@@ -60,6 +60,12 @@ public sealed record LaunchArguments
     /// <summary>Gets the number of presented frames after which a headless run stops, or null.</summary>
     public long? Frames { get; init; }
 
+    /// <summary>Gets the number of guest flips after which a headless run pauses and stops, or null.</summary>
+    public long? GuestFrames { get; init; }
+
+    /// <summary>Gets the PNG the core should capture at the end of a headless run, or null.</summary>
+    public string? ScreenshotPath { get; init; }
+
     /// <summary>Gets the path of the JSON run report to write, or null.</summary>
     public string? SummaryPath { get; init; }
 
@@ -174,6 +180,8 @@ public sealed record LaunchArguments
           --benchmark                 Benchmark run; 600 frames when no limit is given.
           --seconds <n>               Stop after n seconds (60 when no frame limit).
           --frames <n>                Stop after n presented frames.
+          --guest-frames <n>          Pause and stop after n guest flips.
+          --screenshot <path>         Capture the last frame as a PNG.
           --summary <path>            Write a JSON run report.
 
         Other:
@@ -313,6 +321,8 @@ public sealed record LaunchArguments
         private string? _discPath;
         private int? _seconds;
         private long? _frames;
+        private long? _guestFrames;
+        private string? _screenshotPath;
         private string? _summaryPath;
         private string? _dataDirectory;
         private string? _locale;
@@ -384,6 +394,10 @@ public sealed record LaunchArguments
                     return ReadSeconds(args, ref index, inline);
                 case "--frames":
                     return ReadFrames(args, ref index, inline);
+                case "--guest-frames":
+                    return ReadGuestFrames(args, ref index, inline);
+                case "--screenshot":
+                    return ReadPath(args, ref index, inline, "--screenshot", path => _screenshotPath = path);
                 case "--summary":
                     return ReadPath(args, ref index, inline, "--summary", path => _summaryPath = path);
                 case "--data-dir":
@@ -444,9 +458,12 @@ public sealed record LaunchArguments
                             || _benchmark
                             || _seconds is not null
                             || _frames is not null
+                            || _guestFrames is not null
+                            || _screenshotPath is not null
                             || _summaryPath is not null;
             long? frames = _frames;
-            if (_benchmark && frames is null && _seconds is null)
+            if (_benchmark && frames is null && _seconds is null
+                && _guestFrames is null)
             {
                 // A fixed frame count keeps repeated benchmark runs comparable.
                 frames = DefaultBenchmarkFrames;
@@ -466,6 +483,8 @@ public sealed record LaunchArguments
                 DiscPath = _discPath,
                 Seconds = _seconds,
                 Frames = frames,
+                GuestFrames = _guestFrames,
+                ScreenshotPath = _screenshotPath,
                 SummaryPath = _summaryPath,
                 DataDirectory = _dataDirectory,
                 Locale = _locale,
@@ -635,6 +654,24 @@ public sealed record LaunchArguments
             }
 
             _frames = frames;
+            return true;
+        }
+
+        private bool ReadGuestFrames(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--guest-frames", out string value))
+            {
+                return true;
+            }
+
+            if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long frames)
+                || frames is < 1 or > 100_000_000)
+            {
+                Errors.Add($"--guest-frames needs a whole number from 1 to 100000000, not '{value}'.");
+                return true;
+            }
+
+            _guestFrames = frames;
             return true;
         }
 

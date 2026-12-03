@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -161,10 +162,11 @@ public static class HeadlessRunner
     {
         TimeSpan? duration = options.Seconds is { } secondsLimit
             ? TimeSpan.FromSeconds(secondsLimit)
-            : options.Frames is null
+            : options.Frames is null && options.GuestFrames is null
                 ? TimeSpan.FromSeconds(LaunchArguments.DefaultHeadlessSeconds)
                 : null;
         long frameLimit = options.Frames ?? 0;
+        long guestFrameLimit = options.GuestFrames ?? 0;
 
         using var sink = new XemuDisplaySink(launch.DisplaySinkName);
         using var session = new XemuCoreSession();
@@ -257,6 +259,11 @@ public static class HeadlessRunner
             }
 
             string stop = "core";
+            string? screenshotPath = options.ScreenshotPath;
+            bool screenshotCaptured = false;
+            string screenshotProblem = string.Empty;
+            bool guestStatsSeen = false;
+            DateTime guestStatsDeadline = DateTime.UtcNow.AddSeconds(10);
             while (!exitSignal.Task.IsCompleted)
             {
                 CountFrames(sink, clock, ref frames, ref lastCounter, ref firstFrameSeconds, ref lastFrameSeconds);
@@ -270,6 +277,41 @@ public static class HeadlessRunner
                 {
                     stop = "frames";
                     break;
+                }
+
+                if (guestFrameLimit > 0)
+                {
+                    if (session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics live))
+                    {
+                        guestStatsSeen = true;
+                        if (live.FrameCount >= (ulong)guestFrameLimit)
+                        {
+                            // Pause first so the guest cannot advance while the
+                            // caller reads the picture. One frame step then
+                            // publishes the same guest frame on every renderer,
+                            // independent of how often the host presented.
+                            _ = session.Playback?.TrySetPaused(true, out _);
+                            Thread.Sleep(50);
+                            if (screenshotPath is not null)
+                            {
+                                screenshotCaptured = TryCaptureScreenshot(
+                                    session, sink, launch, screenshotPath,
+                                    out screenshotProblem);
+                            }
+                            else
+                            {
+                                StepAndWaitForFrame(session, sink);
+                            }
+
+                            stop = "guest-frames";
+                            break;
+                        }
+                    }
+                    else if (!guestStatsSeen && DateTime.UtcNow >= guestStatsDeadline)
+                    {
+                        stop = "guest-frames-unavailable";
+                        break;
+                    }
                 }
 
                 if (duration is { } limit && clock.Elapsed >= limit)
@@ -287,6 +329,16 @@ public static class HeadlessRunner
                 // overshoot by several frames at high presentation rates.
                 int delay = frameLimit > 0 && frameLimit - frames <= 3 ? 1 : 10;
                 Thread.Sleep(delay);
+            }
+
+            if (screenshotPath is not null && !screenshotCaptured
+                && !string.Equals(stop, "core", StringComparison.Ordinal)
+                && !string.Equals(stop, "guest-frames-unavailable", StringComparison.Ordinal))
+            {
+                _ = session.Playback?.TrySetPaused(true, out _);
+                Thread.Sleep(50);
+                screenshotCaptured = TryCaptureScreenshot(
+                    session, sink, launch, screenshotPath, out screenshotProblem);
             }
 
             if (session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics snapshot))
@@ -322,6 +374,17 @@ public static class HeadlessRunner
             {
                 result = NoFrames;
             }
+            else if (string.Equals(stop, "guest-frames-unavailable", StringComparison.Ordinal))
+            {
+                result = CoreFailure;
+                HeadlessConsole.WriteError(
+                    "xgrid: the core does not expose guest frame statistics; use --frames or --seconds.");
+            }
+            else if (screenshotPath is not null && !screenshotCaptured)
+            {
+                result = CoreFailure;
+                HeadlessConsole.WriteError("xgrid: " + screenshotProblem);
+            }
 
             var report = new HeadlessReport
             {
@@ -335,6 +398,7 @@ public static class HeadlessRunner
                 Height = height,
                 Audio = launch.AudioBackend,
                 Frames = presented,
+                GuestFrames = coreStats?.FrameCount,
                 Seconds = seconds,
                 FirstFrameSeconds = firstFrameSeconds,
                 Fps = fps,
@@ -349,6 +413,7 @@ public static class HeadlessRunner
                 SurfaceUploads = coreStats?.SurfaceUploads,
                 SurfaceToTextureFallbacks = coreStats?.SurfaceToTextureFallbacks,
                 ShaderGenerations = coreStats?.ShaderGenerations,
+                Screenshot = screenshotCaptured ? screenshotPath : null,
                 Stop = stop,
                 ExitCode = exitCode,
                 Result = result,
@@ -372,6 +437,133 @@ public static class HeadlessRunner
         finally
         {
             Console.CancelKeyPress -= cancelHandler;
+        }
+    }
+
+    private static void StepAndWaitForFrame(XemuCoreSession session, XemuDisplaySink sink)
+    {
+        ulong before = 0;
+        if (!sink.TryReadCounter(out before)
+            || session.Playback?.TryStepFrame(out _) != true)
+        {
+            return;
+        }
+
+        for (int wait = 0; wait < 200; wait++)
+        {
+            if (sink.TryReadCounter(out ulong counter) && counter > before)
+            {
+                return;
+            }
+
+            Thread.Sleep(5);
+        }
+    }
+
+    private static bool TryCaptureScreenshot(
+        XemuCoreSession session,
+        XemuDisplaySink sink,
+        XemuLaunchSettings launch,
+        string destination,
+        out string problem)
+    {
+        problem = string.Empty;
+        string directory = launch.ScreenshotDirectory;
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            problem = "The core has no screenshot directory.";
+            return false;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            string? destinationDirectory = Path.GetDirectoryName(destination);
+            if (!string.IsNullOrEmpty(destinationDirectory))
+            {
+                Directory.CreateDirectory(destinationDirectory);
+            }
+
+            var existing = new HashSet<string>(
+                Directory.GetFiles(directory, "*.png"),
+                StringComparer.OrdinalIgnoreCase);
+
+            if (!session.TryRequestScreenshot())
+            {
+                problem = "The core cannot capture a screenshot.";
+                return false;
+            }
+
+            // The core serves a screenshot after the next presented frame. A
+            // single step makes that frame deterministic even while paused.
+            StepAndWaitForFrame(session, sink);
+            Thread.Sleep(20);
+
+            DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+            var stableLengths = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            while (DateTime.UtcNow < deadline)
+            {
+                foreach (string candidate in Directory.GetFiles(directory, "*.png"))
+                {
+                    if (existing.Contains(candidate))
+                    {
+                        continue;
+                    }
+
+                    // Wait for the core to finish writing before copying.
+                    long length = new FileInfo(candidate).Length;
+                    if (length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (!stableLengths.TryGetValue(candidate, out long previous)
+                        || previous != length)
+                    {
+                        stableLengths[candidate] = length;
+                        continue;
+                    }
+
+                    try
+                    {
+                        File.Copy(candidate, destination, overwrite: true);
+                        try
+                        {
+                            File.Delete(candidate);
+                        }
+                        catch (IOException)
+                        {
+                            // The core's copy is no longer needed; one leftover
+                            // file is harmless.
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                        }
+
+                        return true;
+                    }
+                    catch (IOException)
+                    {
+                        // The core may still be writing the file.
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+                }
+
+                Thread.Sleep(20);
+            }
+
+            problem = "The core did not write a screenshot.";
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            problem = "Could not capture the screenshot: " + exception.Message;
+            return false;
         }
     }
 

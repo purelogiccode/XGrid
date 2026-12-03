@@ -117,7 +117,8 @@ release work is:
       X11/Wayland. The layer is staged and registered on the Windows test host;
       the swapchain path, including the GL-free VGA upload and a windowed 3D
       run, loads it with explicit synchronization validation and reports no
-      validation errors. The Linux runs and a CI job remain.
+      validation errors. A headless fixed-scene GL/Vulkan screenshot comparison
+      also passes for a tested title. The Linux runs and a CI job remain.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
@@ -180,8 +181,10 @@ Remaining Vulkan work:
 
 - [~] **Validation and parity.** The Khronos layer loads on the Windows test
       host with explicit synchronization validation and reports no errors for a
-      windowed 3D run. Remaining: compare a fixed scene between GL and Vulkan
-      by frame hash and screenshot, and repeat on Linux.
+      windowed 3D run. A fixed-scene headless comparison now captures the same
+      guest frame on both backends and passes byte-for-byte for a tested title.
+      Remaining: repeat on Linux and add a dedicated deterministic scene and a
+      CI job.
 - [~] **Present handoff.** The Vulkan display pass is fenced, the presenter
       returns the display image through a semaphore ring, and the GL path
       releases one pass later on a GL fence instead of `glFinish()`. Remaining:
@@ -192,8 +195,9 @@ Remaining Vulkan work:
       device-creation failure must restart with OpenGL instead of switching
       in-process.
 
-Do not advertise Vulkan as a fully independent backend until the parity and
-platform-surface checks pass.
+Do not advertise Vulkan as a fully independent backend until the platform
+surfaces and the Linux parity run pass. The Windows fixed-scene capture check
+already matches OpenGL.
 
 ### Library
 
@@ -554,20 +558,23 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       `VK_LAYER_KHRONOS_validation` with explicit synchronization validation.
       The display pass is fenced with a persistent VGA staging buffer, the
       presenter returns the display image through a semaphore ring, and GL
-      presents through its own deferred fence. Remaining: GL/Vulkan frame-hash
-      parity, X11/Wayland/macOS surfaces, and the Vulkan 3D flip drain.
+      presents through its own deferred fence. Remaining: X11/Wayland/macOS
+      surfaces and the Vulkan 3D flip drain; the fixed-scene GL/Vulkan
+      screenshot comparison passes for a tested title on Windows.
 - [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
       behavior.
 
-The remaining core modernization work is therefore: GL/Vulkan parity and the
-Linux validation run, the Vulkan 3D flip drain, platform surfaces and the
-device-failure fallback; F2 host audio; `media.probe` and the remaining host
-abstractions; then fuzzing, golden renders, signing and CI parity.
+The remaining core modernization work is therefore: the Linux validation run
+and a dedicated deterministic parity scene, the Vulkan 3D flip drain, platform
+surfaces and the device-failure fallback; F2 host audio; `media.probe` and the
+remaining host abstractions; then fuzzing, golden render anchors, signing and
+CI parity.
 
 ### 3.7 Backlog order
 
-Before new features, close the remaining Vulkan gaps (GL/Vulkan parity and the
-Linux validation run) and finish the F2 host audio boundary. When the goal is
+Before new features, close the remaining Vulkan gaps (a dedicated deterministic
+parity scene and the Linux validation run) and finish the F2 host audio
+boundary. When the goal is
 frame time rather than a new feature, diagnostics v2 is shipped; run the rest
 of the section 3.5 track next: finish the present handoff, then
 surface-to-texture, deferred ZPASS
@@ -674,7 +681,8 @@ Order by dependency and risk, not by the order of the sections. Each step is one
 logical change with tests, docs and provenance.
 
 1. **Vulkan validation and parity** - explicit synchronization validation is
-   clean on Windows; add GL/Vulkan frame parity and the Linux run. GL-free
+   clean on Windows and the headless fixed-scene GL/Vulkan capture passes for a
+   tested title; add the Linux run and a dedicated deterministic scene. GL-free
    startup and VGA upload are done; the Win32 swapchain is already in the
    product path.
 2. **Present handoff and renderer performance** - finish the Vulkan 3D present

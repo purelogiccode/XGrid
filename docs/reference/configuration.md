@@ -50,8 +50,10 @@ platform.
 | `--audio-device <id>` | Backend-specific output device. DirectSound uses a device GUID, WASAPI an endpoint ID; the other backends use their device/server name. |
 | `--headless` | Run without the shell window; see [Command line and headless](../guides/headless.md). |
 | `--benchmark` | Headless benchmark run; 600 frames when no other limit is set. |
-| `--seconds <n>` | Headless wall-clock limit (60 when no frame limit is set; 1–86400). |
+| `--seconds <n>` | Headless wall-clock limit (60 when no frame or guest-frame limit is set; 1–86400). |
 | `--frames <n>` | Stop a headless run after `n` published frames (1–100,000,000). |
+| `--guest-frames <n>` | Pause and stop a headless run after `n` guest flips (1–100,000,000). |
+| `--screenshot <path>` | Capture the final headless frame as a PNG through the core's screenshot path. |
 | `--summary <path>` | Write the headless JSON report to this path. |
 | `-h`, `--help`, `-?` | Print the command-line reference. |
 | `--version` | Print the application version. |
@@ -76,11 +78,12 @@ never written into `settings.json`, and they win over per-title overrides.
 picture. The core still renders off-screen. Headless runs use the null audio sink
 unless `--audio` explicitly selects another backend.
 
-`--seconds`, `--frames`, `--summary` and `--benchmark` select headless mode on
-their own. Without `--seconds` or `--frames`, a normal headless run stops after
-60 seconds and a benchmark run stops after 600 frames. A frame limit without a
-time limit runs until that many frames, so combine both when the guest might
-never reach the limit. `Ctrl+C` also stops it cleanly.
+`--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` and
+`--benchmark` select headless mode on their own. Without a limit, a normal
+headless run stops after 60 seconds and a benchmark run stops after 600 frames.
+A frame or guest-frame limit without a time limit runs until that many frames
+or guest flips, so combine both when the guest might never reach the limit.
+`Ctrl+C` also stops it cleanly.
 
 ```text
 XGrid.exe --headless --seconds 30 --disc "D:\Games\Halo.iso"
@@ -92,7 +95,7 @@ The console output and JSON report are documented in
 | Code | Meaning |
 | --- | --- |
 | `0` | Clean run. |
-| `1` | Core failure, or the requested summary could not be written. |
+| `1` | Core failure, or the requested summary or screenshot could not be written. |
 | `2` | Configuration or media validation failed. |
 | `3` | The core ran but published no frames. |
 
@@ -120,8 +123,8 @@ The console output and JSON report are documented in
     chihiro_snapshots.qcow2  Chihiro snapshot store, when used
 ```
 
-A headless run writes its report only where `--summary` points; no file is
-created by default.
+A headless run writes its report only where `--summary` points and its capture
+only where `--screenshot` points; no file is created by default.
 
 ### `settings.json`
 

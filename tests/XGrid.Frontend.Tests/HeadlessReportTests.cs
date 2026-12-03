@@ -24,6 +24,8 @@ public sealed class HeadlessReportTests
         Assert.Contains("audio=none", text, System.StringComparison.Ordinal);
         Assert.Contains("frames=1800 seconds=30.00 firstFrame=1.50 fps=60.00 frameTime=16.67ms stop=duration exit=0", text, System.StringComparison.Ordinal);
         Assert.Contains("frameTimes p50=16.00ms p95=17.00ms p99=18.00ms onePercentLow=55fps late=2 maxLate=4.00ms", text, System.StringComparison.Ordinal);
+        Assert.Contains("guestFrames=1799", text, System.StringComparison.Ordinal);
+        Assert.Contains("screenshot=D:\\shots\\frame.png", text, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -48,6 +50,8 @@ public sealed class HeadlessReportTests
         Assert.Equal(55U, root.GetProperty("onePercentLowFps").GetUInt32());
         Assert.Equal(2U, root.GetProperty("presentLateCount").GetUInt32());
         Assert.Equal(4.0, root.GetProperty("presentLateMaxMs").GetDouble(), 3);
+        Assert.Equal(1799UL, root.GetProperty("guestFrames").GetUInt64());
+        Assert.Equal("D:\\shots\\frame.png", root.GetProperty("screenshot").GetString());
     }
 
     private static HeadlessReport Sample()
@@ -63,6 +67,7 @@ public sealed class HeadlessReportTests
             Height = 960,
             Audio = "none",
             Frames = 1800,
+            GuestFrames = 1799,
             Seconds = 30,
             FirstFrameSeconds = 1.5,
             Fps = 60,
@@ -77,6 +82,7 @@ public sealed class HeadlessReportTests
             SurfaceUploads = 5,
             SurfaceToTextureFallbacks = 1,
             ShaderGenerations = 2,
+            Screenshot = "D:\\shots\\frame.png",
             Stop = "duration",
             ExitCode = 0,
             Result = 0,

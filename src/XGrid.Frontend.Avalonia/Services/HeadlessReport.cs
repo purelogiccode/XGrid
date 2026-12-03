@@ -49,6 +49,12 @@ public sealed record HeadlessReport
     /// <summary>Gets the number of frames the core published.</summary>
     public long Frames { get; init; }
 
+    /// <summary>Gets the guest flips completed in the run, or null on an older core.</summary>
+    public ulong? GuestFrames { get; init; }
+
+    /// <summary>Gets the PNG captured by the core at the end of the run, or null.</summary>
+    public string? Screenshot { get; init; }
+
     /// <summary>Gets the wall-clock run length in seconds.</summary>
     public double Seconds { get; init; }
 
@@ -94,7 +100,7 @@ public sealed record HeadlessReport
     /// <summary>Gets shader generations in the last completed guest frame.</summary>
     public uint? ShaderGenerations { get; init; }
 
-    /// <summary>Gets why the run stopped: <c>duration</c>, <c>frames</c>, <c>core</c> or <c>cancel</c>.</summary>
+    /// <summary>Gets why the run stopped: <c>duration</c>, <c>frames</c>, <c>guest-frames</c>, <c>core</c> or <c>cancel</c>.</summary>
     public string Stop { get; init; } = string.Empty;
 
     /// <summary>Gets the core's exit code.</summary>
@@ -128,6 +134,16 @@ public sealed record HeadlessReport
             + " stop=" + Stop
             + " exit=" + ExitCode.ToString(CultureInfo.InvariantCulture),
         };
+
+        if (GuestFrames is { } guestFrames)
+        {
+            lines.Add("xgrid: guestFrames=" + guestFrames.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (!string.IsNullOrEmpty(Screenshot))
+        {
+            lines.Add("xgrid: screenshot=" + Screenshot);
+        }
 
         if (FrameTimeP50Ms is { } p50)
         {

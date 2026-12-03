@@ -58,8 +58,10 @@ test host. The current Vulkan swapchain path, including the VGA upload and a
 windowed 3D run, loads the layer with explicit synchronization validation and
 reports no validation errors. The SPIR-V 1.6 `discard` path enables the
 demote-to-helper-invocation device feature, and the presenter hands the display
-image back to the renderer through a semaphore ring. A Linux
-X11/Wayland run and a CI job are still missing.
+image back to the renderer through a semaphore ring. A headless fixed-scene
+screenshot check compares GL and Vulkan captures and passes for a tested title
+on the Windows host. A Linux X11/Wayland run and a CI job are still
+missing.
 
 ## Vulkan direct presentation
 
@@ -96,8 +98,11 @@ the remaining gaps:
    both backends; the shell focuses it, manages the launch and keeps the
    controls. Child-window embedding, the DXGI bridge and the overlay window are
    parked.
-9. **Parity.** Pending: no fixed-scene GL/Vulkan frame hash or screenshot
-   comparison exists.
+9. **Parity.** Done for Windows: the headless `--guest-frames` limit and
+   `--screenshot` capture feed `scripts/frame-parity-check.ps1`, which compares
+   a fixed-scene GL/Vulkan capture by SHA-256 and picture diff. It passes for a
+   tested title; a dedicated deterministic test scene and the Linux run
+   remain.
 10. **VGA upload.** Done: the 2D/VGA surface is converted to RGBA8 and uploaded
     into the Vulkan display image. Verified with the dashboard and a 3D title;
     the 3D path remains zero-copy.
@@ -122,9 +127,11 @@ Ordered by product impact:
 
 **Close the Vulkan backend (B4/B5/B8)**
 
-- [~] Explicit synchronization validation is clean on the Windows test host;
-      a fixed-scene GL/Vulkan frame hash and screenshot comparison, the Linux
-      run and a CI job remain.
+- [~] Explicit synchronization validation is clean on the Windows test host.
+      The fixed-scene GL/Vulkan screenshot comparison is available through
+      `scripts/frame-parity-check.ps1` (headless guest-frame limit plus a
+      core-side capture); it passes for a tested title on the Windows host.
+      The Linux run, a CI job and a dedicated deterministic test scene remain.
 - [~] Complete the present handoff: the Vulkan display pass and the GL present
       are fenced, but the Vulkan 3D flip still drains the renderer queue.
 - [ ] X11, Wayland and macOS surfaces; the `host/window` split.
@@ -266,10 +273,12 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       presenter signals a semaphore ring that the renderer waits on before it
       overwrites the display image, and SPIR-V 1.6 discard shaders enable
       `shaderDemoteToHelperInvocation`; GL releases one pass later on its own
-      fence instead of calling `glFinish()`. Remaining: fixed-scene GL/Vulkan
-      parity, X11/Wayland/macOS surfaces, long-run stability, the Vulkan 3D flip
-      drain in `pgraph_vk_finish(PRESENTING)` and a restart-based device-failure
-      fallback. The D3D11 bridge and embedding experiments are withdrawn.
+      fence instead of calling `glFinish()`. A fixed-scene GL/Vulkan screenshot
+      comparison exists and passes for a tested title on the Windows host.
+      Remaining: X11/Wayland/macOS surfaces, long-run stability, the Vulkan 3D
+      flip drain in `pgraph_vk_finish(PRESENTING)` and a restart-based
+      device-failure fallback. The D3D11 bridge and embedding experiments are
+      withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
@@ -277,7 +286,9 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       with a Vulkan prologue and a uniform block (DAC palette included) and
       runs it in its own render pass, including the FSR intermediate target.
       The separate-window Vulkan path uses the Vulkan pass; GL keeps the
-      reference GL pass. Filter-output parity is not measured yet.
+      reference GL pass. Filter-output parity is measured by the headless
+      screenshot comparison in `scripts/frame-parity-check.ps1`; the Windows
+      test host produces identical captures for a tested title.
 - [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip in
       `pgraph.c`; a late frame is dropped, not waited on.
@@ -430,10 +441,14 @@ vice versa; the check fails on a violation.
       XDVDFS, ZAR, CHD and CCI; short CI corpus and a nightly longer pass.
       *Status:* not started. QEMU's own fuzz targets exist under
       `xemu/tests/qtest/fuzz`; none covers an XGrid reader.
-- [ ] **G2. Golden render tests.** Deterministic scene per backend with a
+- [~] **G2. Golden render tests.** Deterministic scene per backend with a
       frame hash; GL and Vulkan must match within a tolerance.
-      *Status:* not started. `scripts/frame-*.py` compare captured frames, but
-      no test hashes a GL and a Vulkan frame of the same scene.
+      *Status:* the headless `--guest-frames` limit plus `--screenshot` captures
+      the same guest frame on both backends, and
+      `scripts/frame-parity-check.ps1` compares the PNG SHA-256 and picture
+      diff. It passes byte-for-byte for a tested title on Windows. A
+      dedicated deterministic scene, recorded per-backend anchors and a CI job
+      remain.
 - [~] **G3. Crash dumps everywhere.** Windows minidump (done), Linux/macOS
       core dump or backtrace, symbolized and attached to the event stream.
       *Status:* Windows writes a minidump, summary and JSON event; POSIX writes
@@ -469,12 +484,12 @@ vice versa; the check fails on a violation.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
-| B. Frame sink | B1–B3, B6, B7 (GL) | B4, B5, B8 | — |
+| B. Frame sink | B1–B3, B6, B7 (GL), Windows parity | B4, B5, B8 | — |
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
-| G. Safety | — | G3 (Windows/POSIX reports exist) | G1, G2, G4 |
+| G. Safety | — | G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G1, G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
 Verified against the local tree: A2/A4 dispatch through the context registry
@@ -483,16 +498,18 @@ Verified against the local tree: A2/A4 dispatch through the context registry
 covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, and
 H1/H3 are enforced by `scripts/package-verify.ps1` and `release.yml`.
 
-B4/B5/B8 stay in progress until parity, platform surfaces and the Vulkan 3D
-flip drain land. The Win32 Vulkan swapchain, GL-free startup, VGA upload, the
-synchronization-valid 3D present path and both present fences are already in
+B4/B5/B8 stay in progress until platform surfaces, the Linux/dedicated-scene
+parity run and the Vulkan 3D flip drain land. The Win32 Vulkan swapchain,
+GL-free startup, VGA upload, the synchronization-valid 3D present path, both
+present fences and the Windows fixed-scene screenshot comparison are already in
 the product path.
 
 ## Order of work
 
 1. **Vulkan validation and parity** - explicit synchronization validation is
-   clean on Windows; add fixed-scene GL/Vulkan frame parity and the Linux/CI
-   runs to finish the functional B4/B5 path.
+   clean on Windows and the fixed-scene GL/Vulkan screenshot check passes for a
+   tested title; add the Linux/CI runs and a dedicated deterministic scene to
+   finish the functional B4/B5 path.
 2. **Present handoff and renderer performance** - the Vulkan display pass and
    the GL present are fenced, and the presenter returns the display image
    through a semaphore ring; remove the remaining Vulkan 3D flip drain, then

@@ -232,11 +232,14 @@ public sealed class LaunchArgumentsTests
     public void Parse_ReadsTheHeadlessLimits()
     {
         LaunchArguments options = LaunchArguments.Parse(
-            ["--headless", "--seconds", "45", "--frames=1200", "--summary", "run.json"]);
+            ["--headless", "--seconds", "45", "--frames=1200", "--guest-frames=900",
+             "--screenshot", "frame.png", "--summary", "run.json"]);
 
         Assert.True(options.Headless);
         Assert.Equal(45, options.Seconds);
         Assert.Equal(1200, options.Frames);
+        Assert.Equal(900, options.GuestFrames);
+        Assert.Equal(Path.GetFullPath("frame.png"), options.ScreenshotPath);
         Assert.Equal(Path.GetFullPath("run.json"), options.SummaryPath);
         Assert.False(options.HasErrors);
     }
@@ -257,11 +260,14 @@ public sealed class LaunchArgumentsTests
     {
         LaunchArguments seconds = LaunchArguments.Parse(["--benchmark", "--seconds", "30"]);
         LaunchArguments frames = LaunchArguments.Parse(["--benchmark", "--frames", "120"]);
+        LaunchArguments guestFrames = LaunchArguments.Parse(["--benchmark", "--guest-frames", "900"]);
 
         Assert.Equal(30, seconds.Seconds);
         Assert.Null(seconds.Frames);
         Assert.Equal(120, frames.Frames);
         Assert.Null(frames.Seconds);
+        Assert.Equal(900, guestFrames.GuestFrames);
+        Assert.Null(guestFrames.Frames);
     }
 
     [Fact]
@@ -293,6 +299,7 @@ public sealed class LaunchArgumentsTests
     [InlineData("--audio", "pulse")]
     [InlineData("--seconds", "0")]
     [InlineData("--frames", "0")]
+    [InlineData("--guest-frames", "0")]
     public void Parse_RejectsABadValue(string name, string value)
     {
         LaunchArguments options = LaunchArguments.Parse([name, value]);
@@ -395,6 +402,7 @@ public sealed class LaunchArgumentsTests
     {
         Assert.True(LaunchArguments.Parse(["--seconds", "86401"]).HasErrors);
         Assert.True(LaunchArguments.Parse(["--frames", "100000001"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--guest-frames", "100000001"]).HasErrors);
     }
 
     [Fact]
@@ -477,6 +485,8 @@ public sealed class LaunchArgumentsTests
     {
         Assert.True(LaunchArguments.Parse(["--seconds", "10"]).Headless);
         Assert.True(LaunchArguments.Parse(["--frames", "1"]).Headless);
+        Assert.True(LaunchArguments.Parse(["--guest-frames", "1"]).Headless);
+        Assert.True(LaunchArguments.Parse(["--screenshot", "frame.png"]).Headless);
         Assert.True(LaunchArguments.Parse(["--summary", "run.json"]).Headless);
     }
 

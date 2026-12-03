@@ -23,6 +23,18 @@ Stop after 1,800 published frames instead of a wall-clock limit:
 XGrid.exe --headless --frames 1800 --disc "D:\Games\Halo.iso"
 ```
 
+Stop after a fixed number of guest flips and capture the final frame through
+the core's screenshot path:
+
+```text
+XGrid.exe --headless --guest-frames 600 --screenshot grab.png --disc "D:\Games\Halo.iso"
+```
+
+`--guest-frames` pauses the core at the limit and steps one frame, so the
+capture does not depend on how often the host presented. `--screenshot` asks the
+core to write its composed picture to the given PNG; the shell only moves the
+file. Use a still point in the scene for repeatable captures.
+
 On Linux and macOS, use the executable name without `.exe`.
 
 ## Benchmark runs
@@ -43,9 +55,26 @@ the result. When the core supports the extended statistics ABI, the report also
 carries guest frame-time percentiles, a p99-derived 1% low, present-late
 counters and the last frame's NV2A cache/shader counters.
 
-A frame limit has no default time cap; add `--seconds` as well when the guest
-might never reach the frame count. With neither limit, a normal headless run
-stops after 60 seconds.
+A frame or guest-frame limit has no default time cap; add `--seconds` as well
+when the guest might never reach the count. With neither limit, a normal
+headless run stops after 60 seconds.
+
+## Renderer parity
+
+`--guest-frames` plus `--screenshot` gives a fixed-scene comparison: both
+renderers stop at the same guest frame, and each captures its composed picture.
+The repository wraps this in `scripts/frame-parity-check.ps1`, which runs
+OpenGL and Vulkan, hashes the two PNGs and prints the picture diff when they
+differ. Identical captures pass immediately; a small per-channel mean, peak and
+changed-pixel tolerance keeps driver rounding from failing the check:
+
+```powershell
+pwsh -File scripts/frame-parity-check.ps1 -Disc "D:\Games\Halo.iso" -GuestFrames 600
+```
+
+Pick a guest frame where the picture is still. An animated frame is a timing
+test, not a renderer comparison. The check needs firmware, an HDD image and the
+game media; it is a development and release-host gate, not a managed unit test.
 
 ## Isolated run
 
@@ -78,13 +107,17 @@ xgrid: disc=D:\Games\Halo.iso
 xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=1280x960
 xgrid: audio=none
 xgrid: frames=1800 seconds=30.04 firstFrame=1.20 fps=60.02 frameTime=16.66ms stop=frames exit=0
+xgrid: guestFrames=1799
 xgrid: frameTimes p50=16.70ms p95=20.40ms p99=27.20ms onePercentLow=36fps late=0 maxLate=0.00ms
 xgrid: summary=D:\Bench\halo.json
 ```
 
+When `--screenshot` is set, the report also prints `xgrid: screenshot=<path>`.
+
 | Field | Meaning |
 | --- | --- |
 | `frames` | Frames the core published from its rendering loop. |
+| `guestFrames` | Guest flips completed in the run, when the extended statistics ABI is available. |
 | `seconds` | Wall-clock run length, including start-up and shutdown. |
 | `firstFrame` | Seconds from process start to the first published frame. |
 | `fps` | Frames per second between the first and last frame, so boot time does not dilute a benchmark. |
@@ -95,8 +128,13 @@ xgrid: summary=D:\Bench\halo.json
 | `textureUploads`, `surfaceDownloads`, `surfaceUploads` | NV2A cache counters from the last completed guest frame. |
 | `surfaceToTextureFallbacks` | Surface-to-texture CPU fallbacks in the last completed guest frame. |
 | `shaderGenerations` | Shader generations in the last completed guest frame. |
-| `stop` | `duration`, `frames`, `core` (the guest powered off) or `cancel` (Ctrl+C). |
+| `screenshot` | The PNG the core captured at the end of the run, when `--screenshot` was set. |
+| `stop` | `duration`, `frames`, `guest-frames`, `core` (the guest powered off) or `cancel` (Ctrl+C). |
 | `exit` | The core's exit code. |
+
+An older core without the extended statistics ABI cannot honour
+`--guest-frames`; the run stops with `stop=guest-frames-unavailable` and exit
+code `1`.
 
 The frame count starts with the first published frame, so a short run spends a
 larger share of its wall time in the boot path.
@@ -117,6 +155,7 @@ larger share of its wall time in the boot path.
   "height": 960,
   "audio": "none",
   "frames": 1800,
+  "guestFrames": 1799,
   "seconds": 30.04,
   "firstFrameSeconds": 1.2,
   "fps": 60.02,
@@ -138,15 +177,15 @@ larger share of its wall time in the boot path.
 }
 ```
 
-The folder is created when it does not exist. A summary write failure is
-reported and turns the process exit code into `1`.
+The folder is created when it does not exist. A summary or screenshot write
+failure is reported and turns the process exit code into `1`.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | The run completed and the core shut down cleanly. |
-| `1` | The core failed to start, ended with an error, or did not shut down in time. |
+| `1` | The core failed to start, ended with an error, did not shut down in time, or did not write the requested screenshot. |
 | `2` | A switch, firmware path, media path or generated core configuration was rejected. |
 | `3` | The core ran but published no frames; check the renderer and that the binary is the XGrid core. |
 
@@ -164,11 +203,12 @@ case-insensitive and accept both `--name value` and `--name=value`.
 | Launch | `--disc`, `--core`, `--data-dir`, `--bios`, `--mcpx`, `--eeprom`, `--hdd` |
 | Graphics | `--renderer`, `--scale`, `--filtering`, `--filter`, `--aspect`, `--fit` |
 | Machine | `--ram`, `--audio`, `--audio-device` |
-| Headless | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--summary` |
+| Headless | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` |
 
-`--seconds`, `--frames`, `--summary` and `--benchmark` select headless mode even
-when `--headless` is omitted. A positional image path also works when it ends in
-`.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or `.bin`; it implies `--autostart`. An
+`--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` and
+`--benchmark` select headless mode even when `--headless` is omitted. A
+positional image path also works when it ends in `.iso`, `.xiso`, `.chd`,
+`.cci`, `.zar` or `.bin`; it implies `--autostart`. An
 unquoted path that a launcher split at spaces is reassembled before it is
 inserted. A `.bin` path boots the Sega Chihiro with the firmware configured in
 **Settings → System → Sega Chihiro**. Use `--` to stop parsing and pass the rest

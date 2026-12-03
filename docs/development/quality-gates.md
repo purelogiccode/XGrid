@@ -239,6 +239,23 @@ The layer is staged in `wt-data/vk-layer` on the Windows test host; point
 `VK_LAYER_PATH` at another installation when needed. This is a development and
 release-host check because hosted CI runners have no GPU surface.
 
+`scripts/frame-parity-check.ps1` compares a fixed scene between OpenGL and
+Vulkan. It runs both renderers with `--guest-frames`, captures the core's final
+picture with `--screenshot`, and passes on byte-identical PNGs or within the
+small picture-diff tolerance (mean, peak and changed-pixel share). The guest
+frame must be a still point; an animated frame is not a renderer comparison.
+It needs firmware, an HDD image and the game media:
+
+```powershell
+pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
+```
+
+The script copies the HDD image twice so the two runs do not share save data.
+Use `-Keep` to inspect the run folders and screenshots, or tighten
+`-MaxMeanDifference`, `-MaxPeakDifference` and `-MaxChangedPercent` for a
+stricter comparison. Hosted CI runners have no media or GPU, so this is a
+development and release-host check.
+
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
 `[core:core] stopped`. It needs firmware, the HDD image and one game image, so

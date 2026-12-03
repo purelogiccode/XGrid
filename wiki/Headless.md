@@ -18,6 +18,16 @@ Stop after 1,800 frames and write the JSON report:
 XGrid.exe --headless --frames 1800 --summary run.json --disc "D:\Games\Halo.iso"
 ```
 
+Stop at a fixed guest frame and capture the final picture through the core:
+
+```text
+XGrid.exe --headless --guest-frames 600 --screenshot grab.png --disc "D:\Games\Halo.iso"
+```
+
+`--guest-frames` pauses the core and steps one frame before capture, so the
+result does not depend on the host presentation rate. Use a still point in the
+scene for repeatable images.
+
 Benchmark with a fixed frame budget (600 frames by default):
 
 ```text
@@ -56,15 +66,16 @@ spaces is reassembled first. A `.bin` uses the firmware configured in
 | `--filtering <linear\|nearest>` | Core texture filtering. |
 | `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `--aspect`, `--fit`, `--ram`, `--audio`, `--audio-device` | Display, memory and audio overrides. |
-| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--summary` | Headless controls. |
+| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` | Headless controls. |
 | `-h`, `--help`, `--version` | Reference and version. |
 
 Use `--` to stop parsing and pass the rest to Avalonia. Overrides are not saved to
-`settings.json`. `--seconds`, `--frames`, `--summary` and `--benchmark` imply
-`--headless`.
+`settings.json`. `--seconds`, `--frames`, `--guest-frames`, `--screenshot`,
+`--summary` and `--benchmark` imply `--headless`.
 
 Without a limit, a headless run stops after 60 seconds and a benchmark stops
-after 600 frames. A frame limit with no time cap runs until that many frames.
+after 600 frames. A frame or guest-frame limit with no time cap runs until that
+many frames or guest flips.
 
 ## Output and exit codes
 
@@ -72,7 +83,22 @@ after 600 frames. A frame limit with no time cap runs until that many frames.
 xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=1280x960
 xgrid: audio=none
 xgrid: frames=1800 seconds=30.04 firstFrame=1.20 fps=60.02 frameTime=16.66ms stop=frames exit=0
+xgrid: guestFrames=1799
 ```
+
+## Renderer parity
+
+`scripts/frame-parity-check.ps1` runs OpenGL and Vulkan at the same guest frame,
+captures one screenshot from each and compares the PNGs by hash and a small
+picture-diff tolerance:
+
+```powershell
+pwsh -File scripts/frame-parity-check.ps1 -Disc "D:\Games\Halo.iso" -GuestFrames 600
+```
+
+Choose a still point in the scene; an animated frame is a timing test rather
+than a renderer comparison. The check needs firmware, an HDD image and the game
+media, so it runs on a development or release host.
 
 | Code | Meaning |
 | --- | --- |
