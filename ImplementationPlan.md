@@ -35,7 +35,8 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Diagnostics v2: p50/p95/p99/1% low guest frame times, present-late
       counters, NV2A cache/shader counters, a size-negotiated stats ABI, a
       `STATS` control-channel command and headless-report fields.
-- [x] In-process core window embedding, so native presentation never opens a second top-level window.
+- [x] Separate game window for native presentation (RPCS3-style), so the shell
+      and the core each own their windows. The earlier embedding path is parked.
 - [x] Tooltips on every interactive control in every window and page.
 - [x] Serilog rolling logs, warning/error bug reports with environment and
       exception details, startup usage statistics and a GitHub update check.
@@ -52,7 +53,7 @@ current product roadmap; user documentation lives in `docs/`.
 
 - [x] Core built from the tracked `xemu/` tree.
 - [x] In-process hosting by default; separate-process fallback.
-- [x] Shell frame sink and shell pad input sink.
+- [x] Core-owned frame sink and shell pad input sink.
 - [x] Generated `xemu.toml` per launch.
 - [x] Firmware, storage, RAM, AV pack, renderer, scale, filtering, aspect, audio
       and DSP settings.
@@ -108,11 +109,12 @@ release work is:
 
 ### Validation and compatibility
 
-- [ ] Run the Vulkan presenter under `VK_LAYER_KHRONOS_validation` with
+- [~] Run the Vulkan presenter under `VK_LAYER_KHRONOS_validation` with
       synchronization validation on a Windows GPU host, then repeat on Linux
-      X11/Wayland. The layer is not installed on the current development host.
-      The presenter is being rebuilt on `master`; the earlier prototype was
-      lost with a work machine and is not recoverable.
+      X11/Wayland. The layer is staged and registered on the Windows test host;
+      the current swapchain path loads it and presents without validation
+      errors in a short run. Explicit synchronization validation, the Linux
+      runs and a CI job remain.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
@@ -144,6 +146,7 @@ shell does not reparent or embed the picture. See
       shell focuses the window on launch.
 - [x] Xbox pads stay on the portable shell input sink for both backends; the
       game window handles the keyboard and core shortcuts.
+- [ ] Linux X11: verify the same separate window, focus and pad path.
 - [ ] macOS and Wayland use the same separate window (no embedding work).
 - [ ] Fullscreen and focus shortcuts in the shell should target the game window.
 - [ ] Shell pad input, rumble and audio device changes with the separate window.
@@ -164,10 +167,30 @@ window: the display image is published as a `VK_IMAGE`, the filter pass runs in
 Vulkan and the picture never touches the CPU. With vsync off the swapchain uses
 `IMMEDIATE` (`MAILBOX` fallback), so it is not capped at the display refresh.
 The core reads frames back only for screenshots and headless output. OpenGL
-presents through the GL/DXGI swapchain in the same kind of window. Do not expose
-a “Vulkan direct presentation” option until the path is validated with
-`VK_LAYER_KHRONOS_validation` (including synchronization validation) and
-compared against OpenGL frame hashes.
+presents through the GL/DXGI swapchain in the same kind of window.
+
+Remaining Vulkan work:
+
+- [ ] **GL-free startup.** The window is still created with
+      `SDL_WINDOW_OPENGL`, a GL 4.0 context is created, `xemu_present_init()`
+      initializes the GL filter, and `nv2a_context_init()` calls every
+      renderer's `early_context_init()` (including GL and NULL) even when Vulkan
+      is selected. A Vulkan launch must create a Vulkan window and initialize
+      only the selected backend.
+- [ ] **VGA upload.** The 2D/VGA path still presents through GL; upload it into
+      a Vulkan image for a pure-Vulkan launch that starts in VGA mode.
+- [ ] **Validation and parity.** The Khronos layer loads on the Windows test
+      host; run explicit synchronization validation and compare a fixed scene
+      between GL and Vulkan by frame hash and screenshot.
+- [ ] **Present handoff.** Vulkan flips call
+      `pgraph_vk_finish(PRESENTING)` and GL flips call `glFinish()`. Remove the
+      per-flip drain with double-buffered display images, correct cross-queue
+      image ownership and per-image fences.
+- [ ] **Platform surfaces.** X11, Wayland and macOS surfaces; the `host/window`
+      split from F1.
+
+Do not advertise Vulkan as a fully independent backend until the GL-free
+startup, VGA upload and parity checks pass.
 
 ### Library
 
@@ -189,7 +212,8 @@ compared against OpenGL frame hashes.
 
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
-- [ ] Native display embedding on macOS and Wayland (Linux X11 is implemented; the 0.5.0 milestone above).
+- [ ] Separate game window on macOS and Wayland (Linux X11 uses the core's SDL
+      window; the 0.5.0 milestone above).
 - [x] Verify save states on Linux through the control channel (save, load and
       save again on linuxgpu, with the audio DSP enabled and disabled).
 - [ ] Verify save states on macOS through the control channel.
@@ -302,9 +326,8 @@ The shell now has one host-pad interface with an XInput backend on Windows and
 an SDL3 backend on Linux and macOS. Both publish the same `HostPad` records,
 player slots and rumble output, so remapping and player assignment stay in the
 shell. The input sink is portable: a named section on Windows and a
-shared-memory file on Linux/macOS. It is selected when the shell hosts the
-picture (Windows and Linux X11); Wayland and macOS keep the core's own SDL
-input until the subsurface bridge or in-process macOS hosting exists.
+shared-memory file on Linux/macOS. The separate-window Windows path uses it;
+Linux and macOS shell-pad validation remains.
 
 - [x] Put XInput behind a small host-pad interface and add an SDL3 backend
       that publishes the same `HostPad` records, player slots and rumble output.
@@ -314,7 +337,8 @@ input until the subsurface bridge or in-process macOS hosting exists.
       keep the keyboard overlay and the per-port rumble refresh.
 - [x] Select exactly one input path per launch: shell pads when the input sink
       is active, and the core's SDL pads for a launch that bypasses the sink
-      (Chihiro, Wayland, macOS), so a physical pad never appears twice.
+      (Chihiro and hosts where the sink is unavailable), so a physical pad never
+      appears twice.
 - [ ] Test players 1-4, keyboard merge, rumble, disconnect/reconnect and a
       controller added while the game runs on Windows, Linux and macOS. Linux
       X11 SDL enumeration, keyboard merge, focus and hot-plug are covered;
@@ -447,10 +471,15 @@ Candidates, ordered by leverage:
       overlay and headless reports. Per-thread CPU utilisation remains a
       follow-up. Source: `perf_meter`, `perf_monitor`, `overlay_perf_metrics`.
 - [ ] **Double-buffered present handoff (M)** - publish the previous completed
-      display texture and recycle it on a fence instead of draining the GPU
-      every frame (`glFinish` in `ui/xemu.c`, blocking flip-stall in the GL,
-      Vulkan backends). Source: `RSXThread.cpp`
-      `request_emu_flip`/`handle_emu_flip`. This affects every game.
+      display image and recycle it on a fence instead of draining the GPU every
+      frame (`glFinish` in `ui/xemu.c`, `pgraph_vk_finish(PRESENTING)` in the
+      Vulkan backend). The Vulkan display image is `VK_SHARING_MODE_EXCLUSIVE`;
+      a semaphore-only cross-queue handoff was withdrawn after a device loss
+      because it did not transfer image ownership. Use concurrent sharing or
+      explicit release/acquire barriers, per-image fences and semaphores, then
+      remove the per-flip drain. Validate with synchronization validation.
+      Source: `RSXThread.cpp` `request_emu_flip`/`handle_emu_flip`. This affects
+      every game.
 - [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
       region-aware sampling of compatible render targets. Start with
@@ -510,27 +539,34 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       returns a policy error (code 9).
 - [x] Thread contract documented, with BQL assertions at the snapshot and disc
       boundaries.
-- [ ] Finish the context migration: machine, display, input and audio still use
-      their process globals.
+- [~] Finish the context migration: machine (`g_nv2a`), config (`g_config`),
+      display, input and audio still use their process globals.
 - [ ] Explicit renderer registry; the manifest is still derived from the
-      compiled backend list rather than one string-keyed table.
-- [ ] **Direct Vulkan presentation** — rebuild on `master` from the interop code
-      that is present: frame surface v2, `VK_IMAGE` publication, a Vulkan
-      swapchain presenter with a dedicated present queue and explicit
-      synchronization, verified readback and screenshot paths,
-      `VK_LAYER_KHRONOS_validation` runs, X11/Wayland and macOS surfaces, and
-      GL/Vulkan golden frame hashes. The earlier prototype was never pushed and
-      is not recoverable.
+      compiled backend list rather than one string-keyed table. Renderer
+      initialization is not lazy: `nv2a_context_init()` initializes every
+      backend's GL context, including GL and NULL, even on a Vulkan launch.
+- [~] **Direct Vulkan presentation** - the Win32 path is in the product: frame
+      surface v2, `VK_IMAGE` publication, a Vulkan filter pass, a real Win32
+      swapchain in the separate game window, verified readback and screenshots,
+      and a clean short run under `VK_LAYER_KHRONOS_validation`. Remaining:
+      GL-free startup, VGA upload, explicit synchronization validation,
+      GL/Vulkan frame-hash parity, X11/Wayland/macOS surfaces, and the
+      double-buffered present handoff.
 - [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
       behavior.
 
+The remaining core modernization work is therefore: GL-free Vulkan and VGA
+upload, validation/parity and the present handoff; C1 and C3; `media.probe` and
+the host abstractions; then fuzzing, golden renders, signing and CI parity.
+
 ### 3.7 Backlog order
 
-When the goal is frame time rather than a new feature, diagnostics v2 is
-shipped; run the rest of the section 3.5 track next: double-buffered present
-handoff, surface-to-texture, deferred ZPASS and state pruning. Cache hygiene can
-land in parallel; async pipeline compilation and the two research items wait for
-measurements.
+Before new features, close the Vulkan functional gaps (GL-free startup, VGA
+upload, validation/parity) and finish C1/C3. When the goal is frame time rather
+than a new feature, diagnostics v2 is shipped; run the rest of the section 3.5
+track next: double-buffered present handoff, surface-to-texture, deferred ZPASS
+and state pruning. Cache hygiene can land in parallel; async pipeline compilation
+and the two research items wait for measurements.
 
 1. Texture packs when test packs exist; the substitution hooks are in place.
 2. Core-native Chihiro GD-ROM mount.
@@ -631,25 +667,22 @@ Effort S-M.
 Order by dependency and risk, not by the order of the sections. Each step is one
 logical change with tests, docs and provenance.
 
-1. **Close the input ABI** - finish the shell-pad rumble manual test. It proves
-   the 48-byte pad record and the output tail before a second input backend is
-   added.
-2. **Native-core CI on Windows** - done for x64 and ARM64: build the tracked
-   tree and smoke `-audio-drivers`, the null run and the WASAPI run.
-3. **WASAPI** - driver, priority, endpoint selection and silent fallback,
-   device-loss recovery, telemetry, shell and docs are in place. Remaining:
-   the instrumented soak and a physical hot-plug/default-change validation on a
-   host with audio.
-4. **0.5.0 embedding** - Linux X11 is implemented and validated; macOS `NSView`
-   and the Wayland subsurface are pending. Start cross-platform shell pad input
-   in parallel; the embedded hosts are where it matters.
-5. **Hardening** - Quick Resume and snapshot sidecars, crash dumps and safe
-   mode, settings migration and card backups. These are independent of the
-   renderer work and can land in any order.
-6. **Services and performance** - netplay end-to-end/lobby version, benchmark
+1. **Close the Vulkan backend** - GL-free startup, VGA upload, explicit
+   synchronization validation and GL/Vulkan frame parity. The Win32 swapchain
+   is already in the product path.
+2. **Present handoff and renderer performance** - double-buffered handoff,
+   surface-to-texture, deferred ZPASS and state pruning.
+3. **Context and renderer table** - finish C1 and C3.
+4. **Separate window on the remaining hosts** - Linux X11 verification, macOS
+   and Wayland, focus/fullscreen and shell pad/rumble/audio device changes.
+5. **Input and audio closure** - shell-pad rumble manual test, WASAPI soak and
+   physical hot-plug/default-change validation.
+6. **Hardening** - Quick Resume autosave/resume, symbolized POSIX crash
+   reports and corrupt-settings/card-write fault tests.
+7. **Services and benchmarks** - netplay end-to-end/lobby version, benchmark
    baselines, update download and verification.
-7. **Polish** - automatic multi-disc prompt, handheld/Steam Deck validation.
-8. **Backlog** - texture packs, core-native Chihiro mount, disc/video accuracy,
+8. **Polish** - automatic multi-disc prompt, handheld/Steam Deck validation.
+9. **Backlog** - texture packs, core-native Chihiro mount, disc/video accuracy,
    APU/Chihiro audio, CPU clock, rewind research.
 
 Release engineering runs alongside the list: the native media producer and the

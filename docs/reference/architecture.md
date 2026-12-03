@@ -104,8 +104,9 @@ a **reference oracle** for validation. They are not the product path.
   `-config_path <generated xemu.toml>`.
 - The process gets the input sink name (Windows) or shared-memory file path
   (Linux/macOS) through `XGRID_INPUT_SHM`.
-- `XGRID_EMBED=1` asks the core to create its window hidden and titled
-  `XGridCore`, ready for the shell to reparent without a flash.
+- The separate-window path creates a visible, resizable top-level game window
+  titled `XGridCore`; the shell focuses it. `XGRID_EMBED=1` selects the parked
+  hidden/reparent path.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` carry the
   initial presentation selection. `XGRID_FPS_OVERLAY` and
   `XGRID_DIAGNOSTIC_OVERLAY` are accepted for compatibility but draw nothing.
@@ -126,19 +127,17 @@ a **reference oracle** for validation. They are not the product path.
 
 The packaged `linux-x64` and `linux-arm64` archives, the Linux AppImages and the
 macOS app bundle carry the shell, the validation CLI and the standalone core.
-The shell starts it as a separate process. On X11 the core's SDL window is
-reparented into the game view; on Wayland the core keeps its own window.
-Presentation and filters stay inside the core. On X11 Xbox keyboard
-and pad records travel from the shell through the portable input sink, so focus
-stays with the shell and the picture is input-transparent. Wayland and macOS
-keep the core's own SDL input because their window is not hosted by the shell;
-a Chihiro launch reads its cabinet controls in the core on every host. The
-shell keeps the library, settings, logs, screenshots and recordings.
+The shell starts it as a separate process. The core opens its own SDL game
+window on X11 and Wayland; presentation and filters stay inside the core. The
+shell publishes pads through the portable input sink, and the game window
+handles keyboard input. A Chihiro launch reads its cabinet controls in the
+core. The shell keeps the library, settings, logs, screenshots and recordings.
 
-In-window embedding covers Windows and Linux X11. Pause/step, save states, speed
-and disc changes work through the control channel on Linux and macOS too;
-video/input recording and guest memory access remain in-process features. The
-macOS app uses the same separate-process path.
+Separate-window presentation covers Windows, Linux X11 and macOS; Wayland uses
+the same SDL window. Pause/step, save states, speed and disc changes work
+through the control channel on Linux and macOS too; video/input recording and
+guest memory access remain in-process features. The macOS app uses the same
+separate-process path.
 
 On Unix, `RequestStop` sends `SIGTERM` when the control channel is unavailable,
 which QEMU handles as a shutdown request, so the core flushes storage instead of

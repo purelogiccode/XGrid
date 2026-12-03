@@ -1,10 +1,11 @@
 # Modernize the core
 
-The core is now headless: the Avalonia shell owns every window, menu and
-overlay, and the core owns emulation, rendering, filtering and the picture.
-This file is the architecture roadmap for the core after that split. It is
-ordered by leverage, and each checkpoint is independently landable with tests,
-docs and provenance in the same change.
+The core has no application UI. The Avalonia shell owns the library, settings,
+menus, overlays and launch control; the core owns emulation, rendering,
+filtering and one top-level game window, and the shell never receives or draws
+a frame. This file is the architecture roadmap for the core. It is ordered by
+leverage, and each checkpoint is independently landable with tests, docs and
+provenance in the same change.
 
 Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 
@@ -32,8 +33,8 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - `xemu_run()` is a thin adapter over `xgrid-core/lifecycle`: parse, configure,
   create, run, stop. The host callbacks still live in `ui/xemu.c`.
 - `XGridContext` owns the command registry, the event ring, the settings
-  resolver and the one-machine-per-process claim. Machine, display, input and
-  audio still use their process globals.
+  resolver and the one-machine-per-process claim. Machine (`g_nv2a`), config
+  (`g_config`), display, input and audio still use their process globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
 - Presentation is renderer-neutral and **windowed**, like RPCS3: the core opens
@@ -47,13 +48,13 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - The remaining global state is `g_nv2a`, `g_config`, the display/input/audio
   modules and constructor-based renderer registration.
 
-**Repository state:** only this clone is available. The earlier direct-Vulkan
-prototype was developed on a second machine and never pushed; it is not in this
-repository's object database, reflog or remote. This tree now has an
-independent implementation on `master`; the `wip/vulkan-presenter` branch is
-not a recoverable input and must not be referenced as one.
+**Validation status:** the Khronos validation layer is staged in the untracked
+`wt-data/vk-layer` directory and registered as an explicit layer on the Windows
+test host. The current Vulkan swapchain path loads the layer and presents
+without validation errors in a short windowed run. Explicit synchronization
+validation, a Linux X11/Wayland run and a CI job are still missing.
 
-## Vulkan direct presentation (rebuild)
+## Vulkan direct presentation
 
 The target is one picture path for the Vulkan backend: the renderer publishes
 its `VkImage` through the frame sink, a Vulkan sink runs the filter pass in its
@@ -61,7 +62,8 @@ own command buffers, presents through a swapchain, and reads frames back for
 headless runs and screenshots. The GL bridge is deleted, not kept as a
 fallback.
 
-The rebuild steps are complete for standalone and headless runs:
+The Win32 path is working for windowed and headless runs. The rebuild steps and
+the remaining gaps:
 
 1. **Frame surface v2.** Done: `XGridVulkanFrameInfo` carries the instance,
    physical device, device, layout and queues.
@@ -79,20 +81,71 @@ The rebuild steps are complete for standalone and headless runs:
 6. **Synchronization.** Done: the renderer completes the display image before
    publishing; the presenter uses its own command pool and fence and waits for
    the fence before returning.
-7. **Validation and parity.** Pending: the Khronos validation layer is not
-   installed on this host; no GL/Vulkan frame hash comparison exists yet.
-
-The product decision is now the RPCS3 model, not embedding:
-
+7. **Validation.** In progress: the Khronos layer loads on the Windows test
+   host and the current swapchain path reports no validation errors in a short
+   run. Explicit synchronization validation, a Linux X11/Wayland run and a CI
+   job remain.
 8. **Separate game window.** Done: the core opens its own top-level window for
    both backends; the shell focuses it, manages the launch and keeps the
    controls. Child-window embedding, the DXGI bridge and the overlay window are
    parked.
-9. **Validation and parity.** Pending: the Khronos validation layer is not
-   installed on this host; no GL/Vulkan frame hash comparison exists yet.
+9. **Parity.** Pending: no fixed-scene GL/Vulkan frame hash or screenshot
+   comparison exists.
 10. **VGA upload.** The 2D/VGA fallback still presents through GL; Vulkan needs
     its own VGA surface upload for a pure-Vulkan launch that starts in VGA mode.
 11. **X11/Wayland/macOS surfaces** and the `host/window` split from F1.
+12. **GL-free Vulkan startup.** The window is still created with
+    `SDL_WINDOW_OPENGL`, a GL 4.0 context is created, `xemu_present_init()`
+    initializes the GL filter, and `nv2a_context_init()` calls every renderer's
+    `early_context_init()` (including GL and NULL). A Vulkan launch must create
+    a Vulkan window and initialize only the selected backend.
+13. **Present handoff.** Vulkan flips drain the renderer queue with
+    `pgraph_vk_finish(PRESENTING)` and GL flips call `glFinish()`. The display
+    image is `VK_SHARING_MODE_EXCLUSIVE`, so a semaphore-only cross-queue
+    handoff is not enough: use double-buffered display images or concurrent
+    sharing with explicit release/acquire ownership, per-image fences and the
+    semaphore handoff, then remove the per-flip drain. Validate with
+    synchronization validation before re-landing.
+
+## What is missing
+
+Ordered by product impact:
+
+**Close the Vulkan backend (B4/B5/B8)**
+
+- [ ] GL-free Vulkan startup: no GL window, GL context, GL filter or GL/Null
+      renderer init on a Vulkan launch.
+- [ ] VGA/2D upload for a pure Vulkan launch.
+- [ ] Explicit synchronization validation and a fixed-scene GL/Vulkan frame
+      hash and screenshot comparison.
+- [ ] Double-buffered present handoff with correct display-image ownership.
+- [ ] X11, Wayland and macOS surfaces; the `host/window` split.
+
+**Architecture (C1/C3)**
+
+- [ ] Move machine, config, display, input and audio off their process globals.
+- [ ] Replace constructor renderer registration with one explicit
+      string-keyed table; initialize only the selected backend and generate
+      the manifest from it.
+
+**Media and host isolation (E/F)**
+
+- [ ] `media.probe` and `media.browse`; move the shell off
+      `XGrid.Xbe`/`XGrid.XboxFs` for product behavior.
+- [ ] `host/window`, `host/audio`, `host/input` and the CI include check.
+
+**Reliability and release (G/H)**
+
+- [ ] Parser fuzzing, golden render tests, a long soak and symbolized POSIX
+      crash reports.
+- [ ] Windows code signing and full CI parity (macOS and ARM64).
+
+**After the core is closed**
+
+- [ ] Surface-to-texture without a CPU round-trip, deferred ZPASS reports,
+      state pruning, cache preload and async pipeline compilation.
+- [ ] Texture packs, core-native Chihiro GD-ROM mount, disc/video accuracy,
+      APU/Chihiro audio, CPU clock control and rewind research.
 
 ---
 
@@ -180,8 +233,8 @@ implementation; no new env var or export is needed for a new feature.
 - [x] **B2. Sink vtable.** `submit`, `acquire`, `release`, `resize`,
       `shutdown`. The display path calls only this interface.
       *Status:* `xgrid_frame_sink` receives the surface for presentation and
-      screenshots; the GL sink lives in `ui/xemu.c`. The Vulkan sink is part of
-      the B4 rebuild over the same contract.
+      screenshots; the GL sink lives in `ui/xemu.c`. The Vulkan sink lives in
+      `ui/xemu-vk-present.cc` over the same contract.
 - [x] **B3. GL backend.** Publish its display texture as a frame surface;
       remove `GLuint` from the renderer ops.
 - [~] **B4. Vulkan backend.** Publish the Vulkan image directly (Win32
@@ -192,24 +245,20 @@ implementation; no new env var or export is needed for a new feature.
       `VkImage` and `pgraph_vk_read_display_pixels()` reads it back for
       screenshots and the headless sink. The Vulkan sink compiles the shared
       GLSL filter body and runs it in its own render pass (including FSR) with
-      the DAC palette in a uniform block. Verified: headless Vulkan publishes
-      frames through the shared-section sink, screenshots decode correctly, and
-      every filter compiles. **Not product-ready:** on the NVIDIA test host the
-      standalone swapchain path can lose the device on the first display
-      submit, and a sustained 293 fps headless readback can lose it during
-      shutdown. The embedded Windows shell falls back to OpenGL. A D3D11
-      shared-texture bridge was prototyped (NT handle, `D3D11_TEXTURE_BIT`,
-      intermediate copy); it imported on the same adapter but the presented
-      image was garbled, so it was withdrawn rather than shipped. Remaining:
-      presentation stability, the Windows presentation path, VGA upload,
-      X11/Wayland/macOS surfaces and validation-layer runs.
+      the DAC palette in a uniform block. The Win32 swapchain runs in the
+      separate game window, the picture is upright, and a short run loads the
+      Khronos validation layer without validation errors. Remaining: GL-free
+      startup, VGA upload, fixed-scene GL/Vulkan parity, X11/Wayland/macOS
+      surfaces, long-run stability and the double-buffered present handoff.
+      The D3D11 bridge and embedding experiments are withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
       *Status:* one GLSL filter body is shared; the Vulkan sink compiles it
       with a Vulkan prologue and a uniform block (DAC palette included) and
       runs it in its own render pass, including the FSR intermediate target.
-      The embedded Windows path still reaches this pass through OpenGL.
+      The separate-window Vulkan path uses the Vulkan pass; GL keeps the
+      reference GL pass. Filter-output parity is not measured yet.
 - [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip in
       `pgraph.c`; a late frame is dropped, not waited on.
@@ -225,9 +274,9 @@ implementation; no new env var or export is needed for a new feature.
       (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
       *Status:* the product uses separate game windows like RPCS3. Windows
       presents OpenGL through DXGI and Vulkan through its own Win32 swapchain;
-      X11, Wayland and macOS use the core's SDL window. The `host/window`
-      abstraction and child-window embedding are parked; the overlay and
-      D3D11 bridge experiments were withdrawn.
+      Linux X11 uses the same SDL window. Wayland and macOS need verification.
+      The `host/window` abstraction and child-window embedding are parked; the
+      overlay and D3D11 bridge experiments were withdrawn.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -257,7 +306,9 @@ match across backends.
       the lifecycle code, not from constructors into a fixed enum; the
       manifest is generated from the same table.
       *Status:* not started. The GL, Vulkan and NULL renderers each register
-      from `__attribute__((constructor))` in their own `renderer.c`.
+      from `__attribute__((constructor))` in their own `renderer.c`, and
+      `nv2a_context_init()` initializes every registered backend's GL context,
+      including GL and NULL, even on a Vulkan launch.
 - [x] **C4. Thread contract.** Document ownership (BQL, FIFO, render, present,
       audio) and add debug assertions at every boundary.
       *Status:* `docs/development/threading.md` owns the table and rules;
@@ -411,16 +462,23 @@ Verified against the local tree: A2/A4 dispatch through the context registry
 covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, and
 H1/H3 are enforced by `scripts/package-verify.ps1` and `release.yml`.
 
+B4/B5/B8 stay in progress until the GL-free startup, VGA upload, parity and
+platform surfaces land. The Win32 Vulkan swapchain is already in the product
+path.
+
 ## Order of work
 
-1. **Vulkan direct presentation** — B4, B5, B8 on `master`, following the
-   rebuild steps above. This is the lost work and the only path to a
-   renderer-neutral picture.
-2. **Finish C1** — display, input and audio objects, then machine (`g_nv2a`)
+1. **Close the Vulkan backend** - GL-free startup, VGA upload, explicit
+   synchronization validation and GL/Vulkan frame parity. The Win32 swapchain
+   is already in the product path; this finishes B4/B5.
+2. **Present handoff and renderer performance** - double-buffered display
+   handoff with correct image ownership, then surface-to-texture, deferred
+   ZPASS and state pruning. This affects every game.
+3. **Finish C1** - display, input and audio objects, then machine (`g_nv2a`)
    and configuration (`g_config`).
-3. **C3** — replace constructor registration with an explicit renderer table
-   and generate the manifest from it.
-4. **D5, E, F, G, H** — stats cadence, core media probing, host isolation,
+4. **C3** - replace constructor registration with an explicit renderer table,
+   initialize only the selected backend and generate the manifest from it.
+5. **D5, E, F, G, H** - stats cadence, core media probing, host isolation,
    safety and release work.
 
 ## Definition of done

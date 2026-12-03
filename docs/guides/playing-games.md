@@ -85,10 +85,9 @@ The core scales the guest clock and the vblank pace together, so guest timers,
 the Xbox TSC and the picture all run four times faster. Fast-forward works in
 both hosting modes: in-process through the core ABI, and a separate process
 through the control channel, with the registered speed message on the core
-window as a fallback. The embedded Xbox picture does not take keyboard focus,
-so `Space` reaches the shell even after you click the game. A Chihiro picture
-can take keyboard focus; the core then handles `Space` itself and the shell
-mirrors the reported pace.
+window as a fallback. The game window handles `Space` itself and mirrors the
+reported pace to the shell; the shell's menu and controller shortcut also work
+while its own window is focused.
 
 > `Space` is reserved for fast-forward. It is never stored as a pad binding.
 

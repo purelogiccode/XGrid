@@ -67,8 +67,8 @@ Read [Media formats](guides/media.md).
 ### A picture the core owns
 
 The emulator renders and presents every frame with its own swapchain. On Windows
-the core window is embedded in the game view; during presentation the shell
-never copies, filters or redraws the picture. Presentation filters are core
+the core opens its own game window; during presentation the shell never copies,
+filters or redraws the picture. Presentation filters are core
 features selected by the shell; live statistics are shown on the Activity page. In-process screenshots are
 written by the core; a separate process is captured only when the user asks for
 a screenshot.
@@ -138,8 +138,8 @@ Read [Sega Chihiro](guides/chihiro.md).
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap through the local control channel and shell-mapped pads |
-| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. X11 reparents the core picture into the game view; Wayland keeps its own SDL window. Save states, pause/step and disc swap use the control channel |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, separate game window, save states, pause/step, fast-forward, live disc swap through the local control channel and shell-mapped pads |
+| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core opens its own game window on X11 and Wayland. Save states, pause/step and disc swap use the control channel |
 | **macOS Apple Silicon** | DMG with a native shell and core; the core runs in its own SDL window. macOS Intel is not produced |
 
 ## Project status

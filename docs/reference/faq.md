@@ -33,10 +33,10 @@ supply your own legally obtained files.
 
 Windows 10/11 x64 and ARM64 have the full shell integration. The Linux x64 and
 ARM64 archives/AppImages and the macOS Apple Silicon DMG bundle the standalone
-core. On Linux X11 its window is embedded in the game view; Wayland and macOS
-keep it in its own window. Save states, pause/step, speed, disc swap and
-screenshots reach it through the local control channel; video/input recording,
-instant replay and guest memory still need the Windows in-process core.
+core. The core opens its own game window on every platform. Save states,
+pause/step, speed, disc swap and screenshots reach it through the local control
+channel; video/input recording, instant replay and guest memory still need the
+Windows in-process core.
 
 ## Can I record video or save an instant replay?
 

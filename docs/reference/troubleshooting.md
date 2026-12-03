@@ -87,7 +87,7 @@ checking that it does not contain guest memory you want to keep private.
 | Sticks drift | Dead zone too low. | Raise the radial dead zone. |
 | Player 2–4 does nothing | No controller slot assigned to that port. | Assign a slot in **Settings → Input → Players**. |
 | No input on Linux or macOS | Shell window not focused, or SDL3 could not load. | Click the shell window and check the Activity log for a pad backend error. |
-| Space does not fast-forward | A text field has focus, the game is paused, or the core window has not appeared yet. | Leave the text field and resume the game; the embedded Xbox picture no longer takes keyboard focus. |
+| Space does not fast-forward | A text field has focus, the game is paused, or the game window is not focused. | Focus the game window and resume the game; the core handles Space there. |
 
 ## Audio problems
 

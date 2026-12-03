@@ -5,11 +5,11 @@ swapchain; the shell never copies, filters or redraws a frame.
 
 ## Presentation
 
-- **Windows:** the core's window is reparented into the game view, in-process or
-  separate process. The core paints directly into the child surface.
-- **Linux X11:** the core's SDL window is reparented into the game view like
-  Windows. **Wayland/macOS:** the core opens its own SDL window until a
-  subsurface bridge or in-process macOS hosting exists.
+- **Windows:** the core opens its own top-level game window and presents
+  natively. OpenGL uses the GL/DXGI swapchain; Vulkan uses its own Win32
+  swapchain. The shell never receives or reparents the picture.
+- **Linux X11, Wayland and macOS:** the core opens its own SDL game window and
+  presents through the backend's swapchain.
 - **Headless:** the core renders off-screen into a shared-memory display sink for
   frame counting. See [Headless](Headless).
 

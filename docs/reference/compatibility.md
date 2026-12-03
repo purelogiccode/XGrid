@@ -52,7 +52,7 @@ and renderers.
 | Console screenshots | Core-side on every host (ABI or control channel); the shell captures its whole window only when no console is running |
 | Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture with in-process hosting; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
-| Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; X11 reparents the picture into the game view, Wayland keeps its own window |
+| Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
 | macOS core | Apple Silicon only; OpenGL/NULL, separate SDL window |
 
 ## Sega Chihiro

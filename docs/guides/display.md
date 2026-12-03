@@ -92,7 +92,7 @@ These belong to the emulator and affect the picture before the final blit:
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** — linear or nearest.
-- **Window startup size** — the core's window size before embedding.
+- **Window startup size** - the core game window's startup size.
 - **Vertical sync** — off by default for low latency.
 - **Frame-rate limit** — how often the core presents the latest guest frame.
   **Unlimited** is the historical pace; **60 fps** is a fixed real-time target.
@@ -157,8 +157,8 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 
 - The core writes the capture itself (`xemu-YYYY-MM-DD-HH-MM-SS.png`): through
   the ABI with in-process hosting, and through the control channel when the core
-  runs as its own process. The embedded picture is included without the shell
-  reading frames.
+  runs as its own process. The game window's picture is captured without the
+  shell reading frames.
 - Only when no console is running does the shell capture its own window
   (`screenshot-YYYYMMDD-HHMMSS.png`).
 
@@ -182,8 +182,8 @@ same composed texture; the shell never receives frames. See
 - **Space** toggles 4× fast-forward while a game runs. It works in both hosting
   modes: in-process through the core ABI, and a separate process through the
   control channel, with the core window's registered speed message as a
-  fallback. The embedded Xbox picture does not take keyboard focus, so Space
-  always reaches the shell.
+  fallback. The game window handles the core's keyboard shortcuts; the shell
+  keeps its own menu and controller shortcuts.
 
 Pause and frame step work in both hosting modes through the core control
 channel. See [Playing games](playing-games.md).
@@ -218,7 +218,7 @@ effect on the next launch.
 
 ## Performance notes
 
-- The core's own window is embedded directly; the shell adds no per-frame work.
+- The core's own game window presents directly; the shell adds no per-frame work.
 - Prefer **OpenGL** unless your build reports Vulkan and that backend is stable
   for your titles.
 - Lower **Internal resolution scale** first when frames are slow.
@@ -237,5 +237,5 @@ effect on the next launch.
 5. Set **Settings → Graphics → AV pack** to **HDTV**. VGA is a valid Xbox
    output, but some titles do not produce a picture with it.
 6. Check that the included XGrid core is being used; a stock upstream xemu build
-   has no embedding or headless display sink.
+   has no XGrid frame sink or headless display sink.
 7. See [Troubleshooting](../reference/troubleshooting.md).

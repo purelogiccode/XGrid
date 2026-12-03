@@ -42,9 +42,8 @@ Both work in-process and through the separate-process control channel.
 Press **Space** or **Emulation → Fast-Forward** to toggle 4× speed. Press again to return to 1×.
 The core scales the guest clock and vblank together. Works in both hosting
 modes (ABI or the control channel, with the core window's speed message as a
-fallback), and the embedded picture does not take keyboard focus. Space is
-reserved for this shortcut. A Chihiro picture can take keyboard focus; the core
-then handles Space and the shell mirrors the reported pace.
+fallback). The game window handles Space and mirrors the reported pace to the
+shell. Space is reserved for this shortcut.
 
 ## Discs
 
