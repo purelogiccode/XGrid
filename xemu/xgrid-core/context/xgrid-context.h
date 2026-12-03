@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The context is the identity of one core instance. It owns the command
- * dispatcher, event ring, settings resolver, display sink and input sink.
- * Machine and audio attach incrementally. The context also owns the process
- * policy that QEMU's globals cannot express: one machine per process.
+ * dispatcher, event ring, settings resolver, display sink, input sink and
+ * active machine. Configuration and audio attach incrementally. The context
+ * also owns the process policy that QEMU's globals cannot express: one machine
+ * per process.
  */
 
 #ifndef XGRID_CONTEXT_H
@@ -50,6 +51,15 @@ XGridContext *xgrid_context_current(void);
  */
 bool xgrid_context_claim_machine(XGridContext *context, char *error,
                                  size_t size);
+
+/** Attaches the active machine to the context, or clears it with NULL. */
+void xgrid_context_set_machine(XGridContext *context, void *machine);
+
+/** Returns the machine attached to the context, or NULL. */
+void *xgrid_context_machine(XGridContext *context);
+
+/** Returns the machine attached to the current context, or NULL. */
+void *xgrid_context_machine_current(void);
 
 /** Records whether the claimed machine is currently running. */
 void xgrid_context_set_machine_running(XGridContext *context, bool running);

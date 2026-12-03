@@ -23,6 +23,11 @@
 
 #include "../../../xgrid-core/display/xgrid-frame.h"
 
+struct NV2AState;
+
+/** Returns the machine attached to the current core context, or NULL. */
+struct NV2AState *nv2a_current_machine(void);
+
 void nv2a_init(PCIBus *bus, int devfn, MemoryRegion *ram);
 /* Chihiro: name the running game for shader-cache tagging. The XGrid core
  * keeps no per-game shader tag yet, so this is a no-op. */

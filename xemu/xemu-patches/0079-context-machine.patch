@@ -1,0 +1,337 @@
+diff --git a/xemu/hw/xbox/nv2a/nv2a.c b/xemu/hw/xbox/nv2a/nv2a.c
+index ba3ac041..6bd9af3c 100644
+--- a/xemu/hw/xbox/nv2a/nv2a.c
++++ b/xemu/hw/xbox/nv2a/nv2a.c
+@@ -21,6 +21,12 @@
+ 
+ #include "hw/xbox/nv2a/nv2a_int.h"
+ #include "qemu/main-loop.h"
++#include "xgrid-core/context/xgrid-context.h"
++
++struct NV2AState *nv2a_current_machine(void)
++{
++    return xgrid_context_machine_current();
++}
+ 
+ void nv2a_update_irq(NV2AState *d)
+ {
+@@ -192,17 +198,20 @@ static void nv2a_get_params(VGACommonState *s, VGADisplayParams *params)
+ 
+ const uint8_t *nv2a_get_dac_palette(void)
+ {
+-    return g_nv2a->puserdac.palette;
++    NV2AState *d = nv2a_current_machine();
++    return d != NULL ? d->puserdac.palette : NULL;
+ }
+ 
+ int nv2a_get_screen_off(void)
+ {
+-    return g_nv2a->vga.sr[VGA_SEQ_CLOCK_MODE] & VGA_SR01_SCREEN_OFF;
++    NV2AState *d = nv2a_current_machine();
++    return d != NULL ? d->vga.sr[VGA_SEQ_CLOCK_MODE] & VGA_SR01_SCREEN_OFF : 0;
+ }
+ 
+ unsigned int nv2a_get_vram_size(void)
+ {
+-    return g_nv2a ? (unsigned int)memory_region_size(g_nv2a->vram) : 0;
++    NV2AState *d = nv2a_current_machine();
++    return d != NULL ? (unsigned int)memory_region_size(d->vram) : 0;
+ }
+ 
+ static void nv2a_vga_gfx_update(void *opaque)
+diff --git a/xemu/hw/xbox/nv2a/nv2a.h b/xemu/hw/xbox/nv2a/nv2a.h
+index 4a5b22a6..84181b1f 100644
+--- a/xemu/hw/xbox/nv2a/nv2a.h
++++ b/xemu/hw/xbox/nv2a/nv2a.h
+@@ -23,6 +23,11 @@
+ 
+ #include "../../../xgrid-core/display/xgrid-frame.h"
+ 
++struct NV2AState;
++
++/** Returns the machine attached to the current core context, or NULL. */
++struct NV2AState *nv2a_current_machine(void);
++
+ void nv2a_init(PCIBus *bus, int devfn, MemoryRegion *ram);
+ /* Chihiro: name the running game for shader-cache tagging. The XGrid core
+  * keeps no per-game shader tag yet, so this is a no-op. */
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/texture.c b/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
+index a947fd0a..c401f99e 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
+@@ -678,7 +678,7 @@ static TextureBinding* generate_texture(const TextureShape s,
+     NV2A_GL_DLABEL(GL_TEXTURE, gl_texture,
+                    "offset: 0x%08lx, format: 0x%02X%s, %d dimensions%s, "
+                    "width: %d, height: %d, depth: %d",
+-                   texture_data - g_nv2a->vram_ptr,
++                   texture_data - nv2a_current_machine()->vram_ptr,
+                    s.color_format, f.linear ? "" : " (SZ)",
+                    s.dimensionality, s.cubemap ? " (Cubemap)" : "",
+                    s.width, s.height, s.depth);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index fce1d9b5..8bb99a9b 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -24,6 +24,7 @@
+ #include "hw/xbox/nv2a/nv2a_int.h"
+ #include "ui/xemu-notifications.h"
+ #include "ui/xemu-settings.h"
++#include "xgrid-core/context/xgrid-context.h"
+ #include "xgrid-core/events/xgrid-events.h"
+ #include "util.h"
+ #include "swizzle.h"
+@@ -38,8 +39,6 @@
+     } while (0)
+ 
+ 
+-NV2AState *g_nv2a;
+-
+ uint64_t pgraph_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     NV2AState *d = (NV2AState *)opaque;
+@@ -244,7 +243,7 @@ void pgraph_renderers_print(void)
+ 
+ void pgraph_init(NV2AState *d)
+ {
+-    g_nv2a = d;
++    xgrid_context_set_machine(xgrid_context_current(), d);
+ 
+     PGRAPHState *pg = &d->pgraph;
+     qemu_mutex_init(&pg->lock);
+@@ -408,17 +407,20 @@ void pgraph_destroy(PGRAPHState *pg)
+ 
+     xgrid_frame_mailbox_destroy(&pg->frame_mailbox);
+     qemu_mutex_destroy(&pg->lock);
++    xgrid_context_set_machine(xgrid_context_current(), NULL);
+ }
+ 
+ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+ {
+-    NV2AState *d = g_nv2a;
+-    PGRAPHState *pg = &d->pgraph;
++    NV2AState *d = nv2a_current_machine();
++    PGRAPHState *pg;
+ 
+-    if (surface == NULL) {
++    if (d == NULL || surface == NULL) {
+         return false;
+     }
+ 
++    pg = &d->pgraph;
++
+     xgrid_frame_surface_init(surface);
+ 
+     /*
+@@ -458,7 +460,7 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+ bool nv2a_present_vga_frame(const XGridFrameSurface *source,
+                             XGridFrameSurface *surface)
+ {
+-    NV2AState *d = g_nv2a;
++    NV2AState *d = nv2a_current_machine();
+     if (d == NULL || source == NULL || surface == NULL) {
+         return false;
+     }
+@@ -492,9 +494,14 @@ bool nv2a_present_vga_frame(const XGridFrameSurface *source,
+ 
+ void nv2a_release_framebuffer_surface(void)
+ {
+-    NV2AState *d = g_nv2a;
+-    PGRAPHState *pg = &d->pgraph;
++    NV2AState *d = nv2a_current_machine();
++    PGRAPHState *pg;
++
++    if (d == NULL) {
++        return;
++    }
+ 
++    pg = &d->pgraph;
+     qemu_mutex_lock(&pg->renderer_lock);
+     xgrid_frame_mailbox_release(&pg->frame_mailbox);
+     qemu_cond_broadcast(&pg->framebuffer_released);
+@@ -503,7 +510,11 @@ void nv2a_release_framebuffer_surface(void)
+ 
+ void nv2a_set_surface_scale_factor(unsigned int scale)
+ {
+-    NV2AState *d = g_nv2a;
++    NV2AState *d = nv2a_current_machine();
++
++    if (d == NULL) {
++        return;
++    }
+ 
+     bql_unlock();
+     qemu_mutex_lock(&d->pgraph.renderer_lock);
+@@ -516,9 +527,13 @@ void nv2a_set_surface_scale_factor(unsigned int scale)
+ 
+ unsigned int nv2a_get_surface_scale_factor(void)
+ {
+-    NV2AState *d = g_nv2a;
++    NV2AState *d = nv2a_current_machine();
+     int s = 1;
+ 
++    if (d == NULL) {
++        return s;
++    }
++
+     bql_unlock();
+     qemu_mutex_lock(&d->pgraph.renderer_lock);
+     if (d->pgraph.renderer->ops.get_surface_scale_factor) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index 0876ce52..da48cdd7 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -309,8 +309,6 @@ void pfifo_kick(NV2AState *d);
+ 
+ // FIXME: Move from here
+ 
+-extern NV2AState *g_nv2a;
+-
+ // FIXME: Add new function pgraph_is_texture_sampler_active()
+ 
+ static inline uint32_t pgraph_reg_r(PGRAPHState *pg, unsigned int r)
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/debug.c b/xemu/hw/xbox/nv2a/pgraph/vk/debug.c
+index 88327b0c..3b05c7bc 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/debug.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/debug.c
+@@ -46,7 +46,8 @@ void pgraph_vk_debug_frame_terminator(void)
+     if (nv2a_dbg_renderdoc_available()) {
+         RENDERDOC_API_1_6_0 *rdoc_api = nv2a_dbg_renderdoc_get_api();
+ 
+-        PGRAPHVkState *r = g_nv2a->pgraph.vk_renderer_state;
++        NV2AState *d = nv2a_current_machine();
++        PGRAPHVkState *r = d->pgraph.vk_renderer_state;
+         if (rdoc_api->IsTargetControlConnected()) {
+             bool capturing = rdoc_api->IsFrameCapturing();
+             if (capturing && renderdoc_capture_frames == 0) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/surface.c b/xemu/hw/xbox/nv2a/pgraph/vk/surface.c
+index ec43c7a1..5c8bf783 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/surface.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/surface.c
+@@ -514,7 +514,11 @@ static void download_surface(NV2AState *d, SurfaceBinding *surface, bool force)
+ 
+ void pgraph_vk_wait_for_surface_download(SurfaceBinding *surface)
+ {
+-    NV2AState *d = g_nv2a;
++    NV2AState *d = nv2a_current_machine();
++
++    if (d == NULL) {
++        return;
++    }
+ 
+     if (qatomic_read(&surface->draw_dirty)) {
+         qemu_mutex_lock(&d->pfifo.lock);
+diff --git a/xemu/tests/unit/test-xgrid-context.c b/xemu/tests/unit/test-xgrid-context.c
+index 4c76b551..a5ee216b 100644
+--- a/xemu/tests/unit/test-xgrid-context.c
++++ b/xemu/tests/unit/test-xgrid-context.c
+@@ -107,6 +107,28 @@ static void test_input_belongs_to_context(void)
+     xgrid_context_destroy(context);
+ }
+ 
++static void test_machine_belongs_to_context(void)
++{
++    char error[256];
++    int marker = 1;
++    XGridContext *context;
++
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_null(xgrid_context_machine(context));
++
++    xgrid_context_set_machine(context, &marker);
++    g_assert_true(xgrid_context_machine(context) == &marker);
++    g_assert_true(xgrid_context_machine_current() == &marker);
++
++    xgrid_context_destroy(context);
++
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_null(xgrid_context_machine(context));
++    xgrid_context_destroy(context);
++}
++
+ int main(int argc, char **argv)
+ {
+     g_test_init(&argc, &argv, NULL);
+@@ -115,6 +137,7 @@ int main(int argc, char **argv)
+     g_test_add_func("/xgrid/context/one-machine", test_one_machine_per_process);
+     g_test_add_func("/xgrid/context/display", test_display_belongs_to_context);
+     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
++    g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);
+ 
+     return g_test_run();
+ }
+diff --git a/xemu/xgrid-core/context/xgrid-context.c b/xemu/xgrid-core/context/xgrid-context.c
+index 07fc1c14..5e711c46 100644
+--- a/xemu/xgrid-core/context/xgrid-context.c
++++ b/xemu/xgrid-core/context/xgrid-context.c
+@@ -24,8 +24,9 @@ struct XGridContext {
+ 
+     /*
+      * Subsystems attach here as they are moved out of process globals.
+-     * Settings, display, input, commands and events are context-owned; machine
+-     * and audio still live in their process globals.
++     * Settings, display, input, machine, commands and events are
++     * context-owned; configuration and audio still live in their process
++     * globals.
+      */
+     XGridSettings *settings;
+     void *machine;
+@@ -157,6 +158,23 @@ bool xgrid_context_claim_machine(XGridContext *context, char *error,
+     return true;
+ }
+ 
++void xgrid_context_set_machine(XGridContext *context, void *machine)
++{
++    if (context != NULL) {
++        context->machine = machine;
++    }
++}
++
++void *xgrid_context_machine(XGridContext *context)
++{
++    return context != NULL ? context->machine : NULL;
++}
++
++void *xgrid_context_machine_current(void)
++{
++    return xgrid_context_machine(xgrid_context_current());
++}
++
+ void xgrid_context_set_machine_running(XGridContext *context, bool running)
+ {
+     if (context == NULL) {
+diff --git a/xemu/xgrid-core/context/xgrid-context.h b/xemu/xgrid-core/context/xgrid-context.h
+index 18ea11d0..638d207c 100644
+--- a/xemu/xgrid-core/context/xgrid-context.h
++++ b/xemu/xgrid-core/context/xgrid-context.h
+@@ -4,9 +4,10 @@
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  *
+  * The context is the identity of one core instance. It owns the command
+- * dispatcher, event ring, settings resolver, display sink and input sink.
+- * Machine and audio attach incrementally. The context also owns the process
+- * policy that QEMU's globals cannot express: one machine per process.
++ * dispatcher, event ring, settings resolver, display sink, input sink and
++ * active machine. Configuration and audio attach incrementally. The context
++ * also owns the process policy that QEMU's globals cannot express: one machine
++ * per process.
+  */
+ 
+ #ifndef XGRID_CONTEXT_H
+@@ -51,6 +52,15 @@ XGridContext *xgrid_context_current(void);
+ bool xgrid_context_claim_machine(XGridContext *context, char *error,
+                                  size_t size);
+ 
++/** Attaches the active machine to the context, or clears it with NULL. */
++void xgrid_context_set_machine(XGridContext *context, void *machine);
++
++/** Returns the machine attached to the context, or NULL. */
++void *xgrid_context_machine(XGridContext *context);
++
++/** Returns the machine attached to the current context, or NULL. */
++void *xgrid_context_machine_current(void);
++
+ /** Records whether the claimed machine is currently running. */
+ void xgrid_context_set_machine_running(XGridContext *context, bool running);
+ 

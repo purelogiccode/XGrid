@@ -678,7 +678,7 @@ static TextureBinding* generate_texture(const TextureShape s,
     NV2A_GL_DLABEL(GL_TEXTURE, gl_texture,
                    "offset: 0x%08lx, format: 0x%02X%s, %d dimensions%s, "
                    "width: %d, height: %d, depth: %d",
-                   texture_data - g_nv2a->vram_ptr,
+                   texture_data - nv2a_current_machine()->vram_ptr,
                    s.color_format, f.linear ? "" : " (SZ)",
                    s.dimensionality, s.cubemap ? " (Cubemap)" : "",
                    s.width, s.height, s.depth);

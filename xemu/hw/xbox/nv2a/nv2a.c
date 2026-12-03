@@ -21,6 +21,12 @@
 
 #include "hw/xbox/nv2a/nv2a_int.h"
 #include "qemu/main-loop.h"
+#include "xgrid-core/context/xgrid-context.h"
+
+struct NV2AState *nv2a_current_machine(void)
+{
+    return xgrid_context_machine_current();
+}
 
 void nv2a_update_irq(NV2AState *d)
 {
@@ -192,17 +198,20 @@ static void nv2a_get_params(VGACommonState *s, VGADisplayParams *params)
 
 const uint8_t *nv2a_get_dac_palette(void)
 {
-    return g_nv2a->puserdac.palette;
+    NV2AState *d = nv2a_current_machine();
+    return d != NULL ? d->puserdac.palette : NULL;
 }
 
 int nv2a_get_screen_off(void)
 {
-    return g_nv2a->vga.sr[VGA_SEQ_CLOCK_MODE] & VGA_SR01_SCREEN_OFF;
+    NV2AState *d = nv2a_current_machine();
+    return d != NULL ? d->vga.sr[VGA_SEQ_CLOCK_MODE] & VGA_SR01_SCREEN_OFF : 0;
 }
 
 unsigned int nv2a_get_vram_size(void)
 {
-    return g_nv2a ? (unsigned int)memory_region_size(g_nv2a->vram) : 0;
+    NV2AState *d = nv2a_current_machine();
+    return d != NULL ? (unsigned int)memory_region_size(d->vram) : 0;
 }
 
 static void nv2a_vga_gfx_update(void *opaque)

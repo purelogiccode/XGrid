@@ -46,7 +46,8 @@ void pgraph_vk_debug_frame_terminator(void)
     if (nv2a_dbg_renderdoc_available()) {
         RENDERDOC_API_1_6_0 *rdoc_api = nv2a_dbg_renderdoc_get_api();
 
-        PGRAPHVkState *r = g_nv2a->pgraph.vk_renderer_state;
+        NV2AState *d = nv2a_current_machine();
+        PGRAPHVkState *r = d->pgraph.vk_renderer_state;
         if (rdoc_api->IsTargetControlConnected()) {
             bool capturing = rdoc_api->IsFrameCapturing();
             if (capturing && renderdoc_capture_frames == 0) {

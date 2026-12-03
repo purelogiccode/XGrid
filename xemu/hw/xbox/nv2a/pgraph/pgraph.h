@@ -309,8 +309,6 @@ void pfifo_kick(NV2AState *d);
 
 // FIXME: Move from here
 
-extern NV2AState *g_nv2a;
-
 // FIXME: Add new function pgraph_is_texture_sampler_active()
 
 static inline uint32_t pgraph_reg_r(PGRAPHState *pg, unsigned int r)

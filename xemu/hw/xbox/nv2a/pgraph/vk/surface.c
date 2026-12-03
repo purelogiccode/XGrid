@@ -514,7 +514,11 @@ static void download_surface(NV2AState *d, SurfaceBinding *surface, bool force)
 
 void pgraph_vk_wait_for_surface_download(SurfaceBinding *surface)
 {
-    NV2AState *d = g_nv2a;
+    NV2AState *d = nv2a_current_machine();
+
+    if (d == NULL) {
+        return;
+    }
 
     if (qatomic_read(&surface->draw_dirty)) {
         qemu_mutex_lock(&d->pfifo.lock);

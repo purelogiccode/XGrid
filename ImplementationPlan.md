@@ -537,9 +537,9 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       returns a policy error (code 9).
 - [x] Thread contract documented, with BQL assertions at the snapshot and disc
       boundaries.
-- [~] Finish the context migration: machine (`g_nv2a`), config (`g_config`)
-      and audio still use their process globals; display and input are now
-      context-owned sink objects.
+- [~] Finish the context migration: config (`g_config`) and audio still use
+      their process globals; display, input and the active machine are now
+      context-owned.
 - [x] Explicit renderer registry: one static table drives selection,
       initialization is selected-only, and the build probes the table to write
       `xgrid-core.json`.

@@ -24,6 +24,7 @@
 #include "hw/xbox/nv2a/nv2a_int.h"
 #include "ui/xemu-notifications.h"
 #include "ui/xemu-settings.h"
+#include "xgrid-core/context/xgrid-context.h"
 #include "xgrid-core/events/xgrid-events.h"
 #include "util.h"
 #include "swizzle.h"
@@ -37,8 +38,6 @@
         pgraph_reg_w(pg, reg, rv);           \
     } while (0)
 
-
-NV2AState *g_nv2a;
 
 uint64_t pgraph_read(void *opaque, hwaddr addr, unsigned int size)
 {
@@ -244,7 +243,7 @@ void pgraph_renderers_print(void)
 
 void pgraph_init(NV2AState *d)
 {
-    g_nv2a = d;
+    xgrid_context_set_machine(xgrid_context_current(), d);
 
     PGRAPHState *pg = &d->pgraph;
     qemu_mutex_init(&pg->lock);
@@ -408,16 +407,19 @@ void pgraph_destroy(PGRAPHState *pg)
 
     xgrid_frame_mailbox_destroy(&pg->frame_mailbox);
     qemu_mutex_destroy(&pg->lock);
+    xgrid_context_set_machine(xgrid_context_current(), NULL);
 }
 
 bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
 {
-    NV2AState *d = g_nv2a;
-    PGRAPHState *pg = &d->pgraph;
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
 
-    if (surface == NULL) {
+    if (d == NULL || surface == NULL) {
         return false;
     }
+
+    pg = &d->pgraph;
 
     xgrid_frame_surface_init(surface);
 
@@ -458,7 +460,7 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
 bool nv2a_present_vga_frame(const XGridFrameSurface *source,
                             XGridFrameSurface *surface)
 {
-    NV2AState *d = g_nv2a;
+    NV2AState *d = nv2a_current_machine();
     if (d == NULL || source == NULL || surface == NULL) {
         return false;
     }
@@ -492,9 +494,14 @@ bool nv2a_present_vga_frame(const XGridFrameSurface *source,
 
 void nv2a_release_framebuffer_surface(void)
 {
-    NV2AState *d = g_nv2a;
-    PGRAPHState *pg = &d->pgraph;
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
 
+    if (d == NULL) {
+        return;
+    }
+
+    pg = &d->pgraph;
     qemu_mutex_lock(&pg->renderer_lock);
     xgrid_frame_mailbox_release(&pg->frame_mailbox);
     qemu_cond_broadcast(&pg->framebuffer_released);
@@ -503,7 +510,11 @@ void nv2a_release_framebuffer_surface(void)
 
 void nv2a_set_surface_scale_factor(unsigned int scale)
 {
-    NV2AState *d = g_nv2a;
+    NV2AState *d = nv2a_current_machine();
+
+    if (d == NULL) {
+        return;
+    }
 
     bql_unlock();
     qemu_mutex_lock(&d->pgraph.renderer_lock);
@@ -516,8 +527,12 @@ void nv2a_set_surface_scale_factor(unsigned int scale)
 
 unsigned int nv2a_get_surface_scale_factor(void)
 {
-    NV2AState *d = g_nv2a;
+    NV2AState *d = nv2a_current_machine();
     int s = 1;
+
+    if (d == NULL) {
+        return s;
+    }
 
     bql_unlock();
     qemu_mutex_lock(&d->pgraph.renderer_lock);
