@@ -40,16 +40,21 @@ public sealed class SessionStateStore
     /// <summary>Gets a value indicating whether a sidecar file exists.</summary>
     public bool Exists => File.Exists(_filePath);
 
-    /// <summary>Writes metadata through a temporary file and rename.</summary>
+    /// <summary>
+    /// Writes metadata through a temporary file and rename. The rename is the
+    /// commit point for a new session generation, so a failed write leaves the
+    /// previous sidecar selecting the previous snapshot.
+    /// </summary>
     /// <param name="metadata">Metadata to persist.</param>
-    public void Save(SessionStateMetadata metadata)
+    /// <returns>True when the sidecar was replaced.</returns>
+    public bool Save(SessionStateMetadata metadata)
     {
         ArgumentNullException.ThrowIfNull(metadata);
 
         string? directory = Path.GetDirectoryName(_filePath);
         if (directory is null)
         {
-            return;
+            return false;
         }
 
         string temporary = _filePath + ".tmp";
@@ -58,6 +63,7 @@ public sealed class SessionStateStore
             Directory.CreateDirectory(directory);
             File.WriteAllText(temporary, JsonSerializer.Serialize(metadata, JsonOptions));
             File.Move(temporary, _filePath, overwrite: true);
+            return true;
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -65,6 +71,7 @@ public sealed class SessionStateStore
         {
             Log.Debug(exception, "Could not save the session snapshot sidecar");
             TryDelete(temporary);
+            return false;
         }
     }
 

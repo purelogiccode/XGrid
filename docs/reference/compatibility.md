@@ -38,7 +38,7 @@ and renderers.
 | Four save-state slots | Supported in-process and through the separate-process control channel |
 | Xbox memory units (XMU) | Supported: 8 MB FATX images, attach/eject in both hosting modes, browse, export and edit |
 | Memory-unit save management | Import, new folder, rename and delete (folders recursively) for one entry at a time; the card must be ejected while the image is rewritten |
-| Automatic session save/resume | Supported in both hosting modes; one `xgrid-session` snapshot, written on exit, pause or a configured interval |
+| Automatic session save/resume | Supported in both hosting modes; a crash-safe rotating `xgrid-session`/`xgrid-session-backup` pair, written on exit, pause or a configured interval |
 | Pause, frame step and speed | Supported in both hosting modes |
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |

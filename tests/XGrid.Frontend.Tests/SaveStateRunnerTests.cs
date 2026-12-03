@@ -142,6 +142,54 @@ public sealed class SaveStateRunnerTests
     }
 
     [Fact]
+    public void TrySaveSession_QueuesTheBackupGeneration()
+    {
+        var service = new FakeSaveStateService();
+        var runner = new SaveStateRunner(service, clock: () => 1000);
+
+        Assert.True(runner.TrySaveSession(SessionSnapshotNames.Backup, out string problem));
+
+        Assert.Empty(problem);
+        Assert.True(runner.IsSession);
+        Assert.Equal(SessionSnapshotNames.Backup, runner.Name);
+        Assert.Equal(["save:xgrid-session-backup"], service.Calls);
+
+        service.Status = XemuSaveStateStatus.Completed;
+        SaveStateResult? result = runner.Poll();
+        Assert.NotNull(result);
+        Assert.True(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("xgrid-slot-1")]
+    [InlineData("xgrid-slot-4")]
+    [InlineData("xgrid-session-old")]
+    [InlineData("")]
+    public void TrySaveSession_RefusesANameThatIsNotASessionGeneration(string name)
+    {
+        var service = new FakeSaveStateService();
+        var runner = new SaveStateRunner(service, clock: () => 1000);
+
+        Assert.False(runner.TrySaveSession(name, out string problem));
+
+        Assert.Contains("not recognised", problem, StringComparison.Ordinal);
+        Assert.Empty(service.Calls);
+        Assert.False(runner.IsBusy);
+    }
+
+    [Fact]
+    public void TryDeleteSession_QueuesTheNamedGeneration()
+    {
+        var service = new FakeSaveStateService();
+        var runner = new SaveStateRunner(service, clock: () => 1000);
+
+        Assert.True(runner.TryDeleteSession(SessionSnapshotNames.Backup, out _));
+
+        Assert.True(runner.IsSession);
+        Assert.Equal(["delete:xgrid-session-backup"], service.Calls);
+    }
+
+    [Fact]
     public void TrySaveSession_RefusesWhenTheHostingModeHasNoService()
     {
         var runner = new SaveStateRunner(service: null);

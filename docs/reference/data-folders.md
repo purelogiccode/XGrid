@@ -45,7 +45,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     xemu.toml                   generated core configuration
     xgrid.log                    core log in separate-process mode
     xgrid-control.port          live control-channel port while the core runs
-    xgrid-session.json           compatibility sidecar for the session snapshot
+    xgrid-session.json           session sidecar: current generation and compatibility
     xgrid-crash.json             crash marker and consecutive-exit count
     audio.wav                   WAV capture, when selected
     shader-cache/<title>/       per-title OpenGL and Vulkan caches,
@@ -67,7 +67,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
 | `xemu/xgrid.log` | Yes | Separate-process core log. |
 | `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |
-| `xemu/xgrid-session.json` | Yes, disables the compatibility check | Records the core build, title, disc and HDD that wrote the session snapshot. |
+| `xemu/xgrid-session.json` | No, unless you accept losing the resume pointer and compatibility check | Records the core build, title, disc, HDD and current session generation that wrote the session snapshot. |
 | `xemu/xgrid-crash.json` | Yes, resets safe-mode tracking | Records an in-progress launch and the consecutive-crash count. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
 | `xemu/shader-cache/` | Yes | Per-title OpenGL and Vulkan shader/pipeline caches; rebuilt on first use, trimmed to 80% of a 2 GiB budget. |
@@ -96,7 +96,8 @@ Save states are QEMU/xemu snapshots, not files in the shell data folder:
   `xemu/xbox_snapshots.qcow2`;
 - a Chihiro launch uses `xemu/chihiro_snapshots.qcow2`.
 
-The slot names are `xgrid-slot-1` to `xgrid-slot-4` plus `xgrid-session`. See
+The slot names are `xgrid-slot-1` to `xgrid-slot-4`, plus the rotating
+automatic session pair `xgrid-session` and `xgrid-session-backup`. See
 [Save states](../guides/save-states.md).
 
 ## Firmware, HDD and games

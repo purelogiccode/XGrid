@@ -62,7 +62,7 @@ slot.
 The session settings turn the four manual slots into a resume-where-you-left-off
 workflow:
 
-- **Save state before power off** writes a snapshot named `xgrid-session` when
+- **Save state before power off** writes the automatic session snapshot when
   you power off, press Stop, or close the XGrid window.
 - **Resume the saved session** restores that snapshot when Power On / Off
   starts the dashboard.
@@ -71,12 +71,19 @@ workflow:
   runs. **Off** disables the timer. Every accepted autosave restarts the
   interval, so a pause save is not followed by a second snapshot moments later.
 
-The automatic snapshot is separate from slots 1–4 and is overwritten on each
-save. It needs the same requirements as a manual state: save-state control
-(in-process or the separate-process channel) and a writable snapshot store.
-A successful resume consumes the snapshot: the shell deletes it and its sidecar,
-so the same old state is never restored twice. The next stop writes a fresh
-snapshot when **Save state before power off** is still enabled.
+The automatic snapshot is separate from slots 1-4. It uses two generations,
+`xgrid-session` and `xgrid-session-backup`: each save writes the generation that
+is not current and then updates `xemu/xgrid-session.json`, which records which
+one is current. An interrupted save therefore never replaces the last good
+session snapshot; the previous generation stays resumable and is overwritten on
+the next save. A successful resume consumes both generations: the shell deletes
+them and the sidecar, so the same old state is never restored twice.
+
+The automatic snapshot needs the same requirements as a manual state:
+save-state control (in-process or the separate-process channel) and a writable
+snapshot store. Normally the sidecar is also the resume pointer. If it is
+missing, XGrid resumes `xgrid-session` when present, or `xgrid-session-backup`
+when that is the only generation left.
 
 - The snapshot restores into a fresh machine. XGrid lets the console finish its
   early boot first, so the dashboard or game may appear for about 12 seconds
@@ -92,10 +99,11 @@ snapshot when **Save state before power off** is still enabled.
 - Use the same store (HDD image, `xbox_snapshots.qcow2` or the Chihiro qcow2)
   and core version that wrote the snapshot.
 - The shell writes `xemu/xgrid-session.json` beside the snapshot with the core
-  version, title id, title, disc and HDD paths and the save time. If the sidecar
-  says the snapshot came from another core build, title or hard-disk image,
-  automatic resume is skipped with a readable Activity warning. The snapshot
-  stays in the store for a later launch with a matching core build and title.
+  version, title id, title, disc and HDD paths, the current generation and the
+  save time. If the sidecar says the snapshot came from another core build,
+  title or hard-disk image, automatic resume is skipped with a readable Activity
+  warning. The snapshot stays in the store for a later launch with a matching
+  core build and title.
 
 ## Xbox snapshot store
 

@@ -133,13 +133,15 @@ normal shutdown; a core fault always stays open so the error is visible.
 
 Yes. Enable **Save state before power off** and
 **Resume the saved session** under **Settings → System → Session**. XGrid writes
-an automatic `xgrid-session` snapshot and restores it when Power On / Off starts
+an automatic session snapshot and restores it when Power On / Off starts
 the dashboard. Launching a game from the Library starts it fresh. The
 dashboard may appear for about 12 seconds while the core finishes early boot.
-A successful resume deletes the automatic snapshot, so the next launch starts
-from the current session instead of restoring the same state again. Enable
-**Autosave when paused** or set an **Autosave interval** to refresh the
-snapshot during play instead of only at power off.
+A successful resume deletes both snapshot generations, so the next launch
+starts from the current session instead of restoring the same state again.
+The snapshot rotates between `xgrid-session` and `xgrid-session-backup`, so an
+interrupted save leaves the previous state resumable. Enable **Autosave when
+paused** or set an **Autosave interval** to refresh the snapshot during play
+instead of only at power off.
 
 ## How do I choose the audio device?
 
@@ -161,8 +163,9 @@ guest memory access still need in-process hosting.
 ## Where are save states stored?
 
 Inside the HDD image, as xemu/QEMU snapshots named `xgrid-slot-1` …
-`xgrid-slot-4`, plus `xgrid-session` when automatic save or resume is enabled.
-They are not files in the application folder. Chihiro uses
+`xgrid-slot-4`, plus `xgrid-session` and `xgrid-session-backup` when automatic
+save or resume is enabled. They are not files in the application folder.
+Chihiro uses
 `chihiro_snapshots.qcow2`.
 
 ## Where is `settings.json`?

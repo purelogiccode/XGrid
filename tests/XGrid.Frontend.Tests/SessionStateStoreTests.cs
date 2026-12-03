@@ -26,19 +26,57 @@ public sealed class SessionStateStoreTests : IDisposable
             Title = "Halo",
             DiscPath = Path.Combine(_directory, "halo.iso"),
             HddPath = Path.Combine(_directory, "xbox_hdd.qcow2"),
+            SnapshotName = SessionSnapshotNames.Backup,
             SavedAtUtc = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero),
         };
 
-        store.Save(metadata);
+        Assert.True(store.Save(metadata));
         Assert.True(store.TryLoad(out SessionStateMetadata loaded));
 
+        Assert.Equal(metadata.SchemaVersion, loaded.SchemaVersion);
         Assert.Equal(metadata.CoreVersion, loaded.CoreVersion);
         Assert.Equal(metadata.CorePath, loaded.CorePath);
         Assert.Equal(metadata.TitleId, loaded.TitleId);
         Assert.Equal(metadata.Title, loaded.Title);
         Assert.Equal(metadata.DiscPath, loaded.DiscPath);
         Assert.Equal(metadata.HddPath, loaded.HddPath);
+        Assert.Equal(metadata.SnapshotName, loaded.SnapshotName);
         Assert.Equal(metadata.SavedAtUtc, loaded.SavedAtUtc);
+    }
+
+    [Fact]
+    public void Save_WhenTheTemporaryPathIsBlocked_ReturnsFalseAndKeepsThePreviousSidecar()
+    {
+        var store = new SessionStateStore(_directory);
+        var previous = new SessionStateMetadata { Title = "previous" };
+        Assert.True(store.Save(previous));
+
+        Directory.CreateDirectory(store.FilePath + ".tmp");
+        Assert.False(store.Save(new SessionStateMetadata { Title = "replacement" }));
+
+        Assert.True(store.TryLoad(out SessionStateMetadata loaded));
+        Assert.Equal("previous", loaded.Title);
+    }
+
+    [Fact]
+    public void Load_AcceptsAVersionOneSidecarWithoutAGeneration()
+    {
+        var store = new SessionStateStore(_directory);
+        Directory.CreateDirectory(Path.GetDirectoryName(store.FilePath)!);
+        File.WriteAllText(
+            store.FilePath,
+            """
+            {
+              "SchemaVersion": 1,
+              "CoreVersion": "0.8.139",
+              "Title": "Halo"
+            }
+            """);
+
+        Assert.True(store.TryLoad(out SessionStateMetadata loaded));
+        Assert.Equal(1, loaded.SchemaVersion);
+        Assert.Equal(string.Empty, loaded.SnapshotName);
+        Assert.Null(loaded.DescribeIncompatibility("0.8.139", 0, string.Empty));
     }
 
     [Fact]
@@ -120,6 +158,17 @@ public sealed class SessionStateStoreTests : IDisposable
             "0.8.139",
             0,
             Path.Combine(_directory, "xbox_hdd.qcow2")));
+    }
+
+    [Fact]
+    public void DescribeIncompatibility_RejectsAnUnknownSessionGeneration()
+    {
+        var metadata = new SessionStateMetadata { SnapshotName = "xgrid-session-old" };
+
+        string? problem = metadata.DescribeIncompatibility("0.8.139", 0, string.Empty);
+
+        Assert.NotNull(problem);
+        Assert.Contains("unknown snapshot", problem, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -4,14 +4,15 @@ using System.IO;
 namespace XGrid.Frontend.Avalonia.Services;
 
 /// <summary>
-/// Compatibility record for the automatic session snapshot. The snapshot lives
-/// in the core's qcow2 store; this sidecar records which build and title wrote
-/// it so a later launch does not load an incompatible machine state.
+/// Compatibility record and commit pointer for the automatic session snapshot.
+/// The snapshot lives in the core's qcow2 store; this sidecar records which
+/// build and title wrote it and which generation is current, so a later launch
+/// does not load an incompatible or interrupted machine state.
 /// </summary>
 public sealed class SessionStateMetadata
 {
     /// <summary>The sidecar format written by this build.</summary>
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     /// <summary>Gets or sets the sidecar format version.</summary>
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -34,6 +35,13 @@ public sealed class SessionStateMetadata
     /// <summary>Gets or sets the hard-disk image path used for the save.</summary>
     public string HddPath { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the snapshot generation that holds this state. Empty for a
+    /// sidecar written before the two-generation layout; the primary name is
+    /// preferred in that case.
+    /// </summary>
+    public string SnapshotName { get; set; } = string.Empty;
+
     /// <summary>Gets or sets when the snapshot was saved.</summary>
     public DateTimeOffset SavedAtUtc { get; set; }
 
@@ -50,6 +58,12 @@ public sealed class SessionStateMetadata
         uint titleId,
         string hddPath)
     {
+        if (!string.IsNullOrWhiteSpace(SnapshotName)
+            && !SessionSnapshotNames.IsSession(SnapshotName))
+        {
+            return "the session sidecar names an unknown snapshot";
+        }
+
         if (!string.IsNullOrWhiteSpace(CoreVersion)
             && !string.IsNullOrWhiteSpace(coreVersion)
             && !string.Equals(CoreVersion, coreVersion, StringComparison.Ordinal))

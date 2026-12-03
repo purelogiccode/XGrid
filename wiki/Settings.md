@@ -48,13 +48,17 @@ returns to the Library.
 
 - **Power on when XGrid starts**.
 - **Keep XGrid open after power off** — stays on the game library.
-- **Save state before power off** - writes `xgrid-session`. Works in-process or
-  through the separate-process control channel.
-- **Resume the saved session** — restores it from Power On / Off and deletes it
-  after a successful resume; launching a game from the Library starts fresh.
-- **Autosave when paused** — writes `xgrid-session` when the console pauses.
-- **Autosave interval** — writes `xgrid-session` every 1 to 120 minutes while
-  the console runs; **Off** disables the timer.
+- **Save state before power off** - writes the automatic session snapshot. It
+  rotates between `xgrid-session` and `xgrid-session-backup` so an interrupted
+  save keeps the previous state. Works in-process or through the
+  separate-process control channel.
+- **Resume the saved session** - restores the current generation from Power
+  On / Off and deletes both generations after a successful resume; launching a
+  game from the Library starts fresh.
+- **Autosave when paused** - writes the automatic session snapshot when the
+  console pauses.
+- **Autosave interval** - writes the automatic session snapshot every 1 to 120
+  minutes while the console runs; **Off** disables the timer.
 
 Network play is configured in **Emulation > Network Play...** under **Lobby**
 (lobby address and display name; the UDP transport choice applies to Xbox

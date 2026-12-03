@@ -73,7 +73,9 @@ normal shutdown. A faulted core stays open.
 
 Yes. Enable **Save state before power off** and **Resume the saved session**.
 **Autosave when paused** or an **Autosave interval** refreshes the snapshot
-during play. A successful resume deletes the automatic snapshot so it is not
+during play. The automatic state rotates between `xgrid-session` and
+`xgrid-session-backup`, so an interrupted save leaves the previous state
+resumable. A successful resume deletes both generations so they are not
 restored twice. Launching a game from the Library starts fresh.
 
 ## Do save states work in the separate process?
@@ -84,9 +86,9 @@ in-process hosting.
 
 ## Where are save states stored?
 
-Inside the qcow2 HDD image (`xgrid-slot-1` … `xgrid-slot-4`, `xgrid-session`),
-or in `xbox_snapshots.qcow2` when the HDD is raw or read-only. Chihiro uses
-`chihiro_snapshots.qcow2`.
+Inside the qcow2 HDD image (`xgrid-slot-1` … `xgrid-slot-4`, `xgrid-session`
+and `xgrid-session-backup`), or in `xbox_snapshots.qcow2` when the HDD is raw or
+read-only. Chihiro uses `chihiro_snapshots.qcow2`.
 
 ## Where is `settings.json`?
 

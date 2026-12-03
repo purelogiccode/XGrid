@@ -31,6 +31,68 @@ public sealed class SessionResumeTrackerTests
     }
 
     [Fact]
+    public void FoundSnapshot_RecordsTheBackupGenerationFromTheSidecar()
+    {
+        var tracker = new SessionResumeTracker(
+            delayMs: 0,
+            expectedName: SessionSnapshotNames.Backup);
+        tracker.Begin(nowMs: 1_000);
+
+        (SessionResumeStep step, string? problem) = tracker.HandleRefresh(
+            [SessionSnapshotNames.Primary, SessionSnapshotNames.Backup],
+            static () => null);
+
+        Assert.Equal(SessionResumeStep.Load, step);
+        Assert.Null(problem);
+        Assert.Equal(SessionSnapshotNames.Backup, tracker.FoundName);
+        Assert.True(tracker.IsFound);
+    }
+
+    [Fact]
+    public void ExpectedGeneration_IgnoresTheOtherGeneration()
+    {
+        var tracker = new SessionResumeTracker(
+            maxAttempts: 0,
+            delayMs: 0,
+            expectedName: SessionSnapshotNames.Backup);
+        tracker.Begin(nowMs: 0);
+
+        (SessionResumeStep step, _) = tracker.HandleRefresh(
+            [SessionSnapshotNames.Primary],
+            static () => null);
+
+        Assert.Equal(SessionResumeStep.NotFound, step);
+        Assert.Null(tracker.FoundName);
+    }
+
+    [Fact]
+    public void NoExpectedName_AcceptsWhicheverGenerationTheStoreReports()
+    {
+        var tracker = new SessionResumeTracker(delayMs: 0, expectedName: null);
+        tracker.Begin(nowMs: 0);
+
+        (SessionResumeStep step, _) = tracker.HandleRefresh(
+            [SessionSnapshotNames.Backup],
+            static () => null);
+
+        Assert.Equal(SessionResumeStep.Load, step);
+        Assert.Equal(SessionSnapshotNames.Backup, tracker.FoundName);
+    }
+
+    [Fact]
+    public void NoExpectedName_PrefersThePrimaryGeneration()
+    {
+        var tracker = new SessionResumeTracker(delayMs: 0, expectedName: null);
+        tracker.Begin(nowMs: 0);
+
+        _ = tracker.HandleRefresh(
+            [SessionSnapshotNames.Backup, SessionSnapshotNames.Primary],
+            static () => null);
+
+        Assert.Equal(SessionSnapshotNames.Primary, tracker.FoundName);
+    }
+
+    [Fact]
     public void MissingSnapshot_RetriesThenReportsNotFound()
     {
         var tracker = new SessionResumeTracker(maxAttempts: 2, delayMs: 0);
@@ -112,6 +174,19 @@ public sealed class SessionResumeTrackerTests
 
         Assert.Equal(SessionResumeStep.Load, step);
         Assert.True(tracker.TryTakeLoad(5_000));
+    }
+
+    [Fact]
+    public void Cancel_ForgetsTheFoundGeneration()
+    {
+        var tracker = new SessionResumeTracker(delayMs: 0, expectedName: null);
+        tracker.Begin(nowMs: 0);
+        _ = tracker.HandleRefresh([SessionSnapshotNames.Backup], static () => null);
+        Assert.Equal(SessionSnapshotNames.Backup, tracker.FoundName);
+
+        tracker.Cancel();
+
+        Assert.Null(tracker.FoundName);
     }
 
     [Fact]

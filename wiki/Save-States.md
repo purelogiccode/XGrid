@@ -38,24 +38,32 @@ the core.
 
 ## Automatic session state
 
-Enable **Save state before power off** to write `xgrid-session` on Power off,
-Stop or window close. Enable **Resume the saved session** to restore it when
-Power On / Off starts the dashboard. **Autosave when paused** writes the same
-snapshot on pause; **Autosave interval** writes it every 1 to 120 minutes while
-the console runs (**Off** disables the timer).
+Enable **Save state before power off** to write the automatic session snapshot
+on Power off, Stop or window close. Enable **Resume the saved session** to
+restore it when Power On / Off starts the dashboard. **Autosave when paused**
+writes the same snapshot on pause; **Autosave interval** writes it every 1 to
+120 minutes while the console runs (**Off** disables the timer). The snapshot
+rotates between `xgrid-session` and `xgrid-session-backup`, and the sidecar
+records the current generation.
 
 - Launching a game from the Library starts it fresh.
 - The console finishes early boot first, so the dashboard may appear for about
   12 seconds before the snapshot restores.
-- A successful resume deletes the automatic snapshot and its sidecar, so the
-  same old state is never restored twice. The next stop writes a fresh snapshot
-  when **Save state before power off** is enabled.
-- A missing or unreadable snapshot falls back to a normal boot.
+- The automatic state rotates between `xgrid-session` and
+  `xgrid-session-backup`: each save writes the inactive generation and records
+  the current one in the sidecar, so an interrupted save never replaces the last
+  good snapshot.
+- A successful resume deletes both generations and the sidecar, so the same old
+  state is never restored twice. The next stop writes a fresh snapshot when
+  **Save state before power off** is enabled.
+- A missing or unreadable snapshot falls back to a normal boot. Without a
+  sidecar, XGrid resumes `xgrid-session` when present, otherwise the backup.
 - Autosaves log to Activity without a toast. A stop waits for an in-flight
   automatic save before powering off.
-- `xemu/xgrid-session.json` records the core build, title, disc, HDD and save
-  time. A build, title or HDD mismatch skips automatic resume with an Activity
-  warning; the snapshot stays for a later launch with a matching configuration.
+- `xemu/xgrid-session.json` records the core build, title, disc, HDD, current
+  generation and save time. A build, title or HDD mismatch skips automatic
+  resume with an Activity warning; the snapshot stays for a later launch with a
+  matching configuration.
 
 ## Caveats
 

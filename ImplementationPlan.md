@@ -606,15 +606,20 @@ The shell has four manual save slots and an opt-in session snapshot that is
 restored on the next launch. It is written on exit, on pause and at a
 configurable interval; the crash and core-rebase paths still need tests.
 
-- [x] Autosave the automatic `xgrid-session` snapshot when the console pauses
-      and every 1 to 120 minutes while it runs. Autosaves stay separate from
-      slots 1-4, update the resume sidecar, and wait for an in-flight request
-      before the shell reports a failed stop save.
-- [ ] Write the resume snapshot to a temp file and rename it into place; never
-      touch the four manual slots.
+- [x] Autosave the automatic session snapshot when the console pauses and every
+      1 to 120 minutes while it runs. Autosaves stay separate from slots 1-4,
+      rotate between `xgrid-session` and `xgrid-session-backup`, update the
+      resume sidecar, and wait for an in-flight request before the shell reports
+      a failed stop save.
+- [x] Keep the resume snapshot crash-safe: each save writes the inactive
+      `xgrid-session`/`xgrid-session-backup` generation, and the sidecar
+      (temp file plus rename) is the commit point. An interrupted save never
+      removes the last good session snapshot, and the four manual slots are
+      never used for the session.
 - [x] Restore the opt-in resume snapshot on the next launch. A successful
-      resume deletes the snapshot and its sidecar, so a stale state is never
-      restored twice; turning the setting off leaves the snapshot untouched.
+      resume deletes both session generations and the sidecar, so a stale state
+      is never restored twice; turning the setting off leaves the snapshots
+      untouched.
 - [x] Record the core build, title ID and timestamp beside the snapshot. The
       shell writes `xemu/xgrid-session.json`; a build, title or HDD mismatch
       skips automatic resume with an Activity warning and leaves the snapshot

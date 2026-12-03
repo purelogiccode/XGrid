@@ -159,8 +159,8 @@ Settings under **Settings → System → Session** control the edges of a sessio
 | --- | --- |
 | **Power on when XGrid starts** | Boot the configured disc or dashboard when the window opens. A command-line autostart wins. |
 | **Keep XGrid open after power off** | Stay on the library after a normal shutdown. |
-| **Save state before power off** | Write the automatic `xgrid-session` snapshot on Power off, Stop or window close. |
-| **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. Launching a game from the Library starts it fresh. |
+| **Save state before power off** | Write the automatic session snapshot on Power off, Stop or window close. It rotates between two generations so an interrupted save keeps the previous state. |
+| **Resume the saved session** | Restore the current session generation when Power On / Off starts the dashboard, then delete both generations. Launching a game from the Library starts it fresh. |
 | **Autosave when paused** | Write the automatic snapshot when the console pauses. |
 | **Autosave interval** | Write the automatic snapshot every 1 to 120 minutes while the console runs; Off disables the timer. |
 

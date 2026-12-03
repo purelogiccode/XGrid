@@ -43,10 +43,12 @@ Override the shell folder with `--data-dir <path>` or
 instant replays and `.xgin` input recordings. `patches/` holds optional
 user-supplied per-title JSON patch files. `xgrid-control.port` is a transient
 file that tells the shell which loopback port the separate core is using; it is
-removed on a clean stop. `covers-cache/`, `chihiro-cache/`, `shader-cache/` and
-`xemu.toml` are safe to delete and are rebuilt. Save states live in the HDD image, or in
-`xbox_snapshots.qcow2` when the HDD cannot hold them; a Chihiro launch uses its
-own snapshot store.
+removed on a clean stop. `xgrid-session.json` records the current automatic
+session generation and its compatibility, so keep it so Quick Resume restores
+the correct generation and checks the core build, title and HDD. `covers-cache/`,
+`chihiro-cache/`, `shader-cache/` and `xemu.toml` are safe to delete and are
+rebuilt. Save states live in the HDD image, or in `xbox_snapshots.qcow2` when
+the HDD cannot hold them; a Chihiro launch uses its own snapshot store.
 
 Firmware, HDD images and games are never copied into the data folder. Only their
 paths are stored in `settings.json`.

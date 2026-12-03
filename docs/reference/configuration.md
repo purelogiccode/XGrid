@@ -115,7 +115,7 @@ The console output and JSON report are documented in
   xemu/
     xemu.toml            generated core configuration
     xgrid.log             core log (separate-process mode)
-    xgrid-session.json   compatibility sidecar for the session snapshot
+    xgrid-session.json   session sidecar: current generation and compatibility
     xgrid-crash.json     crash marker and consecutive-exit count
     audio.wav            WAV capture, when selected
     shader-cache/        per-title OpenGL and Vulkan caches (safe to delete)
@@ -145,10 +145,10 @@ The shell writes indented JSON. The main fields are:
 | `ShowDiagnosticOverlay` | Kept for compatibility; the core no longer draws an overlay. Activity shows the counters. |
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
 | `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
-| `SaveStateOnExit` | Write the `xgrid-session` snapshot before stopping the console. |
-| `ResumeStateOnStart` | Restore `xgrid-session` when Power On / Off starts the dashboard. A successful restore deletes the snapshot. |
-| `AutoSaveStateOnPause` | Write `xgrid-session` when the console pauses. |
-| `AutoSaveStateIntervalMinutes` | Write `xgrid-session` every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
+| `SaveStateOnExit` | Write the automatic session snapshot before stopping the console. |
+| `ResumeStateOnStart` | Restore the automatic session snapshot when Power On / Off starts the dashboard. A successful restore deletes both session generations. |
+| `AutoSaveStateOnPause` | Write the automatic session snapshot when the console pauses. |
+| `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
 | `ApplyPatches` | Apply matching user-supplied JSON patch files from `patches/` after a game starts. |
 | `CoreHosting` | `in-process` or `process`. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
@@ -308,12 +308,16 @@ xgrid-slot-1
 xgrid-slot-2
 xgrid-slot-3
 xgrid-slot-4
-xgrid-session     automatic session snapshot
+xgrid-session          automatic session snapshot
+xgrid-session-backup   previous automatic session snapshot
 ```
 
-They are QEMU/xemu snapshots, not files in the data folder (the store is a file
-when the HDD cannot hold them). A Chihiro launch uses `chihiro_snapshots.qcow2`
-instead. See [Save states](../guides/save-states.md).
+The automatic state alternates between its two names. The sidecar records which
+one is current, so a save writes the inactive generation and an interrupted save
+leaves the last good session snapshot intact. They are QEMU/xemu snapshots, not
+files in the data folder (the store is a file when the HDD cannot hold them). A
+Chihiro launch uses `chihiro_snapshots.qcow2` instead. See
+[Save states](../guides/save-states.md).
 
 ## Screenshots
 

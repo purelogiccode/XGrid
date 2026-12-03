@@ -98,7 +98,7 @@ public sealed class EmulatorSettings
     /// <summary>
     /// Gets or sets a value indicating whether the shell writes the automatic
     /// session snapshot when the console pauses. The snapshot is the same
-    /// <c>xgrid-session</c> state used by save-on-exit and resume-on-start.
+    /// rotating session state used by save-on-exit and resume-on-start.
     /// </summary>
     public bool AutoSaveStateOnPause { get; set; }
 

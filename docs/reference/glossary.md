@@ -24,7 +24,7 @@
 | **Save state** | A QEMU/xemu snapshot of the machine stored in the HDD image or Chihiro snapshot store. |
 | **Separate process** | Hosting mode where the core runs as `XGridCore.exe` beside the shell and reaches playback, save states, disc changes and memory-unit operations through the local control channel. |
 | **Shell** | The XGrid Avalonia desktop application. |
-| **Snapshot** | The core's stored machine state; exposed as slots 1–4 and `xgrid-session`. |
+| **Snapshot** | The core's stored machine state; exposed as slots 1-4 and the rotating `xgrid-session`/`xgrid-session-backup` session pair. |
 | **Surface scale** | Multiplier for the core's internal rendering resolution. |
 | **System Link** | The Xbox LAN multiplayer mode; XGrid network play tunnels it between two instances. |
 | **Title ID** | The XBE certificate identifier used to key per-title overrides, favorites and play time. |

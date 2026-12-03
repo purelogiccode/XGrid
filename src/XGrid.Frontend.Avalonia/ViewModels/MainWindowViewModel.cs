@@ -76,6 +76,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private SessionAutoSaveSchedule? _sessionAutoSave;
     private bool _sessionAutoSavePending;
     private bool _sessionDeleteAfterResume;
+    private readonly Queue<string> _sessionDeleteQueue = new();
+    private string? _sessionSnapshotName;
     private readonly SessionStateStore _sessionStateStore = new();
     private readonly CrashGuard _crashGuard = new();
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
@@ -809,6 +811,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _sessionResume?.Cancel();
         _sessionResume = null;
         _sessionDeleteAfterResume = false;
+        _sessionDeleteQueue.Clear();
         _uiTimer.Stop();
         _toastTimer.Stop();
         EndNetplay();
@@ -3075,12 +3078,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             _sessionResume = null;
+            _sessionDeleteAfterResume = false;
+            _sessionDeleteQueue.Clear();
+            _sessionSnapshotName = ReadSessionSnapshotName();
             if (SessionPolicy.ShouldResumeAfterStart(
                     Config,
                     hasGame: game is not null,
                     saveStatesSupported: _saveStates?.IsSupported == true))
             {
-                _sessionResume = new SessionResumeTracker(MaxSessionLoadAttempts, SessionResumeDelayMs);
+                _sessionResume = new SessionResumeTracker(
+                    MaxSessionLoadAttempts,
+                    SessionResumeDelayMs,
+                    _sessionSnapshotName);
                 _sessionResume.Begin(Environment.TickCount64);
                 AddLog(LogLevel.Info, "Will resume the saved session when the core is ready.");
             }
@@ -3169,7 +3178,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            if (runner is not null && runner.TrySaveSession(out problem))
+            if (runner is not null
+                && runner.TrySaveSession(NextSessionSnapshotName(runner), out problem))
             {
                 _sessionSavePending = true;
                 StatusText = "Saving state";
@@ -3863,6 +3873,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _sessionResume?.Cancel();
             _sessionResume = null;
             _sessionDeleteAfterResume = false;
+            _sessionDeleteQueue.Clear();
+            _sessionSnapshotName = null;
             _saveStates = null;
             _saveStatesNeedRefresh = false;
             _saveStateRefreshFailures = 0;
@@ -3967,8 +3979,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (runner.TryLoadSession(out string problem))
+        string name = _sessionResume.FoundName
+                      ?? _sessionSnapshotName
+                      ?? SessionSnapshotNames.Primary;
+        if (runner.TryLoadSession(name, out string problem))
         {
+            _sessionSnapshotName = name;
             StatusDetail = "Resuming the saved session...";
             AddLog(LogLevel.Info, "Resuming the saved session...");
         }
@@ -4015,6 +4031,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             || _stopRequested
             || _sessionSavePending
             || _sessionAutoSavePending
+            || _sessionDeleteAfterResume
             || runner.IsBusy
             || resumePending)
         {
@@ -4024,7 +4041,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         long now = Environment.TickCount64;
         SessionAutoSaveReason reason = _sessionAutoSave.Peek(now, IsPaused);
         if (reason == SessionAutoSaveReason.None
-            || !runner.TrySaveSession(out _))
+            || !runner.TrySaveSession(NextSessionSnapshotName(runner), out _))
         {
             return;
         }
@@ -4062,6 +4079,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SaveStateResult? result = runner.Poll();
         if (result is null)
         {
+            if (_sessionDeleteAfterResume && !runner.IsBusy)
+            {
+                _ = TryQueueNextSessionDelete(runner);
+            }
+
             return;
         }
 
@@ -4146,12 +4168,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (autoSave)
         {
             _sessionAutoSavePending = false;
+            bool committed = false;
+            string commitProblem = string.Empty;
             if (result.Succeeded)
             {
-                // Keep the resume sidecar in step with the latest automatic
-                // snapshot, not only with a save-on-exit snapshot.
-                _sessionStateStore.Save(BuildSessionStateMetadata());
+                // The sidecar is the commit point for a new generation, so the
+                // previous snapshot is never removed by an interrupted save.
+                committed = TryCommitSessionSnapshot(runner.Name, out commitProblem);
+            }
+
+            if (result.Succeeded && committed)
+            {
                 AddLog(LogLevel.Info, "Saved the automatic session state.", reportBug: false);
+                _ = runner.TryRefresh(out _);
+            }
+            else if (result.Succeeded)
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    "Saved the automatic session state but could not record it: " + commitProblem,
+                    reportBug: false);
                 _ = runner.TryRefresh(out _);
             }
             else
@@ -4163,7 +4199,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             FrontendTrace.Write(
-                $"session autosave {(result.Succeeded ? "ok" : "failed")} - {result.Message}");
+                $"session autosave {(result.Succeeded ? "ok" : "failed")}"
+                + $"{(committed ? string.Empty : " (not committed)")} - "
+                + (result.Succeeded ? commitProblem : result.Message));
+            return;
+        }
+
+        bool automaticCleanup =
+            session && operation == XemuSaveStateOperation.Delete && _sessionDeleteAfterResume;
+        if (automaticCleanup)
+        {
+            if (!result.Succeeded)
+            {
+                _sessionDeleteQueue.Clear();
+                _sessionDeleteAfterResume = false;
+                AddLog(
+                    LogLevel.Warning,
+                    "Could not clear the resumed session snapshots: " + result.Message,
+                    reportBug: false);
+                _ = runner.TryRefresh(out _);
+                return;
+            }
+
+            bool more = TryQueueNextSessionDelete(runner);
+            FrontendTrace.Write($"resume cleanup delete {runner.Name}: ok");
+            if (!more)
+            {
+                AddLog(LogLevel.Info, "Cleared the resumed session state.", reportBug: false);
+                _ = runner.TryRefresh(out _);
+            }
+
             return;
         }
 
@@ -4171,28 +4236,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         FrontendTrace.Write(
             $"save state {operation} {(session ? runner.Name : "slot " + runner.Slot.ToString(CultureInfo.InvariantCulture))}: "
             + $"{(result.Succeeded ? "ok" : "failed")} - {result.Message}");
-
-        bool automaticCleanup =
-            session && operation == XemuSaveStateOperation.Delete && _sessionDeleteAfterResume;
-        if (!automaticCleanup)
-        {
-            ShowToast(result.Message);
-        }
+        ShowToast(result.Message);
 
         if (result.Succeeded && session && operation == XemuSaveStateOperation.Load)
         {
-            // The resume snapshot is one-shot: a successful load consumes it,
-            // so a later launch starts from the current session instead of
-            // restoring the same old state again.
+            // The resume state is one-shot: a successful load consumes both
+            // generations, so the other one cannot be restored on the next
+            // launch after the sidecar is gone.
             _sessionDeleteAfterResume = true;
-            if (!runner.TryDeleteSession(out string cleanupProblem))
+            _sessionDeleteQueue.Clear();
+            foreach (string name in SessionSnapshotNames.ResumeCleanupNames(
+                         runner.Name,
+                         runner.Names))
             {
-                _sessionDeleteAfterResume = false;
-                AddLog(
-                    LogLevel.Warning,
-                    "Could not clear the resumed session snapshot: " + cleanupProblem,
-                    reportBug: false);
+                _sessionDeleteQueue.Enqueue(name);
             }
+
+            _ = TryQueueNextSessionDelete(runner);
         }
 
         if (session
@@ -4200,15 +4260,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && _sessionSavePending)
         {
             _sessionSavePending = false;
+            bool committed = false;
+            string commitProblem = string.Empty;
             if (result.Succeeded)
             {
-                _sessionStateStore.Save(BuildSessionStateMetadata());
+                committed = TryCommitSessionSnapshot(runner.Name, out commitProblem);
+                if (!committed)
+                {
+                    AddLog(
+                        LogLevel.Warning,
+                        "Saved the session state but could not record it: " + commitProblem,
+                        reportBug: false);
+                }
             }
 
             StatusText = "Stopping";
-            StatusDetail = result.Succeeded
+            StatusDetail = committed
                 ? "Session state saved. Powering off..."
-                : "Powering off without a saved session.";
+                : result.Succeeded
+                    ? "Session state saved but not recorded; powering off..."
+                    : "Powering off without a new session state.";
             OnPropertyChanged(nameof(RunStateLabel));
             FinishInputTools();
             AddLog(LogLevel.Info, "Stopping the console.");
@@ -4221,11 +4292,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && operation == XemuSaveStateOperation.Delete)
         {
             _sessionStateStore.Delete();
-        }
-
-        if (session && operation == XemuSaveStateOperation.Delete)
-        {
-            _sessionDeleteAfterResume = false;
+            _sessionSnapshotName = null;
         }
 
         if (result.Succeeded
@@ -4241,7 +4308,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return $"{title}; renderer={launch.Renderer}; audio={launch.AudioBackend}";
     }
 
-    private SessionStateMetadata BuildSessionStateMetadata()
+    private SessionStateMetadata BuildSessionStateMetadata(string snapshotName)
     {
         return new SessionStateMetadata
         {
@@ -4251,8 +4318,87 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Title = CurrentGame?.Title ?? "Xbox dashboard",
             DiscPath = CurrentGame?.LaunchPath ?? string.Empty,
             HddPath = _activeHddPath,
+            SnapshotName = snapshotName,
             SavedAtUtc = DateTimeOffset.UtcNow,
         };
+    }
+
+    /// <summary>
+    /// Reads the session generation selected by the sidecar. A missing or
+    /// unreadable sidecar returns null so the first refresh can resolve the
+    /// generation from the snapshot list.
+    /// </summary>
+    private string? ReadSessionSnapshotName()
+    {
+        if (!_sessionStateStore.TryLoad(out SessionStateMetadata metadata))
+        {
+            return null;
+        }
+
+        return SessionSnapshotNames.IsSession(metadata.SnapshotName)
+            ? metadata.SnapshotName
+            : null;
+    }
+
+    /// <summary>
+    /// Queues the next delete in the one-shot resume cleanup. Both session
+    /// generations are removed before the sidecar, because leaving one behind
+    /// without a sidecar would make a later launch resume the old state again.
+    /// </summary>
+    /// <returns>True while cleanup still has work queued or in flight.</returns>
+    private bool TryQueueNextSessionDelete(SaveStateRunner runner)
+    {
+        if (_sessionDeleteQueue.Count == 0)
+        {
+            _sessionStateStore.Delete();
+            _sessionSnapshotName = null;
+            _sessionDeleteAfterResume = false;
+            return false;
+        }
+
+        string name = _sessionDeleteQueue.Peek();
+        if (!runner.TryDeleteSession(name, out _))
+        {
+            return true;
+        }
+
+        _sessionDeleteQueue.Dequeue();
+        return true;
+    }
+
+    /// <summary>
+    /// Returns the generation a save should write. The sidecar pointer wins;
+    /// otherwise the current snapshot list is used, so a save never targets
+    /// the only existing generation.
+    /// </summary>
+    private string NextSessionSnapshotName(SaveStateRunner runner)
+    {
+        string current = SessionSnapshotNames.ResolveCurrent(runner.Names, _sessionSnapshotName);
+        return SessionSnapshotNames.Next(current);
+    }
+
+    /// <summary>
+    /// Records a completed session save. The sidecar is written first and only
+    /// then becomes the current generation, so a failure leaves the previous
+    /// snapshot selected and resumable.
+    /// </summary>
+    private bool TryCommitSessionSnapshot(string snapshotName, out string problem)
+    {
+        problem = string.Empty;
+        if (!SessionSnapshotNames.IsSession(snapshotName))
+        {
+            problem = "the completed snapshot name is not recognised";
+            return false;
+        }
+
+        if (!_sessionStateStore.Save(BuildSessionStateMetadata(snapshotName)))
+        {
+            problem = "the session sidecar could not be written";
+            return false;
+        }
+
+        _sessionSnapshotName = snapshotName;
+        return true;
     }
 
     private string? DescribeSessionMismatch()

@@ -26,15 +26,18 @@ public enum SessionResumeStep
 /// Tracks the automatic session resume: the snapshot store may not be open on
 /// the first refresh, so a missing snapshot is retried a bounded number of
 /// times, and a found snapshot waits for the guest's early boot before it is
-/// loaded. One successful load consumes the found state, so the same snapshot
-/// is never restored twice.
+/// loaded. The sidecar-selected generation is preferred; without one, the
+/// primary name wins over the backup. One successful load consumes the found
+/// state, so the same snapshot is never restored twice.
 /// </summary>
 public sealed class SessionResumeTracker
 {
     private readonly int _maxAttempts;
     private readonly long _delayMs;
+    private readonly string? _expectedName;
     private bool _pending;
     private bool _found;
+    private string? _foundName;
     private int _attempts;
     private long _notBefore;
 
@@ -48,13 +51,22 @@ public sealed class SessionResumeTracker
     /// loaded. Loading during the retail boot's first seconds trips a DSP
     /// state assertion in the core.
     /// </param>
-    public SessionResumeTracker(int maxAttempts = 50, long delayMs = 12_000)
+    /// <param name="expectedName">
+    /// The session generation recorded by the sidecar, the primary name for a
+    /// sidecar written before the two-generation layout, or null to accept
+    /// whichever session generation the store reports.
+    /// </param>
+    public SessionResumeTracker(
+        int maxAttempts = 50,
+        long delayMs = 12_000,
+        string? expectedName = SessionSnapshotNames.Primary)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxAttempts);
         ArgumentOutOfRangeException.ThrowIfNegative(delayMs);
 
         _maxAttempts = maxAttempts;
         _delayMs = delayMs;
+        _expectedName = string.IsNullOrEmpty(expectedName) ? null : expectedName;
     }
 
     /// <summary>Gets a value indicating whether a refresh is still being watched.</summary>
@@ -63,12 +75,16 @@ public sealed class SessionResumeTracker
     /// <summary>Gets a value indicating whether a compatible snapshot is waiting for the delay.</summary>
     public bool IsFound => _found;
 
+    /// <summary>Gets the session generation found by the last refresh, or null.</summary>
+    public string? FoundName => _foundName;
+
     /// <summary>Starts watching for a session snapshot.</summary>
     /// <param name="nowMs">Current millisecond clock value.</param>
     public void Begin(long nowMs)
     {
         _pending = true;
         _found = false;
+        _foundName = null;
         _attempts = 0;
         _notBefore = nowMs + _delayMs;
     }
@@ -78,6 +94,7 @@ public sealed class SessionResumeTracker
     {
         _pending = false;
         _found = false;
+        _foundName = null;
         _attempts = 0;
     }
 
@@ -102,7 +119,8 @@ public sealed class SessionResumeTracker
             return (SessionResumeStep.None, null);
         }
 
-        if (ContainsSession(names))
+        string? found = FindSession(names);
+        if (found is not null)
         {
             _pending = false;
             _attempts = 0;
@@ -113,6 +131,7 @@ public sealed class SessionResumeTracker
             }
 
             _found = true;
+            _foundName = found;
             return (SessionResumeStep.Load, null);
         }
 
@@ -143,11 +162,28 @@ public sealed class SessionResumeTracker
         return true;
     }
 
-    private static bool ContainsSession(IReadOnlyList<string> names)
+    private string? FindSession(IReadOnlyList<string> names)
+    {
+        if (_expectedName is not null)
+        {
+            return Contains(names, _expectedName) ? _expectedName : null;
+        }
+
+        if (Contains(names, SessionSnapshotNames.Primary))
+        {
+            return SessionSnapshotNames.Primary;
+        }
+
+        return Contains(names, SessionSnapshotNames.Backup)
+            ? SessionSnapshotNames.Backup
+            : null;
+    }
+
+    private static bool Contains(IReadOnlyList<string> names, string name)
     {
         for (int i = 0; i < names.Count; i++)
         {
-            if (string.Equals(names[i], SaveStateRunner.SessionName, StringComparison.Ordinal))
+            if (string.Equals(names[i], name, StringComparison.Ordinal))
             {
                 return true;
             }

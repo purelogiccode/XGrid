@@ -108,9 +108,11 @@ Read [Settings](guides/settings.md) and
 ### Save states and a session that resumes
 
 Four QEMU/xemu slots are stored inside the machine's storage. An optional
-automatic `xgrid-session` snapshot can be written on power-off, on pause or at a
-configured interval, and restored from Power On / Off. All of them work
-in-process or through the separate-process control channel.
+automatic session snapshot is written on power-off, on pause or at a configured
+interval and restored from Power On / Off. It rotates between
+`xgrid-session` and `xgrid-session-backup`, so an interrupted save keeps the
+previous state resumable. All of them work in-process or through the
+separate-process control channel.
 
 Read [Save states](guides/save-states.md).
 

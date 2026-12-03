@@ -36,8 +36,8 @@ public sealed class SaveStateRunner
     /// <summary>The number of quick slots the shell offers.</summary>
     public const int SlotCount = 4;
 
-    /// <summary>The snapshot name used for save-on-exit and resume-on-start.</summary>
-    public const string SessionName = "xgrid-session";
+    /// <summary>The primary snapshot name used for save-on-exit and resume-on-start.</summary>
+    public const string SessionName = SessionSnapshotNames.Primary;
 
     private readonly ISaveStateService? _service;
     private readonly Func<long> _clock;
@@ -75,7 +75,7 @@ public sealed class SaveStateRunner
     public string Name => _name;
 
     /// <summary>Gets a value indicating whether the last request was for the session snapshot.</summary>
-    public bool IsSession => string.Equals(_name, SessionName, StringComparison.Ordinal);
+    public bool IsSession => SessionSnapshotNames.IsSession(_name);
 
     /// <summary>Gets the running (or last) request's operation.</summary>
     public XemuSaveStateOperation Operation => _operation;
@@ -137,21 +137,45 @@ public sealed class SaveStateRunner
     /// <param name="problem">Why the request was refused, if it was.</param>
     public bool TrySaveSession(out string problem)
     {
-        return TryStart(XemuSaveStateOperation.Save, 0, SessionName, out problem);
+        return TrySaveSession(SessionName, out problem);
+    }
+
+    /// <summary>Queues a save of one automatic session generation.</summary>
+    /// <param name="name">Primary or backup session snapshot name.</param>
+    /// <param name="problem">Why the request was refused, if it was.</param>
+    public bool TrySaveSession(string name, out string problem)
+    {
+        return TryStartSession(XemuSaveStateOperation.Save, name, out problem);
     }
 
     /// <summary>Queues a load of the automatic session snapshot.</summary>
     /// <param name="problem">Why the request was refused, if it was.</param>
     public bool TryLoadSession(out string problem)
     {
-        return TryStart(XemuSaveStateOperation.Load, 0, SessionName, out problem);
+        return TryLoadSession(SessionName, out problem);
+    }
+
+    /// <summary>Queues a load of one automatic session generation.</summary>
+    /// <param name="name">Primary or backup session snapshot name.</param>
+    /// <param name="problem">Why the request was refused, if it was.</param>
+    public bool TryLoadSession(string name, out string problem)
+    {
+        return TryStartSession(XemuSaveStateOperation.Load, name, out problem);
     }
 
     /// <summary>Queues a delete of the automatic session snapshot.</summary>
     /// <param name="problem">Why the request was refused, if it was.</param>
     public bool TryDeleteSession(out string problem)
     {
-        return TryStart(XemuSaveStateOperation.Delete, 0, SessionName, out problem);
+        return TryDeleteSession(SessionName, out problem);
+    }
+
+    /// <summary>Queues a delete of one automatic session generation.</summary>
+    /// <param name="name">Primary or backup session snapshot name.</param>
+    /// <param name="problem">Why the request was refused, if it was.</param>
+    public bool TryDeleteSession(string name, out string problem)
+    {
+        return TryStartSession(XemuSaveStateOperation.Delete, name, out problem);
     }
 
     /// <summary>Queues a re-read of the snapshot names.</summary>
@@ -208,6 +232,20 @@ public sealed class SaveStateRunner
                   + SlotCount.ToString(CultureInfo.InvariantCulture)
                   + ".";
         return false;
+    }
+
+    private bool TryStartSession(
+        XemuSaveStateOperation operation,
+        string name,
+        out string problem)
+    {
+        if (!SessionSnapshotNames.IsSession(name))
+        {
+            problem = "The automatic session snapshot name is not recognised.";
+            return false;
+        }
+
+        return TryStart(operation, 0, name, out problem);
     }
 
     private bool TryStart(
