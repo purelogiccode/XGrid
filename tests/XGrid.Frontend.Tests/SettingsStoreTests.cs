@@ -53,6 +53,8 @@ public sealed class SettingsStoreTests : IDisposable
             StayOpenAfterPowerOff = false,
             SaveStateOnExit = true,
             ResumeStateOnStart = true,
+            AutoSaveStateOnPause = true,
+            AutoSaveStateIntervalMinutes = 20,
             Audio = new AudioSettings
             {
                 Backend = AudioBackends.Wav,
@@ -74,6 +76,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(loaded.StayOpenAfterPowerOff);
         Assert.True(loaded.SaveStateOnExit);
         Assert.True(loaded.ResumeStateOnStart);
+        Assert.True(loaded.AutoSaveStateOnPause);
+        Assert.Equal(20, loaded.AutoSaveStateIntervalMinutes);
         Assert.Equal(AudioBackends.Wav, loaded.Audio.Backend);
         Assert.Equal("test-device", loaded.Audio.Device);
     }
@@ -87,6 +91,7 @@ public sealed class SettingsStoreTests : IDisposable
             RamMb = 512,
             Filter = "vhs",
             CoreHosting = "magic",
+            AutoSaveStateIntervalMinutes = 999,
         };
 
         store.Save(settings);
@@ -95,6 +100,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(64, loaded.RamMb);
         Assert.Equal("nearest", loaded.Filter);
         Assert.Equal(EmulatorSettings.CoreHostingInProcess, loaded.CoreHosting);
+        Assert.Equal(EmulatorSettings.MaxAutoSaveIntervalMinutes, loaded.AutoSaveStateIntervalMinutes);
     }
 
     [Fact]

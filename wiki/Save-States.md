@@ -40,7 +40,9 @@ the core.
 
 Enable **Save state before power off** to write `xgrid-session` on Power off,
 Stop or window close. Enable **Resume the saved session** to restore it when
-Power On / Off starts the dashboard.
+Power On / Off starts the dashboard. **Autosave when paused** writes the same
+snapshot on pause; **Autosave interval** writes it every 1 to 120 minutes while
+the console runs (**Off** disables the timer).
 
 - Launching a game from the Library starts it fresh.
 - The console finishes early boot first, so the dashboard may appear for about
@@ -49,6 +51,8 @@ Power On / Off starts the dashboard.
   same old state is never restored twice. The next stop writes a fresh snapshot
   when **Save state before power off** is enabled.
 - A missing or unreadable snapshot falls back to a normal boot.
+- Autosaves log to Activity without a toast. A stop waits for an in-flight
+  automatic save before powering off.
 - `xemu/xgrid-session.json` records the core build, title, disc, HDD and save
   time. A build, title or HDD mismatch skips automatic resume with an Activity
   warning; the snapshot stays for a later launch with a matching configuration.

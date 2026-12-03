@@ -73,6 +73,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _stopRequested;
     private bool _sessionSavePending;
     private SessionResumeTracker? _sessionResume;
+    private SessionAutoSaveSchedule? _sessionAutoSave;
+    private bool _sessionAutoSavePending;
     private bool _sessionDeleteAfterResume;
     private readonly SessionStateStore _sessionStateStore = new();
     private readonly CrashGuard _crashGuard = new();
@@ -801,6 +803,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _closeWhenStopped = false;
         _stopRequested = false;
         _sessionSavePending = false;
+        _sessionAutoSave?.Stop();
+        _sessionAutoSave = null;
+        _sessionAutoSavePending = false;
         _sessionResume?.Cancel();
         _sessionResume = null;
         _sessionDeleteAfterResume = false;
@@ -927,6 +932,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string previousLanguage = Config.Language;
         settings.Normalize();
         Config = settings;
+        if (IsRunning)
+        {
+            if (_sessionAutoSave is null)
+            {
+                StartSessionAutoSave();
+            }
+            else
+            {
+                _sessionAutoSave.Update(Config, Environment.TickCount64);
+            }
+        }
+
         bool libraryChanged = !previousLibraryFolders.SequenceEqual(
                                   Config.LibraryFolders,
                                   StringComparer.OrdinalIgnoreCase)
@@ -1538,6 +1555,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StatusText = IsPaused ? "Paused" : "Running";
         StatusDetail = (CurrentGame?.Title ?? "Xbox dashboard") + (IsPaused ? " - paused" : string.Empty);
         AddLog(LogLevel.Info, IsPaused ? "Emulator paused." : "Emulator resumed.");
+        if (IsPaused)
+        {
+            _sessionAutoSave?.RequestPauseSave();
+            PollSessionAutoSave();
+        }
     }
 
     private bool CanTogglePause()
@@ -3031,6 +3053,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 AddLog(LogLevel.Info, "Resume needs core save-state controls; starting a fresh dashboard.");
             }
+
+            StartSessionAutoSave();
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
                                               or UnauthorizedAccessException or ArgumentException
@@ -3084,6 +3108,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _stopRequested = true;
+        _sessionAutoSave?.Stop();
         OnPropertyChanged(nameof(RunStateLabel));
 
         if (SessionPolicy.ShouldSaveBeforeStop(
@@ -3093,6 +3118,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             SaveStateRunner? runner = _saveStates;
             string problem = "The save-state service is not available.";
+            if (runner is not null
+                && runner.IsBusy
+                && runner.IsSession
+                && runner.Operation == XemuSaveStateOperation.Save)
+            {
+                // An automatic save is already in flight. Waiting for it keeps
+                // the stop from throwing away a snapshot that is about to land.
+                _sessionSavePending = true;
+                _sessionAutoSavePending = false;
+                StatusText = "Saving state";
+                StatusDetail = "Waiting for the automatic session save before power off...";
+                OnPropertyChanged(nameof(RunStateLabel));
+                AddLog(LogLevel.Info, "Waiting for the automatic session save before power off...");
+                return;
+            }
+
             if (runner is not null && runner.TrySaveSession(out problem))
             {
                 _sessionSavePending = true;
@@ -3781,6 +3822,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsRunning = false;
             _stopRequested = false;
             _sessionSavePending = false;
+            _sessionAutoSave?.Stop();
+            _sessionAutoSave = null;
+            _sessionAutoSavePending = false;
             _sessionResume?.Cancel();
             _sessionResume = null;
             _sessionDeleteAfterResume = false;
@@ -3853,6 +3897,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         PollSaveStates();
         ResumeSessionWhenReady();
+        PollSessionAutoSave();
         PollDiscChange();
         PollRecording();
         PollInputRecording();
@@ -3903,6 +3948,61 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _sessionResume?.Cancel();
         _sessionResume = null;
+    }
+
+    /// <summary>Starts the automatic session snapshot schedule for a new session.</summary>
+    private void StartSessionAutoSave()
+    {
+        _sessionAutoSavePending = false;
+        long now = Environment.TickCount64;
+        var schedule = new SessionAutoSaveSchedule(Config, now);
+        if (!schedule.IsEnabled)
+        {
+            _sessionAutoSave = null;
+            return;
+        }
+
+        schedule.Start(now);
+        _sessionAutoSave = schedule;
+    }
+
+    /// <summary>
+    /// Queues one automatic session snapshot when the pause or interval trigger
+    /// is due. The core runs one save-state request at a time, so a busy runner
+    /// simply leaves the trigger pending for the next UI tick.
+    /// </summary>
+    private void PollSessionAutoSave()
+    {
+        bool resumePending = _sessionResume is { IsPending: true } or { IsFound: true };
+        if (_sessionAutoSave is null
+            || _saveStates is not { IsSupported: true } runner
+            || !IsRunning
+            || _stopRequested
+            || _sessionSavePending
+            || _sessionAutoSavePending
+            || runner.IsBusy
+            || resumePending)
+        {
+            return;
+        }
+
+        long now = Environment.TickCount64;
+        SessionAutoSaveReason reason = _sessionAutoSave.Peek(now, IsPaused);
+        if (reason == SessionAutoSaveReason.None
+            || !runner.TrySaveSession(out _))
+        {
+            return;
+        }
+
+        _sessionAutoSave.Accepted(now, reason);
+        _sessionAutoSavePending = true;
+        AddLog(
+            LogLevel.Info,
+            reason == SessionAutoSaveReason.Pause
+                ? "Autosaving the session state after pause..."
+                : "Autosaving the session state at the configured interval...",
+            reportBug: false);
+        FrontendTrace.Write($"session autosave started ({reason})");
     }
 
     /// <summary>
@@ -4002,6 +4102,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     $"save state refresh {(result.Succeeded ? "ok" : "failed")} - {result.Message}");
             }
 
+            return;
+        }
+
+        bool autoSave = session
+                        && operation == XemuSaveStateOperation.Save
+                        && _sessionAutoSavePending;
+        if (autoSave)
+        {
+            _sessionAutoSavePending = false;
+            if (result.Succeeded)
+            {
+                // Keep the resume sidecar in step with the latest automatic
+                // snapshot, not only with a save-on-exit snapshot.
+                _sessionStateStore.Save(BuildSessionStateMetadata());
+                AddLog(LogLevel.Info, "Saved the automatic session state.", reportBug: false);
+                _ = runner.TryRefresh(out _);
+            }
+            else
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    "Could not autosave the session state: " + result.Message,
+                    reportBug: false);
+            }
+
+            FrontendTrace.Write(
+                $"session autosave {(result.Succeeded ? "ok" : "failed")} - {result.Message}");
             return;
         }
 

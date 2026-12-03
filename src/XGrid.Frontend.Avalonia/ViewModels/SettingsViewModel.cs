@@ -602,6 +602,12 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _resumeStateOnStart;
 
     [ObservableProperty]
+    private bool _autoSaveStateOnPause;
+
+    [ObservableProperty]
+    private int _autoSaveStateIntervalMinutes;
+
+    [ObservableProperty]
     private bool _applyPatches = true;
 
     [ObservableProperty]
@@ -1191,6 +1197,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets a value indicating whether the BIOS warning should be shown.</summary>
     public bool ShowBiosWarning => !BiosPathValid;
 
+    /// <summary>Gets the automatic session autosave interval label.</summary>
+    public string AutoSaveIntervalText => AutoSaveStateIntervalMinutes == 0
+        ? "Off"
+        : AutoSaveStateIntervalMinutes.ToString(CultureInfo.InvariantCulture) + " min";
+
     /// <summary>Gets a value indicating whether the Chihiro firmware set is complete.</summary>
     public bool ChihiroReady
     {
@@ -1427,6 +1438,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         StayOpenAfterPowerOff = settings.StayOpenAfterPowerOff;
         SaveStateOnExit = settings.SaveStateOnExit;
         ResumeStateOnStart = settings.ResumeStateOnStart;
+        AutoSaveStateOnPause = settings.AutoSaveStateOnPause;
+        AutoSaveStateIntervalMinutes = settings.AutoSaveStateIntervalMinutes;
         ApplyPatches = settings.ApplyPatches;
         SelectedFilter = FilterOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Filter, StringComparison.Ordinal))
@@ -1565,6 +1578,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,
             ResumeStateOnStart = ResumeStateOnStart,
+            AutoSaveStateOnPause = AutoSaveStateOnPause,
+            AutoSaveStateIntervalMinutes = AutoSaveStateIntervalMinutes,
             ApplyPatches = ApplyPatches,
             Filter = SelectedFilter?.Key ?? XemuPresentationFilter.Nearest,
             Accent = SelectedAccent?.Key ?? "Emerald",
@@ -2610,6 +2625,12 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowBiosWarning));
         OnPropertyChanged(nameof(ChihiroReady));
         OnPropertyChanged(nameof(ChihiroStatusText));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnAutoSaveStateIntervalMinutesChanged(int value)
+    {
+        OnPropertyChanged(nameof(AutoSaveIntervalText));
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod

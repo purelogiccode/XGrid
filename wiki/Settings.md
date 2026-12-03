@@ -52,6 +52,9 @@ returns to the Library.
   through the separate-process control channel.
 - **Resume the saved session** — restores it from Power On / Off and deletes it
   after a successful resume; launching a game from the Library starts fresh.
+- **Autosave when paused** — writes `xgrid-session` when the console pauses.
+- **Autosave interval** — writes `xgrid-session` every 1 to 120 minutes while
+  the console runs; **Off** disables the timer.
 
 Network play is configured in **Emulation > Network Play...** under **Lobby**
 (lobby address and display name; the UDP transport choice applies to Xbox

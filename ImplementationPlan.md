@@ -599,10 +599,14 @@ an `osv-scanner` pass.
 
 ### 4.1 Quick Resume and snapshot compatibility
 
-The shell has four manual save slots and an opt-in save-on-exit snapshot that
-is restored on the next launch. Add autosave on pause and a configurable
-interval, and test the crash and core-rebase paths.
+The shell has four manual save slots and an opt-in session snapshot that is
+restored on the next launch. It is written on exit, on pause and at a
+configurable interval; the crash and core-rebase paths still need tests.
 
+- [x] Autosave the automatic `xgrid-session` snapshot when the console pauses
+      and every 1 to 120 minutes while it runs. Autosaves stay separate from
+      slots 1-4, update the resume sidecar, and wait for an in-flight request
+      before the shell reports a failed stop save.
 - [ ] Write the resume snapshot to a temp file and rename it into place; never
       touch the four manual slots.
 - [x] Restore the opt-in resume snapshot on the next launch. A successful

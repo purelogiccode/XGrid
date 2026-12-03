@@ -59,13 +59,17 @@ slot.
 
 ## Automatic session state
 
-Two session settings turn the four manual slots into a resume-where-you-left-off
+The session settings turn the four manual slots into a resume-where-you-left-off
 workflow:
 
 - **Save state before power off** writes a snapshot named `xgrid-session` when
   you power off, press Stop, or close the XGrid window.
 - **Resume the saved session** restores that snapshot when Power On / Off
   starts the dashboard.
+- **Autosave when paused** writes the same snapshot when the console pauses.
+- **Autosave interval** writes it every 1 to 120 minutes while the console
+  runs. **Off** disables the timer. Every accepted autosave restarts the
+  interval, so a pause save is not followed by a second snapshot moments later.
 
 The automatic snapshot is separate from slots 1–4 and is overwritten on each
 save. It needs the same requirements as a manual state: save-state control
@@ -82,6 +86,9 @@ snapshot when **Save state before power off** is still enabled.
   the dashboard path resume the snapshot.
 - If the snapshot is missing or cannot be read, the console continues booting
   normally and the Activity log records why.
+- Autosaves run in the background and appear in Activity without a toast. If
+  another save-state request is in flight, the trigger waits for the next tick;
+  a stop waits for an in-flight automatic save before powering off.
 - Use the same store (HDD image, `xbox_snapshots.qcow2` or the Chihiro qcow2)
   and core version that wrote the snapshot.
 - The shell writes `xemu/xgrid-session.json` beside the snapshot with the core

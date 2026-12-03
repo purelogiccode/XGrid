@@ -702,6 +702,32 @@
                                 OnContent="" OffContent="" VerticalAlignment="Center"
                                 ToolTip.Tip="Restore the automatic session snapshot on power-on" />
                 </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Autosave when paused" Classes="label" />
+                    <TextBlock Text="Write the automatic session snapshot when you pause, so an unexpected exit does not lose the last play session."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSaveStateOnPause, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Save the automatic session snapshot when the console pauses" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Autosave interval" Classes="label" />
+                    <TextBlock Text="Write the automatic session snapshot periodically while the console runs. Off disables the timer; 1 to 120 minutes."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="180" Minimum="0" Maximum="120"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding AutoSaveStateIntervalMinutes, Mode=TwoWay}"
+                          ToolTip.Tip="Minutes between automatic session snapshots; 0 turns the timer off" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding AutoSaveIntervalText}" />
+                </Grid>
               </StackPanel>
             </Border>
 

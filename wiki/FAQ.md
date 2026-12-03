@@ -72,8 +72,9 @@ normal shutdown. A faulted core stays open.
 ## Can it resume where I left off?
 
 Yes. Enable **Save state before power off** and **Resume the saved session**.
-A successful resume deletes the automatic snapshot so it is not restored twice.
-Launching a game from the Library starts fresh.
+**Autosave when paused** or an **Autosave interval** refreshes the snapshot
+during play. A successful resume deletes the automatic snapshot so it is not
+restored twice. Launching a game from the Library starts fresh.
 
 ## Do save states work in the separate process?
 

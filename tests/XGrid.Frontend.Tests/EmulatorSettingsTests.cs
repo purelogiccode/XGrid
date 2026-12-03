@@ -28,6 +28,8 @@ public sealed class EmulatorSettingsTests
         Assert.False(settings.PowerOnAtStartup);
         Assert.False(settings.SaveStateOnExit);
         Assert.False(settings.ResumeStateOnStart);
+        Assert.False(settings.AutoSaveStateOnPause);
+        Assert.Equal(0, settings.AutoSaveStateIntervalMinutes);
         Assert.True(settings.StayOpenAfterPowerOff);
     }
 
@@ -40,6 +42,8 @@ public sealed class EmulatorSettingsTests
             StayOpenAfterPowerOff = false,
             SaveStateOnExit = true,
             ResumeStateOnStart = true,
+            AutoSaveStateOnPause = true,
+            AutoSaveStateIntervalMinutes = 15,
         };
 
         EmulatorSettings copy = settings.Clone();
@@ -48,6 +52,22 @@ public sealed class EmulatorSettingsTests
         Assert.False(copy.StayOpenAfterPowerOff);
         Assert.True(copy.SaveStateOnExit);
         Assert.True(copy.ResumeStateOnStart);
+        Assert.True(copy.AutoSaveStateOnPause);
+        Assert.Equal(15, copy.AutoSaveStateIntervalMinutes);
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(0, 0)]
+    [InlineData(121, EmulatorSettings.MaxAutoSaveIntervalMinutes)]
+    [InlineData(30, 30)]
+    public void NormalizeClampsTheAutoSaveInterval(int value, int expected)
+    {
+        var settings = new EmulatorSettings { AutoSaveStateIntervalMinutes = value };
+
+        settings.Normalize();
+
+        Assert.Equal(expected, settings.AutoSaveStateIntervalMinutes);
     }
 
     [Fact]

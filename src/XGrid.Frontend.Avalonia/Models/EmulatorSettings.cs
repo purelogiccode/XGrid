@@ -96,6 +96,23 @@ public sealed class EmulatorSettings
     public bool ResumeStateOnStart { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the shell writes the automatic
+    /// session snapshot when the console pauses. The snapshot is the same
+    /// <c>xgrid-session</c> state used by save-on-exit and resume-on-start.
+    /// </summary>
+    public bool AutoSaveStateOnPause { get; set; }
+
+    /// <summary>
+    /// Gets or sets how often the shell writes the automatic session snapshot
+    /// while the console runs. Zero disables the interval; the maximum is
+    /// <see cref="MaxAutoSaveIntervalMinutes"/>.
+    /// </summary>
+    public int AutoSaveStateIntervalMinutes { get; set; }
+
+    /// <summary>The largest automatic session autosave interval in minutes.</summary>
+    public const int MaxAutoSaveIntervalMinutes = 120;
+
+    /// <summary>
     /// Gets or sets the core hosting mode: <c>in-process</c> (experimental;
     /// the shell loads the core library) or <c>process</c> (the core runs
     /// beside the shell, the stable default).
@@ -363,6 +380,8 @@ public sealed class EmulatorSettings
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,
             ResumeStateOnStart = ResumeStateOnStart,
+            AutoSaveStateOnPause = AutoSaveStateOnPause,
+            AutoSaveStateIntervalMinutes = AutoSaveStateIntervalMinutes,
             CoreHosting = CoreHosting,
             Filter = Filter,
             ApplyPatches = ApplyPatches,
@@ -437,6 +456,10 @@ public sealed class EmulatorSettings
     {
         SchemaVersion = CurrentSchemaVersion;
         RamMb = RamMb is 128 or 256 ? RamMb : 64;
+        AutoSaveStateIntervalMinutes = Math.Clamp(
+            AutoSaveStateIntervalMinutes,
+            0,
+            MaxAutoSaveIntervalMinutes);
         CoreHosting = string.Equals(CoreHosting, CoreHostingProcess, StringComparison.OrdinalIgnoreCase)
             ? CoreHostingProcess
             : CoreHostingInProcess;

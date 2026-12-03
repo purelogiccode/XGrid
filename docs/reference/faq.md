@@ -137,7 +137,9 @@ an automatic `xgrid-session` snapshot and restores it when Power On / Off starts
 the dashboard. Launching a game from the Library starts it fresh. The
 dashboard may appear for about 12 seconds while the core finishes early boot.
 A successful resume deletes the automatic snapshot, so the next launch starts
-from the current session instead of restoring the same state again.
+from the current session instead of restoring the same state again. Enable
+**Autosave when paused** or set an **Autosave interval** to refresh the
+snapshot during play instead of only at power off.
 
 ## How do I choose the audio device?
 
@@ -159,8 +161,9 @@ guest memory access still need in-process hosting.
 ## Where are save states stored?
 
 Inside the HDD image, as xemu/QEMU snapshots named `xgrid-slot-1` …
-`xgrid-slot-4`, plus `xgrid-session` when automatic resume is enabled. They are
-not files in the application folder. Chihiro uses `chihiro_snapshots.qcow2`.
+`xgrid-slot-4`, plus `xgrid-session` when automatic save or resume is enabled.
+They are not files in the application folder. Chihiro uses
+`chihiro_snapshots.qcow2`.
 
 ## Where is `settings.json`?
 
