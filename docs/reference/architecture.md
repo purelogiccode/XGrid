@@ -80,6 +80,9 @@ a **reference oracle** for validation. They are not the product path.
 - The machine runs on its own thread inside the shell process.
 - The core opens its own top-level game window and paints with its own
   swapchain, like RPCS3. The shell manages the launch and copies no frames.
+- The shell keeps the page that launched the game (normally the library)
+  visible; it never switches to an empty picture page. **Return to game**
+  brings the core's own window forward.
 - The shell publishes pad records to a named shared section.
 - Presentation filters, the presented frame-rate limit, frame skipping, colour
   adjustments and integer scaling/overscan are core features selected through
@@ -105,8 +108,8 @@ a **reference oracle** for validation. They are not the product path.
 - The process gets the input sink name (Windows) or shared-memory file path
   (Linux/macOS) through `XGRID_INPUT_SHM`.
 - The separate-window path creates a visible, resizable top-level game window
-  titled `XGridCore`; the shell focuses it. `XGRID_EMBED=1` selects the parked
-  hidden/reparent path.
+  titled `XGridCore`; the shell focuses it and keeps the library visible.
+  `XGRID_EMBED=1` selects the parked hidden/reparent path.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` carry the
   initial presentation selection. `XGRID_FPS_OVERLAY` and
   `XGRID_DIAGNOSTIC_OVERLAY` are accepted for compatibility but draw nothing.

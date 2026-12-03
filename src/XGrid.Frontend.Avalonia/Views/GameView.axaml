@@ -141,14 +141,20 @@
                   VerticalAlignment="Center"
                   Spacing="8"
                   IsVisible="{Binding Shell.ShowExternalDisplayHint}">
-        <TextBlock Text="The emulator window is open outside XGrid on this platform."
+        <TextBlock Text="The game is running in its own window."
                    Classes="muted"
                    TextAlignment="Center"
                    HorizontalAlignment="Center" />
-        <TextBlock Text="Native in-window embedding is available on Windows."
+        <TextBlock Text="The library stays available here; bring the game window forward to play."
                    Classes="caption"
                    TextAlignment="Center"
                    HorizontalAlignment="Center" />
+        <Button Classes="chrome"
+                HorizontalAlignment="Center"
+                Command="{Binding Shell.ShowRunningGameCommand}"
+                ToolTip.Tip="Bring the game's own window to the front">
+          <TextBlock Text="Focus game window" FontSize="12" />
+        </Button>
       </StackPanel>
     </Grid>
   </Grid>

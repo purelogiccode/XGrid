@@ -2,9 +2,11 @@
 
 ## Library and game view
 
-XGrid opens on the game library. Starting a title switches to the game view;
-stopping it, or a guest power-off, returns to the library automatically. There
-is no separate Console page.
+XGrid opens on the game library. The core opens its own game window, so the
+shell keeps the library visible while the game runs instead of switching to an
+empty picture page. **Return to game** in the running banner, or in Settings,
+brings the game window forward. Stopping the game, or a guest power-off, leaves
+the library in place. There is no separate Console page.
 
 Settings and Activity can be opened while a game runs. Both have a **Return to
 game** button, and saving Settings returns to the running game automatically (or

@@ -264,6 +264,44 @@ public sealed class XemuCoreSession : IDisposable
         _embedder?.SetVisible(visible);
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the running picture lives in the core's
+    /// own top-level window instead of the shell's game view.
+    /// </summary>
+    public bool UsesSeparateWindow => _separateWindow;
+
+    /// <summary>Brings the core's own game window to the foreground.</summary>
+    /// <returns>True when a live core window was found.</returns>
+    public bool TryFocusCoreWindow()
+    {
+        IXemuCoreRuntime? runtime = _runtime;
+        if (runtime is null || !_separateWindow)
+        {
+            return false;
+        }
+
+        IntPtr window;
+        try
+        {
+            window = runtime is XemuCoreProcess process
+                ? process.TryFindWindow()
+                : ((XemuInProcessRuntime)runtime).TryFindWindow();
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+        {
+            return false;
+        }
+
+        if (window == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        _separateWindowShown = true;
+        XemuWindowEmbedder.Focus(window);
+        return true;
+    }
+
     /// <summary>Reports that the display control is gone (page change, closed window).</summary>
     public void DetachDisplay()
     {
@@ -664,7 +702,8 @@ public sealed class XemuCoreSession : IDisposable
     }
 
     private void TryEmbed()
-    {        IXemuCoreRuntime? runtime;
+    {
+        IXemuCoreRuntime? runtime;
         lock (_gate)
         {
             runtime = _runtime;

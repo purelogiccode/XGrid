@@ -272,14 +272,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether a BIOS image is available for this session.</summary>
     public bool IsBiosReady => IsBiosReadyForSession;
 
-    /// <summary>Gets a value indicating whether the native core display should be shown.</summary>
-    public bool ShowCoreDisplay => IsRunning;
+    /// <summary>
+    /// Gets a value indicating whether the native core display should be shown
+    /// in the game view. A core with its own top-level window has no embedded
+    /// picture to host, so the native surface stays hidden.
+    /// </summary>
+    public bool ShowCoreDisplay => IsRunning
+        && !_core.UsesSeparateWindow
+        && IsEmbeddedDisplaySupported;
 
     /// <summary>
     /// Gets a value indicating whether the game view should explain that the
-    /// core window is outside XGrid on this host.
+    /// core window is outside XGrid instead of showing an empty native surface.
     /// </summary>
-    public bool ShowExternalDisplayHint => IsRunning && !IsEmbeddedDisplaySupported;
+    public bool ShowExternalDisplayHint => IsRunning
+        && (_core.UsesSeparateWindow || !IsEmbeddedDisplaySupported);
 
     /// <summary>
     /// Gets a value indicating whether the native core window can be embedded in
@@ -1021,13 +1028,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Public command: selects the game page, or focuses the core's own window
+    /// when the picture is presented outside the shell.
+    /// </summary>
+    [RelayCommand]
+    private void ShowRunningGame()
+    {
+        if (!IsRunning)
+        {
+            NavigateTo(PageKind.Library);
+            return;
+        }
+
+        if (_core.UsesSeparateWindow)
+        {
+            if (!_core.TryFocusCoreWindow())
+            {
+                ShowToast("The game window is still opening.");
+            }
+
+            return;
+        }
+
+        NavigateTo(PageKind.Game);
+    }
+
+    /// <summary>
     /// Public command: leaves the settings page for the running game, or for
     /// the library when no console is active.
     /// </summary>
     [RelayCommand]
     private void ReturnToGameOrLibrary()
     {
-        NavigateTo(IsRunning ? PageKind.Game : PageKind.Library);
+        if (IsRunning)
+        {
+            ShowRunningGameCommand.Execute(null);
+            return;
+        }
+
+        NavigateTo(PageKind.Library);
     }
 
     /// <summary>Applies an accent palette without persisting it (live preview).</summary>
@@ -2920,7 +2959,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 && CurrentGame is not null
                 && string.Equals(game.Path, CurrentGame.Path, StringComparison.OrdinalIgnoreCase))
             {
-                NavigateTo(PageKind.Game);
+                ShowRunningGameCommand.Execute(null);
                 return;
             }
 
@@ -2971,7 +3010,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ? "Powering on the console."
                 : "Launching " + game.Title + ".");
 
-            NavigateTo(PageKind.Game);
+            // The core owns its own top-level game window, so the shell keeps
+            // the library the user launched from visible. The Game page only
+            // hosts an embedded picture and would otherwise show an empty
+            // native surface.
+            if (!_core.UsesSeparateWindow)
+            {
+                NavigateTo(PageKind.Game);
+            }
 
             if (SessionPolicy.ShouldResumeAfterStart(
                     Config,
@@ -3403,7 +3449,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StatusText = "Changing disc";
         StatusDetail = "Inserting " + Path.GetFileName(path);
         AddLog(LogLevel.Info, "Changing disc to " + Path.GetFileName(path) + "...");
-        NavigateTo(PageKind.Game);
+        ShowRunningGameCommand.Execute(null);
         return true;
     }
 
