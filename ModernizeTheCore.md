@@ -172,23 +172,26 @@ transport is a codec over the same dispatcher.
       `xgrid_core_command(request, response)` plus a small lifecycle
       set (`start`, `stop`, `join`). Keep the old exports as thin shims for one
       release; mark them deprecated in `abi-baseline.json`.
-      *Status:* every host operation (playback, snapshot, disc, memory unit,
-      screenshot and statistics) goes through `xgrid_core_command`. Only
-      `xgrid_core_is_paused` remains a direct state query.
+      *Status:* playback, snapshot, disc, memory unit, screenshot and
+      statistics reads go through `xgrid_core_command`. Only
+      `xgrid_core_is_paused` remains a direct state query. The stats tick
+      interval has an ABI setter for the in-process host; the control channel
+      uses `STATS_SUBSCRIBE`, and folding the setter into the dispatcher is the
+      remaining A3 cleanup.
 - [x] **A4. Loopback transport.** Rework `xgrid-control.c` to decode its text
       lines into A2 requests instead of its own `strcmp` ladder. Keep the
       token handshake and the port file.
       *Status:* every command (`PING`, `PAUSE`, `STEP`, `SPEED`, `SCREENSHOT`,
-      `STOP`, `SNAPSHOT`, `DISC`, `XMU`, `STATS`, `EVENTS`, `CONFIG`) executes
-      through the context dispatcher; the line parser remains the transport's
-      syntax decoder.
+      `STOP`, `SNAPSHOT`, `DISC`, `XMU`, `STATS`, `STATS_SUBSCRIBE`, `EVENTS`,
+      `CONFIG`) executes through the context dispatcher; the line parser
+      remains the transport's syntax decoder.
 - [x] **A5. Event stream.** A bounded event queue (`log`, `state`, `renderer`,
       `crash`, `config`) with a drop policy, a stable code and a sequence
       number. The TCP transport writes JSON lines; the in-process transport
       delivers through a callback. One event schema for both.
       *Status:* the ring is context-owned, the in-process callback and three
-      ABI calls exist; start/stop, config, notification/error and renderer
-      fallback events emit; the control channel returns the ring as a base64
+      ABI calls exist; start/stop, config, notification/error, stats ticks and
+      renderer fallback events emit; the control channel returns the ring as a base64
       JSON array through `EVENTS <sequence>`. The crash handler writes one
       durable `type: 3` JSON event beside the dump; the in-memory ring cannot
       survive the process. The shell client is complete (A7).
@@ -220,7 +223,8 @@ transport is a codec over the same dispatcher.
 
 **Acceptance:** pause/step/speed, snapshots, disc change, memory units,
 screenshots and stats work over the in-process and TCP transports with one
-implementation; no new env var or export is needed for a new feature.
+implementation; no new env var or transport is needed for a new feature. The
+stats tick setter is the temporary in-process ABI exception noted in A3.
 
 ## B. Renderer-neutral frame sink
 
@@ -253,11 +257,11 @@ implementation; no new env var or export is needed for a new feature.
       releases them. The display pass is submitted with a display fence; the
       presenter and headless readback wait on it instead of the renderer
       draining the queue, and the VGA staging buffer is reused only after the
-      fence. Remaining: fixed-scene GL/Vulkan parity, X11/Wayland/macOS
-      surfaces, long-run stability, the full present handoff (the 3D flip still
-      waits in `pgraph_vk_finish(PRESENTING)` and GL still calls `glFinish()`)
-      and a restart-based device-failure fallback. The D3D11 bridge and
-      embedding experiments are withdrawn.
+      fence; GL releases one pass later on its own fence instead of calling
+      `glFinish()`. Remaining: fixed-scene GL/Vulkan parity, X11/Wayland/macOS
+      surfaces, long-run stability, the Vulkan 3D flip drain in
+      `pgraph_vk_finish(PRESENTING)` and a restart-based device-failure
+      fallback. The D3D11 bridge and embedding experiments are withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
@@ -471,17 +475,17 @@ Verified against the local tree: A2/A4 dispatch through the context registry
 covered by `test-xgrid-context`, D4/G3 live in `diagnostics/xgrid-crash.c`, and
 H1/H3 are enforced by `scripts/package-verify.ps1` and `release.yml`.
 
-B4/B5/B8 stay in progress until parity, platform surfaces and the present
-handoff land. The Win32 Vulkan swapchain, GL-free startup and VGA upload are
-already in the product path.
+B4/B5/B8 stay in progress until parity, platform surfaces and the Vulkan 3D
+flip drain land. The Win32 Vulkan swapchain, GL-free startup, VGA upload and
+both present fences are already in the product path.
 
 ## Order of work
 
 1. **Vulkan validation and parity** - explicit synchronization validation and
    GL/Vulkan frame parity. GL-free startup and VGA upload are done; this
    finishes the functional B4/B5 path.
-2. **Present handoff and renderer performance** - the display pass is now
-   fenced; remove the remaining 3D flip drain and GL `glFinish()`, then
+2. **Present handoff and renderer performance** - the Vulkan display pass and
+   the GL present are fenced; remove the remaining Vulkan 3D flip drain, then
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
 3. **F2 host audio** - move the QEMU audio drivers and APU monitor behind one

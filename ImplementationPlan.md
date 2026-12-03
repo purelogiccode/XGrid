@@ -35,6 +35,9 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] Diagnostics v2: p50/p95/p99/1% low guest frame times, present-late
       counters, NV2A cache/shader counters, a size-negotiated stats ABI, a
       `STATS` control-channel command and headless-report fields.
+- [x] Core-driven statistics cadence: `STATS_SUBSCRIBE` selects the tick and
+      the shell refreshes the status bar from the event stream instead of a
+      fixed UI poll.
 - [x] Separate game window for native presentation (RPCS3-style), so the shell
       and the core each own their windows. The earlier embedding path is parked.
 - [x] Tooltips on every interactive control in every window and page.
@@ -547,25 +550,25 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       swapchain in the separate game window, GL-free startup, VGA/2D upload,
       verified readback and screenshots, and a clean short run under
       `VK_LAYER_KHRONOS_validation`. The display pass is fenced with a
-      persistent VGA staging buffer. Remaining: explicit synchronization
-      validation, GL/Vulkan frame-hash parity, X11/Wayland/macOS surfaces, and
-      the full present handoff (3D flip and GL drain).
+      persistent VGA staging buffer; GL presents through its own deferred
+      fence. Remaining: explicit synchronization validation, GL/Vulkan
+      frame-hash parity, X11/Wayland/macOS surfaces, and the Vulkan 3D flip
+      drain.
 - [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
       behavior.
 
 The remaining core modernization work is therefore: synchronization
-validation and GL/Vulkan parity, the full present handoff, platform surfaces and
+validation and GL/Vulkan parity, the Vulkan 3D flip drain, platform surfaces and
 the device-failure fallback; F2 host audio; `media.probe` and the remaining
-host abstractions;
-then fuzzing, golden renders, signing and CI parity.
+host abstractions; then fuzzing, golden renders, signing and CI parity.
 
 ### 3.7 Backlog order
 
 Before new features, close the remaining Vulkan gaps (synchronization
 validation and parity) and finish the F2 host audio boundary. When the goal is
-frame time rather
-than a new feature, diagnostics v2 is shipped; run the rest of the section 3.5
-track next: finish the present handoff, then surface-to-texture, deferred ZPASS
+frame time rather than a new feature, diagnostics v2 is shipped; run the rest
+of the section 3.5 track next: finish the present handoff, then
+surface-to-texture, deferred ZPASS
 and state pruning. Cache hygiene can land in parallel; async pipeline compilation
 and the two research items wait for measurements.
 
