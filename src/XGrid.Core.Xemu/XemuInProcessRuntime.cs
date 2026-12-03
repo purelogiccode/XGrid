@@ -162,13 +162,17 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
             Environment.SetEnvironmentVariable("XGRID_EMBED", "1");
         }
 
+        // Subscribe before selecting the embed setting: changing it emits a
+        // configuration event immediately, and the core keeps one process-wide
+        // callback. A previous launch's callback must be replaced first.
+        _ = _core.SetEventSink(coreEvent => EventReceived?.Invoke(coreEvent));
+
         _embedSupported = _core.SetEmbed(embed);
 
         // Crash reports land beside the core's other files. The ABI call is the
         // reliable path: the loaded library's CRT does not see the shell's
         // environment changes.
         _ = _core.SetCrashDirectory(Path.Combine(_settings.WorkingDirectory, "dumps"));
-        _ = _core.SetEventSink(coreEvent => EventReceived?.Invoke(coreEvent));
 
         int status = _core.Start(
             _configPath,

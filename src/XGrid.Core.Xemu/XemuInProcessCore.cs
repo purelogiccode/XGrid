@@ -171,6 +171,14 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly StringValueDelegate? _setCrashDirectory;
     private readonly SetEventCallbackDelegate? _setEventCallback;
     private EventCallback? _eventCallback;
+
+    /*
+     * The core stores a bare function pointer for the life of the loaded DLL.
+     * Keep the registered callback rooted for the process so a shell-side
+     * release can never leave native code calling a collected delegate.
+     */
+    private static EventCallback? s_nativeEventCallback;
+
     private Action<CoreEvent>? _eventSink;
     private readonly NoArgIntDelegate? _requestScreenshot;
     private readonly NameRequestDelegate? _discLoad;
@@ -453,6 +461,11 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
 
         _eventSink = sink;
         _eventCallback ??= OnNativeEvent;
+
+        // The DLL stores the raw function pointer until it is replaced or the
+        // process exits. Keep the delegate (and with it this wrapper) rooted so
+        // a native event can never land on collected memory.
+        s_nativeEventCallback = _eventCallback;
         _setEventCallback(sink is null ? null : _eventCallback, IntPtr.Zero);
         return true;
     }
@@ -1141,7 +1154,24 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <summary>Releases the wrapper. The module stays loaded for the process.</summary>
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
+        _eventSink = null;
+
+        // The DLL outlives this wrapper. Clear its callback before the delegate
+        // target can be collected, or the next launch calls collected memory.
+        if (_setEventCallback is not null && _eventCallback is not null)
+        {
+            _setEventCallback(null, IntPtr.Zero);
+            if (ReferenceEquals(s_nativeEventCallback, _eventCallback))
+            {
+                s_nativeEventCallback = null;
+            }
+        }
     }
 
     private T Get<T>(string name)
