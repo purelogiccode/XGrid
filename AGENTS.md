@@ -76,6 +76,27 @@ Warnings are errors; nullable is enabled; implicit usings are disabled.
 anything inside it. Do not run cleanup commands against it. Extract facts and
 port only GPL-compatible code with notices.
 
+## Version control
+
+- **Push everything after every commit.** Run both:
+
+  ```powershell
+  git push --all origin
+  git push --tags origin
+  ```
+
+  A plain `git push` pushes only the current branch and silently leaves a
+  feature branch, stash or tag on this machine. That is not "pushed".
+- A branch is not saved until it has an upstream and appears on `origin`.
+  Create branches with `git push -u origin <branch>`.
+- Run `pwsh -File scripts/git-audit.ps1` before reporting work as done. It must
+  print `CLEAN`. If it reports stranded work, commit, push, and run it again.
+- If a push fails (credentials, network, rejected ref), fix it and push again.
+  Never end a session with unpushed commits and never treat a failed push as
+  done.
+- Stashes are local-only. Commit the work to a branch and push it instead of
+  leaving it in `git stash`.
+
 ## Documentation
 
 - User documentation starts at `docs/index.md`; the sidebar is
@@ -84,8 +105,6 @@ port only GPL-compatible code with notices.
 - No historical session logs, wave notes or internal task narratives in the user
   documentation.
 - Update the docs in the same change as the behavior.
-- Before leaving a machine, run `pwsh -File scripts/git-audit.ps1`. Work that is
-  not committed and pushed does not exist on any other clone.
 
 ## Licensing
 
