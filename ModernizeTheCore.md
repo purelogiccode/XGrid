@@ -33,9 +33,9 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - `xemu_run()` is a thin adapter over `xgrid-core/lifecycle`: parse, configure,
   create, run, stop. The host callbacks still live in `ui/xemu.c`.
 - `XGridContext` owns the command registry, the event ring, the settings
-  resolver, the display sink, the input sink, the active machine, the effective
-  configuration and the one-machine-per-process claim. Audio still uses its
-  process globals.
+  resolver, the display sink, the input sink, the active machine and the
+  one-machine-per-process claim. The effective configuration is a process
+  singleton registered with the context. Audio still uses its process globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
 - Presentation is renderer-neutral and **windowed**, like RPCS3: the core opens
@@ -301,9 +301,10 @@ match across backends.
       The active machine and effective configuration are context-owned; audio
       is the remaining subsystem.
       *Status:* the context owns the command registry, event ring, settings
-      resolver, display sink, input sink, active machine and effective
-      configuration. Transports, events, settings, both sinks, PGRAPH and the
-      settings readers use it; audio still uses its globals.
+      resolver, display sink, input sink and active machine, and registers the
+      process-wide effective configuration. Transports, events, settings, both
+      sinks, PGRAPH and the settings readers use it; audio still uses its
+      globals.
 - [x] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the
