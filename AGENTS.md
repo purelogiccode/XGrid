@@ -76,6 +76,24 @@ Warnings are errors; nullable is enabled; implicit usings are disabled.
 anything inside it. Do not run cleanup commands against it. Extract facts and
 port only GPL-compatible code with notices.
 
+D:\repos\CSharp_XGrid\References2\CopettiDocumentation
+D:\repos\CSharp_XGrid\References2\Cxbx-Reloaded-master
+D:\repos\CSharp_XGrid\References2\envytools-master
+D:\repos\CSharp_XGrid\References2\nv2a-trace-master
+D:\repos\CSharp_XGrid\References2\rpcs3-0.0.43
+D:\repos\CSharp_XGrid\References2\xbased-1.2.3
+D:\repos\CSharp_XGrid\References2\XboxDevWiki
+D:\repos\CSharp_XGrid\References2\xemu-0.8.139
+D:\repos\CSharp_XGrid\References2\xemu-modern-gui-2.6
+D:\repos\CSharp_XGrid\References2\xemu-Playtest-v2
+D:\repos\CSharp_XGrid\References2\XPSemu-Chihiro-chihiro-alpha-2
+D:\repos\CSharp_XGrid\References2\xqemu-master
+
+## Games
+
+"E:\Microsoft Xbox"
+"E:\Sega Chihiro"
+
 ## Version control
 
 - **Push everything after every commit.** Run both:

@@ -27,6 +27,7 @@ xemu/
 | `block/xgridcci.c` | CCI block driver; LZ4 sectors through vendored libCCI, with split-part discovery and game-partition mapping. |
 | `block/xgridchd.c` | CHD block driver; decodes hunks on demand through libchdr and maps the detected game partition. |
 | `block/xgridzar.c` | ZArchive block driver; decodes zstd blocks, exposes an entry-form `.iso`, and synthesizes XDVDFS for file-tree archives. |
+| `media/xgrid-media.c`, `media/xgrid-media-block.c` | Media probe: XDVDFS root lookup and XBE certificate identity over any disc driver, returned as JSON. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
@@ -140,8 +141,10 @@ an optional text argument. The result carries a dispatcher status, an integer
 value and borrowed data/text. The dispatcher validates the request and runs the
 same handler the loopback control channel uses. A command declares CALLER or
 MAIN; a MAIN command is scheduled on the core main loop when the caller is
-another thread. The pause, step, speed, screenshot, snapshot, disc, memory-card
-and statistics exports are shims over that command. Only the paused-state query
+another thread. A MAIN command called after the machine has stopped returns
+`not running` instead of queueing work with no loop to run it. The pause, step,
+speed, screenshot, snapshot, disc, memory-card and statistics exports are shims
+over that command; media probe is command-only. Only the paused-state query
 remains direct. Fullscreen is a command-only operation: it sets an atomic
 request that the window loop applies on the window thread, so SDL is never
 called off-thread.
@@ -284,6 +287,33 @@ extension names: `.chd` uses `xgridchd`, `.cci` uses `xgridcci`, `.zar` uses
 `xgridzar`, and `.iso`/`.xiso` use `xgridiso`. The tray is cycled so Xbox
 software notices the change; no power cycle is involved.
 
+### Media probe
+
+`MEDIA PROBE <path>` is a MAIN command that reads a disc or a loose executable
+without starting or changing the machine. It opens ISO/XISO as a raw stream so
+the parser can report the retail XGD game-partition offset, and CHD/CCI/ZArchive
+through their drivers, which map the game partition to LBA 0. It then reads the
+XDVDFS root table, finds the root `default.xbe` and parses the certificate. A
+failed probe still returns one JSON object and does not raise an event:
+
+```json
+{"version":1,"ok":true,"format":"iso","streamSize":123456789,
+ "partitionOffset":0,"leadingPartition":false,"titleId":1263882244,
+ "titleName":"Halo","gameRegion":1,"certificateVersion":1,"discNumber":0,
+ "multiDisc":false,"allowedMedia":2,"imageTimestamp":287454020,
+ "imageSize":65536}
+```
+
+`streamSize` is the probed stream length. `partitionOffset` is the byte offset
+of the game partition in that stream; `leadingPartition` is true when a retail
+XGD video/update area precedes it. ISO/XISO report the real offset;
+CHD/CCI/ZArchive report 0 because their drivers already map the game partition
+to LBA 0. `discNumber` and `multiDisc` are the certificate's multi-disc hint.
+A loose `.xbe` reports `format` `xbe`, and an unreadable image reports
+`{"version":1,"ok":false,"error":"..."}`. The command runs on the core main
+loop because it opens a block backend; the main loop and block layer must
+already exist. The control channel spells it `MEDIA PROBE <base64 path>`.
+
 Presentation functions:
 
 ```c
@@ -417,10 +447,11 @@ Commands are LF-terminated text lines; string arguments and error text use
 base64 so paths and names need no escaping. The channel decodes each line into
 the same command dispatcher as the in-process shell for pause/resume, frame
 step, speed, snapshot save/load/delete/refresh/status/list, disc
-load/eject/status, `CONFIG` and `EVENTS`. It is not a second emulation path and
-carries no picture or guest memory. `CONFIG` returns the effective settings
-JSON; `CONFIG SET key=value` selects the command layer and `CONFIG RESET [key]`
-clears it, falling back to the environment, TOML or default.
+load/eject/status, `MEDIA PROBE`, `CONFIG` and `EVENTS`. It is not a second
+emulation path and carries no picture or guest memory. `CONFIG` returns the
+effective settings JSON; `CONFIG SET key=value` selects the command layer and
+`CONFIG RESET [key]` clears it, falling back to the environment, TOML or
+default.
 
 The core's `xgrid_core_standalone_started()` marks a standalone run as live for
 those ABI calls; `xgrid_core_standalone_stopped()` clears it at shutdown. The

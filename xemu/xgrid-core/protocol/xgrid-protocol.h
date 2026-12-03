@@ -89,6 +89,8 @@ typedef enum XGridCommandId {
     XGRID_CMD_CONFIG_RESET = 42,
     /** args[0]: 0 toggles, 1 enters, 2 leaves the core game window fullscreen. */
     XGRID_CMD_WINDOW_FULLSCREEN = 50,
+    /** text: disc image or XBE path; returns the probe JSON in the result text. */
+    XGRID_CMD_MEDIA_PROBE = 60,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

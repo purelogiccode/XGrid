@@ -159,21 +159,33 @@ int xgrid_command_registry_dispatch(XGridCommandRegistry *registry,
     }
 
     if (entry->thread == XGRID_THREAD_MAIN &&
-        !xgrid_command_registry_on_main_thread(registry) &&
-        qemu_get_aio_context() != NULL) {
-        XGridPendingCommand pending = {
-            .handler = entry->handler,
-            .opaque = opaque,
-            .command = command,
-            .result = result,
-        };
+        !xgrid_command_registry_on_main_thread(registry)) {
+        XGridContext *context = xgrid_context_current();
 
-        qemu_event_init(&pending.done, false);
-        aio_bh_schedule_oneshot(qemu_get_aio_context(), xgrid_run_pending,
-                                &pending);
-        qemu_event_wait(&pending.done);
-        qemu_event_destroy(&pending.done);
-        return pending.status;
+        /*
+         * A queued command is run by the core main loop. Once the machine has
+         * stopped there is no loop left to run it, so refuse instead of
+         * waiting on an event that will never be set.
+         */
+        if (context != NULL && !xgrid_context_machine_running(context)) {
+            return XGRID_STATUS_NOT_RUNNING;
+        }
+
+        if (qemu_get_aio_context() != NULL) {
+            XGridPendingCommand pending = {
+                .handler = entry->handler,
+                .opaque = opaque,
+                .command = command,
+                .result = result,
+            };
+
+            qemu_event_init(&pending.done, false);
+            aio_bh_schedule_oneshot(qemu_get_aio_context(),
+                                    xgrid_run_pending, &pending);
+            qemu_event_wait(&pending.done);
+            qemu_event_destroy(&pending.done);
+            return pending.status;
+        }
     }
 
     return entry->handler(opaque, command, result);

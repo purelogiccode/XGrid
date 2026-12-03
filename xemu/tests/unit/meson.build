@@ -102,6 +102,11 @@ if have_block
     'test-block-backend': [testblock],
     'test-block-iothread': [testblock],
     'test-write-threshold': [testblock],
+    'test-xgrid-media': [
+      '../../xgrid-core/media/xgrid-media.c',
+      '../../xgrid-core/media/xgrid-media-block.c',
+      testblock,
+    ],
     'test-crypto-hash': [crypto],
     'test-crypto-hmac': [crypto],
     'test-crypto-cipher': [crypto],

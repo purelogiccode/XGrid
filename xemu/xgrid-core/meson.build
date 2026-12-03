@@ -93,6 +93,12 @@ system_ss.add(files(
 # Guest physical RAM access for trainers, achievements and save editors.
 system_ss.add(files('memory/xgrid-memory.c'))
 
+# Media probe: one XDVDFS/XBE identity parser over the disc block drivers.
+system_ss.add(files(
+  'media/xgrid-media.c',
+  'media/xgrid-media-block.c',
+))
+
 # Crash reports: a minidump on Windows, a backtrace and an OS core dump on
 # POSIX. The handler lives in the core because only the crashing process can
 # describe its own exit.

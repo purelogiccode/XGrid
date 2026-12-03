@@ -545,6 +545,28 @@ static bool control_disc_command(ControlClient *client, char **parts, int count)
     return control_write_error(client, -2);
 }
 
+static bool control_media_command(ControlClient *client, char **parts,
+                                  int count)
+{
+    char *path;
+    bool ok;
+
+    if (count != 3 || strcmp(parts[1], "PROBE") != 0) {
+        return control_write_error(client, -2);
+    }
+
+    path = control_decode_arg(parts[2]);
+    if (path == NULL || path[0] == '\0') {
+        g_free(path);
+        return control_write_error(client, -2);
+    }
+
+    ok = control_run(client, XGRID_CMD_MEDIA_PROBE, 0, NULL, path,
+                     CONTROL_RESULT_STRING);
+    g_free(path);
+    return ok;
+}
+
 static bool control_command(ControlClient *client, char *line)
 {
     char **parts = g_strsplit(line, " ", 3);
@@ -617,6 +639,8 @@ static bool control_command(ControlClient *client, char *line)
         keep_going = control_snapshot_command(client, parts, count);
     } else if (strcmp(parts[0], "DISC") == 0) {
         keep_going = control_disc_command(client, parts, count);
+    } else if (strcmp(parts[0], "MEDIA") == 0) {
+        keep_going = control_media_command(client, parts, count);
     } else if (strcmp(parts[0], "XMU") == 0) {
         keep_going = control_xmu_command(client, parts, count);
     } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {

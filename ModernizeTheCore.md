@@ -38,6 +38,9 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   singleton registered with the context. Audio still uses its process globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
+- `MEDIA PROBE` reads a disc image through the core's block layer and returns
+  the container format, the XBE certificate identity and the retail XGD
+  partition geometry as JSON.
 - Presentation is renderer-neutral and **windowed**, like RPCS3: the core opens
   its own game window and presents with its own swapchain. The Vulkan backend
   publishes its `VkImage`, runs the filter pass in Vulkan and presents through a
@@ -141,8 +144,13 @@ Ordered by product impact:
 
 **Media and host isolation (E/F)**
 
-- [ ] `media.probe` and `media.browse`; move the shell off
+- [~] `media.probe` and `media.browse`; move the shell off
       `XGrid.Xbe`/`XGrid.XboxFs` for product behavior.
+      *Status:* `MEDIA PROBE <path>` returns one JSON object with the
+      container format, the game-partition offset, the XBE title id, name,
+      region, certificate version and disc number; it reads ISO/XISO through
+      the raw stream and CHD/CCI/ZArchive through their block drivers.
+      `media.browse` and the shell migration remain.
 - [~] `host/window`, `host/audio`, `host/input` and the CI include check.
       The rule and its CI gate exist; the recorded SDL exceptions remain.
 
@@ -397,9 +405,17 @@ a renderer fallback and a crash, without scraping stderr.
 
 **Goal:** the core is the only product parser of Xbox media.
 
-- [ ] **E1. Probe command.** `media.probe` returns disc format, XBE metadata
+- [x] **E1. Probe command.** `media.probe` returns disc format, XBE metadata
       (title id, name, region, version), update partition and multi-disc
       hints.
+      *Status:* `xgrid-core/media/` parses the XDVDFS root table and the XBE
+      certificate over any disc driver; the `MEDIA` command (`MEDIA PROBE`
+      over the control channel) returns one JSON object. `partitionOffset`
+      and `leadingPartition` report the retail XGD lead-in area, and
+      `discNumber`/`multiDisc` the certificate's disc hint.
+      `test-xgrid-media` covers the parser, a synthetic ISO through the block
+      layer, the XGD offset, AVL/sentinel tables, truncation and JSON
+      escaping.
 - [ ] **E2. Browser command.** `media.browse` lists XDVDFS/FATX entries for
       the shell's library and memory-card pages.
 - [ ] **E3. Shell migration.** The shell uses E1/E2 for product behavior; the
@@ -500,7 +516,7 @@ vice versa; the check fails on a violation.
 | B. Frame sink | B1–B3, B6, B7 (GL), Windows parity | B4, B5, B8 | — |
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
-| E. Media | — | — | E1–E4 |
+| E. Media | E1 | — | E2–E4 |
 | F. Host isolation | — | F4 (gate with five recorded SDL exceptions) | F1–F3 |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |

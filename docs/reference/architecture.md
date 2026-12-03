@@ -313,10 +313,11 @@ random port, writes the port to the file and accepts one token-authenticated
 connection. Commands are LF-terminated lines; snapshot names, disc paths and
 error text use base64 so any path can be carried without escaping. The channel
 covers pause/resume, frame step, speed, snapshot save/load/delete/refresh/list,
-disc load/eject/status, memory-unit attach/detach/status/path and screenshot
-requests. It never carries the picture or guest memory; a screenshot request
-only asks the core to write its own frame to its screenshot folder. The port file is removed when the core
-stops; the token stays in the process environment and is not written to disk.
+disc load/eject/status, media probe, memory-unit attach/detach/status/path and
+screenshot requests. It never carries the picture or guest memory; a screenshot
+request only asks the core to write its own frame to its screenshot folder. The
+port file is removed when the core stops; the token stays in the process
+environment and is not written to disk.
 
 ## Disc change
 
@@ -333,6 +334,18 @@ expects it. The medium format follows the file extension (`.iso`/`.xiso` through
 `xgridzar`), and the tray is cycled so the guest notices. The shell polls the
 status, then updates the current title. This works in-process or through the
 separate-process control channel.
+
+## Media probe
+
+The core can identify a disc image without starting it. `MEDIA PROBE <path>`
+opens the file through the core's block layer, reads the XDVDFS root table and
+the root `default.xbe`, and returns one JSON object with the container format,
+game-partition offset, title id, title name, region, certificate version and
+disc number. ISO/XISO open as raw streams so the retail XGD lead-in is visible;
+CHD, CCI and ZArchive open through their drivers and already start at the game
+partition. A loose `.xbe` is read directly. The probe is a MAIN command: it runs
+on the core main loop because it opens a block backend, and it never changes the
+inserted disc or the machine.
 
 ## Memory units
 

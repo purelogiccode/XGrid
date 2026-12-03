@@ -12,6 +12,7 @@
 
 #include "../abi/xgrid-core.h"
 #include "../abi/xgrid-core-internal.h"
+#include "../media/xgrid-media.h"
 #include "../settings/xgrid-settings.h"
 #include "xgrid-command.h"
 #include "xgrid-commands.h"
@@ -72,6 +73,8 @@ static int xgrid_cmd_stop(void *opaque, const XGridCommand *command,
 static XGridCoreStatsEx g_stats_snapshot;
 static char *g_events_json;
 static char *g_config_json;
+static char *g_media_json;
+static char g_media_error[512];
 static char g_xmu_path[4096];
 
 static int xgrid_cmd_snapshot_refresh(void *opaque,
@@ -345,6 +348,34 @@ static int xgrid_cmd_config_set(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    XGridMediaInfo info;
+
+    (void)opaque;
+
+    g_free(g_media_json);
+    g_media_json = NULL;
+    g_media_error[0] = '\0';
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    if (!xgrid_media_probe_path(command->text, &info, g_media_error,
+                                sizeof(g_media_error))) {
+        g_media_json = xgrid_media_error_to_json(g_media_error, NULL);
+        result->text = g_media_json;
+        return XGRID_STATUS_OK;
+    }
+
+    g_media_json = xgrid_media_info_to_json(&info, NULL);
+    result->text = g_media_json;
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_window_fullscreen(void *opaque,
                                        const XGridCommand *command,
                                        XGridCommandResult *result)
@@ -446,4 +477,7 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_WINDOW_FULLSCREEN,
                                  "WINDOW", 1, 1,
                                  xgrid_cmd_window_fullscreen);
+    (void)xgrid_command_registry_register_on_thread(registry,
+                                 XGRID_CMD_MEDIA_PROBE, "MEDIA", 0, 0,
+                                 XGRID_THREAD_MAIN, xgrid_cmd_media_probe);
 }
