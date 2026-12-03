@@ -136,14 +136,19 @@ windowed presentation only.
 
 ## Fullscreen
 
-- **F11** toggles fullscreen; the toolbar's **Fullscreen** button enters it.
-  The shell chrome (menu, toolbar, header, transport strip, log dock and status
-  bar) is hidden, and the console picture fills the screen.
-- In fullscreen, **Esc** pauses a running game and returns to the windowed
-  shell. The next **Esc** stops the console and shows the library; the next
-  closes XGrid.
-- With no game running, **Esc** leaves fullscreen outside the library and closes
-  XGrid from the library.
+- With a game running, **F11**, the toolbar's **Fullscreen** button and
+  **Emulation → Fullscreen** toggle the **core's own game window**. The shell
+  sends a fullscreen command through the core dispatcher (or the control
+  channel for a separate process), and the core changes its window and
+  swapchain. The game window also handles **F11** itself when it has focus.
+- With no game running, the same controls toggle the shell window instead and
+  hide the shell chrome (menu, toolbar, header, transport strip, log dock and
+  status bar).
+- In the fullscreen shell, **Esc** pauses a running game and returns to the
+  windowed shell. The next **Esc** stops the console and shows the library; the
+  next closes XGrid.
+- With no game running and the shell fullscreen, **Esc** leaves fullscreen
+  outside the library and closes XGrid from the library.
 - A console that cannot pause leaves fullscreen on the first press; the next
   press stops the console and shows the library.
 - On Windows the active fullscreen shell covers the taskbar. Switching to

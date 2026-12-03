@@ -197,7 +197,7 @@ public partial class MainWindow : Window
 
     private void OnMenuFullscreen(object? sender, RoutedEventArgs e)
     {
-        ToggleFullscreen();
+        ToggleFullscreenForGame();
     }
 
     private void OnPadTimer(object? sender, EventArgs e)
@@ -303,7 +303,7 @@ public partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.F11:
-                ToggleFullscreen();
+                ToggleFullscreenForGame();
                 e.Handled = true;
                 return;
             case Key.Escape:
@@ -412,6 +412,21 @@ public partial class MainWindow : Window
         {
             command(viewModel);
         }
+    }
+
+    /// <summary>
+    /// Routes the fullscreen shortcut to the core's separate game window when
+    /// one is running, or toggles the shell otherwise.
+    /// </summary>
+    public void ToggleFullscreenForGame()
+    {
+        if (DataContext is MainWindowViewModel viewModel
+            && viewModel.TryToggleGameFullscreen())
+        {
+            return;
+        }
+
+        ToggleFullscreen();
     }
 
     /// <summary>Switches the shell to fullscreen (CLI launch, menu or F11).</summary>

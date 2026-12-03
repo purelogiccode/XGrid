@@ -12,18 +12,22 @@
 | `F8` | Save a screenshot (core picture in-process, core canvas otherwise; whole window only with no console) |
 | `F9` | Start or stop a core-side MP4 video recording (MJPEG AVI without x264) |
 | `Ctrl+F9` | Save the last moments from the core's instant-replay buffer |
-| `F11` | Toggle fullscreen |
+| `F11` | Toggle fullscreen: the running game's own window, or the shell when no game is running |
 | `Space` | Toggle 4× fast-forward while a game is running |
-| `Esc` | Pause and leave fullscreen; stop the game and show the library; close XGrid |
+| `Esc` | Pause and leave fullscreen (shell fullscreen); stop the game and show the library; close XGrid |
 | `Ctrl+O` | Open a disc image (swaps the disc while running) |
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page only) |
 
-`P`, `F10`, `F6`, `F7`, `Space` and live disc swap work in both hosting modes;
-the separate process reaches them through the local control channel. Video/input
-recording and instant replay need in-process core hosting. Screenshots work in
-both modes, but only the in-process core writes them from its own picture.
-`Space` is ignored while a text field has focus, so it can still type a space.
+`P`, `F10`, `F6`, `F7`, `Space`, fullscreen and live disc swap work in both
+hosting modes; the separate process reaches them through the local control
+channel. Video/input recording and instant replay need in-process core hosting.
+Screenshots work in both modes, but only the in-process core writes them from its
+own picture. `Space` is ignored while a text field has focus, so it can still
+type a space.
+
+The core's game window also handles `F11` itself when it has focus, so the
+shortcut leaves fullscreen without returning to the shell first.
 
 ## Escape sequence
 

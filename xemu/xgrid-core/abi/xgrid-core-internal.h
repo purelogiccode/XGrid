@@ -20,6 +20,7 @@ int xgrid_internal_set_paused(int paused);
 int xgrid_internal_frame_step(void);
 int xgrid_internal_set_speed(int multiplier);
 int xgrid_internal_get_speed(void);
+int xgrid_internal_set_fullscreen(int mode);
 int xgrid_internal_request_screenshot(void);
 void xgrid_internal_request_stop(void);
 

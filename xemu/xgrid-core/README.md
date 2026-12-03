@@ -140,7 +140,9 @@ the guest timers, the Xbox TSC and the presented frame rate move together.
 A separate core process reaches the same controls through the loopback control
 channel. The registered `XGrid.SetSpeed` window message in `ui/xemu.c` remains
 as a fallback, so the shell's Space / Fast-Forward control works in both hosting
-modes.
+modes. `WINDOW FULLSCREEN <0|1|2>` (toggle, enter, leave) is a caller-thread
+command that sets an atomic request; the core's window loop applies it on the
+window thread, so a headless run drops it instead of touching SDL off-thread.
 
 ### Disc change
 
@@ -209,8 +211,8 @@ When `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` are set, `xemu_run()` calls
 `xgrid_core_standalone_started()` and `xgrid_control_start()`. The channel binds
 `127.0.0.1` on a random port, writes the port to the named file and accepts one
 token-authenticated client. It reuses the in-process ABI for pause/step, speed,
-snapshots, disc changes and memory units, so both hosting modes share one
-implementation. The shell deletes stale port files at launch and the core
+fullscreen, snapshots, disc changes and memory units, so both hosting modes
+share one implementation. The shell deletes stale port files at launch and the core
 removes the file when it stops. Video/input recording and guest memory still use
 the in-process ABI.
 

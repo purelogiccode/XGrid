@@ -659,6 +659,19 @@ static bool control_command(ControlClient *client, char *line)
             keep_going = control_run(client, XGRID_CMD_STATS_SUBSCRIBE, 1,
                                      &value, NULL, CONTROL_RESULT_PLAIN);
         }
+    } else if (strcmp(parts[0], "WINDOW") == 0 && count == 3 &&
+               strcmp(parts[1], "FULLSCREEN") == 0) {
+        char *end = NULL;
+        long mode = g_ascii_strtoll(parts[2], &end, 10);
+        int32_t value;
+
+        if (end == parts[2] || *end != '\0' || mode < 0 || mode > 2) {
+            keep_going = control_write_error(client, -2);
+        } else {
+            value = (int32_t)mode;
+            keep_going = control_run(client, XGRID_CMD_WINDOW_FULLSCREEN, 1,
+                                     &value, NULL, CONTROL_RESULT_PLAIN);
+        }
     } else {
         keep_going = control_write_error(client, -2);
     }

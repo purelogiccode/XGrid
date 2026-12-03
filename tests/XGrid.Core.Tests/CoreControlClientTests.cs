@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -59,6 +60,29 @@ public sealed class CoreControlClientTests : IDisposable
 
         Assert.True(client.TryGetString("SNAPSHOT NAME 0", out string name, out problem), problem);
         Assert.Equal("slot one", name);
+    }
+
+    [Fact]
+    public void RemotePlayback_TogglesFullscreenThroughTheWindowCommand()
+    {
+        const string token = "0123456789abcdef";
+        string portFile = Path.Combine(_root, "control.port");
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                return string.Equals(line, "WINDOW FULLSCREEN 0", StringComparison.Ordinal)
+                    ? "OK"
+                    : "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var playback = new RemotePlayback(client);
+
+        Assert.True(playback.TryToggleFullscreen(out string problem), problem);
+        Assert.Equal("WINDOW FULLSCREEN 0", Assert.Single(received));
     }
 
     [Fact]

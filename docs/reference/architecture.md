@@ -125,8 +125,10 @@ a **reference oracle** for validation. They are not the product path.
   shell exits, so closing or crashing XGrid also closes the game window.
 - The core writes `xgrid.log` in its working directory.
 - Video/input recording and guest memory access still need the in-process core;
-  the control channel currently carries pause/step, speed, snapshots, disc
-  changes, memory units and screenshot requests.
+  the control channel currently carries pause/step, speed, fullscreen,
+  snapshots, disc changes, memory units and screenshot requests. The window
+  command only queues a request; the core's window loop applies it on the
+  window thread.
 
 ### Linux
 
@@ -139,9 +141,9 @@ handles keyboard input. A Chihiro launch reads its cabinet controls in the
 core. The shell keeps the library, settings, logs, screenshots and recordings.
 
 Separate-window presentation covers Windows, Linux X11 and macOS; Wayland uses
-the same SDL window. Pause/step, save states, speed and disc changes work
-through the control channel on Linux and macOS too; video/input recording and
-guest memory access remain in-process features. The macOS app uses the same
+the same SDL window. Pause/step, save states, speed, fullscreen and disc changes
+work through the control channel on Linux and macOS too; video/input recording
+and guest memory access remain in-process features. The macOS app uses the same
 separate-process path.
 
 On Unix, `RequestStop` sends `SIGTERM` when the control channel is unavailable,

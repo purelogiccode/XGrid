@@ -107,9 +107,9 @@ These are shell shortcuts, not gamepad bindings:
 | `F6` / `F7` | Quick save / quick load |
 | `F8` | Save a screenshot |
 | `F9` / `Ctrl+F9` | Start or stop recording / save instant replay |
-| `F11` | Toggle fullscreen |
+| `F11` | Toggle fullscreen on the running game's window, or the shell when idle |
 | `Space` | Toggle 4× fast-forward |
-| `Esc` | Pause and leave fullscreen; stop the game and show the library; close XGrid |
+| `Esc` | Pause and leave shell fullscreen; stop the game and show the library; close XGrid |
 | `Ctrl+O` | Open a disc image (swaps the disc while running) |
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page) |

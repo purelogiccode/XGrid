@@ -67,8 +67,8 @@ clock, so pause, frame step and fast-forward stay in sync. See
 ## Application shortcuts
 
 `F5` power, `P` pause, `F10` step, `F6`/`F7` save/load, `F8` screenshot, `F11`
-fullscreen, `Space` fast-forward, `Ctrl+O` open disc, `Ctrl+E` eject, `Ctrl+S`
-save settings.
+fullscreen (the game window while running, the shell otherwise), `Space`
+fast-forward, `Ctrl+O` open disc, `Ctrl+E` eject, `Ctrl+S` save settings.
 
 See [Playing games](Playing-Games) and
 [Keyboard shortcuts](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/shortcuts.md).

@@ -80,11 +80,13 @@ presentation.
 
 ## Fullscreen
 
-**F11** toggles fullscreen. **Esc** pauses a running game and leaves fullscreen;
-the next **Esc** stops the game and shows the library, and the next closes XGrid.
-With no game running, **Esc** leaves fullscreen outside the library and closes
-XGrid from the library. On Windows the active fullscreen shell covers the
-taskbar; switching to another window releases it.
+**F11** toggles fullscreen on the core's game window while a game runs, and on
+the shell when it does not. The game window also handles **F11** itself when it
+has focus. In the fullscreen shell, **Esc** pauses a running game and leaves
+fullscreen; the next **Esc** stops the game and shows the library, and the next
+closes XGrid. With no game running, **Esc** leaves fullscreen outside the
+library and closes XGrid from the library. On Windows the active fullscreen
+shell covers the taskbar; switching to another window releases it.
 
 ## Screenshots and statistics
 

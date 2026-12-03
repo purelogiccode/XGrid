@@ -157,7 +157,10 @@ shell does not reparent or embed the picture. See
       game window handles the keyboard and core shortcuts.
 - [ ] Linux X11: verify the same separate window, focus and pad path.
 - [ ] macOS and Wayland use the same separate window (no embedding work).
-- [ ] Fullscreen and focus shortcuts in the shell should target the game window.
+- [x] Fullscreen and focus shortcuts in the shell target the game window. The
+      shell sends `WINDOW_FULLSCREEN` through the core dispatcher (or the
+      control channel for a separate process); the core changes its own window
+      and swapchain, and the game window handles F11 itself when focused.
 - [ ] Shell pad input, rumble and audio device changes with the separate window.
 
 The former single-window embedding (X11 reparent, macOS `NSView`, Wayland

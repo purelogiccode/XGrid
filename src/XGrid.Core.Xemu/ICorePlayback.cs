@@ -24,6 +24,11 @@ public interface ICorePlayback
     /// <returns>True when the core accepted the request.</returns>
     bool TrySetSpeed(int multiplier, out string problem);
 
+    /// <summary>Toggles fullscreen on the core's own game window.</summary>
+    /// <param name="problem">Why the request was refused, if it was.</param>
+    /// <returns>True when the core accepted the request.</returns>
+    bool TryToggleFullscreen(out string problem);
+
     /// <summary>Gets the speed multiplier the core is currently applying.</summary>
     int SpeedMultiplier { get; }
 }

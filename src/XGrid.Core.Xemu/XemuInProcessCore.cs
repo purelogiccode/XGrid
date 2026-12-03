@@ -22,6 +22,8 @@ namespace XGrid.Core.Xemu;
 public sealed class XemuInProcessCore : IDisposable, ICoreMemory
 {
     private const string LibraryFileName = "xgrid_core.dll";
+    private const uint ProtocolVersion = 1;
+    private const uint WindowFullscreenCommandId = 50;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int StartDelegate(
@@ -137,6 +139,32 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int StatsSubscribeDelegate(int intervalMs);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int CommandDelegate(ref NativeCommand command, out NativeCommandResult result);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeCommand
+    {
+        public uint Version;
+        public uint Id;
+        public uint Argc;
+        public int Arg0;
+        public int Arg1;
+        public int Arg2;
+        public int Arg3;
+        public IntPtr Text;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeCommandResult
+    {
+        public int Status;
+        public int Value;
+        public IntPtr Data;
+        public uint Size;
+        public IntPtr Text;
+    }
+
     private readonly IntPtr _library;
     private readonly StartDelegate _start;
     private readonly StopDelegate _requestStop;
@@ -211,6 +239,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly StatisticsDelegate? _getStats;
     private readonly ExtendedStatisticsDelegate? _getExtendedStats;
     private readonly StatsSubscribeDelegate? _statsSubscribe;
+    private readonly CommandDelegate? _command;
     private bool _started;
     private bool _disposed;
 
@@ -266,6 +295,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             _setCrashDirectory = TryGet<StringValueDelegate>("xgrid_core_set_crash_directory");
             _setEventCallback = TryGet<SetEventCallbackDelegate>("xgrid_core_set_event_callback");
             _requestScreenshot = TryGet<NoArgIntDelegate>("xgrid_core_request_screenshot");
+            _command = TryGet<CommandDelegate>("xgrid_core_command");
 
             // Disc change is also optional: a core built before the disc ABI
             // still boots, the shell just cannot swap while it runs.
@@ -987,6 +1017,30 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
 
     /// <summary>Gets the current presentation pace (1 is real time).</summary>
     public int Speed => _disposed || _getSpeed is null ? 1 : _getSpeed();
+
+    /// <summary>
+    /// Queues a fullscreen change for the core's own game window through the
+    /// shared command dispatcher.
+    /// </summary>
+    /// <param name="mode">0 toggles, 1 enters and 2 leaves fullscreen.</param>
+    /// <returns>0 when queued, or a negative value when the core refused it.</returns>
+    public int RequestFullscreen(int mode)
+    {
+        if (_disposed || _command is null || mode is < 0 or > 2)
+        {
+            return -1;
+        }
+
+        var command = new NativeCommand
+        {
+            Version = ProtocolVersion,
+            Id = WindowFullscreenCommandId,
+            Argc = 1,
+            Arg0 = mode,
+        };
+        int status = _command(ref command, out NativeCommandResult result);
+        return status == 0 ? result.Value : -1;
+    }
 
     /// <summary>Queues a disc change (0 accepted, negative refused).</summary>
     /// <param name="path">ISO/XISO, CHD or ZArchive image.</param>

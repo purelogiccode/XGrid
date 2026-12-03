@@ -1,0 +1,263 @@
+diff --git a/xemu/ui/xemu-window.h b/xemu/ui/xemu-window.h
+index 13dd00a3..e549c5a3 100644
+--- a/xemu/ui/xemu-window.h
++++ b/xemu/ui/xemu-window.h
+@@ -20,6 +20,26 @@ extern "C" {
+ /** Returns the core's main window, or NULL before it is created. */
+ SDL_Window *xemu_get_main_window(void);
+ 
++/** Requests the core window toggles its fullscreen state. */
++#define XEMU_FULLSCREEN_TOGGLE 0
++
++/** Requests the core window enters fullscreen. */
++#define XEMU_FULLSCREEN_ENTER 1
++
++/** Requests the core window leaves fullscreen. */
++#define XEMU_FULLSCREEN_LEAVE 2
++
++/**
++ * Queues a fullscreen change for the core's own window.
++ *
++ * Safe to call from any thread; the window loop applies it on the window
++ * thread. A request without a window (headless runs) is dropped there.
++ *
++ * @param mode One of the XEMU_FULLSCREEN_* values.
++ * @return True when the request was queued.
++ */
++bool xemu_request_fullscreen(int mode);
++
+ /** Returns true when the core is hosted in-process by the shell. */
+ bool xemu_is_library_mode(void);
+ 
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 60e49795..b52f747f 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -234,6 +234,7 @@ static bool alt_grab;
+ static bool ctrl_grab;
+ static int gui_saved_grab;
+ static int gui_fullscreen;
++static int gui_fullscreen_request = -1;
+ static int gui_grab_code = SDL_KMOD_LALT | SDL_KMOD_LCTRL;
+ static SDL_Cursor *sdl_cursor_normal;
+ static SDL_Cursor *sdl_cursor_hidden;
+@@ -491,14 +492,48 @@ static void toggle_full_screen(struct xemu_console *scon)
+     set_full_screen(scon, !gui_fullscreen);
+ }
+ 
+-static void xemu_toggle_fullscreen(void)
++static int xemu_is_fullscreen(void)
+ {
+-    toggle_full_screen(&scon_list[0]);
++    return gui_fullscreen;
+ }
+ 
+-static int xemu_is_fullscreen(void)
++bool xemu_request_fullscreen(int mode)
+ {
+-    return gui_fullscreen;
++    if (mode < XEMU_FULLSCREEN_TOGGLE || mode > XEMU_FULLSCREEN_LEAVE) {
++        return false;
++    }
++
++    qatomic_set(&gui_fullscreen_request, mode);
++    return true;
++}
++
++static void apply_fullscreen_request(void)
++{
++    int mode = qatomic_xchg(&gui_fullscreen_request, -1);
++
++    if (mode < XEMU_FULLSCREEN_TOGGLE || mode > XEMU_FULLSCREEN_LEAVE ||
++        num_outputs <= 0 || scon_list == NULL ||
++        scon_list[0].real_window == NULL) {
++        return;
++    }
++
++    switch (mode) {
++    case XEMU_FULLSCREEN_TOGGLE:
++        toggle_full_screen(&scon_list[0]);
++        break;
++    case XEMU_FULLSCREEN_ENTER:
++        if (!gui_fullscreen) {
++            toggle_full_screen(&scon_list[0]);
++        }
++        break;
++    case XEMU_FULLSCREEN_LEAVE:
++        if (gui_fullscreen) {
++            toggle_full_screen(&scon_list[0]);
++        }
++        break;
++    default:
++        break;
++    }
+ }
+ 
+ static int get_mod_state(void)
+@@ -552,6 +587,18 @@ static void handle_keydown(SDL_Event *ev)
+         return;
+     }
+ 
++    /*
++     * XGrid: the shell normally owns F11, but the core window receives the
++     * key when it has focus (separate-window launches). Toggle the same
++     * fullscreen state the WINDOW_FULLSCREEN command changes.
++     */
++    if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_F11) {
++        if (!ev->key.repeat) {
++            toggle_full_screen(scon);
++        }
++        return;
++    }
++
+     if (!scon->ignore_hotkeys && gui_key_modifier_pressed && !ev->key.repeat) {
+         switch (ev->key.scancode) {
+         case SDL_SCANCODE_2:
+@@ -2192,6 +2239,7 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
+             state->stop_sent = true;
+             qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
+         }
++        apply_fullscreen_request();
+         poll_events(scon);
+ 
+         /*
+diff --git a/xemu/xgrid-core/README.md b/xemu/xgrid-core/README.md
+index 5cbdf977..db72c80a 100644
+--- a/xemu/xgrid-core/README.md
++++ b/xemu/xgrid-core/README.md
+@@ -140,7 +140,9 @@ the guest timers, the Xbox TSC and the presented frame rate move together.
+ A separate core process reaches the same controls through the loopback control
+ channel. The registered `XGrid.SetSpeed` window message in `ui/xemu.c` remains
+ as a fallback, so the shell's Space / Fast-Forward control works in both hosting
+-modes.
++modes. `WINDOW FULLSCREEN <0|1|2>` (toggle, enter, leave) is a caller-thread
++command that sets an atomic request; the core's window loop applies it on the
++window thread, so a headless run drops it instead of touching SDL off-thread.
+ 
+ ### Disc change
+ 
+@@ -209,8 +211,8 @@ When `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` are set, `xemu_run()` calls
+ `xgrid_core_standalone_started()` and `xgrid_control_start()`. The channel binds
+ `127.0.0.1` on a random port, writes the port to the named file and accepts one
+ token-authenticated client. It reuses the in-process ABI for pause/step, speed,
+-snapshots, disc changes and memory units, so both hosting modes share one
+-implementation. The shell deletes stale port files at launch and the core
++fullscreen, snapshots, disc changes and memory units, so both hosting modes
++share one implementation. The shell deletes stale port files at launch and the core
+ removes the file when it stops. Video/input recording and guest memory still use
+ the in-process ABI.
+ 
+diff --git a/xemu/xgrid-core/abi/xgrid-core-internal.h b/xemu/xgrid-core/abi/xgrid-core-internal.h
+index fb765d1f..5fb7e0f2 100644
+--- a/xemu/xgrid-core/abi/xgrid-core-internal.h
++++ b/xemu/xgrid-core/abi/xgrid-core-internal.h
+@@ -20,6 +20,7 @@ int xgrid_internal_set_paused(int paused);
+ int xgrid_internal_frame_step(void);
+ int xgrid_internal_set_speed(int multiplier);
+ int xgrid_internal_get_speed(void);
++int xgrid_internal_set_fullscreen(int mode);
+ int xgrid_internal_request_screenshot(void);
+ void xgrid_internal_request_stop(void);
+ 
+diff --git a/xemu/xgrid-core/abi/xgrid-core.c b/xemu/xgrid-core/abi/xgrid-core.c
+index eaabbc62..9c050ddd 100644
+--- a/xemu/xgrid-core/abi/xgrid-core.c
++++ b/xemu/xgrid-core/abi/xgrid-core.c
+@@ -27,6 +27,7 @@
+ #include "ui/xemu-run.h"
+ #include "ui/xemu-settings.h"
+ #include "ui/xemu-snapshots.h"
++#include "ui/xemu-window.h"
+ #include "hw/xbox/smbus.h"
+ #include "hw/xbox/nv2a/nv2a.h"
+ #include "hw/xbox/nv2a/debug.h"
+@@ -1474,6 +1475,24 @@ int xgrid_internal_get_speed(void)
+     return xemu_get_speed_multiplier();
+ }
+ 
++/**
++ * Queues a fullscreen change for the core's own window and returns without
++ * waiting. The window loop applies the request; a headless run has no window
++ * and drops it. Mode values match the protocol command: 0 toggles, 1 enters,
++ * 2 leaves.
++ */
++int xgrid_internal_set_fullscreen(int mode)
++{
++    if (mode < 0 || mode > 2) {
++        return -2;
++    }
++    if (!qatomic_read(&g_running)) {
++        return -1;
++    }
++
++    return xemu_request_fullscreen(mode) ? 0 : -1;
++}
++
+ /*
+  * Public ABI shims.
+  *
+diff --git a/xemu/xgrid-core/command/xgrid-commands.c b/xemu/xgrid-core/command/xgrid-commands.c
+index 76aac50e..781dc9e1 100644
+--- a/xemu/xgrid-core/command/xgrid-commands.c
++++ b/xemu/xgrid-core/command/xgrid-commands.c
+@@ -345,6 +345,15 @@ static int xgrid_cmd_config_set(void *opaque, const XGridCommand *command,
+     return XGRID_STATUS_OK;
+ }
+ 
++static int xgrid_cmd_window_fullscreen(void *opaque,
++                                       const XGridCommand *command,
++                                       XGridCommandResult *result)
++{
++    (void)opaque;
++    result->value = xgrid_internal_set_fullscreen(command->args[0]);
++    return XGRID_STATUS_OK;
++}
++
+ static int xgrid_cmd_config_reset(void *opaque, const XGridCommand *command,
+                                   XGridCommandResult *result)
+ {
+@@ -434,4 +443,7 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
+                                  xgrid_cmd_config_set);
+     (void)xgrid_command_registry_register(registry, XGRID_CMD_CONFIG_RESET, "CONFIG", 0, 0,
+                                  xgrid_cmd_config_reset);
++    (void)xgrid_command_registry_register(registry, XGRID_CMD_WINDOW_FULLSCREEN,
++                                 "WINDOW", 1, 1,
++                                 xgrid_cmd_window_fullscreen);
+ }
+diff --git a/xemu/xgrid-core/control/xgrid-control.c b/xemu/xgrid-core/control/xgrid-control.c
+index 43e84292..e82a7943 100644
+--- a/xemu/xgrid-core/control/xgrid-control.c
++++ b/xemu/xgrid-core/control/xgrid-control.c
+@@ -659,6 +659,19 @@ static bool control_command(ControlClient *client, char *line)
+             keep_going = control_run(client, XGRID_CMD_STATS_SUBSCRIBE, 1,
+                                      &value, NULL, CONTROL_RESULT_PLAIN);
+         }
++    } else if (strcmp(parts[0], "WINDOW") == 0 && count == 3 &&
++               strcmp(parts[1], "FULLSCREEN") == 0) {
++        char *end = NULL;
++        long mode = g_ascii_strtoll(parts[2], &end, 10);
++        int32_t value;
++
++        if (end == parts[2] || *end != '\0' || mode < 0 || mode > 2) {
++            keep_going = control_write_error(client, -2);
++        } else {
++            value = (int32_t)mode;
++            keep_going = control_run(client, XGRID_CMD_WINDOW_FULLSCREEN, 1,
++                                     &value, NULL, CONTROL_RESULT_PLAIN);
++        }
+     } else {
+         keep_going = control_write_error(client, -2);
+     }
+diff --git a/xemu/xgrid-core/protocol/xgrid-protocol.h b/xemu/xgrid-core/protocol/xgrid-protocol.h
+index 08fcf482..3db33348 100644
+--- a/xemu/xgrid-core/protocol/xgrid-protocol.h
++++ b/xemu/xgrid-core/protocol/xgrid-protocol.h
+@@ -87,6 +87,8 @@ typedef enum XGridCommandId {
+     XGRID_CMD_CONFIG_SET = 41,
+     /** text: key to clear, or NULL to clear every command-layer value. */
+     XGRID_CMD_CONFIG_RESET = 42,
++    /** args[0]: 0 toggles, 1 enters, 2 leaves the core game window fullscreen. */
++    XGRID_CMD_WINDOW_FULLSCREEN = 50,
+     /** Upper bound; not a command. */
+     XGRID_CMD__COUNT
+ } XGridCommandId;

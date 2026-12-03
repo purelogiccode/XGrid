@@ -138,10 +138,13 @@ save state. See [Input recording and replay](input-recording.md).
 
 ## Fullscreen
 
-- **F11** toggles fullscreen; the toolbar's **Fullscreen** button also enters it.
-- Entering fullscreen while a game runs shows the game view.
-- The shell chrome is hidden and the console picture fills the screen.
-- **Esc** pauses a running game on the first press.
+- While a game runs in its own window, **F11**, the toolbar's **Fullscreen**
+  button and **Emulation → Fullscreen** toggle that game window. The request
+  goes to the core; the shell stays windowed.
+- The game window also handles **F11** itself when it has focus.
+- With no game running, **F11** toggles the shell instead: the shell chrome is
+  hidden and the library fills the screen.
+- In the fullscreen shell, **Esc** pauses a running game on the first press.
 - Press **Esc** again to stop the game and return to the library.
 - Press **Esc** once more to close XGrid from the library.
 

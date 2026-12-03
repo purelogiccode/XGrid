@@ -52,7 +52,7 @@ public partial class GameView : UserControl
     {
         if (TopLevel.GetTopLevel(this) is MainWindow window)
         {
-            window.ToggleFullscreen();
+            window.ToggleFullscreenForGame();
         }
     }
 }

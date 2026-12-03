@@ -234,6 +234,7 @@ static bool alt_grab;
 static bool ctrl_grab;
 static int gui_saved_grab;
 static int gui_fullscreen;
+static int gui_fullscreen_request = -1;
 static int gui_grab_code = SDL_KMOD_LALT | SDL_KMOD_LCTRL;
 static SDL_Cursor *sdl_cursor_normal;
 static SDL_Cursor *sdl_cursor_hidden;
@@ -491,14 +492,48 @@ static void toggle_full_screen(struct xemu_console *scon)
     set_full_screen(scon, !gui_fullscreen);
 }
 
-static void xemu_toggle_fullscreen(void)
-{
-    toggle_full_screen(&scon_list[0]);
-}
-
 static int xemu_is_fullscreen(void)
 {
     return gui_fullscreen;
+}
+
+bool xemu_request_fullscreen(int mode)
+{
+    if (mode < XEMU_FULLSCREEN_TOGGLE || mode > XEMU_FULLSCREEN_LEAVE) {
+        return false;
+    }
+
+    qatomic_set(&gui_fullscreen_request, mode);
+    return true;
+}
+
+static void apply_fullscreen_request(void)
+{
+    int mode = qatomic_xchg(&gui_fullscreen_request, -1);
+
+    if (mode < XEMU_FULLSCREEN_TOGGLE || mode > XEMU_FULLSCREEN_LEAVE ||
+        num_outputs <= 0 || scon_list == NULL ||
+        scon_list[0].real_window == NULL) {
+        return;
+    }
+
+    switch (mode) {
+    case XEMU_FULLSCREEN_TOGGLE:
+        toggle_full_screen(&scon_list[0]);
+        break;
+    case XEMU_FULLSCREEN_ENTER:
+        if (!gui_fullscreen) {
+            toggle_full_screen(&scon_list[0]);
+        }
+        break;
+    case XEMU_FULLSCREEN_LEAVE:
+        if (gui_fullscreen) {
+            toggle_full_screen(&scon_list[0]);
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 static int get_mod_state(void)
@@ -548,6 +583,18 @@ static void handle_keydown(SDL_Event *ev)
                                               ? 1
                                               : 4);
             xgrid_speed_key_down = true;
+        }
+        return;
+    }
+
+    /*
+     * XGrid: the shell normally owns F11, but the core window receives the
+     * key when it has focus (separate-window launches). Toggle the same
+     * fullscreen state the WINDOW_FULLSCREEN command changes.
+     */
+    if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_F11) {
+        if (!ev->key.repeat) {
+            toggle_full_screen(scon);
         }
         return;
     }
@@ -2192,6 +2239,7 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
             state->stop_sent = true;
             qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
         }
+        apply_fullscreen_request();
         poll_events(scon);
 
         /*

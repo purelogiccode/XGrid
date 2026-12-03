@@ -123,6 +123,37 @@ public sealed class PlaybackControllerTests
         Assert.Equal(1, controller.SpeedMultiplier);
     }
 
+    [Fact]
+    public void ToggleFullscreen_ForwardsTheRequestToTheCoreWindow()
+    {
+        var playback = new FakePlayback();
+        var controller = new PlaybackController(playback);
+
+        Assert.True(controller.TryToggleFullscreen(out string problem));
+        Assert.Empty(problem);
+        Assert.Equal(1, playback.FullscreenRequests);
+    }
+
+    [Fact]
+    public void ToggleFullscreen_ReportsARefusedRequest()
+    {
+        var playback = new FakePlayback { Accept = false, Refusal = "The core game window is not ready." };
+        var controller = new PlaybackController(playback);
+
+        Assert.False(controller.TryToggleFullscreen(out string problem));
+        Assert.Equal("The core game window is not ready.", problem);
+        Assert.Equal(1, playback.FullscreenRequests);
+    }
+
+    [Fact]
+    public void ToggleFullscreen_WithoutACoreReportsTheHostingRequirement()
+    {
+        var controller = new PlaybackController(null);
+
+        Assert.False(controller.TryToggleFullscreen(out string problem));
+        Assert.Equal("Pause control is not available for this core.", problem);
+    }
+
     private sealed class FakePlayback : ICorePlayback
     {
         public bool Accept { get; set; } = true;
@@ -136,6 +167,8 @@ public sealed class PlaybackControllerTests
         public int SpeedMultiplier { get; set; } = 1;
 
         public int Steps { get; private set; }
+
+        public int FullscreenRequests { get; private set; }
 
         public bool TrySetPaused(bool paused, out string problem)
         {
@@ -154,6 +187,13 @@ public sealed class PlaybackControllerTests
         public bool TrySetSpeed(int multiplier, out string problem)
         {
             SpeedRequests.Add(multiplier);
+            problem = Accept ? string.Empty : Refusal;
+            return Accept;
+        }
+
+        public bool TryToggleFullscreen(out string problem)
+        {
+            FullscreenRequests++;
             problem = Accept ? string.Empty : Refusal;
             return Accept;
         }

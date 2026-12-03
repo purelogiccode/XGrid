@@ -85,10 +85,10 @@ core control channel. Press `Ctrl+E` to eject, or `F5` to power off.
 | `F6` / `F7` | Quick save / quick load |
 | `F8` | Screenshot |
 | `F9` / `Ctrl+F9` | Start or stop recording / save instant replay |
-| `F11` | Fullscreen |
+| `F11` | Fullscreen on the running game's window, or the shell when idle |
 | `Space` | Toggle 4× fast-forward |
 | `Ctrl+O` / `Ctrl+E` | Open or swap a disc / eject |
-| `Esc` | Pause and leave fullscreen; stop the game; close XGrid |
+| `Esc` | Pause and leave shell fullscreen; stop the game; close XGrid |
 
 See [Keyboard shortcuts](../reference/shortcuts.md) and
 [Controllers and input](../guides/input.md).

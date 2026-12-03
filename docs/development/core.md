@@ -123,9 +123,11 @@ an optional text argument. The result carries a dispatcher status, an integer
 value and borrowed data/text. The dispatcher validates the request and runs the
 same handler the loopback control channel uses. A command declares CALLER or
 MAIN; a MAIN command is scheduled on the core main loop when the caller is
-another thread. The pause, step, speed,
-screenshot, snapshot, disc, memory-card and statistics exports are shims over
-that command. Only the paused-state query remains direct.
+another thread. The pause, step, speed, screenshot, snapshot, disc, memory-card
+and statistics exports are shims over that command. Only the paused-state query
+remains direct. Fullscreen is a command-only operation: it sets an atomic
+request that the window loop applies on the window thread, so SDL is never
+called off-thread.
 
 The process context (`xgrid-core/context/xgrid-context.h`) owns the command
 registry, the event ring, the settings resolver and the

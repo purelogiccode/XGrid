@@ -62,5 +62,19 @@ public sealed class InProcessPlayback : ICorePlayback
     }
 
     /// <inheritdoc />
+    public bool TryToggleFullscreen(out string problem)
+    {
+        int status = _core.RequestFullscreen(0);
+        problem = status switch
+        {
+            0 => string.Empty,
+            -1 => "The emulator is not running.",
+            -2 => "The core refused the fullscreen mode.",
+            _ => $"The emulator refused the fullscreen request (status {status}).",
+        };
+        return status == 0;
+    }
+
+    /// <inheritdoc />
     public int SpeedMultiplier => _core.Speed;
 }

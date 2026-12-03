@@ -28,8 +28,8 @@ important shortcuts are:
 | `F6` / `F7` | Quick save / quick load |
 | `F8` | Save a screenshot |
 | `F9` / `Ctrl+F9` | Start or stop recording / save instant replay |
-| `F11` | Toggle fullscreen |
-| `Esc` | Pause and leave fullscreen; stop the game and show the library; close the shell |
+| `F11` | Toggle fullscreen on the running game's window, or the shell when idle |
+| `Esc` | Pause and leave shell fullscreen; stop the game and show the library; close the shell |
 | `Ctrl+O` / `Ctrl+E` | Open or swap a disc / eject |
 | `Space` | Toggle 4× fast-forward while running |
 
@@ -58,8 +58,9 @@ handler ignores input while a text control has focus.
   or use **Select all** and **Copy** on the Activity page.
 - The display can be scaled with the resolution-scale and window-size controls;
   the shell layout follows the desktop scale factor.
-- Fullscreen hides the shell chrome, not the console picture. The core draws no
-  overlay, so the picture is exactly what the console rendered and filtered.
+- Shell fullscreen hides the shell chrome, not the console picture. The core
+  draws no overlay, so the picture is exactly what the console rendered and
+  filtered.
 
 ## Screen readers
 

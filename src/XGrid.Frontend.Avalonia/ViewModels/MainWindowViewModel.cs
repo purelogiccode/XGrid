@@ -1583,6 +1583,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Toggles fullscreen on the core's own game window when the picture is
+    /// presented outside the shell.
+    /// </summary>
+    /// <returns>
+    /// True when the separate game window handled the request, so the shell
+    /// window must not change its own fullscreen state. False when the shell
+    /// owns the picture and should toggle its window instead.
+    /// </returns>
+    public bool TryToggleGameFullscreen()
+    {
+        if (!IsRunning || !_core.UsesSeparateWindow)
+        {
+            return false;
+        }
+
+        PlaybackController? playback = _playback;
+        string problem = playback is null ? "Fullscreen control is not available." : string.Empty;
+        if (playback is null || !playback.TryToggleFullscreen(out problem))
+        {
+            AddLog(
+                LogLevel.Warning,
+                "Could not toggle the game window fullscreen: " + problem,
+                reportBug: false);
+            ShowToast(problem);
+
+            // The request belongs to the game window even when the core
+            // refused it; fullscreening the shell instead would hide the
+            // controls and leave the game window unchanged.
+            return true;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Turns 4x fast-forward on or off. The status bar shows the active pace so
     /// the state is never silent.
     /// </summary>

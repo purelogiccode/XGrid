@@ -27,6 +27,7 @@
 #include "ui/xemu-run.h"
 #include "ui/xemu-settings.h"
 #include "ui/xemu-snapshots.h"
+#include "ui/xemu-window.h"
 #include "hw/xbox/smbus.h"
 #include "hw/xbox/nv2a/nv2a.h"
 #include "hw/xbox/nv2a/debug.h"
@@ -1472,6 +1473,24 @@ int xgrid_internal_set_speed(int multiplier)
 int xgrid_internal_get_speed(void)
 {
     return xemu_get_speed_multiplier();
+}
+
+/**
+ * Queues a fullscreen change for the core's own window and returns without
+ * waiting. The window loop applies the request; a headless run has no window
+ * and drops it. Mode values match the protocol command: 0 toggles, 1 enters,
+ * 2 leaves.
+ */
+int xgrid_internal_set_fullscreen(int mode)
+{
+    if (mode < 0 || mode > 2) {
+        return -2;
+    }
+    if (!qatomic_read(&g_running)) {
+        return -1;
+    }
+
+    return xemu_request_fullscreen(mode) ? 0 : -1;
 }
 
 /*

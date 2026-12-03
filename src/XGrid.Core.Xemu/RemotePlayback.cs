@@ -57,6 +57,13 @@ internal sealed class RemotePlayback : ICorePlayback
     }
 
     /// <inheritdoc />
+    public bool TryToggleFullscreen(out string problem)
+    {
+        ControlResponse response = _client.Send("WINDOW FULLSCREEN 0");
+        return Describe(response, "fullscreen", out problem);
+    }
+
+    /// <inheritdoc />
     public int SpeedMultiplier
     {
         get
