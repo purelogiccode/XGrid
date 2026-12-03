@@ -1408,6 +1408,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             throw;
         }
 
+        _core.TrySubscribeStatistics(100);
+
         _activeCorePath = launch.CorePath;
         _activeCoreVersion = CoreCapabilities.Read(launch.CorePath)?.Version ?? string.Empty;
         _activeHddPath = launch.HddPath;
@@ -3641,6 +3643,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         Dispatcher.UIThread.Post(() =>
         {
+            if (coreEvent.Code == CoreEventCode.StatsTick)
+            {
+                PollCoreStatistics();
+                return;
+            }
+
             LogLevel level = coreEvent.Level switch
             {
                 CoreEventLevel.Error => LogLevel.Error,
@@ -3789,7 +3797,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollDiscChange();
         PollRecording();
         PollInputRecording();
-        PollCoreStatistics();
         SyncFastForwardFromCore();
         string? status = _netplay?.StatusText ?? _chihiroLink?.StatusText;
         if (status is not null

@@ -420,6 +420,21 @@ XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats);
 XGRID_CORE_EXPORT int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats,
                                               uint32_t size);
 
+/**
+ * Selects the statistics tick interval in milliseconds. 0 disables ticks.
+ *
+ * @return 0 on success, -1 for a value outside 0..60000.
+ */
+XGRID_CORE_EXPORT int xgrid_core_stats_subscribe(int interval_ms);
+
+/**
+ * Emits one statistics tick when the selected interval has elapsed.
+ *
+ * The display path calls this after presenting a frame; it is a no-op while
+ * statistics ticks are disabled.
+ */
+XGRID_CORE_EXPORT void xgrid_core_stats_tick(void);
+
 /*
  * Playback control.
  *

@@ -1408,6 +1408,7 @@ static bool gl_render_frame(struct xemu_console *scon)
         ASSERT_NO_GL_ERROR();
     }
 
+    xgrid_core_stats_tick();
     qatomic_set(&rendering, false);
 
 #if DEBUG_XEMU_C

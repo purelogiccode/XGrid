@@ -1,0 +1,185 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index f0f57949..7b171efd 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -1408,6 +1408,7 @@ static bool gl_render_frame(struct xemu_console *scon)
+         ASSERT_NO_GL_ERROR();
+     }
+ 
++    xgrid_core_stats_tick();
+     qatomic_set(&rendering, false);
+ 
+ #if DEBUG_XEMU_C
+diff --git a/xemu/xgrid-core/abi-baseline.json b/xemu/xgrid-core/abi-baseline.json
+index 6493cf94..8b1a4030 100644
+--- a/xemu/xgrid-core/abi-baseline.json
++++ b/xemu/xgrid-core/abi-baseline.json
+@@ -61,6 +61,8 @@
+     "xgrid_core_snapshot_save",
+     "xgrid_core_snapshot_status",
+     "xgrid_core_start",
++    "xgrid_core_stats_subscribe",
++    "xgrid_core_stats_tick",
+     "xgrid_core_version",
+     "xgrid_core_xmu_attach",
+     "xgrid_core_xmu_attached",
+diff --git a/xemu/xgrid-core/abi/xgrid-core.c b/xemu/xgrid-core/abi/xgrid-core.c
+index 65707bca..7109a1e0 100644
+--- a/xemu/xgrid-core/abi/xgrid-core.c
++++ b/xemu/xgrid-core/abi/xgrid-core.c
+@@ -55,6 +55,8 @@ static QemuThread g_thread;
+ static bool g_thread_created;
+ static bool g_started;
+ static bool g_running;
++static int g_stats_interval_ms;
++static gint64 g_stats_next_us;
+ static int g_exit_code;
+ static int g_requested_speed = 1;
+ static char **g_argv;
+@@ -1047,6 +1049,40 @@ XGRID_CORE_EXPORT const char *xgrid_core_input_error(void)
+     return xgrid_input_record_error();
+ }
+ 
++XGRID_CORE_EXPORT int xgrid_core_stats_subscribe(int interval_ms)
++{
++    if (interval_ms < 0 || interval_ms > 60000) {
++        return -1;
++    }
++
++    qatomic_set(&g_stats_interval_ms, interval_ms);
++    qatomic_set(&g_stats_next_us,
++                g_get_monotonic_time() + (gint64)interval_ms * 1000);
++    return 0;
++}
++
++XGRID_CORE_EXPORT void xgrid_core_stats_tick(void)
++{
++    int interval = qatomic_read(&g_stats_interval_ms);
++    gint64 now;
++    gint64 next;
++
++    if (interval <= 0 || !qatomic_read(&g_running)) {
++        return;
++    }
++
++    now = g_get_monotonic_time();
++    next = qatomic_read(&g_stats_next_us);
++    if (now < next) {
++        return;
++    }
++
++    qatomic_set(&g_stats_next_us, now + (gint64)interval * 1000);
++    xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
++                          XGRID_EVENT_CODE_STATS_TICK, "stats", interval,
++                          "stats tick");
++}
++
+ int xgrid_internal_get_stats(XGridCoreStats *stats)
+ {
+     struct xbe *xbe;
+diff --git a/xemu/xgrid-core/abi/xgrid-core.h b/xemu/xgrid-core/abi/xgrid-core.h
+index 7f0e2bc7..e259fd96 100644
+--- a/xemu/xgrid-core/abi/xgrid-core.h
++++ b/xemu/xgrid-core/abi/xgrid-core.h
+@@ -420,6 +420,21 @@ XGRID_CORE_EXPORT int xgrid_core_get_stats(XGridCoreStats *stats);
+ XGRID_CORE_EXPORT int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats,
+                                               uint32_t size);
+ 
++/**
++ * Selects the statistics tick interval in milliseconds. 0 disables ticks.
++ *
++ * @return 0 on success, -1 for a value outside 0..60000.
++ */
++XGRID_CORE_EXPORT int xgrid_core_stats_subscribe(int interval_ms);
++
++/**
++ * Emits one statistics tick when the selected interval has elapsed.
++ *
++ * The display path calls this after presenting a frame; it is a no-op while
++ * statistics ticks are disabled.
++ */
++XGRID_CORE_EXPORT void xgrid_core_stats_tick(void);
++
+ /*
+  * Playback control.
+  *
+diff --git a/xemu/xgrid-core/command/xgrid-commands.c b/xemu/xgrid-core/command/xgrid-commands.c
+index efa998bc..76aac50e 100644
+--- a/xemu/xgrid-core/command/xgrid-commands.c
++++ b/xemu/xgrid-core/command/xgrid-commands.c
+@@ -300,6 +300,16 @@ static int xgrid_cmd_stats(void *opaque, const XGridCommand *command,
+     return XGRID_STATUS_OK;
+ }
+ 
++static int xgrid_cmd_stats_subscribe(void *opaque,
++                                     const XGridCommand *command,
++                                     XGridCommandResult *result)
++{
++    (void)opaque;
++
++    result->value = xgrid_core_stats_subscribe(command->args[0]);
++    return result->value == 0 ? XGRID_STATUS_OK : XGRID_STATUS_BAD_ARGUMENT;
++}
++
+ static int xgrid_cmd_config_get(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+ {
+@@ -413,6 +423,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
+                                  xgrid_cmd_xmu_path);
+     (void)xgrid_command_registry_register(registry, XGRID_CMD_STATS, "STATS", 0, 0,
+                                  xgrid_cmd_stats);
++    (void)xgrid_command_registry_register(registry, XGRID_CMD_STATS_SUBSCRIBE,
++                                 "STATS_SUBSCRIBE", 1, 1,
++                                 xgrid_cmd_stats_subscribe);
+     (void)xgrid_command_registry_register(registry, XGRID_CMD_EVENTS, "EVENTS", 0, 1,
+                                  xgrid_cmd_events);
+     (void)xgrid_command_registry_register(registry, XGRID_CMD_CONFIG_GET, "CONFIG", 0, 0,
+diff --git a/xemu/xgrid-core/control/xgrid-control.c b/xemu/xgrid-core/control/xgrid-control.c
+index 797084bb..43e84292 100644
+--- a/xemu/xgrid-core/control/xgrid-control.c
++++ b/xemu/xgrid-core/control/xgrid-control.c
+@@ -646,6 +646,19 @@ static bool control_command(ControlClient *client, char *line)
+     } else if (strcmp(parts[0], "STATS") == 0 && count == 1) {
+         keep_going = control_run(client, XGRID_CMD_STATS, 0, NULL, NULL,
+                                  CONTROL_RESULT_DATA);
++    } else if (strcmp(parts[0], "STATS_SUBSCRIBE") == 0 && count == 2) {
++        char *end = NULL;
++        long interval = g_ascii_strtoll(parts[1], &end, 10);
++        int32_t value;
++
++        if (end == parts[1] || *end != '\0' || interval < 0 ||
++            interval > 60000) {
++            keep_going = control_write_error(client, -2);
++        } else {
++            value = (int32_t)interval;
++            keep_going = control_run(client, XGRID_CMD_STATS_SUBSCRIBE, 1,
++                                     &value, NULL, CONTROL_RESULT_PLAIN);
++        }
+     } else {
+         keep_going = control_write_error(client, -2);
+     }
+diff --git a/xemu/xgrid-core/events/xgrid-events.h b/xemu/xgrid-core/events/xgrid-events.h
+index b52b9fb4..e5703b58 100644
+--- a/xemu/xgrid-core/events/xgrid-events.h
++++ b/xemu/xgrid-core/events/xgrid-events.h
+@@ -68,6 +68,7 @@ typedef enum XGridEventCode {
+     XGRID_EVENT_CODE_CRASH = 8,
+     XGRID_EVENT_CODE_MACHINE_CLAIMED = 9,
+     XGRID_EVENT_CODE_LIFECYCLE_FAILED = 10,
++    XGRID_EVENT_CODE_STATS_TICK = 11,
+     XGRID_EVENT_CODE__COUNT
+ } XGridEventCode;
+ 
+diff --git a/xemu/xgrid-core/protocol/xgrid-protocol.h b/xemu/xgrid-core/protocol/xgrid-protocol.h
+index 07db5c4b..08fcf482 100644
+--- a/xemu/xgrid-core/protocol/xgrid-protocol.h
++++ b/xemu/xgrid-core/protocol/xgrid-protocol.h
+@@ -41,6 +41,8 @@ typedef enum XGridCommandId {
+     XGRID_CMD_STOP = 6,
+     /** Returns XGridCoreStatsEx in the result data. */
+     XGRID_CMD_STATS = 7,
++    /** args[0]: statistics tick interval in milliseconds, 0 disables. */
++    XGRID_CMD_STATS_SUBSCRIBE = 9,
+     /** args[0]: last seen sequence; returns a JSON array in the result data. */
+     XGRID_CMD_EVENTS = 8,
+     /** Asks the main loop to refresh the snapshot list. */

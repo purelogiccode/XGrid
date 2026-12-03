@@ -245,6 +245,27 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySubscribeStatistics(int intervalMs)
+    {
+        if (intervalMs < 0 || intervalMs > 60000)
+        {
+            return false;
+        }
+
+        try
+        {
+            ControlResponse response =
+                _control.Send($"STATS_SUBSCRIBE {intervalMs}");
+            return response.Ok;
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+        {
+            Log.Debug(exception, "The statistics subscription could not be sent");
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
     public bool TryRequestScreenshot()
     {
         try

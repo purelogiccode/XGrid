@@ -646,6 +646,19 @@ static bool control_command(ControlClient *client, char *line)
     } else if (strcmp(parts[0], "STATS") == 0 && count == 1) {
         keep_going = control_run(client, XGRID_CMD_STATS, 0, NULL, NULL,
                                  CONTROL_RESULT_DATA);
+    } else if (strcmp(parts[0], "STATS_SUBSCRIBE") == 0 && count == 2) {
+        char *end = NULL;
+        long interval = g_ascii_strtoll(parts[1], &end, 10);
+        int32_t value;
+
+        if (end == parts[1] || *end != '\0' || interval < 0 ||
+            interval > 60000) {
+            keep_going = control_write_error(client, -2);
+        } else {
+            value = (int32_t)interval;
+            keep_going = control_run(client, XGRID_CMD_STATS_SUBSCRIBE, 1,
+                                     &value, NULL, CONTROL_RESULT_PLAIN);
+        }
     } else {
         keep_going = control_write_error(client, -2);
     }

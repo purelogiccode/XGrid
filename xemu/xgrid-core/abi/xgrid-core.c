@@ -55,6 +55,8 @@ static QemuThread g_thread;
 static bool g_thread_created;
 static bool g_started;
 static bool g_running;
+static int g_stats_interval_ms;
+static gint64 g_stats_next_us;
 static int g_exit_code;
 static int g_requested_speed = 1;
 static char **g_argv;
@@ -1045,6 +1047,40 @@ XGRID_CORE_EXPORT int xgrid_core_input_play_state(void)
 XGRID_CORE_EXPORT const char *xgrid_core_input_error(void)
 {
     return xgrid_input_record_error();
+}
+
+XGRID_CORE_EXPORT int xgrid_core_stats_subscribe(int interval_ms)
+{
+    if (interval_ms < 0 || interval_ms > 60000) {
+        return -1;
+    }
+
+    qatomic_set(&g_stats_interval_ms, interval_ms);
+    qatomic_set(&g_stats_next_us,
+                g_get_monotonic_time() + (gint64)interval_ms * 1000);
+    return 0;
+}
+
+XGRID_CORE_EXPORT void xgrid_core_stats_tick(void)
+{
+    int interval = qatomic_read(&g_stats_interval_ms);
+    gint64 now;
+    gint64 next;
+
+    if (interval <= 0 || !qatomic_read(&g_running)) {
+        return;
+    }
+
+    now = g_get_monotonic_time();
+    next = qatomic_read(&g_stats_next_us);
+    if (now < next) {
+        return;
+    }
+
+    qatomic_set(&g_stats_next_us, now + (gint64)interval * 1000);
+    xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                          XGRID_EVENT_CODE_STATS_TICK, "stats", interval,
+                          "stats tick");
 }
 
 int xgrid_internal_get_stats(XGridCoreStats *stats)

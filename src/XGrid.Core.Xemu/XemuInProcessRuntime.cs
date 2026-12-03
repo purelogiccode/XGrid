@@ -141,6 +141,12 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySubscribeStatistics(int intervalMs)
+    {
+        return _core.TrySubscribeStatistics(intervalMs);
+    }
+
+    /// <inheritdoc />
     public void Start()
     {
         IReadOnlyList<string> extra = XemuCoreProcess.BuildExtraArguments(_settings);

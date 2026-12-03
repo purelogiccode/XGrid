@@ -134,6 +134,9 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int ExtendedStatisticsDelegate(ref ExtendedCoreStatistics stats, uint size);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int StatsSubscribeDelegate(int intervalMs);
+
     private readonly IntPtr _library;
     private readonly StartDelegate _start;
     private readonly StopDelegate _requestStop;
@@ -199,6 +202,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly NoArgStringDelegate? _inputError;
     private readonly StatisticsDelegate? _getStats;
     private readonly ExtendedStatisticsDelegate? _getExtendedStats;
+    private readonly StatsSubscribeDelegate? _statsSubscribe;
     private bool _started;
     private bool _disposed;
 
@@ -294,6 +298,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             _inputError = TryGet<NoArgStringDelegate>("xgrid_core_input_error");
             _getStats = TryGet<StatisticsDelegate>("xgrid_core_get_stats");
             _getExtendedStats = TryGet<ExtendedStatisticsDelegate>("xgrid_core_get_stats_ex");
+            _statsSubscribe = TryGet<StatsSubscribeDelegate>("xgrid_core_stats_subscribe");
         }
         catch (Exception exception)
         {
@@ -705,6 +710,15 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
         }
 
         return false;
+    }
+
+    /// <summary>Selects the core-driven statistics tick interval.</summary>
+    /// <param name="intervalMs">Tick interval in milliseconds; zero disables.</param>
+    /// <returns>True when the core accepted the interval.</returns>
+    public bool TrySubscribeStatistics(int intervalMs)
+    {
+        return !_disposed && _statsSubscribe is not null &&
+               _statsSubscribe(intervalMs) == 0;
     }
 
     /// <summary>Starts a live core-side recording.</summary>

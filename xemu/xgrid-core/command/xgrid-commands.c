@@ -300,6 +300,16 @@ static int xgrid_cmd_stats(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_stats_subscribe(void *opaque,
+                                     const XGridCommand *command,
+                                     XGridCommandResult *result)
+{
+    (void)opaque;
+
+    result->value = xgrid_core_stats_subscribe(command->args[0]);
+    return result->value == 0 ? XGRID_STATUS_OK : XGRID_STATUS_BAD_ARGUMENT;
+}
+
 static int xgrid_cmd_config_get(void *opaque, const XGridCommand *command,
                                 XGridCommandResult *result)
 {
@@ -413,6 +423,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                  xgrid_cmd_xmu_path);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_STATS, "STATS", 0, 0,
                                  xgrid_cmd_stats);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_STATS_SUBSCRIBE,
+                                 "STATS_SUBSCRIBE", 1, 1,
+                                 xgrid_cmd_stats_subscribe);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_EVENTS, "EVENTS", 0, 1,
                                  xgrid_cmd_events);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_CONFIG_GET, "CONFIG", 0, 0,

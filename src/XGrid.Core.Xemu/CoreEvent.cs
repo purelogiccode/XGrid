@@ -67,6 +67,9 @@ public static class CoreEventCode
 
     /// <summary>A lifecycle phase failed.</summary>
     public const uint LifecycleFailed = 10;
+
+    /// <summary>The core's statistics tick interval elapsed.</summary>
+    public const uint StatsTick = 11;
 }
 
 /// <summary>

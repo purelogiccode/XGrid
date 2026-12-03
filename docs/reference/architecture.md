@@ -247,7 +247,9 @@ and inline-draw counters.
 The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it
 never samples the picture. A separate process reaches the same snapshots over
-the control channel's `STATS` command. An older core returns only the original
+the control channel's `STATS` command. `STATS_SUBSCRIBE` selects a core-side
+tick interval; the shell refreshes on the resulting `stats tick` event instead
+of polling on a fixed UI timer. An older core returns only the original
 snapshot.
 
 ## Save states

@@ -360,10 +360,11 @@ second returns a clean policy error); no new file reads a global directly.
       *Status:* the event is written as a durable JSON sidecar beside the dump
       (`type: 3`, `level: 2`, `code: 8`); the in-memory ring cannot survive the
       crashing process.
-- [ ] **D5. Stats cadence.** The shell subscribes at a chosen rate; no
+- [x] **D5. Stats cadence.** The shell subscribes at a chosen rate; no
       per-frame polling from the host.
-      *Status:* the shell polls `STATS` at 100 ms for the status bar; a
-      subscription event/cadence is still pending.
+      *Status:* `STATS_SUBSCRIBE` selects the core tick interval. The core
+      emits one `stats tick` event when it elapses, and the shell refreshes the
+      status bar from that event instead of polling `STATS` on the UI timer.
 
 **Acceptance:** a single test can assert on events for a failed launch,
 a renderer fallback and a crash, without scraping stderr.
@@ -458,7 +459,7 @@ vice versa; the check fails on a violation.
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
 | B. Frame sink | B1–B3, B6, B7 (GL) | B4, B5, B8 | — |
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
-| D. Events/logs | D1–D4 | — | D5 |
+| D. Events/logs | D1–D5 | — | — |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
 | G. Safety | — | G3 (Windows/POSIX reports exist) | G1, G2, G4 |
@@ -485,8 +486,8 @@ already in the product path.
    game.
 3. **F2 host audio** - move the QEMU audio drivers and APU monitor behind one
    host interface; this is the remaining audio work.
-4. **D5, E, F1/F3/F4, G, H** - stats cadence, core media probing, the remaining
-   host boundaries, safety and release work.
+4. **E, F1/F3/F4, G, H** - core media probing, the remaining host boundaries,
+   safety and release work.
 
 ## Definition of done
 

@@ -80,6 +80,14 @@ public interface IXemuCoreRuntime : IDisposable
     /// <param name="stats">Receives the snapshot when the call succeeds.</param>
     bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats);
 
+    /// <summary>
+    /// Selects the core-driven statistics tick interval. Zero disables ticks.
+    /// Returns false when this hosting mode or core build does not support
+    /// subscriptions.
+    /// </summary>
+    /// <param name="intervalMs">Tick interval in milliseconds.</param>
+    bool TrySubscribeStatistics(int intervalMs);
+
     /// <summary>Starts the machine.</summary>
     void Start();
 

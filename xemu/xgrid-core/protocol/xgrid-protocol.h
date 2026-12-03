@@ -41,6 +41,8 @@ typedef enum XGridCommandId {
     XGRID_CMD_STOP = 6,
     /** Returns XGridCoreStatsEx in the result data. */
     XGRID_CMD_STATS = 7,
+    /** args[0]: statistics tick interval in milliseconds, 0 disables. */
+    XGRID_CMD_STATS_SUBSCRIBE = 9,
     /** args[0]: last seen sequence; returns a JSON array in the result data. */
     XGRID_CMD_EVENTS = 8,
     /** Asks the main loop to refresh the snapshot list. */

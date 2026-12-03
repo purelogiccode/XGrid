@@ -166,6 +166,16 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime.TryGetExtendedCoreStatistics(out stats);
     }
 
+    /// <summary>
+    /// Selects the core-driven statistics tick interval.
+    /// </summary>
+    /// <param name="intervalMs">Tick interval in milliseconds; zero disables.</param>
+    /// <returns>True when the running core accepted the interval.</returns>
+    public bool TrySubscribeStatistics(int intervalMs)
+    {
+        return _runtime?.TrySubscribeStatistics(intervalMs) == true;
+    }
+
     /// <summary>Gets the process id that hosts the core, or 0.</summary>
     public int ProcessId => _runtime?.ProcessId ?? 0;
 

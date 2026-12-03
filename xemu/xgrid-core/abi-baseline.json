@@ -61,6 +61,8 @@
     "xgrid_core_snapshot_save",
     "xgrid_core_snapshot_status",
     "xgrid_core_start",
+    "xgrid_core_stats_subscribe",
+    "xgrid_core_stats_tick",
     "xgrid_core_version",
     "xgrid_core_xmu_attach",
     "xgrid_core_xmu_attached",
