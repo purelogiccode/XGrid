@@ -29,6 +29,25 @@ internal static class Program
     private static readonly string Version =
         (typeof(Program).Assembly.GetName().Version ?? new Version(0, 0, 0)).ToString(3);
 
+    /// <summary>
+    /// Logs a handled command-line failure without submitting a bug report. A
+    /// bad path, an image that is not XDVDFS/FATX, a truncated snapshot or a
+    /// malformed option is input the user can correct; it belongs in the
+    /// rolling log and the console, but it is not a product defect.
+    /// </summary>
+    private static void LogExpectedError(string message)
+    {
+        Log.ForContext(DiagnosticsOptions.SuppressBugReportProperty, true)
+            .Error("{Message}", message);
+    }
+
+    /// <summary>Logs a handled environment or command-line warning without a bug report.</summary>
+    private static void LogExpectedWarning(string message)
+    {
+        Log.ForContext(DiagnosticsOptions.SuppressBugReportProperty, true)
+            .Warning("{Message}", message);
+    }
+
     private static int Main(string[] args)
     {
         DiagnosticsOptions diagnostics = DiagnosticsOptions.CreateDefault(Version);
@@ -72,7 +91,7 @@ internal static class Program
                     return Disc(args);
                 default:
                     Console.Error.WriteLine($"Unknown command: {args[0]}");
-                    Log.Warning("Unknown command: {Command}", args[0]);
+                    LogExpectedWarning($"Unknown command: {args[0]}");
                     PrintUsage();
                     return 1;
             }
@@ -520,7 +539,8 @@ internal static class Program
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
-                    Log.Warning("{Message}", $"APU live audio unavailable: {exception.Message} (use --audio-out)");
+                    LogExpectedWarning(
+                        $"APU live audio unavailable: {exception.Message} (use --audio-out)");
                 }
             }
 
@@ -726,12 +746,12 @@ internal static class Program
                 }
                 catch (InvalidDataException exception)
                 {
-                    Log.Error("{Message}", $"Cannot load snapshot: {exception.Message}");
+                    LogExpectedError($"Cannot load snapshot: {exception.Message}");
                     return 6;
                 }
                 catch (EndOfStreamException)
                 {
-                    Log.Error("Cannot load snapshot: {Path} is truncated.", loadStatePath);
+                    LogExpectedError($"Cannot load snapshot: {loadStatePath} is truncated.");
                     return 6;
                 }
 
@@ -1085,7 +1105,7 @@ internal static class Program
                 }
                 catch (IOException exception)
                 {
-                    Log.Error("{Message}", $"Cannot save snapshot: {exception.Message}");
+                    LogExpectedError($"Cannot save snapshot: {exception.Message}");
                     return 6;
                 }
 
@@ -1109,7 +1129,7 @@ internal static class Program
                 }
                 catch (FormatException)
                 {
-                    Log.Error("Invalid --net-inject hex (expected even-length hex bytes)");
+                    LogExpectedError("Invalid --net-inject hex (expected even-length hex bytes)");
                     return 1;
                 }
 
@@ -1267,7 +1287,7 @@ internal static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Log.Error("{Message}", $"Cannot read firmware: {exception.Message}");
+            LogExpectedError($"Cannot read firmware: {exception.Message}");
             CloseAudio();
             return 4;
         }
@@ -1387,7 +1407,7 @@ internal static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Log.Error("{Message}", $"Cannot read test ROM: {exception.Message}");
+            LogExpectedError($"Cannot read test ROM: {exception.Message}");
             return 4;
         }
 
@@ -1413,7 +1433,7 @@ internal static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Log.Error("{Message}", $"Cannot attach media: {exception.Message}");
+            LogExpectedError($"Cannot attach media: {exception.Message}");
             return 4;
         }
 
@@ -1424,7 +1444,7 @@ internal static class Program
         }
         catch (ArgumentException exception)
         {
-            Log.Error("{Message}", $"Cannot load test ROM: {exception.Message}");
+            LogExpectedError($"Cannot load test ROM: {exception.Message}");
             return 1;
         }
 
@@ -2624,7 +2644,7 @@ internal static class Program
                                               or InvalidDataException or FileNotFoundException
                                               or DirectoryNotFoundException)
         {
-            Log.Error("{Message}", $"FATX error: {exception.Message}");
+            LogExpectedError($"FATX error: {exception.Message}");
             return 4;
         }
     }
@@ -2674,7 +2694,7 @@ internal static class Program
                                               or DirectoryNotFoundException)
         {
             Console.Error.WriteLine();
-            Log.Error("{Message}", $"Chihiro netboot conversion failed: {exception.Message}");
+            LogExpectedError($"Chihiro netboot conversion failed: {exception.Message}");
             return 4;
         }
     }
@@ -2729,7 +2749,7 @@ internal static class Program
                                               or CryptographicException)
         {
             Console.Error.WriteLine();
-            Log.Error("{Message}", $"Chihiro Redump conversion failed: {exception.Message}");
+            LogExpectedError($"Chihiro Redump conversion failed: {exception.Message}");
             return 4;
         }
     }
@@ -2804,7 +2824,7 @@ internal static class Program
                                               or InvalidDataException or FileNotFoundException
                                               or DirectoryNotFoundException)
         {
-            Log.Error("{Message}", $"XDVDFS error: {exception.Message}");
+            LogExpectedError($"XDVDFS error: {exception.Message}");
             return 4;
         }
     }
@@ -2887,7 +2907,7 @@ internal static class Program
                                               or InvalidDataException or FileNotFoundException
                                               or DirectoryNotFoundException or ArgumentOutOfRangeException)
         {
-            Log.Error("{Message}", $"Sector error: {exception.Message}");
+            LogExpectedError($"Sector error: {exception.Message}");
             return 4;
         }
     }
@@ -3048,7 +3068,7 @@ internal static class Program
                                               or InvalidDataException or FileNotFoundException
                                               or DirectoryNotFoundException)
         {
-            Log.Error("{Message}", $"XBE error: {exception.Message}");
+            LogExpectedError($"XBE error: {exception.Message}");
             return 4;
         }
     }

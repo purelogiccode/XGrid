@@ -30,8 +30,8 @@ The validation CLI does not send statistics.
 
 ## Bug reports
 
-Warnings and errors are queued and sent to the centralized bug-report service. A
-report contains:
+Reportable warnings and errors are queued and sent to the centralized bug-report
+service. A report contains:
 
 - the application name and version;
 - the operating system, architecture, process/OS bitness, processor count, base
@@ -43,6 +43,9 @@ Reports do not contain firmware, disc images, save states, screenshots,
 recordings or the contents of game files. Paths may appear in an exception message if the code that
 failed included them. The local log file contains the same event and is useful
 when a report cannot be sent.
+
+Expected input failures, such as a wrong path, an invalid image or a truncated
+snapshot, are written to the local log only and are not submitted.
 
 ## Donation email
 

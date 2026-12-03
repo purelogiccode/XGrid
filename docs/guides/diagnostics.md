@@ -71,6 +71,12 @@ Warnings and errors are queued to
 a background worker and respects the service limit of ten reports per minute.
 The application never waits for the network on the UI thread.
 
+Expected input and environment failures are logged to the console and the
+rolling file but are not submitted. This covers a wrong path, a file that is
+not an XDVDFS, FATX or XBE image, a truncated snapshot, an invalid command-line
+option and a missing audio endpoint. Unexpected shell, hosting and emulator
+failures remain reportable.
+
 Every submitted report contains:
 
 ```text

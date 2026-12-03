@@ -6,7 +6,7 @@ include third-party analytics SDKs.
 | Data | When | Where | Opt-out |
 | --- | --- | --- | --- |
 | Usage hit | Once at launch | ApplicationStats | `XGRID_DISABLE_STATISTICS=1` |
-| Bug report | On a warning/error | Bug-report service | `XGRID_DISABLE_BUG_REPORTS=1` |
+| Bug report | On a reportable warning/error | Bug-report service | `XGRID_DISABLE_BUG_REPORTS=1` |
 | Donation email | Donation check | Donation API | Do not check |
 | Cover catalog/images | Online covers enabled | Cloudflare R2 | Settings → Library → Cover art |
 | Update check | Once at launch | GitHub API | `XGRID_DISABLE_UPDATE_CHECK=1` |
@@ -19,7 +19,8 @@ include third-party analytics SDKs.
 - **Usage hit:** application ID and version only.
 - **Bug report:** environment, version, message and exception. No game data,
   firmware, save states, screenshots or file contents. Paths may appear in an
-  exception.
+  exception. Expected input failures, such as a wrong path, an invalid image or
+  a truncated snapshot, stay local.
 - **Donation email:** stored locally; sent only to the verification API; never
   logged or attached to bug reports.
 - **Network play:** sends the emulator tag, game content id, display name, player

@@ -35,7 +35,9 @@ In separate-process mode the core writes `<data>/xemu/xgrid.log`.
 Warnings and errors are queued to the bug-report service on a background worker
 (ten per minute maximum). A report contains the environment, application
 version, message and exception details. It does not contain game data, firmware,
-save states or screenshots.
+save states or screenshots. Expected input failures, such as a wrong path, an
+invalid image or a truncated snapshot, stay in the local log and are not
+submitted.
 
 One usage hit is sent at launch with the application ID and version only.
 

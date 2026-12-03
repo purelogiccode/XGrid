@@ -91,6 +91,25 @@ public sealed class BugReportSinkTests
     }
 
     [Fact]
+    public async Task Emit_IgnoresErrorsMarkedAsNotReportableAsync()
+    {
+        var delivered = new List<BugReportRequest>();
+        var gate = new SemaphoreSlim(0);
+        using var sink = CreateSink(delivered, gate);
+
+        sink.Emit(CreateEvent(
+            LogEventLevel.Error,
+            new InvalidOperationException("not a volume"),
+            properties:
+            [
+                new LogEventProperty(DiagnosticsOptions.SuppressBugReportProperty, new ScalarValue(true))
+            ]));
+
+        Assert.False(await gate.WaitAsync(TimeSpan.FromMilliseconds(250)));
+        Assert.Empty(delivered);
+    }
+
+    [Fact]
     public void Emit_RejectsANullEvent()
     {
         using var sink = CreateSink([]);
