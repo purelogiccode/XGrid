@@ -15,6 +15,7 @@ internal static partial class Win32Window
 {
     internal const int GwlStyle = -16;
     internal const int GwlExStyle = -20;
+    internal const int GwlpHwndParent = -8;
 
     internal const uint WsPopup = 0x80000000;
     internal const uint WsChild = 0x40000000;
@@ -54,6 +55,8 @@ internal static partial class Win32Window
 
     internal const uint WmGetText = 0x000D;
 
+    internal const uint GaRoot = 2;
+
     internal const uint SmtoBlock = 0x0001;
 
     internal const uint SmtoAbortIfHung = 0x0002;
@@ -66,6 +69,20 @@ internal static partial class Win32Window
     [LibraryImport("user32.dll")]
     internal static partial IntPtr GetParent(IntPtr hWnd);
 
+    /// <summary>Gets an ancestor (owner or root) of a window handle.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetAncestor(IntPtr hWnd, uint flags);
+
+    /// <summary>Writes a pointer-sized window style or owner value.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    internal static partial IntPtr SetWindowLongPtrW(
+        IntPtr hWnd, int index, IntPtr value);
+
+    /// <summary>Converts a client coordinate to a screen coordinate.</summary>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ClientToScreen(IntPtr hWnd, ref Point point);
+
     /// <summary>Registers a window message name and returns its identifier.</summary>
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     internal static partial uint RegisterWindowMessageW(string name);
@@ -75,6 +92,11 @@ internal static partial class Win32Window
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetWindowPos(
         IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    /// <summary>Brings a window to the foreground and gives it focus.</summary>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetForegroundWindow(IntPtr hWnd);
 
     /// <summary>Marks a rectangle for repainting.</summary>
     [LibraryImport("user32.dll")]
@@ -163,6 +185,14 @@ internal static partial class Win32Window
         internal int Top;
         internal int Right;
         internal int Bottom;
+    }
+
+    /// <summary>Describes a native point in device units.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Point
+    {
+        internal int X;
+        internal int Y;
     }
 
     /// <summary>Creates a window with the requested class, style and parent.</summary>

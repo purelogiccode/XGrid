@@ -145,7 +145,9 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     {
         IReadOnlyList<string> extra = XemuCoreProcess.BuildExtraArguments(_settings);
 
-        bool embed = string.IsNullOrEmpty(_settings.DisplaySinkName) && XemuWindowEmbedder.IsSupported;
+        bool embed = !_settings.SeparateWindow
+            && string.IsNullOrEmpty(_settings.DisplaySinkName)
+            && XemuWindowEmbedder.IsSupported;
         if (embed)
         {
             // Best effort: ask the core to create its window hidden. The DLL's

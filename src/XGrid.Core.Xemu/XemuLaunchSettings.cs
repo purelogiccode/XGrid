@@ -24,6 +24,13 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string HostMode { get; init; } = "in-process";
 
+    /// <summary>
+    /// Gets a value indicating whether the core owns a separate game window
+    /// instead of being embedded in the shell. Vulkan presentation requires a
+    /// top-level window, so a Vulkan launch uses this mode.
+    /// </summary>
+    public bool SeparateWindow { get; init; }
+
     /// <summary>Gets the MCPX boot ROM image (512 bytes, <c>mcpx_1.0.bin</c>).</summary>
     public string BootRomPath { get; init; } = string.Empty;
 

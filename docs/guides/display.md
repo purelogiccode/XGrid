@@ -1,42 +1,33 @@
 # Display and filters
 
 The core owns the emulator's picture. It renders and presents with its own
-swapchain; the Avalonia shell provides the window, layout and controls but never
-receives, copies, filters or redraws a frame.
+swapchain in a separate game window; the Avalonia shell provides the window
+manager, layout and controls but never receives, copies, filters or redraws a
+frame.
 
 ## How the picture is presented
 
-### Windows
+XGrid follows the RPCS3 model: the shell is the manager, and launching a game
+opens the core's own top-level **game window**. The shell does not host, embed or
+reparent the picture.
 
-The core creates its own window; XGrid finds it and reparents it into the game
-view, whether the core is in-process or a separate process.
+- The core creates and owns the window, its swapchain and the final blit. The
+  shell performs no per-frame work and never receives a frame.
+- The shell focuses the game window on launch and keeps the library, settings,
+  log, screenshots and save-state controls in the main window.
+- Because the window is a normal top-level window, both backends present
+  natively: Vulkan through its own swapchain, OpenGL through the GL/DXGI
+  swapchain. There is no child-window or cross-API bridge.
+- Xbox pads are still published by the shell through the portable input sink;
+  the keyboard and the core's own shortcuts are handled by the game window. A
+  Chihiro cabinet reads its keyboard, mouse and gamepad from the core directly.
+- Closing the game window stops the console. **Stop** in the shell does the same.
+- Headless runs publish frames into a named shared section for frame counting
+  and do not open a window.
 
-- The core paints directly into that child surface. The shell performs no
-  per-frame work.
-- The core window is created hidden and shown only after the reparent, so it does
-  not flash as a second top-level window.
-- The embedded Xbox child is created `WS_EX_NOACTIVATE | WS_EX_TRANSPARENT`, so
-  the shell window keeps keyboard focus, mapped pad input stays live and clicking
-  the picture cannot swallow the Space fast-forward shortcut. A Chihiro picture
-  keeps direct focus because the cabinet reads its keyboard, mouse and gamepad
-  from the core itself.
-
-### Linux
-
-On Linux X11 the core's SDL window is reparented into the game view, so the
-picture, filters and overlay appear in place. Wayland cannot reparent a foreign
-surface; the core keeps its own window there. The shell keeps the library,
-settings, log and screenshots.
-
-The macOS app uses the same separate-process SDL window.
-Headless Linux runs use the POSIX shared-memory display sink, so the core still
-renders off-screen with no visible window.
-
-### Headless
-
-Headless runs publish frames into a named shared section for frame counting.
-They do not present a picture. See
-[Command line and headless](headless.md).
+The former single-window embedding (reparenting the core window into the game
+view) is parked: child-window swapchains are the reason it could not present
+Vulkan reliably.
 
 ### Renderer backends
 
@@ -53,13 +44,11 @@ it. The shell still receives no frame.
   headless shared-memory sink; no GL texture is involved.
 - **NULL** has no picture; the shell shows the stopped state.
 
-Vulkan direct presentation is **experimental**. Headless runs use it to
-publish frames to the shared-section sink, and screenshots read the Vulkan
-image back. The standalone window and the embedded Windows shell are not
-product paths yet: the standalone swapchain can lose the device on the test
-host, and the embedded shell stays on OpenGL. No frame reaches the CPU on the
-live OpenGL path; the Vulkan readback is used only for headless output and
-screenshots.
+Vulkan presentation is now a real Vulkan path: the game window owns a Vulkan
+swapchain, the filter/colour/geometry pass runs in Vulkan, and the picture never
+touches the CPU. With vsync off the swapchain uses `IMMEDIATE` (falling back to
+`MAILBOX`), so the picture is not capped at the display refresh. The image is
+read back only for screenshots; headless runs use the shared-section sink.
 
 ## Presentation filters
 

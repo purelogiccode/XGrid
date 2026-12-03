@@ -1,5 +1,10 @@
 # Platform embedding roadmap
 
+> **Parked.** The product now follows the RPCS3 model: the shell manages the
+> launch and the core opens its own top-level game window. Both backends present
+> natively there; the shell does not reparent or embed the picture. This file is
+> kept for the abandoned single-window design.
+
 The core owns the picture on every platform. The shell never draws, copies,
 filters or overlays a frame. What changes per platform is only **how the core's
 surface is attached to the Avalonia window**.
@@ -8,11 +13,9 @@ surface is attached to the Avalonia window**.
 
 | Target | Presentation | Status |
 | --- | --- | --- |
-| Windows x64 | Core window reparented into the game view (Win32 child HWND) | Implemented |
-| Windows ARM64 | Same Win32 path | Native ARM64 core and `win-arm64` packaging are in place |
-| Linux x64/ARM64, X11 | Core window reparented with X11 (`XReparentWindow`) into the Avalonia native child | Implemented and validated on linuxgpu (attach, resize, fullscreen, focus, filters, core-side screenshots) |
-| Linux x64/ARM64, Wayland | Core creates a `wl_subsurface` under the Avalonia surface (or a DMA-BUF texture bridge) | Not implemented; core opens its own window |
-| macOS Apple Silicon | Core's `NSView` added as a subview of the Avalonia host view | Not implemented; needs in-process core hosting (an `NSView` cannot cross processes) |
+| Windows x64/ARM64 | Core top-level game window; OpenGL via DXGI, Vulkan via its own swapchain | Implemented |
+| Linux x64/ARM64 | Core top-level game window | Implemented (separate window) |
+| macOS Apple Silicon | Core top-level game window | Implemented (separate window) |
 
 Until a platform backend lands, the core's SDL window is the picture at that
 platform. This is a supported mode, not a fallback to the Avalonia canvas.

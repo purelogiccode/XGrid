@@ -16,9 +16,12 @@ namespace XGrid.Core.Xemu;
 public sealed class XemuWindowEmbedder : IDisposable
 {
     private IntPtr _host;
+    private IntPtr _owner;
     private IntPtr _child;
     private int _width;
     private int _height;
+    private bool _overlay;
+    private bool _visible = true;
     private bool _disposed;
 
     /// <summary>
@@ -38,6 +41,15 @@ public sealed class XemuWindowEmbedder : IDisposable
     /// </summary>
     public bool TakeFocus { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the core window stays a
+    /// top-level window owned by the shell instead of being reparented as a
+    /// child. Vulkan presentation requires a top-level window (WSI cannot
+    /// target a child), so the shell positions the overlay over the picture
+    /// area and keeps it out of the taskbar.
+    /// </summary>
+    public bool Overlay { get; set; }
+
     /// <summary>Gets a value indicating whether the core window is hosted by a specific surface.</summary>
     /// <param name="host">Host window handle to test.</param>
     /// <remarks>
@@ -46,6 +58,20 @@ public sealed class XemuWindowEmbedder : IDisposable
     /// parented to; otherwise the child must be moved to the new host.
     /// </remarks>
     public bool IsEmbeddedIn(IntPtr host) => _child != IntPtr.Zero && _host == host;
+
+    /// <summary>Shows and focuses a core window that runs as a separate game window.</summary>
+    /// <param name="window">Native core window handle.</param>
+    public static void Focus(IntPtr window)
+    {
+        if (!OperatingSystem.IsWindows() || window == IntPtr.Zero
+            || !Win32Window.IsWindow(window))
+        {
+            return;
+        }
+
+        _ = Win32Window.ShowWindow(window, Win32Window.SwShow);
+        _ = Win32Window.SetForegroundWindow(window);
+    }
 
     /// <summary>
     /// Gets the embedded core window and its current client size.
@@ -126,6 +152,12 @@ public sealed class XemuWindowEmbedder : IDisposable
 
         // A child window cannot own a menu; clear it before the style change so
         // the client area is the whole window.
+        if (Overlay)
+        {
+            EmbedOverlay(host, child, widthPx, heightPx);
+            return;
+        }
+
         _ = Win32Window.SetMenu(child, IntPtr.Zero);
 
         uint style = unchecked((uint)Win32Window.GetWindowLongW(child, Win32Window.GwlStyle));
@@ -197,6 +229,7 @@ public sealed class XemuWindowEmbedder : IDisposable
     /// </remarks>
     public void SetVisible(bool visible)
     {
+        _visible = visible;
         if (!OperatingSystem.IsWindows())
         {
             X11Window.SetVisible(_child, visible);
@@ -271,6 +304,7 @@ public sealed class XemuWindowEmbedder : IDisposable
         IntPtr child = _child;
         _child = IntPtr.Zero;
         _host = IntPtr.Zero;
+        _owner = IntPtr.Zero;
         if (!OperatingSystem.IsWindows())
         {
             X11Window.Detach(child);
@@ -282,7 +316,16 @@ public sealed class XemuWindowEmbedder : IDisposable
             // Hide first: returning the child to the desktop while it is still
             // visible makes the core flash as a separate top-level window.
             _ = Win32Window.ShowWindow(child, Win32Window.SwHide);
-            _ = Win32Window.SetParent(child, IntPtr.Zero);
+            if (_overlay)
+            {
+                _ = Win32Window.SetWindowLongPtrW(
+                    child, Win32Window.GwlpHwndParent, IntPtr.Zero);
+                _overlay = false;
+            }
+            else
+            {
+                _ = Win32Window.SetParent(child, IntPtr.Zero);
+            }
         }
     }
 
@@ -300,6 +343,27 @@ public sealed class XemuWindowEmbedder : IDisposable
 
     private void ApplyGeometry()
     {
+        if (_overlay)
+        {
+            // The overlay is a top-level window, so its position is in screen
+            // coordinates. Track the host control's client origin; the shell
+            // calls Reposition when the window or the layout moves.
+            var origin = default(Win32Window.Point);
+            _ = Win32Window.ClientToScreen(_host, ref origin);
+            _ = Win32Window.SetWindowPos(
+                _child,
+                _owner != IntPtr.Zero ? _owner : IntPtr.Zero,
+                origin.X,
+                origin.Y,
+                _width,
+                _height,
+                Win32Window.SwpNoActivate | Win32Window.SwpNoCopyBits
+                | Win32Window.SwpAsyncWindowPos
+                | (_visible ? Win32Window.SwpShowWindow
+                            : Win32Window.SwpNoZOrder));
+            return;
+        }
+
         // Never let Windows copy the old client bits into the newly exposed
         // strip. The core's swapchain is not a GDI surface, so a copied strip
         // shows stale or smeared rows along the bottom until the next present.
@@ -311,12 +375,13 @@ public sealed class XemuWindowEmbedder : IDisposable
             _width,
             _height,
             Win32Window.SwpNoZOrder | Win32Window.SwpNoActivate
-            | Win32Window.SwpFrameChanged | Win32Window.SwpShowWindow
-            | Win32Window.SwpNoCopyBits
+            | Win32Window.SwpFrameChanged | Win32Window.SwpNoCopyBits
             // The core owns the child window on its own thread; without the
             // async flag SetWindowPos waits for that thread and can stall the
             // shell for a second while the guest is booting.
-            | Win32Window.SwpAsyncWindowPos);
+            | Win32Window.SwpAsyncWindowPos
+            | (_visible ? Win32Window.SwpShowWindow
+                        : Win32Window.SwpNoZOrder));
 
         // A reparent or resize can leave the bottom/right edge unpainted when
         // WM_SIZE and the next swapchain present race. Invalidate the whole
@@ -324,5 +389,69 @@ public sealed class XemuWindowEmbedder : IDisposable
         // InvalidateRect, not RedrawWindow: the latter can block this thread
         // waiting for the core's message loop while a game is initialising.
         _ = Win32Window.InvalidateRect(_child, IntPtr.Zero, erase: true);
+    }
+
+    /// <summary>
+    /// Resends the overlay geometry. Called by the shell when the window or the
+    /// display control moves; child embedding does not need it.
+    /// </summary>
+    public void Reposition()
+    {
+        if (_overlay && _child != IntPtr.Zero && Win32Window.IsWindow(_child))
+        {
+            ApplyGeometry();
+        }
+    }
+
+    private void EmbedOverlay(IntPtr host, IntPtr child, int widthPx, int heightPx)
+    {
+        IntPtr owner = Win32Window.GetAncestor(host, Win32Window.GaRoot);
+        if (owner == IntPtr.Zero)
+        {
+            owner = host;
+        }
+
+        _ = Win32Window.SetMenu(child, IntPtr.Zero);
+
+        uint style = unchecked((uint)Win32Window.GetWindowLongW(
+            child, Win32Window.GwlStyle));
+        style &= ~(Win32Window.WsCaption | Win32Window.WsThickFrame
+                   | Win32Window.WsMinimizeBox | Win32Window.WsMaximizeBox
+                   | Win32Window.WsSysMenu | Win32Window.WsBorder
+                   | Win32Window.WsDlgFrame | Win32Window.WsChild);
+        style |= Win32Window.WsPopup | Win32Window.WsVisible
+                 | Win32Window.WsClipSiblings | Win32Window.WsClipChildren;
+        _ = Win32Window.SetWindowLongW(child, Win32Window.GwlStyle,
+                                       unchecked((int)style));
+
+        uint exStyle = unchecked((uint)Win32Window.GetWindowLongW(
+            child, Win32Window.GwlExStyle));
+        exStyle &= ~(Win32Window.WsExAppWindow | Win32Window.WsExWindowEdge
+                     | Win32Window.WsExClientEdge
+                     | Win32Window.WsExDlgModalFrame);
+        exStyle |= Win32Window.WsExToolWindow;
+        if (TakeFocus)
+        {
+            exStyle &= ~(Win32Window.WsExNoActivate | Win32Window.WsExTransparent);
+        }
+        else
+        {
+            exStyle |= Win32Window.WsExNoActivate | Win32Window.WsExTransparent;
+        }
+        _ = Win32Window.SetWindowLongW(child, Win32Window.GwlExStyle,
+                                       unchecked((int)exStyle));
+
+        // An owned top-level window stays above the shell without becoming a
+        // child, which is what Vulkan presentation needs.
+        _ = Win32Window.SetWindowLongPtrW(child, Win32Window.GwlpHwndParent,
+                                          owner);
+
+        _overlay = true;
+        _host = host;
+        _owner = owner;
+        _child = child;
+        _width = Math.Max(1, widthPx);
+        _height = Math.Max(1, heightPx);
+        ApplyGeometry();
     }
 }

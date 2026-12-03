@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -38,6 +39,9 @@ public sealed class XemuCoreSession : IDisposable
     private int _displayHeight;
     private bool _displayVisible = true;
     private bool _takeFocus;
+    private bool _overlayDisplay;
+    private bool _separateWindow;
+    private bool _separateWindowShown;
     private long _stopDeadline;
     private bool _stopping;
     private bool _stopDeadlineReported;
@@ -275,6 +279,15 @@ public sealed class XemuCoreSession : IDisposable
         // sink, so the shell keeps focus. A Chihiro cabinet reads its controls
         // through the core's SDL path and needs focus in the core window.
         _takeFocus = launch.IsChihiro;
+
+        // Vulkan WSI needs a top-level window. The shell hosts the core window
+        // as an owned overlay on Windows instead of reparenting it as a child;
+        // OpenGL keeps the proven child embedding.
+        _overlayDisplay = OperatingSystem.IsWindows()
+            && string.Equals(launch.Renderer, GraphicsSettings.RendererVulkan,
+                             StringComparison.OrdinalIgnoreCase);
+        _separateWindow = launch.SeparateWindow;
+        _separateWindowShown = false;
 
         // The core owns the picture. The shell never creates a frame reader;
         // filters and the overlay are selected through the core ABI/env.
@@ -611,15 +624,59 @@ public sealed class XemuCoreSession : IDisposable
         _runtime = null;
     }
 
-    private void TryEmbed()
+    private void FocusSeparateWindow(IXemuCoreRuntime runtime)
     {
+        if (_separateWindowShown)
+        {
+            return;
+        }
+
+        IntPtr window;
+        try
+        {
+            window = runtime is XemuCoreProcess process
+                ? process.TryFindWindow()
+                : ((XemuInProcessRuntime)runtime).TryFindWindow();
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+        {
+            return;
+        }
+
+        if (window == IntPtr.Zero)
+        {
+            return;
+        }
+
+        _separateWindowShown = true;
+        XemuWindowEmbedder.Focus(window);
+        Log?.Invoke(this, "The game is running in its own window.");
+    }
+
+    private void TryEmbed()
+    {        IXemuCoreRuntime? runtime;
+        lock (_gate)
+        {
+            runtime = _runtime;
+        }
+
+        if (runtime is null)
+        {
+            return;
+        }
+
+        if (_separateWindow)
+        {
+            FocusSeparateWindow(runtime);
+            return;
+        }
+
         if (!XemuWindowEmbedder.IsSupported)
         {
             return;
         }
 
         IntPtr host;
-        IXemuCoreRuntime? runtime;
         lock (_gate)
         {
             if (_displayHost == IntPtr.Zero || _embedder?.IsEmbedded == true)
@@ -628,7 +685,6 @@ public sealed class XemuCoreSession : IDisposable
             }
 
             host = _displayHost;
-            runtime = _runtime;
         }
 
         if (runtime is not (XemuCoreProcess or XemuInProcessRuntime))
@@ -673,6 +729,7 @@ public sealed class XemuCoreSession : IDisposable
             {
                 _embedder ??= new XemuWindowEmbedder();
                 _embedder.TakeFocus = _takeFocus;
+                _embedder.Overlay = _overlayDisplay;
                 _embedder.Embed(host, window, _displayWidth, _displayHeight);
                 // The embed may arrive while the user is on another page.
                 _embedder.SetVisible(_displayVisible);
@@ -718,6 +775,8 @@ public sealed class XemuCoreSession : IDisposable
             {
                 return;
             }
+
+            _embedder?.Reposition();
 
             if (runtime.IsRunning)
             {

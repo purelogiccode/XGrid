@@ -36,13 +36,12 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   audio still use their process globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
-- Presentation is renderer-neutral: the frame sink receives a GL texture or a
-  Vulkan image. The Vulkan backend publishes its `VkImage` directly, the GL
-  bridge is gone, and `ui/xemu-vk-present.cc` runs the filter pass in Vulkan and
-  presents through its own swapchain and second queue. Standalone Windows and
-  headless runs present this way; the embedded Windows shell still falls back
-  to OpenGL because a DXGI flip-model swapchain cannot target the reparented
-  child window.
+- Presentation is renderer-neutral and **windowed**, like RPCS3: the core opens
+  its own game window and presents with its own swapchain. The Vulkan backend
+  publishes its `VkImage`, runs the filter pass in Vulkan and presents through a
+  real Vulkan swapchain; OpenGL presents through its GL/DXGI swapchain. The
+  shell manages the launch and never receives a frame. Reparented child-window
+  embedding is parked because child windows cannot host the Vulkan swapchain.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
 - The remaining global state is `g_nv2a`, `g_config`, the display/input/audio
@@ -83,15 +82,17 @@ The rebuild steps are complete for standalone and headless runs:
 7. **Validation and parity.** Pending: the Khronos validation layer is not
    installed on this host; no GL/Vulkan frame hash comparison exists yet.
 
-Remaining for the embedded product:
+The product decision is now the RPCS3 model, not embedding:
 
-8. **Windows DXGI bridge.** A DXGI flip-model swapchain cannot target the
-   reparented child window. Until the Vulkan image is copied into a shared
-   D3D11 texture and presented through the existing DXGI path, the core falls
-   back to OpenGL when it is embedded and emits a renderer event.
-9. **VGA upload.** The 2D/VGA fallback still presents through GL; Vulkan needs
-   its own VGA surface upload.
-10. **X11/Wayland/macOS surfaces** and the `host/window` split from F1.
+8. **Separate game window.** Done: the core opens its own top-level window for
+   both backends; the shell focuses it, manages the launch and keeps the
+   controls. Child-window embedding, the DXGI bridge and the overlay window are
+   parked.
+9. **Validation and parity.** Pending: the Khronos validation layer is not
+   installed on this host; no GL/Vulkan frame hash comparison exists yet.
+10. **VGA upload.** The 2D/VGA fallback still presents through GL; Vulkan needs
+    its own VGA surface upload for a pure-Vulkan launch that starts in VGA mode.
+11. **X11/Wayland/macOS surfaces** and the `host/window` split from F1.
 
 ---
 
@@ -220,15 +221,13 @@ implementation; no new env var or export is needed for a new feature.
       *Status:* GL frames use `xemu_present_save_screenshot`; Vulkan frames are
       read back and encoded through `xemu_present_save_rgb`. Save-state
       thumbnails still use the GL path.
-- [ ] **B8. Platform presenters.** `host/window` implementations for Windows
+- [~] **B8. Platform presenters.** `host/window` implementations for Windows
       (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
-      *Status:* Windows uses a D3D11/DXGI swapchain with WGL interop
-      (`ui/win32-dxgi-present.cc`). Linux X11 reparents the core window
-      (`ui/xemu-os-utils-linux.c`, `docs/development/platform-embedding.md`).
-      The Vulkan sink has a Win32 surface; the embedded Windows path stays on
-      OpenGL because the Vulkan-to-D3D11 bridge garbles the image and a DXGI
-      flip-model swapchain cannot target the reparented child window. Wayland
-      and macOS have no embedding path.
+      *Status:* the product uses separate game windows like RPCS3. Windows
+      presents OpenGL through DXGI and Vulkan through its own Win32 swapchain;
+      X11, Wayland and macOS use the core's SDL window. The `host/window`
+      abstraction and child-window embedding are parked; the overlay and
+      D3D11 bridge experiments were withdrawn.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots

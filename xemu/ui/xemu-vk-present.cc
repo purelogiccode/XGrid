@@ -63,10 +63,14 @@ struct PresentParams {
     int32_t pad1;
     float scale_offset[4];
     float tex_scale_offset[4];
-    uint32_t palette[256];
+    /*
+     * std140 gives every element of a scalar array a 16-byte stride. Store one
+     * entry per vec4 slot so the shader's palette[256] indexing matches.
+     */
+    uint32_t palette[256 * 4];
 };
 
-static_assert(sizeof(PresentParams) == 1104, "PresentParams std140 layout");
+static_assert(sizeof(PresentParams) == 4176, "PresentParams std140 layout");
 
 const char *const vertex_shader = R"GLSL(
 #version 450
@@ -588,7 +592,7 @@ void main()
 
 )GLSL";
 
-const uint32_t kParamsStride = 1280;
+const uint32_t kParamsStride = 4352;
 
 struct Presenter {
     VkInstance instance = VK_NULL_HANDLE;
@@ -673,15 +677,12 @@ bool present_window_ready(void)
     HWND hwnd = (HWND)SDL_GetPointerProperty(
         SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
         NULL);
-    if (hwnd == NULL || !IsWindowVisible(hwnd)) {
-        return false;
-    }
-    if (xgrid_embed_enabled() || xemu_is_library_mode()) {
-        if (GetParent(hwnd) == NULL) {
-            return false;
-        }
-    }
-    return true;
+    /*
+     * The shell hosts the picture as an owned top-level overlay, so the window
+     * has no parent. Visibility is the handoff point: the swapchain must not be
+     * created before the shell has positioned and shown the overlay.
+     */
+    return hwnd != NULL && IsWindowVisible(hwnd);
 #else
     return (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0;
 #endif
@@ -1227,6 +1228,37 @@ bool ensure_swapchain(int width, int height)
         image_count = caps.maxImageCount;
     }
 
+    uint32_t present_mode_count = 0;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(p.physical_device, p.surface,
+                                               &present_mode_count, nullptr);
+    std::vector<VkPresentModeKHR> present_modes(present_mode_count);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(p.physical_device, p.surface,
+                                               &present_mode_count,
+                                               present_modes.data());
+
+    /*
+     * VSync off means present as fast as the GPU finishes, matching the GL
+     * path's swap interval 0. FIFO would cap the picture at the display
+     * refresh even when the host asked for no sync.
+     */
+    VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
+    if (!g_config.display.window.vsync) {
+        for (VkPresentModeKHR mode : present_modes) {
+            if (mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                present_mode = mode;
+                break;
+            }
+        }
+        if (present_mode == VK_PRESENT_MODE_FIFO_KHR) {
+            for (VkPresentModeKHR mode : present_modes) {
+                if (mode == VK_PRESENT_MODE_MAILBOX_KHR) {
+                    present_mode = mode;
+                    break;
+                }
+            }
+        }
+    }
+
     VkSwapchainCreateInfoKHR swapchain_info = {};
     swapchain_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
     swapchain_info.surface = p.surface;
@@ -1239,7 +1271,7 @@ bool ensure_swapchain(int width, int height)
     swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     swapchain_info.preTransform = caps.currentTransform;
     swapchain_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    swapchain_info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    swapchain_info.presentMode = present_mode;
     swapchain_info.clipped = VK_TRUE;
 
     if (vkCreateSwapchainKHR(p.device, &swapchain_info, nullptr,
@@ -1323,8 +1355,10 @@ bool ensure_swapchain(int width, int height)
 
     if (!p.logged_swapchain) {
         p.logged_swapchain = true;
-        fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u\n",
-                extent.width, extent.height, (int)p.swapchain_format, count);
+        fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
+                        "mode=%d\n",
+                extent.width, extent.height, (int)p.swapchain_format, count,
+                (int)present_mode);
     }
 
     return true;
@@ -1395,7 +1429,7 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
 
     const uint8_t *palette = nv2a_get_dac_palette();
     for (int i = 0; i < 256; i++) {
-        params->palette[i] = (uint32_t)palette[i * 3 + 2] << 16 |
+        params->palette[i * 4] = (uint32_t)palette[i * 3 + 2] << 16 |
                              (uint32_t)palette[i * 3 + 1] << 8 |
                              (uint32_t)palette[i * 3 + 0];
     }
@@ -1574,6 +1608,23 @@ bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
         pixels.resize(size);
         memcpy(pixels.data(), mapped, size);
         vkUnmapMemory(p.device, memory);
+
+        /*
+         * The NV2A display image is stored bottom-up (the GL present path
+         * samples it as a GL texture). Flip it once here so screenshots and
+         * the shared-section sink both receive a top-down image.
+         */
+        size_t stride = (size_t)frame->width * 4;
+        std::vector<uint8_t> row(stride);
+        for (uint32_t y = 0; y < frame->height / 2; y++) {
+            uint8_t *top = pixels.data() + (size_t)y * stride;
+            uint8_t *bottom =
+                pixels.data() + (size_t)(frame->height - 1 - y) * stride;
+            memcpy(row.data(), top, stride);
+            memcpy(top, bottom, stride);
+            memcpy(bottom, row.data(), stride);
+        }
+
         if (width != nullptr) {
             *width = frame->width;
         }
@@ -1714,10 +1765,10 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     }
 
     PresentParams *params = static_cast<PresentParams *>(p.params_mapped);
-    fill_params(&params[0], filter, 0, flip, scale, frame->width,
+    fill_params(&params[0], filter, 0, !flip, scale, frame->width,
                 frame->height, overscan / 100.0f);
     if (fsr) {
-        fill_params(&params[1], filter, 1, flip, scale, fsr_width, fsr_height,
+        fill_params(&params[1], filter, 1, !flip, scale, fsr_width, fsr_height,
                     overscan / 100.0f);
     }
 
@@ -1861,18 +1912,8 @@ extern "C" bool xemu_vk_present_screenshot(const XGridFrameSurface *frame,
         return false;
     }
 
-    if (flip) {
-        size_t stride = (size_t)width * 4;
-        std::vector<uint8_t> row(stride);
-        for (uint32_t y = 0; y < height / 2; y++) {
-            uint8_t *top = pixels.data() + (size_t)y * stride;
-            uint8_t *bottom = pixels.data() + (size_t)(height - 1 - y) * stride;
-            memcpy(row.data(), top, stride);
-            memcpy(top, bottom, stride);
-            memcpy(bottom, row.data(), stride);
-        }
-    }
-
+    /* read_display_pixels returns the picture top-down; it needs no flip. */
+    (void)flip;
     xemu_present_save_rgb(pixels.data(), (int)width, (int)height);
     return true;
 }

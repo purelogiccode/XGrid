@@ -1233,15 +1233,34 @@ static bool gl_render_frame(struct xemu_console *scon)
     xemu_main_loop_lock();
     int present_w = 0, present_h = 0;
     SDL_GetWindowSizeInPixels(m_window, &present_w, &present_h);
-    if (present_w > 0 && present_h > 0) {
-        (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
-                                       flip_required);
-    }
-    if (screenshot_pending) {
+    bool take_screenshot = screenshot_pending;
+    if (take_screenshot) {
         screenshot_pending = false;
-        (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
     }
-    xemu_main_loop_unlock();
+    if (vulkan_frame) {
+        /*
+         * Keep the BQL off the Vulkan present. The guest keeps running while
+         * the sink waits for the GPU; the frame mailbox holds the display
+         * image, so the renderer cannot overwrite it meanwhile.
+         */
+        xemu_main_loop_unlock();
+        if (present_w > 0 && present_h > 0) {
+            (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
+                                           flip_required);
+        }
+        if (take_screenshot) {
+            (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
+        }
+    } else {
+        if (present_w > 0 && present_h > 0) {
+            (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
+                                           flip_required);
+        }
+        if (take_screenshot) {
+            (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
+        }
+        xemu_main_loop_unlock();
+    }
 
     if (!vulkan_frame) {
         glFinish();
@@ -1472,10 +1491,7 @@ static bool display_very_early_init(DisplayOptions *o)
      * shell can find, so it never flashes as a top-level window. The
      * in-process library hides by default too: the shell may not have been
      * able to update this DLL's CRT environment before the window exists. */
-    bool xgrid_hidden = xgrid_embed_enabled();
-#ifdef _WIN32
-    xgrid_hidden = xgrid_hidden || xemu_library_mode;
-#endif
+    bool xgrid_hidden = xgrid_embed_enabled() || xgrid_display_enabled();
     if (xgrid_hidden) {
         window_flags |= SDL_WINDOW_HIDDEN;
     }
@@ -1490,9 +1506,11 @@ static bool display_very_early_init(DisplayOptions *o)
         return false;
     }
     g_free(title);
-    if (xgrid_hidden) {
-        SDL_SetWindowTitle(m_window, "XGridCore");
-    }
+    /*
+     * The locator matches this title exactly, whether the shell reparents the
+     * window or hosts it as a separate game window.
+     */
+    SDL_SetWindowTitle(m_window, "XGridCore");
     SDL_SetWindowMinimumSize(m_window, min_window_width, min_window_height);
     if (xgrid_display_enabled()) {
         /* The shell presents the picture; keep the context but hide the window. */

@@ -78,8 +78,8 @@ a **reference oracle** for validation. They are not the product path.
 
 - The shell loads `xgrid_core.dll` with `NativeLibrary.Load`.
 - The machine runs on its own thread inside the shell process.
-- The core's own window is embedded in the game view and paints with its own
-  swapchain. The shell copies no frames.
+- The core opens its own top-level game window and paints with its own
+  swapchain, like RPCS3. The shell manages the launch and copies no frames.
 - The shell publishes pad records to a named shared section.
 - Presentation filters, the presented frame-rate limit, frame skipping, colour
   adjustments and integer scaling/overscan are core features selected through

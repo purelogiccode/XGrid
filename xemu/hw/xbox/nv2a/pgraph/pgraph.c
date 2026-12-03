@@ -24,8 +24,6 @@
 #include "hw/xbox/nv2a/nv2a_int.h"
 #include "ui/xemu-notifications.h"
 #include "ui/xemu-settings.h"
-#include "ui/xemu-window.h"
-#include "xgrid-core/display/xgrid-display.h"
 #include "xgrid-core/events/xgrid-events.h"
 #include "util.h"
 #include "swizzle.h"
@@ -302,30 +300,6 @@ void nv2a_context_init(void)
             g_config.display.renderer,
             "configured renderer unavailable; using the default backend");
     }
-
-#ifdef _WIN32
-    /*
-     * The Windows shell reparents the core window into its own surface. A
-     * DXGI flip-model swapchain cannot target that child window, and the
-     * Vulkan-to-D3D11 presentation bridge is not reliable yet, so the embedded
-     * product stays on OpenGL. Standalone and headless Vulkan runs are
-     * unaffected.
-     */
-    if (g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
-        (xgrid_embed_enabled() ||
-         (xemu_is_library_mode() && !xgrid_display_enabled())) &&
-        renderers[CONFIG_DISPLAY_RENDERER_OPENGL]) {
-        g_config.display.renderer = CONFIG_DISPLAY_RENDERER_OPENGL;
-        fprintf(stderr, "Warning: Vulkan presentation is unavailable in the "
-                        "embedded shell; using OpenGL.\n");
-        xgrid_event_emit_code(
-            XGRID_EVENT_RENDERER, XGRID_EVENT_WARNING,
-            XGRID_EVENT_CODE_RENDERER_FALLBACK, "renderer",
-            CONFIG_DISPLAY_RENDERER_OPENGL,
-            "Vulkan presentation is unavailable in the embedded window; "
-            "using OpenGL");
-    }
-#endif
 
     // FIXME: We need a mechanism for renderer to initialize new GL contexts
     //        on the main thread at run time. For now, just let them all create

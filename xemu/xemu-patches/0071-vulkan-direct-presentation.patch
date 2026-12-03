@@ -1,47 +1,3 @@
-diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
-index 2f928195..813bb664 100644
---- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
-+++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
-@@ -24,6 +24,8 @@
- #include "hw/xbox/nv2a/nv2a_int.h"
- #include "ui/xemu-notifications.h"
- #include "ui/xemu-settings.h"
-+#include "ui/xemu-window.h"
-+#include "xgrid-core/display/xgrid-display.h"
- #include "xgrid-core/events/xgrid-events.h"
- #include "util.h"
- #include "swizzle.h"
-@@ -301,6 +303,30 @@ void nv2a_context_init(void)
-             "configured renderer unavailable; using the default backend");
-     }
- 
-+#ifdef _WIN32
-+    /*
-+     * The Windows shell reparents the core window into its own surface. A
-+     * DXGI flip-model swapchain cannot target that child window, and the
-+     * Vulkan-to-D3D11 presentation bridge is not reliable yet, so the embedded
-+     * product stays on OpenGL. Standalone and headless Vulkan runs are
-+     * unaffected.
-+     */
-+    if (g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
-+        (xgrid_embed_enabled() ||
-+         (xemu_is_library_mode() && !xgrid_display_enabled())) &&
-+        renderers[CONFIG_DISPLAY_RENDERER_OPENGL]) {
-+        g_config.display.renderer = CONFIG_DISPLAY_RENDERER_OPENGL;
-+        fprintf(stderr, "Warning: Vulkan presentation is unavailable in the "
-+                        "embedded shell; using OpenGL.\n");
-+        xgrid_event_emit_code(
-+            XGRID_EVENT_RENDERER, XGRID_EVENT_WARNING,
-+            XGRID_EVENT_CODE_RENDERER_FALLBACK, "renderer",
-+            CONFIG_DISPLAY_RENDERER_OPENGL,
-+            "Vulkan presentation is unavailable in the embedded window; "
-+            "using OpenGL");
-+    }
-+#endif
-+
-     // FIXME: We need a mechanism for renderer to initialize new GL contexts
-     //        on the main thread at run time. For now, just let them all create
-     //        what they need.
 diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/debug.h b/xemu/hw/xbox/nv2a/pgraph/vk/debug.h
 index d281fc97..a8ad20a9 100644
 --- a/xemu/hw/xbox/nv2a/pgraph/vk/debug.h
@@ -1301,10 +1257,10 @@ index 00000000..19f59ecf
 +}
 diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
 new file mode 100644
-index 00000000..74350436
+index 00000000..ef48f8b4
 --- /dev/null
 +++ b/xemu/ui/xemu-vk-present.cc
-@@ -0,0 +1,1975 @@
+@@ -0,0 +1,2016 @@
 +/*
 + * XGrid Vulkan presentation.
 + *
@@ -1370,10 +1326,14 @@ index 00000000..74350436
 +    int32_t pad1;
 +    float scale_offset[4];
 +    float tex_scale_offset[4];
-+    uint32_t palette[256];
++    /*
++     * std140 gives every element of a scalar array a 16-byte stride. Store one
++     * entry per vec4 slot so the shader's palette[256] indexing matches.
++     */
++    uint32_t palette[256 * 4];
 +};
 +
-+static_assert(sizeof(PresentParams) == 1104, "PresentParams std140 layout");
++static_assert(sizeof(PresentParams) == 4176, "PresentParams std140 layout");
 +
 +const char *const vertex_shader = R"GLSL(
 +#version 450
@@ -1895,7 +1855,7 @@ index 00000000..74350436
 +
 +)GLSL";
 +
-+const uint32_t kParamsStride = 1280;
++const uint32_t kParamsStride = 4352;
 +
 +struct Presenter {
 +    VkInstance instance = VK_NULL_HANDLE;
@@ -1980,15 +1940,12 @@ index 00000000..74350436
 +    HWND hwnd = (HWND)SDL_GetPointerProperty(
 +        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
 +        NULL);
-+    if (hwnd == NULL || !IsWindowVisible(hwnd)) {
-+        return false;
-+    }
-+    if (xgrid_embed_enabled() || xemu_is_library_mode()) {
-+        if (GetParent(hwnd) == NULL) {
-+            return false;
-+        }
-+    }
-+    return true;
++    /*
++     * The shell hosts the picture as an owned top-level overlay, so the window
++     * has no parent. Visibility is the handoff point: the swapchain must not be
++     * created before the shell has positioned and shown the overlay.
++     */
++    return hwnd != NULL && IsWindowVisible(hwnd);
 +#else
 +    return (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0;
 +#endif
@@ -2534,6 +2491,37 @@ index 00000000..74350436
 +        image_count = caps.maxImageCount;
 +    }
 +
++    uint32_t present_mode_count = 0;
++    vkGetPhysicalDeviceSurfacePresentModesKHR(p.physical_device, p.surface,
++                                               &present_mode_count, nullptr);
++    std::vector<VkPresentModeKHR> present_modes(present_mode_count);
++    vkGetPhysicalDeviceSurfacePresentModesKHR(p.physical_device, p.surface,
++                                               &present_mode_count,
++                                               present_modes.data());
++
++    /*
++     * VSync off means present as fast as the GPU finishes, matching the GL
++     * path's swap interval 0. FIFO would cap the picture at the display
++     * refresh even when the host asked for no sync.
++     */
++    VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
++    if (!g_config.display.window.vsync) {
++        for (VkPresentModeKHR mode : present_modes) {
++            if (mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
++                present_mode = mode;
++                break;
++            }
++        }
++        if (present_mode == VK_PRESENT_MODE_FIFO_KHR) {
++            for (VkPresentModeKHR mode : present_modes) {
++                if (mode == VK_PRESENT_MODE_MAILBOX_KHR) {
++                    present_mode = mode;
++                    break;
++                }
++            }
++        }
++    }
++
 +    VkSwapchainCreateInfoKHR swapchain_info = {};
 +    swapchain_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
 +    swapchain_info.surface = p.surface;
@@ -2546,7 +2534,7 @@ index 00000000..74350436
 +    swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 +    swapchain_info.preTransform = caps.currentTransform;
 +    swapchain_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-+    swapchain_info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
++    swapchain_info.presentMode = present_mode;
 +    swapchain_info.clipped = VK_TRUE;
 +
 +    if (vkCreateSwapchainKHR(p.device, &swapchain_info, nullptr,
@@ -2630,8 +2618,10 @@ index 00000000..74350436
 +
 +    if (!p.logged_swapchain) {
 +        p.logged_swapchain = true;
-+        fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u\n",
-+                extent.width, extent.height, (int)p.swapchain_format, count);
++        fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
++                        "mode=%d\n",
++                extent.width, extent.height, (int)p.swapchain_format, count,
++                (int)present_mode);
 +    }
 +
 +    return true;
@@ -2702,7 +2692,7 @@ index 00000000..74350436
 +
 +    const uint8_t *palette = nv2a_get_dac_palette();
 +    for (int i = 0; i < 256; i++) {
-+        params->palette[i] = (uint32_t)palette[i * 3 + 2] << 16 |
++        params->palette[i * 4] = (uint32_t)palette[i * 3 + 2] << 16 |
 +                             (uint32_t)palette[i * 3 + 1] << 8 |
 +                             (uint32_t)palette[i * 3 + 0];
 +    }
@@ -2881,6 +2871,23 @@ index 00000000..74350436
 +        pixels.resize(size);
 +        memcpy(pixels.data(), mapped, size);
 +        vkUnmapMemory(p.device, memory);
++
++        /*
++         * The NV2A display image is stored bottom-up (the GL present path
++         * samples it as a GL texture). Flip it once here so screenshots and
++         * the shared-section sink both receive a top-down image.
++         */
++        size_t stride = (size_t)frame->width * 4;
++        std::vector<uint8_t> row(stride);
++        for (uint32_t y = 0; y < frame->height / 2; y++) {
++            uint8_t *top = pixels.data() + (size_t)y * stride;
++            uint8_t *bottom =
++                pixels.data() + (size_t)(frame->height - 1 - y) * stride;
++            memcpy(row.data(), top, stride);
++            memcpy(top, bottom, stride);
++            memcpy(bottom, row.data(), stride);
++        }
++
 +        if (width != nullptr) {
 +            *width = frame->width;
 +        }
@@ -3021,10 +3028,10 @@ index 00000000..74350436
 +    }
 +
 +    PresentParams *params = static_cast<PresentParams *>(p.params_mapped);
-+    fill_params(&params[0], filter, 0, flip, scale, frame->width,
++    fill_params(&params[0], filter, 0, !flip, scale, frame->width,
 +                frame->height, overscan / 100.0f);
 +    if (fsr) {
-+        fill_params(&params[1], filter, 1, flip, scale, fsr_width, fsr_height,
++        fill_params(&params[1], filter, 1, !flip, scale, fsr_width, fsr_height,
 +                    overscan / 100.0f);
 +    }
 +
@@ -3168,18 +3175,8 @@ index 00000000..74350436
 +        return false;
 +    }
 +
-+    if (flip) {
-+        size_t stride = (size_t)width * 4;
-+        std::vector<uint8_t> row(stride);
-+        for (uint32_t y = 0; y < height / 2; y++) {
-+            uint8_t *top = pixels.data() + (size_t)y * stride;
-+            uint8_t *bottom = pixels.data() + (size_t)(height - 1 - y) * stride;
-+            memcpy(row.data(), top, stride);
-+            memcpy(top, bottom, stride);
-+            memcpy(bottom, row.data(), stride);
-+        }
-+    }
-+
++    /* read_display_pixels returns the picture top-down; it needs no flip. */
++    (void)flip;
 +    xemu_present_save_rgb(pixels.data(), (int)width, (int)height);
 +    return true;
 +}
@@ -3393,7 +3390,7 @@ index 00000000..13dd00a3
 +
 +#endif /* XEMU_WINDOW_H */
 diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
-index 55749616..6f30e325 100644
+index 55749616..58d0884e 100644
 --- a/xemu/ui/xemu.c
 +++ b/xemu/ui/xemu.c
 @@ -54,6 +54,8 @@
@@ -3589,9 +3586,45 @@ index 55749616..6f30e325 100644
  
      /* FIXME: Finer locking. Event handlers in segments of the code expect
       * to be running on the main thread with the BQL. For now, acquire the
-@@ -1207,7 +1243,9 @@ static bool gl_render_frame(struct xemu_console *scon)
+@@ -1197,17 +1233,38 @@ static bool gl_render_frame(struct xemu_console *scon)
+     xemu_main_loop_lock();
+     int present_w = 0, present_h = 0;
+     SDL_GetWindowSizeInPixels(m_window, &present_w, &present_h);
+-    if (present_w > 0 && present_h > 0) {
+-        (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
+-                                       flip_required);
+-    }
+-    if (screenshot_pending) {
++    bool take_screenshot = screenshot_pending;
++    if (take_screenshot) {
+         screenshot_pending = false;
+-        (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
      }
-     xemu_main_loop_unlock();
+-    xemu_main_loop_unlock();
++    if (vulkan_frame) {
++        /*
++         * Keep the BQL off the Vulkan present. The guest keeps running while
++         * the sink waits for the GPU; the frame mailbox holds the display
++         * image, so the renderer cannot overwrite it meanwhile.
++         */
++        xemu_main_loop_unlock();
++        if (present_w > 0 && present_h > 0) {
++            (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
++                                           flip_required);
++        }
++        if (take_screenshot) {
++            (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
++        }
++    } else {
++        if (present_w > 0 && present_h > 0) {
++            (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
++                                           flip_required);
++        }
++        if (take_screenshot) {
++            (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
++        }
++        xemu_main_loop_unlock();
++    }
  
 -    glFinish();
 +    if (!vulkan_frame) {
@@ -3600,7 +3633,7 @@ index 55749616..6f30e325 100644
  
      if (release_surface_texture) {
          glDeleteTextures(1, &tex);
-@@ -1216,35 +1254,51 @@ static bool gl_render_frame(struct xemu_console *scon)
+@@ -1216,35 +1273,51 @@ static bool gl_render_frame(struct xemu_console *scon)
      nv2a_release_framebuffer_surface();
  
      if (xgrid_display_enabled()) {
@@ -3674,7 +3707,34 @@ index 55749616..6f30e325 100644
  
      qatomic_set(&rendering, false);
  
-@@ -1507,10 +1561,12 @@ static void display_early_init(DisplayOptions *o)
+@@ -1418,10 +1491,7 @@ static bool display_very_early_init(DisplayOptions *o)
+      * shell can find, so it never flashes as a top-level window. The
+      * in-process library hides by default too: the shell may not have been
+      * able to update this DLL's CRT environment before the window exists. */
+-    bool xgrid_hidden = xgrid_embed_enabled();
+-#ifdef _WIN32
+-    xgrid_hidden = xgrid_hidden || xemu_library_mode;
+-#endif
++    bool xgrid_hidden = xgrid_embed_enabled() || xgrid_display_enabled();
+     if (xgrid_hidden) {
+         window_flags |= SDL_WINDOW_HIDDEN;
+     }
+@@ -1436,9 +1506,11 @@ static bool display_very_early_init(DisplayOptions *o)
+         return false;
+     }
+     g_free(title);
+-    if (xgrid_hidden) {
+-        SDL_SetWindowTitle(m_window, "XGridCore");
+-    }
++    /*
++     * The locator matches this title exactly, whether the shell reparents the
++     * window or hosts it as a separate game window.
++     */
++    SDL_SetWindowTitle(m_window, "XGridCore");
+     SDL_SetWindowMinimumSize(m_window, min_window_width, min_window_height);
+     if (xgrid_display_enabled()) {
+         /* The shell presents the picture; keep the context but hide the window. */
+@@ -1507,10 +1579,12 @@ static void display_early_init(DisplayOptions *o)
      SDL_GL_MakeCurrent(m_window, m_context);
      SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
  #ifdef _WIN32
@@ -3689,7 +3749,7 @@ index 55749616..6f30e325 100644
  }
  
  static const DisplayChangeListenerOps dcl_gl_ops = {
-@@ -1596,6 +1652,7 @@ static void display_finalize(void)
+@@ -1596,6 +1670,7 @@ static void display_finalize(void)
      }
  
      SDL_RemoveEventWatch(event_watch_callback, &scon_list[0]);

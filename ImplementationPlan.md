@@ -132,18 +132,25 @@ release work is:
       frame time, 1% low and startup) and fail only on large regressions. Use
       the stable self-hosted LAN runner; hosted runners are too noisy.
 
-### 0.5.0: single-window platforms
+### 0.5.0: separate game window
 
-The next product milestone is native presentation embedding on the
-separate-process hosts. See `docs/development/platform-embedding.md`.
+The product follows the RPCS3 model: the Avalonia shell manages the launch, and
+the core opens its own top-level **game window** with its own swapchain. The
+shell does not reparent or embed the picture. See
+[Display and filters](guides/display.md).
 
-- [ ] macOS: build the core as a dylib and attach its `NSView` under the Avalonia host (a view cannot cross processes).
-- [x] Linux X11: reparent the core window with `XReparentWindow`; validated on linuxgpu (attach, resize, fullscreen, focus, filters, FPS overlay, core-side screenshots).
-- [ ] Keep Wayland on the separate-window path until a subsurface bridge exists.
-- [x] Verify resize, fullscreen, filters, the FPS overlay, screenshots and
-      keyboard focus on the embedded surface.
-- [ ] Verify shell pad input, rumble and audio device changes on the embedded
-      surface. This depends on the cross-platform pad backend and WASAPI below.
+- [x] Windows: the game runs in its own window for OpenGL and Vulkan. Vulkan
+      presents through a real Vulkan swapchain; the picture is upright and the
+      shell focuses the window on launch.
+- [x] Xbox pads stay on the portable shell input sink for both backends; the
+      game window handles the keyboard and core shortcuts.
+- [ ] macOS and Wayland use the same separate window (no embedding work).
+- [ ] Fullscreen and focus shortcuts in the shell should target the game window.
+- [ ] Shell pad input, rumble and audio device changes with the separate window.
+
+The former single-window embedding (X11 reparent, macOS `NSView`, Wayland
+subsurface, Windows child/overlay) is parked: child windows cannot host a Vulkan
+swapchain reliably, and the D3D11/overlay alternatives were withdrawn.
 
 ### Graphics
 
@@ -152,14 +159,13 @@ Windows. Direct3D 11 was a Windows-only development backend and has been
 removed: Vulkan already covers Windows, and keeping two Windows GPU paths split
 the renderer work for no product gain.
 
-On `master`, Vulkan still shares its display image into a GL texture for the
-final blit; direct Vulkan presentation is not a product path yet. The rebuild
-on `master` publishes the `VK_IMAGE` through the frame sink, runs the filter
-pass in Vulkan and reads frames back for headless output and screenshots. The
-standalone swapchain path can lose the device on the test host, and a
-Vulkan-to-D3D11 bridge for the embedded shell garbled the image, so the
-embedded shell falls back to OpenGL. Do not expose a “Vulkan direct
-presentation” option until the presentation path is stable, validated with
+On `master`, Vulkan presents through its own swapchain in the separate game
+window: the display image is published as a `VK_IMAGE`, the filter pass runs in
+Vulkan and the picture never touches the CPU. With vsync off the swapchain uses
+`IMMEDIATE` (`MAILBOX` fallback), so it is not capped at the display refresh.
+The core reads frames back only for screenshots and headless output. OpenGL
+presents through the GL/DXGI swapchain in the same kind of window. Do not expose
+a “Vulkan direct presentation” option until the path is validated with
 `VK_LAYER_KHRONOS_validation` (including synchronization validation) and
 compared against OpenGL frame hashes.
 
