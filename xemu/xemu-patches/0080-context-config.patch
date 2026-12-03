@@ -1,0 +1,362 @@
+diff --git a/xemu/hw/xbox/chihiro/chihiro.c b/xemu/hw/xbox/chihiro/chihiro.c
+index 454a907f..44224838 100644
+--- a/xemu/hw/xbox/chihiro/chihiro.c
++++ b/xemu/hw/xbox/chihiro/chihiro.c
+@@ -3120,7 +3120,7 @@ static bool chihiro_resolve_save_path(void)
+  * slots once. */
+ static void chihiro_migrate_card_paths(void)
+ {
+-    static const struct { const char **old; const char **now; } moves[] = {
++    const struct { const char **old; const char **now; } moves[] = {
+         { &g_config.chihiro.card_reader.card1_path,
+           &g_config.chihiro.card_reader.hw210.slot1 },
+         { &g_config.chihiro.card_reader.card2_path,
+diff --git a/xemu/tests/unit/test-xgrid-context.c b/xemu/tests/unit/test-xgrid-context.c
+index a5ee216b..3de4c753 100644
+--- a/xemu/tests/unit/test-xgrid-context.c
++++ b/xemu/tests/unit/test-xgrid-context.c
+@@ -129,6 +129,27 @@ static void test_machine_belongs_to_context(void)
+     xgrid_context_destroy(context);
+ }
+ 
++static void test_config_belongs_to_context(void)
++{
++    char error[256];
++    int marker = 1;
++    XGridContext *context;
++
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_null(xgrid_context_config(context));
++
++    xgrid_context_set_config(context, &marker);
++    g_assert_true(xgrid_context_config(context) == &marker);
++
++    xgrid_context_destroy(context);
++
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_null(xgrid_context_config(context));
++    xgrid_context_destroy(context);
++}
++
+ int main(int argc, char **argv)
+ {
+     g_test_init(&argc, &argv, NULL);
+@@ -138,6 +159,7 @@ int main(int argc, char **argv)
+     g_test_add_func("/xgrid/context/display", test_display_belongs_to_context);
+     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
+     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);
++    g_test_add_func("/xgrid/context/config", test_config_belongs_to_context);
+ 
+     return g_test_run();
+ }
+diff --git a/xemu/ui/xemu-input.c b/xemu/ui/xemu-input.c
+index 3e8a5a8d..9c4a706f 100644
+--- a/xemu/ui/xemu-input.c
++++ b/xemu/ui/xemu-input.c
+@@ -122,69 +122,11 @@ const char *bound_drivers[4] = { DRIVER_DUKE, DRIVER_DUKE, DRIVER_DUKE,
+                                  DRIVER_DUKE };
+ int test_mode;
+ 
+-static const char **port_index_to_settings_key_map[] = {
+-    &g_config.input.bindings.port1,
+-    &g_config.input.bindings.port2,
+-    &g_config.input.bindings.port3,
+-    &g_config.input.bindings.port4,
+-};
+-
+-static const char **port_index_to_driver_settings_key_map[] = {
+-    &g_config.input.bindings.port1_driver,
+-    &g_config.input.bindings.port2_driver,
+-    &g_config.input.bindings.port3_driver, 
+-    &g_config.input.bindings.port4_driver
+-};
+-
+-static int *peripheral_types_settings_map[4][2] = {
+-    { &g_config.input.peripherals.port1.peripheral_type_0,
+-      &g_config.input.peripherals.port1.peripheral_type_1 },
+-    { &g_config.input.peripherals.port2.peripheral_type_0,
+-      &g_config.input.peripherals.port2.peripheral_type_1 },
+-    { &g_config.input.peripherals.port3.peripheral_type_0,
+-      &g_config.input.peripherals.port3.peripheral_type_1 },
+-    { &g_config.input.peripherals.port4.peripheral_type_0,
+-      &g_config.input.peripherals.port4.peripheral_type_1 }
+-};
+-
+-static const char **peripheral_params_settings_map[4][2] = {
+-    { &g_config.input.peripherals.port1.peripheral_param_0,
+-      &g_config.input.peripherals.port1.peripheral_param_1 },
+-    { &g_config.input.peripherals.port2.peripheral_param_0,
+-      &g_config.input.peripherals.port2.peripheral_param_1 },
+-    { &g_config.input.peripherals.port3.peripheral_param_0,
+-      &g_config.input.peripherals.port3.peripheral_param_1 },
+-    { &g_config.input.peripherals.port4.peripheral_param_0,
+-      &g_config.input.peripherals.port4.peripheral_param_1 }
+-};
+-
+-int *g_keyboard_scancode_map[25] = {
+-    &g_config.input.keyboard_controller_scancode_map.a,
+-    &g_config.input.keyboard_controller_scancode_map.b,
+-    &g_config.input.keyboard_controller_scancode_map.x,
+-    &g_config.input.keyboard_controller_scancode_map.y,
+-    &g_config.input.keyboard_controller_scancode_map.back,
+-    &g_config.input.keyboard_controller_scancode_map.guide,
+-    &g_config.input.keyboard_controller_scancode_map.start,
+-    &g_config.input.keyboard_controller_scancode_map.lstick_btn,
+-    &g_config.input.keyboard_controller_scancode_map.rstick_btn,
+-    &g_config.input.keyboard_controller_scancode_map.white,
+-    &g_config.input.keyboard_controller_scancode_map.black,
+-    &g_config.input.keyboard_controller_scancode_map.dpad_up,
+-    &g_config.input.keyboard_controller_scancode_map.dpad_down,
+-    &g_config.input.keyboard_controller_scancode_map.dpad_left,
+-    &g_config.input.keyboard_controller_scancode_map.dpad_right,
+-    &g_config.input.keyboard_controller_scancode_map.lstick_up,
+-    &g_config.input.keyboard_controller_scancode_map.lstick_left,
+-    &g_config.input.keyboard_controller_scancode_map.lstick_right,
+-    &g_config.input.keyboard_controller_scancode_map.lstick_down,
+-    &g_config.input.keyboard_controller_scancode_map.ltrigger,
+-    &g_config.input.keyboard_controller_scancode_map.rstick_up,
+-    &g_config.input.keyboard_controller_scancode_map.rstick_left,
+-    &g_config.input.keyboard_controller_scancode_map.rstick_right,
+-    &g_config.input.keyboard_controller_scancode_map.rstick_down,
+-    &g_config.input.keyboard_controller_scancode_map.rtrigger,
+-};
++static const char **port_index_to_settings_key_map[4];
++static const char **port_index_to_driver_settings_key_map[4];
++static int *peripheral_types_settings_map[4][2];
++static const char **peripheral_params_settings_map[4][2];
++int *g_keyboard_scancode_map[25];
+ 
+ static void check_and_reset_in_range(int *btn, int min, int max,
+                                      const char *message)
+@@ -290,8 +232,78 @@ static const char *get_bound_driver(int port)
+ 
+ static const int port_map[4] = { 3, 4, 1, 2 };
+ 
++static void init_settings_maps(void)
++{
++    struct config *config = &g_config;
++
++    port_index_to_settings_key_map[0] = &config->input.bindings.port1;
++    port_index_to_settings_key_map[1] = &config->input.bindings.port2;
++    port_index_to_settings_key_map[2] = &config->input.bindings.port3;
++    port_index_to_settings_key_map[3] = &config->input.bindings.port4;
++
++    port_index_to_driver_settings_key_map[0] =
++        &config->input.bindings.port1_driver;
++    port_index_to_driver_settings_key_map[1] =
++        &config->input.bindings.port2_driver;
++    port_index_to_driver_settings_key_map[2] =
++        &config->input.bindings.port3_driver;
++    port_index_to_driver_settings_key_map[3] =
++        &config->input.bindings.port4_driver;
++
++#define MAP_PERIPHERAL(index, port)                             \
++    do {                                                        \
++        peripheral_types_settings_map[index][0] =               \
++            &config->input.peripherals.port.peripheral_type_0;  \
++        peripheral_types_settings_map[index][1] =               \
++            &config->input.peripherals.port.peripheral_type_1;  \
++        peripheral_params_settings_map[index][0] =              \
++            &config->input.peripherals.port.peripheral_param_0; \
++        peripheral_params_settings_map[index][1] =              \
++            &config->input.peripherals.port.peripheral_param_1; \
++    } while (0)
++
++    MAP_PERIPHERAL(0, port1);
++    MAP_PERIPHERAL(1, port2);
++    MAP_PERIPHERAL(2, port3);
++    MAP_PERIPHERAL(3, port4);
++#undef MAP_PERIPHERAL
++
++#define MAP_KEY(index, field)        \
++    g_keyboard_scancode_map[index] = \
++        &config->input.keyboard_controller_scancode_map.field
++
++    MAP_KEY(0, a);
++    MAP_KEY(1, b);
++    MAP_KEY(2, x);
++    MAP_KEY(3, y);
++    MAP_KEY(4, back);
++    MAP_KEY(5, guide);
++    MAP_KEY(6, start);
++    MAP_KEY(7, lstick_btn);
++    MAP_KEY(8, rstick_btn);
++    MAP_KEY(9, white);
++    MAP_KEY(10, black);
++    MAP_KEY(11, dpad_up);
++    MAP_KEY(12, dpad_down);
++    MAP_KEY(13, dpad_left);
++    MAP_KEY(14, dpad_right);
++    MAP_KEY(15, lstick_up);
++    MAP_KEY(16, lstick_left);
++    MAP_KEY(17, lstick_right);
++    MAP_KEY(18, lstick_down);
++    MAP_KEY(19, ltrigger);
++    MAP_KEY(20, rstick_up);
++    MAP_KEY(21, rstick_left);
++    MAP_KEY(22, rstick_right);
++    MAP_KEY(23, rstick_down);
++    MAP_KEY(24, rtrigger);
++#undef MAP_KEY
++}
++
+ void xemu_input_init(void)
+ {
++    init_settings_maps();
++
+     if (g_config.input.background_input_capture) {
+         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+     }
+diff --git a/xemu/ui/xemu-settings.cc b/xemu/ui/xemu-settings.cc
+index 4e6c5351..22723389 100644
+--- a/xemu/ui/xemu-settings.cc
++++ b/xemu/ui/xemu-settings.cc
+@@ -33,11 +33,25 @@
+ 
+ #include "xemu-controllers.h"
+ #include "xemu-settings.h"
++#include "../xgrid-core/context/xgrid-context.h"
+ 
+ #define DEFINE_CONFIG_TREE
+ #include "xemu-config.h"
+ 
+-struct config g_config;
++static struct config *config_instance;
++
++extern "C" struct config *xemu_config(void)
++{
++    XGridContext *context = xgrid_context_current();
++
++    if (config_instance == NULL) {
++        config_instance = g_new0(struct config, 1);
++    }
++    if (context != NULL) {
++        xgrid_context_set_config(context, config_instance);
++    }
++    return config_instance;
++}
+ 
+ static const char *filename = "xemu.toml";
+ static const char *settings_path;
+diff --git a/xemu/ui/xemu-settings.h b/xemu/ui/xemu-settings.h
+index 43a0b47a..4147580d 100644
+--- a/xemu/ui/xemu-settings.h
++++ b/xemu/ui/xemu-settings.h
+@@ -40,7 +40,13 @@ using GamepadMappings = struct config::input::gamepad_mappings;
+ typedef struct gamepad_mappings GamepadMappings;
+ #endif
+ 
+-extern struct config g_config;
++/*
++ * The effective configuration is process-singleton, like the machine policy,
++ * but it is registered with the active core context. The g_config spelling is
++ * kept as a field-compatible shim for the existing settings readers.
++ */
++struct config *xemu_config(void);
++#define g_config (*xemu_config())
+ 
+ // Override the default config file paths
+ void xemu_settings_set_path(const char *path);
+diff --git a/xemu/ui/xemu-snapshots.c b/xemu/ui/xemu-snapshots.c
+index 149e2569..ac1f1f56 100644
+--- a/xemu/ui/xemu-snapshots.c
++++ b/xemu/ui/xemu-snapshots.c
+@@ -114,13 +114,6 @@ static strList *xemu_snapshot_store_devices(const char *node)
+     return devices;
+ }
+ 
+-const char **g_snapshot_shortcut_index_key_map[] = {
+-    &g_config.general.snapshots.shortcuts.f5,
+-    &g_config.general.snapshots.shortcuts.f6,
+-    &g_config.general.snapshots.shortcuts.f7,
+-    &g_config.general.snapshots.shortcuts.f8,
+-};
+-
+ static void xemu_snapshots_load_data(BlockDriverState *bs_ro,
+                                      QEMUSnapshotInfo *info,
+                                      XemuSnapshotData *data, Error **err)
+diff --git a/xemu/ui/xemu-snapshots.h b/xemu/ui/xemu-snapshots.h
+index 815b69d7..e9530033 100644
+--- a/xemu/ui/xemu-snapshots.h
++++ b/xemu/ui/xemu-snapshots.h
+@@ -35,8 +35,6 @@ extern "C" {
+ #define XEMU_SNAPSHOT_THUMBNAIL_WIDTH 160
+ #define XEMU_SNAPSHOT_THUMBNAIL_HEIGHT 120
+ 
+-extern const char **g_snapshot_shortcut_index_key_map[];
+-
+ typedef struct XemuSnapshotData {
+     char *disc_path;
+     char *xbe_title_name;
+diff --git a/xemu/xgrid-core/context/xgrid-context.c b/xemu/xgrid-core/context/xgrid-context.c
+index 5e711c46..283b8dd4 100644
+--- a/xemu/xgrid-core/context/xgrid-context.c
++++ b/xemu/xgrid-core/context/xgrid-context.c
+@@ -24,11 +24,11 @@ struct XGridContext {
+ 
+     /*
+      * Subsystems attach here as they are moved out of process globals.
+-     * Settings, display, input, machine, commands and events are
+-     * context-owned; configuration and audio still live in their process
+-     * globals.
++     * Settings, display, input, machine, configuration, commands and events
++     * are context-owned; audio still lives in its process globals.
+      */
+     XGridSettings *settings;
++    void *config;
+     void *machine;
+     XGridDisplay *display;
+     XGridInput *input;
+@@ -175,6 +175,18 @@ void *xgrid_context_machine_current(void)
+     return xgrid_context_machine(xgrid_context_current());
+ }
+ 
++void xgrid_context_set_config(XGridContext *context, void *config)
++{
++    if (context != NULL) {
++        context->config = config;
++    }
++}
++
++void *xgrid_context_config(XGridContext *context)
++{
++    return context != NULL ? context->config : NULL;
++}
++
+ void xgrid_context_set_machine_running(XGridContext *context, bool running)
+ {
+     if (context == NULL) {
+diff --git a/xemu/xgrid-core/context/xgrid-context.h b/xemu/xgrid-core/context/xgrid-context.h
+index 638d207c..65ff133b 100644
+--- a/xemu/xgrid-core/context/xgrid-context.h
++++ b/xemu/xgrid-core/context/xgrid-context.h
+@@ -4,10 +4,10 @@
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  *
+  * The context is the identity of one core instance. It owns the command
+- * dispatcher, event ring, settings resolver, display sink, input sink and
+- * active machine. Configuration and audio attach incrementally. The context
+- * also owns the process policy that QEMU's globals cannot express: one machine
+- * per process.
++ * dispatcher, event ring, settings resolver, display sink, input sink, active
++ * machine and effective configuration. Audio attaches incrementally. The
++ * context also owns the process policy that QEMU's globals cannot express: one
++ * machine per process.
+  */
+ 
+ #ifndef XGRID_CONTEXT_H
+@@ -61,6 +61,12 @@ void *xgrid_context_machine(XGridContext *context);
+ /** Returns the machine attached to the current context, or NULL. */
+ void *xgrid_context_machine_current(void);
+ 
++/** Attaches the effective configuration object to the context. */
++void xgrid_context_set_config(XGridContext *context, void *config);
++
++/** Returns the configuration object attached to the context, or NULL. */
++void *xgrid_context_config(XGridContext *context);
++
+ /** Records whether the claimed machine is currently running. */
+ void xgrid_context_set_machine_running(XGridContext *context, bool running);
+ 

@@ -24,11 +24,11 @@ struct XGridContext {
 
     /*
      * Subsystems attach here as they are moved out of process globals.
-     * Settings, display, input, machine, commands and events are
-     * context-owned; configuration and audio still live in their process
-     * globals.
+     * Settings, display, input, machine, configuration, commands and events
+     * are context-owned; audio still lives in its process globals.
      */
     XGridSettings *settings;
+    void *config;
     void *machine;
     XGridDisplay *display;
     XGridInput *input;
@@ -173,6 +173,18 @@ void *xgrid_context_machine(XGridContext *context)
 void *xgrid_context_machine_current(void)
 {
     return xgrid_context_machine(xgrid_context_current());
+}
+
+void xgrid_context_set_config(XGridContext *context, void *config)
+{
+    if (context != NULL) {
+        context->config = config;
+    }
+}
+
+void *xgrid_context_config(XGridContext *context)
+{
+    return context != NULL ? context->config : NULL;
 }
 
 void xgrid_context_set_machine_running(XGridContext *context, bool running)

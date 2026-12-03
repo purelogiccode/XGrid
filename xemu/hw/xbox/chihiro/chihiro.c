@@ -3120,7 +3120,7 @@ static bool chihiro_resolve_save_path(void)
  * slots once. */
 static void chihiro_migrate_card_paths(void)
 {
-    static const struct { const char **old; const char **now; } moves[] = {
+    const struct { const char **old; const char **now; } moves[] = {
         { &g_config.chihiro.card_reader.card1_path,
           &g_config.chihiro.card_reader.hw210.slot1 },
         { &g_config.chihiro.card_reader.card2_path,

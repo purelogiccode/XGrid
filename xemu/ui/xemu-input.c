@@ -122,69 +122,11 @@ const char *bound_drivers[4] = { DRIVER_DUKE, DRIVER_DUKE, DRIVER_DUKE,
                                  DRIVER_DUKE };
 int test_mode;
 
-static const char **port_index_to_settings_key_map[] = {
-    &g_config.input.bindings.port1,
-    &g_config.input.bindings.port2,
-    &g_config.input.bindings.port3,
-    &g_config.input.bindings.port4,
-};
-
-static const char **port_index_to_driver_settings_key_map[] = {
-    &g_config.input.bindings.port1_driver,
-    &g_config.input.bindings.port2_driver,
-    &g_config.input.bindings.port3_driver, 
-    &g_config.input.bindings.port4_driver
-};
-
-static int *peripheral_types_settings_map[4][2] = {
-    { &g_config.input.peripherals.port1.peripheral_type_0,
-      &g_config.input.peripherals.port1.peripheral_type_1 },
-    { &g_config.input.peripherals.port2.peripheral_type_0,
-      &g_config.input.peripherals.port2.peripheral_type_1 },
-    { &g_config.input.peripherals.port3.peripheral_type_0,
-      &g_config.input.peripherals.port3.peripheral_type_1 },
-    { &g_config.input.peripherals.port4.peripheral_type_0,
-      &g_config.input.peripherals.port4.peripheral_type_1 }
-};
-
-static const char **peripheral_params_settings_map[4][2] = {
-    { &g_config.input.peripherals.port1.peripheral_param_0,
-      &g_config.input.peripherals.port1.peripheral_param_1 },
-    { &g_config.input.peripherals.port2.peripheral_param_0,
-      &g_config.input.peripherals.port2.peripheral_param_1 },
-    { &g_config.input.peripherals.port3.peripheral_param_0,
-      &g_config.input.peripherals.port3.peripheral_param_1 },
-    { &g_config.input.peripherals.port4.peripheral_param_0,
-      &g_config.input.peripherals.port4.peripheral_param_1 }
-};
-
-int *g_keyboard_scancode_map[25] = {
-    &g_config.input.keyboard_controller_scancode_map.a,
-    &g_config.input.keyboard_controller_scancode_map.b,
-    &g_config.input.keyboard_controller_scancode_map.x,
-    &g_config.input.keyboard_controller_scancode_map.y,
-    &g_config.input.keyboard_controller_scancode_map.back,
-    &g_config.input.keyboard_controller_scancode_map.guide,
-    &g_config.input.keyboard_controller_scancode_map.start,
-    &g_config.input.keyboard_controller_scancode_map.lstick_btn,
-    &g_config.input.keyboard_controller_scancode_map.rstick_btn,
-    &g_config.input.keyboard_controller_scancode_map.white,
-    &g_config.input.keyboard_controller_scancode_map.black,
-    &g_config.input.keyboard_controller_scancode_map.dpad_up,
-    &g_config.input.keyboard_controller_scancode_map.dpad_down,
-    &g_config.input.keyboard_controller_scancode_map.dpad_left,
-    &g_config.input.keyboard_controller_scancode_map.dpad_right,
-    &g_config.input.keyboard_controller_scancode_map.lstick_up,
-    &g_config.input.keyboard_controller_scancode_map.lstick_left,
-    &g_config.input.keyboard_controller_scancode_map.lstick_right,
-    &g_config.input.keyboard_controller_scancode_map.lstick_down,
-    &g_config.input.keyboard_controller_scancode_map.ltrigger,
-    &g_config.input.keyboard_controller_scancode_map.rstick_up,
-    &g_config.input.keyboard_controller_scancode_map.rstick_left,
-    &g_config.input.keyboard_controller_scancode_map.rstick_right,
-    &g_config.input.keyboard_controller_scancode_map.rstick_down,
-    &g_config.input.keyboard_controller_scancode_map.rtrigger,
-};
+static const char **port_index_to_settings_key_map[4];
+static const char **port_index_to_driver_settings_key_map[4];
+static int *peripheral_types_settings_map[4][2];
+static const char **peripheral_params_settings_map[4][2];
+int *g_keyboard_scancode_map[25];
 
 static void check_and_reset_in_range(int *btn, int min, int max,
                                      const char *message)
@@ -290,8 +232,78 @@ static const char *get_bound_driver(int port)
 
 static const int port_map[4] = { 3, 4, 1, 2 };
 
+static void init_settings_maps(void)
+{
+    struct config *config = &g_config;
+
+    port_index_to_settings_key_map[0] = &config->input.bindings.port1;
+    port_index_to_settings_key_map[1] = &config->input.bindings.port2;
+    port_index_to_settings_key_map[2] = &config->input.bindings.port3;
+    port_index_to_settings_key_map[3] = &config->input.bindings.port4;
+
+    port_index_to_driver_settings_key_map[0] =
+        &config->input.bindings.port1_driver;
+    port_index_to_driver_settings_key_map[1] =
+        &config->input.bindings.port2_driver;
+    port_index_to_driver_settings_key_map[2] =
+        &config->input.bindings.port3_driver;
+    port_index_to_driver_settings_key_map[3] =
+        &config->input.bindings.port4_driver;
+
+#define MAP_PERIPHERAL(index, port)                             \
+    do {                                                        \
+        peripheral_types_settings_map[index][0] =               \
+            &config->input.peripherals.port.peripheral_type_0;  \
+        peripheral_types_settings_map[index][1] =               \
+            &config->input.peripherals.port.peripheral_type_1;  \
+        peripheral_params_settings_map[index][0] =              \
+            &config->input.peripherals.port.peripheral_param_0; \
+        peripheral_params_settings_map[index][1] =              \
+            &config->input.peripherals.port.peripheral_param_1; \
+    } while (0)
+
+    MAP_PERIPHERAL(0, port1);
+    MAP_PERIPHERAL(1, port2);
+    MAP_PERIPHERAL(2, port3);
+    MAP_PERIPHERAL(3, port4);
+#undef MAP_PERIPHERAL
+
+#define MAP_KEY(index, field)        \
+    g_keyboard_scancode_map[index] = \
+        &config->input.keyboard_controller_scancode_map.field
+
+    MAP_KEY(0, a);
+    MAP_KEY(1, b);
+    MAP_KEY(2, x);
+    MAP_KEY(3, y);
+    MAP_KEY(4, back);
+    MAP_KEY(5, guide);
+    MAP_KEY(6, start);
+    MAP_KEY(7, lstick_btn);
+    MAP_KEY(8, rstick_btn);
+    MAP_KEY(9, white);
+    MAP_KEY(10, black);
+    MAP_KEY(11, dpad_up);
+    MAP_KEY(12, dpad_down);
+    MAP_KEY(13, dpad_left);
+    MAP_KEY(14, dpad_right);
+    MAP_KEY(15, lstick_up);
+    MAP_KEY(16, lstick_left);
+    MAP_KEY(17, lstick_right);
+    MAP_KEY(18, lstick_down);
+    MAP_KEY(19, ltrigger);
+    MAP_KEY(20, rstick_up);
+    MAP_KEY(21, rstick_left);
+    MAP_KEY(22, rstick_right);
+    MAP_KEY(23, rstick_down);
+    MAP_KEY(24, rtrigger);
+#undef MAP_KEY
+}
+
 void xemu_input_init(void)
 {
+    init_settings_maps();
+
     if (g_config.input.background_input_capture) {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     }

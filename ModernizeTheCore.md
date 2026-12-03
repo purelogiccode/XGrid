@@ -33,8 +33,8 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - `xemu_run()` is a thin adapter over `xgrid-core/lifecycle`: parse, configure,
   create, run, stop. The host callbacks still live in `ui/xemu.c`.
 - `XGridContext` owns the command registry, the event ring, the settings
-  resolver, the display sink, the input sink, the active machine and the
-  one-machine-per-process claim. Config (`g_config`) and audio still use their
+  resolver, the display sink, the input sink, the active machine, the effective
+  configuration and the one-machine-per-process claim. Audio still uses its
   process globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
@@ -48,9 +48,8 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   cannot host the Vulkan swapchain.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
-- The remaining global state is `g_config` and the audio module. Renderers are
-  selected from one explicit static table, and the build manifest is generated
-  from it.
+- The remaining global state is the audio module. Renderers are selected from
+  one explicit static table, and the build manifest is generated from it.
 
 **Validation status:** the Khronos validation layer is staged in the untracked
 `wt-data/vk-layer` directory and registered as an explicit layer on the Windows
@@ -128,7 +127,7 @@ Ordered by product impact:
 
 **Architecture (C1/C3)**
 
-- [ ] Move config and audio off their process globals.
+- [ ] Move audio off its process globals with the F2 host audio boundary.
 
 
 **Media and host isolation (E/F)**
@@ -299,13 +298,12 @@ match across backends.
 
 - [~] **C1. Context.** `xgrid-core/context/xgrid-context.h` with settings,
       machine, display, input, audio, command dispatcher and event queue.
-      Replace `g_config` reads module by module; the active machine is already
-      context-owned and the remaining global pointer keeps the transition
-      buildable.
+      The active machine and effective configuration are context-owned; audio
+      is the remaining subsystem.
       *Status:* the context owns the command registry, event ring, settings
-      resolver, display sink, input sink and active machine. Transports,
-      events, settings, both sinks and PGRAPH use it; configuration and audio
-      still use their globals.
+      resolver, display sink, input sink, active machine and effective
+      configuration. Transports, events, settings, both sinks, PGRAPH and the
+      settings readers use it; audio still uses its globals.
 - [x] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the
@@ -462,7 +460,7 @@ vice versa; the check fails on a violation.
 | --- | --- | --- | --- |
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
 | B. Frame sink | B1–B3, B6, B7 (GL) | B4, B5, B8 | — |
-| C. Context/lifecycle | C2, C3, C4, C5 | C1 (commands, events, settings, display, input, machine owned) | - |
+| C. Context/lifecycle | C2, C3, C4, C5 | C1 (commands, events, settings, display, input, machine, config owned) | - |
 | D. Events/logs | D1–D4 | — | D5 |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
@@ -488,8 +486,8 @@ already in the product path.
    fenced; remove the remaining 3D flip drain and GL `glFinish()`, then
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
-3. **Finish C1** - configuration (`g_config`), then audio with F2. Display,
-   input and the active machine already belong to the context.
+3. **Finish C1** - audio with F2. Display, input, the active machine and the
+   effective configuration already belong to the context.
 4. **D5, E, F, G, H** - stats cadence, core media probing, host isolation,
    safety and release work.
 

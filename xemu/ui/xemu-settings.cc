@@ -33,11 +33,25 @@
 
 #include "xemu-controllers.h"
 #include "xemu-settings.h"
+#include "../xgrid-core/context/xgrid-context.h"
 
 #define DEFINE_CONFIG_TREE
 #include "xemu-config.h"
 
-struct config g_config;
+static struct config *config_instance;
+
+extern "C" struct config *xemu_config(void)
+{
+    XGridContext *context = xgrid_context_current();
+
+    if (config_instance == NULL) {
+        config_instance = g_new0(struct config, 1);
+    }
+    if (context != NULL) {
+        xgrid_context_set_config(context, config_instance);
+    }
+    return config_instance;
+}
 
 static const char *filename = "xemu.toml";
 static const char *settings_path;

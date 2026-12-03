@@ -40,7 +40,13 @@ using GamepadMappings = struct config::input::gamepad_mappings;
 typedef struct gamepad_mappings GamepadMappings;
 #endif
 
-extern struct config g_config;
+/*
+ * The effective configuration is process-singleton, like the machine policy,
+ * but it is registered with the active core context. The g_config spelling is
+ * kept as a field-compatible shim for the existing settings readers.
+ */
+struct config *xemu_config(void);
+#define g_config (*xemu_config())
 
 // Override the default config file paths
 void xemu_settings_set_path(const char *path);
