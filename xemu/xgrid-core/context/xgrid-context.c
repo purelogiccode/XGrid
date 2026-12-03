@@ -8,6 +8,7 @@
 #include "qemu/thread.h"
 
 #include "../command/xgrid-command.h"
+#include "../display/xgrid-display.h"
 #include "../events/xgrid-events.h"
 #include "../settings/xgrid-settings.h"
 #include "xgrid-context.h"
@@ -21,14 +22,13 @@ struct XGridContext {
     char error[256];
 
     /*
-     * Subsystems attach here as they are moved out of process globals:
-     * settings, machine, display, input, audio, command dispatcher and event
-     * ring. The fields are intentionally opaque until each module has a
-     * context-friendly API.
+     * Subsystems attach here as they are moved out of process globals.
+     * Settings, display, commands and events are context-owned; machine, input
+     * and audio still live in their process globals.
      */
     XGridSettings *settings;
     void *machine;
-    void *display;
+    XGridDisplay *display;
     void *input;
     void *audio;
     XGridCommandRegistry *commands;
@@ -72,6 +72,7 @@ XGridContext *xgrid_context_create(char *error, size_t size)
     context->commands = xgrid_command_registry_create();
     context->events = xgrid_event_ring_create();
     context->settings = xgrid_settings_create();
+    context->display = xgrid_display_create();
     xgrid_event_select_ring(context->events);
     xgrid_settings_select(context->settings);
     g_current = context;
@@ -105,6 +106,7 @@ void xgrid_context_destroy(XGridContext *context)
     xgrid_command_registry_destroy(context->commands);
     xgrid_event_ring_destroy(context->events);
     xgrid_settings_destroy(context->settings);
+    xgrid_display_destroy(context->display);
     g_free(context);
 }
 
@@ -216,4 +218,9 @@ XGridEventRing *xgrid_context_events(XGridContext *context)
 XGridSettings *xgrid_context_settings(XGridContext *context)
 {
     return context != NULL ? context->settings : NULL;
+}
+
+XGridDisplay *xgrid_context_display(XGridContext *context)
+{
+    return context != NULL ? context->display : NULL;
 }

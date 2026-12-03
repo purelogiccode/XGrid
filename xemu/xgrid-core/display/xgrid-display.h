@@ -28,6 +28,14 @@
 extern "C" {
 #endif
 
+typedef struct XGridDisplay XGridDisplay;
+
+/** Creates the display sink state owned by one core context. */
+XGridDisplay *xgrid_display_create(void);
+
+/** Releases the sink mapping and frees the display state. */
+void xgrid_display_destroy(XGridDisplay *display);
+
 /** Presentation filters implemented by the core's final blit shader. */
 typedef enum XGridPresentFilter {
     XGRID_FILTER_NEAREST = 0,

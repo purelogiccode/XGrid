@@ -3,11 +3,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The context is the identity of one core instance. Subsystems attach to it
- * incrementally: the command dispatcher and event ring are already
- * process-global and will move behind these pointers next. For now the context
- * owns the process policy that QEMU's globals cannot express: one machine per
- * process.
+ * The context is the identity of one core instance. It owns the command
+ * dispatcher, event ring, settings resolver and display sink. Machine, input
+ * and audio attach incrementally. The context also owns the process policy
+ * that QEMU's globals cannot express: one machine per process.
  */
 
 #ifndef XGRID_CONTEXT_H
@@ -26,6 +25,7 @@ typedef struct XGridContext XGridContext;
 typedef struct XGridCommandRegistry XGridCommandRegistry;
 typedef struct XGridEventRing XGridEventRing;
 typedef struct XGridSettings XGridSettings;
+typedef struct XGridDisplay XGridDisplay;
 
 /**
  * Creates the process context. Only one context can exist at a time.
@@ -70,6 +70,9 @@ XGridEventRing *xgrid_context_events(XGridContext *context);
 
 /** Returns the settings resolver owned by the context. */
 XGridSettings *xgrid_context_settings(XGridContext *context);
+
+/** Returns the display sink state owned by the context. */
+XGridDisplay *xgrid_context_display(XGridContext *context);
 
 #ifdef __cplusplus
 }

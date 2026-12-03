@@ -33,8 +33,9 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - `xemu_run()` is a thin adapter over `xgrid-core/lifecycle`: parse, configure,
   create, run, stop. The host callbacks still live in `ui/xemu.c`.
 - `XGridContext` owns the command registry, the event ring, the settings
-  resolver and the one-machine-per-process claim. Machine (`g_nv2a`), config
-  (`g_config`), display, input and audio still use their process globals.
+  resolver, the display sink and the one-machine-per-process claim. Machine
+  (`g_nv2a`), config (`g_config`), input and audio still use their process
+  globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
 - Presentation is renderer-neutral and **windowed**, like RPCS3: the core opens
@@ -47,7 +48,7 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   cannot host the Vulkan swapchain.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
-- The remaining global state is `g_nv2a`, `g_config` and the display/input/audio
+- The remaining global state is `g_nv2a`, `g_config` and the input/audio
   modules. Renderers are selected from one explicit static table, and the build
   manifest is generated from it.
 
@@ -127,7 +128,7 @@ Ordered by product impact:
 
 **Architecture (C1/C3)**
 
-- [ ] Move machine, config, display, input and audio off their process globals.
+- [ ] Move machine, config, input and audio off their process globals.
 
 
 **Media and host isolation (E/F)**
@@ -300,10 +301,9 @@ match across backends.
       machine, display, input, audio, command dispatcher and event queue.
       Replace `g_nv2a`/`g_config` reads module by module; a temporary global
       pointer keeps the transition buildable.
-      *Status:* the context exists with slots for those subsystems and owns the
-      command registry, event ring and settings resolver. Transports, events
-      and settings use it; machine, display, input and audio still use their
-      globals.
+      *Status:* the context owns the command registry, event ring, settings
+      resolver and display sink object. Transports, events, settings and the
+      display sink use it; machine, input and audio still use their globals.
 - [x] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the
@@ -460,7 +460,7 @@ vice versa; the check fails on a violation.
 | --- | --- | --- | --- |
 | A. Protocol | A1–A5, A7–A9 | — | A6 (optional HTTP) |
 | B. Frame sink | B1–B3, B6, B7 (GL) | B4, B5, B8 | — |
-| C. Context/lifecycle | C2, C3, C4, C5 | C1 (commands, events, settings owned) | - |
+| C. Context/lifecycle | C2, C3, C4, C5 | C1 (commands, events, settings, display owned) | - |
 | D. Events/logs | D1–D4 | — | D5 |
 | E. Media | — | — | E1–E4 |
 | F. Host isolation | — | — | F1–F4 |
@@ -486,8 +486,8 @@ already in the product path.
    fenced; remove the remaining 3D flip drain and GL `glFinish()`, then
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
-3. **Finish C1** - display, input and audio objects, then machine (`g_nv2a`)
-   and configuration (`g_config`).
+3. **Finish C1** - input and audio objects, then machine (`g_nv2a`) and
+   configuration (`g_config`). The display sink already belongs to the context.
 4. **D5, E, F, G, H** - stats cadence, core media probing, host isolation,
    safety and release work.
 

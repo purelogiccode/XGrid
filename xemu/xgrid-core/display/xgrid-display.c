@@ -32,20 +32,70 @@
 #define XGRID_DISPLAY_MAGIC 0x53444758u /* 'XGDS' little endian */
 #define XGRID_DISPLAY_HEADER 32u
 
-static char g_configured_name[256];
-static XGridDisplayFrameCallback g_frame_callback;
-static void *g_frame_callback_opaque;
+struct XGridDisplay {
+    char configured_name[256];
+    XGridDisplayFrameCallback frame_callback;
+    void *frame_callback_opaque;
 
-static void *g_view;
-static uint32_t g_capacity;
-static uint32_t g_width;
-static uint32_t g_height;
-static uint32_t g_stride;
-static uint64_t g_frame;
+    void *view;
+    uint32_t capacity;
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride;
+    uint64_t frame;
 
-/* Presentation lateness is written by the render thread every frame. */
-static atomic_uint_fast64_t g_present_late_count = ATOMIC_VAR_INIT(0);
-static atomic_uint g_present_late_max_us = ATOMIC_VAR_INIT(0);
+    /* Presentation lateness is written by the render thread every frame. */
+    atomic_uint_fast64_t present_late_count;
+    atomic_uint present_late_max_us;
+
+#ifdef _WIN32
+    HANDLE mapping;
+#else
+    int fd;
+    char mapped_name[256];
+#endif
+};
+
+static XGridDisplay *g_process_display;
+
+static void platform_release_section(XGridDisplay *display, bool unlink_object);
+
+XGridDisplay *xgrid_display_create(void)
+{
+    XGridDisplay *display = calloc(1, sizeof(*display));
+
+    if (display == NULL) {
+        return NULL;
+    }
+
+    atomic_init(&display->present_late_count, 0);
+    atomic_init(&display->present_late_max_us, 0);
+#ifndef _WIN32
+    display->fd = -1;
+#endif
+    g_process_display = display;
+    return display;
+}
+
+void xgrid_display_destroy(XGridDisplay *display)
+{
+    if (display == NULL) {
+        return;
+    }
+
+    platform_release_section(display, true);
+    if (g_process_display == display) {
+        g_process_display = NULL;
+    }
+    free(display);
+}
+
+static XGridDisplay *display_current(void)
+{
+    XGridContext *context = xgrid_context_current();
+
+    return context != NULL ? xgrid_context_display(context) : NULL;
+}
 
 #define XGRID_FRAME_LIMIT_MAX 1000
 
@@ -98,29 +148,44 @@ bool xgrid_present_diagnostic_overlay(void)
 
 void xgrid_present_note_late(uint32_t late_us)
 {
+    XGridDisplay *display = display_current();
     unsigned int previous;
 
-    if (late_us == 0) {
+    if (display == NULL || late_us == 0) {
         return;
     }
 
-    atomic_fetch_add_explicit(&g_present_late_count, 1, memory_order_relaxed);
-    previous = atomic_load_explicit(&g_present_late_max_us, memory_order_relaxed);
+    atomic_fetch_add_explicit(&display->present_late_count, 1,
+                              memory_order_relaxed);
+    previous = atomic_load_explicit(&display->present_late_max_us,
+                                    memory_order_relaxed);
     while (late_us > previous &&
            !atomic_compare_exchange_weak_explicit(
-               &g_present_late_max_us, &previous, late_us,
+               &display->present_late_max_us, &previous, late_us,
                memory_order_relaxed, memory_order_relaxed)) {
     }
 }
 
 void xgrid_present_get_late(uint64_t *count, uint32_t *max_us)
 {
+    XGridDisplay *display = display_current();
+
+    if (display == NULL) {
+        if (count != NULL) {
+            *count = 0;
+        }
+        if (max_us != NULL) {
+            *max_us = 0;
+        }
+        return;
+    }
+
     if (count != NULL) {
-        *count = atomic_load_explicit(&g_present_late_count,
+        *count = atomic_load_explicit(&display->present_late_count,
                                       memory_order_relaxed);
     }
     if (max_us != NULL) {
-        *max_us = atomic_load_explicit(&g_present_late_max_us,
+        *max_us = atomic_load_explicit(&display->present_late_max_us,
                                        memory_order_relaxed);
     }
 }
@@ -211,13 +276,12 @@ bool xgrid_present_frame_skip(void)
     return xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, NULL) != 0;
 }
 
-static const char *sink_name(void)
+static const char *sink_name(XGridDisplay *display)
 {
-    static char name[256];
     const char *configured;
 
-    if (g_configured_name[0] != '\0') {
-        return g_configured_name;
+    if (display != NULL && display->configured_name[0] != '\0') {
+        return display->configured_name;
     }
 
     configured = getenv("XGRID_DISPLAY_SHM");
@@ -226,35 +290,33 @@ static const char *sink_name(void)
         return NULL;
     }
 
-    snprintf(name, sizeof(name), "%s", configured);
-    return name;
+    return configured;
 }
 
 #ifdef _WIN32
 
-static HANDLE g_mapping;
-
-static void platform_release_section(bool unlink_object)
+static void platform_release_section(XGridDisplay *display, bool unlink_object)
 {
     (void)unlink_object;
 
-    if (g_view != NULL) {
-        UnmapViewOfFile(g_view);
-        g_view = NULL;
+    if (display->view != NULL) {
+        UnmapViewOfFile(display->view);
+        display->view = NULL;
     }
 
-    if (g_mapping != NULL) {
-        CloseHandle(g_mapping);
-        g_mapping = NULL;
+    if (display->mapping != NULL) {
+        CloseHandle(display->mapping);
+        display->mapping = NULL;
     }
 
-    g_capacity = 0;
+    display->capacity = 0;
 }
 
-static bool platform_map_section(uint32_t size, uint32_t width,
-                                 uint32_t height, uint32_t stride)
+static bool platform_map_section(XGridDisplay *display, uint32_t size,
+                                 uint32_t width, uint32_t height,
+                                 uint32_t stride)
 {
-    const char *name = sink_name();
+    const char *name = sink_name(display);
     HANDLE mapping;
     void *view;
 
@@ -278,46 +340,47 @@ static bool platform_map_section(uint32_t size, uint32_t width,
         return false;
     }
 
-    g_mapping = mapping;
-    g_view = view;
+    display->mapping = mapping;
+    display->view = view;
     return true;
 }
 
 #else
 
-static int g_fd = -1;
-static char g_mapped_name[256];
 static bool g_cleanup_registered;
 
-static void platform_release_section(bool unlink_object)
+static void platform_release_section(XGridDisplay *display, bool unlink_object)
 {
-    if (g_view != NULL) {
-        munmap(g_view, g_capacity);
-        g_view = NULL;
+    if (display->view != NULL) {
+        munmap(display->view, display->capacity);
+        display->view = NULL;
     }
 
-    if (g_fd >= 0) {
-        close(g_fd);
-        g_fd = -1;
+    if (display->fd >= 0) {
+        close(display->fd);
+        display->fd = -1;
     }
 
-    if (unlink_object && g_mapped_name[0] != '\0') {
-        shm_unlink(g_mapped_name);
-        g_mapped_name[0] = '\0';
+    if (unlink_object && display->mapped_name[0] != '\0') {
+        shm_unlink(display->mapped_name);
+        display->mapped_name[0] = '\0';
     }
 
-    g_capacity = 0;
+    display->capacity = 0;
 }
 
 static void platform_cleanup(void)
 {
-    platform_release_section(true);
+    if (g_process_display != NULL) {
+        platform_release_section(g_process_display, true);
+    }
 }
 
-static bool platform_map_section(uint32_t size, uint32_t width,
-                                 uint32_t height, uint32_t stride)
+static bool platform_map_section(XGridDisplay *display, uint32_t size,
+                                 uint32_t width, uint32_t height,
+                                 uint32_t stride)
 {
-    const char *name = sink_name();
+    const char *name = sink_name(display);
     int fd;
     void *view;
 
@@ -350,9 +413,9 @@ static bool platform_map_section(uint32_t size, uint32_t width,
         return false;
     }
 
-    g_fd = fd;
-    g_view = view;
-    snprintf(g_mapped_name, sizeof(g_mapped_name), "%s", name);
+    display->fd = fd;
+    display->view = view;
+    snprintf(display->mapped_name, sizeof(display->mapped_name), "%s", name);
     return true;
 }
 
@@ -360,12 +423,19 @@ static bool platform_map_section(uint32_t size, uint32_t width,
 
 void xgrid_display_set_sink(const char *name)
 {
-    if (name == NULL || name[0] == '\0') {
-        g_configured_name[0] = '\0';
+    XGridDisplay *display = display_current();
+
+    if (display == NULL) {
         return;
     }
 
-    snprintf(g_configured_name, sizeof(g_configured_name), "%s", name);
+    if (name == NULL || name[0] == '\0') {
+        display->configured_name[0] = '\0';
+        return;
+    }
+
+    snprintf(display->configured_name, sizeof(display->configured_name), "%s",
+             name);
 }
 
 bool xgrid_embed_enabled(void)
@@ -386,20 +456,29 @@ void xgrid_present_set_embed(bool enabled)
 
 bool xgrid_display_enabled(void)
 {
-    return sink_name() != NULL;
+    XGridDisplay *display = display_current();
+
+    return display != NULL && sink_name(display) != NULL;
 }
 
 void xgrid_display_set_frame_callback(XGridDisplayFrameCallback callback,
                                       void *opaque)
 {
-    g_frame_callback = callback;
-    g_frame_callback_opaque = opaque;
+    XGridDisplay *display = display_current();
+
+    if (display == NULL) {
+        return;
+    }
+
+    display->frame_callback = callback;
+    display->frame_callback_opaque = opaque;
 }
 
-static bool map_section(uint32_t width, uint32_t height, uint32_t stride)
+static bool map_section(XGridDisplay *display, uint32_t width, uint32_t height,
+                        uint32_t stride)
 {
     uint32_t size;
-    const char *name = sink_name();
+    const char *name = sink_name(display);
 
     if (name == NULL || stride == 0) {
         return false;
@@ -412,43 +491,44 @@ static bool map_section(uint32_t width, uint32_t height, uint32_t stride)
 
     size = XGRID_DISPLAY_HEADER + stride * height;
 
-    if (g_view != NULL && g_capacity >= size && g_width == width &&
-        g_height == height) {
+    if (display->view != NULL && display->capacity >= size &&
+        display->width == width && display->height == height) {
         return true;
     }
 
-    if (g_view != NULL) {
-        platform_release_section(false);
+    if (display->view != NULL) {
+        platform_release_section(display, false);
     }
 
-    if (!platform_map_section(size, width, height, stride)) {
+    if (!platform_map_section(display, size, width, height, stride)) {
         return false;
     }
 
-    g_capacity = size;
-    g_width = width;
-    g_height = height;
-    g_stride = stride;
-    g_frame = 0;
+    display->capacity = size;
+    display->width = width;
+    display->height = height;
+    display->stride = stride;
+    display->frame = 0;
     return true;
 }
 
 void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
                            uint32_t stride)
 {
+    XGridDisplay *display = display_current();
     const uint8_t *source = (const uint8_t *)pixels;
     uint8_t *base;
 
-    if (pixels == NULL || width == 0 || height == 0 ||
+    if (display == NULL || pixels == NULL || width == 0 || height == 0 ||
         (uint64_t)stride < (uint64_t)width * 4) {
         return;
     }
 
-    if (!map_section(width, height, stride)) {
+    if (!map_section(display, width, height, stride)) {
         return;
     }
 
-    base = (uint8_t *)g_view;
+    base = (uint8_t *)display->view;
     memcpy(base + 0, &(uint32_t){XGRID_DISPLAY_MAGIC}, 4);
     memcpy(base + 4, &width, 4);
     memcpy(base + 8, &height, 4);
@@ -468,30 +548,31 @@ void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
 
     /* Pixels first, then the counter, so a reader never sees a torn frame
      * without also seeing the matching count. */
-    g_frame++;
-    memcpy(base + 16, &g_frame, 8);
+    display->frame++;
+    memcpy(base + 16, &display->frame, 8);
 
-    if (g_frame_callback != NULL) {
-        g_frame_callback(g_frame_callback_opaque);
+    if (display->frame_callback != NULL) {
+        display->frame_callback(display->frame_callback_opaque);
     }
 }
 
 void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
                                 uint32_t height, uint32_t stride)
 {
+    XGridDisplay *display = display_current();
     const uint8_t *source = (const uint8_t *)pixels;
     uint8_t *base;
 
-    if (pixels == NULL || width == 0 || height == 0 ||
+    if (display == NULL || pixels == NULL || width == 0 || height == 0 ||
         (uint64_t)stride < (uint64_t)width * 4) {
         return;
     }
 
-    if (!map_section(width, height, stride)) {
+    if (!map_section(display, width, height, stride)) {
         return;
     }
 
-    base = (uint8_t *)g_view;
+    base = (uint8_t *)display->view;
     memcpy(base + 0, &(uint32_t){XGRID_DISPLAY_MAGIC}, 4);
     memcpy(base + 4, &width, 4);
     memcpy(base + 8, &height, 4);
@@ -511,10 +592,10 @@ void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
         }
     }
 
-    g_frame++;
-    memcpy(base + 16, &g_frame, 8);
+    display->frame++;
+    memcpy(base + 16, &display->frame, 8);
 
-    if (g_frame_callback != NULL) {
-        g_frame_callback(g_frame_callback_opaque);
+    if (display->frame_callback != NULL) {
+        display->frame_callback(display->frame_callback_opaque);
     }
 }

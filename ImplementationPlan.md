@@ -538,7 +538,8 @@ The headless-core work is tracked checkpoint-by-checkpoint in
 - [x] Thread contract documented, with BQL assertions at the snapshot and disc
       boundaries.
 - [~] Finish the context migration: machine (`g_nv2a`), config (`g_config`),
-      display, input and audio still use their process globals.
+      input and audio still use their process globals; display is now a
+      context-owned sink object.
 - [x] Explicit renderer registry: one static table drives selection,
       initialization is selected-only, and the build probes the table to write
       `xgrid-core.json`.
