@@ -854,22 +854,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="reportBug">Whether a warning or error may become a bug report.</param>
     public void AddLog(LogLevel level, string message, bool reportBug = true)
     {
+        // The activity page keeps the original text, but the log sinks must
+        // not receive line breaks that could forge extra entries (CWE-117).
+        string logMessage = message.ReplaceLineEndings(" ");
         ILogger logger = reportBug
             ? Log.Logger
             : Log.ForContext(DiagnosticsOptions.SuppressBugReportProperty, true);
         switch (level)
         {
             case LogLevel.Warning:
-                logger.Warning("{Message}", message);
+                logger.Warning("{Message}", logMessage);
                 break;
             case LogLevel.Error:
-                logger.Error("{Message}", message);
+                logger.Error("{Message}", logMessage);
                 break;
             case LogLevel.Debug:
-                logger.Debug("{Message}", message);
+                logger.Debug("{Message}", logMessage);
                 break;
             default:
-                logger.Information("{Message}", message);
+                logger.Information("{Message}", logMessage);
                 break;
         }
 
