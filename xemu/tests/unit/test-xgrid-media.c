@@ -147,6 +147,163 @@ static bool test_stream_read(void *opaque, uint64_t offset, void *buffer,
     return true;
 }
 
+#define TEST_BROWSE_DIR_SECTOR 44u
+#define TEST_BROWSE_FILE_SECTOR 45u
+#define TEST_BROWSE_TRACK_SECTOR 46u
+
+static void put_directory_entry(uint8_t *entry, const char *name,
+                                uint32_t start, uint32_t size,
+                                uint8_t attributes, uint16_t left,
+                                uint16_t right)
+{
+    put_u16le(entry, left);
+    put_u16le(entry + 2, right);
+    put_u32le(entry + 4, start);
+    put_u32le(entry + 8, size);
+    entry[12] = attributes;
+    entry[13] = (uint8_t)strlen(name);
+    memcpy(entry + 14, name, strlen(name));
+}
+
+static uint8_t *build_browse_volume(size_t *size)
+{
+    uint16_t units[64];
+    uint8_t *volume = g_malloc0(TEST_VOLUME_SIZE);
+    uint8_t *descriptor = volume + TEST_DESCRIPTOR_SECTOR * TEST_SECTOR;
+    uint8_t *root = volume + TEST_ROOT_SECTOR * TEST_SECTOR;
+    uint8_t *directory = volume + TEST_BROWSE_DIR_SECTOR * TEST_SECTOR;
+
+    memcpy(descriptor, "MICROSOFT*XBOX*MEDIA", 20);
+    memcpy(descriptor + 0x7EC, "MICROSOFT*XBOX*MEDIA", 20);
+    put_u32le(descriptor + 20, TEST_ROOT_SECTOR);
+    put_u32le(descriptor + 24, TEST_SECTOR);
+
+    /*
+     * In-order traversal is Media, Readme.txt, default.xbe. The left and right
+     * fields are dword offsets, so the node at byte 48 is 12. Each entry starts
+     * after the previous name, not just after its 14-byte header.
+     */
+    put_directory_entry(root, "Media", TEST_BROWSE_DIR_SECTOR, TEST_SECTOR,
+                        0x10, 0, 5);
+    put_directory_entry(root + 20, "default.xbe", TEST_XBE_SECTOR,
+                        TEST_XBE_HEADERS_SIZE, 0, 12, 0);
+    put_directory_entry(root + 48, "Readme.txt", TEST_BROWSE_FILE_SECTOR,
+                        123, 0x20, 0, 0);
+
+    put_directory_entry(directory, "track1.wma", TEST_BROWSE_TRACK_SECTOR,
+                        456, 0x20, 0, 0);
+
+    build_ascii_name(units, "default.xbe");
+    build_xbe(volume + TEST_XBE_SECTOR * TEST_SECTOR, 0x4D530004u, units,
+              strlen("default.xbe"), 0x00000001u, 1, 0);
+
+    *size = TEST_VOLUME_SIZE;
+    return volume;
+}
+
+typedef struct TestEntries {
+    XGridMediaEntry items[16];
+    size_t count;
+} TestEntries;
+
+static bool test_collect_entry(void *opaque, const XGridMediaEntry *entry)
+{
+    TestEntries *entries = opaque;
+
+    if (entries->count < G_N_ELEMENTS(entries->items)) {
+        entries->items[entries->count] = *entry;
+    }
+    entries->count++;
+    return true;
+}
+
+static bool test_stop_after_one(void *opaque, const XGridMediaEntry *entry)
+{
+    size_t *count = opaque;
+
+    (void)entry;
+    (*count)++;
+    return false;
+}
+
+static bool browse_volume(uint8_t *volume, size_t volume_size, uint64_t base,
+                          const int32_t *indices, uint32_t depth,
+                          XGridMediaListing *listing, TestEntries *entries,
+                          char *error, size_t error_size)
+{
+    TestStream stream = {
+        .size = base + volume_size,
+        .base = base,
+        .data = volume,
+        .data_size = volume_size,
+    };
+
+    memset(entries, 0, sizeof(*entries));
+    return xgrid_media_browse_stream(test_stream_read, &stream, stream.size,
+                                     XGRID_MEDIA_FORMAT_ISO, indices, depth,
+                                     test_collect_entry, entries, listing,
+                                     error, error_size);
+}
+
+#define TEST_FATX_SECTORS 128u
+#define TEST_FATX_VOLUME_SIZE (TEST_FATX_SECTORS * XGRID_MEDIA_FATX_SECTOR)
+#define TEST_FATX_CLUSTER_SECTORS 4u
+#define TEST_FATX_CLUSTER_BYTES \
+    (TEST_FATX_CLUSTER_SECTORS * XGRID_MEDIA_FATX_SECTOR)
+#define TEST_FATX_DATA_START 9u
+#define TEST_FATX_ROOT_CLUSTER 1u
+#define TEST_FATX_SAVE_DIR_CLUSTER 2u
+#define TEST_FATX_SAVE_FILE_CLUSTER 3u
+#define TEST_FATX_TRACK_FILE_CLUSTER 4u
+
+static void put_fatx_entry(uint8_t *entry, const char *name, uint8_t attributes,
+                           uint32_t start, uint32_t size)
+{
+    size_t length = strlen(name);
+
+    entry[0] = (uint8_t)length;
+    entry[1] = attributes;
+    memcpy(entry + 2, name, length);
+    put_u32le(entry + 44, start);
+    put_u32le(entry + 48, size);
+}
+
+static void put_fatx_fat(uint8_t *fat, uint32_t cluster, uint16_t value)
+{
+    put_u16le(fat + cluster * 2, value);
+}
+
+static uint8_t *build_fatx_volume(size_t *size)
+{
+    uint8_t *volume = g_malloc0(TEST_FATX_VOLUME_SIZE);
+    uint8_t *superblock = volume;
+    uint8_t *fat = volume + XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS *
+                                XGRID_MEDIA_FATX_SECTOR;
+    uint8_t *root = volume + TEST_FATX_DATA_START * XGRID_MEDIA_FATX_SECTOR;
+    uint8_t *save_directory = root + TEST_FATX_CLUSTER_BYTES;
+
+    put_u32le(superblock, XGRID_MEDIA_FATX_MAGIC);
+    put_u32le(superblock + 8, TEST_FATX_CLUSTER_SECTORS);
+
+    put_fatx_fat(fat, 0, 0xFFF8u);
+    put_fatx_fat(fat, TEST_FATX_ROOT_CLUSTER, 0xFFFFu);
+    put_fatx_fat(fat, TEST_FATX_SAVE_DIR_CLUSTER, 0xFFFFu);
+    put_fatx_fat(fat, TEST_FATX_SAVE_FILE_CLUSTER, 0xFFFFu);
+    put_fatx_fat(fat, TEST_FATX_TRACK_FILE_CLUSTER, 0xFFFFu);
+
+    put_fatx_entry(root, "UDATA", 0x10, TEST_FATX_SAVE_DIR_CLUSTER, 0);
+    put_fatx_entry(root + 64, "Save.bin", 0x20, TEST_FATX_SAVE_FILE_CLUSTER,
+                   100);
+    root[128] = 0xFF;
+
+    put_fatx_entry(save_directory, "00000001.sav", 0x20,
+                   TEST_FATX_TRACK_FILE_CLUSTER, 64);
+    save_directory[64] = 0xFF;
+
+    *size = TEST_FATX_VOLUME_SIZE;
+    return volume;
+}
+
 static bool probe_volume(uint8_t *volume, size_t volume_size, uint64_t base,
                          XGridMediaInfo *info, char *error, size_t error_size)
 {
@@ -486,6 +643,329 @@ static void test_probe_missing_path(void)
     g_assert_cmpuint(error[0], !=, 0);
 }
 
+static void test_browse_xdvdfs_root(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_browse_volume(&volume_size);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    char *json;
+
+    g_assert_true(browse_volume(volume, volume_size, 0, NULL, 0, &listing,
+                                &entries, error, sizeof(error)));
+    g_assert_cmpuint(listing.version, ==, XGRID_MEDIA_INFO_VERSION);
+    g_assert_cmpuint(listing.format, ==, XGRID_MEDIA_FORMAT_ISO);
+    g_assert_cmpuint(listing.filesystem, ==, XGRID_MEDIA_FS_XDVDFS);
+    g_assert_cmpuint(listing.partition_offset, ==, 0);
+    g_assert_cmpuint(listing.flags, ==, 0);
+    g_assert_cmpuint(listing.source_size, ==, volume_size);
+    g_assert_cmpuint(listing.count, ==, 3);
+    g_assert_false(listing.truncated);
+
+    g_assert_cmpstr(entries.items[0].name, ==, "Media");
+    g_assert_true(entries.items[0].is_directory);
+    g_assert_cmpuint(entries.items[0].attributes, ==, 0x10);
+    g_assert_cmpuint(entries.items[0].start, ==, TEST_BROWSE_DIR_SECTOR);
+    g_assert_cmpuint(entries.items[0].size, ==, TEST_SECTOR);
+
+    g_assert_cmpstr(entries.items[1].name, ==, "Readme.txt");
+    g_assert_false(entries.items[1].is_directory);
+    g_assert_cmpuint(entries.items[1].size, ==, 123);
+
+    g_assert_cmpstr(entries.items[2].name, ==, "default.xbe");
+    g_assert_cmpuint(entries.items[2].size, ==, TEST_XBE_HEADERS_SIZE);
+
+    json = xgrid_media_listing_to_json(&listing, entries.items, NULL);
+    g_assert_nonnull(strstr(json, "\"fileSystem\":\"xdvdfs\""));
+    g_assert_nonnull(strstr(json, "\"count\":3"));
+    g_assert_nonnull(strstr(json, "\"truncated\":false"));
+    g_assert_nonnull(strstr(json, "\"name\":\"default.xbe\""));
+    g_assert_nonnull(strstr(json, "\"directory\":true"));
+    g_assert_nonnull(strstr(json, "\"start\":44"));
+    g_free(json);
+    g_free(volume);
+}
+
+static void test_browse_xdvdfs_subdirectory(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_browse_volume(&volume_size);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    int32_t indices[] = { 0 };
+
+    g_assert_true(browse_volume(volume, volume_size, 0, indices, 1, &listing,
+                                &entries, error, sizeof(error)));
+    g_assert_cmpuint(listing.count, ==, 1);
+    g_assert_cmpstr(entries.items[0].name, ==, "track1.wma");
+    g_assert_false(entries.items[0].is_directory);
+    g_assert_cmpuint(entries.items[0].start, ==, TEST_BROWSE_TRACK_SECTOR);
+    g_assert_cmpuint(entries.items[0].size, ==, 456);
+
+    g_free(volume);
+}
+
+static void test_browse_xdvdfs_xgd_offset(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_browse_volume(&volume_size);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    int32_t indices[] = { 0 };
+    uint64_t base = 0x0FD90000ull;
+
+    g_assert_true(browse_volume(volume, volume_size, base, indices, 1,
+                                &listing, &entries, error, sizeof(error)));
+    g_assert_cmpuint(listing.filesystem, ==, XGRID_MEDIA_FS_XDVDFS);
+    g_assert_cmpuint(listing.partition_offset, ==, base);
+    g_assert_cmpuint(listing.flags & XGRID_MEDIA_FLAG_LEADING_PARTITION, !=, 0);
+    g_assert_cmpuint(listing.count, ==, 1);
+    g_assert_cmpstr(entries.items[0].name, ==, "track1.wma");
+
+    g_free(volume);
+}
+
+static void test_browse_xdvdfs_rejections(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_browse_volume(&volume_size);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    int32_t file_index[] = { 2 };
+    int32_t too_far[] = { 9 };
+    int32_t negative[] = { -1 };
+    int32_t too_deep[] = { 0, 0, 0, 0, 0 };
+
+    g_assert_false(browse_volume(volume, volume_size, 0, file_index, 1,
+                                 &listing, &entries, error, sizeof(error)));
+    g_assert_cmpstr(error, ==, "the media entry is not a directory");
+
+    g_assert_false(browse_volume(volume, volume_size, 0, too_far, 1, &listing,
+                                 &entries, error, sizeof(error)));
+    g_assert_cmpstr(error, ==, "the media directory index is out of range");
+
+    g_assert_false(browse_volume(volume, volume_size, 0, negative, 1, &listing,
+                                 &entries, error, sizeof(error)));
+    g_assert_cmpstr(error, ==, "the media directory index is invalid");
+
+    g_assert_false(browse_volume(volume, volume_size, 0, too_deep, 5, &listing,
+                                 &entries, error, sizeof(error)));
+    g_assert_cmpstr(error, ==, "the media directory path is too deep");
+
+    g_free(volume);
+}
+
+static void test_browse_truncates(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_browse_volume(&volume_size);
+    TestStream stream;
+    XGridMediaListing listing;
+    size_t count = 0;
+    char error[256] = "";
+
+    stream.size = volume_size;
+    stream.base = 0;
+    stream.data = volume;
+    stream.data_size = volume_size;
+
+    g_assert_true(xgrid_media_browse_stream(
+        test_stream_read, &stream, volume_size, XGRID_MEDIA_FORMAT_ISO, NULL,
+        0, test_stop_after_one, &count, &listing, error, sizeof(error)));
+    g_assert_cmpuint(count, ==, 1);
+    g_assert_cmpuint(listing.count, ==, 1);
+    g_assert_true(listing.truncated);
+
+    g_free(volume);
+}
+
+static bool browse_fatx_volume(uint8_t *volume, size_t volume_size,
+                               const int32_t *indices, uint32_t depth,
+                               XGridMediaListing *listing, TestEntries *entries,
+                               char *error, size_t error_size)
+{
+    TestStream stream = {
+        .size = volume_size,
+        .base = 0,
+        .data = volume,
+        .data_size = volume_size,
+    };
+
+    memset(entries, 0, sizeof(*entries));
+    return xgrid_media_browse_stream(test_stream_read, &stream, volume_size,
+                                     XGRID_MEDIA_FORMAT_RAW, indices, depth,
+                                     test_collect_entry, entries, listing,
+                                     error, error_size);
+}
+
+static void test_browse_fatx_root(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_fatx_volume(&volume_size);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    char *json;
+
+    g_assert_true(browse_fatx_volume(volume, volume_size, NULL, 0, &listing,
+                                     &entries, error, sizeof(error)));
+    g_assert_cmpuint(listing.format, ==, XGRID_MEDIA_FORMAT_RAW);
+    g_assert_cmpuint(listing.filesystem, ==, XGRID_MEDIA_FS_FATX);
+    g_assert_cmpuint(listing.count, ==, 2);
+    g_assert_false(listing.truncated);
+
+    g_assert_cmpstr(entries.items[0].name, ==, "UDATA");
+    g_assert_true(entries.items[0].is_directory);
+    g_assert_cmpuint(entries.items[0].start, ==, TEST_FATX_SAVE_DIR_CLUSTER);
+    g_assert_cmpstr(entries.items[1].name, ==, "Save.bin");
+    g_assert_false(entries.items[1].is_directory);
+    g_assert_cmpuint(entries.items[1].start, ==, TEST_FATX_SAVE_FILE_CLUSTER);
+    g_assert_cmpuint(entries.items[1].size, ==, 100);
+
+    json = xgrid_media_listing_to_json(&listing, entries.items, NULL);
+    g_assert_nonnull(strstr(json, "\"fileSystem\":\"fatx\""));
+    g_assert_nonnull(strstr(json, "\"name\":\"UDATA\""));
+    g_free(json);
+    g_free(volume);
+}
+
+static void test_browse_fatx_subdirectory(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_fatx_volume(&volume_size);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    int32_t indices[] = { 0 };
+
+    g_assert_true(browse_fatx_volume(volume, volume_size, indices, 1, &listing,
+                                     &entries, error, sizeof(error)));
+    g_assert_cmpuint(listing.count, ==, 1);
+    g_assert_cmpstr(entries.items[0].name, ==, "00000001.sav");
+    g_assert_cmpuint(entries.items[0].start, ==, TEST_FATX_TRACK_FILE_CLUSTER);
+    g_assert_cmpuint(entries.items[0].size, ==, 64);
+
+    g_free(volume);
+}
+
+static void test_browse_fatx_rejects_corrupt_chain(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_fatx_volume(&volume_size);
+    uint8_t *fat = volume + XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS *
+                                XGRID_MEDIA_FATX_SECTOR;
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    int32_t file_index[] = { 1 };
+    uint8_t *root = volume + TEST_FATX_DATA_START * XGRID_MEDIA_FATX_SECTOR;
+
+    /* Drop the end marker so the reader follows the corrupted chain. */
+    root[128] = 0;
+    put_fatx_fat(fat, TEST_FATX_ROOT_CLUSTER, TEST_FATX_ROOT_CLUSTER);
+    g_assert_false(browse_fatx_volume(volume, volume_size, NULL, 0, &listing,
+                                      &entries, error, sizeof(error)));
+    g_assert_cmpstr(error, ==, "the FATX allocation chain loops");
+
+    g_assert_false(browse_fatx_volume(volume, volume_size, file_index, 1,
+                                      &listing, &entries, error,
+                                      sizeof(error)));
+    g_assert_cmpstr(error, ==, "the media entry is not a directory");
+
+    g_free(volume);
+}
+
+static void test_browse_fatx_rejects_bad_superblock(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_fatx_volume(&volume_size);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+
+    put_u32le(volume + 8, 0);
+    g_assert_false(browse_fatx_volume(volume, volume_size, NULL, 0, &listing,
+                                      &entries, error, sizeof(error)));
+    g_assert_cmpstr(error, ==, "the FATX cluster size is invalid");
+
+    g_free(volume);
+}
+
+static void test_browse_paths(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_browse_volume(&volume_size);
+    char *directory;
+    char *path = write_temp_file(".iso", volume, volume_size, &directory);
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+    int32_t indices[] = { 0 };
+
+    g_assert_true(xgrid_media_browse_path(path, NULL, 0, test_collect_entry,
+                                          &entries, &listing, error,
+                                          sizeof(error)));
+    g_assert_cmpuint(listing.filesystem, ==, XGRID_MEDIA_FS_XDVDFS);
+    g_assert_cmpuint(listing.count, ==, 3);
+
+    memset(&entries, 0, sizeof(entries));
+    g_assert_true(xgrid_media_browse_path(path, indices, 1,
+                                          test_collect_entry, &entries,
+                                          &listing, error, sizeof(error)));
+    g_assert_cmpuint(listing.count, ==, 1);
+    g_assert_cmpstr(entries.items[0].name, ==, "track1.wma");
+
+    g_unlink(path);
+    g_rmdir(directory);
+    g_free(path);
+    g_free(directory);
+    g_free(volume);
+
+    volume = build_fatx_volume(&volume_size);
+    path = write_temp_file(".bin", volume, volume_size, &directory);
+    g_assert_true(xgrid_media_browse_path(path, NULL, 0, test_collect_entry,
+                                          &entries, &listing, error,
+                                          sizeof(error)));
+    g_assert_cmpuint(listing.filesystem, ==, XGRID_MEDIA_FS_FATX);
+    g_assert_cmpuint(listing.format, ==, XGRID_MEDIA_FORMAT_RAW);
+    g_assert_cmpuint(listing.count, ==, 2);
+
+    g_unlink(path);
+    g_rmdir(directory);
+    g_free(path);
+    g_free(directory);
+    g_free(volume);
+}
+
+static void test_browse_rejects_executable(void)
+{
+    uint8_t xbe[TEST_XBE_HEADERS_SIZE];
+    uint16_t units[8];
+    char *directory;
+    char *path;
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+
+    build_ascii_name(units, "loose");
+    build_xbe(xbe, 0x4D530005u, units, 5, 1, 3, 0);
+    path = write_temp_file(".xbe", xbe, sizeof(xbe), &directory);
+
+    g_assert_false(xgrid_media_browse_path(path, NULL, 0, test_collect_entry,
+                                           &entries, &listing, error,
+                                           sizeof(error)));
+    g_assert_cmpstr(error, ==, "an executable has no directory to browse");
+
+    g_unlink(path);
+    g_rmdir(directory);
+    g_free(path);
+    g_free(directory);
+}
+
 int main(int argc, char **argv)
 {
     bdrv_init();
@@ -518,6 +998,25 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/media/iso-path", test_probe_iso_path);
     g_test_add_func("/xgrid/media/xbe-path", test_probe_xbe_path);
     g_test_add_func("/xgrid/media/missing-path", test_probe_missing_path);
+    g_test_add_func("/xgrid/media/browse-xdvdfs-root",
+                    test_browse_xdvdfs_root);
+    g_test_add_func("/xgrid/media/browse-xdvdfs-subdirectory",
+                    test_browse_xdvdfs_subdirectory);
+    g_test_add_func("/xgrid/media/browse-xdvdfs-xgd-offset",
+                    test_browse_xdvdfs_xgd_offset);
+    g_test_add_func("/xgrid/media/browse-xdvdfs-rejections",
+                    test_browse_xdvdfs_rejections);
+    g_test_add_func("/xgrid/media/browse-truncates", test_browse_truncates);
+    g_test_add_func("/xgrid/media/browse-fatx-root", test_browse_fatx_root);
+    g_test_add_func("/xgrid/media/browse-fatx-subdirectory",
+                    test_browse_fatx_subdirectory);
+    g_test_add_func("/xgrid/media/browse-fatx-chain",
+                    test_browse_fatx_rejects_corrupt_chain);
+    g_test_add_func("/xgrid/media/browse-fatx-superblock",
+                    test_browse_fatx_rejects_bad_superblock);
+    g_test_add_func("/xgrid/media/browse-paths", test_browse_paths);
+    g_test_add_func("/xgrid/media/browse-executable",
+                    test_browse_rejects_executable);
 
     return g_test_run();
 }

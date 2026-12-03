@@ -313,8 +313,9 @@ random port, writes the port to the file and accepts one token-authenticated
 connection. Commands are LF-terminated lines; snapshot names, disc paths and
 error text use base64 so any path can be carried without escaping. The channel
 covers pause/resume, frame step, speed, snapshot save/load/delete/refresh/list,
-disc load/eject/status, media probe, memory-unit attach/detach/status/path and
-screenshot requests. It never carries the picture or guest memory; a screenshot
+disc load/eject/status, media probe/browse, memory-unit attach/detach/status/path
+and screenshot requests. It never carries the picture or guest memory; a
+screenshot
 request only asks the core to write its own frame to its screenshot folder. The
 port file is removed when the core stops; the token stays in the process
 environment and is not written to disk.
@@ -335,9 +336,9 @@ expects it. The medium format follows the file extension (`.iso`/`.xiso` through
 status, then updates the current title. This works in-process or through the
 separate-process control channel.
 
-## Media probe
+## Media probe and browse
 
-The core can identify a disc image without starting it. `MEDIA PROBE <path>`
+The core can identify and browse media without starting it. `MEDIA PROBE <path>`
 opens the file through the core's block layer, reads the XDVDFS root table and
 the root `default.xbe`, and returns one JSON object with the container format,
 game-partition offset, title id, title name, region, certificate version and
@@ -346,6 +347,16 @@ CHD, CCI and ZArchive open through their drivers and already start at the game
 partition. A loose `.xbe` is read directly. The probe is a MAIN command: it runs
 on the core main loop because it opens a block backend, and it never changes the
 inserted disc or the machine.
+
+`MEDIA BROWSE <path> [index...]` lists one directory of the same media. It
+detects the FATX superblock used by memory-unit images and otherwise searches
+the XDVDFS game-partition offsets. Each optional index selects a directory entry
+from the previous listing, so the shell navigates the tree without re-encoding a
+path and the core caps one response at 4096 entries. The JSON carries the
+filesystem, container, partition offset and entries with a name, raw attribute
+byte, first sector or cluster, size and directory flag. Both commands share the
+block-layer open path and the one command dispatcher; neither touches the
+picture or the running machine.
 
 ## Memory units
 

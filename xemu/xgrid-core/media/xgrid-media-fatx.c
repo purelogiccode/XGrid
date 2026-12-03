@@ -1,0 +1,363 @@
+/*
+ * XGrid FATX directory reader.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * FATX is the memory-unit filesystem: a 4096-byte superblock with the ASCII
+ * magic "FATX", the cluster size in 512-byte sectors, a little-endian FAT and
+ * 64-byte directory entries. The layout facts match the managed oracle in
+ * src/XGrid.XboxFs/FatxFileSystem.cs: entries carry a one-byte name length, an
+ * attribute byte, a 42-byte ASCII name at offset 2, the first cluster at 44 and
+ * the file size at 48; 0xFF ends a directory and 0x00 marks a free slot.
+ *
+ * The reader is read-only and every chain and cluster is bounded by the stream
+ * length, so a corrupt image cannot escape the file or loop forever.
+ */
+
+#include "qemu/osdep.h"
+
+#include "xgrid-media.h"
+#include "xgrid-media-internal.h"
+
+#define XGRID_FATX_ENTRY_SIZE 64u
+#define XGRID_FATX_MAX_NAME 42u
+#define XGRID_FATX_ATTRIBUTE_MASK 0x37u
+#define XGRID_FATX_ATTRIBUTE_DIRECTORY 0x10u
+#define XGRID_FATX_DIRECTORY_END 0xFFu
+#define XGRID_FATX_NAME_FIRST 2u
+#define XGRID_FATX_START_OFFSET 44u
+#define XGRID_FATX_SIZE_OFFSET 48u
+#define XGRID_FATX_MAX_FILE_SIZE 2000000000u
+#define XGRID_FATX_MAX_CLUSTER_SECTORS 256u
+#define XGRID_FATX_WIDE_THRESHOLD 0xFFF5u
+
+typedef struct XGridFatx {
+    XGridMediaReadFn read;
+    void *opaque;
+    uint64_t size;
+    uint32_t sectors;
+    uint32_t cluster_sectors;
+    uint32_t cluster_bytes;
+    uint32_t max_cluster;
+    uint32_t data_start;
+    uint32_t end_marker;
+    bool wide;
+} XGridFatx;
+
+static bool xgrid_fatx_open(XGridFatx *fatx, XGridMediaReadFn read,
+                            void *opaque, uint64_t size, char *error,
+                            size_t error_size)
+{
+    uint8_t superblock[XGRID_MEDIA_FATX_SECTOR];
+    uint32_t cluster_sectors;
+    uint64_t fat_bytes;
+    uint32_t fat_sectors;
+    uint64_t data_start;
+
+    if (size < (uint64_t)XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS *
+                   XGRID_MEDIA_FATX_SECTOR) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX superblock is truncated");
+        return false;
+    }
+
+    if (!xgrid_media_read_at(read, opaque, size, 0, superblock,
+                             sizeof(superblock))) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX superblock is outside the image");
+        return false;
+    }
+
+    if (xgrid_media_read_u32(superblock) != XGRID_MEDIA_FATX_MAGIC) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX superblock is invalid");
+        return false;
+    }
+
+    cluster_sectors = xgrid_media_read_u32(superblock + 8);
+    if (cluster_sectors == 0 ||
+        cluster_sectors > XGRID_FATX_MAX_CLUSTER_SECTORS) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX cluster size is invalid");
+        return false;
+    }
+
+    memset(fatx, 0, sizeof(*fatx));
+    fatx->read = read;
+    fatx->opaque = opaque;
+    fatx->size = size;
+    fatx->cluster_sectors = cluster_sectors;
+    fatx->cluster_bytes = cluster_sectors * XGRID_MEDIA_FATX_SECTOR;
+    fatx->sectors = (uint32_t)MIN(size / XGRID_MEDIA_FATX_SECTOR, UINT32_MAX);
+    if (fatx->sectors <= XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX volume is too small");
+        return false;
+    }
+
+    fatx->max_cluster =
+        (fatx->sectors - XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS) / cluster_sectors;
+    if (fatx->max_cluster < 1) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX volume is too small");
+        return false;
+    }
+
+    fatx->wide = fatx->max_cluster > XGRID_FATX_WIDE_THRESHOLD;
+    fatx->end_marker = fatx->wide ? 0xFFFFFFF8u : 0xFFF8u;
+    fat_bytes = (uint64_t)fatx->max_cluster * (fatx->wide ? 4u : 2u);
+    fat_sectors = (uint32_t)((fat_bytes + XGRID_MEDIA_FATX_SECTOR - 1) /
+                             XGRID_MEDIA_FATX_SECTOR);
+    data_start = (uint64_t)XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS + fat_sectors;
+    if (data_start + cluster_sectors > fatx->sectors) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX data area is outside the image");
+        return false;
+    }
+
+    fatx->data_start = (uint32_t)data_start;
+    return true;
+}
+
+static bool xgrid_fatx_cluster_offset(const XGridFatx *fatx, uint32_t cluster,
+                                      uint64_t *offset, char *error,
+                                      size_t error_size)
+{
+    uint64_t lba;
+
+    if (cluster == 0 || cluster > fatx->max_cluster) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX cluster is out of range");
+        return false;
+    }
+
+    lba = (uint64_t)fatx->data_start +
+          (uint64_t)(cluster - 1) * fatx->cluster_sectors;
+    if ((lba + fatx->cluster_sectors) * XGRID_MEDIA_FATX_SECTOR > fatx->size) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX cluster leaves the image");
+        return false;
+    }
+
+    *offset = lba * XGRID_MEDIA_FATX_SECTOR;
+    return true;
+}
+
+static bool xgrid_fatx_next_cluster(const XGridFatx *fatx, uint32_t cluster,
+                                    uint32_t *next, char *error,
+                                    size_t error_size)
+{
+    uint64_t offset = (uint64_t)XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS *
+                          XGRID_MEDIA_FATX_SECTOR +
+                      (uint64_t)cluster * (fatx->wide ? 4u : 2u);
+    uint8_t raw[4];
+    size_t length = fatx->wide ? 4u : 2u;
+    uint32_t value;
+
+    if (!xgrid_media_read_at(fatx->read, fatx->opaque, fatx->size, offset, raw,
+                             length)) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX allocation table is outside the image");
+        return false;
+    }
+
+    value = fatx->wide ? xgrid_media_read_u32(raw) : xgrid_media_read_u16(raw);
+    if (value == 0 || value >= fatx->end_marker) {
+        *next = 0;
+        return true;
+    }
+
+    if (value > fatx->max_cluster) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX allocation chain is invalid");
+        return false;
+    }
+
+    *next = value;
+    return true;
+}
+
+static bool xgrid_fatx_parse_entry(const uint8_t *raw, const XGridFatx *fatx,
+                                   XGridMediaEntry *entry)
+{
+    uint8_t name_length = raw[0];
+    uint8_t attributes = raw[1];
+    uint32_t start;
+    uint32_t size;
+
+    if (name_length == 0 || name_length == XGRID_FATX_DIRECTORY_END ||
+        name_length > XGRID_FATX_MAX_NAME) {
+        return false;
+    }
+
+    if ((attributes & ~XGRID_FATX_ATTRIBUTE_MASK) != 0) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < name_length; i++) {
+        uint8_t character = raw[XGRID_FATX_NAME_FIRST + i];
+
+        if (character < 32 || character > 126) {
+            return false;
+        }
+    }
+
+    start = xgrid_media_read_u32(raw + XGRID_FATX_START_OFFSET);
+    size = xgrid_media_read_u32(raw + XGRID_FATX_SIZE_OFFSET);
+    if (start > fatx->max_cluster || size > XGRID_FATX_MAX_FILE_SIZE) {
+        return false;
+    }
+
+    memset(entry, 0, sizeof(*entry));
+    memcpy(entry->name, raw + XGRID_FATX_NAME_FIRST, name_length);
+    entry->name[name_length] = '\0';
+    entry->attributes = attributes;
+    entry->start = start;
+    entry->size = size;
+    entry->is_directory = (attributes & XGRID_FATX_ATTRIBUTE_DIRECTORY) != 0;
+    return true;
+}
+
+static bool xgrid_fatx_walk_directory(const XGridFatx *fatx, uint32_t start,
+                                      XGridMediaEntryFn visit, void *opaque,
+                                      char *error, size_t error_size)
+{
+    uint8_t *data = NULL;
+    uint32_t cluster = start;
+    uint32_t guard = fatx->max_cluster + 1;
+    bool ok = false;
+
+    if (start == 0 || start > fatx->max_cluster) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX directory cluster is invalid");
+        return false;
+    }
+
+    data = g_malloc(fatx->cluster_bytes);
+    while (cluster != 0 && cluster < fatx->end_marker) {
+        uint64_t offset;
+
+        if (guard-- == 0) {
+            xgrid_media_set_error(error, error_size,
+                                  "the FATX allocation chain loops");
+            goto out;
+        }
+
+        if (!xgrid_fatx_cluster_offset(fatx, cluster, &offset, error,
+                                       error_size)) {
+            goto out;
+        }
+
+        if (!xgrid_media_read_at(fatx->read, fatx->opaque, fatx->size, offset,
+                                 data, fatx->cluster_bytes)) {
+            xgrid_media_set_error(error, error_size,
+                                  "the FATX directory cluster is outside the "
+                                  "image");
+            goto out;
+        }
+
+        for (uint32_t position = 0;
+             position + XGRID_FATX_ENTRY_SIZE <= fatx->cluster_bytes;
+             position += XGRID_FATX_ENTRY_SIZE) {
+            const uint8_t *raw = data + position;
+            XGridMediaEntry entry;
+
+            if (raw[0] == XGRID_FATX_DIRECTORY_END) {
+                ok = true;
+                goto out;
+            }
+
+            if (raw[0] == 0) {
+                continue;
+            }
+
+            if (!xgrid_fatx_parse_entry(raw, fatx, &entry)) {
+                continue;
+            }
+
+            if (!visit(opaque, &entry)) {
+                ok = true;
+                goto out;
+            }
+        }
+
+        if (!xgrid_fatx_next_cluster(fatx, cluster, &cluster, error,
+                                     error_size)) {
+            goto out;
+        }
+    }
+
+    ok = true;
+
+out:
+    g_free(data);
+    return ok;
+}
+
+static bool xgrid_fatx_pick(const XGridFatx *fatx, uint32_t start,
+                            int32_t index, XGridMediaEntry *entry, char *error,
+                            size_t error_size)
+{
+    XGridMediaPicker picker = {
+        .index = index,
+    };
+
+    if (!xgrid_fatx_walk_directory(fatx, start, xgrid_media_pick_visit, &picker,
+                                   error, error_size)) {
+        return false;
+    }
+
+    if (!picker.found) {
+        xgrid_media_set_error(error, error_size,
+                              "the media directory index is out of range");
+        return false;
+    }
+
+    *entry = picker.entry;
+    return true;
+}
+
+bool xgrid_media_browse_fatx(XGridMediaReadFn read, void *opaque, uint64_t size,
+                             const int32_t *indices, uint32_t depth,
+                             XGridMediaEntryFn visit, void *visitor_opaque,
+                             XGridMediaListing *listing, char *error,
+                             size_t error_size)
+{
+    XGridMediaVisitor listing_visitor = {
+        .listing = listing,
+        .visit = visit,
+        .opaque = visitor_opaque,
+    };
+    XGridFatx fatx;
+    uint32_t cluster = 1;
+
+    if (!xgrid_fatx_open(&fatx, read, opaque, size, error, error_size)) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < depth; i++) {
+        XGridMediaEntry entry;
+
+        if (!xgrid_fatx_pick(&fatx, cluster, indices[i], &entry, error,
+                             error_size)) {
+            return false;
+        }
+
+        if (!entry.is_directory) {
+            xgrid_media_set_error(error, error_size,
+                                  "the media entry is not a directory");
+            return false;
+        }
+
+        if (entry.start == 0 || entry.start > fatx.max_cluster) {
+            xgrid_media_set_error(error, error_size,
+                                  "the FATX directory cluster is invalid");
+            return false;
+        }
+
+        cluster = entry.start;
+    }
+
+    return xgrid_fatx_walk_directory(&fatx, cluster, xgrid_media_listing_visit,
+                                     &listing_visitor, error, error_size);
+}

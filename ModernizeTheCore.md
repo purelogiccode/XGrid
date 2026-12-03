@@ -40,7 +40,9 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   the effective values are available as JSON and `config` events.
 - `MEDIA PROBE` reads a disc image through the core's block layer and returns
   the container format, the XBE certificate identity and the retail XGD
-  partition geometry as JSON.
+  partition geometry as JSON. `MEDIA BROWSE` lists XDVDFS or FATX directories
+  through the same block layer, so the shell can replace its managed media
+  readers without touching a frame.
 - Presentation is renderer-neutral and **windowed**, like RPCS3: the core opens
   its own game window and presents with its own swapchain. The Vulkan backend
   publishes its `VkImage`, runs the filter pass in Vulkan and presents through a
@@ -150,7 +152,9 @@ Ordered by product impact:
       container format, the game-partition offset, the XBE title id, name,
       region, certificate version and disc number; it reads ISO/XISO through
       the raw stream and CHD/CCI/ZArchive through their block drivers.
-      `media.browse` and the shell migration remain.
+      `MEDIA BROWSE <path> [index...]` lists XDVDFS and FATX directories,
+      including memory-unit images, with a 4096-entry cap. The shell migration
+      remains.
 - [~] `host/window`, `host/audio`, `host/input` and the CI include check.
       The rule and its CI gate exist; the recorded SDL exceptions remain.
 
@@ -416,8 +420,16 @@ a renderer fallback and a crash, without scraping stderr.
       `test-xgrid-media` covers the parser, a synthetic ISO through the block
       layer, the XGD offset, AVL/sentinel tables, truncation and JSON
       escaping.
-- [ ] **E2. Browser command.** `media.browse` lists XDVDFS/FATX entries for
+- [x] **E2. Browser command.** `media.browse` lists XDVDFS/FATX entries for
       the shell's library and memory-card pages.
+      *Status:* `MEDIA BROWSE <path> [index...]` lists one directory over the
+      same block-layer open as a probe. It detects FATX by the superblock and
+      reads memory-unit images; otherwise it finds the XDVDFS
+      volume at the retail offsets. Each index selects an entry from the
+      previous listing (up to four levels), the response caps at 4096 entries
+      with a `truncated` flag, and failures still return one JSON object. The
+      reader rejects out-of-range indices, files selected as directories,
+      corrupt XDVDFS tables and looping FATX chains.
 - [ ] **E3. Shell migration.** The shell uses E1/E2 for product behavior; the
       managed `XGrid.Xbe`/`XGrid.XboxFs` readers remain the test oracle.
 - [ ] **E4. Cache.** One content-addressed cache for probe results, keyed by
@@ -516,7 +528,7 @@ vice versa; the check fails on a violation.
 | B. Frame sink | B1–B3, B6, B7 (GL), Windows parity | B4, B5, B8 | — |
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
-| E. Media | E1 | — | E2–E4 |
+| E. Media | E1, E2 | — | E3–E4 |
 | F. Host isolation | — | F4 (gate with five recorded SDL exceptions) | F1–F3 |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
@@ -547,8 +559,8 @@ the product path.
    game.
 3. **F2 host audio** - move the QEMU audio drivers and APU monitor behind one
    host interface; this is the remaining audio work.
-4. **E, F1/F3/F4, G, H** - core media probing, the remaining host boundaries,
-   safety and release work.
+4. **E, F1/F3/F4, G, H** - the shell migration onto core media probing and
+   browsing, the remaining host boundaries, safety and release work.
 
 ## Definition of done
 

@@ -166,34 +166,21 @@ out:
     return ok;
 }
 
-bool xgrid_media_probe_path(const char *path, XGridMediaInfo *info, char *error,
-                            size_t error_size)
+static bool xgrid_media_open_backend(const char *path, uint32_t format,
+                                     BlockBackend **backend_out,
+                                     int64_t *length_out, char *error,
+                                     size_t error_size)
 {
-    uint32_t format;
     const char *driver;
     QDict *options;
     Error *local_error = NULL;
     BlockBackend *backend;
-    XGridMediaBlock stream;
     int64_t length;
-    bool ok;
-
-    if (path == NULL || path[0] == '\0' || info == NULL) {
-        if (error != NULL && error_size > 0) {
-            snprintf(error, error_size, "no media path was given");
-        }
-        return false;
-    }
-
-    format = xgrid_media_format_from_path(path);
-    if (format == XGRID_MEDIA_FORMAT_XBE) {
-        return xgrid_media_probe_xbe_file(path, info, error, error_size);
-    }
 
     if (qemu_get_aio_context() == NULL) {
         if (error != NULL && error_size > 0) {
             snprintf(error, error_size,
-                     "the core main loop is not available for a media probe");
+                     "the core main loop is not available for a media request");
         }
         return false;
     }
@@ -221,10 +208,82 @@ bool xgrid_media_probe_path(const char *path, XGridMediaInfo *info, char *error,
         return false;
     }
 
+    *backend_out = backend;
+    *length_out = length;
+    return true;
+}
+
+bool xgrid_media_probe_path(const char *path, XGridMediaInfo *info, char *error,
+                            size_t error_size)
+{
+    uint32_t format;
+    BlockBackend *backend;
+    XGridMediaBlock stream;
+    int64_t length;
+    bool ok;
+
+    if (path == NULL || path[0] == '\0' || info == NULL) {
+        if (error != NULL && error_size > 0) {
+            snprintf(error, error_size, "no media path was given");
+        }
+        return false;
+    }
+
+    format = xgrid_media_format_from_path(path);
+    if (format == XGRID_MEDIA_FORMAT_XBE) {
+        return xgrid_media_probe_xbe_file(path, info, error, error_size);
+    }
+
+    if (!xgrid_media_open_backend(path, format, &backend, &length, error,
+                                  error_size)) {
+        return false;
+    }
+
     stream.backend = backend;
     ok = xgrid_media_probe_stream(xgrid_media_block_read, &stream,
                                   (uint64_t)length, format, info, error,
                                   error_size);
+    blk_unref(backend);
+    return ok;
+}
+
+bool xgrid_media_browse_path(const char *path, const int32_t *indices,
+                             uint32_t depth, XGridMediaEntryFn visit,
+                             void *visitor_opaque, XGridMediaListing *listing,
+                             char *error, size_t error_size)
+{
+    uint32_t format;
+    BlockBackend *backend;
+    XGridMediaBlock stream;
+    int64_t length;
+    bool ok;
+
+    if (path == NULL || path[0] == '\0' || listing == NULL) {
+        if (error != NULL && error_size > 0) {
+            snprintf(error, error_size, "no media path was given");
+        }
+        return false;
+    }
+
+    format = xgrid_media_format_from_path(path);
+    if (format == XGRID_MEDIA_FORMAT_XBE) {
+        if (error != NULL && error_size > 0) {
+            snprintf(error, error_size,
+                     "an executable has no directory to browse");
+        }
+        return false;
+    }
+
+    if (!xgrid_media_open_backend(path, format, &backend, &length, error,
+                                  error_size)) {
+        return false;
+    }
+
+    stream.backend = backend;
+    ok = xgrid_media_browse_stream(xgrid_media_block_read, &stream,
+                                   (uint64_t)length, format, indices, depth,
+                                   visit, visitor_opaque, listing, error,
+                                   error_size);
     blk_unref(backend);
     return ok;
 }

@@ -27,7 +27,7 @@ xemu/
 | `block/xgridcci.c` | CCI block driver; LZ4 sectors through vendored libCCI, with split-part discovery and game-partition mapping. |
 | `block/xgridchd.c` | CHD block driver; decodes hunks on demand through libchdr and maps the detected game partition. |
 | `block/xgridzar.c` | ZArchive block driver; decodes zstd blocks, exposes an entry-form `.iso`, and synthesizes XDVDFS for file-tree archives. |
-| `media/xgrid-media.c`, `media/xgrid-media-block.c` | Media probe: XDVDFS root lookup and XBE certificate identity over any disc driver, returned as JSON. |
+| `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE certificate identity over any disc driver plus FATX directory listings, returned as JSON. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
@@ -144,8 +144,8 @@ MAIN; a MAIN command is scheduled on the core main loop when the caller is
 another thread. A MAIN command called after the machine has stopped returns
 `not running` instead of queueing work with no loop to run it. The pause, step,
 speed, screenshot, snapshot, disc, memory-card and statistics exports are shims
-over that command; media probe is command-only. Only the paused-state query
-remains direct. Fullscreen is a command-only operation: it sets an atomic
+over that command; media probe and browse are command-only. Only the
+paused-state query remains direct. Fullscreen is a command-only operation: it sets an atomic
 request that the window loop applies on the window thread, so SDL is never
 called off-thread.
 
@@ -314,6 +314,35 @@ A loose `.xbe` reports `format` `xbe`, and an unreadable image reports
 loop because it opens a block backend; the main loop and block layer must
 already exist. The control channel spells it `MEDIA PROBE <base64 path>`.
 
+### Media browse
+
+`MEDIA BROWSE <path> [index...]` lists one directory of a disc image or a FATX
+memory-unit image. It is a MAIN command for the same reason as a probe and never
+changes the inserted disc or the machine. The reader checks for the FATX
+superblock first and otherwise searches the XDVDFS game-partition offsets, so a
+memory-unit `.bin` and an ISO/XISO/CHD/CCI/ZArchive disc use one command.
+
+Each optional index selects a directory entry from the previous listing; zero
+indices list the volume root. The indices let the shell walk a tree one UI click
+at a time without re-encoding paths, and at most four levels fit one request.
+The result is one JSON object:
+
+```json
+{"version":1,"ok":true,"format":"iso","fileSystem":"xdvdfs",
+ "streamSize":123456789,"partitionOffset":0,"leadingPartition":false,
+ "count":2,"truncated":false,
+ "entries":[{"name":"Media","attributes":16,"size":2048,"start":44,
+             "directory":true},
+            {"name":"default.xbe","attributes":0,"size":4096,"start":40,
+             "directory":false}]}
+```
+
+`start` is the first data sector for XDVDFS and the first data cluster for FATX;
+a directory's `size` is its table size. At most 4096 entries are returned and
+`truncated` reports a longer directory. Invalid indices, a selected file and a
+corrupt table still return JSON with `"ok":false` and an `error` string. The
+control channel spells it `MEDIA BROWSE <base64 path> [index...]`.
+
 Presentation functions:
 
 ```c
@@ -447,11 +476,11 @@ Commands are LF-terminated text lines; string arguments and error text use
 base64 so paths and names need no escaping. The channel decodes each line into
 the same command dispatcher as the in-process shell for pause/resume, frame
 step, speed, snapshot save/load/delete/refresh/status/list, disc
-load/eject/status, `MEDIA PROBE`, `CONFIG` and `EVENTS`. It is not a second
-emulation path and carries no picture or guest memory. `CONFIG` returns the
-effective settings JSON; `CONFIG SET key=value` selects the command layer and
-`CONFIG RESET [key]` clears it, falling back to the environment, TOML or
-default.
+load/eject/status, `MEDIA PROBE`/`MEDIA BROWSE`, `CONFIG` and `EVENTS`. It is
+not a second emulation path and carries no picture or guest memory. `CONFIG`
+returns the effective settings JSON; `CONFIG SET key=value` selects the command
+layer and `CONFIG RESET [key]` clears it, falling back to the environment,
+TOML or default.
 
 The core's `xgrid_core_standalone_started()` marks a standalone run as live for
 those ABI calls; `xgrid_core_standalone_stopped()` clears it at shutdown. The

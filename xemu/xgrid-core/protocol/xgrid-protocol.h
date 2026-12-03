@@ -91,6 +91,11 @@ typedef enum XGridCommandId {
     XGRID_CMD_WINDOW_FULLSCREEN = 50,
     /** text: disc image or XBE path; returns the probe JSON in the result text. */
     XGRID_CMD_MEDIA_PROBE = 60,
+    /**
+     * text: disc or FATX memory-unit image path; args: up to four directory
+     * entry indices from the previous listing; returns the browse JSON.
+     */
+    XGRID_CMD_MEDIA_BROWSE = 61,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

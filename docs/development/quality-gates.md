@@ -213,7 +213,7 @@ It pins the launch > command > environment > TOML > default order, the
 read-only layers, value ranges, assignment parsing, the JSON report, the
 `config` event and independent settings objects.
 
-The media probe has a native test:
+The media probe and browser have a native test:
 
 ```powershell
 ninja -C xemu/build tests/unit/test-xgrid-media.exe
@@ -223,6 +223,9 @@ xemu/build/tests/unit/test-xgrid-media.exe
 It covers a synthetic XISO, the retail XGD game-partition offset, AVL and
 sector-sentinel root tables, truncated headers and certificates, UTF-16 title
 names, JSON escaping, a loose XBE, and an ISO opened through the block layer.
+The browse cases add XDVDFS root and subdirectory listings, index selection,
+truncation, a synthetic FATX memory-unit image, FAT-chain and superblock
+rejection, and both filesystems opened by path.
 
 The event ring has a native test:
 

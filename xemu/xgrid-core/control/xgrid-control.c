@@ -30,6 +30,7 @@
 #include "../command/xgrid-commands.h"
 #include "../context/xgrid-context.h"
 #include "../events/xgrid-events.h"
+#include "../media/xgrid-media.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -545,13 +546,50 @@ static bool control_disc_command(ControlClient *client, char **parts, int count)
     return control_write_error(client, -2);
 }
 
+static bool control_media_indices(char **parts, int count, int32_t *indices,
+                                  uint32_t *depth)
+{
+    *depth = (uint32_t)(count - 3);
+    if (*depth > XGRID_MEDIA_MAX_BROWSE_DEPTH) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < *depth; i++) {
+        char *end = NULL;
+        long value = g_ascii_strtoll(parts[3 + i], &end, 10);
+
+        if (end == parts[3 + i] || *end != '\0' || value < 0 ||
+            value > G_MAXINT) {
+            return false;
+        }
+
+        indices[i] = (int32_t)value;
+    }
+
+    return true;
+}
+
 static bool control_media_command(ControlClient *client, char **parts,
                                   int count)
 {
+    int32_t indices[XGRID_MEDIA_MAX_BROWSE_DEPTH];
+    uint32_t depth = 0;
+    uint32_t id;
     char *path;
     bool ok;
 
-    if (count != 3 || strcmp(parts[1], "PROBE") != 0) {
+    if (count < 3) {
+        return control_write_error(client, -2);
+    }
+
+    if (strcmp(parts[1], "PROBE") == 0 && count == 3) {
+        id = XGRID_CMD_MEDIA_PROBE;
+    } else if (strcmp(parts[1], "BROWSE") == 0) {
+        if (!control_media_indices(parts, count, indices, &depth)) {
+            return control_write_error(client, -2);
+        }
+        id = XGRID_CMD_MEDIA_BROWSE;
+    } else {
         return control_write_error(client, -2);
     }
 
@@ -561,15 +599,14 @@ static bool control_media_command(ControlClient *client, char **parts,
         return control_write_error(client, -2);
     }
 
-    ok = control_run(client, XGRID_CMD_MEDIA_PROBE, 0, NULL, path,
-                     CONTROL_RESULT_STRING);
+    ok = control_run(client, id, depth, indices, path, CONTROL_RESULT_STRING);
     g_free(path);
     return ok;
 }
 
 static bool control_command(ControlClient *client, char *line)
 {
-    char **parts = g_strsplit(line, " ", 3);
+    char **parts = g_strsplit(line, " ", 7);
     int count = g_strv_length(parts);
     bool keep_going = true;
 

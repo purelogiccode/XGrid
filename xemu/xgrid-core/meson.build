@@ -93,10 +93,12 @@ system_ss.add(files(
 # Guest physical RAM access for trainers, achievements and save editors.
 system_ss.add(files('memory/xgrid-memory.c'))
 
-# Media probe: one XDVDFS/XBE identity parser over the disc block drivers.
+# Media probe and browser: one XDVDFS/XBE identity parser over the disc block
+# drivers plus the FATX memory-unit reader.
 system_ss.add(files(
   'media/xgrid-media.c',
   'media/xgrid-media-block.c',
+  'media/xgrid-media-fatx.c',
 ))
 
 # Crash reports: a minidump on Windows, a backtrace and an OS core dump on

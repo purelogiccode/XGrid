@@ -13,6 +13,7 @@
 #include "qemu/osdep.h"
 
 #include "xgrid-media.h"
+#include "xgrid-media-internal.h"
 
 #define XGRID_MEDIA_SECTOR 2048u
 #define XGRID_MEDIA_DESCRIPTOR_SECTOR 32u
@@ -25,6 +26,8 @@
 #define XGRID_MEDIA_MAX_DEPTH 32
 #define XGRID_MEDIA_MAX_ENTRIES 8192
 #define XGRID_MEDIA_MAX_ROOT_TABLE (1u << 20)
+#define XGRID_MEDIA_MAX_DIRECTORY_TABLE XGRID_MEDIA_MAX_ROOT_TABLE
+#define XGRID_MEDIA_MAX_TREE_DEPTH 64u
 
 #define XGRID_XBE_MAGIC XGRID_MEDIA_XBE_MAGIC
 #define XGRID_XBE_MIN_HEADERS XGRID_MEDIA_XBE_MIN_HEADERS
@@ -58,42 +61,13 @@ static const uint64_t xgrid_media_offsets[] = {
     0x18300000ull,
 };
 
-static uint16_t xgrid_media_read_u16(const uint8_t *p)
-{
-    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
-}
-
-static uint32_t xgrid_media_read_u32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-static void xgrid_media_set_error(char *error, size_t size, const char *text)
-{
-    if (error != NULL && size > 0) {
-        snprintf(error, size, "%s", text);
-    }
-}
-
-static bool xgrid_media_read_at(XGridMediaReadFn read, void *opaque,
-                                uint64_t limit, uint64_t offset, void *buffer,
-                                size_t size)
-{
-    if (offset > limit || size > limit - offset) {
-        return false;
-    }
-
-    return read(opaque, offset, buffer, size);
-}
-
 static bool xgrid_media_read_sectors(XGridMediaReadFn read, void *opaque,
                                      uint64_t limit, uint32_t sector,
                                      uint32_t count, void *buffer)
 {
     uint64_t offset = (uint64_t)sector * XGRID_MEDIA_SECTOR;
 
-    /* Every caller reads at most one padded root table. */
+    /* Every caller reads at most one padded directory table. */
     if (count == 0 ||
         count > XGRID_MEDIA_MAX_ROOT_TABLE / XGRID_MEDIA_SECTOR + 1u) {
         return false;
@@ -215,6 +189,31 @@ const char *xgrid_media_format_name(uint32_t format)
     case XGRID_MEDIA_FORMAT_RAW:
         return "raw";
     case XGRID_MEDIA_FORMAT_UNKNOWN:
+    default:
+        return "unknown";
+    }
+}
+
+void xgrid_media_listing_init(XGridMediaListing *listing, uint32_t format)
+{
+    if (listing == NULL) {
+        return;
+    }
+
+    memset(listing, 0, sizeof(*listing));
+    listing->version = XGRID_MEDIA_INFO_VERSION;
+    listing->format = format;
+    listing->filesystem = XGRID_MEDIA_FS_UNKNOWN;
+}
+
+const char *xgrid_media_filesystem_name(uint32_t filesystem)
+{
+    switch (filesystem) {
+    case XGRID_MEDIA_FS_XDVDFS:
+        return "xdvdfs";
+    case XGRID_MEDIA_FS_FATX:
+        return "fatx";
+    case XGRID_MEDIA_FS_UNKNOWN:
     default:
         return "unknown";
     }
@@ -365,12 +364,45 @@ static bool xgrid_media_read_volume(const uint8_t *table, size_t table_size,
                                    file_size);
 }
 
+/*
+ * Reads the XDVDFS volume descriptor at @p base. A missing magic is not an
+ * error and leaves @p error empty; a present but invalid descriptor sets it.
+ */
+static bool xgrid_media_find_root(XGridMediaReadFn read, void *opaque,
+                                  uint64_t size, uint64_t base,
+                                  uint32_t *root_sector, uint32_t *root_size,
+                                  char *error, size_t error_size)
+{
+    uint8_t descriptor[XGRID_MEDIA_SECTOR];
+
+    if (!xgrid_media_read_sectors(
+            read, opaque, size,
+            (uint32_t)(base / XGRID_MEDIA_SECTOR) +
+                XGRID_MEDIA_DESCRIPTOR_SECTOR,
+            1, descriptor) ||
+        memcmp(descriptor, XGRID_MEDIA_MAGIC, XGRID_MEDIA_MAGIC_LENGTH) != 0 ||
+        memcmp(descriptor + XGRID_MEDIA_TRAILING_MAGIC_OFFSET,
+               XGRID_MEDIA_MAGIC, XGRID_MEDIA_MAGIC_LENGTH) != 0) {
+        return false;
+    }
+
+    *root_sector = xgrid_media_read_u32(descriptor + 20);
+    *root_size = xgrid_media_read_u32(descriptor + 24);
+    if (*root_sector == 0 || *root_size == 0 ||
+        *root_size > XGRID_MEDIA_MAX_DIRECTORY_TABLE) {
+        xgrid_media_set_error(error, error_size,
+                              "the XDVDFS volume descriptor is invalid");
+        return false;
+    }
+
+    return true;
+}
+
 static bool xgrid_media_probe_offset(XGridMediaReadFn read, void *opaque,
                                      uint64_t size, uint64_t base,
                                      XGridMediaInfo *info, char *error,
                                      size_t error_size)
 {
-    uint8_t descriptor[XGRID_MEDIA_SECTOR];
     uint8_t *table = NULL;
     uint8_t header[XGRID_XBE_MIN_HEADERS];
     uint8_t *headers = NULL;
@@ -384,23 +416,8 @@ static bool xgrid_media_probe_offset(XGridMediaReadFn read, void *opaque,
     int budget = XGRID_MEDIA_MAX_ENTRIES;
     bool ok = false;
 
-    if (!xgrid_media_read_sectors(
-            read, opaque, size,
-            (uint32_t)(base / XGRID_MEDIA_SECTOR) +
-                XGRID_MEDIA_DESCRIPTOR_SECTOR,
-            1, descriptor) ||
-        memcmp(descriptor, XGRID_MEDIA_MAGIC, XGRID_MEDIA_MAGIC_LENGTH) != 0 ||
-        memcmp(descriptor + XGRID_MEDIA_TRAILING_MAGIC_OFFSET,
-               XGRID_MEDIA_MAGIC, XGRID_MEDIA_MAGIC_LENGTH) != 0) {
-        return false;
-    }
-
-    root_sector = xgrid_media_read_u32(descriptor + 20);
-    root_size = xgrid_media_read_u32(descriptor + 24);
-    if (root_sector == 0 || root_size == 0 ||
-        root_size > XGRID_MEDIA_MAX_ROOT_TABLE) {
-        xgrid_media_set_error(error, error_size,
-                              "the XDVDFS volume descriptor is invalid");
+    if (!xgrid_media_find_root(read, opaque, size, base, &root_sector,
+                               &root_size, error, error_size)) {
         return false;
     }
 
@@ -525,6 +542,325 @@ bool xgrid_media_probe_stream(XGridMediaReadFn read, void *opaque,
     return false;
 }
 
+typedef struct XGridMediaTable {
+    const uint8_t *data;
+    size_t size;
+} XGridMediaTable;
+
+static void xgrid_media_latin1_to_utf8(const uint8_t *source, size_t length,
+                                       char *output, size_t capacity)
+{
+    size_t used = 0;
+
+    if (capacity == 0) {
+        return;
+    }
+
+    for (size_t i = 0; i < length; i++) {
+        uint32_t code = source[i];
+
+        if (code < 0x80u) {
+            if (used + 1 >= capacity) {
+                break;
+            }
+            output[used++] = (char)code;
+        } else {
+            if (used + 2 >= capacity) {
+                break;
+            }
+            output[used++] = (char)(0xC0u | (code >> 6));
+            output[used++] = (char)(0x80u | (code & 0x3Fu));
+        }
+    }
+
+    output[used] = '\0';
+}
+
+static bool xgrid_media_xdvdfs_walk_node(const XGridMediaTable *table,
+                                         uint32_t offset, bool root,
+                                         unsigned depth,
+                                         XGridMediaEntryFn visit,
+                                         void *opaque, int *budget,
+                                         bool *stopped, char *error,
+                                         size_t error_size)
+{
+    XGridMediaEntry entry;
+    uint16_t left;
+    uint16_t right;
+    uint8_t name_length;
+
+    if (!root && offset == 0) {
+        return true;
+    }
+
+    if (depth > XGRID_MEDIA_MAX_TREE_DEPTH) {
+        xgrid_media_set_error(error, error_size,
+                              "the XDVDFS directory tree is too deep");
+        return false;
+    }
+
+    if (*budget <= 0 || offset > table->size ||
+        table->size - offset < XGRID_MEDIA_DIRECTORY_HEADER) {
+        xgrid_media_set_error(error, error_size,
+                              "the XDVDFS directory table is invalid");
+        return false;
+    }
+
+    (*budget)--;
+    left = xgrid_media_read_u16(table->data + offset);
+    right = xgrid_media_read_u16(table->data + offset + 2);
+    name_length = table->data[offset + 13];
+
+    if (name_length > table->size - offset - XGRID_MEDIA_DIRECTORY_HEADER) {
+        xgrid_media_set_error(error, error_size,
+                              "the XDVDFS directory entry is invalid");
+        return false;
+    }
+
+    if (!xgrid_media_xdvdfs_walk_node(table, (uint32_t)left * 4u, false,
+                                      depth + 1, visit, opaque, budget,
+                                      stopped, error, error_size)) {
+        return false;
+    }
+
+    if (*stopped) {
+        return true;
+    }
+
+    /* The all-zero header is the empty-directory sentinel. */
+    if (name_length > 0) {
+        memset(&entry, 0, sizeof(entry));
+        entry.attributes = table->data[offset + 12];
+        entry.start = xgrid_media_read_u32(table->data + offset + 4);
+        entry.size = xgrid_media_read_u32(table->data + offset + 8);
+        entry.is_directory =
+            (entry.attributes & XGRID_MEDIA_ATTRIBUTE_DIRECTORY) != 0;
+        xgrid_media_latin1_to_utf8(
+            table->data + offset + XGRID_MEDIA_DIRECTORY_HEADER, name_length,
+            entry.name, sizeof(entry.name));
+
+        if (!visit(opaque, &entry)) {
+            *stopped = true;
+            return true;
+        }
+    }
+
+    if (*stopped) {
+        return true;
+    }
+
+    return xgrid_media_xdvdfs_walk_node(table, (uint32_t)right * 4u, false,
+                                        depth + 1, visit, opaque, budget,
+                                        stopped, error, error_size);
+}
+
+static bool xgrid_media_xdvdfs_walk(XGridMediaReadFn read, void *opaque,
+                                    uint64_t size, uint64_t base,
+                                    uint32_t sector, uint32_t table_size,
+                                    XGridMediaEntryFn visit,
+                                    void *visitor_opaque, char *error,
+                                    size_t error_size)
+{
+    XGridMediaTable table;
+    uint8_t *data;
+    uint32_t table_sectors;
+    uint64_t absolute;
+    int budget = XGRID_MEDIA_MAX_ENTRIES;
+    bool stopped = false;
+    bool ok;
+
+    if (table_size == 0 ||
+        table_size > XGRID_MEDIA_MAX_DIRECTORY_TABLE) {
+        xgrid_media_set_error(error, error_size,
+                              "the XDVDFS directory size is invalid");
+        return false;
+    }
+
+    absolute = base / XGRID_MEDIA_SECTOR + sector;
+    table_sectors = (table_size + XGRID_MEDIA_SECTOR - 1) / XGRID_MEDIA_SECTOR;
+    if (absolute > UINT32_MAX ||
+        (absolute + table_sectors) * XGRID_MEDIA_SECTOR > size) {
+        xgrid_media_set_error(error, error_size,
+                              "the XDVDFS directory table is outside the image");
+        return false;
+    }
+
+    data = g_malloc((size_t)table_sectors * XGRID_MEDIA_SECTOR);
+    if (!xgrid_media_read_sectors(read, opaque, size, (uint32_t)absolute,
+                                  table_sectors, data)) {
+        g_free(data);
+        xgrid_media_set_error(error, error_size,
+                              "the XDVDFS directory table is outside the image");
+        return false;
+    }
+
+    table.data = data;
+    table.size = (size_t)table_sectors * XGRID_MEDIA_SECTOR;
+    ok = xgrid_media_xdvdfs_walk_node(&table, 0, true, 0, visit,
+                                      visitor_opaque, &budget, &stopped,
+                                      error, error_size);
+    g_free(data);
+    return ok;
+}
+
+static bool xgrid_media_xdvdfs_pick(XGridMediaReadFn read, void *opaque,
+                                    uint64_t size, uint64_t base,
+                                    uint32_t sector, uint32_t table_size,
+                                    int32_t index, XGridMediaEntry *entry,
+                                    char *error, size_t error_size)
+{
+    XGridMediaPicker picker = {
+        .index = index,
+    };
+
+    if (!xgrid_media_xdvdfs_walk(read, opaque, size, base, sector, table_size,
+                                 xgrid_media_pick_visit, &picker, error,
+                                 error_size)) {
+        return false;
+    }
+
+    if (!picker.found) {
+        xgrid_media_set_error(error, error_size,
+                              "the media directory index is out of range");
+        return false;
+    }
+
+    *entry = picker.entry;
+    return true;
+}
+
+static bool xgrid_media_browse_xdvdfs(XGridMediaReadFn read, void *opaque,
+                                      uint64_t size, uint64_t base,
+                                      uint32_t root_sector,
+                                      uint32_t root_size,
+                                      const int32_t *indices, uint32_t depth,
+                                      XGridMediaEntryFn visit,
+                                      void *visitor_opaque,
+                                      XGridMediaListing *listing, char *error,
+                                      size_t error_size)
+{
+    XGridMediaVisitor listing_visitor = {
+        .listing = listing,
+        .visit = visit,
+        .opaque = visitor_opaque,
+    };
+    uint32_t sector = root_sector;
+    uint32_t table_size = root_size;
+
+    for (uint32_t i = 0; i < depth; i++) {
+        XGridMediaEntry entry;
+
+        if (!xgrid_media_xdvdfs_pick(read, opaque, size, base, sector,
+                                     table_size, indices[i], &entry, error,
+                                     error_size)) {
+            return false;
+        }
+
+        if (!entry.is_directory) {
+            xgrid_media_set_error(error, error_size,
+                                  "the media entry is not a directory");
+            return false;
+        }
+
+        if (entry.size == 0 ||
+            entry.size > XGRID_MEDIA_MAX_DIRECTORY_TABLE) {
+            xgrid_media_set_error(error, error_size,
+                                  "the XDVDFS directory size is invalid");
+            return false;
+        }
+
+        sector = entry.start;
+        table_size = (uint32_t)entry.size;
+    }
+
+    return xgrid_media_xdvdfs_walk(read, opaque, size, base, sector, table_size,
+                                   xgrid_media_listing_visit, &listing_visitor,
+                                   error, error_size);
+}
+
+bool xgrid_media_browse_stream(XGridMediaReadFn read, void *opaque,
+                               uint64_t size, uint32_t format,
+                               const int32_t *indices, uint32_t depth,
+                               XGridMediaEntryFn visit, void *visitor_opaque,
+                               XGridMediaListing *listing, char *error,
+                               size_t error_size)
+{
+    char last_error[256] = "";
+    uint8_t magic[4];
+    bool saw_volume = false;
+
+    if (read == NULL || visit == NULL || listing == NULL ||
+        (depth > 0 && indices == NULL)) {
+        xgrid_media_set_error(error, error_size, "invalid browse arguments");
+        return false;
+    }
+
+    if (depth > XGRID_MEDIA_MAX_BROWSE_DEPTH) {
+        xgrid_media_set_error(error, error_size,
+                              "the media directory path is too deep");
+        return false;
+    }
+
+    for (uint32_t i = 0; i < depth; i++) {
+        if (indices[i] < 0) {
+            xgrid_media_set_error(error, error_size,
+                                  "the media directory index is invalid");
+            return false;
+        }
+    }
+
+    xgrid_media_listing_init(listing, format);
+    listing->source_size = size;
+
+    if (size >= XGRID_MEDIA_FATX_SECTOR &&
+        xgrid_media_read_at(read, opaque, size, 0, magic, sizeof(magic)) &&
+        xgrid_media_read_u32(magic) == XGRID_MEDIA_FATX_MAGIC) {
+        listing->filesystem = XGRID_MEDIA_FS_FATX;
+        listing->partition_offset = 0;
+        return xgrid_media_browse_fatx(read, opaque, size, indices, depth,
+                                       visit, visitor_opaque, listing, error,
+                                       error_size);
+    }
+
+    for (size_t i = 0; i < G_N_ELEMENTS(xgrid_media_offsets); i++) {
+        uint64_t base = xgrid_media_offsets[i];
+        char offset_error[256] = "";
+        uint32_t root_sector;
+        uint32_t root_size;
+
+        if (base > size) {
+            continue;
+        }
+
+        if (xgrid_media_find_root(read, opaque, size, base, &root_sector,
+                                  &root_size, offset_error,
+                                  sizeof(offset_error))) {
+            listing->filesystem = XGRID_MEDIA_FS_XDVDFS;
+            listing->partition_offset = (uint32_t)base;
+            if (base != 0) {
+                listing->flags |= XGRID_MEDIA_FLAG_LEADING_PARTITION;
+            }
+            return xgrid_media_browse_xdvdfs(
+                read, opaque, size, base, root_sector, root_size, indices,
+                depth, visit, visitor_opaque, listing, error, error_size);
+        }
+
+        if (offset_error[0] != '\0') {
+            saw_volume = true;
+            snprintf(last_error, sizeof(last_error), "%s", offset_error);
+        }
+    }
+
+    if (saw_volume) {
+        xgrid_media_set_error(error, error_size, last_error);
+    } else {
+        xgrid_media_set_error(error, error_size,
+                              "no Xbox media filesystem was found");
+    }
+
+    return false;
+}
+
 static void xgrid_media_json_escape(GString *out, const char *text)
 {
     const unsigned char *p = (const unsigned char *)text;
@@ -608,6 +944,55 @@ char *xgrid_media_error_to_json(const char *error, size_t *length)
 
     xgrid_media_json_escape(out, error != NULL ? error : "media probe failed");
     g_string_append(out, "\"}");
+
+    if (length != NULL) {
+        *length = out->len;
+    }
+    return g_string_free(out, false);
+}
+
+char *xgrid_media_listing_to_json(const XGridMediaListing *listing,
+                                  const XGridMediaEntry *entries,
+                                  size_t *length)
+{
+    GString *out;
+
+    if (listing == NULL || (listing->count > 0 && entries == NULL)) {
+        return NULL;
+    }
+
+    out = g_string_new("{\"version\":");
+    g_string_append_printf(
+        out,
+        "%u,\"ok\":true,\"format\":\"%s\",\"fileSystem\":\"%s\","
+        "\"streamSize\":%" G_GUINT64_FORMAT ",\"partitionOffset\":%u,"
+        "\"leadingPartition\":%s,\"count\":%u,\"truncated\":%s,"
+        "\"entries\":[",
+        listing->version, xgrid_media_format_name(listing->format),
+        xgrid_media_filesystem_name(listing->filesystem),
+        listing->source_size, listing->partition_offset,
+        (listing->flags & XGRID_MEDIA_FLAG_LEADING_PARTITION) != 0 ? "true"
+                                                                   : "false",
+        listing->count, listing->truncated ? "true" : "false");
+
+    for (uint32_t i = 0; i < listing->count; i++) {
+        const XGridMediaEntry *entry = &entries[i];
+
+        if (i > 0) {
+            g_string_append_c(out, ',');
+        }
+
+        g_string_append(out, "{\"name\":\"");
+        xgrid_media_json_escape(out, entry->name);
+        g_string_append_printf(out,
+                               "\",\"attributes\":%u,\"size\":%"
+                               G_GUINT64_FORMAT ",\"start\":%u,"
+                               "\"directory\":%s}",
+                               entry->attributes, entry->size, entry->start,
+                               entry->is_directory ? "true" : "false");
+    }
+
+    g_string_append(out, "]}");
 
     if (length != NULL) {
         *length = out->len;

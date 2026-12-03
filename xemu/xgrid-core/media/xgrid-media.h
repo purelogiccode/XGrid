@@ -144,6 +144,123 @@ char *xgrid_media_info_to_json(const XGridMediaInfo *info, size_t *length);
 /** Serializes a failed probe as `{"version":1,"ok":false,"error":...}`. */
 char *xgrid_media_error_to_json(const char *error, size_t *length);
 
+/** Media filesystems the browser understands. */
+typedef enum XGridMediaFileSystem {
+    XGRID_MEDIA_FS_UNKNOWN = 0,
+    /** An XDVDFS volume on a disc image. */
+    XGRID_MEDIA_FS_XDVDFS = 1,
+    /** A FATX volume, as used by memory-unit images. */
+    XGRID_MEDIA_FS_FATX = 2,
+} XGridMediaFileSystem;
+
+/** Maximum UTF-8 directory-entry name, including the terminator. */
+#define XGRID_MEDIA_ENTRY_NAME_MAX 256u
+
+/** Maximum entries one browse response lists. */
+#define XGRID_MEDIA_MAX_LIST_ENTRIES 4096u
+
+/** Maximum directory indices one browse request accepts. */
+#define XGRID_MEDIA_MAX_BROWSE_DEPTH 4u
+
+/** FATX magic ("FATX" in little-endian byte order). */
+#define XGRID_MEDIA_FATX_MAGIC 0x58544146u
+
+/** FATX sector size and superblock length in sectors. */
+#define XGRID_MEDIA_FATX_SECTOR 512u
+#define XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS 8u
+
+/** One directory entry returned by a browse. */
+typedef struct XGridMediaEntry {
+    /** UTF-8 name, NUL terminated. */
+    char name[XGRID_MEDIA_ENTRY_NAME_MAX];
+    /** Raw directory attribute byte. */
+    uint32_t attributes;
+    /** First data sector for XDVDFS, first data cluster for FATX. */
+    uint32_t start;
+    /** File size in bytes; for a directory, its table size. */
+    uint64_t size;
+    /** True when the entry is a directory. */
+    bool is_directory;
+} XGridMediaEntry;
+
+/** One browse result's metadata. */
+typedef struct XGridMediaListing {
+    uint32_t version;
+    /** An XGridMediaFormat value for the container. */
+    uint32_t format;
+    /** An XGridMediaFileSystem value. */
+    uint32_t filesystem;
+    /** Byte offset of the game partition in the container stream. */
+    uint32_t partition_offset;
+    /** An XGRID_MEDIA_FLAG_* mask. */
+    uint32_t flags;
+    /** Size of the probed stream in bytes. */
+    uint64_t source_size;
+    /** Number of entries the caller visited. */
+    uint32_t count;
+    /** True when the listing stopped at the visitor or entry cap. */
+    bool truncated;
+} XGridMediaListing;
+
+/** Receives one directory entry; return false to stop the listing. */
+typedef bool (*XGridMediaEntryFn)(void *opaque, const XGridMediaEntry *entry);
+
+/** Initializes a listing for @p format and clears its counters. */
+void xgrid_media_listing_init(XGridMediaListing *listing, uint32_t format);
+
+/** Returns the stable name of a filesystem value, for JSON and logs. */
+const char *xgrid_media_filesystem_name(uint32_t filesystem);
+
+/**
+ * Lists one directory of an XDVDFS or FATX volume over a sector reader.
+ *
+ * @p indices selects the directory: each non-negative value is the index of a
+ * directory entry in the previous listing, so the host walks the tree one UI
+ * step at a time without re-encoding paths. Zero indices list the volume root.
+ * The FATX reader understands memory-unit images; an XDVDFS volume is looked up
+ * at the known retail game-partition offsets.
+ *
+ * @p format is the container value stored in the listing. The visitor is
+ * called for each entry and may stop the listing by returning false, which
+ * sets @c truncated. A failed listing returns false and fills @p error.
+ */
+bool xgrid_media_browse_stream(XGridMediaReadFn read, void *opaque,
+                               uint64_t size, uint32_t format,
+                               const int32_t *indices, uint32_t depth,
+                               XGridMediaEntryFn visit, void *visitor_opaque,
+                               XGridMediaListing *listing, char *error,
+                               size_t error_size);
+
+/**
+ * Lists one FATX directory over a sector reader.
+ *
+ * The stream is the whole FATX volume, as a memory-unit image is. Callers
+ * normally use xgrid_media_browse_stream, which detects FATX first; this entry
+ * point exists for the parser tests and the block wrapper.
+ */
+bool xgrid_media_browse_fatx(XGridMediaReadFn read, void *opaque, uint64_t size,
+                             const int32_t *indices, uint32_t depth,
+                             XGridMediaEntryFn visit, void *visitor_opaque,
+                             XGridMediaListing *listing, char *error,
+                             size_t error_size);
+
+/**
+ * Browses a disc image or a FATX memory-unit image by path.
+ *
+ * The container is opened through the block layer like a probe. A loose `.xbe`
+ * has no directory to browse and is refused. The core main loop and the block
+ * layer must already exist for a disc image.
+ */
+bool xgrid_media_browse_path(const char *path, const int32_t *indices,
+                             uint32_t depth, XGridMediaEntryFn visit,
+                             void *visitor_opaque, XGridMediaListing *listing,
+                             char *error, size_t error_size);
+
+/** Serializes a browse result as one JSON object. The caller owns the string. */
+char *xgrid_media_listing_to_json(const XGridMediaListing *listing,
+                                  const XGridMediaEntry *entries,
+                                  size_t *length);
+
 #ifdef __cplusplus
 }
 #endif

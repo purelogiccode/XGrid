@@ -567,14 +567,15 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       presents through its own deferred fence. Remaining: X11/Wayland/macOS
       surfaces and the Vulkan 3D flip drain; the fixed-scene GL/Vulkan
       screenshot comparison passes for a tested title on Windows.
-- [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
-      behavior.
+- [x] `media.probe` and `media.browse` in the core; the shell can stop parsing
+      XBE, XDVDFS and FATX itself once the library and memory-card pages move
+      onto the commands.
 
 The remaining core modernization work is therefore: the Linux validation run
 and a dedicated deterministic parity scene, the Vulkan 3D flip drain, platform
-surfaces and the device-failure fallback; F2 host audio; `media.probe` and the
-remaining host abstractions; then fuzzing, golden render anchors, signing and
-CI parity.
+surfaces and the device-failure fallback; F2 host audio; the shell media
+migration and the remaining host abstractions; then fuzzing, golden render
+anchors, signing and CI parity.
 
 ### 3.7 Backlog order
 

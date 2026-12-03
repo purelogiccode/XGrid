@@ -348,6 +348,15 @@ static int xgrid_cmd_config_set(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static bool xgrid_cmd_media_collect(void *opaque,
+                                    const XGridMediaEntry *entry)
+{
+    GArray *entries = opaque;
+
+    g_array_append_val(entries, *entry);
+    return true;
+}
+
 static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
@@ -372,6 +381,37 @@ static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
     }
 
     g_media_json = xgrid_media_info_to_json(&info, NULL);
+    result->text = g_media_json;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_media_browse(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    XGridMediaListing listing;
+    GArray *entries;
+
+    (void)opaque;
+
+    g_free(g_media_json);
+    g_media_json = NULL;
+    g_media_error[0] = '\0';
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    entries = g_array_new(FALSE, FALSE, sizeof(XGridMediaEntry));
+    if (!xgrid_media_browse_path(command->text, command->args, command->argc,
+                                 xgrid_cmd_media_collect, entries, &listing,
+                                 g_media_error, sizeof(g_media_error))) {
+        g_media_json = xgrid_media_error_to_json(g_media_error, NULL);
+    } else {
+        g_media_json = xgrid_media_listing_to_json(
+            &listing, (const XGridMediaEntry *)entries->data, NULL);
+    }
+    g_array_free(entries, TRUE);
     result->text = g_media_json;
     return XGRID_STATUS_OK;
 }
@@ -480,4 +520,8 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register_on_thread(registry,
                                  XGRID_CMD_MEDIA_PROBE, "MEDIA", 0, 0,
                                  XGRID_THREAD_MAIN, xgrid_cmd_media_probe);
+    (void)xgrid_command_registry_register_on_thread(
+        registry, XGRID_CMD_MEDIA_BROWSE, "MEDIA", 0,
+        XGRID_MEDIA_MAX_BROWSE_DEPTH, XGRID_THREAD_MAIN,
+        xgrid_cmd_media_browse);
 }

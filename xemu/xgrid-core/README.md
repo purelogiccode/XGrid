@@ -18,7 +18,7 @@ is a patch rebase, not a re-port.
 | `block/xgridcci.c` | QEMU block driver for CCI images: LZ4 sectors through vendored libCCI, split-part discovery and game-partition mapping. |
 | `block/xgridchd.c` | QEMU block driver that decodes CHD hunks on demand and maps the detected game partition. |
 | `block/xgridzar.c` | QEMU block driver for ZArchive discs: serves an entry-form archive's `.iso` entry directly and synthesizes an XDVDFS volume for a file-tree archive, decoding zstd blocks on demand. |
-| `media/xgrid-media.c`, `media/xgrid-media-block.c` | Media probe: XDVDFS root lookup and XBE identity over any disc driver, returned as JSON. |
+| `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE identity over any disc driver plus FATX directory listings, returned as JSON. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command/ABI > environment > TOML > default, with the effective JSON and `config` events. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
@@ -180,6 +180,32 @@ reports `format` `xbe`; a failed probe still returns JSON with
 `MEDIA PROBE <base64 path>`. `tests/unit/test-xgrid-media.c` covers the parser,
 the XGD offset, AVL and sector-sentinel root tables, truncation and a synthetic
 ISO through the block layer.
+
+### Media browser
+
+`MEDIA BROWSE <path> [index...]` is a MAIN command that lists one directory of a
+disc image or a FATX memory-unit image. It reads through the same block layer as
+a probe and never starts or changes the machine. The reader detects FATX by the
+superblock magic; otherwise it looks for an XDVDFS volume at the known retail
+game-partition offsets. Each optional index selects a directory entry from the
+previous listing, so the host walks the tree one UI step at a time; zero indices
+list the root. The result is one JSON object:
+
+```json
+{"version":1,"ok":true,"format":"iso","fileSystem":"xdvdfs",
+ "streamSize":123456789,"partitionOffset":0,"leadingPartition":false,
+ "count":2,"truncated":false,
+ "entries":[{"name":"Media","attributes":16,"size":2048,"start":44,
+             "directory":true},
+            {"name":"default.xbe","attributes":0,"size":4096,"start":40,
+             "directory":false}]}
+```
+
+`start` is the first data sector for XDVDFS and the first data cluster for FATX;
+a directory's `size` is its table size. At most 4096 entries are returned and
+`truncated` reports a longer directory. A failed browse still returns one JSON
+object with `"ok":false` and an `error` string. The control channel spells it
+`MEDIA BROWSE <base64 path> [index...]`.
 
 ### Input
 

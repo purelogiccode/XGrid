@@ -105,6 +105,7 @@ if have_block
     'test-xgrid-media': [
       '../../xgrid-core/media/xgrid-media.c',
       '../../xgrid-core/media/xgrid-media-block.c',
+      '../../xgrid-core/media/xgrid-media-fatx.c',
       testblock,
     ],
     'test-crypto-hash': [crypto],
