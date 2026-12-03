@@ -564,6 +564,13 @@ void pgraph_vk_render_display(PGRAPHState *pg);
 bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame);
 
 /**
+ * Uploads a CPU-side VGA/2D frame into the Vulkan display image and publishes
+ * it as a frame surface. The source must be XGRID_FRAME_KIND_MEMORY.
+ */
+bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
+                           XGridFrameSurface *surface);
+
+/**
  * Copies the current display image into a freshly allocated RGBA8 buffer.
  * The caller owns the buffer with g_free(). Returns NULL on failure.
  */

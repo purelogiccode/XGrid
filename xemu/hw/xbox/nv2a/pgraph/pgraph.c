@@ -287,7 +287,7 @@ static CONFIG_DISPLAY_RENDERER get_default_renderer(void)
     return CONFIG_DISPLAY_RENDERER_NULL;
 }
 
-void nv2a_context_init(void)
+void nv2a_context_select_renderer(void)
 {
     if (!renderers[g_config.display.renderer]) {
         g_config.display.renderer = get_default_renderer();
@@ -300,18 +300,20 @@ void nv2a_context_init(void)
             g_config.display.renderer,
             "configured renderer unavailable; using the default backend");
     }
+}
 
-    // FIXME: We need a mechanism for renderer to initialize new GL contexts
-    //        on the main thread at run time. For now, just let them all create
-    //        what they need.
-    for (int i = 0; i < ARRAY_SIZE(renderers); i++) {
-        const PGRAPHRenderer *r = renderers[i];
-        if (!r) {
-            continue;
-        }
-        if (r->ops.early_context_init) {
-            r->ops.early_context_init();
-        }
+void nv2a_context_init(void)
+{
+    nv2a_context_select_renderer();
+
+    /*
+     * Only the selected backend needs its early context. Initializing every
+     * renderer created GL contexts for GL and NULL even on a Vulkan launch and
+     * tied the Vulkan path to OpenGL.
+     */
+    const PGRAPHRenderer *r = renderers[g_config.display.renderer];
+    if (r && r->ops.early_context_init) {
+        r->ops.early_context_init();
     }
 }
 
@@ -425,6 +427,25 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
                  pg->renderer->ops.get_framebuffer_surface(d, surface);
     qemu_mutex_unlock(&pg->renderer_lock);
     return found;
+}
+
+bool nv2a_present_vga_frame(const XGridFrameSurface *source,
+                            XGridFrameSurface *surface)
+{
+    NV2AState *d = g_nv2a;
+    if (d == NULL || source == NULL || surface == NULL) {
+        return false;
+    }
+
+    PGRAPHState *pg = &d->pgraph;
+    if (pg->renderer == NULL || pg->renderer->ops.present_vga == NULL) {
+        return false;
+    }
+
+    qemu_mutex_lock(&pg->lock);
+    bool presented = pg->renderer->ops.present_vga(d, source, surface);
+    qemu_mutex_unlock(&pg->lock);
+    return presented;
 }
 
 void nv2a_release_framebuffer_surface(void)

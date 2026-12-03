@@ -221,6 +221,7 @@ static PGRAPHRenderer pgraph_vk_renderer = {
         .set_surface_scale_factor = pgraph_vk_set_surface_scale_factor,
         .get_surface_scale_factor = pgraph_vk_get_surface_scale_factor,
         .get_framebuffer_surface = pgraph_vk_get_framebuffer_surface,
+        .present_vga = pgraph_vk_present_vga,
         .get_gpu_properties = pgraph_vk_get_gpu_properties,
     }
 };

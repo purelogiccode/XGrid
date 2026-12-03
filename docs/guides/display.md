@@ -46,7 +46,9 @@ it. The shell still receives no frame.
 
 Vulkan presentation is now a real Vulkan path: the game window owns a Vulkan
 swapchain, the filter/colour/geometry pass runs in Vulkan, and the picture never
-touches the CPU. With vsync off the swapchain uses `IMMEDIATE` (falling back to
+touches the CPU. A Vulkan launch creates no OpenGL context; VGA/2D frames are
+converted and uploaded into the Vulkan display image, while the 3D path stays
+zero-copy. With vsync off the swapchain uses `IMMEDIATE` (falling back to
 `MAILBOX`), so the picture is not capped at the display refresh. The image is
 read back only for screenshots; headless runs use the shared-section sink.
 

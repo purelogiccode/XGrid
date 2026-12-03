@@ -78,6 +78,7 @@ system_ss.add(files('display/xgrid-display.c'))
 
 # Renderer-neutral frame surface and the presentation sink contract.
 system_ss.add(files(
+  'display/xgrid-frame.c',
   'display/xgrid-frame-sink.c',
   'display/xgrid-frame-mailbox.c',
 ))

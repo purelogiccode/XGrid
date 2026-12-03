@@ -573,7 +573,8 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
     const VkFormatFeatureFlags display_features =
         VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
-        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
+        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT |
+        VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
     VkFormatProperties format_properties;
     vkGetPhysicalDeviceFormatProperties(r->physical_device,
                                         VK_FORMAT_R8G8B8A8_UNORM,
@@ -598,7 +599,8 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .usage = VK_IMAGE_USAGE_SAMPLED_BIT |
                  VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                 VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         .samples = VK_SAMPLE_COUNT_1_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
@@ -1042,6 +1044,132 @@ bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)
     frame->stride = (uint32_t)d->width * 4;
     frame->handle = (intptr_t)d->image;
     frame->vulkan = &d->frame_info;
+    return true;
+}
+
+bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
+                           XGridFrameSurface *surface)
+{
+    PGRAPHState *pg = &d->pgraph;
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    uint8_t *rgba;
+    uint32_t width, height;
+
+    if (r == NULL || r->device == VK_NULL_HANDLE || source == NULL ||
+        surface == NULL || source->kind != XGRID_FRAME_KIND_MEMORY) {
+        return false;
+    }
+
+    PGRAPHVkDisplayState *disp = &r->display;
+
+    width = source->width;
+    height = source->height;
+    if (width == 0 || height == 0) {
+        return false;
+    }
+
+    if (disp->image == VK_NULL_HANDLE || disp->width != (int)width ||
+        disp->height != (int)height) {
+        create_display_image(pg, (int)width, (int)height);
+    }
+
+    size_t rgba_size = 0;
+    rgba = xgrid_frame_copy_rgba8(source, &rgba_size);
+    if (rgba == NULL) {
+        return false;
+    }
+
+    VkDeviceSize size = (VkDeviceSize)rgba_size;
+    VkBufferCreateInfo buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = size,
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
+    if (vkCreateBuffer(r->device, &buffer_info, NULL, &buffer) != VK_SUCCESS) {
+        g_free(rgba);
+        return false;
+    }
+
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(r->device, buffer, &requirements);
+    VkMemoryAllocateInfo alloc_info = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = requirements.size,
+        .memoryTypeIndex = pgraph_vk_get_memory_type(
+            pg, requirements.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
+    };
+    if (vkAllocateMemory(r->device, &alloc_info, NULL, &memory) != VK_SUCCESS ||
+        vkBindBufferMemory(r->device, buffer, memory, 0) != VK_SUCCESS) {
+        if (memory != VK_NULL_HANDLE) {
+            vkFreeMemory(r->device, memory, NULL);
+        }
+        vkDestroyBuffer(r->device, buffer, NULL);
+        g_free(rgba);
+        return false;
+    }
+
+    void *mapped = NULL;
+    if (vkMapMemory(r->device, memory, 0, size, 0, &mapped) != VK_SUCCESS) {
+        vkFreeMemory(r->device, memory, NULL);
+        vkDestroyBuffer(r->device, buffer, NULL);
+        g_free(rgba);
+        return false;
+    }
+    memcpy(mapped, rgba, size);
+    vkUnmapMemory(r->device, memory);
+    g_free(rgba);
+
+    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+    VkBufferMemoryBarrier host_barrier = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+        .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = buffer,
+        .offset = 0,
+        .size = size,
+    };
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
+                         &host_barrier, 0, NULL);
+
+    pgraph_vk_transition_image_layout(
+        pg, cmd, disp->image, VK_FORMAT_R8G8B8A8_UNORM,
+        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkBufferImageCopy region = {
+        .imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+        .imageSubresource.layerCount = 1,
+        .imageExtent.width = width,
+        .imageExtent.height = height,
+        .imageExtent.depth = 1,
+    };
+    vkCmdCopyBufferToImage(cmd, buffer, disp->image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    pgraph_vk_transition_image_layout(pg, cmd, disp->image,
+                                      VK_FORMAT_R8G8B8A8_UNORM,
+                                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    pgraph_vk_end_single_time_commands(pg, cmd);
+
+    vkDestroyBuffer(r->device, buffer, NULL);
+    vkFreeMemory(r->device, memory, NULL);
+
+    if (!pgraph_vk_get_display_frame(pg, surface)) {
+        return false;
+    }
+
+    static bool logged_vga;
+    if (!logged_vga) {
+        logged_vga = true;
+        fprintf(stderr, "[vk present] vga frame %ux%u format=%u\n", width,
+                height, source->format);
+    }
     return true;
 }
 

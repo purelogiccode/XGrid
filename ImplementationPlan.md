@@ -112,9 +112,9 @@ release work is:
 - [~] Run the Vulkan presenter under `VK_LAYER_KHRONOS_validation` with
       synchronization validation on a Windows GPU host, then repeat on Linux
       X11/Wayland. The layer is staged and registered on the Windows test host;
-      the current swapchain path loads it and presents without validation
-      errors in a short run. Explicit synchronization validation, the Linux
-      runs and a CI job remain.
+      the current swapchain path, including the GL-free VGA upload, loads it
+      and presents without validation errors in a short run. Explicit
+      synchronization validation, the Linux runs and a CI job remain.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
       and save states on both Windows architectures.
@@ -144,6 +144,8 @@ shell does not reparent or embed the picture. See
 - [x] Windows: the game runs in its own window for OpenGL and Vulkan. Vulkan
       presents through a real Vulkan swapchain; the picture is upright and the
       shell focuses the window on launch.
+- [x] Vulkan is a true backend: a Vulkan launch creates no GL context or GL
+      filter, and VGA/2D frames upload into the Vulkan display image.
 - [x] Xbox pads stay on the portable shell input sink for both backends; the
       game window handles the keyboard and core shortcuts.
 - [ ] Linux X11: verify the same separate window, focus and pad path.
@@ -167,18 +169,12 @@ window: the display image is published as a `VK_IMAGE`, the filter pass runs in
 Vulkan and the picture never touches the CPU. With vsync off the swapchain uses
 `IMMEDIATE` (`MAILBOX` fallback), so it is not capped at the display refresh.
 The core reads frames back only for screenshots and headless output. OpenGL
-presents through the GL/DXGI swapchain in the same kind of window.
+presents through the GL/DXGI swapchain in the same kind of window. A Vulkan
+launch creates no GL context; VGA/2D frames are converted and uploaded into the
+Vulkan display image, while the 3D path stays zero-copy.
 
 Remaining Vulkan work:
 
-- [ ] **GL-free startup.** The window is still created with
-      `SDL_WINDOW_OPENGL`, a GL 4.0 context is created, `xemu_present_init()`
-      initializes the GL filter, and `nv2a_context_init()` calls every
-      renderer's `early_context_init()` (including GL and NULL) even when Vulkan
-      is selected. A Vulkan launch must create a Vulkan window and initialize
-      only the selected backend.
-- [ ] **VGA upload.** The 2D/VGA path still presents through GL; upload it into
-      a Vulkan image for a pure-Vulkan launch that starts in VGA mode.
 - [ ] **Validation and parity.** The Khronos layer loads on the Windows test
       host; run explicit synchronization validation and compare a fixed scene
       between GL and Vulkan by frame hash and screenshot.
@@ -188,9 +184,12 @@ Remaining Vulkan work:
       image ownership and per-image fences.
 - [ ] **Platform surfaces.** X11, Wayland and macOS surfaces; the `host/window`
       split from F1.
+- [ ] **Device-failure fallback.** A Vulkan launch has no GL context, so a
+      device-creation failure must restart with OpenGL instead of switching
+      in-process.
 
-Do not advertise Vulkan as a fully independent backend until the GL-free
-startup, VGA upload and parity checks pass.
+Do not advertise Vulkan as a fully independent backend until the parity and
+platform-surface checks pass.
 
 ### Library
 
@@ -543,15 +542,15 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       display, input and audio still use their process globals.
 - [ ] Explicit renderer registry; the manifest is still derived from the
       compiled backend list rather than one string-keyed table. Renderer
-      initialization is not lazy: `nv2a_context_init()` initializes every
-      backend's GL context, including GL and NULL, even on a Vulkan launch.
+      initialization is now selected-only, but registration is still
+      constructor-based.
 - [~] **Direct Vulkan presentation** - the Win32 path is in the product: frame
       surface v2, `VK_IMAGE` publication, a Vulkan filter pass, a real Win32
-      swapchain in the separate game window, verified readback and screenshots,
-      and a clean short run under `VK_LAYER_KHRONOS_validation`. Remaining:
-      GL-free startup, VGA upload, explicit synchronization validation,
-      GL/Vulkan frame-hash parity, X11/Wayland/macOS surfaces, and the
-      double-buffered present handoff.
+      swapchain in the separate game window, GL-free startup, VGA/2D upload,
+      verified readback and screenshots, and a clean short run under
+      `VK_LAYER_KHRONOS_validation`. Remaining: explicit synchronization
+      validation, GL/Vulkan frame-hash parity, X11/Wayland/macOS surfaces, and
+      the double-buffered present handoff.
 - [ ] `media.probe` in the core so the shell stops parsing XBE/ISO for product
       behavior.
 
@@ -561,8 +560,8 @@ the host abstractions; then fuzzing, golden renders, signing and CI parity.
 
 ### 3.7 Backlog order
 
-Before new features, close the Vulkan functional gaps (GL-free startup, VGA
-upload, validation/parity) and finish C1/C3. When the goal is frame time rather
+Before new features, close the remaining Vulkan gaps (synchronization
+validation and parity) and finish C1/C3. When the goal is frame time rather
 than a new feature, diagnostics v2 is shipped; run the rest of the section 3.5
 track next: double-buffered present handoff, surface-to-texture, deferred ZPASS
 and state pruning. Cache hygiene can land in parallel; async pipeline compilation
@@ -667,9 +666,9 @@ Effort S-M.
 Order by dependency and risk, not by the order of the sections. Each step is one
 logical change with tests, docs and provenance.
 
-1. **Close the Vulkan backend** - GL-free startup, VGA upload, explicit
-   synchronization validation and GL/Vulkan frame parity. The Win32 swapchain
-   is already in the product path.
+1. **Vulkan validation and parity** - explicit synchronization validation and
+   GL/Vulkan frame parity. GL-free startup and VGA upload are done; the Win32
+   swapchain is already in the product path.
 2. **Present handoff and renderer performance** - double-buffered handoff,
    surface-to-texture, deferred ZPASS and state pruning.
 3. **Context and renderer table** - finish C1 and C3.

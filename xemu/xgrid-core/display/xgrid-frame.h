@@ -76,6 +76,8 @@ typedef enum XGridFrameFormat {
     XGRID_FRAME_FORMAT_RG8 = 5,
     XGRID_FRAME_FORMAT_R8 = 6,
     XGRID_FRAME_FORMAT_DEPTH32F = 7,
+    /** 16-bit little-endian R5G6B5, as used by the VGA/2D framebuffer. */
+    XGRID_FRAME_FORMAT_RGB565 = 8,
 } XGridFrameFormat;
 
 /** The picture is stored bottom-up and must be flipped when sampled. */
@@ -101,6 +103,14 @@ typedef struct XGridFrameSurface {
     /** Vulkan description for XGRID_FRAME_KIND_VULKAN_IMAGE, or NULL. */
     XGridVulkanFrameInfo *vulkan;
 } XGridFrameSurface;
+
+/**
+ * Converts a memory-backed frame to tightly packed, top-down RGBA8.
+ *
+ * Supports BGRA8, RGBA8 and RGB565 sources. Returns a g_malloc() buffer the
+ * caller owns with g_free(), or NULL for an unsupported format or surface.
+ */
+uint8_t *xgrid_frame_copy_rgba8(const XGridFrameSurface *source, size_t *size);
 
 /** Initializes a surface to "no frame". */
 static inline void xgrid_frame_surface_init(XGridFrameSurface *surface)

@@ -1,0 +1,843 @@
+diff --git a/xemu/hw/xbox/nv2a/nv2a.h b/xemu/hw/xbox/nv2a/nv2a.h
+index b7845d9f..2bc851ac 100644
+--- a/xemu/hw/xbox/nv2a/nv2a.h
++++ b/xemu/hw/xbox/nv2a/nv2a.h
+@@ -27,8 +27,17 @@ void nv2a_init(PCIBus *bus, int devfn, MemoryRegion *ram);
+ /* Chihiro: name the running game for shader-cache tagging. The XGrid core
+  * keeps no per-game shader tag yet, so this is a no-op. */
+ void nv2a_set_game_name(const char *name, const char *before);
++/** Resolves the configured renderer to one that is compiled in. */
++void nv2a_context_select_renderer(void);
+ void nv2a_context_init(void);
+ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface);
++/**
++ * Uploads a CPU-side VGA/2D frame and publishes the backend display image.
++ * The source uses XGRID_FRAME_KIND_MEMORY and one of the RGBA/BGRA/BGR565
++ * formats. Returns false when the selected backend has no VGA path.
++ */
++bool nv2a_present_vga_frame(const XGridFrameSurface *source,
++                            XGridFrameSurface *surface);
+ void nv2a_release_framebuffer_surface(void);
+ void nv2a_set_surface_scale_factor(unsigned int scale);
+ unsigned int nv2a_get_surface_scale_factor(void);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index 2f928195..26a02e0b 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -287,7 +287,7 @@ static CONFIG_DISPLAY_RENDERER get_default_renderer(void)
+     return CONFIG_DISPLAY_RENDERER_NULL;
+ }
+ 
+-void nv2a_context_init(void)
++void nv2a_context_select_renderer(void)
+ {
+     if (!renderers[g_config.display.renderer]) {
+         g_config.display.renderer = get_default_renderer();
+@@ -300,18 +300,20 @@ void nv2a_context_init(void)
+             g_config.display.renderer,
+             "configured renderer unavailable; using the default backend");
+     }
++}
+ 
+-    // FIXME: We need a mechanism for renderer to initialize new GL contexts
+-    //        on the main thread at run time. For now, just let them all create
+-    //        what they need.
+-    for (int i = 0; i < ARRAY_SIZE(renderers); i++) {
+-        const PGRAPHRenderer *r = renderers[i];
+-        if (!r) {
+-            continue;
+-        }
+-        if (r->ops.early_context_init) {
+-            r->ops.early_context_init();
+-        }
++void nv2a_context_init(void)
++{
++    nv2a_context_select_renderer();
++
++    /*
++     * Only the selected backend needs its early context. Initializing every
++     * renderer created GL contexts for GL and NULL even on a Vulkan launch and
++     * tied the Vulkan path to OpenGL.
++     */
++    const PGRAPHRenderer *r = renderers[g_config.display.renderer];
++    if (r && r->ops.early_context_init) {
++        r->ops.early_context_init();
+     }
+ }
+ 
+@@ -427,6 +429,25 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+     return found;
+ }
+ 
++bool nv2a_present_vga_frame(const XGridFrameSurface *source,
++                            XGridFrameSurface *surface)
++{
++    NV2AState *d = g_nv2a;
++    if (d == NULL || source == NULL || surface == NULL) {
++        return false;
++    }
++
++    PGRAPHState *pg = &d->pgraph;
++    if (pg->renderer == NULL || pg->renderer->ops.present_vga == NULL) {
++        return false;
++    }
++
++    qemu_mutex_lock(&pg->lock);
++    bool presented = pg->renderer->ops.present_vga(d, source, surface);
++    qemu_mutex_unlock(&pg->lock);
++    return presented;
++}
++
+ void nv2a_release_framebuffer_surface(void)
+ {
+     NV2AState *d = g_nv2a;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index 47a201ff..e98ddfc1 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -138,6 +138,8 @@ typedef struct PGRAPHRenderer {
+         unsigned int (*get_surface_scale_factor)(NV2AState *d);
+         bool (*get_framebuffer_surface)(NV2AState *d,
+                                           XGridFrameSurface *surface);
++        bool (*present_vga)(NV2AState *d, const XGridFrameSurface *source,
++                            XGridFrameSurface *surface);
+         GPUProperties *(*get_gpu_properties)(void);
+     } ops;
+ } PGRAPHRenderer;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/display.c b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+index 2a3f71db..54fa7729 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -573,7 +573,8 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
+     const VkFormatFeatureFlags display_features =
+         VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+-        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
++        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT |
++        VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+     VkFormatProperties format_properties;
+     vkGetPhysicalDeviceFormatProperties(r->physical_device,
+                                         VK_FORMAT_R8G8B8A8_UNORM,
+@@ -598,7 +599,8 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
+         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+         .usage = VK_IMAGE_USAGE_SAMPLED_BIT |
+                  VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+-                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
++                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
++                 VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+         .samples = VK_SAMPLE_COUNT_1_BIT,
+         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+     };
+@@ -1045,6 +1047,132 @@ bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)
+     return true;
+ }
+ 
++bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
++                           XGridFrameSurface *surface)
++{
++    PGRAPHState *pg = &d->pgraph;
++    PGRAPHVkState *r = pg->vk_renderer_state;
++    VkBuffer buffer = VK_NULL_HANDLE;
++    VkDeviceMemory memory = VK_NULL_HANDLE;
++    uint8_t *rgba;
++    uint32_t width, height;
++
++    if (r == NULL || r->device == VK_NULL_HANDLE || source == NULL ||
++        surface == NULL || source->kind != XGRID_FRAME_KIND_MEMORY) {
++        return false;
++    }
++
++    PGRAPHVkDisplayState *disp = &r->display;
++
++    width = source->width;
++    height = source->height;
++    if (width == 0 || height == 0) {
++        return false;
++    }
++
++    if (disp->image == VK_NULL_HANDLE || disp->width != (int)width ||
++        disp->height != (int)height) {
++        create_display_image(pg, (int)width, (int)height);
++    }
++
++    size_t rgba_size = 0;
++    rgba = xgrid_frame_copy_rgba8(source, &rgba_size);
++    if (rgba == NULL) {
++        return false;
++    }
++
++    VkDeviceSize size = (VkDeviceSize)rgba_size;
++    VkBufferCreateInfo buffer_info = {
++        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
++        .size = size,
++        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
++        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
++    };
++    if (vkCreateBuffer(r->device, &buffer_info, NULL, &buffer) != VK_SUCCESS) {
++        g_free(rgba);
++        return false;
++    }
++
++    VkMemoryRequirements requirements;
++    vkGetBufferMemoryRequirements(r->device, buffer, &requirements);
++    VkMemoryAllocateInfo alloc_info = {
++        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
++        .allocationSize = requirements.size,
++        .memoryTypeIndex = pgraph_vk_get_memory_type(
++            pg, requirements.memoryTypeBits,
++            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
++    };
++    if (vkAllocateMemory(r->device, &alloc_info, NULL, &memory) != VK_SUCCESS ||
++        vkBindBufferMemory(r->device, buffer, memory, 0) != VK_SUCCESS) {
++        if (memory != VK_NULL_HANDLE) {
++            vkFreeMemory(r->device, memory, NULL);
++        }
++        vkDestroyBuffer(r->device, buffer, NULL);
++        g_free(rgba);
++        return false;
++    }
++
++    void *mapped = NULL;
++    if (vkMapMemory(r->device, memory, 0, size, 0, &mapped) != VK_SUCCESS) {
++        vkFreeMemory(r->device, memory, NULL);
++        vkDestroyBuffer(r->device, buffer, NULL);
++        g_free(rgba);
++        return false;
++    }
++    memcpy(mapped, rgba, size);
++    vkUnmapMemory(r->device, memory);
++    g_free(rgba);
++
++    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
++    VkBufferMemoryBarrier host_barrier = {
++        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++        .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
++        .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++        .buffer = buffer,
++        .offset = 0,
++        .size = size,
++    };
++    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
++                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
++                         &host_barrier, 0, NULL);
++
++    pgraph_vk_transition_image_layout(
++        pg, cmd, disp->image, VK_FORMAT_R8G8B8A8_UNORM,
++        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++    VkBufferImageCopy region = {
++        .imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
++        .imageSubresource.layerCount = 1,
++        .imageExtent.width = width,
++        .imageExtent.height = height,
++        .imageExtent.depth = 1,
++    };
++    vkCmdCopyBufferToImage(cmd, buffer, disp->image,
++                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
++    pgraph_vk_transition_image_layout(pg, cmd, disp->image,
++                                      VK_FORMAT_R8G8B8A8_UNORM,
++                                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++    pgraph_vk_end_single_time_commands(pg, cmd);
++
++    vkDestroyBuffer(r->device, buffer, NULL);
++    vkFreeMemory(r->device, memory, NULL);
++
++    if (!pgraph_vk_get_display_frame(pg, surface)) {
++        return false;
++    }
++
++    static bool logged_vga;
++    if (!logged_vga) {
++        logged_vga = true;
++        fprintf(stderr, "[vk present] vga frame %ux%u format=%u\n", width,
++                height, source->format);
++    }
++    return true;
++}
++
+ uint8_t *pgraph_vk_read_display_pixels(PGRAPHState *pg, uint32_t *width,
+                                        uint32_t *height)
+ {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+index 6b078068..65753244 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -221,6 +221,7 @@ static PGRAPHRenderer pgraph_vk_renderer = {
+         .set_surface_scale_factor = pgraph_vk_set_surface_scale_factor,
+         .get_surface_scale_factor = pgraph_vk_get_surface_scale_factor,
+         .get_framebuffer_surface = pgraph_vk_get_framebuffer_surface,
++        .present_vga = pgraph_vk_present_vga,
+         .get_gpu_properties = pgraph_vk_get_gpu_properties,
+     }
+ };
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 394bc585..1b3033db 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -563,6 +563,13 @@ void pgraph_vk_render_display(PGRAPHState *pg);
+  */
+ bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame);
+ 
++/**
++ * Uploads a CPU-side VGA/2D frame into the Vulkan display image and publishes
++ * it as a frame surface. The source must be XGRID_FRAME_KIND_MEMORY.
++ */
++bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
++                           XGridFrameSurface *surface);
++
+ /**
+  * Copies the current display image into a freshly allocated RGBA8 buffer.
+  * The caller owns the buffer with g_free(). Returns NULL on failure.
+diff --git a/xemu/tests/unit/meson.build b/xemu/tests/unit/meson.build
+index e3d62683..be7a0b6c 100644
+--- a/xemu/tests/unit/meson.build
++++ b/xemu/tests/unit/meson.build
+@@ -62,6 +62,7 @@ tests = {
+   ],
+   'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
+   'test-xgrid-mailbox': ['../../xgrid-core/display/xgrid-frame-mailbox.c'],
++  'test-xgrid-frame': ['../../xgrid-core/display/xgrid-frame.c'],
+   'test-xgrid-lifecycle': [
+     '../../xgrid-core/lifecycle/xgrid-lifecycle.c',
+     '../../xgrid-core/events/xgrid-events.c',
+diff --git a/xemu/tests/unit/test-xgrid-frame.c b/xemu/tests/unit/test-xgrid-frame.c
+new file mode 100644
+index 00000000..47acf3fd
+--- /dev/null
++++ b/xemu/tests/unit/test-xgrid-frame.c
+@@ -0,0 +1,124 @@
++/*
++ * XGrid frame surface tests.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++
++#include "../../xgrid-core/display/xgrid-frame.h"
++
++static XGridFrameSurface make_surface(uint32_t format, uint32_t width,
++                                      uint32_t height, uint32_t stride,
++                                      void *memory)
++{
++    XGridFrameSurface surface;
++
++    xgrid_frame_surface_init(&surface);
++    surface.kind = XGRID_FRAME_KIND_MEMORY;
++    surface.format = format;
++    surface.width = width;
++    surface.height = height;
++    surface.stride = stride;
++    surface.memory = memory;
++    surface.size = (size_t)stride * height;
++    return surface;
++}
++
++static void test_bgra8(void)
++{
++    uint8_t pixels[] = {
++        10, 20, 30, 40, 50, 60, 70, 80,
++    };
++    const uint8_t expected[] = {
++        30, 20, 10, 255, 70, 60, 50, 255,
++    };
++    XGridFrameSurface surface =
++        make_surface(XGRID_FRAME_FORMAT_BGRA8, 2, 1, 8, pixels);
++    size_t size = 0;
++
++    uint8_t *rgba = xgrid_frame_copy_rgba8(&surface, &size);
++
++    g_assert_nonnull(rgba);
++    g_assert_cmpuint(size, ==, sizeof(expected));
++    g_assert_cmpmem(rgba, size, expected, sizeof(expected));
++    g_free(rgba);
++}
++
++static void test_rgba8_is_opaque(void)
++{
++    uint8_t pixels[] = { 1, 2, 3, 0, 4, 5, 6, 7 };
++    const uint8_t expected[] = { 1, 2, 3, 255, 4, 5, 6, 255 };
++    XGridFrameSurface surface =
++        make_surface(XGRID_FRAME_FORMAT_RGBA8, 2, 1, 8, pixels);
++    size_t size = 0;
++
++    uint8_t *rgba = xgrid_frame_copy_rgba8(&surface, &size);
++
++    g_assert_nonnull(rgba);
++    g_assert_cmpmem(rgba, size, expected, sizeof(expected));
++    g_free(rgba);
++}
++
++static void test_rgb565(void)
++{
++    /* Red, green and blue in R5G6B5 order. */
++    uint16_t pixels[] = { 0xf800, 0x07e0, 0x001f };
++    const uint8_t expected[] = {
++        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
++    };
++    XGridFrameSurface surface =
++        make_surface(XGRID_FRAME_FORMAT_RGB565, 3, 1, 6, pixels);
++    size_t size = 0;
++
++    uint8_t *rgba = xgrid_frame_copy_rgba8(&surface, &size);
++
++    g_assert_nonnull(rgba);
++    g_assert_cmpmem(rgba, size, expected, sizeof(expected));
++    g_free(rgba);
++}
++
++static void test_stride_padding(void)
++{
++    uint8_t pixels[] = {
++        0x00, 0xf8, 0x00, 0x00, /* red, then two padding bytes */
++        0x1f, 0x00, 0x00, 0x00, /* blue, then two padding bytes */
++    };
++    const uint8_t expected[] = {
++        255, 0, 0, 255, 0, 0, 255, 255,
++    };
++    XGridFrameSurface surface =
++        make_surface(XGRID_FRAME_FORMAT_RGB565, 1, 2, 4, pixels);
++    size_t size = 0;
++
++    uint8_t *rgba = xgrid_frame_copy_rgba8(&surface, &size);
++
++    g_assert_nonnull(rgba);
++    g_assert_cmpmem(rgba, size, expected, sizeof(expected));
++    g_free(rgba);
++}
++
++static void test_unsupported(void)
++{
++    uint8_t pixels[] = { 1, 2, 3, 4 };
++    XGridFrameSurface surface =
++        make_surface(XGRID_FRAME_FORMAT_UNKNOWN, 1, 1, 4, pixels);
++    size_t size = 123;
++
++    g_assert_null(xgrid_frame_copy_rgba8(&surface, &size));
++    g_assert_cmpuint(size, ==, 123);
++    g_assert_null(xgrid_frame_copy_rgba8(NULL, &size));
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++
++    g_test_add_func("/xgrid/frame/bgra8", test_bgra8);
++    g_test_add_func("/xgrid/frame/rgba8-opaque", test_rgba8_is_opaque);
++    g_test_add_func("/xgrid/frame/rgb565", test_rgb565);
++    g_test_add_func("/xgrid/frame/stride-padding", test_stride_padding);
++    g_test_add_func("/xgrid/frame/unsupported", test_unsupported);
++
++    return g_test_run();
++}
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 58d0884e..ec8620d5 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -877,6 +877,22 @@ static void xb_surface_gl_create_texture(DisplaySurface *surface)
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+ }
+ 
++static uint32_t xgrid_frame_format_from_pixman(pixman_format_code_t format)
++{
++    switch (format) {
++    case PIXMAN_BE_b8g8r8x8:
++    case PIXMAN_BE_b8g8r8a8:
++        return XGRID_FRAME_FORMAT_BGRA8;
++    case PIXMAN_BE_x8r8g8b8:
++    case PIXMAN_BE_a8r8g8b8:
++        return XGRID_FRAME_FORMAT_RGBA8;
++    case PIXMAN_r5g6b5:
++        return XGRID_FRAME_FORMAT_RGB565;
++    default:
++        return XGRID_FRAME_FORMAT_UNKNOWN;
++    }
++}
++
+ static bool xb_console_gl_check_format(DisplayChangeListener *dcl,
+                                        pixman_format_code_t format)
+ {
+@@ -1161,8 +1177,6 @@ static bool gl_render_frame(struct xemu_console *scon)
+         return false;
+     }
+ 
+-    SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
+-
+     bool flip_required = false;
+     bool release_surface_texture = false;
+ 
+@@ -1183,7 +1197,39 @@ static bool gl_render_frame(struct xemu_console *scon)
+     GLuint tex = (have_surface && !vulkan_frame) ? (GLuint)frame_surface.handle
+                                                  : 0;
+ 
++    /*
++     * A Vulkan launch can still hit the VGA/2D path before the guest uses a
++     * 3D surface. Upload that frame through the Vulkan backend instead of
++     * falling back to a GL texture and the GL presenter.
++     */
++    if (!vulkan_frame && !have_surface && scon->surface != NULL &&
++        g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN) {
++        XGridFrameSurface source;
++        xgrid_frame_surface_init(&source);
++        source.kind = XGRID_FRAME_KIND_MEMORY;
++        source.format =
++            xgrid_frame_format_from_pixman(surface_format(scon->surface));
++        source.width = surface_width(scon->surface);
++        source.height = surface_height(scon->surface);
++        source.stride = surface_stride(scon->surface);
++        source.size = (size_t)source.stride * source.height;
++        source.memory = surface_data(scon->surface);
++        if (source.format != XGRID_FRAME_FORMAT_UNKNOWN &&
++            nv2a_present_vga_frame(&source, &frame_surface)) {
++            vulkan_frame = true;
++            flip_required = true;
++        }
++    }
++
++    if (!vulkan_frame && scon->winctx == NULL) {
++        /* A Vulkan launch must never enter the GL path without a context. */
++        nv2a_release_framebuffer_surface();
++        qatomic_set(&rendering, false);
++        return false;
++    }
++
+     if (!vulkan_frame) {
++        SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
+         ASSERT_NO_GL_ERROR();
+ 
+         if (tex == 0) {
+@@ -1404,8 +1450,20 @@ static void poll_events(struct xemu_console *scon)
+     xemu_main_loop_unlock();
+ }
+ 
++static bool xemu_vk_window_requested(void)
++{
++    /*
++     * The parked embedding path still uses a GL window. A normal separate
++     * Vulkan launch must not create a GL context at all.
++     */
++    return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
++           !xgrid_embed_enabled();
++}
++
+ static bool display_very_early_init(DisplayOptions *o)
+ {
++    nv2a_context_select_renderer();
++
+ #ifdef __linux__
+     /* SDL3 falls back to XWayland on compositors without fifo-v1 [1],
+      * breaking HiDPI. Swap may block when occluded, but the BQL is released
+@@ -1431,19 +1489,23 @@ static bool display_very_early_init(DisplayOptions *o)
+ #endif
+     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+ 
++    const bool vulkan_window = xemu_vk_window_requested();
++
+     // Initialize rendering context
+-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+-    SDL_GL_SetAttribute(
+-        SDL_GL_CONTEXT_PROFILE_MASK,
+-        SDL_GL_CONTEXT_PROFILE_CORE);
+-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
++    if (!vulkan_window) {
++        SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
++        SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
++        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
++        SDL_GL_SetAttribute(
++            SDL_GL_CONTEXT_PROFILE_MASK,
++            SDL_GL_CONTEXT_PROFILE_CORE);
++        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
++    }
+ 
+     char *title = g_strdup_printf("XGridCore | v%s"
+ #ifdef XEMU_DEBUG_BUILD
+@@ -1485,7 +1547,9 @@ static bool display_very_early_init(DisplayOptions *o)
+         window_height = min_window_height;
+     }
+ 
+-    SDL_WindowFlags window_flags = (SDL_WindowFlags)(SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
++    SDL_WindowFlags window_flags = (SDL_WindowFlags)(
++        (vulkan_window ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) |
++        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+ 
+     /* XGrid embeds this window: create it hidden and give it a title the
+      * shell can find, so it never flashes as a top-level window. The
+@@ -1523,27 +1587,29 @@ static bool display_very_early_init(DisplayOptions *o)
+         SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+     }
+ 
+-    m_context = SDL_GL_CreateContext(m_window);
++    if (!vulkan_window) {
++        m_context = SDL_GL_CreateContext(m_window);
+ 
+-    if (m_context != NULL && epoxy_gl_version() < 40) {
+-        SDL_GL_MakeCurrent(NULL, NULL);
+-        SDL_GL_DestroyContext(m_context);
+-        m_context = NULL;
+-    }
++        if (m_context != NULL && epoxy_gl_version() < 40) {
++            SDL_GL_MakeCurrent(NULL, NULL);
++            SDL_GL_DestroyContext(m_context);
++            m_context = NULL;
++        }
+ 
+-    if (m_context == NULL) {
+-        if (!xemu_library_mode) {
+-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+-                "Unable to create OpenGL context",
+-                "Unable to create OpenGL context. This usually means the\r\n"
+-                "graphics device on this system does not support OpenGL 4.0.\r\n"
+-                "\r\n"
+-                "xemu cannot continue and will now exit.",
+-                m_window);
++        if (m_context == NULL) {
++            if (!xemu_library_mode) {
++                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
++                    "Unable to create OpenGL context",
++                    "Unable to create OpenGL context. This usually means the\r\n"
++                    "graphics device on this system does not support OpenGL 4.0.\r\n"
++                    "\r\n"
++                    "xemu cannot continue and will now exit.",
++                    m_window);
++            }
++            SDL_DestroyWindow(m_window);
++            SDL_Quit();
++            return false;
+         }
+-        SDL_DestroyWindow(m_window);
+-        SDL_Quit();
+-        return false;
+     }
+ 
+     int width, height, channels = 0;
+@@ -1560,30 +1626,41 @@ static bool display_very_early_init(DisplayOptions *o)
+ 
+     fprintf(stderr, "CPU: %s\n", xemu_get_cpu_info());
+     fprintf(stderr, "OS_Version: %s\n", xemu_get_os_info());
+-    fprintf(stderr, "GL_VENDOR: %s\n", glGetString(GL_VENDOR));
+-    fprintf(stderr, "GL_RENDERER: %s\n", glGetString(GL_RENDERER));
+-    fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
+-    fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n", glGetString(GL_SHADING_LANGUAGE_VERSION));
++    if (m_context != NULL) {
++        fprintf(stderr, "GL_VENDOR: %s\n", glGetString(GL_VENDOR));
++        fprintf(stderr, "GL_RENDERER: %s\n", glGetString(GL_RENDERER));
++        fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
++        fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n",
++                glGetString(GL_SHADING_LANGUAGE_VERSION));
++    }
+ 
+-    // Initialize offscreen rendering context now
++    // Initialize the selected backend's early context now.
+     nv2a_context_init();
+-    SDL_GL_MakeCurrent(NULL, NULL);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(NULL, NULL);
++    }
+     return true;
+ }
+ 
+ static void display_early_init(DisplayOptions *o)
+ {
+     assert(o->type == DISPLAY_TYPE_XEMU);
+-    display_opengl = 1;
++    const bool vulkan_renderer =
++        g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN;
++    display_opengl = !vulkan_renderer;
+ 
+-    SDL_GL_MakeCurrent(m_window, m_context);
+-    SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(m_window, m_context);
++        SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
++    }
+ #ifdef _WIN32
+-    if (!xemu_vk_present_requested()) {
++    if (!vulkan_renderer) {
+         win32_dxgi_present_init(m_window);
+     }
+ #endif
+-    xemu_present_init();
++    if (!vulkan_renderer) {
++        xemu_present_init();
++    }
+     xgrid_frame_sink_register(&g_xemu_frame_sink);
+ }
+ 
+@@ -1601,7 +1678,9 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
+     int i;
+ 
+     assert(o->type == DISPLAY_TYPE_XEMU);
+-    SDL_GL_MakeCurrent(m_window, m_context);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(m_window, m_context);
++    }
+ 
+     gui_fullscreen = o->has_full_screen && o->full_screen;
+     gui_fullscreen |= g_config.display.window.fullscreen_on_startup;
+@@ -1659,7 +1738,9 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
+     }
+ 
+     /* Tell main thread to go ahead and create the app and enter the run loop */
+-    SDL_GL_MakeCurrent(NULL, NULL);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(NULL, NULL);
++    }
+     qemu_sem_post(&display_init_sem);
+ }
+ 
+@@ -1674,9 +1755,12 @@ static void display_finalize(void)
+ #ifdef _WIN32
+     win32_dxgi_present_cleanup();
+ #endif
+-    xemu_present_cleanup();
+-    SDL_GL_MakeCurrent(NULL, NULL);
+-    SDL_GL_DestroyContext(m_context);
++    if (m_context != NULL) {
++        xemu_present_cleanup();
++        SDL_GL_MakeCurrent(NULL, NULL);
++        SDL_GL_DestroyContext(m_context);
++        m_context = NULL;
++    }
+     SDL_DestroyWindow(m_window);
+     SDL_Quit();
+ }
+diff --git a/xemu/xgrid-core/display/xgrid-frame.c b/xemu/xgrid-core/display/xgrid-frame.c
+new file mode 100644
+index 00000000..dcfdc781
+--- /dev/null
++++ b/xemu/xgrid-core/display/xgrid-frame.c
+@@ -0,0 +1,79 @@
++/*
++ * XGrid frame surface helpers.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "xgrid-frame.h"
++
++#include <glib.h>
++#include <string.h>
++
++uint8_t *xgrid_frame_copy_rgba8(const XGridFrameSurface *source, size_t *size)
++{
++    if (source == NULL || source->memory == NULL || source->width == 0 ||
++        source->height == 0 || source->stride == 0) {
++        return NULL;
++    }
++
++    const uint32_t width = source->width;
++    const uint32_t height = source->height;
++    const size_t out_stride = (size_t)width * 4;
++    const size_t out_size = out_stride * height;
++    uint8_t *out = g_malloc(out_size);
++
++    switch (source->format) {
++    case XGRID_FRAME_FORMAT_BGRA8:
++        for (uint32_t y = 0; y < height; y++) {
++            const uint8_t *line =
++                (const uint8_t *)source->memory + (size_t)y * source->stride;
++            uint8_t *dst = out + (size_t)y * out_stride;
++            for (uint32_t x = 0; x < width; x++) {
++                dst[x * 4 + 0] = line[x * 4 + 2];
++                dst[x * 4 + 1] = line[x * 4 + 1];
++                dst[x * 4 + 2] = line[x * 4 + 0];
++                dst[x * 4 + 3] = 255;
++            }
++        }
++        break;
++    case XGRID_FRAME_FORMAT_RGBA8:
++        for (uint32_t y = 0; y < height; y++) {
++            const uint8_t *line =
++                (const uint8_t *)source->memory + (size_t)y * source->stride;
++            uint8_t *dst = out + (size_t)y * out_stride;
++            for (uint32_t x = 0; x < width; x++) {
++                dst[x * 4 + 0] = line[x * 4 + 0];
++                dst[x * 4 + 1] = line[x * 4 + 1];
++                dst[x * 4 + 2] = line[x * 4 + 2];
++                dst[x * 4 + 3] = 255;
++            }
++        }
++        break;
++    case XGRID_FRAME_FORMAT_RGB565:
++        for (uint32_t y = 0; y < height; y++) {
++            const uint8_t *line =
++                (const uint8_t *)source->memory + (size_t)y * source->stride;
++            uint8_t *dst = out + (size_t)y * out_stride;
++            for (uint32_t x = 0; x < width; x++) {
++                uint16_t value;
++                memcpy(&value, line + x * 2, sizeof(value));
++                uint8_t r = (value >> 11) & 0x1f;
++                uint8_t g = (value >> 5) & 0x3f;
++                uint8_t b = value & 0x1f;
++                dst[x * 4 + 0] = (uint8_t)((r << 3) | (r >> 2));
++                dst[x * 4 + 1] = (uint8_t)((g << 2) | (g >> 4));
++                dst[x * 4 + 2] = (uint8_t)((b << 3) | (b >> 2));
++                dst[x * 4 + 3] = 255;
++            }
++        }
++        break;
++    default:
++        g_free(out);
++        return NULL;
++    }
++
++    if (size != NULL) {
++        *size = out_size;
++    }
++    return out;
++}
+diff --git a/xemu/xgrid-core/display/xgrid-frame.h b/xemu/xgrid-core/display/xgrid-frame.h
+index ea9d2c7b..7555c5cd 100644
+--- a/xemu/xgrid-core/display/xgrid-frame.h
++++ b/xemu/xgrid-core/display/xgrid-frame.h
+@@ -76,6 +76,8 @@ typedef enum XGridFrameFormat {
+     XGRID_FRAME_FORMAT_RG8 = 5,
+     XGRID_FRAME_FORMAT_R8 = 6,
+     XGRID_FRAME_FORMAT_DEPTH32F = 7,
++    /** 16-bit little-endian R5G6B5, as used by the VGA/2D framebuffer. */
++    XGRID_FRAME_FORMAT_RGB565 = 8,
+ } XGridFrameFormat;
+ 
+ /** The picture is stored bottom-up and must be flipped when sampled. */
+@@ -102,6 +104,14 @@ typedef struct XGridFrameSurface {
+     XGridVulkanFrameInfo *vulkan;
+ } XGridFrameSurface;
+ 
++/**
++ * Converts a memory-backed frame to tightly packed, top-down RGBA8.
++ *
++ * Supports BGRA8, RGBA8 and RGB565 sources. Returns a g_malloc() buffer the
++ * caller owns with g_free(), or NULL for an unsupported format or surface.
++ */
++uint8_t *xgrid_frame_copy_rgba8(const XGridFrameSurface *source, size_t *size);
++
+ /** Initializes a surface to "no frame". */
+ static inline void xgrid_frame_surface_init(XGridFrameSurface *surface)
+ {
+diff --git a/xemu/xgrid-core/meson.build b/xemu/xgrid-core/meson.build
+index f488665a..5b5e6e74 100644
+--- a/xemu/xgrid-core/meson.build
++++ b/xemu/xgrid-core/meson.build
+@@ -78,6 +78,7 @@ system_ss.add(files('display/xgrid-display.c'))
+ 
+ # Renderer-neutral frame surface and the presentation sink contract.
+ system_ss.add(files(
++  'display/xgrid-frame.c',
+   'display/xgrid-frame-sink.c',
+   'display/xgrid-frame-mailbox.c',
+ ))

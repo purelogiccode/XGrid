@@ -10,6 +10,8 @@ swapchain; the shell never copies, filters or redraws a frame.
   swapchain. The shell never receives or reparents the picture.
 - **Linux X11, Wayland and macOS:** the core opens its own SDL game window and
   presents through the backend's swapchain.
+- **Vulkan:** a Vulkan launch creates no OpenGL context. VGA/2D frames are
+  uploaded into the Vulkan display image; the 3D path stays zero-copy.
 - **Headless:** the core renders off-screen into a shared-memory display sink for
   frame counting. See [Headless](Headless).
 

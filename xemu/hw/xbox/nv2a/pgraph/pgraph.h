@@ -138,6 +138,8 @@ typedef struct PGRAPHRenderer {
         unsigned int (*get_surface_scale_factor)(NV2AState *d);
         bool (*get_framebuffer_surface)(NV2AState *d,
                                           XGridFrameSurface *surface);
+        bool (*present_vga)(NV2AState *d, const XGridFrameSurface *source,
+                            XGridFrameSurface *surface);
         GPUProperties *(*get_gpu_properties)(void);
     } ops;
 } PGRAPHRenderer;

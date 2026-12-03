@@ -877,6 +877,22 @@ static void xb_surface_gl_create_texture(DisplaySurface *surface)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 }
 
+static uint32_t xgrid_frame_format_from_pixman(pixman_format_code_t format)
+{
+    switch (format) {
+    case PIXMAN_BE_b8g8r8x8:
+    case PIXMAN_BE_b8g8r8a8:
+        return XGRID_FRAME_FORMAT_BGRA8;
+    case PIXMAN_BE_x8r8g8b8:
+    case PIXMAN_BE_a8r8g8b8:
+        return XGRID_FRAME_FORMAT_RGBA8;
+    case PIXMAN_r5g6b5:
+        return XGRID_FRAME_FORMAT_RGB565;
+    default:
+        return XGRID_FRAME_FORMAT_UNKNOWN;
+    }
+}
+
 static bool xb_console_gl_check_format(DisplayChangeListener *dcl,
                                        pixman_format_code_t format)
 {
@@ -1161,8 +1177,6 @@ static bool gl_render_frame(struct xemu_console *scon)
         return false;
     }
 
-    SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
-
     bool flip_required = false;
     bool release_surface_texture = false;
 
@@ -1183,7 +1197,39 @@ static bool gl_render_frame(struct xemu_console *scon)
     GLuint tex = (have_surface && !vulkan_frame) ? (GLuint)frame_surface.handle
                                                  : 0;
 
+    /*
+     * A Vulkan launch can still hit the VGA/2D path before the guest uses a
+     * 3D surface. Upload that frame through the Vulkan backend instead of
+     * falling back to a GL texture and the GL presenter.
+     */
+    if (!vulkan_frame && !have_surface && scon->surface != NULL &&
+        g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN) {
+        XGridFrameSurface source;
+        xgrid_frame_surface_init(&source);
+        source.kind = XGRID_FRAME_KIND_MEMORY;
+        source.format =
+            xgrid_frame_format_from_pixman(surface_format(scon->surface));
+        source.width = surface_width(scon->surface);
+        source.height = surface_height(scon->surface);
+        source.stride = surface_stride(scon->surface);
+        source.size = (size_t)source.stride * source.height;
+        source.memory = surface_data(scon->surface);
+        if (source.format != XGRID_FRAME_FORMAT_UNKNOWN &&
+            nv2a_present_vga_frame(&source, &frame_surface)) {
+            vulkan_frame = true;
+            flip_required = true;
+        }
+    }
+
+    if (!vulkan_frame && scon->winctx == NULL) {
+        /* A Vulkan launch must never enter the GL path without a context. */
+        nv2a_release_framebuffer_surface();
+        qatomic_set(&rendering, false);
+        return false;
+    }
+
     if (!vulkan_frame) {
+        SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
         ASSERT_NO_GL_ERROR();
 
         if (tex == 0) {
@@ -1404,8 +1450,20 @@ static void poll_events(struct xemu_console *scon)
     xemu_main_loop_unlock();
 }
 
+static bool xemu_vk_window_requested(void)
+{
+    /*
+     * The parked embedding path still uses a GL window. A normal separate
+     * Vulkan launch must not create a GL context at all.
+     */
+    return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
+           !xgrid_embed_enabled();
+}
+
 static bool display_very_early_init(DisplayOptions *o)
 {
+    nv2a_context_select_renderer();
+
 #ifdef __linux__
     /* SDL3 falls back to XWayland on compositors without fifo-v1 [1],
      * breaking HiDPI. Swap may block when occluded, but the BQL is released
@@ -1431,19 +1489,23 @@ static bool display_very_early_init(DisplayOptions *o)
 #endif
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
+    const bool vulkan_window = xemu_vk_window_requested();
+
     // Initialize rendering context
-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    SDL_GL_SetAttribute(
-        SDL_GL_CONTEXT_PROFILE_MASK,
-        SDL_GL_CONTEXT_PROFILE_CORE);
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    if (!vulkan_window) {
+        SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+        SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+        SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+        SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(
+            SDL_GL_CONTEXT_PROFILE_MASK,
+            SDL_GL_CONTEXT_PROFILE_CORE);
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    }
 
     char *title = g_strdup_printf("XGridCore | v%s"
 #ifdef XEMU_DEBUG_BUILD
@@ -1485,7 +1547,9 @@ static bool display_very_early_init(DisplayOptions *o)
         window_height = min_window_height;
     }
 
-    SDL_WindowFlags window_flags = (SDL_WindowFlags)(SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_WindowFlags window_flags = (SDL_WindowFlags)(
+        (vulkan_window ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) |
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 
     /* XGrid embeds this window: create it hidden and give it a title the
      * shell can find, so it never flashes as a top-level window. The
@@ -1523,27 +1587,29 @@ static bool display_very_early_init(DisplayOptions *o)
         SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
 
-    m_context = SDL_GL_CreateContext(m_window);
+    if (!vulkan_window) {
+        m_context = SDL_GL_CreateContext(m_window);
 
-    if (m_context != NULL && epoxy_gl_version() < 40) {
-        SDL_GL_MakeCurrent(NULL, NULL);
-        SDL_GL_DestroyContext(m_context);
-        m_context = NULL;
-    }
-
-    if (m_context == NULL) {
-        if (!xemu_library_mode) {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                "Unable to create OpenGL context",
-                "Unable to create OpenGL context. This usually means the\r\n"
-                "graphics device on this system does not support OpenGL 4.0.\r\n"
-                "\r\n"
-                "xemu cannot continue and will now exit.",
-                m_window);
+        if (m_context != NULL && epoxy_gl_version() < 40) {
+            SDL_GL_MakeCurrent(NULL, NULL);
+            SDL_GL_DestroyContext(m_context);
+            m_context = NULL;
         }
-        SDL_DestroyWindow(m_window);
-        SDL_Quit();
-        return false;
+
+        if (m_context == NULL) {
+            if (!xemu_library_mode) {
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                    "Unable to create OpenGL context",
+                    "Unable to create OpenGL context. This usually means the\r\n"
+                    "graphics device on this system does not support OpenGL 4.0.\r\n"
+                    "\r\n"
+                    "xemu cannot continue and will now exit.",
+                    m_window);
+            }
+            SDL_DestroyWindow(m_window);
+            SDL_Quit();
+            return false;
+        }
     }
 
     int width, height, channels = 0;
@@ -1560,30 +1626,41 @@ static bool display_very_early_init(DisplayOptions *o)
 
     fprintf(stderr, "CPU: %s\n", xemu_get_cpu_info());
     fprintf(stderr, "OS_Version: %s\n", xemu_get_os_info());
-    fprintf(stderr, "GL_VENDOR: %s\n", glGetString(GL_VENDOR));
-    fprintf(stderr, "GL_RENDERER: %s\n", glGetString(GL_RENDERER));
-    fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
-    fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n", glGetString(GL_SHADING_LANGUAGE_VERSION));
+    if (m_context != NULL) {
+        fprintf(stderr, "GL_VENDOR: %s\n", glGetString(GL_VENDOR));
+        fprintf(stderr, "GL_RENDERER: %s\n", glGetString(GL_RENDERER));
+        fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
+        fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n",
+                glGetString(GL_SHADING_LANGUAGE_VERSION));
+    }
 
-    // Initialize offscreen rendering context now
+    // Initialize the selected backend's early context now.
     nv2a_context_init();
-    SDL_GL_MakeCurrent(NULL, NULL);
+    if (m_context != NULL) {
+        SDL_GL_MakeCurrent(NULL, NULL);
+    }
     return true;
 }
 
 static void display_early_init(DisplayOptions *o)
 {
     assert(o->type == DISPLAY_TYPE_XEMU);
-    display_opengl = 1;
+    const bool vulkan_renderer =
+        g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN;
+    display_opengl = !vulkan_renderer;
 
-    SDL_GL_MakeCurrent(m_window, m_context);
-    SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
+    if (m_context != NULL) {
+        SDL_GL_MakeCurrent(m_window, m_context);
+        SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
+    }
 #ifdef _WIN32
-    if (!xemu_vk_present_requested()) {
+    if (!vulkan_renderer) {
         win32_dxgi_present_init(m_window);
     }
 #endif
-    xemu_present_init();
+    if (!vulkan_renderer) {
+        xemu_present_init();
+    }
     xgrid_frame_sink_register(&g_xemu_frame_sink);
 }
 
@@ -1601,7 +1678,9 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
     int i;
 
     assert(o->type == DISPLAY_TYPE_XEMU);
-    SDL_GL_MakeCurrent(m_window, m_context);
+    if (m_context != NULL) {
+        SDL_GL_MakeCurrent(m_window, m_context);
+    }
 
     gui_fullscreen = o->has_full_screen && o->full_screen;
     gui_fullscreen |= g_config.display.window.fullscreen_on_startup;
@@ -1659,7 +1738,9 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
     }
 
     /* Tell main thread to go ahead and create the app and enter the run loop */
-    SDL_GL_MakeCurrent(NULL, NULL);
+    if (m_context != NULL) {
+        SDL_GL_MakeCurrent(NULL, NULL);
+    }
     qemu_sem_post(&display_init_sem);
 }
 
@@ -1674,9 +1755,12 @@ static void display_finalize(void)
 #ifdef _WIN32
     win32_dxgi_present_cleanup();
 #endif
-    xemu_present_cleanup();
-    SDL_GL_MakeCurrent(NULL, NULL);
-    SDL_GL_DestroyContext(m_context);
+    if (m_context != NULL) {
+        xemu_present_cleanup();
+        SDL_GL_MakeCurrent(NULL, NULL);
+        SDL_GL_DestroyContext(m_context);
+        m_context = NULL;
+    }
     SDL_DestroyWindow(m_window);
     SDL_Quit();
 }
