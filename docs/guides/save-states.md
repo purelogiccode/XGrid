@@ -70,6 +70,9 @@ workflow:
 The automatic snapshot is separate from slots 1–4 and is overwritten on each
 save. It needs the same requirements as a manual state: save-state control
 (in-process or the separate-process channel) and a writable snapshot store.
+A successful resume consumes the snapshot: the shell deletes it and its sidecar,
+so the same old state is never restored twice. The next stop writes a fresh
+snapshot when **Save state before power off** is still enabled.
 
 - The snapshot restores into a fresh machine. XGrid lets the console finish its
   early boot first, so the dashboard or game may appear for about 12 seconds

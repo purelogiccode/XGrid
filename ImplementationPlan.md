@@ -596,14 +596,15 @@ an `osv-scanner` pass.
 
 ### 4.1 Quick Resume and snapshot compatibility
 
-The shell has four manual save slots but no autosave or resume. Add a resume
-snapshot on pause, stop and a configurable interval, and offer it on the next
-launch.
+The shell has four manual save slots and an opt-in save-on-exit snapshot that
+is restored on the next launch. Add autosave on pause and a configurable
+interval, and test the crash and core-rebase paths.
 
 - [ ] Write the resume snapshot to a temp file and rename it into place; never
       touch the four manual slots.
-- [ ] On the next launch, offer Resume. Declining, or a successful resume,
-      deletes the snapshot.
+- [x] Restore the opt-in resume snapshot on the next launch. A successful
+      resume deletes the snapshot and its sidecar, so a stale state is never
+      restored twice; turning the setting off leaves the snapshot untouched.
 - [x] Record the core build, title ID and timestamp beside the snapshot. The
       shell writes `xemu/xgrid-session.json`; a build, title or HDD mismatch
       skips automatic resume with an Activity warning and leaves the snapshot
@@ -611,8 +612,8 @@ launch.
 - [ ] Test a crash, a forced power loss and a core rebase.
 
 Acceptance: a crashed or cleanly stopped session offers the last stable snapshot
-on the next launch, declining removes it, and no snapshot from another build is
-loaded without a warning.
+on the next launch, a successful resume removes it, and no snapshot from
+another build is loaded without a warning.
 Effort M.
 
 ### 4.2 Crash safety and safe mode

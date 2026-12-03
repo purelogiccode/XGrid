@@ -45,6 +45,9 @@ Power On / Off starts the dashboard.
 - Launching a game from the Library starts it fresh.
 - The console finishes early boot first, so the dashboard may appear for about
   12 seconds before the snapshot restores.
+- A successful resume deletes the automatic snapshot and its sidecar, so the
+  same old state is never restored twice. The next stop writes a fresh snapshot
+  when **Save state before power off** is enabled.
 - A missing or unreadable snapshot falls back to a normal boot.
 - `xemu/xgrid-session.json` records the core build, title, disc, HDD and save
   time. A build, title or HDD mismatch skips automatic resume with an Activity

@@ -146,7 +146,7 @@ The shell writes indented JSON. The main fields are:
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
 | `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
 | `SaveStateOnExit` | Write the `xgrid-session` snapshot before stopping the console. |
-| `ResumeStateOnStart` | Restore `xgrid-session` when Power On / Off starts the dashboard. |
+| `ResumeStateOnStart` | Restore `xgrid-session` when Power On / Off starts the dashboard. A successful restore deletes the snapshot. |
 | `ApplyPatches` | Apply matching user-supplied JSON patch files from `patches/` after a game starts. |
 | `CoreHosting` | `in-process` or `process`. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |

@@ -136,6 +136,8 @@ Yes. Enable **Save state before power off** and
 an automatic `xgrid-session` snapshot and restores it when Power On / Off starts
 the dashboard. Launching a game from the Library starts it fresh. The
 dashboard may appear for about 12 seconds while the core finishes early boot.
+A successful resume deletes the automatic snapshot, so the next launch starts
+from the current session instead of restoring the same state again.
 
 ## How do I choose the audio device?
 

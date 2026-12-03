@@ -50,8 +50,8 @@ returns to the Library.
 - **Keep XGrid open after power off** — stays on the game library.
 - **Save state before power off** - writes `xgrid-session`. Works in-process or
   through the separate-process control channel.
-- **Resume the saved session** — restores it from Power On / Off; launching a
-  game from the Library starts fresh.
+- **Resume the saved session** — restores it from Power On / Off and deletes it
+  after a successful resume; launching a game from the Library starts fresh.
 
 Network play is configured in **Emulation > Network Play...** under **Lobby**
 (lobby address and display name; the UDP transport choice applies to Xbox

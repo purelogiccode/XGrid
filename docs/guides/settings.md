@@ -71,7 +71,7 @@ saving.
 | **Power on when XGrid starts** | Boot the configured disc or dashboard as soon as the window opens. A first run still asks for firmware first; a command-line autostart wins. |
 | **Keep XGrid open after power off** | Leave the shell on the game library after a normal shutdown. Turn off to close XGrid after power off. A faulted core stays open so the error is visible. |
 | **Save state before power off** | Write the automatic `xgrid-session` snapshot before Power off, Stop or window close. Works in-process and through the separate-process control channel. |
-| **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. Launching a game from the Library starts it fresh. |
+| **Resume the saved session** | Restore that snapshot when Power On / Off starts the dashboard. A successful resume deletes the snapshot so it is not restored twice. Launching a game from the Library starts it fresh. |
 
 > Network play has its own **Lobby and transport** section in
 > **Emulation > Network Play...**. The lobby address, display name and

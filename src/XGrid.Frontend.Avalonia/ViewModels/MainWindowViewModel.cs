@@ -72,10 +72,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _closeWhenStopped;
     private bool _stopRequested;
     private bool _sessionSavePending;
-    private bool _loadSessionWhenReady;
-    private bool _sessionResumeFound;
-    private long _sessionResumeNotBefore;
-    private int _sessionLoadAttempts;
+    private SessionResumeTracker? _sessionResume;
+    private bool _sessionDeleteAfterResume;
     private readonly SessionStateStore _sessionStateStore = new();
     private readonly CrashGuard _crashGuard = new();
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
@@ -803,9 +801,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _closeWhenStopped = false;
         _stopRequested = false;
         _sessionSavePending = false;
-        _loadSessionWhenReady = false;
-        _sessionResumeFound = false;
-        _sessionLoadAttempts = 0;
+        _sessionResume?.Cancel();
+        _sessionResume = null;
+        _sessionDeleteAfterResume = false;
         _uiTimer.Stop();
         _toastTimer.Stop();
         EndNetplay();
@@ -3019,15 +3017,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 NavigateTo(PageKind.Game);
             }
 
+            _sessionResume = null;
             if (SessionPolicy.ShouldResumeAfterStart(
                     Config,
                     hasGame: game is not null,
                     saveStatesSupported: _saveStates?.IsSupported == true))
             {
-                _loadSessionWhenReady = true;
-                _sessionResumeFound = false;
-                _sessionLoadAttempts = 0;
-                _sessionResumeNotBefore = Environment.TickCount64 + SessionResumeDelayMs;
+                _sessionResume = new SessionResumeTracker(MaxSessionLoadAttempts, SessionResumeDelayMs);
+                _sessionResume.Begin(Environment.TickCount64);
                 AddLog(LogLevel.Info, "Will resume the saved session when the core is ready.");
             }
             else if (Config.ResumeStateOnStart && game is null && _saveStates?.IsSupported != true)
@@ -3784,9 +3781,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsRunning = false;
             _stopRequested = false;
             _sessionSavePending = false;
-            _loadSessionWhenReady = false;
-            _sessionResumeFound = false;
-            _sessionLoadAttempts = 0;
+            _sessionResume?.Cancel();
+            _sessionResume = null;
+            _sessionDeleteAfterResume = false;
             _saveStates = null;
             _saveStatesNeedRefresh = false;
             _saveStateRefreshFailures = 0;
@@ -3883,15 +3880,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     private void ResumeSessionWhenReady()
     {
-        if (!_sessionResumeFound
-            || Environment.TickCount64 < _sessionResumeNotBefore
-            || _saveStates is not { IsSupported: true } runner
-            || runner.IsBusy)
+        if (_saveStates is not { IsSupported: true } runner
+            || runner.IsBusy
+            || _sessionResume?.TryTakeLoad(Environment.TickCount64) != true)
         {
             return;
         }
 
-        _sessionResumeFound = false;
         if (runner.TryLoadSession(out string problem))
         {
             StatusDetail = "Resuming the saved session...";
@@ -3906,9 +3901,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Cancels an automatic resume that has not run yet after a manual machine action.</summary>
     private void CancelPendingSessionResume()
     {
-        _loadSessionWhenReady = false;
-        _sessionResumeFound = false;
-        _sessionLoadAttempts = 0;
+        _sessionResume?.Cancel();
+        _sessionResume = null;
     }
 
     /// <summary>
@@ -3956,14 +3950,58 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             _saveStateRefreshFailures = 0;
 
-            // Bookkeeping, not a player action. A core without a snapshot
-            // store is a configuration problem, so keep it out of bug reports.
-            AddLog(
-                result.Succeeded ? LogLevel.Info : LogLevel.Warning,
-                result.Message,
-                reportBug: false);
-            FrontendTrace.Write(
-                $"save state refresh {(result.Succeeded ? "ok" : "failed")} - {result.Message}");
+            if (!result.Succeeded)
+            {
+                // No refresh will arrive, so a pending resume can never run.
+                _sessionResume?.Cancel();
+                _sessionResume = null;
+            }
+
+            // Resume detection must run on the refresh result here; the
+            // refresh branch returns below, so a later block would never see
+            // the completion.
+            bool retryingResume = false;
+            SessionResumeTracker? resume = _sessionResume;
+            if (resume is not null && result.Succeeded)
+            {
+                (SessionResumeStep step, string? mismatch) =
+                    resume.HandleRefresh(runner.Names, DescribeSessionMismatch);
+                switch (step)
+                {
+                    case SessionResumeStep.Retry:
+                        _saveStatesNeedRefresh = true;
+                        retryingResume = true;
+                        break;
+                    case SessionResumeStep.Load:
+                        AddLog(
+                            LogLevel.Info,
+                            "Saved session found; it will resume after the console boots.");
+                        break;
+                    case SessionResumeStep.Incompatible:
+                        AddLog(
+                            LogLevel.Warning,
+                            "Not resuming the saved session: " + mismatch,
+                            reportBug: false);
+                        ShowToast("The saved session was not resumed.");
+                        break;
+                    case SessionResumeStep.NotFound:
+                        AddLog(LogLevel.Info, "No saved session to resume.");
+                        break;
+                }
+            }
+
+            if (!retryingResume)
+            {
+                // Bookkeeping, not a player action. A core without a snapshot
+                // store is a configuration problem, so keep it out of bug reports.
+                AddLog(
+                    result.Succeeded ? LogLevel.Info : LogLevel.Warning,
+                    result.Message,
+                    reportBug: false);
+                FrontendTrace.Write(
+                    $"save state refresh {(result.Succeeded ? "ok" : "failed")} - {result.Message}");
+            }
+
             return;
         }
 
@@ -3972,7 +4010,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             $"save state {operation} {(session ? runner.Name : "slot " + runner.Slot.ToString(CultureInfo.InvariantCulture))}: "
             + $"{(result.Succeeded ? "ok" : "failed")} - {result.Message}");
 
-        ShowToast(result.Message);
+        bool automaticCleanup =
+            session && operation == XemuSaveStateOperation.Delete && _sessionDeleteAfterResume;
+        if (!automaticCleanup)
+        {
+            ShowToast(result.Message);
+        }
+
+        if (result.Succeeded && session && operation == XemuSaveStateOperation.Load)
+        {
+            // The resume snapshot is one-shot: a successful load consumes it,
+            // so a later launch starts from the current session instead of
+            // restoring the same old state again.
+            _sessionDeleteAfterResume = true;
+            if (!runner.TryDeleteSession(out string cleanupProblem))
+            {
+                _sessionDeleteAfterResume = false;
+                AddLog(
+                    LogLevel.Warning,
+                    "Could not clear the resumed session snapshot: " + cleanupProblem,
+                    reportBug: false);
+            }
+        }
 
         if (session
             && operation == XemuSaveStateOperation.Save
@@ -3995,43 +4054,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (operation == XemuSaveStateOperation.Refresh && _loadSessionWhenReady)
-        {
-            if (runner.Names.Contains(SaveStateRunner.SessionName, StringComparer.Ordinal))
-            {
-                _loadSessionWhenReady = false;
-                _sessionLoadAttempts = 0;
-
-                string? mismatch = DescribeSessionMismatch();
-                if (mismatch is not null)
-                {
-                    AddLog(LogLevel.Warning, "Not resuming the saved session: " + mismatch, reportBug: false);
-                    ShowToast("The saved session was not resumed.");
-                    return;
-                }
-
-                _sessionResumeFound = true;
-                AddLog(LogLevel.Info, "Saved session found; it will resume after the console boots.");
-            }
-            else if (_sessionLoadAttempts++ < MaxSessionLoadAttempts)
-            {
-                // The machine may still be opening the HDD; ask again next tick.
-                _saveStatesNeedRefresh = true;
-                return;
-            }
-            else
-            {
-                _loadSessionWhenReady = false;
-                _sessionLoadAttempts = 0;
-                AddLog(LogLevel.Info, "No saved session to resume.");
-            }
-        }
-
         if (result.Succeeded
             && session
             && operation == XemuSaveStateOperation.Delete)
         {
             _sessionStateStore.Delete();
+        }
+
+        if (session && operation == XemuSaveStateOperation.Delete)
+        {
+            _sessionDeleteAfterResume = false;
         }
 
         if (result.Succeeded
