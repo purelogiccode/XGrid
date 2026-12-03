@@ -51,3 +51,24 @@ void SaveScreenshot(GLuint tex, bool flip);
 void ScaleDimensions(int src_width, int src_height, int max_width,
                      int max_height, int *out_width, int *out_height);
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Computes the final-blit scale for a source picture in a window, applying the
+ * configured fit, aspect ratio, integer scaling and overscan.
+ */
+void xemu_present_scale(int src_width, int src_height, int window_width,
+                        int window_height, float scale[2]);
+
+/**
+ * Encodes RGBA pixels (top row first) as PNG and writes the screenshot to the
+ * configured folder. Used by backends that read their own frame surface.
+ */
+void xemu_present_save_rgb(const uint8_t *rgba, int width, int height);
+
+#ifdef __cplusplus
+}
+#endif

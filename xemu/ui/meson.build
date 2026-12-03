@@ -36,6 +36,12 @@ xemu_ss.add(files(
   'xemu-widescreen.c',
 ))
 
+if vulkan.found()
+  xemu_ss.add(vulkan, volk, libglslang, files('xemu-vk-present.cc'))
+else
+  xemu_ss.add(files('xemu-vk-present-stub.c'))
+endif
+
 if host_os == 'windows'
   d3d11_lib = cc.find_library('d3d11', required: true)
   dxgi_lib = cc.find_library('dxgi', required: true)

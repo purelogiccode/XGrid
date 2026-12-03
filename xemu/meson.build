@@ -2404,7 +2404,10 @@ if get_option('xgrid_vulkan')
   if host_os == 'windows'
     vulkan = declare_dependency(compile_args: ['-DVK_USE_PLATFORM_WIN32_KHR'])
   elif host_os == 'linux'
-    vulkan = dependency('vulkan')
+    vulkan = declare_dependency(
+      dependencies: dependency('vulkan'),
+      compile_args: ['-DVK_USE_PLATFORM_XLIB_KHR'],
+    )
   endif
 endif
 
@@ -2428,6 +2431,8 @@ if vulkan.found()
   volk_opts.add_cmake_defines({'VOLK_STATIC_DEFINES': 'VK_NO_PROTOTYPES'})
   if host_os == 'windows'
     volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_WIN32_KHR=1')
+  elif host_os == 'linux'
+    volk_opts.append_compile_args('c', '-DVK_USE_PLATFORM_XLIB_KHR=1')
   endif
   volk_subproj = cmake.subproject('volk', options: volk_opts)
   volk = declare_dependency(compile_args: ['-DVK_NO_PROTOTYPES'],

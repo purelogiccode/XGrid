@@ -54,6 +54,8 @@
 #include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
 #include "../xgrid-core/settings/xgrid-settings.h"
 #include "xemu-input.h"
+#include "xemu-vk-present.h"
+#include "xemu-window.h"
 #include "xemu-settings.h"
 #include "xemu-snapshots.h"
 #include "xemu-version.h"
@@ -241,6 +243,12 @@ static int guest_x, guest_y;
 static SDL_Cursor *guest_sprite;
 static Notifier mouse_mode_notifier;
 static SDL_Window *m_window;
+
+SDL_Window *xemu_get_main_window(void)
+{
+    return m_window;
+}
+
 static SDL_GLContext m_context;
 static QemuSemaphore display_init_sem;
 static QemuSemaphore display_shutdown_sem;
@@ -256,6 +264,11 @@ static int exit_status;
  */
 static bool xemu_library_mode;
 static bool xemu_stop_requested;
+
+bool xemu_is_library_mode(void)
+{
+    return xemu_library_mode;
+}
 
 void tcg_register_init_ctx(void); // tcg.c
 
@@ -1080,16 +1093,25 @@ static void present_advance(int64_t now)
 }
 
 /*
- * The GL sink owns filtering and presentation for GL-texture frames. A
- * Vulkan sink will register the same contract when the backend publishes a
- * VK_IMAGE; the render loop does not change.
+ * The core-owned sink. It dispatches by frame kind: GL frames go through the
+ * GL filter/present pass, Vulkan frames through the Vulkan presenter. The
+ * render loop does not change when a backend is added.
  */
-static bool xemu_gl_sink_present(void *opaque, const XGridFrameSurface *frame,
-                                 int width, int height, bool flip)
+static bool xemu_frame_sink_present(void *opaque,
+                                    const XGridFrameSurface *frame, int width,
+                                    int height, bool flip)
 {
     (void)opaque;
 
-    if (frame == NULL || frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
+    if (frame == NULL) {
+        return false;
+    }
+
+    if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
+        return xemu_vk_present_frame(frame, width, height, flip);
+    }
+
+    if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
         return false;
     }
 
@@ -1097,12 +1119,21 @@ static bool xemu_gl_sink_present(void *opaque, const XGridFrameSurface *frame,
     return true;
 }
 
-static bool xemu_gl_sink_screenshot(void *opaque,
-                                    const XGridFrameSurface *frame, bool flip)
+static bool xemu_frame_sink_screenshot(void *opaque,
+                                       const XGridFrameSurface *frame,
+                                       bool flip)
 {
     (void)opaque;
 
-    if (frame == NULL || frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
+    if (frame == NULL) {
+        return false;
+    }
+
+    if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
+        return xemu_vk_present_screenshot(frame, flip);
+    }
+
+    if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
         return false;
     }
 
@@ -1110,10 +1141,10 @@ static bool xemu_gl_sink_screenshot(void *opaque,
     return true;
 }
 
-static const XGridFrameSink g_xemu_gl_sink = {
+static const XGridFrameSink g_xemu_frame_sink = {
     .version = XGRID_FRAME_SINK_VERSION,
-    .present = xemu_gl_sink_present,
-    .save_screenshot = xemu_gl_sink_screenshot,
+    .present = xemu_frame_sink_present,
+    .save_screenshot = xemu_frame_sink_screenshot,
 };
 
 /**
@@ -1146,48 +1177,53 @@ static bool gl_render_frame(struct xemu_console *scon)
      * to the framebuffer, fall back to the VGA path.
      */
     XGridFrameSurface frame_surface;
-    GLuint tex = nv2a_get_framebuffer_surface(&frame_surface)
-                     ? (GLuint)frame_surface.handle
-                     : 0;
+    bool have_surface = nv2a_get_framebuffer_surface(&frame_surface);
+    bool vulkan_frame =
+        have_surface && frame_surface.kind == XGRID_FRAME_KIND_VULKAN_IMAGE;
+    GLuint tex = (have_surface && !vulkan_frame) ? (GLuint)frame_surface.handle
+                                                 : 0;
 
-    ASSERT_NO_GL_ERROR();
+    if (!vulkan_frame) {
+        ASSERT_NO_GL_ERROR();
 
-    if (tex == 0) {
-        xemu_main_loop_lock();
-        // FIXME: Don't upload if notdirty
-        xb_surface_gl_create_texture(scon->surface);
-        tex = scon->surface->texture;
-        scon->surface->texture = 0;
-        flip_required = true;
-        release_surface_texture = true;
-        xemu_main_loop_unlock();
-    }
+        if (tex == 0) {
+            xemu_main_loop_lock();
+            // FIXME: Don't upload if notdirty
+            xb_surface_gl_create_texture(scon->surface);
+            tex = scon->surface->texture;
+            scon->surface->texture = 0;
+            flip_required = true;
+            release_surface_texture = true;
+            xemu_main_loop_unlock();
+        }
 
-    if (frame_surface.kind == XGRID_FRAME_KIND_NONE) {
-        /* The VGA fallback is a plain GL texture as well. */
-        frame_surface.kind = XGRID_FRAME_KIND_GL_TEXTURE;
-        frame_surface.handle = (intptr_t)tex;
-    }
+        if (frame_surface.kind == XGRID_FRAME_KIND_NONE) {
+            /* The VGA fallback is a plain GL texture as well. */
+            frame_surface.kind = XGRID_FRAME_KIND_GL_TEXTURE;
+            frame_surface.handle = (intptr_t)tex;
+        }
 
-    /*
-     * A clear only covers the scissor rectangle and only writes enabled color
-     * channels. The HUD and guest paths leave both in arbitrary states, and a
-     * native presentation target that is only partly cleared shows whatever
-     * the driver left in it. Reset the full-target state before the clear so
-     * every presented frame starts from a known opaque black surface.
-     */
-    glDisable(GL_SCISSOR_TEST);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        /*
+         * A clear only covers the scissor rectangle and only writes enabled
+         * color channels. The HUD and guest paths leave both in arbitrary
+         * states, and a native presentation target that is only partly
+         * cleared shows whatever the driver left in it. Reset the full-target
+         * state before the clear so every presented frame starts from a known
+         * opaque black surface.
+         */
+        glDisable(GL_SCISSOR_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
 #ifdef _WIN32
-    if (win32_dxgi_present_is_active()) {
-        win32_dxgi_present_begin_frame();
-    }
+        if (win32_dxgi_present_is_active()) {
+            win32_dxgi_present_begin_frame();
+        }
 #endif
 
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-    xemu_snapshots_set_framebuffer_texture(tex, flip_required);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        xemu_snapshots_set_framebuffer_texture(tex, flip_required);
+    }
 
     /* FIXME: Finer locking. Event handlers in segments of the code expect
      * to be running on the main thread with the BQL. For now, acquire the
@@ -1207,7 +1243,9 @@ static bool gl_render_frame(struct xemu_console *scon)
     }
     xemu_main_loop_unlock();
 
-    glFinish();
+    if (!vulkan_frame) {
+        glFinish();
+    }
 
     if (release_surface_texture) {
         glDeleteTextures(1, &tex);
@@ -1216,35 +1254,51 @@ static bool gl_render_frame(struct xemu_console *scon)
     nv2a_release_framebuffer_surface();
 
     if (xgrid_display_enabled()) {
-        int sink_w = 0, sink_h = 0;
-        SDL_GetWindowSizeInPixels(m_window, &sink_w, &sink_h);
-        if (sink_w > 0 && sink_h > 0) {
-            uint8_t *sink_pixels = g_malloc((size_t)sink_w * sink_h * 4);
-            glPixelStorei(GL_PACK_ALIGNMENT, 4);
-            glReadPixels(0, 0, sink_w, sink_h, GL_BGRA, GL_UNSIGNED_BYTE, sink_pixels);
-            xgrid_display_publish(sink_pixels, (uint32_t)sink_w, (uint32_t)sink_h,
-                                  (uint32_t)sink_w * 4);
-            g_free(sink_pixels);
+        if (vulkan_frame) {
+            uint32_t sink_w = 0, sink_h = 0;
+            uint8_t *sink_pixels =
+                xemu_vk_present_read_pixels(&frame_surface, &sink_w, &sink_h);
+            if (sink_pixels != NULL) {
+                xgrid_display_publish_rgba(sink_pixels, sink_w, sink_h,
+                                           sink_w * 4);
+                g_free(sink_pixels);
+            }
+        } else {
+            int sink_w = 0, sink_h = 0;
+            SDL_GetWindowSizeInPixels(m_window, &sink_w, &sink_h);
+            if (sink_w > 0 && sink_h > 0) {
+                uint8_t *sink_pixels = g_malloc((size_t)sink_w * sink_h * 4);
+                glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                glReadPixels(0, 0, sink_w, sink_h, GL_BGRA, GL_UNSIGNED_BYTE,
+                             sink_pixels);
+                xgrid_display_publish(sink_pixels, (uint32_t)sink_w,
+                                      (uint32_t)sink_h, (uint32_t)sink_w * 4);
+                g_free(sink_pixels);
+            }
         }
     }
 
+    if (!vulkan_frame) {
 #ifdef _WIN32
-    if (win32_dxgi_present_is_active()) {
-        win32_dxgi_present_end_frame(g_config.display.window.vsync);
-    } else {
-        static bool warned = false;
-        if (!warned) {
-            fprintf(stderr,
-                    "win32_dxgi present failed or unavailable, falling back to "
-                    "SDL_GL_SwapWindow\n");
-            warned = true;
+        if (win32_dxgi_present_is_active()) {
+            win32_dxgi_present_end_frame(g_config.display.window.vsync);
+        } else {
+            static bool warned = false;
+            if (!warned && !xemu_vk_present_requested()) {
+                fprintf(stderr,
+                        "win32_dxgi present failed or unavailable, falling back "
+                        "to SDL_GL_SwapWindow\n");
+                warned = true;
+            }
+            SDL_GL_SwapWindow(scon->real_window);
         }
-        SDL_GL_SwapWindow(scon->real_window);
-    }
 #else
-    SDL_GL_SwapWindow(scon->real_window);
+        SDL_GL_SwapWindow(scon->real_window);
 #endif
-    ASSERT_NO_GL_ERROR();
+    }
+    if (!vulkan_frame) {
+        ASSERT_NO_GL_ERROR();
+    }
 
     qatomic_set(&rendering, false);
 
@@ -1507,10 +1561,12 @@ static void display_early_init(DisplayOptions *o)
     SDL_GL_MakeCurrent(m_window, m_context);
     SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
 #ifdef _WIN32
-    win32_dxgi_present_init(m_window);
+    if (!xemu_vk_present_requested()) {
+        win32_dxgi_present_init(m_window);
+    }
 #endif
     xemu_present_init();
-    xgrid_frame_sink_register(&g_xemu_gl_sink);
+    xgrid_frame_sink_register(&g_xemu_frame_sink);
 }
 
 static const DisplayChangeListenerOps dcl_gl_ops = {
@@ -1596,6 +1652,7 @@ static void display_finalize(void)
     }
 
     SDL_RemoveEventWatch(event_watch_callback, &scon_list[0]);
+    xemu_vk_present_cleanup();
 #ifdef _WIN32
     win32_dxgi_present_cleanup();
 #endif

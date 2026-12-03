@@ -45,6 +45,7 @@
 
 typedef struct QueueFamilyIndices {
     int queue_family;
+    uint32_t queue_count;
 } QueueFamilyIndices;
 
 typedef struct MemorySyncRequirement {
@@ -286,14 +287,8 @@ typedef struct PGRAPHVkDisplayState {
     int width, height;
     int draw_time;
 
-    // OpenGL Interop
-#ifdef WIN32
-    HANDLE handle;
-#else
-    int fd;
-#endif
-    GLuint gl_memory_obj;
-    GLuint gl_texture_id;
+    /* Published with every frame so a sink can present without GL. */
+    XGridVulkanFrameInfo frame_info;
 } PGRAPHVkDisplayState;
 
 typedef struct ComputePipelineKey {
@@ -336,6 +331,11 @@ typedef struct PGRAPHVkState {
     uint32_t allocator_last_submit_index;
 
     VkQueue queue;
+    int queue_family;
+    /* Second queue used by the display sink when the family provides one. */
+    VkQueue present_queue;
+    int present_queue_family;
+    bool present_queue_ready;
     VkCommandPool command_pool;
     VkCommandBuffer command_buffers[2];
 
@@ -556,6 +556,19 @@ void pgraph_vk_unpack_depth_stencil(PGRAPHState *pg, SurfaceBinding *surface,
 void pgraph_vk_init_display(PGRAPHState *pg);
 void pgraph_vk_finalize_display(PGRAPHState *pg);
 void pgraph_vk_render_display(PGRAPHState *pg);
+
+/**
+ * Fills @p frame with the current display image for a presentation sink.
+ * Returns false when no display image exists yet.
+ */
+bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame);
+
+/**
+ * Copies the current display image into a freshly allocated RGBA8 buffer.
+ * The caller owns the buffer with g_free(). Returns NULL on failure.
+ */
+uint8_t *pgraph_vk_read_display_pixels(PGRAPHState *pg, uint32_t *width,
+                                       uint32_t *height);
 
 // texture.c
 void pgraph_vk_init_textures(PGRAPHState *pg);

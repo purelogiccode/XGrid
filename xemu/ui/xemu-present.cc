@@ -64,6 +64,9 @@ typedef struct DecalShader_
 
 static DecalShader *g_framebuffer_shader;
 
+static void GetGeometry(bool *integer_scale, int *overscan);
+static float GetDisplayAspectRatio(int width, int height);
+
 /*
  * FSR 1.0 runs EASU into this full-size intermediate texture, then RCAS draws
  * the sharpened result to the real framebuffer. Both passes stay on the GPU.
@@ -801,6 +804,55 @@ void ScaleDimensions(int src_width, int src_height, int max_width, int max_heigh
     }
 }
 
+void xemu_present_scale(int src_width, int src_height, int window_width,
+                        int window_height, float scale[2])
+{
+    int tw = src_width;
+    int th = src_height;
+
+    // Calculate scaling factors
+    if (g_config.display.ui.fit == CONFIG_DISPLAY_UI_FIT_STRETCH) {
+        // Stretch to fit
+        scale[0] = 1.0;
+        scale[1] = 1.0;
+    } else if (g_config.display.ui.fit == CONFIG_DISPLAY_UI_FIT_CENTER) {
+        // Centered
+        float t_ratio = GetDisplayAspectRatio(tw, th);
+        scale[0] = t_ratio*(float)th/(float)window_width;
+        scale[1] = (float)th/(float)window_height;
+    } else {
+        float t_ratio = GetDisplayAspectRatio(tw, th);
+        float w_ratio = (float)window_width/(float)window_height;
+        if (w_ratio >= t_ratio) {
+            scale[0] = t_ratio/w_ratio;
+            scale[1] = 1.0;
+        } else {
+            scale[0] = 1.0;
+            scale[1] = w_ratio/t_ratio;
+        }
+    }
+
+    /*
+     * Integer scaling uses the largest whole multiple of the aspect-corrected
+     * picture that fits. It deliberately overrides the fit mode: the picture
+     * is centred with black borders instead of being stretched. The normal
+     * fractional scale is kept when the window is smaller than one multiple.
+     */
+    bool integer_scale;
+    GetGeometry(&integer_scale, NULL);
+    if (integer_scale && tw > 0 && th > 0) {
+        float t_ratio = GetDisplayAspectRatio(tw, th);
+        float logical_w = t_ratio * (float)th;
+        float fit = fminf((float)window_width / logical_w,
+                          (float)window_height / (float)th);
+        int multiple = (int)floorf(fit);
+        if (multiple >= 1) {
+            scale[0] = logical_w * (float)multiple / (float)window_width;
+            scale[1] = (float)(th * multiple) / (float)window_height;
+        }
+    }
+}
+
 static void EnsureFsrTarget(int width, int height)
 {
     if (g_fsr_fbo != 0 && g_fsr_width == width && g_fsr_height == height) {
@@ -1045,46 +1097,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip)
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &th);
 
-    // Calculate scaling factors
-    if (g_config.display.ui.fit == CONFIG_DISPLAY_UI_FIT_STRETCH) {
-        // Stretch to fit
-        scale[0] = 1.0;
-        scale[1] = 1.0;
-    } else if (g_config.display.ui.fit == CONFIG_DISPLAY_UI_FIT_CENTER) {
-        // Centered
-        float t_ratio = GetDisplayAspectRatio(tw, th);
-        scale[0] = t_ratio*(float)th/(float)width;
-        scale[1] = (float)th/(float)height;
-    } else {
-        float t_ratio = GetDisplayAspectRatio(tw, th);
-        float w_ratio = (float)width/(float)height;
-        if (w_ratio >= t_ratio) {
-            scale[0] = t_ratio/w_ratio;
-            scale[1] = 1.0;
-        } else {
-            scale[0] = 1.0;
-            scale[1] = w_ratio/t_ratio;
-        }
-    }
-
-    /*
-     * Integer scaling uses the largest whole multiple of the aspect-corrected
-     * picture that fits. It deliberately overrides the fit mode: the picture
-     * is centred with black borders instead of being stretched. The normal
-     * fractional scale is kept when the window is smaller than one multiple.
-     */
-    bool integer_scale;
-    GetGeometry(&integer_scale, NULL);
-    if (integer_scale && tw > 0 && th > 0) {
-        float t_ratio = GetDisplayAspectRatio(tw, th);
-        float logical_w = t_ratio * (float)th;
-        float fit = fminf((float)width / logical_w, (float)height / (float)th);
-        int multiple = (int)floorf(fit);
-        if (multiple >= 1) {
-            scale[0] = logical_w * (float)multiple / (float)width;
-            scale[1] = (float)(th * multiple) / (float)height;
-        }
-    }
+    xemu_present_scale(tw, th, width, height, scale);
 
     RenderFramebuffer(tex, width, height, flip, scale);
 }
@@ -1153,15 +1166,9 @@ bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, in
     return fpng::fpng_encode_image_to_memory(pixels.data(), width, height, 3, png);
 }
 
-void SaveScreenshot(GLuint tex, bool flip)
+static void WriteScreenshotPng(std::vector<uint8_t> &png)
 {
     char fname[128];
-    std::vector<uint8_t> png;
-
-    if (!RenderFramebufferToPng(tex, flip, png)) {
-        xemu_queue_error_message("Failed to encode PNG image");
-        return;
-    }
 
     time_t t = time(NULL);
     struct tm *tmp = localtime(&t);
@@ -1194,6 +1201,43 @@ void SaveScreenshot(GLuint tex, bool flip)
     }
     fclose(fd);
     g_free(path);
+}
+
+void SaveScreenshot(GLuint tex, bool flip)
+{
+    std::vector<uint8_t> png;
+
+    if (!RenderFramebufferToPng(tex, flip, png)) {
+        xemu_queue_error_message("Failed to encode PNG image");
+        return;
+    }
+
+    WriteScreenshotPng(png);
+}
+
+void xemu_present_save_rgb(const uint8_t *rgba, int width, int height)
+{
+    std::vector<uint8_t> rgb;
+
+    if (rgba == NULL || width <= 0 || height <= 0) {
+        return;
+    }
+
+    rgb.resize((size_t)width * (size_t)height * 3);
+    for (size_t i = 0, pixels = (size_t)width * (size_t)height; i < pixels;
+         i++) {
+        rgb[i * 3 + 0] = rgba[i * 4 + 0];
+        rgb[i * 3 + 1] = rgba[i * 4 + 1];
+        rgb[i * 3 + 2] = rgba[i * 4 + 2];
+    }
+
+    std::vector<uint8_t> png;
+    if (!fpng::fpng_encode_image_to_memory(rgb.data(), width, height, 3, png)) {
+        xemu_queue_error_message("Failed to encode PNG image");
+        return;
+    }
+
+    WriteScreenshotPng(png);
 }
 
 void xemu_present_init(void)

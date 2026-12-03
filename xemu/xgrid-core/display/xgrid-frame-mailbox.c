@@ -92,6 +92,12 @@ bool xgrid_frame_mailbox_acquire(XGridFrameMailbox *mailbox,
     qemu_mutex_lock(&mailbox->lock);
     if (mailbox->valid && !mailbox->in_use && !mailbox->publishing) {
         *surface = mailbox->surface;
+        /*
+         * Acquire consumes the published frame. The next request triggers a
+         * new render instead of re-presenting this one; the renderer publishes
+         * the replacement after the host releases it.
+         */
+        mailbox->valid = false;
         mailbox->in_use = true;
         acquired = true;
     }

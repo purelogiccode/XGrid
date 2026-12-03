@@ -1,0 +1,70 @@
+/*
+ * XGrid Vulkan presentation.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * The Vulkan renderer publishes its display image as an XGridFrameSurface. This
+ * module owns the window surface, the swapchain, the filter pass and the
+ * readback paths for that image. It never touches the shell and never copies a
+ * frame out of the core for presentation.
+ */
+
+#ifndef XEMU_VK_PRESENT_H
+#define XEMU_VK_PRESENT_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct XGridFrameSurface;
+
+/**
+ * Returns true when the Vulkan renderer should create a window surface and a
+ * swapchain. False for headless runs and when the shell presents through the
+ * shared-section sink.
+ */
+bool xemu_vk_present_requested(void);
+
+/**
+ * Creates the window surface on @p instance. Called by the Vulkan instance
+ * setup before device selection. Returns false when the window has no
+ * supported surface or no surface could be created.
+ */
+bool xemu_vk_present_create_surface(void *instance);
+
+/**
+ * Returns true when the physical device queue family can present to the
+ * surface. Returns true when no surface exists, so headless runs are not
+ * filtered out.
+ */
+bool xemu_vk_present_supports_family(void *physical_device, uint32_t family);
+
+/**
+ * Presents one Vulkan frame into a window of @p width by @p height pixels.
+ * Returns false when the frame is not a Vulkan surface or presentation failed.
+ */
+bool xemu_vk_present_frame(const struct XGridFrameSurface *frame, int width,
+                           int height, bool flip);
+
+/** Writes one Vulkan frame as a screenshot. */
+bool xemu_vk_present_screenshot(const struct XGridFrameSurface *frame,
+                                bool flip);
+
+/**
+ * Copies one Vulkan frame into a freshly allocated RGBA8 buffer. The caller
+ * owns the buffer with g_free(). Returns NULL on failure.
+ */
+uint8_t *xemu_vk_present_read_pixels(const struct XGridFrameSurface *frame,
+                                     uint32_t *width, uint32_t *height);
+
+/** Releases the swapchain, surface and presenter device objects. */
+void xemu_vk_present_cleanup(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XEMU_VK_PRESENT_H */

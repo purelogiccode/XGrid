@@ -475,3 +475,46 @@ void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
         g_frame_callback(g_frame_callback_opaque);
     }
 }
+
+void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
+                                uint32_t height, uint32_t stride)
+{
+    const uint8_t *source = (const uint8_t *)pixels;
+    uint8_t *base;
+
+    if (pixels == NULL || width == 0 || height == 0 ||
+        (uint64_t)stride < (uint64_t)width * 4) {
+        return;
+    }
+
+    if (!map_section(width, height, stride)) {
+        return;
+    }
+
+    base = (uint8_t *)g_view;
+    memcpy(base + 0, &(uint32_t){XGRID_DISPLAY_MAGIC}, 4);
+    memcpy(base + 4, &width, 4);
+    memcpy(base + 8, &height, 4);
+    memcpy(base + 12, &stride, 4);
+
+    /* The reader expects BGRA; the source is RGBA with the top row first. */
+    for (uint32_t row = 0; row < height; row++) {
+        const uint8_t *src = source + (size_t)row * stride;
+        uint8_t *dst = base + XGRID_DISPLAY_HEADER + (size_t)row * stride;
+        for (uint32_t x = 0; x < width; x++) {
+            dst[0] = src[2];
+            dst[1] = src[1];
+            dst[2] = src[0];
+            dst[3] = src[3];
+            src += 4;
+            dst += 4;
+        }
+    }
+
+    g_frame++;
+    memcpy(base + 16, &g_frame, 8);
+
+    if (g_frame_callback != NULL) {
+        g_frame_callback(g_frame_callback_opaque);
+    }
+}

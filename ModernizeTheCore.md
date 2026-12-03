@@ -36,19 +36,23 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   audio still use their process globals.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
-- Presentation is GL-shaped: the GL sink owns filtering and the final blit. The
-  Vulkan renderer still exports its display image and imports it into a GL
-  texture in `pgraph/vk/display.c`; there is no Vulkan swapchain.
+- Presentation is renderer-neutral: the frame sink receives a GL texture or a
+  Vulkan image. The Vulkan backend publishes its `VkImage` directly, the GL
+  bridge is gone, and `ui/xemu-vk-present.cc` runs the filter pass in Vulkan and
+  presents through its own swapchain and second queue. Standalone Windows and
+  headless runs present this way; the embedded Windows shell still falls back
+  to OpenGL because a DXGI flip-model swapchain cannot target the reparented
+  child window.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
 - The remaining global state is `g_nv2a`, `g_config`, the display/input/audio
   modules and constructor-based renderer registration.
 
-**Repository state:** only this clone is available. A direct Vulkan presenter
-prototype was developed on a second machine and was never pushed; it is not in
-this repository's object database, reflog or remote. The rewrite on `master`
-starts from the interop code that is present here. The `wip/vulkan-presenter`
-branch is not a recoverable input and must not be referenced as one.
+**Repository state:** only this clone is available. The earlier direct-Vulkan
+prototype was developed on a second machine and never pushed; it is not in this
+repository's object database, reflog or remote. This tree now has an
+independent implementation on `master`; the `wip/vulkan-presenter` branch is
+not a recoverable input and must not be referenced as one.
 
 ## Vulkan direct presentation (rebuild)
 
@@ -58,35 +62,36 @@ own command buffers, presents through a swapchain, and reads frames back for
 headless runs and screenshots. The GL bridge is deleted, not kept as a
 fallback.
 
-The rebuild is ordered so every step is independently testable:
+The rebuild steps are complete for standalone and headless runs:
 
-1. **Frame surface v2.** `XGridFrameSurface` carries a `XGridVulkanFrameInfo`
-   (instance, physical device, device, queues, layout). Version bumped to 2.
-2. **Publish.** `pgraph_vk_get_display_frame()` fills the surface from the
-   display image; `pgraph_vk_sync()` publishes the same surface to the frame
-   mailbox. Delete the external-memory/GL-import block and the GL offscreen
-   context from the Vulkan renderer.
-3. **Readback.** `pgraph_vk_read_display_pixels()` copies the display image to
-   a host-visible buffer. Screenshots and the shared-section display sink use
-   it; no GL texture is involved.
-4. **Surface and device.** The Vulkan instance enables `VK_KHR_surface` and the
-   platform surface extension; the device enables `VK_KHR_swapchain` and
-   requests a second queue from the present-capable family. Headless runs
-   create no surface.
-5. **Presenter.** `ui/xemu-vk-present.cc` owns the swapchain, the filter
-   pipeline and the presentation command buffers. The GLSL filter body is the
-   same one `ui/xemu-present.cc` uses, with a Vulkan prologue and a uniform
-   buffer for the DAC palette.
-6. **Synchronization.** The renderer finishes the display image before it
-   publishes (`vkQueueWaitIdle` in the single-time command path). The presenter
-   submits on its own queue with its own command pool and fence, and waits for
-   that fence before returning, so the next guest frame cannot overwrite an
-   image the GPU is still sampling.
-7. **Validation.** Run with `VK_LAYER_KHRONOS_validation` including
-   synchronization validation; compare GL and Vulkan frames for a fixed scene;
-   verify VGA, screenshots and the headless sink.
+1. **Frame surface v2.** Done: `XGridVulkanFrameInfo` carries the instance,
+   physical device, device, layout and queues.
+2. **Publish.** Done: `pgraph_vk_get_display_frame()` fills the surface and
+   `pgraph_vk_sync()` publishes it. The external-memory/GL-import block and the
+   Vulkan renderer's GL offscreen context are deleted.
+3. **Readback.** Done: `pgraph_vk_read_display_pixels()` feeds screenshots and
+   `xgrid_display_publish_rgba()` for the shared-section sink.
+4. **Surface and device.** Done for Win32: `VK_KHR_surface`,
+   `VK_KHR_win32_surface`, `VK_KHR_swapchain` and a second queue from the
+   present-capable family. Headless runs create no surface.
+5. **Presenter.** Done: `ui/xemu-vk-present.cc` owns the swapchain, the filter
+   pipeline and the presentation command buffers. The GLSL filter body is
+   shared with `ui/xemu-present.cc`; the DAC palette lives in a uniform block.
+6. **Synchronization.** Done: the renderer completes the display image before
+   publishing; the presenter uses its own command pool and fence and waits for
+   the fence before returning.
+7. **Validation and parity.** Pending: the Khronos validation layer is not
+   installed on this host; no GL/Vulkan frame hash comparison exists yet.
 
-Do not mark B4, B5 or B8 done until steps 1-7 are complete and tested.
+Remaining for the embedded product:
+
+8. **Windows DXGI bridge.** A DXGI flip-model swapchain cannot target the
+   reparented child window. Until the Vulkan image is copied into a shared
+   D3D11 texture and presented through the existing DXGI path, the core falls
+   back to OpenGL when it is embedded and emits a renderer event.
+9. **VGA upload.** The 2D/VGA fallback still presents through GL; Vulkan needs
+   its own VGA surface upload.
+10. **X11/Wayland/macOS surfaces** and the `host/window` split from F1.
 
 ---
 
@@ -181,30 +186,43 @@ implementation; no new env var or export is needed for a new feature.
 - [~] **B4. Vulkan backend.** Publish the Vulkan image directly (Win32
       handle, X11 DRI3/DMABUF, macOS IOSurface later); delete the
       `glTexStorageMem2DEXT` bridge in `vk/display.c`.
-      *Status:* rebuild in progress. The frame surface is version 2 with a
+      *Status:* the bridge is gone. The frame surface is version 2 with a
       Vulkan description; `pgraph_vk_get_display_frame()` publishes the
-      `VkImage` and the external-memory/GL-import block is removed. The
-      swapchain, readback verification and validation runs are pending.
+      `VkImage`, `pgraph_vk_read_display_pixels()` reads it back for
+      screenshots and the headless sink, and `ui/xemu-vk-present.cc` presents
+      it through a Vulkan swapchain on a second queue with an explicit fence.
+      Verified: headless Vulkan (frames published through the shared-section
+      sink), standalone window presentation, screenshots, and all filters
+      compile (FSR runs a two-pass EASU/RCAS path). Remaining: the Windows
+      DXGI bridge for the embedded shell (DXGI flip-model swapchains cannot
+      target a reparented child window, so the embedded product still falls
+      back to OpenGL), VGA-surface upload, X11/Wayland/macOS surfaces, and
+      validation-layer runs.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
-      *Status:* the GL filter/present pass runs behind the GL sink. The Vulkan
-      port will compile the same GLSL body with a Vulkan prologue and a uniform
-      buffer for the DAC palette; it is not wired yet.
+      *Status:* one GLSL filter body is shared; the Vulkan sink compiles it
+      with a Vulkan prologue and a uniform block (DAC palette included) and
+      runs it in its own render pass, including the FSR intermediate target.
+      The embedded Windows path still reaches this pass through OpenGL.
 - [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip in
       `pgraph.c`; a late frame is dropped, not waited on.
+      *Status:* acquire consumes the published frame, so the host asks for a
+      new render instead of re-presenting a stale one; `test-xgrid-mailbox`
+      covers acquire/drop/abort and independent mailboxes.
 - [x] **B7. Screenshots and thumbnails.** They read the frame surface through
       the sink, not a GL texture name.
-      *Status:* GL frames use `xemu_present_save_screenshot`. Vulkan readback
-      (`pgraph_vk_read_display_pixels`) is part of the B4 rebuild and is not
-      verified yet.
+      *Status:* GL frames use `xemu_present_save_screenshot`; Vulkan frames are
+      read back and encoded through `xemu_present_save_rgb`. Save-state
+      thumbnails still use the GL path.
 - [ ] **B8. Platform presenters.** `host/window` implementations for Windows
       (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
-      *Status:* Windows presents through a D3D11/DXGI swapchain with WGL
-      interop (`ui/win32-dxgi-present.cc`). Linux X11 reparents the core window
+      *Status:* Windows uses a D3D11/DXGI swapchain with WGL interop
+      (`ui/win32-dxgi-present.cc`). Linux X11 reparents the core window
       (`ui/xemu-os-utils-linux.c`, `docs/development/platform-embedding.md`).
-      There is no Vulkan surface and no Wayland or macOS embedding.
+      The Vulkan sink has a Win32 surface; the embedded Windows path needs the
+      DXGI bridge, and Wayland/macOS have no embedding path.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots

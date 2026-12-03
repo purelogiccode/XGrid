@@ -17,6 +17,7 @@ dist/
 TestResults/
 BenchmarkDotNet.Artifacts/
 coverage/
+dumps/
 
 # Development tool scratch output (the dsp oracle builds the reference copy here)
 tools/dsp-oracle/build/

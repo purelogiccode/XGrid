@@ -19,6 +19,7 @@
 
 #include "qemu/osdep.h"
 #include "ui/xemu-settings.h"
+#include "ui/xemu-vk-present.h"
 #include "renderer.h"
 #include "xemu-version.h"
 
@@ -142,6 +143,34 @@ add_optional_instance_extension_names(PGRAPHState *pg,
         g_config.display.vulkan.validation_layers &&
         add_extension_if_available(available_extensions, enabled_extension_names,
                                    VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+
+    /*
+     * A window surface is only needed when the display sink presents the
+     * Vulkan image itself. Headless runs and the shared-section sink do not
+     * create one.
+     */
+    if (xemu_vk_present_requested()) {
+        static const char *const surface_extensions[] = {
+            VK_KHR_SURFACE_EXTENSION_NAME,
+#if defined(VK_USE_PLATFORM_WIN32_KHR)
+            VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
+#endif
+#if defined(VK_USE_PLATFORM_XLIB_KHR)
+            VK_KHR_XLIB_SURFACE_EXTENSION_NAME,
+#endif
+#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+            VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME,
+#endif
+        };
+
+        for (int i = 0; i < ARRAY_SIZE(surface_extensions); i++) {
+            if (is_extension_available(available_extensions,
+                                       surface_extensions[i])) {
+                g_array_append_val(enabled_extension_names,
+                                   surface_extensions[i]);
+            }
+        }
+    }
 }
 
 #if defined(VK_API_VERSION_1_4)
@@ -243,6 +272,12 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
 
     volkLoadInstance(r->instance);
 
+    if (xemu_vk_present_requested() &&
+        !xemu_vk_present_create_surface(r->instance)) {
+        fprintf(stderr, "[vk] window surface unavailable; Vulkan presentation "
+                        "is disabled for this run\n");
+    }
+
     if (r->debug_utils_extension_enabled) {
         VkDebugUtilsMessengerCreateInfoEXT messenger_info = {
             .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
@@ -284,12 +319,15 @@ QueueFamilyIndices pgraph_vk_find_queue_families(VkPhysicalDevice device)
         VkQueueFamilyProperties queueFamily = queue_families[i];
         // FIXME: Support independent graphics, compute queues
         int required_flags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
-        if ((queueFamily.queueFlags & required_flags) == required_flags) {
-            indices.queue_family = i;
+        if ((queueFamily.queueFlags & required_flags) != required_flags) {
+            continue;
         }
-        if (is_queue_family_indicies_complete(indices)) {
-            break;
+        if (!xemu_vk_present_supports_family(device, i)) {
+            continue;
         }
+        indices.queue_family = i;
+        indices.queue_count = queueFamily.queueCount;
+        break;
     }
 
     return indices;
@@ -323,6 +361,11 @@ static StringArray *get_required_device_extension_names(void)
     g_array_append_vals(extensions, required_device_extensions,
                         ARRAY_SIZE(required_device_extensions));
 
+    if (xemu_vk_present_requested()) {
+        const char *swapchain = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+        g_array_append_val(extensions, swapchain);
+    }
+
     return extensions;
 }
 
@@ -353,6 +396,14 @@ static bool check_device_support_required_extensions(VkPhysicalDevice device)
                     required_device_extensions[i]);
             return false;
         }
+    }
+
+    if (xemu_vk_present_requested() &&
+        !is_extension_available(available_extensions,
+                                VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        fprintf(stderr, "required device extension not found: %s\n",
+                VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+        return false;
     }
 
     return true;
@@ -528,13 +579,23 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
                 g_array_index(enabled_extension_names, char *, i));
     }
 
-    float queuePriority = 1.0f;
+    float queuePriority[2] = { 1.0f, 1.0f };
+    uint32_t queue_count = 1;
+
+    /*
+     * Presentation runs on its own queue so a present submission never shares
+     * the renderer's command pool. When the family only exposes one queue the
+     * presenter shares it; the renderer is idle at the publish point.
+     */
+    if (xemu_vk_present_requested() && indices.queue_count > 1) {
+        queue_count = 2;
+    }
 
     VkDeviceQueueCreateInfo queue_create_info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
         .queueFamilyIndex = indices.queue_family,
-        .queueCount = 1,
-        .pQueuePriorities = &queuePriority,
+        .queueCount = queue_count,
+        .pQueuePriorities = queuePriority,
     };
 
     // Check device features
@@ -621,6 +682,15 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     }
 
     vkGetDeviceQueue(r->device, indices.queue_family, 0, &r->queue);
+    r->queue_family = indices.queue_family;
+
+    if (queue_count > 1) {
+        vkGetDeviceQueue(r->device, indices.queue_family, 1,
+                         &r->present_queue);
+        r->present_queue_family = indices.queue_family;
+        r->present_queue_ready = true;
+    }
+
     return true;
 }
 
@@ -694,6 +764,9 @@ void pgraph_vk_init_instance(PGRAPHState *pg, Error **errp)
 void pgraph_vk_finalize_instance(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+
+    /* The presenter owns the swapchain, surface and its device objects. */
+    xemu_vk_present_cleanup();
 
     if (r->allocator != VK_NULL_HANDLE) {
         vmaDestroyAllocator(r->allocator);

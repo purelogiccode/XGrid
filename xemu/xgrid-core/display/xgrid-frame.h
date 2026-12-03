@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * A renderer publishes one surface per presented frame. The display path reads
- * only this struct, so presentation and screenshots no longer depend on a GL
- * texture name. Vulkan currently still shares its image into GL and publishes
- * the GL name; moving it to XGRID_FRAME_KIND_VULKAN_IMAGE is the next step.
+ * only this struct, so presentation and screenshots do not depend on a GL
+ * texture name. The GL backend publishes XGRID_FRAME_KIND_GL_TEXTURE; the
+ * Vulkan backend publishes XGRID_FRAME_KIND_VULKAN_IMAGE with the owning
+ * instance, device and queue so a sink can present without a GL bridge.
  */
 
 #ifndef XGRID_FRAME_H
@@ -14,8 +15,45 @@
 
 #include <stdint.h>
 
-/** Frame surface layout version. */
-#define XGRID_FRAME_SURFACE_VERSION 1u
+/** Frame surface layout version. Version 2 adds the Vulkan description. */
+#define XGRID_FRAME_SURFACE_VERSION 2u
+
+/** Vulkan frame description version. */
+#define XGRID_VULKAN_FRAME_INFO_VERSION 1u
+
+/** Image layout of a published Vulkan frame. */
+typedef enum XGridFrameLayout {
+    XGRID_FRAME_LAYOUT_UNDEFINED = 0,
+    XGRID_FRAME_LAYOUT_GENERAL = 1,
+    XGRID_FRAME_LAYOUT_COLOR_ATTACHMENT = 2,
+    XGRID_FRAME_LAYOUT_SHADER_READ_ONLY = 3,
+    XGRID_FRAME_LAYOUT_TRANSFER_SRC = 4,
+    XGRID_FRAME_LAYOUT_TRANSFER_DST = 5,
+    XGRID_FRAME_LAYOUT_PRESENT = 6,
+} XGridFrameLayout;
+
+/**
+ * Backend objects behind a Vulkan frame.
+ *
+ * The renderer fills this in once per published frame. A sink uses it to
+ * create a swapchain, submit its own command buffers and read the image back.
+ * All members are opaque to the render loop.
+ */
+typedef struct XGridVulkanFrameInfo {
+    uint32_t version;
+    /** Current image layout, an XGridFrameLayout value. */
+    uint32_t layout;
+    /** Queue family that owns the image and the renderer queue. */
+    uint32_t queue_family;
+    uint32_t reserved;
+    void *instance;
+    void *physical_device;
+    void *device;
+    /** Renderer queue; its work is complete when the frame is published. */
+    void *queue;
+    /** Optional second queue for presentation, or NULL to share @c queue. */
+    void *present_queue;
+} XGridVulkanFrameInfo;
 
 /** The native object behind a frame surface. */
 typedef enum XGridFrameKind {
@@ -60,6 +98,8 @@ typedef struct XGridFrameSurface {
     size_t size;
     /** Fence or keyed-mutex handle once the renderer provides one. */
     uint64_t fence;
+    /** Vulkan description for XGRID_FRAME_KIND_VULKAN_IMAGE, or NULL. */
+    XGridVulkanFrameInfo *vulkan;
 } XGridFrameSurface;
 
 /** Initializes a surface to "no frame". */
@@ -81,6 +121,7 @@ static inline void xgrid_frame_surface_init(XGridFrameSurface *surface)
     surface->memory = NULL;
     surface->size = 0;
     surface->fence = 0;
+    surface->vulkan = NULL;
 }
 
 #endif /* XGRID_FRAME_H */

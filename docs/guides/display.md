@@ -38,6 +38,27 @@ Headless runs publish frames into a named shared section for frame counting.
 They do not present a picture. See
 [Command line and headless](headless.md).
 
+### Renderer backends
+
+The presentation path is the same for every backend: the renderer publishes a
+frame surface through the core's frame sink, and the sink filters and presents
+it. The shell still receives no frame.
+
+- **OpenGL** publishes a GL texture. On Windows the sink presents it through a
+  D3D11/DXGI swapchain (`ui/win32-dxgi-present.cc`); elsewhere it uses the GL
+  swapchain.
+- **Vulkan** publishes its display image directly and runs the same filter
+  shader in its own Vulkan command buffers and swapchain
+  (`ui/xemu-vk-present.cc`). The image is read back for screenshots and for the
+  headless shared-memory sink; no GL texture is involved.
+- **NULL** has no picture; the shell shows the stopped state.
+
+Vulkan direct presentation currently covers standalone windows and headless
+runs. The embedded Windows shell still falls back to OpenGL: a DXGI flip-model
+swapchain cannot target the reparented child window, so the Vulkan image needs
+the DXGI bridge before the shell can host it. The core reports the fallback as
+a renderer event.
+
 ## Presentation filters
 
 Filters are implemented in the core's final blit shader; the shell only selects

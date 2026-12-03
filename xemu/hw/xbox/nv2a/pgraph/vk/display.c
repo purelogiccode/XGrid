@@ -20,8 +20,6 @@
 #include "renderer.h"
 #include <math.h>
 
-#include "hw/xbox/nv2a/debug_gl.h"
-
 static uint8_t *convert_texture_data__CR8YB8CB8YA8(uint8_t *data_out,
                                                    const uint8_t *data_in,
                                                    unsigned int width,
@@ -544,19 +542,6 @@ static void destroy_current_display_image(PGRAPHState *pg)
 
     destroy_frame_buffer(pg);
 
-#if HAVE_EXTERNAL_MEMORY
-    glDeleteTextures(1, &d->gl_texture_id);
-    d->gl_texture_id = 0;
-
-    glDeleteMemoryObjectsEXT(1, &d->gl_memory_obj);
-    d->gl_memory_obj = 0;
-
-#ifdef WIN32
-    CloseHandle(d->handle);
-    d->handle = 0;
-#endif
-#endif
-
     vkDestroyImageView(r->device, d->image_view, NULL);
     d->image_view = VK_NULL_HANDLE;
 
@@ -569,9 +554,6 @@ static void destroy_current_display_image(PGRAPHState *pg)
     d->draw_time = 0;
 }
 
-// FIXME: We may need to use two images. One for actually rendering display,
-// and another for GL in the correct tiling mode
-
 static void create_display_image(PGRAPHState *pg, int width, int height)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
@@ -581,27 +563,26 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
         destroy_current_display_image(pg);
     }
 
-    const GLint gl_internal_format = GL_RGBA8;
-    bool use_optimal_tiling = true;
-
-#if HAVE_EXTERNAL_MEMORY
-    GLint num_tiling_types;
-    glGetInternalformativ(GL_TEXTURE_2D, gl_internal_format,
-                          GL_NUM_TILING_TYPES_EXT, 1, &num_tiling_types);
-    // XXX: Apparently on AMD GL_OPTIMAL_TILING_EXT is reported to be
-    // supported, but doesn't work? On nVidia, GL_LINEAR_TILING_EXT may not
-    // be supported so we must use optimal. Default to optimal unless
-    // linear is explicitly specified...
-    GLint tiling_types[num_tiling_types];
-    glGetInternalformativ(GL_TEXTURE_2D, gl_internal_format,
-                          GL_TILING_TYPES_EXT, num_tiling_types, tiling_types);
-    for (int i = 0; i < num_tiling_types; i++) {
-        if (tiling_types[i] == GL_LINEAR_TILING_EXT) {
-            use_optimal_tiling = false;
-            break;
-        }
-    }
-#endif
+    /*
+     * The display image is sampled, written as a colour attachment and read
+     * back. Linear tiling is preferred when the format supports all three:
+     * the NVIDIA driver loses the device on an optimal-tiled display image in
+     * this render pass. Optimal tiling remains the fallback for formats that
+     * cannot be linear colour attachments.
+     */
+    const VkFormatFeatureFlags display_features =
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
+    VkFormatProperties format_properties;
+    vkGetPhysicalDeviceFormatProperties(r->physical_device,
+                                        VK_FORMAT_R8G8B8A8_UNORM,
+                                        &format_properties);
+    VkImageTiling tiling =
+        (format_properties.linearTilingFeatures & display_features) ==
+                display_features
+            ? VK_IMAGE_TILING_LINEAR
+            : VK_IMAGE_TILING_OPTIMAL;
 
     // Create image
     VkImageCreateInfo image_create_info = {
@@ -613,22 +594,14 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
         .mipLevels = 1,
         .arrayLayers = 1,
         .format = VK_FORMAT_R8G8B8A8_UNORM,
-        .tiling = use_optimal_tiling ? VK_IMAGE_TILING_OPTIMAL : VK_IMAGE_TILING_LINEAR,
+        .tiling = tiling,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT |
+                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         .samples = VK_SAMPLE_COUNT_1_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
-
-    VkExternalMemoryImageCreateInfo external_memory_image_create_info = {
-        .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,
-#ifdef WIN32
-        .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT,
-#else
-        .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT_KHR,
-#endif
-    };
-    image_create_info.pNext = &external_memory_image_create_info;
 
     VK_CHECK(vkCreateImage(r->device, &image_create_info, NULL, &d->image));
 
@@ -643,19 +616,6 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
             pgraph_vk_get_memory_type(pg, memory_requirements.memoryTypeBits,
                                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
     };
-
-    VkExportMemoryAllocateInfo export_memory_alloc_info = {
-        .sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
-        .handleTypes =
-#ifdef WIN32
-            VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT_KHR
-#else
-            VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT
-#endif
-            ,
-    };
-    alloc_info.pNext = &export_memory_alloc_info;
-
     VK_CHECK(vkAllocateMemory(r->device, &alloc_info, NULL, &d->memory));
     VK_CHECK(vkBindImageMemory(r->device, d->image, d->memory, 0));
 
@@ -671,52 +631,6 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
     };
     VK_CHECK(vkCreateImageView(r->device, &image_view_create_info, NULL,
                                &d->image_view));
-
-#if HAVE_EXTERNAL_MEMORY
-
-#ifdef WIN32
-
-    VkMemoryGetWin32HandleInfoKHR handle_info = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR,
-        .memory = d->memory,
-        .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT_KHR
-    };
-    VK_CHECK(vkGetMemoryWin32HandleKHR(r->device, &handle_info, &d->handle));
-
-    glCreateMemoryObjectsEXT(1, &d->gl_memory_obj);
-    glImportMemoryWin32HandleEXT(d->gl_memory_obj, memory_requirements.size, GL_HANDLE_TYPE_OPAQUE_WIN32_EXT, d->handle);
-    ASSERT_NO_GL_ERROR();
-
-#else
-
-    VkMemoryGetFdInfoKHR fd_info = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR,
-        .memory = d->memory,
-        .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT,
-    };
-    VK_CHECK(vkGetMemoryFdKHR(r->device, &fd_info, &d->fd));
-
-    glCreateMemoryObjectsEXT(1, &d->gl_memory_obj);
-    glImportMemoryFdEXT(d->gl_memory_obj, memory_requirements.size,
-                        GL_HANDLE_TYPE_OPAQUE_FD_EXT, d->fd);
-    assert(glIsMemoryObjectEXT(d->gl_memory_obj));
-    ASSERT_NO_GL_ERROR();
-
-#endif // WIN32
-
-    glGenTextures(1, &d->gl_texture_id);
-    glBindTexture(GL_TEXTURE_2D, d->gl_texture_id);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_TILING_EXT,
-                    use_optimal_tiling ? GL_OPTIMAL_TILING_EXT :
-                                         GL_LINEAR_TILING_EXT);
-    glTexStorageMem2DEXT(GL_TEXTURE_2D, 1, gl_internal_format,
-                         image_create_info.extent.width,
-                         image_create_info.extent.height, d->gl_memory_obj, 0);
-    ASSERT_NO_GL_ERROR();
-
-#endif // HAVE_EXTERNAL_MEMORY
 
     d->width = image_create_info.extent.width;
     d->height = image_create_info.extent.height;
@@ -1093,4 +1007,118 @@ void pgraph_vk_render_display(PGRAPHState *pg)
     }
 
     render_display(pg, surface);
+}
+
+static void update_frame_info(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    XGridVulkanFrameInfo *info = &r->display.frame_info;
+
+    info->version = XGRID_VULKAN_FRAME_INFO_VERSION;
+    info->layout = XGRID_FRAME_LAYOUT_SHADER_READ_ONLY;
+    info->queue_family = r->queue_family;
+    info->instance = r->instance;
+    info->physical_device = r->physical_device;
+    info->device = r->device;
+    info->queue = r->queue;
+    info->present_queue = r->present_queue_ready ? r->present_queue : NULL;
+}
+
+bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    PGRAPHVkDisplayState *d = &r->display;
+
+    if (d->image == VK_NULL_HANDLE || d->width <= 0 || d->height <= 0) {
+        return false;
+    }
+
+    update_frame_info(pg);
+
+    frame->kind = XGRID_FRAME_KIND_VULKAN_IMAGE;
+    frame->format = XGRID_FRAME_FORMAT_RGBA8;
+    frame->width = (uint32_t)d->width;
+    frame->height = (uint32_t)d->height;
+    frame->stride = (uint32_t)d->width * 4;
+    frame->handle = (intptr_t)d->image;
+    frame->vulkan = &d->frame_info;
+    return true;
+}
+
+uint8_t *pgraph_vk_read_display_pixels(PGRAPHState *pg, uint32_t *width,
+                                       uint32_t *height)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    PGRAPHVkDisplayState *d = &r->display;
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkDeviceSize size;
+    uint8_t *pixels = NULL;
+
+    if (d->image == VK_NULL_HANDLE || d->width <= 0 || d->height <= 0) {
+        return NULL;
+    }
+
+    size = (VkDeviceSize)d->width * d->height * 4;
+
+    VkBufferCreateInfo buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = size,
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
+    VK_CHECK(vkCreateBuffer(r->device, &buffer_info, NULL, &buffer));
+
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(r->device, buffer, &requirements);
+
+    VkMemoryAllocateInfo alloc_info = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = requirements.size,
+        .memoryTypeIndex = pgraph_vk_get_memory_type(
+            pg, requirements.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
+    };
+    VK_CHECK(vkAllocateMemory(r->device, &alloc_info, NULL, &memory));
+    VK_CHECK(vkBindBufferMemory(r->device, buffer, memory, 0));
+
+    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+    pgraph_vk_transition_image_layout(pg, cmd, d->image,
+                                      VK_FORMAT_R8G8B8A8_UNORM,
+                                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+
+    VkBufferImageCopy region = {
+        .imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+        .imageSubresource.layerCount = 1,
+        .imageExtent.width = (uint32_t)d->width,
+        .imageExtent.height = (uint32_t)d->height,
+        .imageExtent.depth = 1,
+    };
+    vkCmdCopyImageToBuffer(cmd, d->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           buffer, 1, &region);
+
+    pgraph_vk_transition_image_layout(pg, cmd, d->image,
+                                      VK_FORMAT_R8G8B8A8_UNORM,
+                                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    pgraph_vk_end_single_time_commands(pg, cmd);
+
+    void *mapped = NULL;
+    if (vkMapMemory(r->device, memory, 0, size, 0, &mapped) == VK_SUCCESS) {
+        pixels = g_malloc(size);
+        memcpy(pixels, mapped, size);
+        vkUnmapMemory(r->device, memory);
+        if (width != NULL) {
+            *width = (uint32_t)d->width;
+        }
+        if (height != NULL) {
+            *height = (uint32_t)d->height;
+        }
+    }
+
+    vkDestroyBuffer(r->device, buffer, NULL);
+    vkFreeMemory(r->device, memory, NULL);
+    return pixels;
 }

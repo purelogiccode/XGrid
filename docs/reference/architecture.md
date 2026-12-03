@@ -45,6 +45,8 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `block/xgridchd.c` | Real-time CHD block driver (vendored libchdr) with partition-offset detection. |
 | `block/xgridzar.c` | Real-time ZArchive block driver (zstd); entry form and synthesized file tree. |
 | `display/xgrid-display.c` | Presentation filter selection and the headless frame sink. |
+| `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
+| `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |
 | `abi/xgrid-core.c` | In-process start/stop/join/version, playback and save-state bridge. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |

@@ -19,6 +19,7 @@
 
 #include "ui/xemu-settings.h"
 #include "renderer.h"
+#include "glsl-compile.h"
 
 #include <assert.h>
 #include <glslang/Include/glslang_c_interface.h>
@@ -465,4 +466,83 @@ void pgraph_vk_destroy_shader_module(PGRAPHVkState *r, ShaderModuleInfo *info)
     vkDestroyShaderModule(r->device, info->module, NULL);
     g_byte_array_unref(info->spirv);
     g_free(info);
+}
+/*
+ * Device-level display shader compilation for the presentation sink.
+ *
+ * This mirrors the renderer's GLSL path but returns a VkShaderModule directly:
+ * the sink has no PGRAPHVkState and does not need reflection or the shader
+ * cache. It targets Vulkan 1.1 / SPIR-V 1.3, the renderer's minimum.
+ */
+VkShaderModule xgrid_vk_compile_display_shader(VkDevice device, bool fragment,
+                                               const char *source)
+{
+    const glslang_input_t input = {
+        .language = GLSLANG_SOURCE_GLSL,
+        .stage = fragment ? GLSLANG_STAGE_FRAGMENT : GLSLANG_STAGE_VERTEX,
+        .client = GLSLANG_CLIENT_VULKAN,
+        .client_version = GLSLANG_TARGET_VULKAN_1_1,
+        .target_language = GLSLANG_TARGET_SPV,
+        .target_language_version = GLSLANG_TARGET_SPV_1_3,
+        .code = source,
+        .default_version = 460,
+        .default_profile = GLSLANG_NO_PROFILE,
+        .force_default_version_and_profile = false,
+        .forward_compatible = false,
+        .messages = GLSLANG_MSG_DEFAULT_BIT,
+        .resource = &resource_limits,
+    };
+
+    glslang_shader_t *shader = glslang_shader_create(&input);
+    if (!glslang_shader_preprocess(shader, &input)) {
+        fprintf(stderr, "display GLSL preprocessing failed\n[INFO]: %s\n",
+                glslang_shader_get_info_log(shader));
+        glslang_shader_delete(shader);
+        return VK_NULL_HANDLE;
+    }
+
+    if (!glslang_shader_parse(shader, &input)) {
+        fprintf(stderr, "display GLSL parsing failed\n[INFO]: %s\n",
+                glslang_shader_get_info_log(shader));
+        glslang_shader_delete(shader);
+        return VK_NULL_HANDLE;
+    }
+
+    glslang_program_t *program = glslang_program_create();
+    glslang_program_add_shader(program, shader);
+
+    if (!glslang_program_link(program, GLSLANG_MSG_SPV_RULES_BIT |
+                                           GLSLANG_MSG_VULKAN_RULES_BIT)) {
+        fprintf(stderr, "display GLSL linking failed\n[INFO]: %s\n",
+                glslang_program_get_info_log(program));
+        glslang_program_delete(program);
+        glslang_shader_delete(shader);
+        return VK_NULL_HANDLE;
+    }
+
+    VkShaderModule module = VK_NULL_HANDLE;
+    glslang_spv_options_t spv_options = { .validate = true };
+    glslang_program_SPIRV_generate_with_options(program, input.stage,
+                                                &spv_options);
+
+    size_t num_bytes =
+        glslang_program_SPIRV_get_size(program) * sizeof(uint32_t);
+    uint32_t *words = g_malloc(num_bytes);
+    glslang_program_SPIRV_get(program, (unsigned int *)words);
+
+    VkShaderModuleCreateInfo create_info = {
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = num_bytes,
+        .pCode = words,
+    };
+    if (vkCreateShaderModule(device, &create_info, NULL, &module) !=
+        VK_SUCCESS) {
+        fprintf(stderr, "display shader module creation failed\n");
+        module = VK_NULL_HANDLE;
+    }
+
+    g_free(words);
+    glslang_program_delete(program);
+    glslang_shader_delete(shader);
+    return module;
 }

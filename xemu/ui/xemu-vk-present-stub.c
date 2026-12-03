@@ -1,0 +1,62 @@
+/*
+ * XGrid Vulkan presentation stubs.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Built when the core has no Vulkan backend. The display sink and the frame
+ * publication paths stay compiled; only the Vulkan surface, swapchain and
+ * readback are unavailable.
+ */
+
+#include "qemu/osdep.h"
+
+#include "ui/xemu-vk-present.h"
+#include "xgrid-core/display/xgrid-frame.h"
+
+bool xemu_vk_present_requested(void)
+{
+    return false;
+}
+
+bool xemu_vk_present_create_surface(void *instance)
+{
+    (void)instance;
+    return false;
+}
+
+bool xemu_vk_present_supports_family(void *physical_device, uint32_t family)
+{
+    (void)physical_device;
+    (void)family;
+    return true;
+}
+
+bool xemu_vk_present_frame(const XGridFrameSurface *frame, int width, int height,
+                           bool flip)
+{
+    (void)frame;
+    (void)width;
+    (void)height;
+    (void)flip;
+    return false;
+}
+
+bool xemu_vk_present_screenshot(const XGridFrameSurface *frame, bool flip)
+{
+    (void)frame;
+    (void)flip;
+    return false;
+}
+
+uint8_t *xemu_vk_present_read_pixels(const XGridFrameSurface *frame,
+                                     uint32_t *width, uint32_t *height)
+{
+    (void)frame;
+    (void)width;
+    (void)height;
+    return NULL;
+}
+
+void xemu_vk_present_cleanup(void)
+{
+}

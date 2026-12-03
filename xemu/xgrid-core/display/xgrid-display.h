@@ -185,6 +185,14 @@ void xgrid_display_set_frame_callback(XGridDisplayFrameCallback callback,
 void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
                            uint32_t stride);
 
+/**
+ * Copies one RGBA frame into the shared section, converting to the section's
+ * BGRA layout with the top row first. Used by backends that read their own
+ * frame surface instead of glReadPixels.
+ */
+void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
+                                uint32_t height, uint32_t stride);
+
 #ifdef __cplusplus
 }
 #endif
