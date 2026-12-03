@@ -178,11 +178,9 @@ Remaining Vulkan work:
 - [ ] **Validation and parity.** The Khronos layer loads on the Windows test
       host; run explicit synchronization validation and compare a fixed scene
       between GL and Vulkan by frame hash and screenshot.
-- [~] **Present handoff.** The Vulkan display pass now submits with a display
-      fence; the presenter and headless readback wait on it, and the VGA staging
-      buffer is reused only after the fence. Remaining:
-      `pgraph_vk_finish(PRESENTING)` still drains the 3D work and GL still calls
-      `glFinish()`.
+- [~] **Present handoff.** The Vulkan display pass is fenced and the GL path
+      releases one pass later on a GL fence instead of `glFinish()`. Remaining:
+      `pgraph_vk_finish(PRESENTING)` still drains the Vulkan 3D work.
 - [ ] **Platform surfaces.** X11, Wayland and macOS surfaces; the `host/window`
       split from F1.
 - [ ] **Device-failure fallback.** A Vulkan launch has no GL context, so a
@@ -470,14 +468,14 @@ Candidates, ordered by leverage:
       ABI and a `STATS` control-channel command expose the same fields to the
       overlay and headless reports. Per-thread CPU utilisation remains a
       follow-up. Source: `perf_meter`, `perf_monitor`, `overlay_perf_metrics`.
-- [~] **Present handoff (M)** - the Vulkan display pass now submits with a
-      display fence; the presenter and headless readback wait on it, and the
-      VGA staging buffer persists until the fence instead of being freed after
-      submission. The display image stays in the frame mailbox while the host
-      reads it. Remaining: overlap the 3D command buffer with the display pass
-      (`pgraph_vk_finish(PRESENTING)` still drains) and remove `glFinish` in the
-      GL path. Source: `RSXThread.cpp` `request_emu_flip`/`handle_emu_flip`.
-      This affects every game.
+- [~] **Present handoff (M)** - the Vulkan display pass submits with a display
+      fence; the presenter and headless readback wait on it, and the VGA staging
+      buffer persists until the fence. The GL path releases its frame one pass
+      later on a GL fence instead of calling `glFinish()`. The display image
+      stays in the frame mailbox while the host reads it. Remaining: overlap the
+      Vulkan 3D command buffer with the display pass
+      (`pgraph_vk_finish(PRESENTING)` still drains). Source: `RSXThread.cpp`
+      `request_emu_flip`/`handle_emu_flip`. This affects every game.
 - [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
       region-aware sampling of compatible render targets. Start with
@@ -673,8 +671,9 @@ logical change with tests, docs and provenance.
 1. **Vulkan validation and parity** - explicit synchronization validation and
    GL/Vulkan frame parity. GL-free startup and VGA upload are done; the Win32
    swapchain is already in the product path.
-2. **Present handoff and renderer performance** - finish the display/3D present
-   handoff, then surface-to-texture, deferred ZPASS and state pruning.
+2. **Present handoff and renderer performance** - finish the Vulkan 3D present
+   handoff; the GL `glFinish` drain is gone. Then surface-to-texture, deferred
+   ZPASS and state pruning.
 3. **Host audio boundary** - finish F2 and retire the remaining audio globals.
 4. **Separate window on the remaining hosts** - Linux X11 verification, macOS
    and Wayland, focus/fullscreen and shell pad/rumble/audio device changes.

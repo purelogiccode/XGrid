@@ -106,11 +106,11 @@ the remaining gaps:
     by correct VGA and 3D screenshots.
 13. **Present handoff.** In progress: the Vulkan display pass submits with a
     display fence, the presenter and headless readback wait on it, and the VGA
-    staging buffer is persistent and reused only after the fence. The 3D flip
-    still waits in `pgraph_vk_finish(PRESENTING)`, and GL still calls
-    `glFinish()`. Remaining: overlap the 3D command buffer with the display
-    pass, then remove the GL per-flip drain. Validate with synchronization
-    validation.
+    staging buffer is persistent and reused only after the fence. The GL path
+    now releases its frame one pass later on a GL fence instead of calling
+    `glFinish()`. The Vulkan 3D flip still waits in
+    `pgraph_vk_finish(PRESENTING)`. Remaining: overlap the 3D command buffer
+    with the display pass. Validate with synchronization validation.
 
 ## What is missing
 
@@ -120,8 +120,8 @@ Ordered by product impact:
 
 - [ ] Explicit synchronization validation and a fixed-scene GL/Vulkan frame
       hash and screenshot comparison.
-- [~] Complete the present handoff: the display pass is fenced, but the 3D
-      flip still drains the renderer queue and GL still calls `glFinish()`.
+- [~] Complete the present handoff: the Vulkan display pass and the GL present
+      are fenced, but the Vulkan 3D flip still drains the renderer queue.
 - [ ] X11, Wayland and macOS surfaces; the `host/window` split.
 - [ ] Restart-based fallback when Vulkan device creation fails; a Vulkan
       launch has no GL context to switch to in-process.

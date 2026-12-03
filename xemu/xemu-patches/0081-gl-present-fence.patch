@@ -1,0 +1,102 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 035f6514..f0f57949 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -307,6 +307,13 @@ static SDL_Window *xemu_get_window(void)
+  */
+ static bool screenshot_pending;
+ 
++/*
++ * The GL present path hands the display texture back to the renderer one
++ * frame later. This fence covers the draw that samples it, so the mailbox is
++ * not released while the GPU may still be reading the texture.
++ */
++static GLsync g_present_sync;
++
+ void xemu_request_screenshot(void)
+ {
+     screenshot_pending = true;
+@@ -1177,6 +1184,30 @@ static bool gl_render_frame(struct xemu_console *scon)
+         return false;
+     }
+ 
++    if (g_present_sync != NULL) {
++        if (scon->winctx == NULL) {
++            glDeleteSync(g_present_sync);
++            g_present_sync = NULL;
++            nv2a_release_framebuffer_surface();
++        } else {
++            GLenum status;
++
++            SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
++            status =
++                glClientWaitSync(g_present_sync, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
++            if (status == GL_ALREADY_SIGNALED ||
++                status == GL_CONDITION_SATISFIED || status == GL_WAIT_FAILED) {
++                glDeleteSync(g_present_sync);
++                g_present_sync = NULL;
++                nv2a_release_framebuffer_surface();
++            } else {
++                /* The previous present is still sampling the texture. */
++                qatomic_set(&rendering, false);
++                return false;
++            }
++        }
++    }
++
+     bool flip_required = false;
+     bool release_surface_texture = false;
+ 
+@@ -1308,10 +1339,6 @@ static bool gl_render_frame(struct xemu_console *scon)
+         xemu_main_loop_unlock();
+     }
+ 
+-    if (!vulkan_frame) {
+-        glFinish();
+-    }
+-
+     if (release_surface_texture) {
+         glDeleteTextures(1, &tex);
+     }
+@@ -1342,11 +1369,22 @@ static bool gl_render_frame(struct xemu_console *scon)
+     }
+ 
+     /*
+-     * Keep the frame mailbox held through the headless readback. Releasing it
+-     * earlier lets the renderer overwrite the display image while the sink is
+-     * still reading it.
++     * Keep the frame mailbox held through the headless readback. For GL,
++     * release it on the frame after the present draw's fence signals instead
++     * of draining the whole context with glFinish().
+      */
+-    nv2a_release_framebuffer_surface();
++    bool defer_release = false;
++    if (!vulkan_frame && scon->winctx != NULL) {
++        SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
++        g_present_sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++        if (g_present_sync != NULL) {
++            glFlush();
++            defer_release = true;
++        }
++    }
++    if (!defer_release) {
++        nv2a_release_framebuffer_surface();
++    }
+ 
+     if (!vulkan_frame) {
+ #ifdef _WIN32
+@@ -1761,6 +1799,14 @@ static void display_finalize(void)
+     win32_dxgi_present_cleanup();
+ #endif
+     if (m_context != NULL) {
++        if (g_present_sync != NULL) {
++            SDL_GL_MakeCurrent(m_window, m_context);
++            glClientWaitSync(g_present_sync, GL_SYNC_FLUSH_COMMANDS_BIT,
++                             1000000000);
++            glDeleteSync(g_present_sync);
++            g_present_sync = NULL;
++        }
++        nv2a_release_framebuffer_surface();
+         xemu_present_cleanup();
+         SDL_GL_MakeCurrent(NULL, NULL);
+         SDL_GL_DestroyContext(m_context);
