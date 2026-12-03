@@ -84,6 +84,8 @@ port only GPL-compatible code with notices.
 - No historical session logs, wave notes or internal task narratives in the user
   documentation.
 - Update the docs in the same change as the behavior.
+- Before leaving a machine, run `pwsh -File scripts/git-audit.ps1`. Work that is
+  not committed and pushed does not exist on any other clone.
 
 ## Licensing
 

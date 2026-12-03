@@ -47,6 +47,7 @@
 
 - **Development**
   - [Building from source](development/building.md)
+  - [Working across machines](development/version-control.md)
   - [Repository layout](development/repository-layout.md)
   - [The native core](development/core.md)
   - [Core thread contract](development/threading.md)

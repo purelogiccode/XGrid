@@ -33,6 +33,20 @@ pwsh -File scripts/test.ps1
 pwsh -File scripts/format.ps1
 ```
 
+## Cross-machine check
+
+A local branch, stash or uncommitted edit exists only in the clone that created
+it. Before a session ends on a machine, `scripts/git-audit.ps1` reports every
+branch, commit, tag, stash and file change that is not reachable from a remote:
+
+```powershell
+pwsh -File scripts/git-audit.ps1
+```
+
+It exits non-zero while anything is stranded; `-ReportOnly` reports without
+failing. See [Working across machines](version-control.md) for the close-out
+routine and the recovery steps for another clone.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on push, pull request, merge queue, nightly and
