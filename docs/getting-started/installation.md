@@ -34,7 +34,7 @@ Every release tree also contains the license set, a `VERSION` file,
 > Linux archives/AppImages and the macOS app bundle the standalone core, which
 > presents and reads input through SDL in its own window. Save states,
 > pause/step, speed, live disc swap, video/input recording, instant replay and
-> guest memory work through the local control channel in both hosting modes.
+> guest memory work through the local control channel through the control channel.
 
 ## Verify the download
 

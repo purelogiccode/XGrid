@@ -3,9 +3,9 @@ using System;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// Memory units for a separate core process. The commands travel over the local
-/// control channel and run on the core's own main loop; this type maps the
-/// protocol replies into the same vocabulary as the in-process ABI.
+/// Memory units for the separate core process. The commands travel over the
+/// local control channel and run on the core's own main loop; this type maps
+/// the protocol replies into the card vocabulary.
 /// </summary>
 internal sealed class RemoteMemoryCards : ICoreMemoryCards
 {

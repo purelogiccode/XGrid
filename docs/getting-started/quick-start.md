@@ -72,8 +72,8 @@ its per-title override, favorite state and play time. Later scans reuse the
 cached ID.
 
 If the console is already running, choosing another game inserts the new disc
-instead of rebooting. Both hosting modes support live disc changes through the
-core control channel. Press `Ctrl+E` to eject, or `F5` to power off.
+instead of rebooting. Live disc changes go through the core control channel.
+Press `Ctrl+E` to eject, or `F5` to power off.
 
 ## 5. Learn the essentials
 

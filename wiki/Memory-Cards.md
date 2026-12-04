@@ -49,9 +49,9 @@ The backup is kept, so the restore can be repeated.
 ## Hosting modes
 
 Configured cards are written to the generated `xemu.toml` and restored at the
-next launch. While a console runs, the in-process core attaches and ejects
-through the ABI, and a separate core process uses the local control channel.
-Browsing uses the shell's FATX reader; import rewrites a detached image through
+next launch. While a console runs, the core attaches and ejects cards through
+the local control channel. Browsing uses the shell's FATX reader; import rewrites
+a detached image through
 a verified temporary copy.
 
 ## Format

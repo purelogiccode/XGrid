@@ -1,6 +1,3 @@
-using System;
-using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using XGrid.Core.Xemu;
 using Xunit;
@@ -35,19 +32,6 @@ public sealed class CoreEventTests
 
         Assert.True(Create(CoreEventLevel.Error, "core", "x").IsError);
         Assert.False(Create(CoreEventLevel.Error, "core", "x").IsWarning);
-    }
-
-    [Fact]
-    public void NativeLayout_MatchesTheCoreEventStruct()
-    {
-        Type? native = typeof(XemuInProcessCore).GetNestedType(
-            "NativeEvent",
-            BindingFlags.NonPublic);
-
-        Assert.NotNull(native);
-        // 16 bytes of header, 8-byte timestamp, 8 bytes of value/reserved,
-        // 24-byte subsystem and 256-byte message.
-        Assert.Equal(312, Marshal.SizeOf(native));
     }
 
     [Fact]

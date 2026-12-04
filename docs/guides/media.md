@@ -100,9 +100,8 @@ game in the Library inserts the new disc without power-cycling. **File → Eject
 Disc** (`Ctrl+E`) opens the tray and leaves it empty.
 
 The core runs the block-layer change on its own loop, so the picture keeps
-running while the disc is swapped. Both actions work in-process and through the
-separate-process control channel; if the channel is unavailable, power off
-before changing the disc.
+running while the disc is swapped. Both actions go through the control channel;
+if the channel is unavailable, power off before changing the disc.
 
 A multi-disc game that asks for the next disc accepts the swap directly. The new
 image can be ISO/XISO (optimized or Redump), CHD, CCI or ZArchive, and the tray

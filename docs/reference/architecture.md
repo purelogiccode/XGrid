@@ -13,7 +13,7 @@ the shell owns everything the user touches.
 │ shell pad → shared input     save-state requests → command   │
 │ native window host ← core    status/errors ← core            │
 └───────────────────────────┬──────────────────────────────────┘
-                            │ separate core process (legacy in-process DLL)
+                            │ separate core process (native validation DLL)
 ┌───────────────────────────▼──────────────────────────────────┐
 │ XGrid core (xemu 0.8.139 lineage + XGrid changes)            │
 │ QEMU TCG i386 · NV2A · MCPX · APU/ACI · IDE · USB · SMBus    │
@@ -107,15 +107,13 @@ a **reference oracle** for validation. They are not the product path.
 - Every launch starts a fresh core process. A second game needs no shell
   restart, and a core crash cannot take down the shell.
 
-### Developer-only in-process path
+### Native validation library
 
-The legacy `xgrid_core.dll` path remains compiled for development only. It loads
-the core library into the shell process with `NativeLibrary.Load`, runs the
-machine on its own thread, and shares the shell process. It is gated behind
-`XGRID_ALLOW_INPROCESS_CORE=1`; the settings UI no longer offers it. QEMU's
-global state is single-use, so that path hosts one machine per shell. It is
-being retired in favor of the separate process; see §3.1 of the implementation
-plan.
+The `xgrid_core.dll` build remains as a native validation artifact for the
+memory, recording and save-state checks that load the core directly. The shell
+does not load it and has no in-process hosting option. The product path is the
+separate process. The native library keeps the one-machine-per-process
+limitation, so those checks start one core per process.
 
 ### Linux
 
@@ -161,7 +159,7 @@ stale, uninitialized or stretched band from appearing at the bottom of a
 resized game window.
 
 The shell performs no picture work during presentation. Screenshots are written
-by the core on request in both hosting modes; the shell never reads the frame.
+by the core on request through the control channel; the shell never reads the frame.
 The shell-only fallback is used when no console is running or the core does not
 answer the request.
 
@@ -256,8 +254,7 @@ resulting `stats tick` event instead of polling on a fixed UI timer.
 A save state is xemu's own QEMU snapshot of the machine: RAM, devices and the
 block state. It is stored in the qcow2 HDD image, in a dedicated qcow2 store
 when the HDD is raw or read-only, or in the Chihiro snapshot store. The shell
-queues a request through the in-process command dispatcher or the
-separate-process control channel:
+queues a request through the separate-process control channel:
 
 ```text
 SNAPSHOT_SAVE / SNAPSHOT_LOAD / SNAPSHOT_DELETE / SNAPSHOT_REFRESH
@@ -274,7 +271,7 @@ shell polls the status and reports completion.
 ## Playback control
 
 Pause, resume, frame step and speed use the `PAUSE`, `STEP`, `SPEED_GET` and
-`SPEED_SET` commands in both hosting modes. A separate process receives the
+`SPEED_SET` commands through the control channel. A separate process receives the
 same operations over the loopback control channel, with the
 registered `XGrid.SetSpeed` window message kept as a fallback:
 
@@ -294,8 +291,7 @@ together, so the vCPU timers, the Xbox TSC and the presented frame rate all run
 at 4×. The shell toggles it with Space or **Emulation → Fast-Forward** and restores
 1× on the next press, pause or session end. The separate process receives the
 change over the control channel, with the registered `XGrid.SetSpeed` window
-message as a fallback; the legacy in-process path uses the command dispatcher.
-The shortcut works in both modes.
+message as a fallback.
 
 ## Control channel
 
@@ -325,8 +321,8 @@ The request runs as a bottom half on the core's main loop, where the block layer
 expects it. The medium format follows the file extension (`.iso`/`.xiso` through
 `xgridiso`, `.cci` through `xgridcci`, `.chd` through `xgridchd`, `.zar` through
 `xgridzar`), and the tray is cycled so the guest notices. The shell polls the
-status, then updates the current title. This works in-process or through the
-separate-process control channel.
+status, then updates the current title. This goes through the separate-process
+control channel.
 
 ## Media probe and browse
 

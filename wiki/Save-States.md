@@ -11,9 +11,9 @@ memory-unit saves.
 
 ## Requirements
 
-- **A core with save-state control.** In-process hosting uses the ABI directly;
-  a separate process uses the local control channel, so the same controls work
-  on Windows, Linux and macOS.
+- **A core with save-state control.** The core runs in its own process and the
+  shell uses the local control channel, so the same controls work on Windows,
+  Linux and macOS.
 - A running console.
 - A writable HDD image. A raw or read-only HDD gets `xbox_snapshots.qcow2`; a
   Chihiro launch gets its own store.
@@ -76,9 +76,8 @@ records the current generation.
 
 ## If save states are disabled
 
-Check **Activity** for the core control-channel error. In-process hosting needs
-`xgrid_core.dll` beside the core executable. A separate process needs a
-matching core build that opens the loopback channel; a blocked port or an older
-core makes the controls report that save states are unavailable.
+Check **Activity** for the core control-channel error. The separate process
+needs a matching core build that opens the loopback channel; a blocked port or
+an older core makes the controls report that save states are unavailable.
 
 Full guide: [Save states](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/save-states.md).

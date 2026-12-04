@@ -114,8 +114,8 @@ These are shell shortcuts, not gamepad bindings:
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page) |
 
-Pause and frame step work in both hosting modes through the core control
-channel. Fast-forward works in both hosting modes; when the core's own window
+Pause and frame step work through the control channel through the core control
+channel. Fast-forward works through the control channel; when the core's own window
 has focus, it also handles Space itself.
 
 See [Keyboard shortcuts](../reference/shortcuts.md) for the full list.

@@ -21,10 +21,9 @@ Separate-process mode also writes `<data>/xemu/xgrid.log`.
 | --- | --- |
 | "Choose a BIOS image first." | Set **Settings → System → BIOS image**. |
 | "The emulator binary was not found." | Set **Emulator binary**, `XGRID_CORE`, or build `xemu/dist`. |
-| "The in-process core library is not available…" | Build `xgrid_core.dll` or use the separate process deliberately. |
 | The core opens its own window | The core always owns a top-level game window. |
 | Save-state entries disabled | The core control channel did not start; use a matching core build and check Activity. |
-| A core crash closes the whole app | Switch **Core hosting** to **Separate process**. |
+| A core crash closes the whole app | The core runs in its own process; a core crash is isolated. |
 
 ## Repeated core exits
 
@@ -44,7 +43,7 @@ uploads it.
 | --- | --- |
 | Black display | Wait for the core; check Activity; try OpenGL and scale 1; set **AV pack** to **HDTV**. |
 | Colored/stale bottom band after resize | Update the core; resizes avoid copied client bits, reconcile the target size, clear the full target, clamp edge sampling and render out-of-range rows as black. |
-| No filters | Relaunch the separate process; in-process applies live. |
+| No filters | Relaunch the core; live changes use the control channel. |
 | Low FPS | Scale 1, OpenGL, close background work; try a 60 fps limit with **Skip missed frames**. |
 | Vulkan missing | Build has no Vulkan; use OpenGL. |
 | Headless no frames | Use the XGrid core; try `--renderer OPENGL`. |

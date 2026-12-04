@@ -50,7 +50,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Area | State |
 | --- | --- |
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
-| Core hosting | Separate process is the product default on Windows; the legacy in-process DLL is developer-gated. The removal is §3.1. |
+| Core hosting | Separate process is the product host. The shell no longer loads the native DLL; `xgrid_core.dll` remains only for validation scripts. The removal is §3.1. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings and the benchmark script are in; the GL/multi-slot ring and the reference baseline remain. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
@@ -250,15 +250,16 @@ one release, then it is removed.
   has feature parity.
 - Linux and macOS already use the separate process; Windows should match.
 
-**Status:** `[~]` the separate process is the product default on Windows and the
-settings UI no longer offers in-process; the DLL, exports and shims remain for
-the developer path.
+**Status:** `[~]` the separate process is the product default on Windows; the
+shell no longer loads the DLL. The `xgrid_core.dll` build remains only as a
+native validation artifact for the direct-load checks, and the exports/shims
+remain until those checks move to the control channel.
 
 **Work.**
 
 1. [x] **Default switch.** Launch `XGridCore.exe` / `xemu` for every product
-   session on Windows. The in-process choice is gated behind
-   `XGRID_ALLOW_INPROCESS_CORE=1` and is no longer in the settings UI. Record
+   session. Remove the shell's in-process host, the hosting setting and the UI
+   choice; keep `xgrid_core.dll` only for the native validation scripts. Record
    the chosen host in the launch plan and logs.
 2. **Feature parity.** Exercise every command over the control channel:
    snapshots, disc load/eject, XMU, recording, replay, input recording, guest

@@ -17,10 +17,11 @@ Apple Silicon ships a DMG with a native core in its own window.
 
 ## Can I record video or save an instant replay?
 
-Yes, with in-process core hosting on Windows. **F9** starts or stops an MP4
-video recording (MJPEG AVI without x264); **Ctrl+F9** saves the last moments
-from the replay buffer. Files go to `<data>/recordings/` and include the core's
-mixed audio. See [Video recording and replay](Recording).
+Yes. The core records video and keeps the replay ring in its own process.
+**F9** starts or stops an MP4 video recording (MJPEG AVI without x264);
+**Ctrl+F9** saves the last moments from the replay buffer. Files go to
+`<data>/recordings/` and include the core's mixed audio. See
+[Video recording and replay](Recording).
 
 Input recording is separate: **Emulation > Record Input...** captures the pad
 stream, and **Replay Input...** applies it after you load a save state. See
@@ -81,8 +82,8 @@ restored twice. Launching a game from the Library starts fresh.
 ## Do save states work in the separate process?
 
 Yes. The shell reaches the same snapshot store through the core's local control
-channel. Video/input recording, instant replay and guest memory still need
-in-process hosting.
+channel. Video/input recording, instant replay and guest memory also work
+through that channel.
 
 ## Where are save states stored?
 

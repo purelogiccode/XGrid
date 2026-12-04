@@ -44,10 +44,10 @@ device windows cannot be reached.
 
 A patch runs after the core reports the matching title id and about 60 presented
 frames. If the shell cannot inspect the image, the core's reported title id is
-used; version-specific files then need an inspectable image. It needs in-process
-core hosting. The separate-process core has no memory control channel yet.
-Remove the file and restart to disable it. A title that rewrites the patched
-area later can be restarted to apply the patch again.
+used; version-specific files then need an inspectable image. Guest memory is
+reached through the core's local control channel. Remove the file and restart to
+disable it. A title that rewrites the patched area later can be restarted to
+apply the patch again.
 
 Use a trusted patch source. A wrong byte can crash or corrupt a game. Malformed
 files are skipped and reported in Activity; other valid patch files still load.

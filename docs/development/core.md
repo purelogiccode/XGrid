@@ -151,10 +151,11 @@ configurable and may be a `file://` catalog for offline use.
 
 ## In-process ABI
 
-> The in-process path is developer-only and gated by
-> `XGRID_ALLOW_INPROCESS_CORE=1`. The product host is the separate process over
-> the control channel. This section documents the legacy ABI while it is being
-> retired; see §3.1 of `ImplementationPlan.md`.
+> `xgrid_core.dll` remains a native validation artifact for the direct-load
+> checks. The shell no longer loads it; the product host is the separate process
+> over the control channel. The ABI is documented here because the validation
+> scripts still use it, and it is being reduced as those checks move to the
+> control channel.
 
 The forward path for host operations is the command dispatcher:
 
@@ -173,12 +174,12 @@ validates the request and runs the same handler the loopback control channel
 uses. A command declares CALLER or MAIN; a MAIN command is scheduled on the core
 main loop when the caller is another thread. A MAIN command called after the
 machine has stopped returns `not running` instead of queueing work with no loop
-to run it. The in-process shell and the loopback channel use the dispatcher for
-playback, snapshot, disc, memory-card, media, statistics, recording, replay,
-input-recording and presentation operations; there are no per-feature flat
-exports left. Fullscreen is a command-only operation: it sets an atomic
-request that the window loop applies on the window thread, so SDL is never
-called off-thread.
+to run it. The loopback channel uses the dispatcher for playback, snapshot,
+disc, memory-card, media, statistics, recording, replay, input-recording and
+presentation operations; the native validation library uses the same dispatcher.
+There are no per-feature flat exports left. Fullscreen is a command-only
+operation: it sets an atomic request that the window loop applies on the window
+thread, so SDL is never called off-thread.
 
 The process context (`xgrid-core/context/xgrid-context.h`) owns the command
 registry, the event ring, the settings resolver, the display and input sinks,
@@ -223,8 +224,8 @@ the emitting thread; the ring keeps the last 256 events for polling. Start/stop,
 notification/error and one `config` event per effective setting emit today.
 The separate-process channel exposes the ring as `EVENTS <after-sequence>`,
 which returns a base64 JSON array so a host can poll without a second protocol.
-The shell subscribes in-process, polls the same command for the separate
-process, and mirrors events into Serilog and Activity. Warning and error
+The shell polls that command and mirrors events into Serilog and Activity; the
+native validation library can subscribe in-process. Warning and error
 events also become shell toasts; the event level and code decide both. A crash
 event is written beside the dump because the ring dies with the process.
 
@@ -408,9 +409,10 @@ can describe its own exit:
 void xgrid_core_set_crash_directory(const char *directory);
 ```
 
-An in-process run sets the folder through this call before `xgrid_core_start`
-(the loaded library's C runtime does not observe the shell's environment); a
-separate-process run passes `XGRID_CRASH_DIR` instead. Windows writes a minidump
+The native validation library sets the folder through this call before
+`xgrid_core_start` (the loaded library's C runtime does not observe the shell's
+environment); the separate process passes `XGRID_CRASH_DIR` instead. Windows
+writes a minidump
 through `MiniDumpWriteDump` and a `.txt` summary; Linux and macOS write a
 backtrace summary and re-raise the signal so the OS core-dump policy still
 applies. The shell only names the folder and logs the newest file. Setting
@@ -478,9 +480,8 @@ offset and the guest frame number. Replay applies those samples at the same
 virtual times, so pause, frame step and fast-forward stay aligned. Playback
 holds the final sample until stopped. The `.xgin` header and sample layout are
 documented in [Input recording and replay](../guides/input-recording.md); the
-in-process shell inspects the header before starting a replay. A matching save
-state supplies the machine state; the input file does not contain RAM or
-devices.
+shell inspects the header before starting a replay. A matching save state
+supplies the machine state; the input file does not contain RAM or devices.
 
 ### Separate-process control channel
 
@@ -489,8 +490,8 @@ devices.
 `127.0.0.1`, writes the port to the file and accepts one authenticated client.
 Commands are LF-terminated text lines; string arguments and error text use
 base64 so paths and names need no escaping. The channel decodes each line into
-the same command dispatcher as the in-process shell for pause/resume, frame
-step, speed, snapshot save/load/delete/refresh/status/list, disc
+the same command dispatcher as the native validation library for pause/resume,
+frame step, speed, snapshot save/load/delete/refresh/status/list, disc
 load/eject/status, `MEDIA PROBE`/`MEDIA BROWSE`, `RECORD`, `REPLAY`, `INPUT`,
 `MEMORY`, `DISPLAY`, `CONFIG` and `EVENTS`. It is not a second emulation path and never
 carries the picture; recording and screenshots sample the core's own frame, and
@@ -586,8 +587,8 @@ bash scripts/build-native-xemu.sh
 ```
 
 Output: `xemu/dist/XGridCore`, `xemu/dist/xgrid-core.json` and
-`xemu/dist/LICENSE.txt`. This is the standalone core; the in-process
-`xgrid_core` library and its save-state ABI are Windows-only.
+`xemu/dist/LICENSE.txt`. This is the standalone core; the `xgrid_core`
+validation library is Windows-only.
 
 ### Upstream baseline
 

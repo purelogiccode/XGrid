@@ -80,7 +80,7 @@ Unlimited.
 tearing and prefer a stable scanout to the lowest input latency.
 
 The game view badge and Activity page show the active limit and skip state.
-Changes apply live in both hosting modes.
+Changes apply live through the control channel.
 
 ## Fast-forward
 

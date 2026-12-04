@@ -80,9 +80,9 @@ The core applies these in its final blit, after the Xbox DAC palette:
   centred with black borders. It overrides stretch fit.
 - **Overscan crop** - hides up to 20% of every edge, like a television.
 
-An in-process core applies changes live. Screenshots and recordings include the
-colour and overscan settings; integer scaling only changes the window
-presentation.
+The core applies changes live through the control channel. Screenshots and
+recordings include the colour and overscan settings; integer scaling only
+changes the window presentation.
 
 ## Fullscreen
 
@@ -100,9 +100,9 @@ it.
 ## Screenshots and statistics
 
 **F8** saves a PNG to `<data>/screenshots/`. The core captures its own picture
-in both hosting modes, through the ABI in-process and the control channel in a
-separate process. Only when no console is running does the shell capture its own
-window. Use **View → Screenshots** to browse the gallery page; click a capture
+and the shell requests it through the control channel. Only when no console is
+running does the shell capture its own window. Use **View → Screenshots** to
+browse the gallery page; click a capture
 to open it or use **Refresh** to re-read the folder.
 
 **Settings → Graphics → Diagnostics Overlay** (or **View → Diagnostics Overlay**)

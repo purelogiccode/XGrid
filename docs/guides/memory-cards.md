@@ -61,11 +61,8 @@ moment may be incomplete. Export after the game has finished saving.
 
 Cards configured on the page are written to the generated `xemu.toml` as
 `[input.peripherals.portN]` entries and are present at the next launch. In a
-running session:
-
-- **In-process** attaches and ejects through the core ABI.
-- **Separate process** sends the same operations over the local control
-  channel. The card contents are still read by the shell for browsing.
+running session the shell sends attach and eject operations over the local
+control channel. The card contents are still read by the shell for browsing.
 
 The shell supplies its own pads on Windows, so a card can attach to any of the
 four players even when no physical Xbox controller is connected.

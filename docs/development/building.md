@@ -111,7 +111,8 @@ The script:
 - enters the MINGW64 environment;
 - runs xemu's `build.sh` with a local `make`→`ninja` shim;
 - builds `XGridCore.exe`;
-- builds `xgrid_core.dll` from the same objects for in-process hosting;
+- builds `xgrid_core.dll` from the same objects as a native validation
+  artifact for the direct-load checks;
 - builds `qemu-img`/`qemu-io` for media checks;
 - copies runtime DLLs into `xemu/dist/`;
 - writes `xemu/dist/xgrid-core.json` with the compiled renderers and audio
@@ -177,10 +178,10 @@ renderer/audio manifest beside the core. Use `-j N` to set the job count and
 present; pass `--no-vulkan` for an OpenGL-only core. The Vulkan presenter
 supports X11 and Wayland when `wayland-client` is installed at build time.
 
-The Linux build is the standalone core. The in-process `xgrid_core` library and
-four save-state slots remain Windows-only; on Linux the shell launches the core
-as a separate process. The core keeps its own top-level game window on every
-host, and host pad input uses the portable shared input sink where supported.
+The Linux build is the standalone core. The `xgrid_core` validation library is
+Windows-only; the product shell launches the core as a separate process on every
+host. The core keeps its own top-level game window on every host, and host pad
+input uses the portable shared input sink where supported.
 `--headless` uses the POSIX display sink. The recipe is tested on Ubuntu 22.04
 with SDL3 3.4.20, also under WSL2/WSLg.
 
@@ -273,8 +274,8 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 - `scripts/build-linux-appimage.sh` turns a published Linux frontend directory
   into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
-- The in-process core and the Windows display sink are Windows-only for the
-  normal shell UI. The core opens its own top-level window on every host; the
+- The Windows display sink and the `xgrid_core` validation library are
+  Windows-only. The core opens its own top-level window on every host; the
   shell does not reparent it. Host pads travel through the portable input sink
   where supported (Windows and Linux X11); Wayland and macOS use the core's SDL
   input. The shell still owns

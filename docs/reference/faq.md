@@ -34,13 +34,12 @@ supply your own legally obtained files.
 Windows 10/11 x64 and ARM64 have the full shell integration. The Linux x64 and
 ARM64 archives/AppImages and the macOS Apple Silicon DMG bundle the standalone
 core. The core opens its own game window on every platform. Save states,
-pause/step, speed, disc swap and screenshots reach it through the local control
-channel; video/input recording, instant replay and guest memory still need the
-Windows in-process core.
+pause/step, speed, disc swap, screenshots, video/input recording, instant replay
+and guest memory all reach it through the local control channel.
 
 ## Can I record video or save an instant replay?
 
-Yes, in both hosting modes. Press `F9` to start or stop an MP4 video recording
+Yes, through the control channel. Press `F9` to start or stop an MP4 video recording
 (MJPEG AVI without x264) and `Ctrl+F9` to save the last moments from the core's
 replay buffer. Files go to `<data>/recordings/`. Recording includes the core's
 audio; the core samples its own picture and the shell never receives it. See
@@ -200,9 +199,8 @@ direct-link settings. See [Network play](../guides/network-play.md).
 ## Can I swap discs while the console is running?
 
 Yes. Use `Ctrl+O`, the toolbar **Open** button, or click another Library game.
-`Ctrl+E` ejects. Both hosting modes support live disc changes through the core
-control channel; if the channel is unavailable, power off before changing the
-disc.
+`Ctrl+E` ejects. Live disc changes go through the core control channel; if the
+channel is unavailable, power off before changing the disc.
 
 ## How do I update?
 

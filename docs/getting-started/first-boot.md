@@ -28,15 +28,14 @@ boot.
 | **Hard-disk image** | Your Xbox HDD image (raw or qcow2). Empty looks beside the core. |
 | **Default disc image** | Optional ISO/XISO, CHD, CCI or ZAR inserted at power-on when no game is selected. |
 | **Guest memory** | 64 MB for a retail console, 128 MB for a debug kit, 256 MB for experimental use. |
-| **Core hosting** | **Separate process** (the product path). The legacy in-process path is developer-only. |
 
 Click **Save settings** at the top of the page (or press `Ctrl+S` while the
 Settings page is open).
 
-> **The separate process carries core-side screenshots, video/input recording,
-> instant replay and guest memory over the local control channel.** Save states,
-> pause/step, speed and live disc changes use the same channel. On Linux and
-> macOS the core always runs as a separate process with its own window.
+> **The core runs as a separate process.** Core-side screenshots, video/input
+> recording, instant replay and guest memory travel over the local control
+> channel, as do save states, pause/step, speed and live disc changes. On Linux
+> and macOS the core always runs as a separate process with its own window.
 
 ## 3. Add your games
 

@@ -3,9 +3,8 @@
 XGrid saves console screenshots as PNG files in the shell's data folder. The
 capture path depends on who owns the picture:
 
-- the **core** captures its own frame and writes the PNG in both hosting modes
-  (through the ABI in-process and the control channel in a separate process),
-  without the shell reading or copying pixels;
+- the **core** captures its own frame and writes the PNG, requested through the
+  control channel, without the shell reading or copying pixels;
 - when no console is running, the shell captures the whole window instead.
 
 Either way the file is a normal PNG that opens in any image viewer.
@@ -46,7 +45,7 @@ log is under `%LOCALAPPDATA%\XGrid\logs`.
 
 | Capture path | Pattern |
 | --- | --- |
-| Core picture (both hosting modes) | `xemu-YYYY-MM-DD-HH-MM-SS.png` |
+| Core picture (control channel) | `xemu-YYYY-MM-DD-HH-MM-SS.png` |
 | Shell canvas/window capture | `screenshot-YYYYMMDD-HHMMSS.png` |
 
 Two shell captures taken in the same second get `-1`, `-2` and so on. The

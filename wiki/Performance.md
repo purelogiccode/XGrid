@@ -42,8 +42,7 @@ Lower **Internal resolution scale** first when frames are slow:
   burst. Use it when a title cannot quite hold the limit.
 - **Vertical sync**: off by default for latency; enable only to stop tearing.
 
-An in-process core applies pacing live. A separate core process receives the
-values at launch, so relaunch after changing them.
+The core applies pacing live through the control channel.
 
 ## Recording and instant replay
 

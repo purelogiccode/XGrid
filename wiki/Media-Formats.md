@@ -52,8 +52,8 @@ in a disc image.
 ## Disc swap
 
 While the console runs, `Ctrl+O`, the toolbar **Open** button or another Library
-game inserts a new disc. `Ctrl+E` ejects. Both work in-process and through the
-separate-process control channel.
+game inserts a new disc. `Ctrl+E` ejects. Both go through the core's local
+control channel.
 
 ## Format matrix
 

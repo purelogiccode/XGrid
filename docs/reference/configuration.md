@@ -150,7 +150,6 @@ The shell writes indented JSON. The main fields are:
 | `AutoSaveStateOnPause` | Write the automatic session snapshot when the console pauses. |
 | `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
 | `ApplyPatches` | Apply matching user-supplied JSON patch files from `patches/` after a game starts. |
-| `CoreHosting` | `process` (the product path). `in-process` is a developer-only legacy path gated by `XGRID_ALLOW_INPROCESS_CORE=1`. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
 | `Recording` | Instant-replay switch, recording/replay frame rate, video quality and replay length. |
@@ -248,10 +247,10 @@ channel returns the effective values as JSON with the winning source, and the
 core emits one `config` event per setting.
 
 The presentation filter, frame-rate limit, frame-skip choice, overlays and host
-audio selection can also be selected through the in-process `DISPLAY` and
-`AUDIO` commands, or through the `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`,
-`XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY` and `XGRID_DIAGNOSTIC_OVERLAY`
-environment variables for a separate core process.
+audio selection can also be selected through the `DISPLAY` and `AUDIO` commands
+over the control channel, or through the `XGRID_PRESENT_FILTER`,
+`XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY` and
+`XGRID_DIAGNOSTIC_OVERLAY` environment variables at launch.
 
 ### Core capability manifest
 
@@ -327,7 +326,7 @@ Chihiro launch uses `chihiro_snapshots.qcow2` instead. See
 xemu-YYYY-MM-DD-HH-MM-SS.png
 ```
 
-The core writes the console picture in both hosting modes. When no console runs,
+The core writes the console picture through the control channel. When no console runs,
 or when the core does not answer the request, the shell captures its own window:
 
 ```text

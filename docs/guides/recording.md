@@ -5,9 +5,9 @@ the core encodes H.264 and writes a standard MP4 file; a build without x264
 falls back to MJPEG AVI 1.0. The shell only chooses the file name and settings;
 it never receives, copies or re-encodes the picture.
 
-Recording and instant replay work in **both hosting modes**. The core always
-captures its own picture; a separate core process receives only the destination
-path and settings over the local control channel. There is no shell-side
+Recording and instant replay work through the control channel. The core always
+captures its own picture; the shell sends only the destination path and
+settings. There is no shell-side
 capture.
 
 ## Record a video

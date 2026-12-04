@@ -50,10 +50,9 @@ The same fields stay available in **Settings → System**:
 1. Set **BIOS image**, **MCPX boot ROM**, **EEPROM image** and **Hard-disk
    image**.
 2. Leave **Guest memory** at 64 MB for a retail console (128 MB debug kit, 256 MB experimental).
-3. Keep **Core hosting** at **In-process (recommended)** on Windows.
-4. Click **Save settings**.
-5. Open **Settings → Library** and add your game folders.
-6. Open **Library** and double-click a game tile (or press **Enter**).
+3. Click **Save settings**.
+4. Open **Settings → Library** and add your game folders.
+5. Open **Library** and double-click a game tile (or press **Enter**).
 7. To boot the dashboard without a disc, use **Emulation → Power On / Off**
    (or press **F5**).
 

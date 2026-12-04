@@ -92,7 +92,6 @@ public static class XemuLaunchPlan
         return new XemuLaunchSettings
         {
             CorePath = core ?? string.Empty,
-            HostMode = settings.CoreHosting,
             Machine = chihiro ? XemuLaunchSettings.MachineChihiro : XemuLaunchSettings.MachineXbox,
             BootRomPath = Resolve(settings.McpxRomPath, firmwareDirectory, "mcpx_1.0.bin"),
             FlashRomPath = chihiro
@@ -209,7 +208,7 @@ public static class XemuLaunchPlan
             FrameRateLimit = settings.Graphics.FrameRateLimit,
             FrameSkip = settings.Graphics.FrameSkip,
             WorkingDirectory = workingDirectory,
-            // The core writes in-process captures; the shell only lists them.
+            // The core writes its own captures; the shell only lists them.
             ScreenshotDirectory = Path.Combine(
                 Path.GetDirectoryName(workingDirectory) ?? workingDirectory,
                 ScreenshotNaming.FolderName),

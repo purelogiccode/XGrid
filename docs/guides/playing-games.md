@@ -50,8 +50,8 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
 - Choosing the running title again returns to its picture instead of swapping
   the disc.
 
-Live disc insertion works in-process and through the separate-process control
-channel. If the channel is unavailable, power off before changing the disc.
+Live disc insertion goes through the control channel. If the channel is
+unavailable, power off before changing the disc.
 
 ## Network play
 
@@ -72,8 +72,7 @@ host/join flow, the DHCP bridge and troubleshooting.
   paused.
 - Press **P** again to resume.
 
-Pause and frame step work in-process and through the separate-process control
-channel.
+Pause and frame step go through the control channel.
 
 ## Fast-forward
 
@@ -82,8 +81,7 @@ Press it again to return to 1×. The status bar shows **Running 4x** while it is
 active.
 
 The core scales the guest clock and the vblank pace together, so guest timers,
-the Xbox TSC and the picture all run four times faster. Fast-forward works in
-both hosting modes: in-process through the core ABI, and a separate process
+the Xbox TSC and the picture all run four times faster. Fast-forward goes
 through the control channel, with the registered speed message on the core
 window as a fallback. The game window handles `Space` itself and mirrors the
 reported pace to the shell; the shell's menu and controller shortcut also work
@@ -104,7 +102,7 @@ While the console runs:
 The core changes the block medium on its own loop, so the guest sees a tray
 cycle rather than a reboot. Multi-disc games that ask for the next disc accept
 the swap directly. The separate process carries the request over the control
-channel; the legacy in-process path uses the command dispatcher.
+channel.
 
 ## Save states
 
@@ -116,7 +114,7 @@ the toolbar, or the **Emulation** menu. See [Save states](save-states.md).
 
 Press `F8`, use **Shot** in the game view header, or use
 **View → Save Screenshot**. The core writes a PNG of the console picture to
-`<data>/screenshots/` in both hosting modes. With no running console, or if the
+`<data>/screenshots/` through the control channel. With no running console, or if the
 core does not answer, the shell captures its own window instead.
 
 Open the folder with **View → Open screenshots folder** or **File → Open
@@ -129,7 +127,7 @@ recording (MJPEG AVI without x264); the same command stops it. Press `Ctrl+F9`
 or use **View → Save Instant Replay** to write the last 30 seconds from the
 core's replay buffer. Files go to `<data>/recordings/`.
 
-Recording and instant replay work in both hosting modes because the core
+Recording and instant replay work through the control channel because the core
 samples its own picture; the shell never receives it. The recording includes
 the core's mixed audio. See
 [Video recording and instant replay](recording.md).
@@ -165,8 +163,8 @@ Settings under **Settings → System → Session** control the edges of a sessio
 | **Autosave when paused** | Write the automatic snapshot when the console pauses. |
 | **Autosave interval** | Write the automatic snapshot every 1 to 120 minutes while the console runs; Off disables the timer. |
 
-The automatic snapshot needs save-state control (in-process or the
-separate-process channel) and a writable HDD image.
+The automatic snapshot needs save-state control over the control channel and a
+writable HDD image.
 
 ## FPS and diagnostics
 

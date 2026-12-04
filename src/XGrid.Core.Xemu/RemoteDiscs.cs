@@ -3,9 +3,9 @@ using System;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// Disc changes for a separate core process. The core owns the block backend
+/// Disc changes for the separate core process. The core owns the block backend
 /// and tray cycle; this service sends the request over the local control
-/// channel and reads the same status values as the in-process ABI.
+/// channel and reads the status values from the protocol.
 /// </summary>
 internal sealed class RemoteDiscs : ICoreDiscs
 {

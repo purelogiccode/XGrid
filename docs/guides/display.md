@@ -136,11 +136,10 @@ palette, so the shell still never receives, copies or filters a frame.
 - **Overscan crop** removes up to 20% from every picture edge, simulating a
   television that hides the outer frame.
 
-Colour and geometry changes apply live in both hosting modes; the shell sends
-the values over the in-process `DISPLAY` commands or the control channel.
-Screenshots and recordings use the same final-blit shader, so they include the
-colour adjustments and overscan crop. Integer scaling affects the windowed
-presentation only.
+Colour and geometry changes apply live; the shell sends the values over the
+control channel. Screenshots and recordings use the same final-blit shader, so
+they include the colour adjustments and overscan crop. Integer scaling affects
+the windowed presentation only.
 
 ## Fullscreen
 
@@ -173,10 +172,9 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 **F8** (or **View → Save Screenshot**) saves a PNG of the console picture to
 `<data>/screenshots/`.
 
-- The core writes the capture itself (`xemu-YYYY-MM-DD-HH-MM-SS.png`): through
-  the control channel in the default separate process, or through the command
-  dispatcher in the developer-only in-process path. The game window's picture is
-  captured without the shell reading frames.
+- The core writes the capture itself (`xemu-YYYY-MM-DD-HH-MM-SS.png`) through
+  the control channel. The game window's picture is captured without the shell
+  reading frames.
 - Only when no console is running does the shell capture its own window
   (`screenshot-YYYYMMDD-HHMMSS.png`).
 
@@ -197,13 +195,12 @@ same composed texture; the shell never receives frames. See
 - **P** (or **Emulation → Pause / Resume**) stops the machine on the next frame
   boundary and keeps the last picture on screen with a **Paused** badge.
 - **F10** advances exactly one frame while paused.
-- **Space** toggles 4× fast-forward while a game runs. It works in both hosting
-  modes: in-process through the core ABI, and a separate process through the
-  control channel, with the core window's registered speed message as a
-  fallback. The game window handles the core's keyboard shortcuts; the shell
+- **Space** toggles 4× fast-forward while a game runs. The shell sends the change
+  through the control channel, with the core window's registered speed message as
+  a fallback. The game window handles the core's keyboard shortcuts; the shell
   keeps its own menu and controller shortcuts.
 
-Pause and frame step work in both hosting modes through the core control
+Pause and frame step work through the control channel through the core control
 channel. See [Playing games](playing-games.md).
 
 ## FPS, diagnostics and pacing
@@ -222,7 +219,7 @@ in screenshots.
   audio mode, format, queued frames and underruns, texture uploads, surface
   download/upload traffic and surface-to-texture fallbacks.
 
-Both toggles apply live in both hosting modes. The shell's **Activity** page
+Both toggles apply live through the control channel. The shell's **Activity** page
 shows the same counters as text.
 
 **Frame-rate limit** caps presented frames per second. **Unlimited** keeps the
@@ -239,7 +236,7 @@ at the next interval, trading smoothness for a lighter, more even render load.
 The option has no effect while the limit is **Unlimited**.
 
 The shell only selects these values; pacing and skipping run in the core's
-render loop. Changes apply live in both hosting modes.
+render loop. Changes apply live through the control channel.
 
 ## Performance notes
 

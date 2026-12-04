@@ -35,22 +35,22 @@ and renderers.
 | Sega Chihiro netboot `.bin` images | Supported with the Chihiro machine; firmware and a FATX netboot image are required |
 | Sega Chihiro GD-ROM sources | Supported through **File → Open Chihiro GD-ROM...**; cue/bin, CHD, ZIP and XBOXOG ISO are prepared and cached on first launch, and a GD-ROM needs its MAME key ZIP |
 | Chihiro cabinet controls, cards and force feedback | Supported; see [Chihiro controls](../guides/chihiro-controls.md) |
-| Four save-state slots | Supported in-process and through the separate-process control channel |
-| Xbox memory units (XMU) | Supported: 8 MB FATX images, attach/eject in both hosting modes, browse, export and edit |
+| Four save-state slots | Supported through the core control channel |
+| Xbox memory units (XMU) | Supported: 8 MB FATX images, attach/eject through the control channel, browse, export and edit |
 | Memory-unit save management | Import, new folder, rename and delete (folders recursively) for one entry at a time; the card must be ejected while the image is rewritten |
-| Automatic session save/resume | Supported in both hosting modes; a crash-safe rotating `xgrid-session`/`xgrid-session-backup` pair, written on exit, pause or a configured interval |
-| Pause, frame step and speed | Supported in both hosting modes |
+| Automatic session save/resume | Supported through the control channel; a crash-safe rotating `xgrid-session`/`xgrid-session-backup` pair, written on exit, pause or a configured interval |
+| Pause, frame step and speed | Supported through the control channel |
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
 | Core FPS and diagnostics overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |
 | EEPROM region/language/video profile | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
 | Per-title override (memory, renderer, filters) | Supported |
-| Disc swap while running | Supported in-process and through the separate-process control channel |
+| Disc swap while running | Supported through the core control channel |
 | Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
-| Console screenshots | Core-side on every host (ABI or control channel); the shell captures its whole window only when no console is running |
-| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture in both hosting modes; video recordings include the core's mixed audio |
+| Console screenshots | Core-side on every host through the control channel; the shell captures its whole window only when no console is running |
+| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture through the control channel; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
 | macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, fan draws are converted to triangle lists, and texture component swizzles use the pixel shader when image-view remapping is unavailable. The sampler cap still limits the 3D path |
@@ -77,10 +77,10 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the fully integrated host** | The separate process is the product path on every host. The legacy in-process path is Windows-only and developer-gated. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
-| **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, instant replay, input recording and guest memory work through the separate process's local control channel; the legacy in-process path uses the command dispatcher. |
-| **Presentation settings** | Presentation filters, colour/geometry and pacing apply live in both hosting modes; the initial values also come from the generated configuration. |
-| **QEMU state is single-use in-process** | The legacy in-process path hosts one machine per shell. The default separate process starts a fresh machine every time; the in-process path is developer-only. |
+| **Windows is the fully integrated host** | The separate process is the product path on every host. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
+| **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, instant replay, input recording and guest memory work through the separate process's local control channel. |
+| **Presentation settings** | Presentation filters, colour/geometry and pacing apply live; the initial values also come from the generated configuration. |
+| **QEMU state is single-use in the native test library** | The `xgrid_core.dll` validation artifact hosts one machine per process. The product starts a fresh core process for every session. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |
 | **Network play scope** | Two XGrid instances can share one Ethernet segment through the lobby for Xbox System Link, or carry a two-cabinet Chihiro link through the lobby's TCP relay. This is not Xbox Live and does not provide deterministic lockstep. Three- or four-cabinet Chihiro links remain LAN/direct only. |
 | **Chihiro GD-ROM launch is cached** | The ported machine boots FATX images, not a GD-ROM drive. **File → Open Chihiro GD-ROM...** decrypts a cue/bin set, CHD, ZIP or XBOXOG ISO into `<data>/chihiro-cache/` on first launch and reuses it afterwards. A Redump/CHD source needs its MAME key ZIP; standalone conversion is still available in Settings or the CLI. |

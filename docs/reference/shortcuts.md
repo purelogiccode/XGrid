@@ -9,7 +9,7 @@
 | `F10` | Step one frame while paused |
 | `F6` | Quick save to the selected slot |
 | `F7` | Quick load from the selected slot |
-| `F8` | Save a screenshot (core picture in-process, core canvas otherwise; whole window only with no console) |
+| `F8` | Save a screenshot (core picture through the control channel; whole window only with no console) |
 | `F9` | Start or stop a core-side MP4 video recording (MJPEG AVI without x264) |
 | `Ctrl+F9` | Save the last moments from the core's instant-replay buffer |
 | `F11` | Toggle fullscreen: the running game's own window, or the shell when no game is running |
@@ -21,9 +21,8 @@
 | `Ctrl+S` | Save settings (Settings page only) |
 
 `P`, `F10`, `F6`, `F7`, `Space`, fullscreen, live disc swap, recording,
-instant replay, input recording and guest memory work in both hosting modes; the
-separate process reaches them through the local control channel. Screenshots
-work in both modes, and the core always writes them from its own picture.
+instant replay, input recording and guest memory work through the control
+channel. Screenshots are written by the core from its own picture.
 `Space` is ignored while a text field has focus, so it can still type a space.
 
 The core's game window also handles `F11` and `Alt+Enter` itself when it has

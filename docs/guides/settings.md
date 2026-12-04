@@ -70,7 +70,7 @@ saving.
 | --- | --- |
 | **Power on when XGrid starts** | Boot the configured disc or dashboard as soon as the window opens. A first run still asks for firmware first; a command-line autostart wins. |
 | **Keep XGrid open after power off** | Leave the shell on the game library after a normal shutdown. Turn off to close XGrid after power off. A faulted core stays open so the error is visible. |
-| **Save state before power off** | Write the automatic session snapshot before Power off, Stop or window close. The snapshot rotates between two generations so an interrupted save keeps the previous state. Works in-process and through the separate-process control channel. |
+| **Save state before power off** | Write the automatic session snapshot before Power off, Stop or window close. The snapshot rotates between two generations so an interrupted save keeps the previous state. Works through the core control channel. |
 | **Resume the saved session** | Restore the current session generation when Power On / Off starts the dashboard. A successful resume deletes both generations so they are not restored twice. Launching a game from the Library starts it fresh. |
 | **Autosave when paused** | Write the automatic session snapshot when the console pauses, so an unexpected exit does not lose the current play session. |
 | **Autosave interval** | Write the automatic session snapshot every 1 to 120 minutes while the console runs. **Off** disables the timer. A pause save restarts the interval. |
@@ -86,11 +86,9 @@ saving.
 | --- | --- |
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
-| **Core hosting** | **Separate process** is the product path: it starts a new machine every time, isolates a core crash, and reaches playback, save states, disc changes, memory units, recording, instant replay, input recording and guest memory through the local control channel. The legacy in-process library is Windows-only and developer-gated. |
 
-> Presentation filters, colour, geometry and pacing apply live in both modes.
-> On Linux and macOS the core always runs as a separate process with its own
-> window.
+> Presentation filters, colour, geometry and pacing apply live.
+> The core runs as a separate process on every host, with its own game window.
 
 ## Graphics
 
@@ -192,7 +190,7 @@ Per-title patches:
   `patches` folder and opens from **Patches folder**.
 - Files match by XBE title ID and an optional certificate version; see
   [Per-title patches](patches.md).
-- Patches work in both hosting modes.
+- Patches work through the control channel.
 
 ## Library
 
@@ -254,7 +252,7 @@ platforms. **Save settings** persists the choice.
 - Failed writes are reported in the Activity log.
 - Settings apply on the next power-on; a running core keeps its generated
   configuration. The presentation filter, colour/geometry, frame-rate limit and
-  frame-skip choice are the exceptions: both hosting modes apply them live.
+  frame-skip choice are the exceptions: the control channel applies them live.
 - Invalid values are repaired on load: RAM is 64, 128 or 256, scale is clamped to
   1–8, unknown renderers fall back to OpenGL, unknown filters fall back to
   nearest, and empty override rows are dropped.

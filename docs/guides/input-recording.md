@@ -5,9 +5,8 @@ Recording and replay run in the core, which samples the same `XGDI` records the
 guest reads and applies the recorded samples at the same emulated times. The
 shell only chooses the file and asks the core to start or stop.
 
-Input recording works in **both hosting modes**. The core samples the pad
-stream it already reads; a separate core process receives only the destination
-path over the local control channel.
+Input recording works through the control channel. The core samples the pad
+stream it already reads; the shell sends only the destination path.
 
 ## Record input
 

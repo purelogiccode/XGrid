@@ -12,7 +12,7 @@
 | **EEPROM** | 256-byte console configuration storage. |
 | **Frame sink** | Shared-memory path used by headless runs to count rendered frames. The shell never presents it. |
 | **HRTF** | Head-related transfer function; spatial audio filtering. |
-| **In-process** | Hosting mode where the core library runs inside the shell process. The separate process exposes the same operations over the loopback control channel. |
+| **In-process** | Historical hosting mode where the core library ran inside the shell process. The product now uses a separate core process and the loopback control channel. |
 | **Input sink** | Shared-memory path where the shell publishes pad records and the core returns XID rumble output. |
 | **ISO/XISO** | An XDVDFS disc image; optimized or full Redump. |
 | **JVS** | JAMMA Video Standard; the Chihiro cabinet's control and I/O bus. |

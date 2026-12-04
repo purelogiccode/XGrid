@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// Save states for a separate core process. The core still owns the QEMU
+/// Save states for the separate core process. The core still owns the QEMU
 /// snapshot store and performs the save/load on its main loop; this service
-/// only sends the request and polls the same status the in-process ABI uses.
+/// only sends the request and polls the protocol status.
 /// </summary>
 internal sealed class RemoteSaveStateService : ISaveStateService
 {

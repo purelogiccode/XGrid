@@ -112,18 +112,6 @@ public sealed class EmulatorSettings
     /// <summary>The largest automatic session autosave interval in minutes.</summary>
     public const int MaxAutoSaveIntervalMinutes = 120;
 
-    /// <summary>
-    /// Gets or sets the core hosting mode: <c>process</c> runs the core beside
-    /// the shell. <c>in-process</c> is a developer-only legacy path.
-    /// </summary>
-    public string CoreHosting { get; set; } = CoreHostingProcess;
-
-    /// <summary>Hosting mode that loads the core into the shell's process.</summary>
-    public const string CoreHostingInProcess = "in-process";
-
-    /// <summary>Hosting mode that runs the core as a separate process.</summary>
-    public const string CoreHostingProcess = "process";
-
     /// <summary>Gets the number of memory-unit slots (four players, A and B).</summary>
     public const int MemoryCardSlotCount = 8;
 
@@ -381,7 +369,6 @@ public sealed class EmulatorSettings
             ResumeStateOnStart = ResumeStateOnStart,
             AutoSaveStateOnPause = AutoSaveStateOnPause,
             AutoSaveStateIntervalMinutes = AutoSaveStateIntervalMinutes,
-            CoreHosting = CoreHosting,
             Filter = Filter,
             ApplyPatches = ApplyPatches,
             MemoryCards = NormalizeMemoryCards(MemoryCards),
@@ -459,7 +446,6 @@ public sealed class EmulatorSettings
             AutoSaveStateIntervalMinutes,
             0,
             MaxAutoSaveIntervalMinutes);
-        CoreHosting = CoreHostingProcess;
         Filter = XemuPresentationFilter.Normalize(Filter);
         MemoryCards = NormalizeMemoryCards(MemoryCards);
         Input = NullSafe.Value(Input, new InputSettings());

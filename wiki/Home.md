@@ -52,9 +52,8 @@ display/input plumbing, screenshots and packaging.
   NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI,
   IDE/ATAPI, USB/OHCI, SMBus.
 - **Shell:** Library, automatic game view, Settings, Activity, About.
-- **Hosting:** in-process `xgrid_core.dll` on Windows; separate process on Linux
-  and as the fallback, with a local control channel for playback, save states,
-  disc changes and memory units.
+- **Hosting:** separate core process with its own game window, driven by a local
+  control channel for playback, save states, disc changes and memory units.
 - **Media:** ISO/XISO (optimized or full Redump), compressed CHD, CCI, ZArchive
   (entry form or file tree), raw/qcow2 HDD.
 - **Display:** core-owned picture, presentation filters, colour adjustments,
@@ -72,7 +71,7 @@ display/input plumbing, screenshots and packaging.
 - **Patches:** user-supplied JSON per-title patches matched by XBE title ID and
   certificate version.
 - **Tooling:** RAM-only guest memory read/write and a polling change hash
-  through the in-process ABI, plus core-side input recording and replay.
+  through the control channel, plus core-side input recording and replay.
 - **Network play:** two-player Xbox System Link through the lobby, with local
   DHCP/ARP bridging and direct-or-relay UDP transport; a two-cabinet Chihiro
   link uses the lobby TCP relay.

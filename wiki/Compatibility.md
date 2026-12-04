@@ -10,10 +10,9 @@ titles and the packaged bundles:
 - macOS Apple Silicon: **3/3** (the tested subset)
 
 The Windows tests also covered `START`/`A` input, and save-state slot 1
-save/load passed on both Windows architectures. Linux and macOS use the
-separate-process core and reach save states, pause/step, speed and disc changes
-through the local control channel. Video/input recording and guest memory still
-require the in-process core.
+save/load passed on both Windows architectures. Every host uses the
+separate-process core and reaches save states, pause/step, speed, disc changes,
+video/input recording and guest memory through the local control channel.
 
 The full table, host details and reproduction commands are in
 [Compatibility matrix](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md).

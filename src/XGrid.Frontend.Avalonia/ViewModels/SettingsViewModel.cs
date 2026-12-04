@@ -587,9 +587,6 @@ public sealed partial class SettingsViewModel : PageViewModel
     private int _ramMb = 64;
 
     [ObservableProperty]
-    private KeyedOption? _selectedCoreHosting;
-
-    [ObservableProperty]
     private bool _powerOnAtStartup;
 
     [ObservableProperty]
@@ -751,10 +748,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         : base(shell)
     {
         FilterOptions = [.. XemuPresentationFilter.All.Select(item => new KeyedOption(item.Key, item.Label))];
-        CoreHostingOptions =
-        [
-            new KeyedOption(EmulatorSettings.CoreHostingProcess, "Separate process"),
-        ];
         GamepadSourceOptions =
         [
             .. GamepadSources.All.Select(source => new KeyedOption(source.ToString(), GamepadSources.DisplayName(source))),
@@ -805,9 +798,6 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets the guest RAM choices.</summary>
     public IReadOnlyList<int> RamOptions { get; } = [64, 128, 256];
-
-    /// <summary>Gets the selectable core hosting modes.</summary>
-    public IReadOnlyList<KeyedOption> CoreHostingOptions { get; }
 
     /// <summary>Gets the selectable presentation filters.</summary>
     public IReadOnlyList<KeyedOption> FilterOptions { get; }
@@ -1430,9 +1420,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         _loadingAudioSettings = false;
         AudioDevice = settings.Audio.Device;
         RefreshAudioDevices();
-        SelectedCoreHosting = CoreHostingOptions.FirstOrDefault(
-            option => string.Equals(option.Key, settings.CoreHosting, StringComparison.Ordinal))
-            ?? CoreHostingOptions[0];
         PowerOnAtStartup = settings.PowerOnAtStartup;
         StayOpenAfterPowerOff = settings.StayOpenAfterPowerOff;
         SaveStateOnExit = settings.SaveStateOnExit;
@@ -1572,7 +1559,6 @@ public sealed partial class SettingsViewModel : PageViewModel
             },
             Audio = BuildAudioSettings(),
             XemuCorePath = XemuCorePath.Trim(),
-            CoreHosting = SelectedCoreHosting?.Key ?? EmulatorSettings.CoreHostingProcess,
             PowerOnAtStartup = PowerOnAtStartup,
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,

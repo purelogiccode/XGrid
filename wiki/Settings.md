@@ -4,7 +4,7 @@ The Settings page is a draft editor. Change values, then click **Save settings**
 (or **Ctrl+S** while the page is open). Emulator settings apply on the next
 power-on; session stop/close choices apply immediately. The FPS overlay toggle
 applies immediately, and the presentation filter, frame-rate limit and frame-skip
-choice apply live with in-process hosting.
+choice apply live through the core control channel.
 
 ## System
 
@@ -50,8 +50,7 @@ returns to the Library.
 - **Keep XGrid open after power off** — stays on the game library.
 - **Save state before power off** - writes the automatic session snapshot. It
   rotates between `xgrid-session` and `xgrid-session-backup` so an interrupted
-  save keeps the previous state. Works in-process or through the
-  separate-process control channel.
+  save keeps the previous state. Works through the core control channel.
 - **Resume the saved session** - restores the current generation from Power
   On / Off and deletes both generations after a successful resume; launching a
   game from the Library starts fresh.
@@ -69,13 +68,10 @@ See [Network play](Network-Play).
 
 - **Emulator binary** - optional explicit core path.
 - **Guest memory** - 64 MB retail, 128 MB debug kit, 256 MB experimental.
-- **Core hosting** - **In-process (recommended, Windows)** enables save states,
-  pause/step, speed, disc swap, screenshots, video/input recording and guest
-  memory, but hosts one machine per shell.
-  **Separate process** can start a new machine every time, isolates a crash, and
-  reaches pause/step, speed, save states and disc changes through the local
-  control channel. Video/input recording and guest memory still need in-process
-  hosting.
+- **Core process** - the core always runs in its own process. It can start a new
+  machine every time, isolates a crash, and reaches pause/step, speed, save
+  states, disc changes, screenshots, video/input recording and guest memory
+  through the local control channel.
 
 ## Graphics
 
@@ -136,7 +132,8 @@ image path. Unset values inherit the global configuration.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
 `patches` folder, matched by XBE title ID and optional certificate version. See
-[Per-title patches](Patches). In-process hosting is required.
+[Per-title patches](Patches). Guest memory is reached through the core control
+channel.
 
 ## Library
 

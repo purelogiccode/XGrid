@@ -360,9 +360,6 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <summary>Gets the core process id, or 0 when it was never started.</summary>
     public int ProcessId => _process?.Id ?? 0;
 
-    /// <summary>Gets a value indicating whether the core shares the shell's process.</summary>
-    public bool IsInProcess => false;
-
     /// <summary>
     /// Gets the core's save-state controls. The requests travel over the local
     /// control channel and run on the core's own main loop.
@@ -536,8 +533,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             Path.Combine(_settings.WorkingDirectory, "dumps");
 
         // The core owns filtering and the overlay. The separate-process path
-        // passes the initial selection through the environment; a live change
-        // needs the in-process ABI.
+        // passes the initial selection through the environment; live changes
+        // travel over the control channel.
         startInfo.Environment["XGRID_PRESENT_FILTER"] = _settings.PresentationFilter;
         startInfo.Environment["XGRID_FPS_OVERLAY"] = _settings.FpsOverlay ? "1" : "0";
         startInfo.Environment["XGRID_DIAGNOSTIC_OVERLAY"] =

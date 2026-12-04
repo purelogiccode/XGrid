@@ -8,8 +8,8 @@ using Xunit;
 namespace XGrid.Core.Tests;
 
 /// <summary>
-/// Pins the in-process hosting seam: the DLL lookup, the shared extra
-/// arguments, and the one-machine-per-process contract.
+/// Pins the separate-process hosting seam: the process services and the shared
+/// extra arguments.
 /// </summary>
 public sealed class XemuCoreHostingTests : IDisposable
 {
@@ -19,38 +19,6 @@ public sealed class XemuCoreHostingTests : IDisposable
     {
         _root = Path.Combine(Path.GetTempPath(), "xgrid-core-hosting-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(_root);
-    }
-
-    [Fact]
-    public void TryLoad_ReturnsNullWithoutTheCoreLibrary()
-    {
-        string core = Path.Combine(_root, "XGridCore.exe");
-        File.WriteAllBytes(core, []);
-
-        Assert.Null(XemuInProcessCore.TryLoad(core, out string libraryPath));
-        Assert.Empty(libraryPath);
-    }
-
-    [Fact]
-    public void TryLoad_ReturnsNullForAnEmptyCorePath()
-    {
-        Assert.Null(XemuInProcessCore.TryLoad(string.Empty, out string libraryPath));
-        Assert.Empty(libraryPath);
-    }
-
-    [Fact]
-    public void InProcessCore_ExposesTheGuestMemoryContract()
-    {
-        Assert.True(typeof(ICoreMemory).IsAssignableFrom(typeof(XemuInProcessCore)));
-        Assert.Equal(1024 * 1024, XemuInProcessCore.MaxMemoryTransfer);
-    }
-
-    [Fact]
-    public void InProcessCore_TargetsTheCommandOnlyAbi()
-    {
-        // ABI 3 removed the per-feature exports: only the lifecycle, events,
-        // crash directory, guest memory and the command dispatcher remain.
-        Assert.Equal(3u, XemuInProcessCore.SupportedAbiVersion);
     }
 
     [Fact]

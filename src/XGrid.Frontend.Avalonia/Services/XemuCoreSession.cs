@@ -68,8 +68,8 @@ public sealed class XemuCoreSession : IDisposable
 
     /// <summary>
     /// Gets a value indicating whether the shell can read the core's current
-    /// speed. In-process uses the ABI; a separate process uses the control
-    /// channel, with the shared input section as a fallback.
+    /// speed. The control channel is the primary path; the shared input section
+    /// is the fallback.
     /// </summary>
     public bool HasSpeedReadback => _runtime?.Playback is not null || _input is not null;
 
@@ -92,9 +92,6 @@ public sealed class XemuCoreSession : IDisposable
     /// path, so the shell must not also poll or rumble host pads.
     /// </summary>
     public bool HasInputSink => _input is not null;
-
-    /// <summary>Gets a value indicating whether the core shares the shell's process.</summary>
-    public bool IsInProcess => _runtime?.IsInProcess == true;
 
     /// <summary>
     /// Gets the core's save-state controls, or null when the running core
@@ -205,7 +202,7 @@ public sealed class XemuCoreSession : IDisposable
         {
             window = runtime is XemuCoreProcess process
                 ? process.TryFindWindow()
-                : ((XemuInProcessRuntime)runtime).TryFindWindow();
+                : IntPtr.Zero;
         }
         catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
         {
@@ -245,27 +242,7 @@ public sealed class XemuCoreSession : IDisposable
             Log?.Invoke(this, "Four player pads are published to the core.");
         }
 
-        IXemuCoreRuntime runtime;
-        if (string.Equals(launch.HostMode, "in-process", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(
-                Environment.GetEnvironmentVariable("XGRID_ALLOW_INPROCESS_CORE"),
-                "1",
-                StringComparison.Ordinal))
-        {
-            XemuInProcessRuntime? inProcess = StartInProcess(launch);
-            if (inProcess is not null)
-            {
-                runtime = inProcess;
-            }
-            else
-            {
-                runtime = StartProcess(launch);
-            }
-        }
-        else
-        {
-            runtime = StartProcess(launch);
-        }
+        IXemuCoreRuntime runtime = StartProcess(launch);
 
         lock (_gate)
         {
@@ -435,46 +412,6 @@ public sealed class XemuCoreSession : IDisposable
         CoreEventReceived?.Invoke(this, coreEvent);
     }
 
-    private XemuInProcessRuntime? StartInProcess(XemuLaunchSettings launch)
-    {
-        XemuInProcessCore? core = XemuInProcessCore.TryLoad(launch.CorePath, out string libraryPath);
-        if (core is null)
-        {
-            Log?.Invoke(this, "The in-process core library is not available; starting a separate core process.");
-            return null;
-        }
-
-        try
-        {
-            var runtime = new XemuInProcessRuntime(launch, core);
-            runtime.EventReceived = OnCoreEvent;
-            runtime.Start();
-            Log?.Invoke(this, $"Emulator started in-process ({libraryPath}).");
-            return runtime;
-        }
-        catch (XemuConfigurationException exception)
-        {
-            core.Dispose();
-            if (exception.CoreStatus == -1)
-            {
-                // Expected: the library can host one machine per process.
-                // Later launches normally use a separate process, not an error.
-                Serilog.Log.Information(
-                    "The in-process core already ran a machine this session; using a separate core process.");
-                Log?.Invoke(this,
-                    "The console restarted in a separate core process (the in-process core is single-use per session).");
-            }
-            else
-            {
-                Serilog.Log.Warning(exception, "The in-process core did not start");
-                Log?.Invoke(this, "The in-process core did not start: " + exception.Message
-                                  + " Starting a separate core process for this session.");
-            }
-
-            return null;
-        }
-    }
-
     private XemuCoreProcess StartProcess(XemuLaunchSettings launch)
     {
         var process = new XemuCoreProcess(launch);
@@ -613,7 +550,7 @@ public sealed class XemuCoreSession : IDisposable
         {
             window = runtime is XemuCoreProcess process
                 ? process.TryFindWindow()
-                : ((XemuInProcessRuntime)runtime).TryFindWindow();
+                : IntPtr.Zero;
         }
         catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
         {
@@ -649,9 +586,7 @@ public sealed class XemuCoreSession : IDisposable
                     if (!_stopDeadlineReported)
                     {
                         _stopDeadlineReported = true;
-                        Log?.Invoke(this, runtime.IsInProcess
-                            ? "The in-process core did not stop in time; it is still shutting down."
-                            : "The core did not close in time; terminating it.");
+                        Log?.Invoke(this, "The core did not close in time; terminating it.");
                         runtime.Kill();
                     }
 

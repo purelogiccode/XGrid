@@ -38,7 +38,7 @@ Stopping the game ends the room. See [Network play](Network-Play).
 - **F10** advances one frame while paused.
 - The last frame stays on screen with a **Paused** badge.
 
-Both work in-process and through the separate-process control channel.
+Both go through the core's local control channel.
 
 ## Fast-forward
 
@@ -55,8 +55,8 @@ shell. Space is reserved for this shortcut.
 - Clicking another Library game swaps to it.
 - A multi-disc playlist shows **Disc N of M**; **Next disc** inserts the next
   disc from the playlist.
-- Live swap works in-process and through the separate-process control channel.
-  If the channel is unavailable, power off first.
+- Live swap goes through the core's local control channel. If the channel is
+  unavailable, power off first.
 
 ## Save states and screenshots
 
@@ -71,7 +71,7 @@ shell. Space is reserved for this shortcut.
 - **F9** starts or stops a core-side MP4 video recording (MJPEG AVI without x264).
 - **Ctrl+F9** saves the last 30 seconds from the core's replay buffer.
 - Videos go to `<data>/recordings/` and include the core's mixed audio.
-- Both need in-process hosting.
+- The shell drives both through the core's local control channel.
 - **Emulation > Record Input...** captures the pad stream for replay over a save
   state.
 

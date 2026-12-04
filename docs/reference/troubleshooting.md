@@ -26,11 +26,10 @@ per-user local application-data folder elsewhere). See
 | --- | --- | --- |
 | “Choose a BIOS image first.” | No BIOS path, or the file is missing. | Set **Settings → System → BIOS image**. |
 | “The emulator binary was not found.” | The packaged core is missing and no path is set. | Set **Emulator binary**, set `XGRID_CORE`, or build `xemu/dist`. |
-| “The in-process core library is not available; starting a separate core process.” | The developer-only in-process path is enabled but `xgrid_core.dll` is missing or incompatible. | Unset `XGRID_ALLOW_INPROCESS_CORE`, or build the core. |
 | “Power-on failed: …” | Validation or process-start error. | Read the full message and the Activity log. |
 | The core opens its own window | The core always owns a top-level game window. | Use the game window; headless runs use the shared-memory sink instead. |
 | Save-state entries disabled | The core control channel did not start (older core or blocked loopback port). | Use a matching core build; check Activity for the control-channel error. |
-| A core crash closes the whole app | Only the legacy in-process path shares the shell's process. | The separate process is the default; it isolates a crashing core. |
+| A core crash closes the whole app | The core runs in its own process. | A shell crash can still close the game; a core crash is isolated. |
 | The first-run wizard keeps returning | The data folder is not writable, or settings were not saved. | Check folder permissions and the Activity log. |
 
 ## Repeated core exits

@@ -12,11 +12,9 @@ dedicated qcow2 file.
 
 ## Requirements
 
-- **A core with save-state control.** The default separate process queues the
-  request through the local control channel. The legacy in-process path uses
-  the core's command dispatcher and is developer-only. If the channel cannot
-  start (an older core or a blocked port), the menu reports that save states are
-  unavailable.
+- **A core with save-state control.** The separate process queues the request
+  through the local control channel. If the channel cannot start (an older core
+  or a blocked port), the menu reports that save states are unavailable.
 - A running console.
 - A writable HDD image for Xbox. A raw or read-only HDD gets a dedicated
   `xbox_snapshots.qcow2` store automatically; a qcow2 HDD keeps the snapshots
@@ -81,8 +79,8 @@ the next save. A successful resume consumes both generations: the shell deletes
 them and the sidecar, so the same old state is never restored twice.
 
 The automatic snapshot needs the same requirements as a manual state:
-save-state control (in-process or the separate-process channel) and a writable
-snapshot store. Normally the sidecar is also the resume pointer. If it is
+save-state control over the control channel and a writable snapshot store.
+Normally the sidecar is also the resume pointer. If it is
 missing, XGrid resumes `xgrid-session` when present, or `xgrid-session-backup`
 when that is the only generation left.
 

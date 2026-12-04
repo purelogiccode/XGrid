@@ -1579,9 +1579,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanToggleFastForward()
     {
-        // Keep the control live even when the hosting mode cannot change the
-        // pace: a press then explains why instead of the button silently doing
-        // nothing (the old in-process-only state was easy to miss).
+        // Keep the control live even when the core cannot change the pace: a
+        // press then explains why instead of the button silently doing nothing.
         return IsRunning && !IsPaused;
     }
 
@@ -1920,7 +1919,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ICoreRecorder? recorder = _core.Recorder;
         if (!IsRunning || recorder is null)
         {
-            ShowToast("Video recording needs the in-process core.");
+            ShowToast("Video recording needs a core with the control channel.");
             return;
         }
 
@@ -1982,7 +1981,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ICoreInputRecording? input = _core.InputRecording;
         if (!IsRunning || input is null)
         {
-            ShowToast("Input recording needs the in-process core.");
+            ShowToast("Input recording needs a core with the control channel.");
             return;
         }
 
@@ -2049,7 +2048,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ICoreInputRecording? input = _core.InputRecording;
         if (!IsRunning || input is null)
         {
-            ShowToast("Input replay needs the in-process core.");
+            ShowToast("Input replay needs a core with the control channel.");
             return;
         }
 
@@ -2306,7 +2305,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _patchApplyState = 3;
             AddLog(
                 LogLevel.Info,
-                "Per-title patches need an in-process core with guest memory access; none were applied.",
+                "Per-title patches need core guest-memory access; none were applied.",
                 reportBug: false);
             return;
         }
@@ -3753,18 +3752,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnCoreLog(object? sender, string message)
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            AddLog(LogLevel.Info, message);
-            if (message.Contains("separate core process", StringComparison.Ordinal))
-            {
-                // In-process QEMU state is single-use; the fallback is normal
-                // after the first session. Playback, save states, disc changes
-                // and memory units still work over the control channel;
-                // video/input recording and guest memory are in-process only.
-                ShowToast("In-process core already ran; this game uses a separate process.");
-            }
-        });
+        Dispatcher.UIThread.Post(() => AddLog(LogLevel.Info, message));
     }
 
     private void OnCoreEvent(object? sender, CoreEvent coreEvent)
@@ -3894,10 +3882,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         _activeRenderer, e.LogTail, e.Uptime))
                 {
                     /*
-                     * A Vulkan launch has no GL context to fall back to
-                     * in-process. Clear the launch marker, then start the same
-                     * title again with OpenGL. The flag is consumed by
-                     * StartCore.
+                     * A Vulkan launch has no GL context to fall back to after
+                     * the window exists. Clear the launch marker, then start
+                     * the same title again with OpenGL. The flag is consumed
+                     * by StartCore.
                      */
                     _restartWithOpenGl = true;
                     _crashGuard.AbortLaunch();
@@ -3914,8 +3902,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
                 _crashGuard.RecordCrash(e.Message);
 
-                // A separate-process core wrote its own report before it died;
-                // an in-process crash never reaches this branch.
+                // The core wrote its own report before it died.
                 string? report = CrashReports.Newest(
                     SettingsStore.ResolveDirectory(),
                     DateTimeOffset.UtcNow.AddMinutes(-5));

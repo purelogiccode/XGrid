@@ -766,28 +766,6 @@
                             VerticalAlignment="Center"
                             ToolTip.Tip="Guest memory size for the console" />
                 </Grid>
-
-                <Border Classes="divider" />
-
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="Core hosting" Classes="label" />
-                    <TextBlock Text="The core runs in a separate process. It can start a new machine every time, and a crashing core cannot take down the shell. The legacy in-process path is a developer-only option."
-                               Classes="hint" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <ComboBox Grid.Column="1"
-                            Width="220"
-                            ItemsSource="{Binding CoreHostingOptions}"
-                            SelectedItem="{Binding SelectedCoreHosting, Mode=TwoWay}"
-                            VerticalAlignment="Center"
-                            ToolTip.Tip="The core runs as a separate process">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate DataType="vm:KeyedOption">
-                        <TextBlock Text="{Binding Label}" />
-                      </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
-                </Grid>
               </StackPanel>
             </Border>
           </StackPanel>

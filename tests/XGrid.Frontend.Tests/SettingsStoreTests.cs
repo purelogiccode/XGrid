@@ -90,7 +90,6 @@ public sealed class SettingsStoreTests : IDisposable
         {
             RamMb = 512,
             Filter = "vhs",
-            CoreHosting = "magic",
             AutoSaveStateIntervalMinutes = 999,
         };
 
@@ -99,7 +98,6 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(64, loaded.RamMb);
         Assert.Equal("nearest", loaded.Filter);
-        Assert.Equal(EmulatorSettings.CoreHostingProcess, loaded.CoreHosting);
         Assert.Equal(EmulatorSettings.MaxAutoSaveIntervalMinutes, loaded.AutoSaveStateIntervalMinutes);
     }
 

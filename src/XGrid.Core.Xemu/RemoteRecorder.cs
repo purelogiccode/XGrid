@@ -4,10 +4,9 @@ using System.Globalization;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// Video recording and instant replay for a separate core process. The core
+/// Video recording and instant replay for the separate core process. The core
 /// captures its own picture; this type sends only paths and options over the
-/// local control channel and maps the replies into the same vocabulary as the
-/// in-process ABI.
+/// local control channel.
 /// </summary>
 internal sealed class RemoteRecorder : ICoreRecorder
 {

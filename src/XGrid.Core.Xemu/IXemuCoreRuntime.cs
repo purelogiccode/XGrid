@@ -3,8 +3,8 @@ using System;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// One running core, hosted in the shell's process or in its own. The session
-/// drives a runtime and never branches on the hosting mode itself.
+/// One running core in its own process. The session drives a runtime and never
+/// branches on a hosting mode.
 /// </summary>
 public interface IXemuCoreRuntime : IDisposable
 {
@@ -19,9 +19,6 @@ public interface IXemuCoreRuntime : IDisposable
 
     /// <summary>Gets the operating-system process id that hosts the machine.</summary>
     int ProcessId { get; }
-
-    /// <summary>Gets a value indicating whether the machine shares the shell's process.</summary>
-    bool IsInProcess { get; }
 
     /// <summary>
     /// Gets the core's save-state controls, or null when this hosting mode
