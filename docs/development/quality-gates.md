@@ -338,7 +338,9 @@ xemu/build/tests/unit/test-xgrid-shaders.exe
 It checks that two-sided lighting emits the back ambient, diffuse and specular
 terms with the selected colour sources, that single-sided lighting does not, and
 that the generated light colours use the `rgb` swizzle with material alpha read
-from the lighting context instead of a separate uniform.
+from the lighting context instead of a separate uniform. It also checks the
+pixel-shader texture component swizzle used on portability devices, including
+the identity no-op and the depth-texture format markers.
 
 Recording has container-level native tests:
 

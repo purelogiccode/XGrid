@@ -10,8 +10,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > **Current focus:** both transports (line and HTTP), the context-owned ABI
 > state, media probe caching, recording/container tests, the renderer accuracy
 > ports and the native CI gates are in. The remaining high-leverage work is
-> media ownership (E3/E5), deterministic renderer parity (B11/B12) and Windows
-> signing (H2).
+> media ownership (E3/E5), deterministic renderer parity (B12), the MoltenVK
+> sampler cap (B11) and Windows signing (H2).
 
 ## 0. How the product is put together
 
@@ -568,8 +568,9 @@ environment variable or transport is needed for a new feature.
       back for screenshots and headless runs. The external-memory/GL bridge is
       deleted. Win32, X11, Wayland and MoltenVK Metal surfaces exist; X11 and
       Wayland pass explicit synchronization validation. macOS presents the
-      VGA/2D frame, and fan draws are converted to indexed triangle lists; the
-      3D path is still limited by image-view swizzle and the 96-sampler cap.
+      VGA/2D frame, fan draws are converted to indexed triangle lists, and
+      texture component swizzles fall back to the pixel shader; the 3D path is
+      still limited by the 96-sampler cap.
 - [~] **B5. Presentation filters.** One GLSL filter body is shared; the Vulkan
       sink compiles it with a Vulkan prologue, a uniform block for the DAC
       palette and its own render pass, including FSR. GL keeps the reference
@@ -595,8 +596,11 @@ environment variable or transport is needed for a new feature.
 - [~] **B11. MoltenVK portability (new).** Fan and filled-polygon draws are
       converted to indexed triangle lists in the Vulkan backend, including the
       GPU winding probe, and the static `xgu-distance_fog_ffp` screenshot is
-      byte-identical between GL and Vulkan. Image-view swizzle and the sampler
-      cap still block the macOS 3D path.
+      byte-identical between GL and Vulkan. When the portability subset reports
+      that image views cannot remap components, the pixel shader applies the
+      Xbox texture component swizzle itself and the image views use the
+      identity mapping; the depth-texture format markers are preserved on the
+      same path. The descriptor sampler cap still blocks the macOS 3D path.
 - [ ] **B12. Deterministic parity scene and CI (new).** Record one fixed guest
       scene per backend, compare in CI, and add Linux/macOS anchors.
 
@@ -783,12 +787,13 @@ E1/E2 live in `media/xgrid-media*.c` and are covered by `test-xgrid-media`; F4
 is enforced by `host_include_check.py`; H1/H3 are enforced by
 `package-verify.ps1` and `release.yml`.
 
-B4/B5/B8 stay in progress until the macOS MoltenVK portability gaps and the
+B4/B5/B8 stay in progress until the macOS MoltenVK sampler cap and the
 deterministic parity run land. The Win32 and Linux X11/Wayland swapchains, the
-macOS Metal surface and VGA frame, GL-free startup, VGA upload, the
-synchronization-valid 3D present path, both present fences, the non-draining
-PRESENTING submit, the shell's OpenGL fallback and the Windows fixed-scene
-screenshot comparison are already in the product path.
+macOS Metal surface and VGA frame, the shader-side texture component swizzle
+for portability devices, GL-free startup, VGA upload, the synchronization-valid
+3D present path, both present fences, the non-draining PRESENTING submit, the
+shell's OpenGL fallback and the Windows fixed-scene screenshot comparison are
+already in the product path.
 
 ### 3.4 Current core state
 
@@ -935,9 +940,10 @@ shell does not reparent or embed the picture. See
 - [x] Linux X11 and Wayland: the core opens the separate window, presents
       Vulkan through its own swapchain and reaches a 3D frame.
 - [~] macOS uses the same separate window. The MoltenVK Metal surface presents
-      the VGA/2D boot frame and fan draws are converted to triangle lists; the
-      3D path is still limited by image-view swizzle and the 96-sampler cap, so
-      the macOS product stays on OpenGL. B11 closes this.
+      the VGA/2D boot frame, fan draws are converted to triangle lists and
+      texture component swizzles use the pixel-shader fallback; the 3D path is
+      still limited by the 96-sampler cap, so the macOS product stays on
+      OpenGL. B11 closes this.
 - [x] Fullscreen and focus shortcuts target the game window. The shell sends
       `WINDOW_FULLSCREEN` through the dispatcher (or the control channel); the
       core changes its own window and swapchain, and the game window handles F11
@@ -1364,9 +1370,10 @@ one logical change with tests, docs and provenance.
 
 **Landed:** the gates and build cleanup (step 1), the recording/replay hook
 (step 2), the upstream nv2a port including the renderer-switch reclaim
-(step 3), the dispatcher, shared-memory and ZAR safety fixes (step 4), and
-protocol closure (step 5).
-**Next:** Vulkan closure (step 6).
+(step 3), the dispatcher, shared-memory and ZAR safety fixes (step 4), protocol
+closure (step 5), and the Vulkan image-view swizzle portability fallback.
+**Next:** the MoltenVK sampler cap and the deterministic parity scene/CI
+(step 6).
 
 1. **Regressions and gates.** Fix the dependency manifest, record the four
    unprovenanced files, remove the duplicate declaration and dead statics, and
@@ -1385,9 +1392,10 @@ protocol closure (step 5).
    flat feature exports are deleted. ABI 3 keeps the lifecycle, event transport,
    crash directory and guest-memory fast path; play, presentation, recording,
    replay, input, snapshots, disc, XMU and statistics use the dispatcher.
-6. **Vulkan closure.** The macOS portability gaps (B11) and the deterministic
-   parity scene/CI (B12); re-run explicit synchronization validation on
-   Windows, Linux X11/Wayland and macOS.
+6. **Vulkan closure.** The image-view swizzle portability fallback is in; the
+   macOS sampler cap (B11) and the deterministic parity scene/CI (B12) remain.
+   Re-run explicit synchronization validation on Windows, Linux X11/Wayland and
+   macOS.
 7. **Product validation.** The ARM64 hardware pass, the remaining matrix
    columns, the netplay end-to-end check and the performance budget.
 8. **Input and audio closure.** Shell-pad rumble manual test, WASAPI soak and

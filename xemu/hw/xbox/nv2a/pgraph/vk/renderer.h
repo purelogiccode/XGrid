@@ -336,6 +336,12 @@ typedef struct PGRAPHVkState {
     bool debug_utils_extension_enabled;
     bool custom_border_color_extension_enabled;
     bool memory_budget_extension_enabled;
+    /*
+     * True when VkImageViewCreateInfo::components may remap texture
+     * components. VK_KHR_portability_subset can report this as unsupported;
+     * the pixel shader then applies the same remap itself.
+     */
+    bool image_view_format_swizzle;
     /* True when SPIR-V 1.6 discard shaders may use OpDemoteToHelperInvocation. */
     bool shader_demote_to_helper_invocation;
 

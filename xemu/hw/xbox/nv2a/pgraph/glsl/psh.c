@@ -115,6 +115,13 @@ void pgraph_glsl_set_psh_state(PGRAPHState *pg, PshState *state)
                  NV_PGRAPH_ZCOMPRESSOCCLUDE_ZCLAMP_EN) ==
         NV_PGRAPH_ZCOMPRESSOCCLUDE_ZCLAMP_EN_CULL;
 
+    for (int i = 0; i < 4; i++) {
+        state->tex_swizzle[i][0] = PSH_TEX_SWIZZLE_R;
+        state->tex_swizzle[i][1] = PSH_TEX_SWIZZLE_G;
+        state->tex_swizzle[i][2] = PSH_TEX_SWIZZLE_B;
+        state->tex_swizzle[i][3] = PSH_TEX_SWIZZLE_A;
+    }
+
     int num_stages = pgraph_reg_r(pg, NV_PGRAPH_COMBINECTL) & 0xFF;
     for (int i = 0; i < num_stages; i++) {
         state->rgb_inputs[i] =
@@ -727,6 +734,9 @@ static const char *shadow_comparison_map[] = {
     [SHADOW_DEPTH_FUNC_GEQUAL] = ">=",
 };
 
+static void append_texture_swizzle(MString *vars, const char *var,
+                                   const uint8_t swizzle[4]);
+
 static void psh_append_shadowmap(const struct PixelShader *ps, int i, bool compare_z, MString *vars)
 {
     if (ps->state->shadow_depth_func == SHADOW_DEPTH_FUNC_NEVER) {
@@ -756,6 +766,14 @@ static void psh_append_shadowmap(const struct PixelShader *ps, int i, bool compa
                            "vec4 t%d_depth = vec4(float(t%d_depth_raw.x >> 8) "
                            "/ 0xFFFFFF, 1.0, 0.0, 0.0);\n",
                            i, i);
+    } else if (ps->opts.texture_component_swizzle) {
+        /*
+         * The depth shader reads the format marker from the sampled vector
+         * (green = 24 bit, blue = floating point), so the component mapping
+         * must be applied to the raw sample as well.
+         */
+        g_autofree char *var = g_strdup_printf("t%d_depth", i);
+        append_texture_swizzle(vars, var, ps->state->tex_swizzle[i]);
     }
 
     // Depth.y != 0 indicates 24 bit; depth.z != 0 indicates float.
@@ -817,6 +835,57 @@ static void apply_convolution_filter(const struct PixelShader *ps, MString *vars
         "    texCoordDelta.xy /= textureSize(texSamp%d, 0);\n"
         "    t%d += textureProj(texSamp%d, %s(pT%d.xyw) + texCoordDelta) * gaussian3x3[i];\n"
         "}\n", tex, tex, tex, tex, tex_remap, tex);
+}
+
+/*
+ * Remap a fetched texture value when the backend cannot do it on the image
+ * view. This runs before alpha kill and color-key checks, matching the order a
+ * VkImageViewCreateInfo::components remap would apply.
+ */
+static void append_texture_swizzle(MString *vars, const char *var,
+                                   const uint8_t swizzle[4])
+{
+    static const uint8_t identity[4] = {
+        PSH_TEX_SWIZZLE_R, PSH_TEX_SWIZZLE_G,
+        PSH_TEX_SWIZZLE_B, PSH_TEX_SWIZZLE_A,
+    };
+    static const char *const component_suffix[] = {
+        ".x", ".y", ".z", ".w",
+    };
+    char *source[4];
+
+    if (memcmp(swizzle, identity, sizeof(identity)) == 0) {
+        return;
+    }
+
+    for (int i = 0; i < 4; i++) {
+        switch (swizzle[i]) {
+        case PSH_TEX_SWIZZLE_R:
+        case PSH_TEX_SWIZZLE_G:
+        case PSH_TEX_SWIZZLE_B:
+        case PSH_TEX_SWIZZLE_A:
+            source[i] = g_strdup_printf("%s%s", var,
+                                        component_suffix[swizzle[i]]);
+            break;
+        case PSH_TEX_SWIZZLE_ONE:
+            source[i] = g_strdup("1.0");
+            break;
+        case PSH_TEX_SWIZZLE_ZERO:
+            source[i] = g_strdup("0.0");
+            break;
+        default:
+            assert(!"Invalid texture swizzle source");
+            source[i] = g_strdup("0.0");
+            break;
+        }
+    }
+
+    mstring_append_fmt(vars, "%s = vec4(%s, %s, %s, %s);\n", var,
+                       source[0], source[1], source[2], source[3]);
+
+    for (int i = 0; i < 4; i++) {
+        g_free(source[i]);
+    }
 }
 
 static void define_colorkey_comparator(MString *preflight)
@@ -1401,6 +1470,13 @@ static MString* psh_convert(struct PixelShader *ps)
         }
 
         if (sampler_type != NULL) {
+            if (ps->opts.texture_component_swizzle &&
+                !ps->state->shadow_map[i]) {
+                g_autofree char *var = g_strdup_printf("t%d", i);
+                append_texture_swizzle(vars, var,
+                                       ps->state->tex_swizzle[i]);
+            }
+
             if (ps->opts.vulkan) {
                 mstring_append_fmt(preflight, "layout(binding = %d) ", ps->opts.tex_binding + i);
             }

@@ -23,6 +23,23 @@
 #include "renderer.h"
 #include "xemu-version.h"
 
+/*
+ * The portability-subset structure lives in vulkan_beta.h, which vulkan.h
+ * only pulls in when beta extensions are enabled. Include it directly so the
+ * image-view format swizzle capability can be queried.
+ */
+#include <vulkan/vulkan_beta.h>
+
+/*
+ * vulkan_core.h hides the portability-subset structure type behind
+ * VK_ENABLE_BETA_EXTENSIONS. The extension is released, so use its registered
+ * value when the header does not expose it.
+ */
+#ifndef VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR \
+    ((VkStructureType)1000163000)
+#endif
+
 #define VkExtensionPropertiesArray GArray
 #define StringArray GArray
 
@@ -572,16 +589,18 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     g_autoptr(StringArray) enabled_extension_names =
         get_required_device_extension_names();
 
-#if defined(VK_USE_PLATFORM_METAL_EXT)
     /*
      * MoltenVK advertises the portability subset on the physical device. The
-     * name lives in vulkan_beta.h, which the core does not include, so use the
-     * stable extension string directly.
+     * extension is required when advertised; conformant implementations do not
+     * list it, so this stays quiet there.
      */
-    static const char portability_subset[] = "VK_KHR_portability_subset";
-    add_extension_if_available(available_extensions, enabled_extension_names,
-                               portability_subset);
-#endif
+    static const char *const portability_subset =
+        VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME;
+    bool portability_subset_enabled =
+        is_extension_available(available_extensions, portability_subset);
+    if (portability_subset_enabled) {
+        g_array_append_val(enabled_extension_names, portability_subset);
+    }
 
     add_optional_device_extension_names(pg, available_extensions,
                                         enabled_extension_names);
@@ -657,6 +676,26 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     if (!all_required_features_available) {
         error_setg(errp, "Device does not support required features");
         return false;
+    }
+
+    if (portability_subset_enabled) {
+        VkPhysicalDevicePortabilitySubsetFeaturesKHR portability_features = {
+            .sType =
+                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR,
+        };
+        VkPhysicalDeviceFeatures2 features2 = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+            .pNext = &portability_features,
+        };
+
+        vkGetPhysicalDeviceFeatures2(r->physical_device, &features2);
+        r->image_view_format_swizzle =
+            portability_features.imageViewFormatSwizzle == VK_TRUE;
+        if (!r->image_view_format_swizzle) {
+            fprintf(stderr,
+                    "Vulkan: image-view component swizzle is unavailable; "
+                    "the pixel shader applies the texture swizzle\n");
+        }
     }
 
     void *next_struct = NULL;

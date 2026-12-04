@@ -1256,7 +1256,18 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
         .subresourceRange.levelCount = image_create_info.mipLevels,
         .subresourceRange.baseArrayLayer = 0,
         .subresourceRange.layerCount = image_create_info.arrayLayers,
-        .components = vkf.component_map,
+        /*
+         * The portability subset may disallow component remapping on the image
+         * view. The pixel shader then applies the mapping from PshState.
+         */
+        .components = r->image_view_format_swizzle
+            ? vkf.component_map
+            : (VkComponentMapping){
+                  VK_COMPONENT_SWIZZLE_IDENTITY,
+                  VK_COMPONENT_SWIZZLE_IDENTITY,
+                  VK_COMPONENT_SWIZZLE_IDENTITY,
+                  VK_COMPONENT_SWIZZLE_IDENTITY,
+              },
     };
 
     VK_CHECK(vkCreateImageView(r->device, &image_view_create_info, NULL,

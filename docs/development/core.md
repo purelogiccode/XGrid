@@ -108,6 +108,13 @@ it and the display path reads only that contract. OpenGL publishes its display
 texture; Vulkan publishes the `VkImage` directly and presents it through the
 Vulkan sink, so the display path never receives a copied frame.
 
+Vulkan applies the Xbox texture component swizzle with
+`VkImageViewCreateInfo::components` where the device supports it. When
+`VK_KHR_portability_subset` reports `imageViewFormatSwizzle` as unavailable
+(MoltenVK), the image view keeps the identity mapping and the generated pixel
+shader remaps the fetched texel; the depth-texture format markers are preserved
+on the same path.
+
 A renderer switch is a four-phase handoff in PGRAPH. The request waits until
 the display loop has released its framebuffer claim and the frame mailbox is
 clear, then parks the guest CPU, finalizes the old backend, discards any frame

@@ -7,6 +7,113 @@
 #include "qemu/osdep.h"
 
 #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.h"
+#include "../../hw/xbox/nv2a/pgraph/glsl/psh.h"
+#include "../../hw/xbox/nv2a/pgraph/texture.h"
+
+/*
+ * The pixel-shader generator references this table from the state reader. The
+ * test only exercises generation, so the format contents are not needed.
+ */
+const BasicColorFormatInfo kelvin_color_format_info_map[66];
+
+static char *generate_pixel(const PshState *state,
+                            bool texture_component_swizzle)
+{
+    GenPshGlslOptions opts = {
+        .vulkan = true,
+        .texture_component_swizzle = texture_component_swizzle,
+        .ubo_binding = 0,
+        .tex_binding = 2,
+    };
+    MString *code = pgraph_glsl_gen_psh(state, opts);
+    char *result = g_strdup(mstring_get_str(code));
+
+    mstring_unref(code);
+    return result;
+}
+
+static void init_pixel_state(PshState *state)
+{
+    memset(state, 0, sizeof(*state));
+    state->combiner_control = 1;
+    state->shader_stage_program = PS_TEXTUREMODES_PROJECT2D;
+    state->dim_tex[0] = 2;
+    for (int i = 0; i < 4; i++) {
+        state->tex_swizzle[i][0] = PSH_TEX_SWIZZLE_R;
+        state->tex_swizzle[i][1] = PSH_TEX_SWIZZLE_G;
+        state->tex_swizzle[i][2] = PSH_TEX_SWIZZLE_B;
+        state->tex_swizzle[i][3] = PSH_TEX_SWIZZLE_A;
+    }
+}
+
+static void test_texture_component_swizzle(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.tex_swizzle[0][0] = PSH_TEX_SWIZZLE_R;
+    state.tex_swizzle[0][1] = PSH_TEX_SWIZZLE_R;
+    state.tex_swizzle[0][2] = PSH_TEX_SWIZZLE_R;
+    state.tex_swizzle[0][3] = PSH_TEX_SWIZZLE_ONE;
+
+    shader = generate_pixel(&state, true);
+    g_assert_nonnull(
+        strstr(shader, "t0 = vec4(t0.x, t0.x, t0.x, 1.0);"));
+    g_free(shader);
+
+    shader = generate_pixel(&state, false);
+    g_assert_null(strstr(shader, "t0 = vec4(t0."));
+    g_free(shader);
+}
+
+static void test_texture_component_swizzle_permute(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.tex_swizzle[0][0] = PSH_TEX_SWIZZLE_G;
+    state.tex_swizzle[0][1] = PSH_TEX_SWIZZLE_B;
+    state.tex_swizzle[0][2] = PSH_TEX_SWIZZLE_A;
+    state.tex_swizzle[0][3] = PSH_TEX_SWIZZLE_R;
+
+    shader = generate_pixel(&state, true);
+    g_assert_nonnull(
+        strstr(shader, "t0 = vec4(t0.y, t0.z, t0.w, t0.x);"));
+    g_free(shader);
+}
+
+static void test_texture_component_swizzle_identity(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+
+    shader = generate_pixel(&state, true);
+    g_assert_null(strstr(shader, "t0 = vec4(t0."));
+    g_free(shader);
+}
+
+static void test_shadow_depth_component_swizzle(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.shadow_map[0] = true;
+    state.shadow_depth_func = SHADOW_DEPTH_FUNC_LESS;
+    state.tex_swizzle[0][0] = PSH_TEX_SWIZZLE_R;
+    state.tex_swizzle[0][1] = PSH_TEX_SWIZZLE_ZERO;
+    state.tex_swizzle[0][2] = PSH_TEX_SWIZZLE_ONE;
+    state.tex_swizzle[0][3] = PSH_TEX_SWIZZLE_ZERO;
+
+    shader = generate_pixel(&state, true);
+    g_assert_nonnull(
+        strstr(shader, "t0_depth = vec4(t0_depth.x, 0.0, 1.0, 0.0);"));
+    g_free(shader);
+}
 
 static char *generate_fixed_function(const VshState *state)
 {
@@ -107,5 +214,13 @@ int main(int argc, char **argv)
                     test_single_sided_lighting_has_no_back_terms);
     g_test_add_func("/xgrid/shaders/swizzles",
                     test_color_swizzles_and_material_alpha);
+    g_test_add_func("/xgrid/shaders/texture-swizzle",
+                    test_texture_component_swizzle);
+    g_test_add_func("/xgrid/shaders/texture-swizzle-permute",
+                    test_texture_component_swizzle_permute);
+    g_test_add_func("/xgrid/shaders/texture-swizzle-identity",
+                    test_texture_component_swizzle_identity);
+    g_test_add_func("/xgrid/shaders/texture-swizzle-depth",
+                    test_shadow_depth_component_swizzle);
     return g_test_run();
 }

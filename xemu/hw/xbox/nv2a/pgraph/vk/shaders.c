@@ -291,6 +291,8 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
     key.kind = VK_SHADER_STAGE_FRAGMENT_BIT;
     key.psh.state = binding->state.psh;
     key.psh.glsl_opts.vulkan = true;
+    key.psh.glsl_opts.texture_component_swizzle =
+        !r->image_view_format_swizzle;
     key.psh.glsl_opts.ubo_binding = PSH_UBO_BINDING;
     key.psh.glsl_opts.tex_binding = PSH_TEX_BINDING;
     binding->psh.module_info = get_and_ref_shader_module_for_key(r, &key);
@@ -494,6 +496,57 @@ static void update_shader_uniforms(PGRAPHState *pg)
     NV2A_VK_DGROUP_END();
 }
 
+static uint8_t vk_component_swizzle_source(VkComponentSwizzle component,
+                                           uint8_t identity)
+{
+    switch (component) {
+    case VK_COMPONENT_SWIZZLE_IDENTITY:
+        return identity;
+    case VK_COMPONENT_SWIZZLE_R:
+        return PSH_TEX_SWIZZLE_R;
+    case VK_COMPONENT_SWIZZLE_G:
+        return PSH_TEX_SWIZZLE_G;
+    case VK_COMPONENT_SWIZZLE_B:
+        return PSH_TEX_SWIZZLE_B;
+    case VK_COMPONENT_SWIZZLE_A:
+        return PSH_TEX_SWIZZLE_A;
+    case VK_COMPONENT_SWIZZLE_ONE:
+        return PSH_TEX_SWIZZLE_ONE;
+    case VK_COMPONENT_SWIZZLE_ZERO:
+        return PSH_TEX_SWIZZLE_ZERO;
+    default:
+        return identity;
+    }
+}
+
+/*
+ * The portability subset can report image-view component swizzling as
+ * unsupported. Copy the image-view mapping into the shader state so the
+ * generated pixel shader can apply it after each texture fetch.
+ */
+static void apply_texture_component_swizzles(PGRAPHState *pg, PshState *psh)
+{
+    for (int i = 0; i < 4; i++) {
+        uint32_t tex_fmt = pgraph_reg_r(pg, NV_PGRAPH_TEXFMT0 + i * 4);
+        unsigned int color_format =
+            GET_MASK(tex_fmt, NV_PGRAPH_TEXFMT0_COLOR);
+        VkColorFormatInfo vkf = kelvin_color_format_vk_map[color_format];
+
+        psh->tex_swizzle[i][0] =
+            vk_component_swizzle_source(vkf.component_map.r,
+                                        PSH_TEX_SWIZZLE_R);
+        psh->tex_swizzle[i][1] =
+            vk_component_swizzle_source(vkf.component_map.g,
+                                        PSH_TEX_SWIZZLE_G);
+        psh->tex_swizzle[i][2] =
+            vk_component_swizzle_source(vkf.component_map.b,
+                                        PSH_TEX_SWIZZLE_B);
+        psh->tex_swizzle[i][3] =
+            vk_component_swizzle_source(vkf.component_map.a,
+                                        PSH_TEX_SWIZZLE_A);
+    }
+}
+
 void pgraph_vk_bind_shaders(PGRAPHState *pg)
 {
     NV2A_VK_DGROUP_BEGIN("%s", __func__);
@@ -505,6 +558,9 @@ void pgraph_vk_bind_shaders(PGRAPHState *pg)
     if (!r->shader_binding ||
         pgraph_glsl_check_shader_state_dirty(pg, &r->shader_binding->state)) {
         ShaderState new_state = pgraph_glsl_get_shader_state(pg);
+        if (!r->image_view_format_swizzle) {
+            apply_texture_component_swizzles(pg, &new_state.psh);
+        }
         if (!r->shader_binding || memcmp(&r->shader_binding->state, &new_state,
                                          sizeof(ShaderState))) {
             r->shader_binding = get_shader_binding_for_state(r, &new_state);

@@ -1,0 +1,552 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+index b2fc2fce..46bb3592 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+@@ -115,6 +115,13 @@ void pgraph_glsl_set_psh_state(PGRAPHState *pg, PshState *state)
+                  NV_PGRAPH_ZCOMPRESSOCCLUDE_ZCLAMP_EN) ==
+         NV_PGRAPH_ZCOMPRESSOCCLUDE_ZCLAMP_EN_CULL;
+ 
++    for (int i = 0; i < 4; i++) {
++        state->tex_swizzle[i][0] = PSH_TEX_SWIZZLE_R;
++        state->tex_swizzle[i][1] = PSH_TEX_SWIZZLE_G;
++        state->tex_swizzle[i][2] = PSH_TEX_SWIZZLE_B;
++        state->tex_swizzle[i][3] = PSH_TEX_SWIZZLE_A;
++    }
++
+     int num_stages = pgraph_reg_r(pg, NV_PGRAPH_COMBINECTL) & 0xFF;
+     for (int i = 0; i < num_stages; i++) {
+         state->rgb_inputs[i] =
+@@ -727,6 +734,9 @@ static const char *shadow_comparison_map[] = {
+     [SHADOW_DEPTH_FUNC_GEQUAL] = ">=",
+ };
+ 
++static void append_texture_swizzle(MString *vars, const char *var,
++                                   const uint8_t swizzle[4]);
++
+ static void psh_append_shadowmap(const struct PixelShader *ps, int i, bool compare_z, MString *vars)
+ {
+     if (ps->state->shadow_depth_func == SHADOW_DEPTH_FUNC_NEVER) {
+@@ -756,6 +766,14 @@ static void psh_append_shadowmap(const struct PixelShader *ps, int i, bool compa
+                            "vec4 t%d_depth = vec4(float(t%d_depth_raw.x >> 8) "
+                            "/ 0xFFFFFF, 1.0, 0.0, 0.0);\n",
+                            i, i);
++    } else if (ps->opts.texture_component_swizzle) {
++        /*
++         * The depth shader reads the format marker from the sampled vector
++         * (green = 24 bit, blue = floating point), so the component mapping
++         * must be applied to the raw sample as well.
++         */
++        g_autofree char *var = g_strdup_printf("t%d_depth", i);
++        append_texture_swizzle(vars, var, ps->state->tex_swizzle[i]);
+     }
+ 
+     // Depth.y != 0 indicates 24 bit; depth.z != 0 indicates float.
+@@ -819,6 +837,57 @@ static void apply_convolution_filter(const struct PixelShader *ps, MString *vars
+         "}\n", tex, tex, tex, tex, tex_remap, tex);
+ }
+ 
++/*
++ * Remap a fetched texture value when the backend cannot do it on the image
++ * view. This runs before alpha kill and color-key checks, matching the order a
++ * VkImageViewCreateInfo::components remap would apply.
++ */
++static void append_texture_swizzle(MString *vars, const char *var,
++                                   const uint8_t swizzle[4])
++{
++    static const uint8_t identity[4] = {
++        PSH_TEX_SWIZZLE_R, PSH_TEX_SWIZZLE_G,
++        PSH_TEX_SWIZZLE_B, PSH_TEX_SWIZZLE_A,
++    };
++    static const char *const component_suffix[] = {
++        ".x", ".y", ".z", ".w",
++    };
++    char *source[4];
++
++    if (memcmp(swizzle, identity, sizeof(identity)) == 0) {
++        return;
++    }
++
++    for (int i = 0; i < 4; i++) {
++        switch (swizzle[i]) {
++        case PSH_TEX_SWIZZLE_R:
++        case PSH_TEX_SWIZZLE_G:
++        case PSH_TEX_SWIZZLE_B:
++        case PSH_TEX_SWIZZLE_A:
++            source[i] = g_strdup_printf("%s%s", var,
++                                        component_suffix[swizzle[i]]);
++            break;
++        case PSH_TEX_SWIZZLE_ONE:
++            source[i] = g_strdup("1.0");
++            break;
++        case PSH_TEX_SWIZZLE_ZERO:
++            source[i] = g_strdup("0.0");
++            break;
++        default:
++            assert(!"Invalid texture swizzle source");
++            source[i] = g_strdup("0.0");
++            break;
++        }
++    }
++
++    mstring_append_fmt(vars, "%s = vec4(%s, %s, %s, %s);\n", var,
++                       source[0], source[1], source[2], source[3]);
++
++    for (int i = 0; i < 4; i++) {
++        g_free(source[i]);
++    }
++}
++
+ static void define_colorkey_comparator(MString *preflight)
+ {
+     // clang-format off
+@@ -1401,6 +1470,13 @@ static MString* psh_convert(struct PixelShader *ps)
+         }
+ 
+         if (sampler_type != NULL) {
++            if (ps->opts.texture_component_swizzle &&
++                !ps->state->shadow_map[i]) {
++                g_autofree char *var = g_strdup_printf("t%d", i);
++                append_texture_swizzle(vars, var,
++                                       ps->state->tex_swizzle[i]);
++            }
++
+             if (ps->opts.vulkan) {
+                 mstring_append_fmt(preflight, "layout(binding = %d) ", ps->opts.tex_binding + i);
+             }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
+index c3ac70b9..a35af6d8 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
+@@ -34,6 +34,19 @@ enum PshDepthFormat {
+     DEPTH_FORMAT_F16,
+ };
+ 
++/*
++ * Source component of a texture component swizzle. The values match the order
++ * used by the generated shader helper, not by Vulkan or OpenGL.
++ */
++enum PshTextureSwizzleSource {
++    PSH_TEX_SWIZZLE_R,
++    PSH_TEX_SWIZZLE_G,
++    PSH_TEX_SWIZZLE_B,
++    PSH_TEX_SWIZZLE_A,
++    PSH_TEX_SWIZZLE_ONE,
++    PSH_TEX_SWIZZLE_ZERO,
++};
++
+ typedef struct PshState {
+     uint32_t combiner_control;
+     uint32_t shader_stage_program;
+@@ -56,6 +69,13 @@ typedef struct PshState {
+     int dim_tex[4];
+     bool tex_cubemap[4];
+ 
++    /*
++     * Per-stage component swizzle for backends that cannot remap components on
++     * the image view. The values are enum PshTextureSwizzleSource; the default
++     * is the identity mapping {R, G, B, A}.
++     */
++    uint8_t tex_swizzle[4][4];
++
+     float border_logical_size[4][3];
+     float border_inv_real_size[4][3];
+ 
+@@ -97,6 +117,12 @@ DECL_UNIFORM_TYPES(PshUniform, PSH_UNIFORM_DECL_X)
+ 
+ typedef struct GenPshGlslOptions {
+     bool vulkan;
++    /*
++     * Apply the per-stage component swizzle in the shader instead of relying on
++     * VkImageViewCreateInfo::components, which the portability subset may not
++     * support.
++     */
++    bool texture_component_swizzle;
+     int ubo_binding;
+     int tex_binding;
+ } GenPshGlslOptions;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+index 95cc285e..3702e204 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -23,6 +23,23 @@
+ #include "renderer.h"
+ #include "xemu-version.h"
+ 
++/*
++ * The portability-subset structure lives in vulkan_beta.h, which vulkan.h
++ * only pulls in when beta extensions are enabled. Include it directly so the
++ * image-view format swizzle capability can be queried.
++ */
++#include <vulkan/vulkan_beta.h>
++
++/*
++ * vulkan_core.h hides the portability-subset structure type behind
++ * VK_ENABLE_BETA_EXTENSIONS. The extension is released, so use its registered
++ * value when the header does not expose it.
++ */
++#ifndef VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR
++#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR \
++    ((VkStructureType)1000163000)
++#endif
++
+ #define VkExtensionPropertiesArray GArray
+ #define StringArray GArray
+ 
+@@ -572,16 +589,18 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+     g_autoptr(StringArray) enabled_extension_names =
+         get_required_device_extension_names();
+ 
+-#if defined(VK_USE_PLATFORM_METAL_EXT)
+     /*
+      * MoltenVK advertises the portability subset on the physical device. The
+-     * name lives in vulkan_beta.h, which the core does not include, so use the
+-     * stable extension string directly.
++     * extension is required when advertised; conformant implementations do not
++     * list it, so this stays quiet there.
+      */
+-    static const char portability_subset[] = "VK_KHR_portability_subset";
+-    add_extension_if_available(available_extensions, enabled_extension_names,
+-                               portability_subset);
+-#endif
++    static const char *const portability_subset =
++        VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME;
++    bool portability_subset_enabled =
++        is_extension_available(available_extensions, portability_subset);
++    if (portability_subset_enabled) {
++        g_array_append_val(enabled_extension_names, portability_subset);
++    }
+ 
+     add_optional_device_extension_names(pg, available_extensions,
+                                         enabled_extension_names);
+@@ -659,6 +678,26 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+         return false;
+     }
+ 
++    if (portability_subset_enabled) {
++        VkPhysicalDevicePortabilitySubsetFeaturesKHR portability_features = {
++            .sType =
++                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR,
++        };
++        VkPhysicalDeviceFeatures2 features2 = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
++            .pNext = &portability_features,
++        };
++
++        vkGetPhysicalDeviceFeatures2(r->physical_device, &features2);
++        r->image_view_format_swizzle =
++            portability_features.imageViewFormatSwizzle == VK_TRUE;
++        if (!r->image_view_format_swizzle) {
++            fprintf(stderr,
++                    "Vulkan: image-view component swizzle is unavailable; "
++                    "the pixel shader applies the texture swizzle\n");
++        }
++    }
++
+     void *next_struct = NULL;
+ 
+     r->shader_demote_to_helper_invocation = false;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+index f8f3b13b..bba8a671 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -25,6 +25,7 @@ static void pgraph_vk_init(NV2AState *d, Error **errp)
+     PGRAPHState *pg = &d->pgraph;
+ 
+     pg->vk_renderer_state = (PGRAPHVkState *)g_malloc0(sizeof(PGRAPHVkState));
++    pg->vk_renderer_state->image_view_format_swizzle = true;
+ 
+     pgraph_vk_debug_init();
+ 
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 6d171431..90bcf5b3 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -336,6 +336,12 @@ typedef struct PGRAPHVkState {
+     bool debug_utils_extension_enabled;
+     bool custom_border_color_extension_enabled;
+     bool memory_budget_extension_enabled;
++    /*
++     * True when VkImageViewCreateInfo::components may remap texture
++     * components. VK_KHR_portability_subset can report this as unsupported;
++     * the pixel shader then applies the same remap itself.
++     */
++    bool image_view_format_swizzle;
+     /* True when SPIR-V 1.6 discard shaders may use OpDemoteToHelperInvocation. */
+     bool shader_demote_to_helper_invocation;
+ 
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c b/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c
+index 07e14d06..1a1bcc70 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c
+@@ -291,6 +291,8 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
+     key.kind = VK_SHADER_STAGE_FRAGMENT_BIT;
+     key.psh.state = binding->state.psh;
+     key.psh.glsl_opts.vulkan = true;
++    key.psh.glsl_opts.texture_component_swizzle =
++        !r->image_view_format_swizzle;
+     key.psh.glsl_opts.ubo_binding = PSH_UBO_BINDING;
+     key.psh.glsl_opts.tex_binding = PSH_TEX_BINDING;
+     binding->psh.module_info = get_and_ref_shader_module_for_key(r, &key);
+@@ -494,6 +496,57 @@ static void update_shader_uniforms(PGRAPHState *pg)
+     NV2A_VK_DGROUP_END();
+ }
+ 
++static uint8_t vk_component_swizzle_source(VkComponentSwizzle component,
++                                           uint8_t identity)
++{
++    switch (component) {
++    case VK_COMPONENT_SWIZZLE_IDENTITY:
++        return identity;
++    case VK_COMPONENT_SWIZZLE_R:
++        return PSH_TEX_SWIZZLE_R;
++    case VK_COMPONENT_SWIZZLE_G:
++        return PSH_TEX_SWIZZLE_G;
++    case VK_COMPONENT_SWIZZLE_B:
++        return PSH_TEX_SWIZZLE_B;
++    case VK_COMPONENT_SWIZZLE_A:
++        return PSH_TEX_SWIZZLE_A;
++    case VK_COMPONENT_SWIZZLE_ONE:
++        return PSH_TEX_SWIZZLE_ONE;
++    case VK_COMPONENT_SWIZZLE_ZERO:
++        return PSH_TEX_SWIZZLE_ZERO;
++    default:
++        return identity;
++    }
++}
++
++/*
++ * The portability subset can report image-view component swizzling as
++ * unsupported. Copy the image-view mapping into the shader state so the
++ * generated pixel shader can apply it after each texture fetch.
++ */
++static void apply_texture_component_swizzles(PGRAPHState *pg, PshState *psh)
++{
++    for (int i = 0; i < 4; i++) {
++        uint32_t tex_fmt = pgraph_reg_r(pg, NV_PGRAPH_TEXFMT0 + i * 4);
++        unsigned int color_format =
++            GET_MASK(tex_fmt, NV_PGRAPH_TEXFMT0_COLOR);
++        VkColorFormatInfo vkf = kelvin_color_format_vk_map[color_format];
++
++        psh->tex_swizzle[i][0] =
++            vk_component_swizzle_source(vkf.component_map.r,
++                                        PSH_TEX_SWIZZLE_R);
++        psh->tex_swizzle[i][1] =
++            vk_component_swizzle_source(vkf.component_map.g,
++                                        PSH_TEX_SWIZZLE_G);
++        psh->tex_swizzle[i][2] =
++            vk_component_swizzle_source(vkf.component_map.b,
++                                        PSH_TEX_SWIZZLE_B);
++        psh->tex_swizzle[i][3] =
++            vk_component_swizzle_source(vkf.component_map.a,
++                                        PSH_TEX_SWIZZLE_A);
++    }
++}
++
+ void pgraph_vk_bind_shaders(PGRAPHState *pg)
+ {
+     NV2A_VK_DGROUP_BEGIN("%s", __func__);
+@@ -505,6 +558,9 @@ void pgraph_vk_bind_shaders(PGRAPHState *pg)
+     if (!r->shader_binding ||
+         pgraph_glsl_check_shader_state_dirty(pg, &r->shader_binding->state)) {
+         ShaderState new_state = pgraph_glsl_get_shader_state(pg);
++        if (!r->image_view_format_swizzle) {
++            apply_texture_component_swizzles(pg, &new_state.psh);
++        }
+         if (!r->shader_binding || memcmp(&r->shader_binding->state, &new_state,
+                                          sizeof(ShaderState))) {
+             r->shader_binding = get_shader_binding_for_state(r, &new_state);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+index c30f9607..1c784787 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+@@ -1256,7 +1256,18 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
+         .subresourceRange.levelCount = image_create_info.mipLevels,
+         .subresourceRange.baseArrayLayer = 0,
+         .subresourceRange.layerCount = image_create_info.arrayLayers,
+-        .components = vkf.component_map,
++        /*
++         * The portability subset may disallow component remapping on the image
++         * view. The pixel shader then applies the mapping from PshState.
++         */
++        .components = r->image_view_format_swizzle
++            ? vkf.component_map
++            : (VkComponentMapping){
++                  VK_COMPONENT_SWIZZLE_IDENTITY,
++                  VK_COMPONENT_SWIZZLE_IDENTITY,
++                  VK_COMPONENT_SWIZZLE_IDENTITY,
++                  VK_COMPONENT_SWIZZLE_IDENTITY,
++              },
+     };
+ 
+     VK_CHECK(vkCreateImageView(r->device, &image_view_create_info, NULL,
+diff --git a/xemu/tests/unit/meson.build b/xemu/tests/unit/meson.build
+index 2293fab8..b68ba2d7 100644
+--- a/xemu/tests/unit/meson.build
++++ b/xemu/tests/unit/meson.build
+@@ -82,6 +82,8 @@ tests = {
+     '../../xgrid-core/events/xgrid-events.c',
+   ],
+   'test-xgrid-shaders': [
++    '../../hw/xbox/nv2a/pgraph/glsl/common.c',
++    '../../hw/xbox/nv2a/pgraph/glsl/psh.c',
+     '../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.c',
+   ],
+ }
+@@ -228,7 +230,24 @@ foreach test_name, extra: tests
+     src += test_ss.all_sources()
+     deps += test_ss.all_dependencies()
+   endif
+-  exe = executable(test_name, src, genh, dependencies: deps)
++  test_includes = []
++  test_c_args = []
++  if test_name == 'test-xgrid-shaders'
++    # The pixel-shader generator includes the NV2A pgraph headers, which pull
++    # in the target CPU definitions.
++    test_includes += include_directories(
++      '../../target/i386',
++      '../../hw/xbox/nv2a/pgraph',
++    )
++    test_c_args += [
++      '-DCOMPILING_PER_TARGET',
++      '-DCONFIG_TARGET="i386-softmmu-config-target.h"',
++      '-DCONFIG_DEVICES="i386-softmmu-config-devices.h"',
++    ]
++  endif
++  exe = executable(test_name, src, genh, dependencies: deps,
++                   include_directories: test_includes,
++                   c_args: test_c_args)
+ 
+   test(test_name, exe,
+        depends: test_deps.get(test_name, []),
+diff --git a/xemu/tests/unit/test-xgrid-shaders.c b/xemu/tests/unit/test-xgrid-shaders.c
+index 2b612070..eba866b6 100644
+--- a/xemu/tests/unit/test-xgrid-shaders.c
++++ b/xemu/tests/unit/test-xgrid-shaders.c
+@@ -7,6 +7,113 @@
+ #include "qemu/osdep.h"
+ 
+ #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.h"
++#include "../../hw/xbox/nv2a/pgraph/glsl/psh.h"
++#include "../../hw/xbox/nv2a/pgraph/texture.h"
++
++/*
++ * The pixel-shader generator references this table from the state reader. The
++ * test only exercises generation, so the format contents are not needed.
++ */
++const BasicColorFormatInfo kelvin_color_format_info_map[66];
++
++static char *generate_pixel(const PshState *state,
++                            bool texture_component_swizzle)
++{
++    GenPshGlslOptions opts = {
++        .vulkan = true,
++        .texture_component_swizzle = texture_component_swizzle,
++        .ubo_binding = 0,
++        .tex_binding = 2,
++    };
++    MString *code = pgraph_glsl_gen_psh(state, opts);
++    char *result = g_strdup(mstring_get_str(code));
++
++    mstring_unref(code);
++    return result;
++}
++
++static void init_pixel_state(PshState *state)
++{
++    memset(state, 0, sizeof(*state));
++    state->combiner_control = 1;
++    state->shader_stage_program = PS_TEXTUREMODES_PROJECT2D;
++    state->dim_tex[0] = 2;
++    for (int i = 0; i < 4; i++) {
++        state->tex_swizzle[i][0] = PSH_TEX_SWIZZLE_R;
++        state->tex_swizzle[i][1] = PSH_TEX_SWIZZLE_G;
++        state->tex_swizzle[i][2] = PSH_TEX_SWIZZLE_B;
++        state->tex_swizzle[i][3] = PSH_TEX_SWIZZLE_A;
++    }
++}
++
++static void test_texture_component_swizzle(void)
++{
++    PshState state;
++    char *shader;
++
++    init_pixel_state(&state);
++    state.tex_swizzle[0][0] = PSH_TEX_SWIZZLE_R;
++    state.tex_swizzle[0][1] = PSH_TEX_SWIZZLE_R;
++    state.tex_swizzle[0][2] = PSH_TEX_SWIZZLE_R;
++    state.tex_swizzle[0][3] = PSH_TEX_SWIZZLE_ONE;
++
++    shader = generate_pixel(&state, true);
++    g_assert_nonnull(
++        strstr(shader, "t0 = vec4(t0.x, t0.x, t0.x, 1.0);"));
++    g_free(shader);
++
++    shader = generate_pixel(&state, false);
++    g_assert_null(strstr(shader, "t0 = vec4(t0."));
++    g_free(shader);
++}
++
++static void test_texture_component_swizzle_permute(void)
++{
++    PshState state;
++    char *shader;
++
++    init_pixel_state(&state);
++    state.tex_swizzle[0][0] = PSH_TEX_SWIZZLE_G;
++    state.tex_swizzle[0][1] = PSH_TEX_SWIZZLE_B;
++    state.tex_swizzle[0][2] = PSH_TEX_SWIZZLE_A;
++    state.tex_swizzle[0][3] = PSH_TEX_SWIZZLE_R;
++
++    shader = generate_pixel(&state, true);
++    g_assert_nonnull(
++        strstr(shader, "t0 = vec4(t0.y, t0.z, t0.w, t0.x);"));
++    g_free(shader);
++}
++
++static void test_texture_component_swizzle_identity(void)
++{
++    PshState state;
++    char *shader;
++
++    init_pixel_state(&state);
++
++    shader = generate_pixel(&state, true);
++    g_assert_null(strstr(shader, "t0 = vec4(t0."));
++    g_free(shader);
++}
++
++static void test_shadow_depth_component_swizzle(void)
++{
++    PshState state;
++    char *shader;
++
++    init_pixel_state(&state);
++    state.shadow_map[0] = true;
++    state.shadow_depth_func = SHADOW_DEPTH_FUNC_LESS;
++    state.tex_swizzle[0][0] = PSH_TEX_SWIZZLE_R;
++    state.tex_swizzle[0][1] = PSH_TEX_SWIZZLE_ZERO;
++    state.tex_swizzle[0][2] = PSH_TEX_SWIZZLE_ONE;
++    state.tex_swizzle[0][3] = PSH_TEX_SWIZZLE_ZERO;
++
++    shader = generate_pixel(&state, true);
++    g_assert_nonnull(
++        strstr(shader, "t0_depth = vec4(t0_depth.x, 0.0, 1.0, 0.0);"));
++    g_free(shader);
++}
+ 
+ static char *generate_fixed_function(const VshState *state)
+ {
+@@ -107,5 +214,13 @@ int main(int argc, char **argv)
+                     test_single_sided_lighting_has_no_back_terms);
+     g_test_add_func("/xgrid/shaders/swizzles",
+                     test_color_swizzles_and_material_alpha);
++    g_test_add_func("/xgrid/shaders/texture-swizzle",
++                    test_texture_component_swizzle);
++    g_test_add_func("/xgrid/shaders/texture-swizzle-permute",
++                    test_texture_component_swizzle_permute);
++    g_test_add_func("/xgrid/shaders/texture-swizzle-identity",
++                    test_texture_component_swizzle_identity);
++    g_test_add_func("/xgrid/shaders/texture-swizzle-depth",
++                    test_shadow_depth_component_swizzle);
+     return g_test_run();
+ }

@@ -82,6 +82,8 @@ tests = {
     '../../xgrid-core/events/xgrid-events.c',
   ],
   'test-xgrid-shaders': [
+    '../../hw/xbox/nv2a/pgraph/glsl/common.c',
+    '../../hw/xbox/nv2a/pgraph/glsl/psh.c',
     '../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.c',
   ],
 }
@@ -228,7 +230,24 @@ foreach test_name, extra: tests
     src += test_ss.all_sources()
     deps += test_ss.all_dependencies()
   endif
-  exe = executable(test_name, src, genh, dependencies: deps)
+  test_includes = []
+  test_c_args = []
+  if test_name == 'test-xgrid-shaders'
+    # The pixel-shader generator includes the NV2A pgraph headers, which pull
+    # in the target CPU definitions.
+    test_includes += include_directories(
+      '../../target/i386',
+      '../../hw/xbox/nv2a/pgraph',
+    )
+    test_c_args += [
+      '-DCOMPILING_PER_TARGET',
+      '-DCONFIG_TARGET="i386-softmmu-config-target.h"',
+      '-DCONFIG_DEVICES="i386-softmmu-config-devices.h"',
+    ]
+  endif
+  exe = executable(test_name, src, genh, dependencies: deps,
+                   include_directories: test_includes,
+                   c_args: test_c_args)
 
   test(test_name, exe,
        depends: test_deps.get(test_name, []),

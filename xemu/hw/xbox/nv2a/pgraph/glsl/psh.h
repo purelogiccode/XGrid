@@ -34,6 +34,19 @@ enum PshDepthFormat {
     DEPTH_FORMAT_F16,
 };
 
+/*
+ * Source component of a texture component swizzle. The values match the order
+ * used by the generated shader helper, not by Vulkan or OpenGL.
+ */
+enum PshTextureSwizzleSource {
+    PSH_TEX_SWIZZLE_R,
+    PSH_TEX_SWIZZLE_G,
+    PSH_TEX_SWIZZLE_B,
+    PSH_TEX_SWIZZLE_A,
+    PSH_TEX_SWIZZLE_ONE,
+    PSH_TEX_SWIZZLE_ZERO,
+};
+
 typedef struct PshState {
     uint32_t combiner_control;
     uint32_t shader_stage_program;
@@ -55,6 +68,13 @@ typedef struct PshState {
     bool tex_x8y24[4];
     int dim_tex[4];
     bool tex_cubemap[4];
+
+    /*
+     * Per-stage component swizzle for backends that cannot remap components on
+     * the image view. The values are enum PshTextureSwizzleSource; the default
+     * is the identity mapping {R, G, B, A}.
+     */
+    uint8_t tex_swizzle[4][4];
 
     float border_logical_size[4][3];
     float border_inv_real_size[4][3];
@@ -97,6 +117,12 @@ DECL_UNIFORM_TYPES(PshUniform, PSH_UNIFORM_DECL_X)
 
 typedef struct GenPshGlslOptions {
     bool vulkan;
+    /*
+     * Apply the per-stage component swizzle in the shader instead of relying on
+     * VkImageViewCreateInfo::components, which the portability subset may not
+     * support.
+     */
+    bool texture_component_swizzle;
     int ubo_binding;
     int tex_binding;
 } GenPshGlslOptions;

@@ -53,9 +53,10 @@ the 3D path stays zero-copy. With vsync off the swapchain uses `IMMEDIATE`
 refresh. The image is read back only for screenshots; headless runs use the
 shared-section sink. If the Vulkan device cannot be initialized, the shell
 relaunches the title with OpenGL instead of leaving a failed launch. macOS
-MoltenVK is experimental: the Metal surface and VGA/2D frame present, and fan
-draws are converted to indexed triangle lists. Image-view swizzle and the
-sampler cap still limit the 3D path; use OpenGL on macOS.
+MoltenVK is experimental: the Metal surface and VGA/2D frame present, fan draws
+are converted to indexed triangle lists, and texture component swizzles run in
+the pixel shader where the driver cannot remap image views. The sampler cap
+still limits the 3D path; use OpenGL on macOS.
 
 ## Presentation filters
 

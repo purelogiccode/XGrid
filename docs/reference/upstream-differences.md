@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0110`; 104 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0111`; 105 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,7 +31,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 104 |
-| Patch files in the current record | 104 |
+| Patch files in the current record | 105 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 134 |
 
@@ -143,8 +143,9 @@ read the current location from the map at the end of this page.
 | `0108-dependency-bumps.patch` | Sync the SDL3, toml++ and VMA wrap pins and move the dsp56300 release/license URLs to the xemu-project organization | `subprojects/sdl3.wrap`, `subprojects/tomlplusplus.wrap`, `subprojects/VulkanMemoryAllocator.wrap`, `licenses/dsp56300.license.txt`, `scripts/archive-source.sh`, `scripts/gen-license.py` |
 | `0109-nv2a-vk-fan-topology.patch` | Convert fan and filled-polygon draws to indexed triangle lists in the Vulkan backend, including the GPU winding probe | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/gpuprops.c` |
 | `0110-nv2a-renderer-switch-reclaim.patch` | Claim the framebuffer before a renderer switch, park the CPU only once the surface and mailbox are released, and drop the old backend's published frame | `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/pgraph.h` |
+| `0111-vulkan-texture-swizzle.patch` | Query the portability subset's image-view format swizzle and apply the Xbox texture component mapping in the generated pixel shader when the image view cannot; keep the depth-texture format markers on the shader path | `hw/xbox/nv2a/pgraph/glsl/psh.c`, `hw/xbox/nv2a/pgraph/glsl/psh.h`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `tests/unit/test-xgrid-shaders.c`, `tests/unit/meson.build` |
 
-Later patch records 0056-0110 are kept in the same directory; this table is
+Later patch records 0056-0111 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
