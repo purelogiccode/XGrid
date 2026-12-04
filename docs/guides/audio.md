@@ -63,6 +63,13 @@ core to reopen the current endpoint, so a device that moved or reappeared is
 picked up without restarting the console. The shell log states that the new
 backend applies on the next launch.
 
+The shared WASAPI endpoint requests a 50 ms buffer. A TCG guest can briefly hold
+the main loop, and the previous 20 ms buffer drained before the next mix tick;
+50 ms absorbs those stalls without menu sounds feeling late. Quiet passages are
+filled with silence so the endpoint never runs dry between APU frames. The core
+log counts a real underrun (buffer empty after the first fill) and reports it in
+the statistics; the soak below requires zero over ten minutes.
+
 **Null (no output)** and **WAV capture** keep the APU mix out of the host
 speakers; WAV capture writes it to `audio.wav`. Neither leaks through the APU
 monitor's host stream.

@@ -77,6 +77,23 @@ static void monitor_audio_callback(void *opaque, int avail)
         }
         avail -= (int)written;
     }
+
+    /*
+     * An empty ring is silence, not a reason to leave the endpoint dry. The
+     * APU thread only queues frames it produced; without this fill a quiet
+     * guest drains the host buffer and every resume looks like an underrun.
+     */
+    if (avail >= (int)sizeof(frame)) {
+        memset(frame, 0, sizeof(frame));
+        while (avail >= (int)sizeof(frame)) {
+            size_t written = xgrid_host_audio_device_write(
+                d->monitor.audio_device, frame, sizeof(frame));
+            if (written < sizeof(frame)) {
+                break;
+            }
+            avail -= (int)written;
+        }
+    }
 }
 
 void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)

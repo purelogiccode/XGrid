@@ -426,6 +426,20 @@ it is a development and release-host check:
 pwsh -File scripts/event-check.ps1 -Disc 'D:\Games\Halo.iso'
 ```
 
+`scripts/wasapi-soak.ps1` samples the core's audio statistics while a guest
+runs and fails on a lost voice or a new underrun. It uses a working copy of the
+HDD image, so the development image is untouched. The ten-minute run is the
+release-host acceptance; `-StallSeconds` suspends the core long enough to drain
+the endpoint and verifies that the underrun counter moves:
+
+```powershell
+pwsh -File scripts/wasapi-soak.ps1 -Minutes 10 -Disc 'D:\Games\Halo.iso'
+pwsh -File scripts/wasapi-soak.ps1 -Minutes 1 -StallSeconds 4
+```
+
+The soak needs a real Windows audio endpoint and firmware/HDD media, so it is a
+development and release-host check.
+
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it
 needs no firmware, GPU or audio endpoint:

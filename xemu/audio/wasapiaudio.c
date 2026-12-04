@@ -42,8 +42,13 @@
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 
-/* 20 ms; shared mode also accepts the device period. */
-#define WASAPI_BUFFER_DURATION (20 * 10000)
+/*
+ * The shared endpoint uses this as the requested buffer duration. 20 ms was
+ * too tight for a TCG guest that can hold the main loop: a delayed mix tick
+ * drained the endpoint before the next refill. 50 ms keeps playback stable
+ * while remaining below the range where menu sounds feel late.
+ */
+#define WASAPI_BUFFER_DURATION (50 * 10000)
 
 typedef struct Wasapi {
     IMMDeviceEnumerator *enumerator;
@@ -64,6 +69,8 @@ typedef struct WasapiVoiceOut {
     IAudioRenderClient *render;
     UINT32 buffer_frames;
     bool started;
+    /* The first fill after start is primed silence, not a playback underrun. */
+    bool warmup;
     uint64_t underruns;
     struct audsettings settings;
     Wasapi *s;
@@ -618,6 +625,7 @@ static void wasapi_enable_out(HWVoiceOut *hw, bool enable)
             }
         }
 
+        w->warmup = true;
         hr = IAudioClient_Start(s->client);
         if (FAILED(hr)) {
             if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
@@ -712,11 +720,22 @@ static void *wasapi_get_buffer_out(HWVoiceOut *hw, size_t *size)
     }
 
     if (padding == 0 && w->started) {
-        w->underruns++;
-        if (w->underruns == 1 || w->underruns % 100 == 0) {
-            warn_report("WASAPI underrun (%" PRIu64 " total)",
-                        w->underruns);
+        if (w->warmup) {
+            /*
+             * The endpoint may drain the initial silence before the mixer's
+             * first tick. That is startup latency, not a playback underrun;
+             * count it only after the first real fill.
+             */
+            w->warmup = false;
+        } else {
+            w->underruns++;
+            if (w->underruns == 1 || w->underruns % 100 == 0) {
+                warn_report("WASAPI underrun (%" PRIu64 " total)",
+                            w->underruns);
+            }
         }
+    } else if (w->started) {
+        w->warmup = false;
     }
 
     *size = frames * hw->info.bytes_per_frame;

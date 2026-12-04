@@ -1082,14 +1082,20 @@ mixer and the null and WAV sinks unchanged.
       default endpoint on invalidation/removal/default change.
 - [ ] Validate a physical endpoint unplug, replug and default-device change on
       Windows hardware. `core-smoke.ps1` covers the registration and the silent
-      no-endpoint fallback.
+      no-endpoint fallback; `AUDIO REOPEN` covers an explicit reopen.
 - [x] Track buffer duration, padding and underruns through the statistics ABI
       and the Activity page; write the endpoint to the core log.
 - [x] Feed the APU monitor mix to the selected QEMU backend through a ring and
       callback; keep the SDL stream as a muted pacing clock and fallback.
+- [x] Hold the shared endpoint with a 50 ms buffer and fill quiet passages with
+      silence. The old 20 ms buffer drained when a TCG guest held the main loop,
+      and an empty APU ring left the voice dry between frames.
 - [ ] Verify the routed APU mix against the AC'97 path on a host with audio.
-- [ ] Add the instrumented soak: 10 minutes of a known 48 kHz stereo mix with
-      zero underruns, plus a forced-stall run.
+- [~] Add the instrumented soak: `scripts/wasapi-soak.ps1` samples the voice for
+      the requested duration, fails on a lost voice or a new underrun, and
+      `-StallSeconds` checks that the underrun counter moves after a forced
+      drain. A ten-minute zero-underrun run on the release host is the remaining
+      acceptance.
 - [x] Verify null, WAV capture and DirectSound remain selectable; update
       `docs/guides/audio.md`, `docs/reference/configuration.md`,
       `docs/reference/architecture.md`, `docs/reference/compatibility.md`,

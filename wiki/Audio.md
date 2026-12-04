@@ -32,7 +32,9 @@ which is a muted pacing clock while the QEMU voice is active.
   falls back to the system default; with no endpoint at all, audio is discarded
   with one warning and the console still runs. Endpoint removal and default
   changes reopen the device automatically; the Activity page shows the mode,
-  frequency, buffer duration, queued frames and underrun count.
+  frequency, buffer duration, queued frames and underrun count. The shared
+  endpoint holds a 50 ms buffer and quiet passages are filled with silence, so a
+  guest that briefly stalls does not drain the output.
 - PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or
   server name.
 - Auto, Core Audio, SDL, Null and WAV use the system default.
