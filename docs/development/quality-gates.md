@@ -211,14 +211,15 @@ It needs the built core, the Release frontend and the development firmware/HDD.
 Run it on the stable self-hosted runner; a large frame-rate or 1% low drop fails
 the check.
 
-The guest memory ABI has a round-trip check against a booted core:
+The guest memory path has a round-trip check against a booted core:
 
 ```powershell
 pwsh -File scripts/memory-abi-check.ps1 -Disc 'D:\Games\Halo.iso'
 ```
 
-It writes a pattern into unused high RAM, verifies the read-back and polling
-hash, restores the original bytes and confirms an out-of-range request fails.
+It writes a pattern into unused high RAM over the control channel, verifies the
+read-back and polling hash, restores the original bytes and confirms an
+out-of-range request fails.
 
 The recording audio path has its own end-to-end check:
 
@@ -226,9 +227,9 @@ The recording audio path has its own end-to-end check:
 pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso'
 ```
 
-It records a short video through the ABI, then uses `ffprobe` to verify one
-48 kHz stereo PCM stream and matching audio/video durations. The script works
-with both the x264 MP4 build and the MJPEG AVI fallback.
+It records a short video through the control channel, then uses `ffprobe` to
+verify one 48 kHz stereo PCM stream and matching audio/video durations. The
+script works with both the x264 MP4 build and the MJPEG AVI fallback.
 
 The core baseline and disc boot checks are in
 [The native core](core.md#build-and-validation).

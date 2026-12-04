@@ -1,6 +1,6 @@
-# Recording audio acceptance check.
+# Recording audio acceptance check over the separate-process control channel.
 #
-# Starts the in-process core, records a short video through the ABI, and
+# Starts XGridCore.exe, records a short video through the control channel, and
 # verifies that the file has a 48 kHz stereo PCM audio track aligned with the
 # video. Works for the x264 MP4 build and the MJPEG AVI fallback.
 # Needs the built core, development firmware, a bootable disc and ffprobe.
@@ -15,15 +15,19 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$dist = Join-Path $root 'xemu/dist'
+$core = Join-Path $root 'xemu/dist/XGridCore.exe'
 $fw = if ([System.IO.Path]::IsPathRooted($Firmware)) { $Firmware } else { Join-Path $root $Firmware }
 $discPath = if ([System.IO.Path]::IsPathRooted($Disc)) { $Disc } else { Join-Path $root $Disc }
 $dir = Join-Path $root 'wt-data/recording-audio'
 New-Item -ItemType Directory -Force $dir | Out-Null
+$portFile = Join-Path $dir 'control.port'
+$token = [Guid]::NewGuid().ToString('N')
+$configPath = Join-Path $dir 'xemu.toml'
 Remove-Item (Join-Path $dir 'audio-check.mp4'), (Join-Path $dir 'audio-check.avi') `
     -Force -ErrorAction SilentlyContinue
 
 foreach ($required in @(
+        $core,
         (Join-Path $fw 'mcpx_1.0.bin'),
         (Join-Path $fw 'Complex_4627.bin'),
         (Join-Path $fw 'eeprom.bin'),
@@ -34,6 +38,10 @@ foreach ($required in @(
 if (-not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
     throw 'ffprobe is required for the recording audio check'
 }
+
+$hdd = Join-Path $dir 'hdd.qcow2'
+Remove-Item $hdd -Force -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $fw 'xbox_hdd.qcow2') $hdd -Force
 
 $config = @"
 [general]
@@ -66,112 +74,82 @@ avpack = 'hdtv'
 bootrom_path = '$fw\mcpx_1.0.bin'
 flashrom_path = '$fw\Complex_4627.bin'
 eeprom_path = '$fw\eeprom.bin'
-hdd_path = '$fw\xbox_hdd.qcow2'
+hdd_path = '$hdd'
 dvd_path = '$discPath'
 "@
-$configPath = Join-Path $dir 'xemu.toml'
 Set-Content $configPath $config -NoNewline
 
-$code = @'
-using System;
-using System.Runtime.InteropServices;
-public static class RecordingAudioProbe
-{
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-    private static extern int xgrid_core_start(string config, string display, string input, IntPtr argv, int argc);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_command(ref XGridCommand command, out XGridCommandResult result);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void xgrid_core_request_stop();
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_join();
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct XGridCommand
-    {
-        public uint Version;
-        public uint Id;
-        public uint Argc;
-        public int Arg0;
-        public int Arg1;
-        public int Arg2;
-        public int Arg3;
-        public IntPtr Text;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct XGridCommandResult
-    {
-        public int Status;
-        public int Value;
-        public IntPtr Data;
-        public uint Size;
-        public IntPtr Text;
-        public IntPtr Release;
-        public IntPtr ReleaseOpaque;
-    }
-
-    private static int Send(uint id, int argc, int arg0, int arg1, string text, out XGridCommandResult result)
-    {
-        IntPtr nativeText = IntPtr.Zero;
-        try
-        {
-            if (text != null) nativeText = Marshal.StringToCoTaskMemUTF8(text);
-            var command = new XGridCommand
-            {
-                Version = 1, Id = id, Argc = (uint)argc, Arg0 = arg0, Arg1 = arg1,
-                Text = nativeText,
-            };
-            return xgrid_core_command(ref command, out result);
-        }
-        finally
-        {
-            if (nativeText != IntPtr.Zero) Marshal.FreeCoTaskMem(nativeText);
-        }
-    }
-
-    public static int Start(string config) { return xgrid_core_start(config, "Local\\XGridRecordingAudioCheck", null, IntPtr.Zero, 0); }
-    public static int RecordStart(string path) {
-        int status = Send(70, 2, 30, 80, path, out XGridCommandResult result);
-        return status == 0 ? result.Value : -1;
-    }
-    public static void RecordStop() { _ = Send(71, 0, 0, 0, null, out XGridCommandResult _); }
-    public static void Stop() { xgrid_core_request_stop(); }
-    public static int Join() { return xgrid_core_join(); }
-    public static string Error() {
-        int status = Send(73, 0, 0, 0, null, out XGridCommandResult result);
-        return status == 0 && result.Text != IntPtr.Zero
-            ? Marshal.PtrToStringUTF8(result.Text) : string.Empty;
-    }
-    public static string Extension() {
-        int status = Send(74, 0, 0, 0, null, out XGridCommandResult result);
-        return status == 0 && result.Text != IntPtr.Zero
-            ? Marshal.PtrToStringUTF8(result.Text) : string.Empty;
-    }
+function Encode([string]$text) {
+    return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
 }
-'@
-Add-Type -TypeDefinition $code
 
-$env:PATH = "$dist;$env:PATH"
-$extension = [RecordingAudioProbe]::Extension()
-if ([string]::IsNullOrEmpty($extension)) { $extension = 'mp4' }
-$output = Join-Path $dir "audio-check.$extension"
-
-$start = [RecordingAudioProbe]::Start($configPath)
-if ($start -ne 0) { throw "core start failed: $start" }
+$env:XGRID_CONTROL_FILE = $portFile
+$env:XGRID_CONTROL_TOKEN = $token
+Remove-Item $portFile -Force -ErrorAction SilentlyContinue
+$process = Start-Process -FilePath $core -ArgumentList @('-config_path', $configPath) `
+    -PassThru -WindowStyle Minimized
+$client = $null
+$reader = $null
+$writer = $null
+$output = $null
 try {
-    Start-Sleep -Seconds 8
-    if ([RecordingAudioProbe]::RecordStart($output) -ne 0) {
-        throw "recording start failed: $([RecordingAudioProbe]::Error())"
+    $deadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path $portFile) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
     }
+    if (-not (Test-Path $portFile)) { throw 'the core did not write the control port' }
+
+    $port = [int](Get-Content $portFile -Raw).Trim()
+    $client = [Net.Sockets.TcpClient]::new()
+    $client.Connect('127.0.0.1', $port)
+    $stream = $client.GetStream()
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    $reader = [IO.StreamReader]::new($stream, $utf8)
+    $writer = [IO.StreamWriter]::new($stream, $utf8)
+    $writer.NewLine = "`n"
+    $writer.AutoFlush = $true
+    $writer.WriteLine("HELLO $token")
+    if ($reader.ReadLine() -ne 'OK') { throw 'control authentication failed' }
+
+    function Send([string]$line) {
+        $writer.WriteLine($line)
+        $reply = $reader.ReadLine()
+        if ($null -eq $reply) { throw "no reply for $line" }
+        if ($reply -eq 'OK') { return @{ Ok = $true; Payload = '' } }
+        if ($reply.StartsWith('OK ')) { return @{ Ok = $true; Payload = $reply.Substring(3) } }
+        if ($reply.StartsWith('ERR ')) { return @{ Ok = $false; Payload = $reply.Substring(4) } }
+        throw "unexpected reply for ${line}: $reply"
+    }
+
+    $extensionResult = Send 'RECORD EXTENSION'
+    if (-not $extensionResult.Ok) { throw 'RECORD EXTENSION failed' }
+    $extension = if ([string]::IsNullOrEmpty($extensionResult.Payload)) {
+        'mp4'
+    } else {
+        $extensionResult.Payload
+    }
+    $output = Join-Path $dir "audio-check.$extension"
+
+    Start-Sleep -Seconds 8
+    $recordStart = Send "RECORD START $(Encode $output) 30 80"
+    if (-not $recordStart.Ok) { throw "recording start failed: $($recordStart.Payload)" }
     Start-Sleep -Seconds $Seconds
-    [RecordingAudioProbe]::RecordStop()
+    if (-not (Send 'RECORD STOP').Ok) { throw 'RECORD STOP failed' }
     Start-Sleep -Seconds 2
 }
 finally {
-    [RecordingAudioProbe]::Stop()
-    Start-Sleep -Seconds 2
-    [void][RecordingAudioProbe]::Join()
+    try { if ($null -ne $writer) { $writer.WriteLine('STOP'); $writer.Dispose() } } catch { }
+    try { if ($null -ne $reader) { $reader.Dispose() } } catch { }
+    try { if ($null -ne $client) { $client.Dispose() } } catch { }
+    if ($null -ne $process -and -not $process.HasExited) {
+        if (-not $process.WaitForExit(15000)) { $process.Kill($true) }
+    }
+    Remove-Item Env:\XGRID_CONTROL_FILE -ErrorAction SilentlyContinue
+    Remove-Item Env:\XGRID_CONTROL_TOKEN -ErrorAction SilentlyContinue
+}
+
+if ($null -eq $output -or -not (Test-Path $output)) {
+    throw 'the core did not write the recording'
 }
 
 $streams = ffprobe -v error -show_entries stream=codec_type,codec_name,sample_rate,channels,duration -of json $output | ConvertFrom-Json

@@ -111,8 +111,6 @@ The script:
 - enters the MINGW64 environment;
 - runs xemu's `build.sh` with a local `make`→`ninja` shim;
 - builds `XGridCore.exe`;
-- builds `xgrid_core.dll` from the same objects as a native validation
-  artifact for the direct-load checks;
 - builds `qemu-img`/`qemu-io` for media checks;
 - copies runtime DLLs into `xemu/dist/`;
 - writes `xemu/dist/xgrid-core.json` with the compiled renderers and audio
@@ -178,10 +176,9 @@ renderer/audio manifest beside the core. Use `-j N` to set the job count and
 present; pass `--no-vulkan` for an OpenGL-only core. The Vulkan presenter
 supports X11 and Wayland when `wayland-client` is installed at build time.
 
-The Linux build is the standalone core. The `xgrid_core` validation library is
-Windows-only; the product shell launches the core as a separate process on every
-host. The core keeps its own top-level game window on every host, and host pad
-input uses the portable shared input sink where supported.
+The Linux build is the standalone core. The shell launches it as a separate
+process on every host. The core keeps its own top-level game window on every
+host, and host pad input uses the portable shared input sink where supported.
 `--headless` uses the POSIX display sink. The recipe is tested on Ubuntu 22.04
 with SDL3 3.4.20, also under WSL2/WSLg.
 
@@ -192,7 +189,6 @@ Windows:
 ```text
 xemu/dist/
   XGridCore.exe
-  xgrid_core.dll
   xgrid-core.json
   <runtime DLLs>
 ```
@@ -274,11 +270,10 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 - `scripts/build-linux-appimage.sh` turns a published Linux frontend directory
   into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
-- The Windows display sink and the `xgrid_core` validation library are
-  Windows-only. The core opens its own top-level window on every host; the
-  shell does not reparent it. Host pads travel through the portable input sink
-  where supported (Windows and Linux X11); Wayland and macOS use the core's SDL
-  input. The shell still owns
+- The Windows display sink is Windows-only. The core opens its own top-level
+  window on every host; the shell does not reparent it. Host pads travel through
+  the portable input sink where supported (Windows and Linux X11); Wayland and
+  macOS use the core's SDL input. The shell still owns
   the library, settings and diagnostics. Pause/step, speed, save states, disc
   changes, screenshots, recording, instant replay, input recording and guest
   memory use the loopback control channel on every host. Headless runs use the
@@ -317,7 +312,6 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 | `Dependency "gmp" not found` | Install `libgmp-dev`. |
 | `ModuleNotFoundError: No module named 'yaml'` | Install PyYAML into the Python that runs meson. |
 | Vulkan not listed after build | The core was built with `-NoVulkan`/`--no-vulkan`, the macOS build did not pass `--vulkan`, or the Vulkan dependencies/subprojects could not be fetched. Re-run with Vulkan enabled; OpenGL still builds. |
-| `xgrid_core.dll` missing | Build the `xgrid_core` target; check `wt-data/xemu-build.log`. |
 | Shell cannot find the core | Set **Emulator binary** or `XGRID_CORE`. |
 
 ## Related pages

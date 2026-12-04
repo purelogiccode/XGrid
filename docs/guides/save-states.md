@@ -140,10 +140,9 @@ enabled.
 
 ## If save states are disabled
 
-Check **Activity** for the core control-channel error. In-process hosting needs
-`xgrid_core.dll` beside the core executable. A separate process needs a matching
-core build that opens the loopback channel; a blocked port or an older core
-makes the menu report that save states are unavailable.
+Check **Activity** for the core control-channel error. The core needs a matching
+build that opens the loopback channel; a blocked port or an older core makes the
+menu report that save states are unavailable.
 
 ## Related pages
 

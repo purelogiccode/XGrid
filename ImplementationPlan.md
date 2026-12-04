@@ -50,7 +50,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Area | State |
 | --- | --- |
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
-| Core hosting | Separate process is the product host. The shell no longer loads the native DLL; `xgrid_core.dll` remains only for validation scripts. The removal is §3.1. |
+| Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, and the DLL build/packaging is gone. Only the flat symbols and shims remain for cleanup. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings and the benchmark script are in; the GL/multi-slot ring and the reference baseline remain. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
@@ -250,17 +250,17 @@ one release, then it is removed.
   has feature parity.
 - Linux and macOS already use the separate process; Windows should match.
 
-**Status:** `[~]` the separate process is the product default on Windows; the
-shell no longer loads the DLL. The `xgrid_core.dll` build remains only as a
-native validation artifact for the direct-load checks, and the exports/shims
-remain until those checks move to the control channel.
+**Status:** `[~]` the separate process is the only product host, the managed
+in-process code is gone, and `xgrid_core.dll` is no longer built or packaged.
+The validation checks use the control channel. The flat exports and the Windows
+`sigsetjmp`/fixed-base shims remain internal until the final cleanup.
 
 **Work.**
 
 1. [x] **Default switch.** Launch `XGridCore.exe` / `xemu` for every product
-   session. Remove the shell's in-process host, the hosting setting and the UI
-   choice; keep `xgrid_core.dll` only for the native validation scripts. Record
-   the chosen host in the launch plan and logs.
+   session. Remove the shell's in-process host, the hosting setting, the UI
+   choice and the DLL build/package. Record the chosen host in the launch plan
+   and logs.
 2. [x] **Feature parity.** Exercise every command over the control channel:
    snapshots, disc load/eject, XMU, recording, replay, input recording, guest
    memory, presentation, fullscreen, screenshots, statistics, events and CONFIG.
@@ -273,12 +273,12 @@ remain until those checks move to the control channel.
 4. **Guest memory.** Keep the chunked `MEMORY` command as the contract. If the
    per-title patch engine or tools need lower latency, add a validated
    shared-memory window with the same range checks, not a DLL.
-5. **Removal.** Delete `xgrid_core.dll` from the build, `xgrid-core/abi`
-   exports, `XemuInProcessCore`, `XemuInProcessRuntime`, the in-process service
-   shims, the in-process ABI tests, the ABI baseline export list, the fixed image
-   base, the larger image stack and the `sigsetjmp` shim. Update `meson.build`,
-   `scripts/build-native-xemu.ps1`, `scripts/core-baseline.ps1`, packaging and
-   CI.
+5. [~] **Removal.** The managed in-process host and its services are gone, and
+   the memory/recording/save-state checks now use the control channel. Delete
+   `xgrid_core.dll` from the build and packaging, the `xgrid-core/abi` exports,
+   the ABI baseline export list, the fixed image base, the larger image stack and
+   the `sigsetjmp` shim. Update `meson.build`, `scripts/build-native-xemu.ps1`,
+   `scripts/core-baseline.ps1`, packaging and CI.
 
 **Acceptance.** No product path loads a core DLL. Ten consecutive
 launch/stop/relaunch cycles work without restarting the shell. Every command in
@@ -917,14 +917,15 @@ one logical change with tests, docs and provenance.
 
 ### Phase 1 - One hosting model
 
-4. [x] Make the separate process the default on Windows and keep the in-process
-   path behind a developer setting (§3.1, step 1).
+4. [x] Make the separate process the only product host and remove the managed
+   in-process path (§3.1, steps 1-2).
 5. [x] Extend the live control check to every command and add the repeated
    start/stop/relaunch test (§3.1, step 2). `-Relaunch` verifies a second
    session.
 6. Consolidate the process supervisor and crash handling (§3.1, step 3).
-7. Remove the in-process DLL, exports, shims and baseline entries (§3.1,
-   step 5).
+7. [~] Remove the in-process DLL, exports, shims and baseline entries (§3.1,
+   step 5). The DLL build and packaging are gone; the flat symbols and the
+   Windows shims remain for the final cleanup.
 
 ### Phase 2 - Honest capture
 

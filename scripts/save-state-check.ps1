@@ -1,4 +1,4 @@
-# End-to-end save-state check for the shell and the in-process core.
+# End-to-end save-state check for the shell and the core process.
 #
 # Boots the console through the real shell, saves a rendered frame with F6,
 # lets the guest run on, loads it back with F7 and compares the pictures. The
@@ -37,7 +37,6 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
 }
 
 $core = Join-Path $root 'xemu/dist/XGridCore.exe'
-$library = Join-Path $root 'xemu/dist/xgrid_core.dll'
 # The build leaves the QEMU tools in the object tree; older layouts shipped
 # them beside the core.
 $qemuImg = @(
@@ -54,7 +53,7 @@ if ($null -eq $qemuImg) {
 # qemu-img links the same runtime DLLs as the core; they sit beside the core.
 $env:PATH = (Join-Path $root 'xemu/dist') + ';' + $env:PATH
 
-foreach ($required in @($core, $library, $qemuImg, $frontend)) {
+foreach ($required in @($core, $qemuImg, $frontend)) {
     if (-not (Test-Path $required)) {
         throw "Missing $required (build the core with scripts/build-native-xemu.ps1 and the frontend with -c Release)."
     }
@@ -112,7 +111,6 @@ $settings = @{
     HddPath        = $hdd
     DvdPath        = $Iso
     XemuCorePath   = $core
-    CoreHosting    = 'in-process'
     DisplaySink    = $true
     RamMb          = 64
     LibraryFolders = @()

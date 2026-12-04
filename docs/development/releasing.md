@@ -61,7 +61,6 @@ available:
 XGrid.exe
 XGrid.Cli.exe
 core/xgrid/XGridCore.exe
-core/xgrid/xgrid_core.dll
 core/xgrid/xgrid-core.json
 <runtime DLLs>
 
@@ -256,7 +255,7 @@ It uploads:
 
 ```text
 xgrid-cores/
-  win-x64/       # xemu/dist: XGridCore.exe, xgrid_core.dll, xgrid-core.json, DLLs
+  win-x64/       # xemu/dist: XGridCore.exe, xgrid-core.json, DLLs
   win-arm64/     # same layout
   linux-x64/     # XGridCore, xgrid-core.json, LICENSE.txt
   linux-arm64/   # same layout
@@ -318,11 +317,11 @@ Windows Authenticode signing is optional and driven by the release secrets:
 | `XGRID_SIGN_TIMESTAMP` | Optional timestamp URL; defaults to `http://timestamp.digicert.com`. |
 
 When any certificate input is present, `scripts/package.ps1` signs the
-first-party Windows binaries (`XGrid.exe`, `XGrid.Cli.exe`, `XGridCore.exe` and
-`xgrid_core.dll`) before creating each archive, and signs each installer after
-Inno Setup writes it. Signatures are verified with `signtool verify /pa` before
-the archive and installer hashes are recorded, so the checksums cover the
-signed bytes. The package manifest records `signed: true`.
+first-party Windows binaries (`XGrid.exe`, `XGrid.Cli.exe` and `XGridCore.exe`)
+before creating each archive, and signs each installer after Inno Setup writes
+it. Signatures are verified with `signtool verify /pa` before the archive and
+installer hashes are recorded, so the checksums cover the signed bytes. The
+package manifest records `signed: true`.
 
 `scripts/sign-windows.ps1` can also sign or verify a release tree directly.
 Pass `-SkipSignatureVerify` only for a self-signed test certificate; a

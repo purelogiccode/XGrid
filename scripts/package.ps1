@@ -369,7 +369,7 @@ try {
         $coreDirectory = Join-Path $Destination 'core/xgrid'
         New-Item -ItemType Directory -Path $coreDirectory -Force | Out-Null
         if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-            foreach ($required in 'XGridCore.exe', 'xgrid_core.dll', 'xgrid-core.json') {
+            foreach ($required in 'XGridCore.exe', 'xgrid-core.json') {
                 if (-not (Test-Path (Join-Path $Source $required))) {
                     throw "the $Rid core at $Source is missing $required"
                 }
@@ -377,11 +377,11 @@ try {
 
             foreach ($file in Get-ChildItem $Source -File) {
                 if ($file.Extension -in '.pdb', '.log', '.txt') { continue }
-                if ($file.Name -in 'xemu.exe', 'xemu') { continue }
+                if ($file.Name -in 'xemu.exe', 'xemu', 'xgrid_core.dll') { continue }
                 Copy-Item $file.FullName (Join-Path $coreDirectory $file.Name) -Force
             }
 
-            $stripTargets = @('XGridCore.exe', 'xgrid_core.dll')
+            $stripTargets = @('XGridCore.exe')
         }
         else {
             foreach ($required in 'XGridCore', 'xgrid-core.json', 'LICENSE.txt') {
@@ -540,8 +540,7 @@ try {
             $signPaths = @(
                 (Join-Path $publishDirectory $frontendName),
                 (Join-Path $publishDirectory $cliName),
-                (Join-Path $publishDirectory 'core/xgrid/XGridCore.exe'),
-                (Join-Path $publishDirectory 'core/xgrid/xgrid_core.dll')
+                (Join-Path $publishDirectory 'core/xgrid/XGridCore.exe')
             ) | Where-Object { Test-Path $_ }
             Write-Host ("SIGN {0}" -f $rid)
             Invoke-SignWindows $signPaths

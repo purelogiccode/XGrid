@@ -42,7 +42,6 @@ Outputs:
 ```text
 # Windows
 xemu/dist/XGridCore.exe
-xemu/dist/xgrid_core.dll
 xemu/dist/xgrid-core.json
 <runtime DLLs>
 

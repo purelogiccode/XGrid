@@ -15,7 +15,6 @@ $headerPath = Join-Path $xemu 'xgrid-core/abi/xgrid-core.h'
 $versionPath = Join-Path $xemu 'XEMU_VERSION'
 $commitPath = Join-Path $xemu 'XEMU_COMMIT'
 $manifestPath = Join-Path $xemu 'dist/xgrid-core.json'
-$libraryPath = Join-Path $xemu 'dist/xgrid_core.dll'
 
 foreach ($required in $headerPath, $versionPath, $commitPath) {
     if (-not (Test-Path $required)) { throw "missing $required" }
@@ -54,26 +53,6 @@ $added = @($abi | Where-Object { $expected -notcontains $_ })
 $removed = @($expected | Where-Object { $abi -notcontains $_ })
 foreach ($name in $added) { $problems.Add("ABI export added: $name") }
 foreach ($name in $removed) { $problems.Add("ABI export removed: $name") }
-
-if (Test-Path $libraryPath) {
-    $objdump = 'C:\msys64\mingw64\bin\objdump.exe'
-    if (Test-Path $objdump) {
-        $dump = & $objdump -p $libraryPath 2>$null | Out-String
-        $built = @([regex]::Matches($dump, '(xgrid_core_[A-Za-z0-9_]+)') |
-            ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-        foreach ($name in $abi) {
-            if ($built -notcontains $name) {
-                $problems.Add("built core does not export $name")
-            }
-        }
-    }
-    else {
-        Write-Host '  note: objdump not found; the ABI export check used the header only'
-    }
-}
-else {
-    Write-Host '  note: xemu/dist/xgrid_core.dll not built; the ABI export check used the header only'
-}
 
 if (Test-Path $manifestPath) {
     $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json

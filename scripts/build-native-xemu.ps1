@@ -106,20 +106,12 @@ if [ `$status -eq 0 ]; then
   cp -f build/qemu-system-i386w.exe dist/XGridCore.exe
   rm -f dist/xemu.exe
 fi
-# The shell loads the core as a DLL so the loader initialises its CRT.
-if [ `$status -eq 0 ]; then
-  echo "[xgrid] building xgrid_core.dll"
-  ninja -C build xgrid_core.dll >> $rootPosix/wt-data/xemu-build.log 2>&1 || status=`$?
-fi
 # The media checks read snapshot lists and disc descriptors with the QEMU
 # tools; they live in the object tree (copying them into dist would ship them
 # in the release archive).
 if [ `$status -eq 0 ]; then
   echo "[xemu] building qemu-img and qemu-io"
   ninja -C build qemu-img.exe qemu-io.exe >> $rootPosix/wt-data/xemu-build.log 2>&1 || status=`$?
-fi
-if [ `$status -eq 0 ]; then
-  cp -f build/xgrid_core.dll dist/
 fi
 # The packaging step copies DLLs it finds under the MSYS2 toolchain; the slirp
 # subproject builds its own, so ship it beside the executable.
@@ -144,7 +136,6 @@ fi
 for pass in 1 2 3; do
   copy_deps build/qemu-system-i386w.exe
   for d in dist/*.dll; do
-    case "`$d" in *xgrid_core.dll) continue;; esac
     copy_deps "`$d"
   done
 done

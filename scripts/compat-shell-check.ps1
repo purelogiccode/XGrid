@@ -1,9 +1,9 @@
 # Product-level compatibility check: launch the shell, boot a disc with the
-# in-process core, capture the console picture with F8, and optionally probe
-# input and save states.
+# separate core process, capture the console picture with F8, and optionally
+# probe input and save states.
 #
-# This is the Windows full-integration leg. For Linux and macOS the core runs
-# as a separate process, so use the platform-specific capture scripts instead.
+# This is the Windows full-integration leg. Linux and macOS use the same
+# separate-process path; use the platform-specific capture scripts there.
 #
 # Usage:
 #   pwsh -File scripts/compat-shell-check.ps1 -Disc "E:\Microsoft Xbox\Game.chd" `
@@ -61,9 +61,6 @@ $disc = (Resolve-Path -LiteralPath $Disc).Path
 $hdd = (Resolve-Path -LiteralPath $Hdd).Path
 $frontend = (Resolve-Path -LiteralPath $Frontend).Path
 $core = (Resolve-Path -LiteralPath $Core).Path
-if (-not (Test-Path (Join-Path (Split-Path -Parent $core) 'xgrid_core.dll'))) {
-    throw "The in-process core needs xgrid_core.dll beside $core"
-}
 
 if ([string]::IsNullOrWhiteSpace($Name)) {
     $Name = [System.IO.Path]::GetFileNameWithoutExtension($disc) -replace '[^A-Za-z0-9._-]+', '_'

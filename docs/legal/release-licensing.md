@@ -18,7 +18,6 @@ The `win-x64` bundle also redistributes:
 
 - `XGrid.Cli.exe` - the validation CLI;
 - `XGridCore.exe`;
-- `xgrid_core.dll`;
 - `xgrid-core.json`;
 - the runtime DLLs those binaries import.
 

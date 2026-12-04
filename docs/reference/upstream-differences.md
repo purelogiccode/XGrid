@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0114`; 108 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0115`; 109 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -147,8 +147,9 @@ read the current location from the map at the end of this page.
 | `0112-core-display-counter-sink.patch` | Route a counters-only display sink around the GPU readback and pixel copy, and apply the sink mode from the runtime settings | `ui/xemu.c` |
 | `0113-core-capture-staging-buffer.patch` | Reuse one host-visible Vulkan staging buffer for screenshots, recording and headless readbacks instead of allocating a buffer and device memory per capture | `ui/xemu-vk-present.cc` |
 | `0114-core-capture-timings.patch` | Measure the last capture path's total, readback and encode time and expose it through the extended statistics snapshot | `ui/xemu.c` |
+| `0115-build-remove-inprocess-dll.patch` | Remove the `xgrid_core` shared-library target now that the shell always hosts the core in a separate process | `meson.build` |
 
-Later patch records 0056-0114 are kept in the same directory; this table is
+Later patch records 0056-0115 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

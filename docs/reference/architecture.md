@@ -13,7 +13,7 @@ the shell owns everything the user touches.
 │ shell pad → shared input     save-state requests → command   │
 │ native window host ← core    status/errors ← core            │
 └───────────────────────────┬──────────────────────────────────┘
-                            │ separate core process (native validation DLL)
+                            │ separate core process
 ┌───────────────────────────▼──────────────────────────────────┐
 │ XGrid core (xemu 0.8.139 lineage + XGrid changes)            │
 │ QEMU TCG i386 · NV2A · MCPX · APU/ACI · IDE · USB · SMBus    │
@@ -107,13 +107,12 @@ a **reference oracle** for validation. They are not the product path.
 - Every launch starts a fresh core process. A second game needs no shell
   restart, and a core crash cannot take down the shell.
 
-### Native validation library
+### No second host
 
-The `xgrid_core.dll` build remains as a native validation artifact for the
-memory, recording and save-state checks that load the core directly. The shell
-does not load it and has no in-process hosting option. The product path is the
-separate process. The native library keeps the one-machine-per-process
-limitation, so those checks start one core per process.
+There is one product host: the separate core process. The former in-process
+library, its loader workaround, fixed image base and `sigsetjmp` shim have been
+removed. Validation scripts that need guest memory, recording or snapshots use
+the same control channel as the shell.
 
 ### Linux
 

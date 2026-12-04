@@ -1,23 +1,42 @@
-# Guest memory ABI acceptance check.
+# Guest memory acceptance check over the separate-process control channel.
 #
-# Starts the in-process core, pauses it, writes a pattern into unused high RAM,
-# reads it back, verifies the polling hash changes, restores the original bytes
-# and confirms an out-of-range request fails cleanly. Needs the built core, the
+# Starts XGridCore.exe, pauses it, writes a pattern into unused high RAM, reads
+# it back, verifies the polling hash changes, restores the original bytes and
+# confirms an out-of-range request fails cleanly. Needs the built core, the
 # development firmware and a bootable test disc.
 #
 # Usage: pwsh -File scripts/memory-abi-check.ps1 [-Disc path\to\game.iso]
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
-    [string]$Name = 'Local\XGridMemoryAbi'
+    [string]$Firmware = 'data/xemu',
+    [int]$BootSeconds = 8
 )
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$dist = Join-Path $root 'xemu/dist'
-$fw = Join-Path $root 'data/xemu'
+$core = Join-Path $root 'xemu/dist/XGridCore.exe'
+$fw = if ([System.IO.Path]::IsPathRooted($Firmware)) { $Firmware } else { Join-Path $root $Firmware }
 $discPath = if ([System.IO.Path]::IsPathRooted($Disc)) { $Disc } else { Join-Path $root $Disc }
 $dir = Join-Path $root 'wt-data/memory-abi'
 New-Item -ItemType Directory -Force $dir | Out-Null
+$portFile = Join-Path $dir 'control.port'
+$token = [Guid]::NewGuid().ToString('N')
+$configPath = Join-Path $dir 'xemu.toml'
+
+foreach ($required in @(
+        $core,
+        (Join-Path $fw 'mcpx_1.0.bin'),
+        (Join-Path $fw 'Complex_4627.bin'),
+        (Join-Path $fw 'eeprom.bin'),
+        (Join-Path $fw 'xbox_hdd.qcow2'),
+        $discPath)) {
+    if (-not (Test-Path $required)) { throw "missing $required" }
+}
+
+# A private HDD copy: the guest may write to storage while it boots.
+$hdd = Join-Path $dir 'hdd.qcow2'
+Remove-Item $hdd -Force -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $fw 'xbox_hdd.qcow2') $hdd -Force
 
 $config = @"
 [general]
@@ -47,140 +66,98 @@ avpack = 'hdtv'
 bootrom_path = '$fw\mcpx_1.0.bin'
 flashrom_path = '$fw\Complex_4627.bin'
 eeprom_path = '$fw\eeprom.bin'
-hdd_path = '$fw\xbox_hdd.qcow2'
+hdd_path = '$hdd'
 dvd_path = '$discPath'
 "@
-$configPath = Join-Path $dir 'xemu.toml'
 Set-Content $configPath $config -NoNewline
 
-$code = @'
-using System;
-using System.Runtime.InteropServices;
-public static class MemoryProbe
-{
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-    private static extern int xgrid_core_start(string config, string display, string input, IntPtr argv, int argc);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_command(ref XGridCommand command, out XGridCommandResult result);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern uint xgrid_core_memory_size();
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_memory_read(uint address, IntPtr buffer, uint size);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_memory_write(uint address, IntPtr buffer, uint size);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_memory_hash(uint address, uint size, out uint hash);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void xgrid_core_request_stop();
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_join();
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_is_running();
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct XGridCommand
-    {
-        public uint Version;
-        public uint Id;
-        public uint Argc;
-        public int Arg0;
-        public int Arg1;
-        public int Arg2;
-        public int Arg3;
-        public IntPtr Text;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct XGridCommandResult
-    {
-        public int Status;
-        public int Value;
-        public IntPtr Data;
-        public uint Size;
-        public IntPtr Text;
-        public IntPtr Release;
-        public IntPtr ReleaseOpaque;
-    }
-
-    public static string Start(string config, string sink) {
-        int status = xgrid_core_start(config, sink, null, IntPtr.Zero, 0);
-        return status == 0 ? string.Empty : "start=" + status;
-    }
-    public static int Pause(int paused) {
-        var command = new XGridCommand { Version = 1, Id = 1, Argc = 1, Arg0 = paused };
-        int status = xgrid_core_command(ref command, out XGridCommandResult result);
-        return status == 0 ? result.Value : -1;
-    }
-    public static uint Size() { return xgrid_core_memory_size(); }
-    public static int Read(uint address, byte[] data) {
-        IntPtr buffer = Marshal.AllocHGlobal(data.Length);
-        try {
-            int status = xgrid_core_memory_read(address, buffer, (uint)data.Length);
-            if (status == 0) Marshal.Copy(buffer, data, 0, data.Length);
-            return status;
-        } finally { Marshal.FreeHGlobal(buffer); }
-    }
-    public static int Write(uint address, byte[] data) {
-        IntPtr buffer = Marshal.AllocHGlobal(data.Length);
-        try {
-            Marshal.Copy(data, 0, buffer, data.Length);
-            return xgrid_core_memory_write(address, buffer, (uint)data.Length);
-        } finally { Marshal.FreeHGlobal(buffer); }
-    }
-    public static int Hash(uint address, uint size, out uint hash) {
-        return xgrid_core_memory_hash(address, size, out hash);
-    }
-    public static void Stop() { xgrid_core_request_stop(); }
-    public static int Join() { return xgrid_core_join(); }
-    public static int Running() { return xgrid_core_is_running(); }
+function Encode([string]$text) {
+    return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
 }
-'@
-Add-Type -TypeDefinition $code
 
-$env:PATH = "$dist;$env:PATH"
-$problem = [MemoryProbe]::Start($configPath, $Name)
-if ($problem) { throw $problem }
-
+$env:XGRID_CONTROL_FILE = $portFile
+$env:XGRID_CONTROL_TOKEN = $token
+Remove-Item $portFile -Force -ErrorAction SilentlyContinue
+$process = Start-Process -FilePath $core -ArgumentList @('-config_path', $configPath) `
+    -PassThru -WindowStyle Minimized
+$client = $null
+$reader = $null
+$writer = $null
 try {
-    Start-Sleep -Seconds 5
-    $pause = [MemoryProbe]::Pause(1)
+    $deadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path $portFile) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not (Test-Path $portFile)) { throw 'the core did not write the control port' }
+
+    $port = [int](Get-Content $portFile -Raw).Trim()
+    $client = [Net.Sockets.TcpClient]::new()
+    $client.Connect('127.0.0.1', $port)
+    $stream = $client.GetStream()
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    $reader = [IO.StreamReader]::new($stream, $utf8)
+    $writer = [IO.StreamWriter]::new($stream, $utf8)
+    $writer.NewLine = "`n"
+    $writer.AutoFlush = $true
+    $writer.WriteLine("HELLO $token")
+    if ($reader.ReadLine() -ne 'OK') { throw 'control authentication failed' }
+
+    function Send([string]$line) {
+        $writer.WriteLine($line)
+        $reply = $reader.ReadLine()
+        if ($null -eq $reply) { throw "no reply for $line" }
+        if ($reply -eq 'OK') { return @{ Ok = $true; Payload = '' } }
+        if ($reply.StartsWith('OK ')) { return @{ Ok = $true; Payload = $reply.Substring(3) } }
+        if ($reply.StartsWith('ERR ')) { return @{ Ok = $false; Payload = $reply.Substring(4) } }
+        throw "unexpected reply for ${line}: $reply"
+    }
+
+    Start-Sleep -Seconds $BootSeconds
+    if (-not (Send 'PAUSE 1').Ok) { throw 'PAUSE 1 failed' }
     Start-Sleep -Milliseconds 750
 
-    $size = [MemoryProbe]::Size()
-    "ram_size=$size pause=$pause"
+    $sizeResult = Send 'MEMORY SIZE'
+    if (-not $sizeResult.Ok) { throw "MEMORY SIZE failed: $($sizeResult.Payload)" }
+    $size = [uint32]$sizeResult.Payload
+    "ram_size=$size"
     if ($size -ne 64MB) { throw "Unexpected RAM size: $size" }
 
     $address = $size - 0x1000
-    $original = New-Object byte[] 64
-    $status = [MemoryProbe]::Read([uint32]$address, $original)
-    if ($status -ne 0) { throw "Read failed: $status" }
+    $read = Send "MEMORY READ $address 64"
+    if (-not $read.Ok) { throw "Read failed: $($read.Payload)" }
+    $original = [Convert]::FromBase64String($read.Payload)
+    if ($original.Length -ne 64) { throw "Read returned $($original.Length) bytes" }
 
-    [uint32]$before = 0
-    $status = [MemoryProbe]::Hash([uint32]$address, 64, [ref]$before)
-    if ($status -ne 0) { throw "Hash failed: $status" }
+    $hashBeforeResult = Send "MEMORY HASH $address 64"
+    if (-not $hashBeforeResult.Ok) { throw 'Hash failed' }
+    $hashBeforeBytes = [Convert]::FromBase64String($hashBeforeResult.Payload)
+    if ($hashBeforeBytes.Length -ne 4) { throw 'Hash returned an invalid payload' }
+    $before = [BitConverter]::ToUInt32($hashBeforeBytes, 0)
 
     $pattern = New-Object byte[] 64
     for ($i = 0; $i -lt $pattern.Length; $i++) { $pattern[$i] = 0x5A }
-    $status = [MemoryProbe]::Write([uint32]$address, $pattern)
-    if ($status -ne 0) { throw "Write failed: $status" }
+    $write = Send "MEMORY WRITE $address $([Convert]::ToBase64String($pattern))"
+    if (-not $write.Ok) { throw "Write failed: $($write.Payload)" }
 
-    $readback = New-Object byte[] 64
-    $status = [MemoryProbe]::Read([uint32]$address, $readback)
-    if ($status -ne 0) { throw "Read-back failed: $status" }
+    $readbackResult = Send "MEMORY READ $address 64"
+    if (-not $readbackResult.Ok) { throw 'Read-back failed' }
+    $readback = [Convert]::FromBase64String($readbackResult.Payload)
     $match = $true
     for ($i = 0; $i -lt $pattern.Length; $i++) {
         if ($readback[$i] -ne $pattern[$i]) { $match = $false; break }
     }
 
-    [uint32]$after = 0
-    $status = [MemoryProbe]::Hash([uint32]$address, 64, [ref]$after)
-    if ($status -ne 0) { throw "Hash after write failed: $status" }
+    $hashAfterResult = Send "MEMORY HASH $address 64"
+    if (-not $hashAfterResult.Ok) { throw 'Hash after write failed' }
+    $hashAfterBytes = [Convert]::FromBase64String($hashAfterResult.Payload)
+    if ($hashAfterBytes.Length -ne 4) { throw 'Hash after write returned an invalid payload' }
+    $after = [BitConverter]::ToUInt32($hashAfterBytes, 0)
 
-    $status = [MemoryProbe]::Write([uint32]$address, $original)
-    if ($status -ne 0) { throw "Restore failed: $status" }
-    $restored = New-Object byte[] 64
-    $status = [MemoryProbe]::Read([uint32]$address, $restored)
-    if ($status -ne 0) { throw "Restore read failed: $status" }
+    $restore = Send "MEMORY WRITE $address $([Convert]::ToBase64String($original))"
+    if (-not $restore.Ok) { throw "Restore failed: $($restore.Payload)" }
+    $restoredResult = Send "MEMORY READ $address 64"
+    if (-not $restoredResult.Ok) { throw 'Restore read failed' }
+    $restored = [Convert]::FromBase64String($restoredResult.Payload)
     $restoredMatch = $true
     for ($i = 0; $i -lt $original.Length; $i++) {
         if ($restored[$i] -ne $original[$i]) { $restoredMatch = $false; break }
@@ -190,20 +167,21 @@ try {
         $address, $match, $before, $after, ($before -ne $after), $restoredMatch
 
     # Out-of-range requests must fail cleanly.
-    $bad = New-Object byte[] 4
-    $badStatus = [MemoryProbe]::Read([uint32]($size - 2), $bad)
-    "out_of_range_status=$badStatus"
+    $bad = Send "MEMORY READ $($size - 2) 4"
+    "out_of_range_ok=$($bad.Ok)"
 
-    if (-not $match -or $before -eq $after -or -not $restoredMatch -or $badStatus -ne -2) {
-        throw 'Memory ABI verification failed.'
+    if (-not $match -or $before -eq $after -or -not $restoredMatch -or $bad.Ok) {
+        throw 'Memory control-channel verification failed.'
     }
     'RESULT: PASS'
 }
 finally {
-    [MemoryProbe]::Stop()
-    $deadline = (Get-Date).AddSeconds(20)
-    while ((Get-Date) -lt $deadline -and [MemoryProbe]::Running() -ne 0) {
-        Start-Sleep -Milliseconds 200
+    try { if ($null -ne $writer) { $writer.WriteLine('STOP'); $writer.Dispose() } } catch { }
+    try { if ($null -ne $reader) { $reader.Dispose() } } catch { }
+    try { if ($null -ne $client) { $client.Dispose() } } catch { }
+    if ($null -ne $process -and -not $process.HasExited) {
+        if (-not $process.WaitForExit(15000)) { $process.Kill($true) }
     }
-    [void][MemoryProbe]::Join()
+    Remove-Item Env:\XGRID_CONTROL_FILE -ErrorAction SilentlyContinue
+    Remove-Item Env:\XGRID_CONTROL_TOKEN -ErrorAction SilentlyContinue
 }

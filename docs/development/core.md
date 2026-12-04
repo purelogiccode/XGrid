@@ -41,7 +41,7 @@ xemu/
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and the in-memory instant-replay ring. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the replay ring used when x264 is not available. |
-| `abi/xgrid-core.c` | In-process host ABI: lifecycle, events, crash directory, guest memory and the shared command dispatcher. |
+| `abi/xgrid-core.c` | Command lifecycle, events, crash directory, guest-memory compatibility symbols and the shared command dispatcher. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 (public domain or MIT) for the AVI fallback encoder. |
@@ -51,9 +51,9 @@ xemu/
 ### `xemu-patches/`
 
 `xemu/xemu-patches/` is the provenance record for upstream edits. It includes
-the in-process host changes (the Windows `sigsetjmp`/`siglongjmp` shim, the QEMU
-thread stack size and the xemu run entry point), the shell-pad binding in
-`ui/xemu-input.c` that gives players 1–4 a controller to feed, the core-side
+the historical hosted-DLL changes (the Windows `sigsetjmp`/`siglongjmp` shim,
+the QEMU thread stack size and the xemu run entry point), the shell-pad binding
+in `ui/xemu-input.c` that gives players 1–4 a controller to feed, the core-side
 presentation filter/overlay, the exit-time GL guard in the Windows DXGI
 presenter, the WGL interop attachment fix, the guest-clock part of fast-forward,
 the disc-driver selection in `system/vl.c`, the DirectSound device option plus
@@ -149,13 +149,12 @@ configurable and may be a `file://` catalog for offline use.
 `scripts/publish-covers.ps1` mirrors it to R2 with rclone. See
 [Cover catalog packaging](covers.md).
 
-## In-process ABI
+## Command ABI
 
-> `xgrid_core.dll` remains a native validation artifact for the direct-load
-> checks. The shell no longer loads it; the product host is the separate process
-> over the control channel. The ABI is documented here because the validation
-> scripts still use it, and it is being reduced as those checks move to the
-> control channel.
+> The command dispatcher is the host contract. The former in-process DLL is
+> gone; the same handlers serve the loopback and HTTP transports, and the
+> validation scripts drive the core through that channel. The flat
+> `xgrid_core_*` symbols remain internal to the core until the final cleanup.
 
 The forward path for host operations is the command dispatcher:
 
@@ -290,11 +289,11 @@ compare successive values to detect changes. It is a polling watch, not a CPU
 watchpoint. Status values are `0` success, `-1` machine not ready, `-2` bad
 range, `-3` bad argument, `-4` transaction fault and `-5` timeout.
 
-`scripts/memory-abi-check.ps1` round-trips a pattern through high RAM, verifies
-the hash changes and restores the original bytes. Guest memory is the one
-in-process feature that deliberately keeps a flat call: it is the tools fast
-path, not a host operation, and the command variant exists for the loopback and
-HTTP transports.
+`scripts/memory-abi-check.ps1` round-trips a pattern through high RAM over the
+control channel, verifies the hash changes, restores the original bytes and
+confirms an out-of-range request fails. The flat memory calls remain in the
+native validation library; the product uses the chunked `MEMORY` command over
+the loopback and HTTP transports.
 
 Playback uses `PAUSE` (one argument, non-zero pauses), `STEP`, `SPEED_GET` and
 `SPEED_SET` (multiplier 1..8). A request is queued and applied as a bottom half
@@ -575,10 +574,9 @@ Windows:
 pwsh -File scripts/build-native-xemu.ps1
 ```
 
-Output: `xemu/dist/XGridCore.exe`, `xemu/dist/xgrid_core.dll`,
-`xemu/dist/xgrid-core.json` and the runtime DLLs. The core's `-renderers` probe
-supplies the renderer list and `-audio-drivers` the audio list; the shell offers
-only those backends.
+Output: `xemu/dist/XGridCore.exe`, `xemu/dist/xgrid-core.json` and the runtime
+DLLs. The core's `-renderers` probe supplies the renderer list and
+`-audio-drivers` the audio list; the shell offers only those backends.
 
 Linux:
 
@@ -599,10 +597,9 @@ pwsh -File scripts/core-baseline.ps1
 ```
 
 It compares `xemu/XEMU_VERSION`, `xemu/XEMU_COMMIT` and the exports in
-`xemu/xgrid-core/abi/xgrid-core.h` with `xemu/xgrid-core/abi-baseline.json`, and
-verifies the built `xgrid_core.dll` exports every ABI name. A deliberate upstream
-re-base updates the baseline with `-Refresh`, then re-runs the media boot checks
-and the test suite.
+`xemu/xgrid-core/abi/xgrid-core.h` with `xemu/xgrid-core/abi-baseline.json`.
+A deliberate upstream re-base updates the baseline with `-Refresh`, then
+re-runs the media boot checks and the test suite.
 
 ### Media boot checks
 

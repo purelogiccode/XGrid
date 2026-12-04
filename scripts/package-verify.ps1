@@ -419,7 +419,7 @@ try {
             # The bundle carries the emulator itself; a frontend without it can
             # present nothing.
             if ($rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-                foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid_core.dll', 'core/xgrid/xgrid-core.json') {
+                foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid-core.json') {
                     if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
                 }
                 $coreLibraries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xgrid/*.dll' })
@@ -448,7 +448,7 @@ try {
                         }
                     }
                 }
-                foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid_core.dll') {
+                foreach ($entry in 'core/xgrid/XGridCore.exe') {
                     if ($archive.Head.ContainsKey($entry)) {
                         $magic = -join ($archive.Head[$entry][0..3] | ForEach-Object { $_.ToString('x2') })
                         if (-not $magic.StartsWith('4d5a', [StringComparison]::Ordinal)) {

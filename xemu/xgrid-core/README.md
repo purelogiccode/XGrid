@@ -27,27 +27,26 @@ is a patch rebase, not a re-port.
 | `control/xgrid-control.c` | Token-authenticated loopback control channel for the separate-process host. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer, PCM audio track and in-memory instant-replay ring; samples the core's composed picture and encodes through x264. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer, PCM audio stream and replay ring, used when x264 is not available. |
-| `abi/xgrid-core.c` | In-process lifecycle, event transport, crash directory and guest-memory fast path; every feature request goes through the shared command dispatcher. |
+| `abi/xgrid-core.c` | Command lifecycle, event transport, crash directory and guest-memory compatibility symbols; every feature request goes through the shared command dispatcher. |
 | `abi-baseline.json` | Version, upstream commit and ABI export list checked by `scripts/core-baseline.ps1`. |
 | `thirdparty/libchdr/` | libchdr 0.3.0 (BSD-3-Clause, Copyright Romain Tisserand) and its small LZMA decoder, vendored so the build never fetches the network. |
 | `thirdparty/libcci/` | libCCI 0.1 (GPL-2.0-or-later, Copyright Team-Resurgent), vendored and built against the host LZ4. |
 | `thirdparty/stb_image_write/` | stb_image_write 1.16 (public domain or MIT, Copyright Sean Barrett), used by the AVI fallback encoder. |
 
-## In-process core
+## Command ABI
 
-`meson.build` builds `xgrid_core.dll` from the same objects as the emulator
-executable (`xemu/meson.build`, the `xgrid_core` shared library). The shell
-loads it with `NativeLibrary.Load` and calls `xgrid_core_start`; the core's own
-window paints with its own swapchain, so the shell never receives a frame. The
-flat ABI is `xgrid_core_start(config, display_sink, input_sink, argv, argc)`,
-`xgrid_core_request_stop`, `xgrid_core_is_running`, `xgrid_core_exit_code`,
-`xgrid_core_join`, `xgrid_core_version`, `xgrid_core_abi_version`,
-`xgrid_core_command`, the event transport, `xgrid_core_set_crash_directory`,
-the guest-memory fast path and the `xgrid_core_stats_tick` display hook. ABI 3
-removed the per-feature exports: playback, presentation, screenshots,
+The product shell launches the standalone `XGridCore.exe` and talks to it over
+the loopback control channel. The former `xgrid_core.dll` shared library has
+been removed from the build and packaging. The command dispatcher remains the
+one host contract: the line channel and the optional HTTP listener decode into
+the same commands, and the core's own window paints with its own swapchain.
+ABI 3 removed the per-feature exports: playback, presentation, screenshots,
 recording/replay, input recording, save states, disc changes, memory units and
-statistics all travel through `xgrid_core_command` with the payloads in
+statistics all travel through the dispatcher with the payloads in
 `protocol/xgrid-protocol.h`.
+
+The flat `xgrid_core_*` symbols remain internal to the core until the final
+cleanup; nothing outside the executable links them.
 
 ### Presentation filter, overlay and pacing
 
@@ -75,7 +74,7 @@ host-visible staging buffer across captures.
 ### Runtime settings
 
 `settings/xgrid-settings.c` is the one resolver for the integer settings shared
-by the display, the in-process command dispatcher and the command channel.
+by the display and the command channel.
 Precedence is fixed:
 `-xgrid-config key=value`, then `CONFIG SET`/the `DISPLAY` commands, then the
 `XGRID_*` environment variables, then the TOML feed from `xemu-settings`, then
@@ -271,8 +270,8 @@ entries on a detached card. The core owns the live device.
 When `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` are set, `xemu_run()` calls
 `xgrid_core_standalone_started()` and `xgrid_control_start()`. The channel binds
 `127.0.0.1` on a random port, writes the port to the named file and accepts one
-token-authenticated client. It dispatches the same commands as the in-process
-transport for pause/step, speed,
+token-authenticated client. It dispatches the same commands as the command
+dispatcher for pause/step, speed,
 fullscreen, snapshots, disc changes, memory units, recording, instant replay,
 input recording and guest memory, so both hosting modes share one
 implementation. The shell deletes stale port files at launch and the core
