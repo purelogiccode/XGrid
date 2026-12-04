@@ -7,17 +7,17 @@ modernization program. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** retire in-process hosting; make the capture and benchmark
-> path honest; land the native hardening gates; then Vulkan-first, async
-> pipeline compilation, low-latency WASAPI, encode offload and HDR/VRR.
-> E3/E5, B11/B12 and H2/H4 remain open.
+> **Current focus:** finish the in-process cleanup (flat exports and dormant
+> shims), record the capture benchmark baseline, land the native hardening
+> gates, then Vulkan-first, async pipeline compilation, low-latency WASAPI,
+> encode offload and HDR/VRR. E3/E5, B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
 - **One native core, one host.** The shell launches a separate core process and
   talks to it over the token-authenticated loopback control channel. The
-  in-process DLL is being retired (§3.1); until the removal lands it remains a
-  development test harness, not the product default.
+  in-process DLL is removed; only the dormant flat symbols and Windows shims
+  remain for the final internal cleanup (§3.1).
 - **One machine per core process.** Each session starts a fresh core process;
   stopping the session stops the process. This is what removes the single-use
   QEMU global-state limitation instead of trying to reset QEMU in place.
@@ -170,9 +170,9 @@ recorded here so the remaining work is not confused with them.
 
 1. The core is a **service**, not an application: one binary, one command
    contract, no UI.
-2. **One protocol.** The line channel, the in-process test transport and the
-   HTTP listener call the same command dispatcher. No feature gets its own
-   export, environment variable or ad hoc channel.
+2. **One protocol.** The line channel and the HTTP listener call the same
+   command dispatcher. No feature gets its own export, environment variable or
+   ad hoc channel.
 3. **Renderer-neutral pictures.** NV2A backends publish frames through one
    surface contract; presentation and filters do not assume OpenGL.
 4. **No hidden globals.** New code receives a context; existing singletons are
@@ -182,7 +182,7 @@ recorded here so the remaining work is not confused with them.
 6. Emulation stays in the core; the shell never parses media for product
    behavior and never touches a frame.
 7. **One hosting model.** The product path is a separate core process per
-   session. The in-process DLL is a test harness, then removed.
+   session. The in-process DLL is removed, not a fallback.
 
 ### 2.2 Checkpoint status
 
@@ -231,9 +231,8 @@ ordered by dependency and risk in §7, not by this numbering.
 ### 3.1 Retire in-process hosting (architecture decision)
 
 **Decision:** the separate process is the only product host. The in-process
-`xgrid_core.dll`, its flat exports, the fixed image base and the `sigsetjmp`
-shim are retired. A developer-only test harness may keep a reduced library for
-one release, then it is removed.
+DLL is removed, and its flat exports and Windows shims are being deleted. The
+shell never loads a core library.
 
 **Why.**
 
@@ -273,15 +272,15 @@ The validation checks use the control channel. The flat exports and the Windows
 4. **Guest memory.** Keep the chunked `MEMORY` command as the contract. If the
    per-title patch engine or tools need lower latency, add a validated
    shared-memory window with the same range checks, not a DLL.
-5. [~] **Removal.** The managed in-process host and its services are gone, and
-   the memory/recording/save-state checks now use the control channel. Delete
-   `xgrid_core.dll` from the build and packaging, the `xgrid-core/abi` exports,
-   the ABI baseline export list, the fixed image base, the larger image stack and
-   the `sigsetjmp` shim. Update `meson.build`, `scripts/build-native-xemu.ps1`,
-   `scripts/core-baseline.ps1`, packaging and CI.
+5. [~] **Removal.** The managed in-process host, the DLL build/packaging and
+   the direct-load checks are done. Remaining: the flat `xgrid_core_*` exports,
+   the ABI baseline export list, and the dormant thread-stack and `sigsetjmp`
+   shims. Update `xgrid-core/abi`, `abi-baseline.json` and the Windows OS header
+   in the final cleanup.
 
-**Acceptance.** No product path loads a core DLL. Ten consecutive
-launch/stop/relaunch cycles work without restarting the shell. Every command in
+**Acceptance.** No product path loads a core DLL. The live check's `-Relaunch`
+verifies a second session; a ten-cycle launch/stop/relaunch run remains a
+release-host check. Every command in
 step 2 passes over the channel. A forced core crash leaves the shell alive and
 offers safe mode. `docs/reference/architecture.md`, `docs/development/core.md`
 and `docs/development/threading.md` describe one host. Effort **L**; risk
@@ -541,8 +540,9 @@ per-user Windows installers and the Apple Silicon DMG.
 - [x] Ship 0.4.0 with the false bug-report fix, the compatibility matrix, the
       release-workflow fixes and the installer/DMG follow-ups.
 - [x] Automate the ARM64 installer smoke.
-- [ ] Ship the separate-process-only release after §3.1; remove the in-process
-      optional component from the installer and manifest.
+- [~] Ship the separate-process-only release; the DLL is already removed from
+      the installer and manifest, so the next package gate verifies the archives
+      contain no `xgrid_core.dll`.
 
 ### 4.2 Validation and compatibility
 
@@ -583,8 +583,8 @@ and the core opens its own top-level game window with its own swapchain.
 - [x] Audio selection reaches the running core through `AUDIO`.
 - [x] Shell pad input and rumble with the separate window; the physical rumble
       check remains in §4.7.
-- [ ] Remove the in-process window/host choice after §3.1; the game window is
-      always the child process's window.
+- [x] Remove the in-process window/host choice; the game window is always the
+      child process's window.
 
 The former single-window embedding (X11 reparent, macOS `NSView`, Wayland
 subsurface, Windows child/overlay) was removed: child windows cannot host a
