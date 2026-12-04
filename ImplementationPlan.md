@@ -519,10 +519,11 @@ transport is a codec over the same dispatcher.
 - [x] **A9. Protocol tests.** Table-driven decode/validate tests and managed
       tests over both transports. Extend with the control-line parser and the
       recorder tests from 2.1.
-- [ ] **A10. ABI handshake (new).** Export an `xgrid_core_abi_version()` and
-      check it (plus the protocol and frame-surface versions) before the shell
-      loads delegates. `xgrid_core_version()` returns "0.8.139", which is not an
-      ABI contract; `CoreCapabilities` should also carry the ABI version.
+- [x] **A10. ABI handshake (new).** `xgrid_core_abi_version()` is exported and
+      recorded in `abi-baseline.json`; the in-process loader refuses a core
+      whose layout is newer than the shell understands and treats a missing
+      export as an older core. `xgrid_core_version()` remains the release
+      string, not the ABI contract.
 - [ ] **A11. Remote recording, replay, input recording and guest memory (new).**
       Add command IDs and a binary request/response field so the separate-
       process host can implement `ICoreRecorder`, `ICoreInputRecording` and
@@ -728,8 +729,8 @@ vice versa; the check fails on a violation.
 
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
-| A. Protocol | A1, A2, A4, A5, A7-A9 | A3, A10, A11 | A6 (optional HTTP) |
-| B. Frame sink | B1-B3, B6, B7, B9 | B4, B5, B8 | B10-B12 |
+| A. Protocol | A1, A2, A4, A5, A7-A10 | A3 | A6 (optional HTTP), A11 |
+| B. Frame sink | B1-B3, B6, B7, B9 | B4, B5, B8, B10 | B11, B12 |
 | C. Context/lifecycle | C1-C5 | C6 | - |
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2 | - | E3-E5 |
@@ -1316,9 +1317,9 @@ one logical change with tests, docs and provenance.
 4. **Core reliability.** Fix the MAIN dispatch timeout, the display/input
    memory ordering, the command scratch, the ZAR bounds and the embed-safe GL
    context.
-5. **Protocol closure.** Finish A3, add the ABI handshake (A10) and the remote
-   recording/memory/input commands (A11); then the separate process has the
-   same feature set as the in-process host.
+5. **Protocol closure.** Finish A3 and add the remote recording/memory/input
+   commands (A11); the ABI handshake (A10) is done, so the separate process
+   then has the same feature set as the in-process host.
 6. **Vulkan closure.** The macOS portability gaps (B11) and the deterministic
    parity scene/CI (B12); re-run explicit synchronization validation on
    Windows, Linux X11/Wayland and macOS.
