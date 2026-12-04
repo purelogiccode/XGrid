@@ -1,0 +1,578 @@
+diff --git a/xemu/hw/xbox/nv2a/nv2a_regs.h b/xemu/hw/xbox/nv2a/nv2a_regs.h
+index 89ebf6cf..6bad103c 100644
+--- a/xemu/hw/xbox/nv2a/nv2a_regs.h
++++ b/xemu/hw/xbox/nv2a/nv2a_regs.h
+@@ -318,6 +318,10 @@
+ #       define NV_PGRAPH_CSV0_D_SKIN_4G                             5
+ #       define NV_PGRAPH_CSV0_D_SKIN_4                              6
+ #define NV_PGRAPH_CSV0_C                                 0x00000FB8
++#   define NV_PGRAPH_CSV0_C_BACK_SPECULAR                       (3 << 0)
++#   define NV_PGRAPH_CSV0_C_BACK_DIFFUSE                        (3 << 2)
++#   define NV_PGRAPH_CSV0_C_BACK_AMBIENT                        (3 << 4)
++#   define NV_PGRAPH_CSV0_C_BACK_EMISSION                       (3 << 6)
+ #   define NV_PGRAPH_CSV0_C_CHEOPS_PROGRAM_START                0x0000FF00
+ #   define NV_PGRAPH_CSV0_C_SPECULAR_ENABLE                     (1 << 16)
+ #   define NV_PGRAPH_CSV0_C_ALPHA_FROM_MATERIAL_SPECULAR        (1 << 17)
+@@ -327,6 +331,7 @@
+ #   define NV_PGRAPH_CSV0_C_AMBIENT                             (3 << 23)
+ #   define NV_PGRAPH_CSV0_C_EMISSION                            (3 << 25)
+ #   define NV_PGRAPH_CSV0_C_NORMALIZATION_ENABLE                (1 << 27)
++#   define NV_PGRAPH_CSV0_C_LIGHT_TWO_SIDE_ENABLE               (1 << 29)
+ #   define NV_PGRAPH_CSV0_C_LOCALEYE                            (1 << 30)
+ #   define NV_PGRAPH_CSV0_C_LIGHTING                            (1 << 31)
+ #define NV_PGRAPH_CSV1_B                                 0x00000FBC
+@@ -516,6 +521,7 @@
+ #       define NV_PGRAPH_SETUPRASTER_CULLCTRL_BACK                  2
+ #       define NV_PGRAPH_SETUPRASTER_CULLCTRL_FRONT_AND_BACK        3
+ #   define NV_PGRAPH_SETUPRASTER_FRONTFACE                      (1 << 23)
++#   define NV_PGRAPH_SETUPRASTER_LIGHT_TWO_SIDE_ENABLE          (1 << 24)
+ #   define NV_PGRAPH_SETUPRASTER_CULLENABLE                     (1 << 28)
+ #   define NV_PGRAPH_SETUPRASTER_Z_FORMAT                       (1 << 29)
+ #   define NV_PGRAPH_SETUPRASTER_WINDOWCLIPTYPE                 (1 << 31)
+@@ -1147,8 +1153,12 @@
+ #           define NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_CMP        6
+ #       define NV097_SET_VERTEX_DATA_ARRAY_FORMAT_SIZE            0x000000F0
+ #       define NV097_SET_VERTEX_DATA_ARRAY_FORMAT_STRIDE          0xFFFFFF00
++#   define NV097_SET_BACK_SCENE_AMBIENT_COLOR                 0x000017A0
++#   define NV097_SET_BACK_MATERIAL_ALPHA                      0x000017AC
++#   define NV097_SET_BACK_MATERIAL_EMISSION                   0x000017B0
+ #   define NV097_SET_LOGIC_OP_ENABLE                          0x000017BC
+ #   define NV097_SET_LOGIC_OP                                 0x000017C0
++#   define NV097_SET_LIGHT_TWO_SIDE_ENABLE                    0x000017C4
+ #   define NV097_CLEAR_REPORT_VALUE                           0x000017C8
+ #       define NV097_CLEAR_REPORT_VALUE_TYPE                      0xFFFFFFFF
+ #           define NV097_CLEAR_REPORT_VALUE_TYPE_ZPASS_PIXEL_CNT      1
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+index 1128d0d4..b2fc2fce 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+@@ -85,6 +85,9 @@ void pgraph_glsl_set_psh_state(PGRAPHState *pg, PshState *state)
+     state->window_clip_exclusive = pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER) &
+                                    NV_PGRAPH_SETUPRASTER_WINDOWCLIPTYPE;
+     state->combiner_control = pgraph_reg_r(pg, NV_PGRAPH_COMBINECTL);
++    state->light_two_side =
++        GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
++                 NV_PGRAPH_SETUPRASTER_LIGHT_TWO_SIDE_ENABLE);
+     state->shader_stage_program = pgraph_reg_r(pg, NV_PGRAPH_SHADERPROG);
+     state->other_stage_input = pgraph_reg_r(pg, NV_PGRAPH_SHADERCTL);
+     state->final_inputs_0 = pgraph_reg_r(pg, NV_PGRAPH_COMBINESPECFOG0);
+@@ -1088,8 +1091,17 @@ static MString* psh_convert(struct PixelShader *ps)
+     }
+ 
+     MString *vars = mstring_new();
+-    mstring_append(vars, "vec4 pD0 = vtxD0;\n");
+-    mstring_append(vars, "vec4 pD1 = vtxD1;\n");
++    if (ps->state->light_two_side) {
++        /* FIXME: gl_FrontFacing is always true for the line and point
++         * primitives emitted by the geometry shader for POLY_MODE_LINE and
++         * POLY_MODE_POINT, so back facing polygons drawn in those modes get the
++         * front colors. See the matching culling TODO in geom.c. */
++        mstring_append(vars, "vec4 pD0 = gl_FrontFacing ? vtxD0 : vtxB0;\n"
++                             "vec4 pD1 = gl_FrontFacing ? vtxD1 : vtxB1;\n");
++    } else {
++        mstring_append(vars, "vec4 pD0 = vtxD0;\n");
++        mstring_append(vars, "vec4 pD1 = vtxD1;\n");
++    }
+     mstring_append(vars, "vec4 pB0 = vtxB0;\n");
+     mstring_append(vars, "vec4 pB1 = vtxB1;\n");
+     mstring_append(vars, "vec4 pFog = vec4(fogColor.rgb, clamp(vtxFog, 0.0, 1.0));\n");
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
+index 979a5eb7..c3ac70b9 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.h
+@@ -45,6 +45,7 @@ typedef struct PshState {
+     uint32_t alpha_inputs[8], alpha_outputs[8];
+ 
+     bool point_sprite;
++    bool light_two_side;
+     bool rect_tex[4];
+     bool snorm_tex[4];
+     bool compare_mode[4][4];
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c
+index 66a76d76..0885d3e5 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh-ff.c
+@@ -64,10 +64,26 @@ static void append_skinning_code(MString *str, bool mix, unsigned int count,
+     }
+ }
+ 
++/* Returns the multiplier applied to a lighting term for the given color
++ * material source. */
++static const char *vertex_color_factor(enum MaterialColorSource src)
++{
++    switch (src) {
++    case MATERIAL_COLOR_SRC_DIFFUSE:
++        return "diffuse.rgb * ";
++    case MATERIAL_COLOR_SRC_SPECULAR:
++        return "specular.rgb * ";
++    case MATERIAL_COLOR_SRC_MATERIAL:
++    default:
++        return "";
++    }
++}
++
+ void pgraph_glsl_gen_vsh_ff(const VshState *state, MString *header,
+                             MString *body)
+ {
+     int i, j;
++    const bool two_side = state->fixed_function.light_two_side;
+ 
+     mstring_append(header,
+ "#define position      v0\n"
+@@ -125,11 +141,17 @@ GLSL_DEFINE(invModelViewMat3, GLSL_C_MAT4(NV_IGRAPH_XF_XFCTX_IMMAT3))
+ GLSL_DEFINE(eyePosition, GLSL_C(NV_IGRAPH_XF_XFCTX_EYEP))
+ "\n"
+ "#define lightAmbientColor(i) "
+-    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_AMB) " + (i)*6].xyz\n"
++    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_AMB) " + (i)*6].rgb\n"
+ "#define lightDiffuseColor(i) "
+-    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_DIF) " + (i)*6].xyz\n"
++    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_DIF) " + (i)*6].rgb\n"
+ "#define lightSpecularColor(i) "
+-    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_SPC) " + (i)*6].xyz\n"
++    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_SPC) " + (i)*6].rgb\n"
++"#define lightBackAmbientColor(i) "
++    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_BAMB) " + (i)*6].rgb\n"
++"#define lightBackDiffuseColor(i) "
++    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_BDIF) " + (i)*6].rgb\n"
++"#define lightBackSpecularColor(i) "
++    "ltctxb[" stringify(NV_IGRAPH_XF_LTCTXB_L0_BSPC) " + (i)*6].rgb\n"
+ "\n"
+ "#define lightSpotFalloff(i) "
+     "ltctxa[" stringify(NV_IGRAPH_XF_LTCTXA_L0_K) " + (i)*2].xyz\n"
+@@ -139,8 +161,12 @@ GLSL_DEFINE(eyePosition, GLSL_C(NV_IGRAPH_XF_XFCTX_EYEP))
+ "#define lightLocalRange(i) "
+     "ltc1[" stringify(NV_IGRAPH_XF_LTC1_r0) " + (i)].x\n"
+ "\n"
+-GLSL_DEFINE(sceneAmbientColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_FR_AMB) ".xyz")
+-GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz")
++GLSL_DEFINE(sceneAmbientColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_FR_AMB) ".rgb")
++GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".rgb")
++GLSL_DEFINE(materialAlpha, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".a")
++GLSL_DEFINE(backSceneAmbientColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_BR_AMB) ".rgb")
++GLSL_DEFINE(backMaterialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_BCM_COL) ".rgb")
++GLSL_DEFINE(backMaterialAlpha, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_BCM_COL) ".a")
+ "\n"
+ );
+ 
+@@ -261,13 +287,19 @@ GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz
+     if (!state->fixed_function.lighting) {
+         mstring_append(body, "  oD0 = diffuse;\n");
+         mstring_append(body, "  oD1 = specular;\n");
+-        mstring_append(body, "  oB0 = backDiffuse;\n");
+-        mstring_append(body, "  oB1 = backSpecular;\n");
++        if (two_side) {
++            /* Back facing colors are not passed through when lighting is
++             * disabled. */
++            mstring_append(body, "  oB0 = vec4(0.0, 0.0, 0.0, 1.0);\n"
++                                 "  oB1 = vec4(0.0, 0.0, 0.0, 1.0);\n");
++        } else {
++            mstring_append(body, "  oB0 = backDiffuse;\n");
++            mstring_append(body, "  oB1 = backSpecular;\n");
++        }
+     } else {
+-        //FIXME: Do 2 passes if we want 2 sided-lighting?
+         static const char alpha_source_diffuse[] = "diffuse.a";
+         static const char alpha_source_specular[] = "specular.a";
+-        static const char alpha_source_material[] = "material_alpha";
++        static const char alpha_source_material[] = "materialAlpha";
+         const char *alpha_source = alpha_source_diffuse;
+         if (state->fixed_function.diffuse_src == MATERIAL_COLOR_SRC_MATERIAL) {
+             alpha_source = alpha_source_material;
+@@ -317,6 +349,54 @@ GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz
+ 
+         mstring_append(body, "oD1 = vec4(0.0, 0.0, 0.0, specular.a);\n");
+ 
++        if (two_side) {
++            /* Back facing colors are lit with the negated normal, the back
++             * light colors and the back material. Back color material sources
++             * select the front vertex diffuse and specular colors. */
++            const enum MaterialColorSource b_emission =
++                state->fixed_function.back_emission_src;
++            const enum MaterialColorSource b_ambient =
++                state->fixed_function.back_ambient_src;
++
++            const char *b_alpha_source = "backMaterialAlpha";
++            if (state->fixed_function.back_diffuse_src ==
++                MATERIAL_COLOR_SRC_DIFFUSE) {
++                b_alpha_source = alpha_source_diffuse;
++            } else if (state->fixed_function.back_diffuse_src ==
++                       MATERIAL_COLOR_SRC_SPECULAR) {
++                b_alpha_source = alpha_source_specular;
++            }
++
++            if (b_emission == MATERIAL_COLOR_SRC_MATERIAL ||
++                b_ambient == MATERIAL_COLOR_SRC_MATERIAL) {
++                mstring_append_fmt(body,
++                                   "oB0 = vec4(backSceneAmbientColor, %s);\n",
++                                   b_alpha_source);
++
++                enum MaterialColorSource added_src =
++                    MATERIAL_COLOR_SRC_MATERIAL;
++                if (b_emission != MATERIAL_COLOR_SRC_MATERIAL) {
++                    added_src = b_emission;
++                } else if (b_ambient != MATERIAL_COLOR_SRC_MATERIAL) {
++                    added_src = b_ambient;
++                }
++                if (added_src != MATERIAL_COLOR_SRC_MATERIAL) {
++                    mstring_append_fmt(
++                        body, "oB0.rgb += %sbackMaterialEmissionColor;\n",
++                        vertex_color_factor(added_src));
++                }
++            } else {
++                mstring_append_fmt(
++                    body,
++                    "oB0 = vec4(%s.rgb + %sbackMaterialEmissionColor, %s);\n",
++                    b_emission == MATERIAL_COLOR_SRC_DIFFUSE ? "diffuse" :
++                                                               "specular",
++                    vertex_color_factor(b_ambient), b_alpha_source);
++            }
++
++            mstring_append(body, "oB1 = vec4(0.0, 0.0, 0.0, specular.a);\n");
++        }
++
+         if (state->fixed_function.local_eye) {
+             mstring_append(body,
+                 "vec3 VPeye = normalize(eyePosition.xyz / eyePosition.w - tPosition.xyz / tPosition.w);\n"
+@@ -348,6 +428,14 @@ GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz
+                     i, i, i, i, i,
+                     state->fixed_function.local_eye ? "VPeye" : "vec3(0.0, 0.0, 0.0)"
+                 );
++                if (two_side) {
++                    // clang-format off
++                    mstring_append(
++                        body,
++                        "    float bNDotVP = max(0.0, dot(-tNormal, VP));\n"
++                        "    float bNDotHV = max(0.0, dot(-tNormal, halfVector));\n");
++                    // clang-format on
++                }
+             }
+ 
+             switch(state->fixed_function.light[i]) {
+@@ -363,14 +451,22 @@ GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz
+                     i);
+                 if (state->fixed_function.local_eye) {
+                     mstring_append(body,
+-                        "    float nDotHV = max(0.0, dot(tNormal, normalize(lightDirection + VPeye)));\n"
++                        "    vec3 halfVector = normalize(lightDirection + VPeye);\n"
+                     );
+                 } else {
+                     mstring_append_fmt(body,
+-                        "    float nDotHV = max(0.0, dot(tNormal, lightInfiniteHalfVector[%d]));\n",
++                        "    vec3 halfVector = lightInfiniteHalfVector[%d];\n",
+                         i
+                     );
+                 }
++                mstring_append(body,
++                    "    float nDotHV = max(0.0, dot(tNormal, halfVector));\n");
++                if (two_side) {
++                    mstring_append(
++                        body,
++                        "    float bNDotVP = max(0.0, dot(-tNormal, lightDirection));\n"
++                        "    float bNDotHV = max(0.0, dot(-tNormal, halfVector));\n");
++                }
+                 break;
+             case LIGHT_LOCAL:
+                 /* Everything done already */
+@@ -448,40 +544,63 @@ GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz
+             switch (state->fixed_function.diffuse_src) {
+             case MATERIAL_COLOR_SRC_MATERIAL:
+                 mstring_append(body,
+-                               "    oD0.xyz += lightDiffuse;\n");
++                               "    oD0.rgb += lightDiffuse;\n");
+                 break;
+             case MATERIAL_COLOR_SRC_DIFFUSE:
+                 mstring_append(body,
+-                               "    oD0.xyz += diffuse.xyz * lightDiffuse;\n");
++                               "    oD0.rgb += diffuse.rgb * lightDiffuse;\n");
+                 break;
+             case MATERIAL_COLOR_SRC_SPECULAR:
+                 mstring_append(body,
+-                               "    oD0.xyz += specular.xyz * lightDiffuse;\n");
++                               "    oD0.rgb += specular.rgb * lightDiffuse;\n");
+                 break;
+             }
+ 
+             switch (state->fixed_function.specular_src) {
+             case MATERIAL_COLOR_SRC_MATERIAL:
+                 mstring_append(body,
+-                               "    oD1.xyz += lightSpecular;\n");
++                               "    oD1.rgb += lightSpecular;\n");
+                 break;
+             case MATERIAL_COLOR_SRC_DIFFUSE:
+                 mstring_append(body,
+-                               "    oD1.xyz += diffuse.xyz * lightSpecular;\n");
++                               "    oD1.rgb += diffuse.rgb * lightSpecular;\n");
+                 break;
+             case MATERIAL_COLOR_SRC_SPECULAR:
+                 mstring_append(body,
+-                               "    oD1.xyz += specular.xyz * lightSpecular;\n");
++                               "    oD1.rgb += specular.rgb * lightSpecular;\n");
+                 break;
+             }
+ 
++            if (two_side) {
++                // clang-format off
++                mstring_append_fmt(
++                    body,
++                    "    float bPf = 0.0;\n"
++                    "    if (bNDotVP > 0.0 && bNDotHV > -specularParamsBack.x) {\n"
++                    "      float denom = specularParamsBack.y * bNDotHV + specularParamsBack.z;\n"
++                    "      if (denom == 0.0) {\n"
++                    "        bPf = 10000.0;\n"
++                    "      } else if (denom > 0.0) {\n"
++                    "        bPf = clamp((bNDotHV + specularParamsBack.x) / denom, 0.0, 10000.0);\n"
++                    "      }\n"
++                    "    }\n"
++                    "    oB0.rgb += %slightBackAmbientColor(%d) * attenuation;\n"
++                    "    oB0.rgb += %slightBackDiffuseColor(%d) * attenuation * bNDotVP;\n"
++                    "    oB1.rgb += %slightBackSpecularColor(%d) * attenuation * bPf;\n",
++                    vertex_color_factor(state->fixed_function.back_ambient_src), i,
++                    vertex_color_factor(state->fixed_function.back_diffuse_src), i,
++                    vertex_color_factor(state->fixed_function.back_specular_src), i);
++                // clang-format on
++            }
++
+             mstring_append(body, "  }\n"
+                                  "}\n");
+         }
+ 
+-        /* TODO: Implement two-sided lighting */
+-        mstring_append(body, "  oB0 = backDiffuse;\n");
+-        mstring_append(body, "  oB1 = backSpecular;\n");
++        if (!two_side) {
++            mstring_append(body, "  oB0 = backDiffuse;\n");
++            mstring_append(body, "  oB1 = backSpecular;\n");
++        }
+     }
+ 
+     if (!state->specular_enable) {
+@@ -491,14 +610,17 @@ GLSL_DEFINE(materialEmissionColor, GLSL_LTCTXA(NV_IGRAPH_XF_LTCTXA_CM_COL) ".xyz
+         if (!state->separate_specular) {
+             if (state->fixed_function.lighting) {
+ 				mstring_append(body,
+-				               "  oD0.xyz += oD1.xyz;\n"
+-				               "  oB0.xyz += oB1.xyz;\n"
++				               "  oD0.rgb += oD1.rgb;\n"
++				               "  oB0.rgb += oB1.rgb;\n"
+ 				);
+             }
+-			mstring_append(body,
+-				           "  oD1 = specular;\n"
+-				           "  oB1 = backSpecular;\n"
+-			);
++            mstring_append(body, "  oD1 = specular;\n");
++            if (!two_side) {
++                mstring_append(body, "  oB1 = backSpecular;\n");
++            } else if (state->fixed_function.lighting) {
++                /* The front vertex specular color is passed through. */
++                mstring_append(body, "  oB1 = specular;\n");
++            }
+         }
+         if (state->ignore_specular_alpha) {
+             mstring_append(body,
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c
+index 775ea6d4..45b5b347 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.c
+@@ -27,6 +27,14 @@
+ 
+ DEF_UNIFORM_INFO_ARR(VshUniform, VSH_UNIFORM_DECL_X)
+ 
++static enum MaterialColorSource get_back_color_material_src(uint32_t csv0_c,
++                                                            uint32_t mask)
++{
++    unsigned int src = GET_MASK(csv0_c, mask);
++    assert(src <= MATERIAL_COLOR_SRC_SPECULAR);
++    return (enum MaterialColorSource)src;
++}
++
+ static void set_fixed_function_vsh_state(PGRAPHState *pg,
+                                          FixedFunctionVshState *state)
+ {
+@@ -71,6 +79,19 @@ static void set_fixed_function_vsh_state(PGRAPHState *pg,
+ 
+     state->lighting =
+         GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CSV0_C), NV_PGRAPH_CSV0_C_LIGHTING);
++    state->light_two_side = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CSV0_C),
++                                     NV_PGRAPH_CSV0_C_LIGHT_TWO_SIDE_ENABLE);
++    if (state->lighting && state->light_two_side) {
++        uint32_t csv0_c = pgraph_reg_r(pg, NV_PGRAPH_CSV0_C);
++        state->back_emission_src =
++            get_back_color_material_src(csv0_c, NV_PGRAPH_CSV0_C_BACK_EMISSION);
++        state->back_ambient_src =
++            get_back_color_material_src(csv0_c, NV_PGRAPH_CSV0_C_BACK_AMBIENT);
++        state->back_diffuse_src =
++            get_back_color_material_src(csv0_c, NV_PGRAPH_CSV0_C_BACK_DIFFUSE);
++        state->back_specular_src =
++            get_back_color_material_src(csv0_c, NV_PGRAPH_CSV0_C_BACK_SPECULAR);
++    }
+     if (state->lighting) {
+         for (int i = 0; i < NV2A_MAX_LIGHTS; i++) {
+             state->light[i] =
+@@ -424,8 +445,8 @@ MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions opts)
+ 
+         if (state->ignore_specular_alpha) {
+             mstring_append(body,
+-                           "  vtxD1.w = 1.0;\n"
+-                           "  vtxB1.w = 1.0;\n"
++                           "  vtxD1.a = 1.0;\n"
++                           "  vtxB1.a = 1.0;\n"
+             );
+         }
+     } else {
+@@ -509,10 +530,6 @@ void pgraph_glsl_set_vsh_uniform_values(PGRAPHState *pg, const VshState *state,
+         memcpy(values->pointParams, pg->point_params, sizeof(pg->point_params));
+     }
+ 
+-    if (locs[VshUniform_material_alpha] != -1) {
+-        values->material_alpha[0] = pg->material_alpha;
+-    }
+-
+     if (locs[VshUniform_inlineValue] != -1) {
+         pgraph_get_inline_values(pg, state->uniform_attrs, values->inlineValue,
+                                  NULL);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.h b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.h
+index 498923b7..229212ac 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.h
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/vsh.h
+@@ -34,11 +34,16 @@ typedef struct FixedFunctionVshState {
+     enum VshFoggen foggen;
+     enum VshSkinning skinning;
+     bool lighting;
++    bool light_two_side;
+     enum VshLight light[NV2A_MAX_LIGHTS];
+     enum MaterialColorSource emission_src;
+     enum MaterialColorSource ambient_src;
+     enum MaterialColorSource diffuse_src;
+     enum MaterialColorSource specular_src;
++    enum MaterialColorSource back_emission_src;
++    enum MaterialColorSource back_ambient_src;
++    enum MaterialColorSource back_diffuse_src;
++    enum MaterialColorSource back_specular_src;
+     bool local_eye;
+     bool texgen_infinite_viewer;
+ } FixedFunctionVshState;
+@@ -88,7 +93,6 @@ void pgraph_glsl_set_vsh_state(PGRAPHState *pg, VshState *state);
+     DECL(S, ltc1, vec4, NV2A_LTC1_COUNT)                     \
+     DECL(S, ltctxa, vec4, NV2A_LTCTXA_COUNT)                 \
+     DECL(S, ltctxb, vec4, NV2A_LTCTXB_COUNT)                 \
+-    DECL(S, material_alpha, float, 1)                        \
+     DECL(S, pointParams, float, 8)                           \
+     DECL(S, specularParams, vec3, 1)                         \
+     DECL(S, specularParamsBack, vec3, 1)                     \
+diff --git a/xemu/hw/xbox/nv2a/pgraph/methods.h.inc b/xemu/hw/xbox/nv2a/pgraph/methods.h.inc
+index 3f9e0261..3ed683df 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/methods.h.inc
++++ b/xemu/hw/xbox/nv2a/pgraph/methods.h.inc
+@@ -82,6 +82,7 @@ DEF_METHOD_RANGE(NV097, SET_MATERIAL_EMISSION, 3)
+ DEF_METHOD(NV097, SET_MATERIAL_ALPHA)
+ DEF_METHOD(NV097, SET_SPECULAR_ENABLE)
+ DEF_METHOD(NV097, SET_LIGHT_ENABLE_MASK)
++DEF_METHOD(NV097, SET_LIGHT_TWO_SIDE_ENABLE)
+ DEF_METHOD_CASE_4(NV097, SET_TEXGEN_S, 16)
+ DEF_METHOD_CASE_4(NV097, SET_TEXGEN_T, 16)
+ DEF_METHOD_CASE_4(NV097, SET_TEXGEN_R, 16)
+@@ -145,6 +146,9 @@ DEF_METHOD_RANGE(NV097, SET_WEIGHT3F, 3)
+ DEF_METHOD_RANGE(NV097, SET_WEIGHT4F, 4)
+ DEF_METHOD_RANGE(NV097, SET_VERTEX_DATA_ARRAY_FORMAT, 16)
+ DEF_METHOD_RANGE(NV097, SET_VERTEX_DATA_ARRAY_OFFSET, 16)
++DEF_METHOD_RANGE(NV097, SET_BACK_SCENE_AMBIENT_COLOR, 3)
++DEF_METHOD(NV097, SET_BACK_MATERIAL_ALPHA)
++DEF_METHOD_RANGE(NV097, SET_BACK_MATERIAL_EMISSION, 3)
+ DEF_METHOD(NV097, SET_LOGIC_OP_ENABLE)
+ DEF_METHOD(NV097, SET_LOGIC_OP)
+ DEF_METHOD(NV097, CLEAR_REPORT_VALUE)
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index 8bb99a9b..144c3b83 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -258,8 +258,6 @@ void pgraph_init(NV2AState *d)
+     pg->frame_time = 0;
+     pg->draw_time = 0;
+ 
+-    pg->material_alpha = 0.0f;
+-
+     {
+         const float pf_1_l = 0.0f;
+         const float pf_1_m = -0.494592f;
+@@ -1245,6 +1243,14 @@ DEF_METHOD(NV097, SET_COLOR_MATERIAL)
+              (parameter >> 4) & 3);
+     PG_SET_MASK(NV_PGRAPH_CSV0_C, NV_PGRAPH_CSV0_C_SPECULAR,
+              (parameter >> 6) & 3);
++    PG_SET_MASK(NV_PGRAPH_CSV0_C, NV_PGRAPH_CSV0_C_BACK_EMISSION,
++                (parameter >> 8) & 3);
++    PG_SET_MASK(NV_PGRAPH_CSV0_C, NV_PGRAPH_CSV0_C_BACK_AMBIENT,
++                (parameter >> 10) & 3);
++    PG_SET_MASK(NV_PGRAPH_CSV0_C, NV_PGRAPH_CSV0_C_BACK_DIFFUSE,
++                (parameter >> 12) & 3);
++    PG_SET_MASK(NV_PGRAPH_CSV0_C, NV_PGRAPH_CSV0_C_BACK_SPECULAR,
++                (parameter >> 14) & 3);
+ }
+ 
+ DEF_METHOD(NV097, SET_FOG_MODE)
+@@ -1785,7 +1791,8 @@ DEF_METHOD_INC(NV097, SET_MATERIAL_EMISSION)
+ 
+ DEF_METHOD(NV097, SET_MATERIAL_ALPHA)
+ {
+-    pg->material_alpha = *(float*)&parameter;
++    pg->ltctxa[NV_IGRAPH_XF_LTCTXA_CM_COL][3] = parameter;
++    pg->ltctxa_dirty[NV_IGRAPH_XF_LTCTXA_CM_COL] = true;
+ }
+ 
+ DEF_METHOD(NV097, SET_SPECULAR_ENABLE)
+@@ -1798,6 +1805,14 @@ DEF_METHOD(NV097, SET_LIGHT_ENABLE_MASK)
+     PG_SET_MASK(NV_PGRAPH_CSV0_D, NV_PGRAPH_CSV0_D_LIGHTS, parameter);
+ }
+ 
++DEF_METHOD(NV097, SET_LIGHT_TWO_SIDE_ENABLE)
++{
++    PG_SET_MASK(NV_PGRAPH_CSV0_C, NV_PGRAPH_CSV0_C_LIGHT_TWO_SIDE_ENABLE,
++                parameter);
++    PG_SET_MASK(NV_PGRAPH_SETUPRASTER,
++                NV_PGRAPH_SETUPRASTER_LIGHT_TWO_SIDE_ENABLE, parameter);
++}
++
+ static unsigned int kelvin_map_texgen(uint32_t parameter, unsigned int channel)
+ {
+     assert(channel < 4);
+@@ -1974,6 +1989,26 @@ DEF_METHOD_INC(NV097, SET_SCENE_AMBIENT_COLOR)
+     pg->ltctxa_dirty[NV_IGRAPH_XF_LTCTXA_FR_AMB] = true;
+ }
+ 
++DEF_METHOD_INC(NV097, SET_BACK_SCENE_AMBIENT_COLOR)
++{
++    int slot = (method - NV097_SET_BACK_SCENE_AMBIENT_COLOR) / 4;
++    pg->ltctxa[NV_IGRAPH_XF_LTCTXA_BR_AMB][slot] = parameter;
++    pg->ltctxa_dirty[NV_IGRAPH_XF_LTCTXA_BR_AMB] = true;
++}
++
++DEF_METHOD(NV097, SET_BACK_MATERIAL_ALPHA)
++{
++    pg->ltctxa[NV_IGRAPH_XF_LTCTXA_BCM_COL][3] = parameter;
++    pg->ltctxa_dirty[NV_IGRAPH_XF_LTCTXA_BCM_COL] = true;
++}
++
++DEF_METHOD_INC(NV097, SET_BACK_MATERIAL_EMISSION)
++{
++    int slot = (method - NV097_SET_BACK_MATERIAL_EMISSION) / 4;
++    pg->ltctxa[NV_IGRAPH_XF_LTCTXA_BCM_COL][slot] = parameter;
++    pg->ltctxa_dirty[NV_IGRAPH_XF_LTCTXA_BCM_COL] = true;
++}
++
+ DEF_METHOD_INC(NV097, SET_VIEWPORT_OFFSET)
+ {
+     int slot = (method - NV097_SET_VIEWPORT_OFFSET) / 4;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index 14f03756..d7187630 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -213,8 +213,6 @@ typedef struct PGRAPHState {
+     uint32_t ltc1[NV2A_LTC1_COUNT][4];
+     bool ltc1_dirty[NV2A_LTC1_COUNT];
+ 
+-    float material_alpha;
+-
+     // should figure out where these are in lighting context
+     float light_infinite_half_vector[NV2A_MAX_LIGHTS][3];
+     float light_infinite_direction[NV2A_MAX_LIGHTS][3];

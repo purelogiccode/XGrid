@@ -785,22 +785,25 @@ screenshot comparison are already in the product path.
 
 The baseline is 0.8.139; upstream `master` has 32 commits since `aa54c34c`.
 
-**Status:** ported `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0` and `6f797b9c88`
-as `0101-nv2a-upstream-fixes.patch`; `b2aeafac4b` was already present. The
-remaining work is the larger renderer changes, the point-size consolidation,
+**Status:** ported `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`,
+`49bfab07a5` and `97ef814361` as `0101-nv2a-upstream-fixes.patch` and
+`0104-nv2a-two-sided-lighting.patch`; `b2aeafac4b` was already present. The
+remaining work is the renderer-switch reclaim, the point-size consolidation,
 the dependency bumps and the upstream tests.
 
 - [x] `25e1ee2fd5` - set `DIRTY_MEMORY_NV2A` on blit and surface downloads.
 - [x] `03b988c9d7` - fix the erroneous signed conversion for `SZ_R6G5B5`
   textures.
-- [ ] `49bfab07a5` - use `rgba` swizzles for color values in generated GLSL.
-  Rebase against the XGrid colour/geometry patches.
+- [x] `49bfab07a5` - use `rgba` swizzles for color values in generated GLSL.
+  Rebased against the XGrid colour/geometry patches in `0104`.
 - [x] `b2aeafac4b` - clear `sync_pending` on the GL early return. Already
   present in the display path.
 - [x] `bf45c033b0` - download dirty surfaces before vertex fetch.
 - [ ] `8593a61ae7` - reclaim the framebuffer before parking the CPU for a
   renderer switch; adapt the `ui/xemu.c` hunk to the XGrid lifecycle.
-- [ ] `97ef814361` - two-sided lighting.
+- [x] `97ef814361` - two-sided lighting, including the back material, ambient,
+  diffuse and specular sources and the pixel-shader `gl_FrontFacing` select.
+  Ported in `0104`.
 - [x] `6f797b9c88` - remove the point-sprite linear-texture assert.
 - [x] `e0f44c1cb9` - ignore `SET_POINT_SIZE` inside `BEGIN/END`. Already
   implemented by `0051-point-size-begin-end.patch`, including the unit test;
