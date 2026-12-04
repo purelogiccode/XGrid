@@ -1,15 +1,4 @@
 {
   "version": 1,
-  "entries": [
-    {
-      "path": "xemu/hw/xbox/nv2a/pgraph/gl/debug.c",
-      "include": "SDL3/SDL.h",
-      "reason": "macOS resolves GL debug entry points through SDL; use the GL loader the other hosts use."
-    },
-    {
-      "path": "xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c",
-      "include": "SDL3/SDL.h",
-      "reason": "The vendored offscreen GL helper still creates an SDL context; the product path does not use it."
-    }
-  ]
+  "entries": []
 }

@@ -1,0 +1,188 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/debug.c b/xemu/hw/xbox/nv2a/pgraph/gl/debug.c
+index aa669520..c78867c1 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/debug.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/debug.c
+@@ -28,7 +28,9 @@
+ #include <stdarg.h>
+ #include <assert.h>
+ 
+-#include <SDL3/SDL.h>
++#if defined(__APPLE__)
++#include "xgrid-core/gl/xgrid-host-gl.h"
++#endif
+ 
+ #ifdef CONFIG_RENDERDOC
+ #include "trace/control.h"
+@@ -45,7 +47,7 @@
+  * functions are manually resolved during initialization. */
+ #if defined(__APPLE__)
+ #define LOAD_GL_FUNC(name) \
+-    _##name = (typeof(_##name))SDL_GL_GetProcAddress(#name)
++    _##name = (typeof(_##name))xgrid_host_gl_get_proc_address(#name)
+ #else
+ #define LOAD_GL_FUNC(name) _##name = name
+ #endif // defined(__APPLE__)
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/meson.build b/xemu/hw/xbox/nv2a/pgraph/gl/meson.build
+index c19a542a..fbe5fd3f 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/meson.build
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/meson.build
+@@ -1,4 +1,4 @@
+-specific_ss.add([sdl, gloffscreen, files(
++specific_ss.add([gloffscreen, files(
+ 	'blit.c',
+ 	'debug.c',
+ 	'display.c',
+diff --git a/xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/gloffscreen.h b/xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/gloffscreen.h
+index caa044d3..d8ad9258 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/gloffscreen.h
++++ b/xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/gloffscreen.h
+@@ -32,6 +32,11 @@
+ #include <stdbool.h>
+ #include <epoxy/gl.h>
+ 
++/*
++ * Host context contract. The NV2A GL renderer uses this interface; the SDL
++ * implementation lives in ui/xemu-gl-context.c so hw/ stays free of host SDKs.
++ */
++
+ /* Used to hold data for the OpenGL context */
+ struct _GloContext;
+ typedef struct _GloContext GloContext;
+@@ -52,5 +57,5 @@ void glo_readpixels(GLenum gl_format, GLenum gl_type,
+                     unsigned int bytes_per_pixel, unsigned int stride,
+                     unsigned int width, unsigned int height, bool vflip,
+                     void *data);
+- 
++
+ #endif /* GLOFFSCREEN_H_ */
+diff --git a/xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c b/xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c
+deleted file mode 100644
+index bb3f0f9a..00000000
+--- a/xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c
++++ /dev/null
+@@ -1,99 +0,0 @@
+-/*
+- *  Offscreen OpenGL abstraction layer -- SDL based
+- *
+- *  Copyright (c) 2018-2024 Matt Borgerson
+- *
+- * Permission is hereby granted, free of charge, to any person obtaining a copy
+- * of this software and associated documentation files (the "Software"), to deal
+- * in the Software without restriction, including without limitation the rights
+- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+- * copies of the Software, and to permit persons to whom the Software is
+- * furnished to do so, subject to the following conditions:
+- *
+- * The above copyright notice and this permission notice shall be included in
+- * all copies or substantial portions of the Software.
+- *
+- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+- * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+- * THE SOFTWARE.
+- */
+-#include <stdlib.h>
+-#include <stdio.h>
+-#include <string.h>
+-#include <assert.h>
+-
+-#include "gloffscreen.h"
+-
+-#include <SDL3/SDL.h>
+-
+-struct _GloContext {
+-    SDL_Window    *window;
+-    SDL_GLContext gl_context;
+-};
+-
+-/* Create an OpenGL context */
+-GloContext *glo_context_create(void)
+-{
+-    GloContext *context = (GloContext *)malloc(sizeof(GloContext));
+-    assert(context != NULL);
+-
+-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+-
+-    // Initialize rendering context
+-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+-    SDL_GL_SetAttribute(
+-        SDL_GL_CONTEXT_PROFILE_MASK,
+-        SDL_GL_CONTEXT_PROFILE_CORE);
+-
+-    // Create main window
+-    context->window = SDL_CreateWindow(
+-        "SDL Offscreen Window",
+-        640, 480,
+-        SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+-    if (context->window == NULL) {
+-        fprintf(stderr, "%s: Failed to create window\n", __func__);
+-        SDL_Quit();
+-        exit(1);
+-    }
+-
+-    context->gl_context = SDL_GL_CreateContext(context->window);
+-    if (context->gl_context == NULL) {
+-        fprintf(stderr, "%s: Failed to create GL context\n", __func__);
+-        SDL_DestroyWindow(context->window);
+-        SDL_Quit();
+-        exit(1);
+-    }
+-
+-    glo_set_current(context);
+-
+-    return context;
+-}
+-
+-/* Set current context */
+-void glo_set_current(GloContext *context)
+-{
+-    if (context == NULL) {
+-        SDL_GL_MakeCurrent(NULL, NULL);
+-    } else {
+-        SDL_GL_MakeCurrent(context->window, context->gl_context);
+-    }
+-}
+-
+-/* Destroy a previously created OpenGL context */
+-void glo_context_destroy(GloContext *context)
+-{
+-    if (!context) return;
+-    glo_set_current(NULL);
+-    free(context);
+-}
+diff --git a/xemu/hw/xbox/nv2a/pgraph/thirdparty/meson.build b/xemu/hw/xbox/nv2a/pgraph/thirdparty/meson.build
+index fbc3751e..a8ceeef4 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/thirdparty/meson.build
++++ b/xemu/hw/xbox/nv2a/pgraph/thirdparty/meson.build
+@@ -12,7 +12,7 @@ nv2a_vsh_cpu = declare_dependency(include_directories: nv2a_vsh_cpu_subproj.incl
+                                     ])
+ 
+ libgloffscreen = static_library('libgloffscreen',
+-                          sources: files('gloffscreen/common.c', 'gloffscreen/sdl.c'),
+-                          dependencies: sdl)
++                          sources: files('gloffscreen/common.c'),
++                          dependencies: epoxy)
+ gloffscreen = declare_dependency(link_with: libgloffscreen,
+                            include_directories: ['gloffscreen'])
+diff --git a/xemu/ui/meson.build b/xemu/ui/meson.build
+index 583ebb80..151d5415 100644
+--- a/xemu/ui/meson.build
++++ b/xemu/ui/meson.build
+@@ -29,6 +29,7 @@ xemu_ss.add(files(
+   'xemu-controllers.cc',
+ 
+   'xemu.c',
++  'xemu-gl-context.c',
+   'xemu-data.c',
+   'xemu-present.cc',
+   'xemu-snapshots.c',

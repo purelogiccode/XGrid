@@ -605,8 +605,7 @@ The headless-core work is tracked checkpoint-by-checkpoint in
 
 The remaining core modernization work is therefore: the macOS MoltenVK
 portability gaps and a dedicated deterministic parity scene; the shell media
-migration and the remaining host abstractions; then fuzzing, golden render
-anchors, signing and CI parity.
+migration; then fuzzing, golden render anchors, signing and CI parity.
 
 ### 3.7 Backlog order
 
@@ -744,10 +743,10 @@ logical change with tests, docs and provenance.
    is complete: the PRESENTING submit stays in flight, the display pass queues
    behind it and the GL `glFinish` drain is gone. Then surface-to-texture,
    deferred ZPASS and state pruning.
-3. **Host boundaries** - F1, F2 and F3 are complete: the window contract and
-   presenters, host audio stream/device interfaces, and one pad record/source.
-   Next is the F4 include gate: move the macOS GL debug loader and the vendored
-   offscreen helper behind the GL loader.
+3. **Host boundaries** - F1-F4 are complete: the window contract and
+   presenters, host audio stream/device interfaces, one pad record/source, and
+   an empty host-include baseline. The SDL GL context and macOS entry-point
+   lookup live behind the GL loader.
 4. **Separate window on the remaining hosts** - macOS presentation and
    verification; Linux X11 and Wayland are verified. Focus/fullscreen and shell
    pad/rumble/audio device changes remain.

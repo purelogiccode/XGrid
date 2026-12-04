@@ -32,6 +32,11 @@
 #include <stdbool.h>
 #include <epoxy/gl.h>
 
+/*
+ * Host context contract. The NV2A GL renderer uses this interface; the SDL
+ * implementation lives in ui/xemu-gl-context.c so hw/ stays free of host SDKs.
+ */
+
 /* Used to hold data for the OpenGL context */
 struct _GloContext;
 typedef struct _GloContext GloContext;
@@ -52,5 +57,5 @@ void glo_readpixels(GLenum gl_format, GLenum gl_type,
                     unsigned int bytes_per_pixel, unsigned int stride,
                     unsigned int width, unsigned int height, bool vflip,
                     void *data);
- 
+
 #endif /* GLOFFSCREEN_H_ */

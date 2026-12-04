@@ -28,7 +28,9 @@
 #include <stdarg.h>
 #include <assert.h>
 
-#include <SDL3/SDL.h>
+#if defined(__APPLE__)
+#include "xgrid-core/gl/xgrid-host-gl.h"
+#endif
 
 #ifdef CONFIG_RENDERDOC
 #include "trace/control.h"
@@ -45,7 +47,7 @@
  * functions are manually resolved during initialization. */
 #if defined(__APPLE__)
 #define LOAD_GL_FUNC(name) \
-    _##name = (typeof(_##name))SDL_GL_GetProcAddress(#name)
+    _##name = (typeof(_##name))xgrid_host_gl_get_proc_address(#name)
 #else
 #define LOAD_GL_FUNC(name) _##name = name
 #endif // defined(__APPLE__)

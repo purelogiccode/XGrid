@@ -171,9 +171,8 @@ Ordered by product impact:
       remains: `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
       `HeadlessRunner`, `SettingsViewModel` and the CLI still call the managed
       readers directly.
-- [~] The CI include check. The rule and its gate exist; only the macOS GL
-      debug loader and the vendored offscreen helper remain as recorded SDL
-      exceptions.
+- [x] The CI include check. The baseline is empty; portable code no longer
+      includes SDL, X11, Cocoa or Win32 headers.
 
 **Reliability and release (G/H)**
 
@@ -509,16 +508,15 @@ the oracle tests still compare both implementations.
       updates and rumble dispatch no longer branch on XInput/SDL in the sink;
       the source choice lives in the host input module. `test-xgrid-host-input`
       covers the source dispatch.
-- [~] **F4. Include check.** A CI rule that `hw/` and `system/` do not include
+- [x] **F4. Include check.** A CI rule that `hw/` and `system/` do not include
       `<windows.h>`, `<X11/*>`, `<Cocoa/*>` or `<SDL3/*>` outside `host/`.
       *Status:* `.github/scripts/host_include_check.py` scans `hw/` and
       `system/`, ignores comments, and fails on a new platform include or a
-      stale baseline entry; the native-core CI job runs it. Two SDL includes
-      remain in `.github/scripts/host-include-baseline.json` (the macOS GL debug
-      loader and the vendored offscreen GL helper). The APU monitor, USB headset
-      and process entry point no longer include SDL; the remaining work is to
-      move the GL debug/offscreen call sites behind the GL loader, then empty the
-      baseline.
+      stale baseline entry; the native-core CI job runs it. The baseline is
+      empty. The SDL GL context now lives in `ui/xemu-gl-context.c` behind
+      `gloffscreen.h`, and the macOS GL entry-point lookup goes through
+      `xgrid-core/gl/xgrid-host-gl.h`; the APU monitor, USB headset, entry point
+      and NV2A GL code no longer include SDL.
 
 **Acceptance:** a Linux build compiles with no Windows SDK include path and
 vice versa; the check fails on a violation.
@@ -583,7 +581,7 @@ vice versa; the check fails on a violation.
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | E1, E2 | — | E3–E4 |
-| F. Host isolation | F1, F2, F3 | F4 (gate with two recorded SDL exceptions) | — |
+| F. Host isolation | F1, F2, F3, F4 | — | — |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
@@ -614,9 +612,7 @@ fixed-scene screenshot comparison are already in the product path.
    semaphore ring, and the PRESENTING submit no longer drains the 3D work. Next:
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
-3. **F4 include gate** - the entry point no longer includes SDL; only the
-   macOS GL debug loader and the vendored offscreen helper remain.
-4. **E, G, H** - the shell migration onto core media probing and browsing,
+3. **E, G, H** - the shell migration onto core media probing and browsing,
    safety and release work.
 
 ## Definition of done

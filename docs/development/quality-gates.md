@@ -123,8 +123,8 @@ python .github/scripts/test_host_include_check.py
 `xemu/hw/` and `xemu/system/` are compiled on every host, so a direct
 `<windows.h>`, `<X11/...>`, `<Cocoa/...>` or SDL include there belongs behind a
 host interface instead. The gate fails on a new include and on a baseline entry
-that has become stale; recorded exceptions live in
-`.github/scripts/host-include-baseline.json` and the list can only shrink.
+that has become stale; `.github/scripts/host-include-baseline.json` is empty, so
+there are no recorded exceptions and the list can only stay empty.
 `.github/scripts/test_host_include_check.py` covers the scanner, the comment
 handling, every platform pattern and the baseline ratchet.
 

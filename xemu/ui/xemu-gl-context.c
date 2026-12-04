@@ -1,5 +1,5 @@
 /*
- *  Offscreen OpenGL abstraction layer -- SDL based
+ *  Offscreen OpenGL abstraction layer -- SDL host implementation
  *
  *  Copyright (c) 2018-2024 Matt Borgerson
  *
@@ -26,7 +26,8 @@
 #include <string.h>
 #include <assert.h>
 
-#include "gloffscreen.h"
+#include "hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/gloffscreen.h"
+#include "xgrid-core/gl/xgrid-host-gl.h"
 
 #include <SDL3/SDL.h>
 
@@ -96,4 +97,9 @@ void glo_context_destroy(GloContext *context)
     if (!context) return;
     glo_set_current(NULL);
     free(context);
+}
+
+XGridHostGLProc xgrid_host_gl_get_proc_address(const char *name)
+{
+    return (XGridHostGLProc)SDL_GL_GetProcAddress(name);
 }

@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 89 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 90 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | --- | --- |
 | Existing upstream source/build files changed | 60 |
 | Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 89 |
+| Patch files in the current record | 90 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
 
@@ -129,8 +129,9 @@ read the current location from the map at the end of this page.
 | `0093-host-window-contract.patch` | Add the host window contract and route the Vulkan and DXGI presenters through its native handle, video-driver, pixel-size and visibility queries; move the Metal view ownership to the SDL host window | `ui/xemu.c`, `ui/xemu-vk-present.cc`, `ui/win32-dxgi-present.cc`, `ui/win32-dxgi-present.h` |
 | `0094-host-input-contract.patch` | Add one host pad record/source dispatch, move the XGD-versus-SDL choice out of controller and rumble code, and add the source-dispatch unit test | `ui/xemu-input.c`, `tests/unit/test-xgrid-host-input.c`, `tests/unit/meson.build` |
 | `0095-remove-legacy-embedder.patch` | Remove the SDL include from the process entry point and the hidden/reparent window path from the core's SDL window; the core always opens a normal top-level game window and the shell only locates/focuses it | `system/main.c`, `ui/xemu.c`, `tests/unit/test-xgrid-settings.c` |
+| `0096-host-gl-loader.patch` | Move the SDL offscreen GL context to `ui/xemu-gl-context.c`, route the macOS debug entry-point lookup through `xgrid-core/gl/xgrid-host-gl.h`, and leave `hw/` with only the portable `gloffscreen.h` contract | `hw/xbox/nv2a/pgraph/gl/debug.c`, `hw/xbox/nv2a/pgraph/gl/meson.build`, `hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c`, `hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/gloffscreen.h`, `hw/xbox/nv2a/pgraph/thirdparty/meson.build`, `ui/meson.build` |
 
-Later patch records 0056-0095 are kept in the same directory; this table is
+Later patch records 0056-0096 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

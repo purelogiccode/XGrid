@@ -29,6 +29,7 @@ xemu_ss.add(files(
   'xemu-controllers.cc',
 
   'xemu.c',
+  'xemu-gl-context.c',
   'xemu-data.c',
   'xemu-present.cc',
   'xemu-snapshots.c',
