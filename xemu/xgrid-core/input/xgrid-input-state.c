@@ -209,6 +209,34 @@ static bool header_valid(XGridInput *input)
     return false;
 }
 
+/*
+ * The shell publishes each pad with an odd/even sequence word (seqlock): the
+ * sequence is incremented before the fields and again after them. Read the
+ * sequence on both sides of the record and retry while it is odd or changed.
+ */
+static bool input_read_pad(const uint8_t *record, uint32_t values[8])
+{
+    for (int attempt = 0; attempt < 4; attempt++) {
+        uint32_t before = __atomic_load_n((const uint32_t *)(record + 28),
+                                          __ATOMIC_ACQUIRE);
+        uint32_t after;
+
+        if ((before & 1u) != 0) {
+            continue;
+        }
+
+        memcpy(values, record, sizeof(uint32_t) * 8);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        after = __atomic_load_n((const uint32_t *)(record + 28),
+                                __ATOMIC_ACQUIRE);
+        if (before == after) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool xgrid_input_state_read(int pad, uint32_t values[8])
 {
     XGridInput *input = input_current();
@@ -221,9 +249,11 @@ bool xgrid_input_state_read(int pad, uint32_t values[8])
         return false;
     }
 
-    memcpy(values,
-           input->view + XGRID_INPUT_HEADER + (size_t)pad * XGRID_INPUT_STRIDE,
-           sizeof(uint32_t) * 8);
+    if (!input_read_pad(input->view + XGRID_INPUT_HEADER +
+                            (size_t)pad * XGRID_INPUT_STRIDE,
+                        values)) {
+        return false;
+    }
 
     if (!input->announced) {
         input->announced = true;
@@ -269,9 +299,12 @@ bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right)
 
     output = input->view + XGRID_INPUT_HEADER +
              (size_t)pad * XGRID_INPUT_STRIDE + XGRID_INPUT_INPUT;
+
+    /* Odd while the strengths are being written, even when they are stable. */
+    sequence = ++input->rumble_sequence[pad];
+    __atomic_store_n((uint32_t *)(output + 4), sequence, __ATOMIC_RELEASE);
     memcpy(output, &left, sizeof(left));
     memcpy(output + sizeof(left), &right, sizeof(right));
-
     sequence = ++input->rumble_sequence[pad];
     __atomic_store_n((uint32_t *)(output + 4), sequence, __ATOMIC_RELEASE);
     return true;

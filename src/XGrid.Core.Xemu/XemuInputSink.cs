@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace XGrid.Core.Xemu;
 
@@ -97,7 +98,11 @@ public sealed class XemuInputSink : IDisposable
 
         MemoryMappedViewAccessor view = _view!;
         uint offset = HeaderSize + ((uint)pad * PadStride);
+
+        // Seqlock: odd while the record is being written, even when stable.
+        // The core retries when it sees an odd or changed sequence.
         _sequence[pad]++;
+        view.Write(offset + 28, _sequence[pad]);
         view.Write(0, Magic);
         view.Write(4, Version);
         view.Write(8, (uint)PadCount);
@@ -108,6 +113,7 @@ public sealed class XemuInputSink : IDisposable
         view.Write(offset + 16, ry);
         view.Write(offset + 20, lt);
         view.Write(offset + 24, rt);
+        _sequence[pad]++;
         view.Write(offset + 28, _sequence[pad]);
         // The section is pagefile-backed and shared with the core, so the
         // writes are already coherent; FlushViewOfFile would only add latency.
@@ -154,10 +160,25 @@ public sealed class XemuInputSink : IDisposable
         }
 
         uint offset = HeaderSize + ((uint)pad * PadStride) + InputSize;
-        ushort left = _view.ReadUInt16(offset);
-        ushort right = _view.ReadUInt16(offset + 2);
-        uint sequence = _view.ReadUInt32(offset + 4);
-        return new RumbleReport(left, right, sequence);
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            uint before = _view.ReadUInt32(offset + 4);
+            if ((before & 1u) != 0)
+            {
+                continue;
+            }
+
+            ushort left = _view.ReadUInt16(offset);
+            ushort right = _view.ReadUInt16(offset + 2);
+            Thread.MemoryBarrier();
+            uint after = _view.ReadUInt32(offset + 4);
+            if (before == after)
+            {
+                return new RumbleReport(left, right, after);
+            }
+        }
+
+        return default;
     }
 
     /// <summary>Releases the section.</summary>

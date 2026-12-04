@@ -210,12 +210,18 @@ public sealed class XemuCoreHostingTests : IDisposable
         const uint output = 16 + (pad * 48) + 32;
         view.Write(output, (ushort)0x1234);
         view.Write(output + 2, (ushort)0xABCD);
-        view.Write(output + 4, 7u);
+        view.Write(output + 4, 8u);
 
         XemuInputSink.RumbleReport report = sink.ReadRumble((int)pad);
         Assert.Equal(0x1234, report.Left);
         Assert.Equal(0xABCD, report.Right);
-        Assert.Equal(7u, report.Sequence);
+        Assert.Equal(8u, report.Sequence);
+
+        // An odd sequence means the core is mid-write; the shell must retry and
+        // report no new sample rather than a torn pair of strengths.
+        view.Write(output + 4, 9u);
+        Assert.Equal(default, sink.ReadRumble((int)pad));
+        view.Write(output + 4, 8u);
 
         // Publishing the input half must leave the core's output untouched.
         sink.Write((int)pad, 1, 2, 3, 4, 5, 6, 7);

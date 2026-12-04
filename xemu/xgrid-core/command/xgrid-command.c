@@ -22,6 +22,8 @@
 #include <string.h>
 
 #define XGRID_COMMAND_MAX (64u)
+/* A queued MAIN command must not outlive the loop that runs it. */
+#define XGRID_COMMAND_TIMEOUT_MS 5000
 
 typedef struct XGridCommandEntry {
     const char *name;
@@ -41,21 +43,33 @@ struct XGridCommandRegistry {
 static XGridCommandRegistry g_default_registry;
 
 typedef struct XGridPendingCommand {
-    QemuEvent done;
+    QemuSemaphore done;
     XGridCommandHandler handler;
     void *opaque;
-    const XGridCommand *command;
-    XGridCommandResult *result;
+    XGridCommand command;
+    XGridCommandResult result;
+    char *text;
     int status;
+    gint refs;
 } XGridPendingCommand;
+
+static void xgrid_pending_release(XGridPendingCommand *pending)
+{
+    if (g_atomic_int_dec_and_test(&pending->refs)) {
+        qemu_sem_destroy(&pending->done);
+        g_free(pending->text);
+        g_free(pending);
+    }
+}
 
 static void xgrid_run_pending(void *opaque)
 {
     XGridPendingCommand *pending = opaque;
 
-    pending->status = pending->handler(pending->opaque, pending->command,
-                                       pending->result);
-    qemu_event_set(&pending->done);
+    pending->status = pending->handler(pending->opaque, &pending->command,
+                                       &pending->result);
+    qemu_sem_post(&pending->done);
+    xgrid_pending_release(pending);
 }
 
 static int xgrid_command_ping(void *opaque, const XGridCommand *command,
@@ -172,19 +186,37 @@ int xgrid_command_registry_dispatch(XGridCommandRegistry *registry,
         }
 
         if (qemu_get_aio_context() != NULL) {
-            XGridPendingCommand pending = {
-                .handler = entry->handler,
-                .opaque = opaque,
-                .command = command,
-                .result = result,
-            };
+            XGridPendingCommand *pending = g_new0(XGridPendingCommand, 1);
+            int status;
 
-            qemu_event_init(&pending.done, false);
+            pending->handler = entry->handler;
+            pending->opaque = opaque;
+            pending->command = *command;
+            pending->command.text = NULL;
+            if (command->text != NULL) {
+                pending->text = g_strdup(command->text);
+                pending->command.text = pending->text;
+            }
+            pending->refs = 2; /* the waiter and the bottom half */
+            qemu_sem_init(&pending->done, 0);
             aio_bh_schedule_oneshot(qemu_get_aio_context(),
-                                    xgrid_run_pending, &pending);
-            qemu_event_wait(&pending.done);
-            qemu_event_destroy(&pending.done);
-            return pending.status;
+                                    xgrid_run_pending, pending);
+            if (qemu_sem_timedwait(&pending->done,
+                                   XGRID_COMMAND_TIMEOUT_MS) != 0) {
+                /*
+                 * The loop is stopping and will not run the bottom half. Drop
+                 * the waiter's reference and return instead of waiting forever;
+                 * the bottom half owns the other reference and frees the
+                 * request if it ever runs.
+                 */
+                xgrid_pending_release(pending);
+                return XGRID_STATUS_NOT_RUNNING;
+            }
+
+            *result = pending->result;
+            status = pending->status;
+            xgrid_pending_release(pending);
+            return status;
         }
     }
 

@@ -531,7 +531,9 @@ void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
     }
 
     /* Pixels first, then the counter, so a reader never sees a torn frame
-     * without also seeing the matching count. */
+     * without also seeing the matching count. The release fence orders the
+     * pixel stores before the counter on weakly ordered hosts. */
+    atomic_thread_fence(memory_order_release);
     display->frame++;
     memcpy(base + 16, &display->frame, 8);
 
@@ -576,6 +578,8 @@ void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
         }
     }
 
+    /* Publish the pixels before the counter; see xgrid_display_publish(). */
+    atomic_thread_fence(memory_order_release);
     display->frame++;
     memcpy(base + 16, &display->frame, 8);
 

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Serilog;
 
 namespace XGrid.Core.Xemu;
@@ -341,6 +342,8 @@ public sealed partial class XemuDisplaySink : IDisposable
             _frame.Pixels = new byte[length];
         }
 
+        // Pair with the core's release fence before it publishes the counter.
+        Thread.MemoryBarrier();
         if (view.ReadArray(HeaderSize, _frame.Pixels, 0, (int)length) != (int)length)
         {
             return false;
@@ -396,6 +399,8 @@ public sealed partial class XemuDisplaySink : IDisposable
             _frame.Pixels = new byte[length];
         }
 
+        // Pair with the core's release fence before it publishes the counter.
+        Thread.MemoryBarrier();
         Marshal.Copy(IntPtr.Add(address, HeaderSize), _frame.Pixels, 0, (int)length);
         _frame.Width = width;
         _frame.Height = height;
