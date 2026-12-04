@@ -10,7 +10,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > **Current focus:** both transports (line and HTTP), the context-owned ABI
 > state, media probe caching, recording/container tests, the renderer accuracy
 > ports and the native CI gates are in. The remaining high-leverage work is
-> media ownership (E3/E5), deterministic renderer parity (B12), the MoltenVK
+> media ownership (E3/E5), Linux/macOS renderer anchors (B12), the MoltenVK
 > sampler cap (B11) and Windows signing (H2).
 
 ## 0. How the product is put together
@@ -578,8 +578,8 @@ environment variable or transport is needed for a new feature.
 - [~] **B5. Presentation filters.** One GLSL filter body is shared; the Vulkan
       sink compiles it with a Vulkan prologue, a uniform block for the DAC
       palette and its own render pass, including FSR. GL keeps the reference
-      pass. Fixed-scene GL/Vulkan captures match on the Windows host; a
-      dedicated deterministic scene and a CI job remain.
+      pass. Fixed-scene GL/Vulkan captures match on the Windows host; the
+      nightly CI job enforces the recorded scene.
 - [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
       `framebuffer_in_use` handshake and the `pfifo_kick` round trip; a late
       frame is dropped, not waited on.
@@ -614,7 +614,9 @@ environment variable or transport is needed for a new feature.
       clock). The Vulkan readback now follows the surface flip flag, so VGA/2D
       frames are no longer upside down in screenshots, the display sink and
       recordings; animated boot frames remain timing-dependent and are not an
-      anchor. CI job and Linux/macOS anchors remain.
+      anchor. The nightly `native-frame-parity` job runs the scene on the
+      self-hosted Windows GPU host and enforces both hashes; Linux/macOS
+      anchors remain.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -730,11 +732,12 @@ vice versa; the check fails on a violation.
       `test-xgrid-control-parse`. The short pass runs in the unit suite and
       `scripts/native-fuzz.*` runs a longer pass nightly, with saved crashes
       replayed from `tests/unit/fuzz-corpus`.
-- [~] **G2. Golden render tests.** The headless `--guest-frames` limit plus
+- [x] **G2. Golden render tests.** The headless `--guest-frames` limit plus
       `--screenshot` feeds `scripts/frame-parity-check.ps1`, which compares the
-      GL and Vulkan capture by SHA-256 and picture diff. It passes for a tested
-      title on Windows. Add the dedicated deterministic scene, per-backend
-      anchors and a CI job (B12).
+      GL and Vulkan capture by SHA-256 and picture diff. The recorded 4x4 Evo 2
+      scene, per-backend anchors and the nightly `native-frame-parity` CI job
+      enforce it on the Windows reference GPU; other platforms record their
+      anchors with `-UpdateAnchors` (B12).
 - [~] **G3. Crash dumps everywhere.** Windows writes a minidump, summary and
       JSON event; POSIX writes a backtrace summary and JSON event. Symbolization
       and host-side attach remain.
@@ -783,12 +786,12 @@ vice versa; the check fails on a violation.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1-A12 | - | - |
-| B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11 | B12 |
+| B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11, B12 | - |
 | C. Context/lifecycle | C1-C6 | - | - |
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2, E4 | - | E3, E5 |
 | F. Host isolation | F1-F5 | - | - |
-| G. Safety | G6 | G1-G3, G5 | G4 |
+| G. Safety | G1, G2, G6 | G3, G5 | G4 |
 | H. Release | H1, H3, H5, H6 | H2, H4 | - |
 
 Verified against the tree: A2/A3/A4 dispatch through the context registry
@@ -915,8 +918,8 @@ consumes native media artifacts instead of publishing shell-only archives.
       upload and a windowed 3D run report no errors. Linux X11/Wayland present
       the same windowed 3D frame with no errors; that pass fixed a missing
       `TRANSFER_SRC` usage and unsynchronized queue calls on single-queue
-      devices. A headless fixed-scene GL/Vulkan capture passes on Windows. A CI
-      job and a dedicated deterministic scene remain (B12).
+      devices. The nightly Windows GPU job enforces the fixed scene and its
+      anchors; Linux/macOS anchors remain (B12).
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows and
       save states on both Windows architectures.
@@ -1416,7 +1419,7 @@ one logical change with tests, docs and provenance.
 (step 2), the upstream nv2a port including the renderer-switch reclaim
 (step 3), the dispatcher, shared-memory and ZAR safety fixes (step 4), protocol
 closure (step 5), and the Vulkan image-view swizzle portability fallback.
-**Next:** the MoltenVK sampler cap and the deterministic parity scene/CI
+**Next:** the MoltenVK sampler cap and Linux/macOS parity anchors
 (step 6).
 
 1. **Regressions and gates.** Fix the dependency manifest, record the four
@@ -1437,7 +1440,7 @@ closure (step 5), and the Vulkan image-view swizzle portability fallback.
    crash directory and guest-memory fast path; play, presentation, recording,
    replay, input, snapshots, disc, XMU and statistics use the dispatcher.
 6. **Vulkan closure.** The image-view swizzle portability fallback is in; the
-   macOS sampler cap (B11) and the deterministic parity scene/CI (B12) remain.
+   macOS sampler cap (B11) and Linux/macOS parity anchors (B12) remain.
    Re-run explicit synchronization validation on Windows, Linux X11/Wayland and
    macOS.
 7. **Product validation.** The ARM64 hardware pass, the remaining matrix

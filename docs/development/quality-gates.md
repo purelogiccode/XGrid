@@ -421,8 +421,17 @@ the 4x4 Evo 2 loading screen. `-Keep` keeps the run folders and screenshots;
 The script copies the HDD image twice so the two runs do not share save data.
 Use `-Keep` to inspect the run folders and screenshots, or tighten
 `-MaxMeanDifference`, `-MaxPeakDifference` and `-MaxChangedPercent` for a
-stricter comparison. Hosted CI runners have no media or GPU, so this is a
-development and release-host check.
+stricter comparison.
+
+The `native-frame-parity` CI job runs the recorded scene on the self-hosted
+Windows GPU host on the nightly and manual schedules. Set the repository
+variables `XGRID_FRAME_PARITY_FIRMWARE` (the directory with the BIOS, MCPX and
+EEPROM), `XGRID_FRAME_PARITY_HDD` and `XGRID_FRAME_PARITY_DISC`; the job is
+skipped while any of them is unset. It builds the frontend, downloads the x64
+core artifact, and runs the check with `-Scene '4x4 Evo 2 (USA)@600'
+-GuestFrames 600`. Hosted CI runners have no media or GPU; anchors for
+`linux-x64` and `osx-arm64` are recorded on those reference hosts with
+`-UpdateAnchors`.
 
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and

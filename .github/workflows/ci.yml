@@ -344,6 +344,62 @@ jobs:
         run: pwsh -File scripts/core-smoke.ps1 -Exe native-core/XGridCore.exe -TimeoutSeconds 90
 
   # ---------------------------------------------------------------------------
+  # Fixed-scene GL/Vulkan parity on the reference GPU host. The scene, guest
+  # frame and per-backend SHA-256 anchors live in
+  # scripts/frame-parity-anchors.json. The host must provide the firmware, HDD
+  # image and the recorded disc through these repository variables:
+  #   XGRID_FRAME_PARITY_FIRMWARE  directory with BIOS, MCPX and EEPROM
+  #   XGRID_FRAME_PARITY_HDD       HDD image
+  #   XGRID_FRAME_PARITY_DISC      4x4 Evo 2 (USA) ISO
+  # The job is skipped until all three are configured.
+  # ---------------------------------------------------------------------------
+  native-frame-parity:
+    name: Frame parity (Windows x64 GPU)
+    if: >
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+      vars.XGRID_FRAME_PARITY_FIRMWARE != '' &&
+      vars.XGRID_FRAME_PARITY_HDD != '' &&
+      vars.XGRID_FRAME_PARITY_DISC != ''
+    needs: [native-core-windows]
+    runs-on: [self-hosted, Windows, X64, repofleet-ci]
+    timeout-minutes: 45
+    env:
+      XGRID_FRAME_PARITY_FIRMWARE: ${{ vars.XGRID_FRAME_PARITY_FIRMWARE }}
+      XGRID_FRAME_PARITY_HDD: ${{ vars.XGRID_FRAME_PARITY_HDD }}
+      XGRID_FRAME_PARITY_DISC: ${{ vars.XGRID_FRAME_PARITY_DISC }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
+
+      - name: Restore
+        run: dotnet restore XGrid.sln
+
+      - name: Build the frontend
+        run: dotnet build XGrid.sln -c Release --no-restore --nologo
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-core-win-x64
+          path: xemu/dist
+
+      - name: Compare the recorded scene and anchors
+        shell: pwsh
+        run: >
+          pwsh -File scripts/frame-parity-check.ps1
+          -Disc "$env:XGRID_FRAME_PARITY_DISC"
+          -FirmwareDir "$env:XGRID_FRAME_PARITY_FIRMWARE"
+          -Hdd "$env:XGRID_FRAME_PARITY_HDD"
+          -GuestFrames 600
+          -Scene "4x4 Evo 2 (USA)@600"
+
+  # ---------------------------------------------------------------------------
   # Deterministic build: two clean builds must produce identical assemblies.
   # ---------------------------------------------------------------------------
   determinism:
