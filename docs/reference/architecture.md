@@ -48,7 +48,7 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |
-| `abi/xgrid-core.c` | In-process start/stop/join/version, playback and save-state bridge. |
+| `abi/xgrid-core.c` | In-process start/stop/join/version, playback and save-state bridge; request state is attached to the core context. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
 | `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and the instant-replay ring. |

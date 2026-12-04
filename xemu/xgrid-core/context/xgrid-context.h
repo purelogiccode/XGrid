@@ -29,6 +29,9 @@ typedef struct XGridSettings XGridSettings;
 typedef struct XGridDisplay XGridDisplay;
 typedef struct XGridInput XGridInput;
 
+/** Releases one context-owned private state object. */
+typedef void (*XGridContextPrivateDestructor)(void *state);
+
 /**
  * Creates the process context. Only one context can exist at a time.
  *
@@ -93,6 +96,18 @@ XGridDisplay *xgrid_context_display(XGridContext *context);
 
 /** Returns the input sink state owned by the context. */
 XGridInput *xgrid_context_input(XGridContext *context);
+
+/**
+ * Attaches one context-owned private state object.
+ *
+ * The context calls @p destroy when it is destroyed, after the public
+ * subsystems have been released. One state object can be attached at a time.
+ */
+void xgrid_context_set_private(XGridContext *context, void *state,
+                               XGridContextPrivateDestructor destroy);
+
+/** Returns the private state object, or NULL before it is attached. */
+void *xgrid_context_private(XGridContext *context);
 
 /*
  * The default host audio backend is owned by the context. QEMU's audio mixer

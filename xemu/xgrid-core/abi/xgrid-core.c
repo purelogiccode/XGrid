@@ -52,20 +52,198 @@
 /* The shell's default stack is smaller than a TCG thread wants. */
 #define XGRID_CORE_THREAD_STACK (8u * 1024u * 1024u)
 
-static QemuThread g_thread;
-static bool g_thread_created;
-static bool g_started;
-static bool g_running;
-static int g_stats_interval_ms;
-static gint64 g_stats_next_us;
-static int g_exit_code;
-static int g_requested_speed = 1;
-static char **g_argv;
-static int g_argc;
+typedef enum XGridSnapshotRequest {
+    XGRID_SNAPSHOT_REQUEST_NONE = 0,
+    XGRID_SNAPSHOT_REQUEST_SAVE,
+    XGRID_SNAPSHOT_REQUEST_LOAD,
+    XGRID_SNAPSHOT_REQUEST_DELETE,
+    XGRID_SNAPSHOT_REQUEST_REFRESH,
+} XGridSnapshotRequest;
+
+typedef enum XGridXmuRequest {
+    XGRID_XMU_REQUEST_NONE = 0,
+    XGRID_XMU_REQUEST_ATTACH,
+    XGRID_XMU_REQUEST_DETACH,
+} XGridXmuRequest;
+
+typedef enum XGridDiscRequest {
+    XGRID_DISC_REQUEST_NONE = 0,
+    XGRID_DISC_REQUEST_LOAD,
+    XGRID_DISC_REQUEST_EJECT,
+} XGridDiscRequest;
+
+/*
+ * The in-process host's mutable state. It belongs to the core context, not to
+ * this translation unit; the macros below give the existing code a short name
+ * while every value is still owned and destroyed by the context.
+ */
+typedef struct XGridCoreAbiState {
+    QemuThread thread;
+    bool thread_created;
+    bool started;
+    bool running;
+    int stats_interval_ms;
+    gint64 stats_next_us;
+    int exit_code;
+    int requested_speed;
+    char **argv;
+    int argc;
+
+    QemuMutex snapshot_mutex;
+    bool snapshot_mutex_ready;
+    XGridSnapshotRequest snapshot_request;
+    char *snapshot_request_name;
+    int snapshot_status;
+    char snapshot_error[1024];
+    char **snapshot_names;
+    int snapshot_count;
+
+    int paused;
+    int vm_paused;
+    int pause_pending;
+    int step_pending;
+    int step_armed;
+    QEMUTimer *step_timer;
+
+    QemuMutex xmu_mutex;
+    bool xmu_mutex_ready;
+    XGridXmuRequest xmu_request;
+    int xmu_request_player;
+    int xmu_request_slot;
+    char *xmu_request_path;
+    int xmu_status;
+    char xmu_error[1024];
+
+    QemuMutex disc_mutex;
+    bool disc_mutex_ready;
+    XGridDiscRequest disc_request;
+    char *disc_request_path;
+    int disc_status;
+    char disc_error[1024];
+} XGridCoreAbiState;
+
+static XGridContext *xgrid_core_ensure_context_ex(char *error, size_t size);
+static void xgrid_core_abi_destroy(void *opaque);
+static XGridCoreAbiState *g_abi_state;
+
+static XGridCoreAbiState *xgrid_core_abi_state(void)
+{
+    if (g_abi_state == NULL) {
+        XGridContext *context = xgrid_core_ensure_context_ex(NULL, 0);
+        if (context == NULL) {
+            g_error("xgrid-core: the ABI context is unavailable");
+        }
+    }
+    return g_abi_state;
+}
+
+#define g_thread (xgrid_core_abi_state()->thread)
+#define g_thread_created (xgrid_core_abi_state()->thread_created)
+#define g_started (xgrid_core_abi_state()->started)
+#define g_running (xgrid_core_abi_state()->running)
+#define g_stats_interval_ms (xgrid_core_abi_state()->stats_interval_ms)
+#define g_stats_next_us (xgrid_core_abi_state()->stats_next_us)
+#define g_exit_code (xgrid_core_abi_state()->exit_code)
+#define g_requested_speed (xgrid_core_abi_state()->requested_speed)
+#define g_argv (xgrid_core_abi_state()->argv)
+#define g_argc (xgrid_core_abi_state()->argc)
+
+#define g_snapshot_mutex (xgrid_core_abi_state()->snapshot_mutex)
+#define g_snapshot_mutex_ready (xgrid_core_abi_state()->snapshot_mutex_ready)
+#define g_snapshot_request (xgrid_core_abi_state()->snapshot_request)
+#define g_snapshot_request_name (xgrid_core_abi_state()->snapshot_request_name)
+#define g_snapshot_status (xgrid_core_abi_state()->snapshot_status)
+#define g_snapshot_error (xgrid_core_abi_state()->snapshot_error)
+#define g_snapshot_names (xgrid_core_abi_state()->snapshot_names)
+#define g_snapshot_count (xgrid_core_abi_state()->snapshot_count)
+
+#define g_paused (xgrid_core_abi_state()->paused)
+#define g_vm_paused (xgrid_core_abi_state()->vm_paused)
+#define g_pause_pending (xgrid_core_abi_state()->pause_pending)
+#define g_step_pending (xgrid_core_abi_state()->step_pending)
+#define g_step_armed (xgrid_core_abi_state()->step_armed)
+#define g_step_timer (xgrid_core_abi_state()->step_timer)
+
+#define g_xmu_mutex (xgrid_core_abi_state()->xmu_mutex)
+#define g_xmu_mutex_ready (xgrid_core_abi_state()->xmu_mutex_ready)
+#define g_xmu_request (xgrid_core_abi_state()->xmu_request)
+#define g_xmu_request_player (xgrid_core_abi_state()->xmu_request_player)
+#define g_xmu_request_slot (xgrid_core_abi_state()->xmu_request_slot)
+#define g_xmu_request_path (xgrid_core_abi_state()->xmu_request_path)
+#define g_xmu_status (xgrid_core_abi_state()->xmu_status)
+#define g_xmu_error (xgrid_core_abi_state()->xmu_error)
+
+#define g_disc_mutex (xgrid_core_abi_state()->disc_mutex)
+#define g_disc_mutex_ready (xgrid_core_abi_state()->disc_mutex_ready)
+#define g_disc_request (xgrid_core_abi_state()->disc_request)
+#define g_disc_request_path (xgrid_core_abi_state()->disc_request_path)
+#define g_disc_status (xgrid_core_abi_state()->disc_status)
+#define g_disc_error (xgrid_core_abi_state()->disc_error)
 
 static XGridContext *xgrid_core_ensure_context(void)
 {
-    return xgrid_context_ensure(NULL, 0);
+    return xgrid_core_ensure_context_ex(NULL, 0);
+}
+
+static XGridContext *xgrid_core_ensure_context_ex(char *error, size_t size)
+{
+    XGridContext *context = xgrid_context_ensure(error, size);
+
+    if (context == NULL) {
+        return NULL;
+    }
+
+    if (xgrid_context_private(context) == NULL) {
+        XGridCoreAbiState *state = g_malloc0(sizeof(*state));
+        state->requested_speed = 1;
+        xgrid_context_set_private(context, state, xgrid_core_abi_destroy);
+        g_abi_state = state;
+    } else {
+        g_abi_state = xgrid_context_private(context);
+    }
+
+    return context;
+}
+
+static void xgrid_core_abi_destroy(void *opaque)
+{
+    XGridCoreAbiState *state = opaque;
+
+    if (state == NULL) {
+        return;
+    }
+
+    if (state->snapshot_mutex_ready) {
+        qemu_mutex_destroy(&state->snapshot_mutex);
+    }
+    if (state->xmu_mutex_ready) {
+        qemu_mutex_destroy(&state->xmu_mutex);
+    }
+    if (state->disc_mutex_ready) {
+        qemu_mutex_destroy(&state->disc_mutex);
+    }
+
+    g_free(state->snapshot_request_name);
+    if (state->snapshot_names != NULL) {
+        for (int i = 0; i < state->snapshot_count; i++) {
+            g_free(state->snapshot_names[i]);
+        }
+        g_free(state->snapshot_names);
+    }
+    g_free(state->xmu_request_path);
+    g_free(state->disc_request_path);
+
+    if (state->argv != NULL) {
+        for (int i = 0; i < state->argc; i++) {
+            g_free(state->argv[i]);
+        }
+        g_free(state->argv);
+    }
+
+    if (g_abi_state == state) {
+        g_abi_state = NULL;
+    }
+    g_free(state);
 }
 
 static void *xgrid_core_thread(void *opaque)
@@ -96,27 +274,6 @@ void xgrid_core_standalone_stopped(void)
  * asserts it is on the main thread) and the snapshot thumbnail reads the
  * renderer's framebuffer, whose GL context lives on that same loop.
  */
-typedef enum XGridSnapshotRequest {
-    XGRID_SNAPSHOT_REQUEST_NONE = 0,
-    XGRID_SNAPSHOT_REQUEST_SAVE,
-    XGRID_SNAPSHOT_REQUEST_LOAD,
-    XGRID_SNAPSHOT_REQUEST_DELETE,
-    XGRID_SNAPSHOT_REQUEST_REFRESH,
-} XGridSnapshotRequest;
-
-static QemuMutex g_snapshot_mutex;
-static bool g_snapshot_mutex_ready;
-
-/* Guarded by g_snapshot_mutex. */
-static XGridSnapshotRequest g_snapshot_request;
-static char *g_snapshot_request_name;
-static int g_snapshot_status;
-static char g_snapshot_error[1024];
-
-/* Published list; the array is swapped whole under the mutex. */
-static char **g_snapshot_names;
-static int g_snapshot_count;
-
 static void xgrid_core_snapshot_lock(void)
 {
     if (!g_snapshot_mutex_ready) {
@@ -303,13 +460,6 @@ static int xgrid_core_snapshot_request_start(XGridSnapshotRequest request,
  */
 #define XGRID_FRAME_TIMEOUT_MS 50
 
-static int g_paused;
-static int g_vm_paused;
-static int g_pause_pending;
-static int g_step_pending;
-static int g_step_armed;
-static QEMUTimer *g_step_timer;
-
 static void xgrid_core_stop_on_timeout(void *opaque);
 
 static void xgrid_core_cancel_frame_timer(void)
@@ -446,23 +596,6 @@ static void xgrid_core_start_step(void *opaque)
  * controller expansion slot. That is a main-loop operation, so the request is
  * queued from the shell's thread and runs as a bottom half like a disc change.
  */
-typedef enum XGridXmuRequest {
-    XGRID_XMU_REQUEST_NONE = 0,
-    XGRID_XMU_REQUEST_ATTACH,
-    XGRID_XMU_REQUEST_DETACH,
-} XGridXmuRequest;
-
-static QemuMutex g_xmu_mutex;
-static bool g_xmu_mutex_ready;
-
-/* Guarded by g_xmu_mutex. */
-static XGridXmuRequest g_xmu_request;
-static int g_xmu_request_player;
-static int g_xmu_request_slot;
-static char *g_xmu_request_path;
-static int g_xmu_status;
-static char g_xmu_error[1024];
-
 static void xgrid_core_xmu_lock(void)
 {
     if (!g_xmu_mutex_ready) {
@@ -585,21 +718,6 @@ static void xgrid_core_xmu_reset(void)
  * follows the file extension: a CHD or ZArchive needs the XGrid block driver,
  * while ISO/XISO images are raw.
  */
-typedef enum XGridDiscRequest {
-    XGRID_DISC_REQUEST_NONE = 0,
-    XGRID_DISC_REQUEST_LOAD,
-    XGRID_DISC_REQUEST_EJECT,
-} XGridDiscRequest;
-
-static QemuMutex g_disc_mutex;
-static bool g_disc_mutex_ready;
-
-/* Guarded by g_disc_mutex. */
-static XGridDiscRequest g_disc_request;
-static char *g_disc_request_path;
-static int g_disc_status;
-static char g_disc_error[1024];
-
 static void xgrid_core_disc_lock(void)
 {
     if (!g_disc_mutex_ready) {
@@ -794,8 +912,8 @@ XGRID_CORE_EXPORT int xgrid_core_start(const char *config_path,
 
     {
         char policy_error[256];
-        XGridContext *context =
-            xgrid_context_ensure(policy_error, sizeof(policy_error));
+        XGridContext *context = xgrid_core_ensure_context_ex(
+            policy_error, sizeof(policy_error));
 
         if (context == NULL) {
             xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,

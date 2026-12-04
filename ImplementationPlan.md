@@ -610,12 +610,14 @@ match across backends.
 - [x] **C5. One machine per process.** `xgrid_context_claim_machine()` claims
       once; a second start returns -1 and emits code 9. The shell falls back to
       the separate process.
-- [ ] **C6. Move the remaining ABI globals into the context (new).**
-      `xgrid-core/abi/xgrid-core.c` still has 38 file-scope globals for
-      snapshot, disc, XMU, record and playback state. One machine per process
-      makes that tolerable today, but it blocks a second context in tests and
-      contradicts "no hidden globals". Move the state into `XGridContext` and
-      keep only the lock-free atomics that the render thread reads.
+- [x] **C6. Move the remaining ABI globals into the context (new).** The
+      snapshot, disc, XMU, pause, statistics, lifecycle and start-argument state
+      now lives in one `XGridCoreAbiState` attached to `XGridContext` as private
+      state. The ABI file keeps one fast pointer for render-thread callbacks;
+      the context destructor frees pending names and paths, releases the lazy
+      mutexes and drops the state. A context test pins the destructor, and the
+      live in-process probe still passes every snapshot/disc/XMU/recording
+      operation.
 
 **Acceptance:** the core can be constructed twice in a test process (the second
 returns a clean policy error); no new file reads a global directly.
@@ -743,7 +745,7 @@ vice versa; the check fails on a violation.
 | --- | --- | --- | --- |
 | A. Protocol | A1, A2, A4, A5, A7-A12 | A3 | A6 (optional HTTP) |
 | B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8 | B11, B12 |
-| C. Context/lifecycle | C1-C5 | C6 | - |
+| C. Context/lifecycle | C1-C6 | - | - |
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2 | - | E3-E5 |
 | F. Host isolation | F1-F5 | - | - |
@@ -782,8 +784,9 @@ screenshot comparison are already in the product path.
   migration is E3.
 - Events carry stable codes; the shell mirrors them into Serilog, Activity and
   toasts; crash reports add a durable JSON sidecar.
-- The remaining process-global state is in the ABI (C6 to fix) plus a few
-  startup-only selection pointers; the host audio backend is context-owned.
+- The in-process ABI state is context-owned (C6); the remaining process-global
+  state is a few startup-only selection pointers, and the host audio backend is
+  context-owned.
 
 ### 3.5 Upstream sync
 

@@ -159,11 +159,14 @@ request that the window loop applies on the window thread, so SDL is never
 called off-thread.
 
 The process context (`xgrid-core/context/xgrid-context.h`) owns the command
-registry, the event ring, the settings resolver and the
+registry, the event ring, the settings resolver, the display and input sinks,
+the active machine, the default host audio backend and the
 one-machine-per-process claim. `xgrid_core_command`, the loopback channel and
 the standalone control path dispatch through the context's registry; event
-producers and settings use its ring and resolver. Machine, display, input and
-audio still use their process globals until they move behind the context.
+producers and settings use its ring and resolver. The in-process ABI also
+attaches its snapshot, disc, XMU, pause, statistics and lifecycle state to the
+context as private state; the ABI file keeps one fast pointer for render-thread
+callbacks, and the context destructor releases the state.
 
 `xemu_run()` is a thin adapter over `xgrid-core/lifecycle/`: `parse`,
 `configure`, `create`, `run` and `stop`. The runner enforces the order, emits

@@ -155,6 +155,34 @@ static void test_input_belongs_to_context(void)
     xgrid_context_destroy(context);
 }
 
+static void destroy_private_state(void *opaque)
+{
+    int *destroyed = opaque;
+    (*destroyed)++;
+}
+
+static void test_private_state_belongs_to_context(void)
+{
+    char error[256];
+    int destroyed = 0;
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+
+    g_assert_nonnull(context);
+    g_assert_null(xgrid_context_private(context));
+
+    xgrid_context_set_private(context, &destroyed, destroy_private_state);
+    g_assert_true(xgrid_context_private(context) == &destroyed);
+    g_assert_cmpint(destroyed, ==, 0);
+
+    xgrid_context_destroy(context);
+    g_assert_cmpint(destroyed, ==, 1);
+
+    context = xgrid_context_create(error, sizeof(error));
+    g_assert_nonnull(context);
+    g_assert_null(xgrid_context_private(context));
+    xgrid_context_destroy(context);
+}
+
 static void test_machine_belongs_to_context(void)
 {
     char error[256];
@@ -233,6 +261,8 @@ int main(int argc, char **argv)
                     test_main_command_requires_running_machine);
     g_test_add_func("/xgrid/context/display", test_display_belongs_to_context);
     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
+    g_test_add_func("/xgrid/context/private-state",
+                    test_private_state_belongs_to_context);
     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);
     g_test_add_func("/xgrid/context/config", test_config_belongs_to_context);
     g_test_add_func("/xgrid/context/host-audio",

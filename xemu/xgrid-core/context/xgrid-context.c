@@ -36,6 +36,8 @@ struct XGridContext {
     void *audio;
     XGridCommandRegistry *commands;
     XGridEventRing *events;
+    void *private_state;
+    XGridContextPrivateDestructor private_destroy;
 };
 
 static QemuMutex g_context_lock;
@@ -112,6 +114,9 @@ void xgrid_context_destroy(XGridContext *context)
     xgrid_settings_destroy(context->settings);
     xgrid_display_destroy(context->display);
     xgrid_input_destroy(context->input);
+    if (context->private_destroy != NULL) {
+        context->private_destroy(context->private_state);
+    }
     g_free(context);
 }
 
@@ -262,6 +267,22 @@ XGridDisplay *xgrid_context_display(XGridContext *context)
 XGridInput *xgrid_context_input(XGridContext *context)
 {
     return context != NULL ? context->input : NULL;
+}
+
+void xgrid_context_set_private(XGridContext *context, void *state,
+                               XGridContextPrivateDestructor destroy)
+{
+    if (context == NULL) {
+        return;
+    }
+
+    context->private_state = state;
+    context->private_destroy = destroy;
+}
+
+void *xgrid_context_private(XGridContext *context)
+{
+    return context != NULL ? context->private_state : NULL;
 }
 
 void xgrid_context_set_host_audio(XGridContext *context, void *backend)
