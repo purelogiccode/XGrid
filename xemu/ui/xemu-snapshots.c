@@ -21,9 +21,6 @@
 #include "xemu-settings.h"
 #include "xemu-xbe.h"
 
-#include <SDL3/SDL.h>
-#include <epoxy/gl.h>
-
 #include "block/aio.h"
 #include "block/block_int.h"
 #include "block/block-global-state.h"
@@ -120,7 +117,6 @@ static void xemu_snapshots_load_data(BlockDriverState *bs_ro,
 {
     data->disc_path = NULL;
     data->xbe_title_name = NULL;
-    data->gl_thumbnail = 0;
 
     int res = bdrv_snapshot_load_tmp(bs_ro, info->id_str, info->name, err);
     if (res < 0) {
@@ -175,19 +171,12 @@ static void xemu_snapshots_load_data(BlockDriverState *bs_ro,
         offset += xbe_title_name_size;
     }
 
+    /* Old snapshots carry a thumbnail PNG after the title. It is skipped; the
+     * shell never displayed it and loading it required a GL context. */
     const size_t thumbnail_size = be32_to_cpu(*(uint32_t *)&buf[offset]);
     offset += 4;
-
     if (thumbnail_size) {
-        GLuint thumbnail;
-        glGenTextures(1, &thumbnail);
         assert(size >= (offset + thumbnail_size));
-        if (xemu_snapshots_load_png_to_texture(thumbnail, &buf[offset],
-                                               thumbnail_size)) {
-            data->gl_thumbnail = thumbnail;
-        } else {
-            glDeleteTextures(1, &thumbnail);
-        }
         offset += thumbnail_size;
     }
 
@@ -213,9 +202,6 @@ static void xemu_snapshots_all_load_data(BlockDriverState *bs,
     if (*data) {
         for (int i = 0; i < xemu_snapshots_len; ++i) {
             g_free((*data)[i].xbe_title_name);
-            if ((*data)[i].gl_thumbnail) {
-                glDeleteTextures(1, &((*data)[i].gl_thumbnail));
-            }
         }
         g_free(*data);
     }
@@ -406,12 +392,9 @@ void xemu_snapshots_save_extra_data(QEMUFile *f)
     size_t xbe_title_name_size =
         xemu_snapshot_xbe_title ? strlen(xemu_snapshot_xbe_title) : 0;
 
-    size_t thumbnail_size = 0;
-    void *thumbnail_buf = xemu_snapshots_create_framebuffer_thumbnail_png(&thumbnail_size);
-
     qemu_put_be32(f, XEMU_SNAPSHOT_DATA_MAGIC);
     qemu_put_be32(f, XEMU_SNAPSHOT_DATA_VERSION);
-    qemu_put_be32(f, 4 + path_size + 1 + xbe_title_name_size + 4 + thumbnail_size);
+    qemu_put_be32(f, 4 + path_size + 1 + xbe_title_name_size + 4);
 
     qemu_put_be32(f, path_size);
     if (path_size) {
@@ -425,11 +408,9 @@ void xemu_snapshots_save_extra_data(QEMUFile *f)
                         xbe_title_name_size);
     }
 
-    qemu_put_be32(f, thumbnail_size);
-    if (thumbnail_size) {
-        qemu_put_buffer(f, (const uint8_t *)thumbnail_buf, thumbnail_size);
-        g_free(thumbnail_buf);
-    }
+    /* The thumbnail field stays in the layout for older readers; new saves
+     * write an empty one. */
+    qemu_put_be32(f, 0);
 
     xemu_snapshots_dirty = true;
 }

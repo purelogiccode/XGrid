@@ -27,18 +27,13 @@ extern "C" {
 #endif
 
 #include "block/snapshot.h"
-#include <epoxy/gl.h>
 
 #define XEMU_SNAPSHOT_DATA_MAGIC 0x78656d75 // 'xemu'
 #define XEMU_SNAPSHOT_DATA_VERSION 1
 
-#define XEMU_SNAPSHOT_THUMBNAIL_WIDTH 160
-#define XEMU_SNAPSHOT_THUMBNAIL_HEIGHT 120
-
 typedef struct XemuSnapshotData {
     char *disc_path;
     char *xbe_title_name;
-    GLuint gl_thumbnail;
 } XemuSnapshotData;
 
 // Implemented in xemu-snapshots.c
@@ -55,11 +50,6 @@ void xemu_snapshots_mark_dirty(void);
 
 /* Queues a capture of the core's current picture on its render loop. */
 void xemu_request_screenshot(void);
-
-// Implemented in xemu-thumbnail.cc
-void xemu_snapshots_set_framebuffer_texture(GLuint tex, bool flip);
-bool xemu_snapshots_load_png_to_texture(GLuint tex, void *buf, size_t size);
-void *xemu_snapshots_create_framebuffer_thumbnail_png(size_t *size);
 
 #ifdef __cplusplus
 }
