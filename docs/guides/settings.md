@@ -103,8 +103,8 @@ saving.
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
 | **Window startup size** | various | Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
-| **Frame-rate overlay** | on/off | Kept for compatibility; the core no longer draws it. Live statistics are on the Activity page. |
-| **Diagnostics Overlay** | on/off | Kept for compatibility; the core no longer draws it. Activity shows the same counters. |
+| **Frame-rate overlay** | on/off | Legacy; no longer shown in the UI and the core draws nothing. Live statistics are on the Activity page. |
+| **Diagnostics Overlay** | on/off | Legacy; no longer shown in the UI and the core draws nothing. Activity shows the same counters. |
 | **Frame-rate limit** | Unlimited, 30, 60, 90, 120, 144, 240 fps | Caps presented frames without changing the guest clock. Unlimited is the historical pace; 60 is a fixed real-time target. Fast-forward scales the chosen limit. |
 | **Skip missed frames** | on/off | Drops late presentations instead of showing a catch-up burst. Applies only with a frame-rate limit. |
 | **Brightness**, **contrast**, **saturation** | -100 to 100% | Final-blit colour adjustments. 0 is neutral; -100 saturation is greyscale. |

@@ -207,8 +207,9 @@ shown by the shell in **Activity**: guest and output rates, guest frame times
 with p95/p99 and a 1% low, present lateness, draw calls, VRAM, the renderer, the
 audio mode, format, queued frames and underruns, texture uploads, surface
 download/upload traffic and surface-to-texture fallbacks. The
-**Frame-rate overlay** and **Diagnostics Overlay** settings remain accepted for
-compatibility with older cores but no longer draw anything.
+The legacy **Frame-rate overlay** and **Diagnostics Overlay** values are still
+accepted from older settings files, but the UI no longer exposes them and the
+core draws nothing.
 
 **Frame-rate limit** caps presented frames per second. **Unlimited** keeps the
 core's historical behavior of presenting as often as the host allows; the fixed

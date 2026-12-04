@@ -141,8 +141,8 @@ The shell writes indented JSON. The main fields are:
 | `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
-| `ShowFpsOverlay` | Kept for compatibility; the core no longer draws an overlay. Statistics are on the Activity page. |
-| `ShowDiagnosticOverlay` | Kept for compatibility; the core no longer draws an overlay. Activity shows the counters. |
+| `ShowFpsOverlay` | Legacy; no UI toggle and the core draws no overlay. Statistics are on the Activity page. |
+| `ShowDiagnosticOverlay` | Legacy; no UI toggle and the core draws no overlay. Activity shows the counters. |
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
 | `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
 | `SaveStateOnExit` | Write the automatic session snapshot before stopping the console. |
@@ -251,7 +251,7 @@ The presentation filter, frame-rate limit and frame-skip choice can also be
 selected through the in-process ABI, or through the `XGRID_PRESENT_FILTER`,
 `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` environment variables for a separate
 core process. `XGRID_FPS_OVERLAY` and `XGRID_DIAGNOSTIC_OVERLAY` are still
-accepted but no longer draw anything.
+accepted from older launchers but have no UI and draw nothing.
 
 ### Core capability manifest
 

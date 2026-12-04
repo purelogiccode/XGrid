@@ -8,10 +8,10 @@ Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus:** recording, the remote recording/memory/presentation
-> commands, command-result ownership, the dependency and provenance gates,
-> shared-memory ordering, the ABI handshake and the first NV2A upstream port are
-> in. The remaining high-leverage work is the dead overlay/test-reader paths
-> (2.10), the last flat ABI exports (A3) and the larger renderer ports (3.5).
+> commands, command-result ownership, the in-process dispatcher migration, the
+> dependency and provenance gates, shared-memory ordering, the ABI handshake
+> and the first NV2A upstream port are in. The remaining high-leverage work is
+> the last flat ABI exports (A3) and the larger renderer ports (3.5).
 
 ## 0. How the product is put together
 
@@ -388,11 +388,12 @@ reports one event; repeated init/destroy does not leak windows or contexts.
 
 ### 2.10 Delete dead picture and overlay paths (P2, S)
 
-**Status:** partial. The GL-only thumbnail path is removed; new snapshots write
-an empty thumbnail field and old ones are skipped without a GL context. The
-unused window helpers, duplicate declaration and stale archive-source entries
-are gone. The test-only pixel reader is internal to the core assembly. The
-no-op overlay toggles remain.
+**Status:** done. The GL-only thumbnail path is removed; new snapshots write an
+empty thumbnail field and old ones are skipped without a GL context. The unused
+window helpers, duplicate declaration and stale archive-source entries are
+gone. The test-only pixel reader is internal, and the no-op overlay menu items
+and settings toggles are removed from the UI. The legacy settings keys and ABI
+setters stay for older settings files but are not exposed.
 
 - **Save-state thumbnails.** `ui/xemu-thumbnail.cc` is GL-only,
   `xemu_snapshots_load_data()` calls `glGenTextures()` during listing with no
@@ -580,9 +581,9 @@ environment variable or transport is needed for a new feature.
 - [x] **B9. Frame-sink readback for recording (new).** `xgrid_frame_sink_read_rgb`
       returns a top-down RGB copy; GL and Vulkan implement it, and the recorder
       samples it after present. Screenshots keep their existing path.
-- [~] **B10. Remove the dead picture paths (new).** The GL-only thumbnail path
-      is removed; the no-op overlay toggles and the test-only shell pixel reader
-      remain. See 2.10.
+- [x] **B10. Remove the dead picture paths (new).** The GL-only thumbnail path
+      is removed, the test-only pixel reader is internal and the no-op overlay
+      controls are gone from the UI. See 2.10.
 - [ ] **B11. MoltenVK portability (new).** Convert triangle fans to a triangle
       list, emulate image-view swizzle in the shader, and reduce the sampler
       count below the Metal limit. This is what closes the macOS 3D path.
@@ -735,7 +736,7 @@ vice versa; the check fails on a violation.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1, A2, A4, A5, A7-A12 | A3 | A6 (optional HTTP) |
-| B. Frame sink | B1-B3, B6, B7, B9 | B4, B5, B8, B10 | B11, B12 |
+| B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8 | B11, B12 |
 | C. Context/lifecycle | C1-C5 | C6 | - |
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2 | - | E3-E5 |

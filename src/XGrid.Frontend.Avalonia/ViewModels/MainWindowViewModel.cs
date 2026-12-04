@@ -329,79 +329,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether the log dock is visible (never in fullscreen).</summary>
     public bool IsLogDockVisible => ShowLogDock && !IsFullscreen;
 
-    /// <summary>
-    /// Gets or sets a value indicating whether the frame-rate overlay is
-    /// enabled. The choice is persisted in <c>settings.json</c>.
-    /// </summary>
-    public bool ShowFpsOverlay
-    {
-        get => Config.ShowFpsOverlay;
-        set
-        {
-            if (Config.ShowFpsOverlay == value)
-            {
-                return;
-            }
-
-            Config.ShowFpsOverlay = value;
-            try
-            {
-                _settingsStore.Save(Config);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                AddLog(LogLevel.Warning, "Could not save the FPS overlay setting: " + exception.Message);
-            }
-
-            OnPropertyChanged();
-            if (value && IsRunning && !_core.TrySetFpsOverlay(true))
-            {
-                ShowToast("The FPS overlay takes effect on the next launch for a separate core process.");
-            }
-            else if (IsRunning && !value && !_core.TrySetFpsOverlay(false))
-            {
-                ShowToast("The FPS overlay takes effect on the next launch for a separate core process.");
-            }
-        }
-    }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the core draws the diagnostics
-    /// overlay. The choice is persisted in <c>settings.json</c>; the core owns
-    /// the overlay and the shell only toggles it.
-    /// </summary>
-    public bool ShowDiagnosticOverlay
-    {
-        get => Config.ShowDiagnosticOverlay;
-        set
-        {
-            if (Config.ShowDiagnosticOverlay == value)
-            {
-                return;
-            }
-
-            Config.ShowDiagnosticOverlay = value;
-            try
-            {
-                _settingsStore.Save(Config);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                AddLog(LogLevel.Warning, "Could not save the diagnostics overlay setting: " + exception.Message);
-            }
-
-            OnPropertyChanged();
-            if (value && IsRunning && !_core.TrySetDiagnosticOverlay(true))
-            {
-                ShowToast("The diagnostics overlay takes effect on the next launch for a separate core process.");
-            }
-            else if (IsRunning && !value && !_core.TrySetDiagnosticOverlay(false))
-            {
-                ShowToast("The diagnostics overlay takes effect on the next launch for a separate core process.");
-            }
-        }
-    }
-
     /// <summary>Gets the supporting copy shown in the game view header.</summary>
     public string GameDetail
     {
@@ -912,8 +839,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
         string previousFilter = Config.Filter;
-        bool previousOverlay = Config.ShowFpsOverlay;
-        bool previousDiagnosticOverlay = Config.ShowDiagnosticOverlay;
         int previousFrameRateLimit = Config.Graphics.FrameRateLimit;
         bool previousFrameSkip = Config.Graphics.FrameSkip;
         int previousBrightness = Config.Graphics.Brightness;
@@ -951,18 +876,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && !_core.TrySetPresentationFilter(Config.Filter))
         {
             AddLog(LogLevel.Info, "The presentation filter applies on the next launch for a separate core process.");
-        }
-
-        if (IsRunning && previousOverlay != Config.ShowFpsOverlay
-            && !_core.TrySetFpsOverlay(Config.ShowFpsOverlay))
-        {
-            AddLog(LogLevel.Info, "The FPS overlay applies on the next launch for a separate core process.");
-        }
-
-        if (IsRunning && previousDiagnosticOverlay != Config.ShowDiagnosticOverlay
-            && !_core.TrySetDiagnosticOverlay(Config.ShowDiagnosticOverlay))
-        {
-            AddLog(LogLevel.Info, "The diagnostics overlay applies on the next launch for a separate core process.");
         }
 
         if (IsRunning && previousFrameRateLimit != Config.Graphics.FrameRateLimit
@@ -4413,8 +4326,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RendererLabel));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(ShowDonationBanner));
-        OnPropertyChanged(nameof(ShowFpsOverlay));
-        OnPropertyChanged(nameof(ShowDiagnosticOverlay));
         StopSessionCommand.NotifyCanExecuteChanged();
     }
 
