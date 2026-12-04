@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0112`; 106 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0113`; 107 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -145,8 +145,9 @@ read the current location from the map at the end of this page.
 | `0110-nv2a-renderer-switch-reclaim.patch` | Claim the framebuffer before a renderer switch, park the CPU only once the surface and mailbox are released, and drop the old backend's published frame | `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/pgraph.h` |
 | `0111-vulkan-texture-swizzle.patch` | Query the portability subset's image-view format swizzle and apply the Xbox texture component mapping in the generated pixel shader when the image view cannot; keep the depth-texture format markers on the shader path | `hw/xbox/nv2a/pgraph/glsl/psh.c`, `hw/xbox/nv2a/pgraph/glsl/psh.h`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `tests/unit/test-xgrid-shaders.c`, `tests/unit/meson.build` |
 | `0112-core-display-counter-sink.patch` | Route a counters-only display sink around the GPU readback and pixel copy, and apply the sink mode from the runtime settings | `ui/xemu.c` |
+| `0113-core-capture-staging-buffer.patch` | Reuse one host-visible Vulkan staging buffer for screenshots, recording and headless readbacks instead of allocating a buffer and device memory per capture | `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0112 are kept in the same directory; this table is
+Later patch records 0056-0113 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

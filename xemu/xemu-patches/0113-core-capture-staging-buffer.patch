@@ -1,0 +1,153 @@
+diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
+index 1c79a6ab..a73074df 100644
+--- a/xemu/ui/xemu-vk-present.cc
++++ b/xemu/ui/xemu-vk-present.cc
+@@ -670,6 +670,15 @@ struct Presenter {
+     VkDeviceMemory params_memory = VK_NULL_HANDLE;
+     void *params_mapped = nullptr;
+ 
++    /*
++     * One host-visible staging buffer for screenshots, recording and headless
++     * readbacks. It is reused across captures instead of allocating a buffer
++     * and device memory per frame.
++     */
++    VkBuffer readback_buffer = VK_NULL_HANDLE;
++    VkDeviceMemory readback_memory = VK_NULL_HANDLE;
++    VkDeviceSize readback_size = 0;
++
+     VkImage display_image = VK_NULL_HANDLE;
+     VkImageView display_view = VK_NULL_HANDLE;
+     uint32_t display_width = 0;
+@@ -1944,23 +1953,23 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
+     vkEndCommandBuffer(cmd);
+ }
+ 
+-bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
+-                         std::vector<uint8_t> &pixels, uint32_t *width,
+-                         uint32_t *height)
++static bool ensure_readback_buffer(VkDeviceSize size)
+ {
+     Presenter &p = g_presenter;
+ 
+-    if (p.failed || p.device == VK_NULL_HANDLE || frame == nullptr ||
+-        frame->kind != XGRID_FRAME_KIND_VULKAN_IMAGE) {
+-        return false;
++    if (p.readback_buffer != VK_NULL_HANDLE && p.readback_size >= size) {
++        return true;
+     }
+ 
+-    if (!wait_display_fence(frame)) {
+-        return false;
++    if (p.readback_buffer != VK_NULL_HANDLE) {
++        vkDestroyBuffer(p.device, p.readback_buffer, nullptr);
++        p.readback_buffer = VK_NULL_HANDLE;
+     }
+-
+-    VkImage image = frame_image(frame);
+-    VkDeviceSize size = (VkDeviceSize)frame->width * frame->height * 4;
++    if (p.readback_memory != VK_NULL_HANDLE) {
++        vkFreeMemory(p.device, p.readback_memory, nullptr);
++        p.readback_memory = VK_NULL_HANDLE;
++    }
++    p.readback_size = 0;
+ 
+     VkBufferCreateInfo buffer_info = {};
+     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+@@ -1969,7 +1978,6 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
+     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+ 
+     VkBuffer buffer = VK_NULL_HANDLE;
+-    VkDeviceMemory memory = VK_NULL_HANDLE;
+     if (vkCreateBuffer(p.device, &buffer_info, nullptr, &buffer) != VK_SUCCESS) {
+         return false;
+     }
+@@ -1984,12 +1992,52 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
+         find_memory_type(requirements.memoryTypeBits,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                              VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+-    if (alloc_info.memoryTypeIndex == UINT32_MAX ||
+-        vkAllocateMemory(p.device, &alloc_info, nullptr, &memory) != VK_SUCCESS ||
+-        vkBindBufferMemory(p.device, buffer, memory, 0) != VK_SUCCESS) {
++    if (alloc_info.memoryTypeIndex == UINT32_MAX) {
++        vkDestroyBuffer(p.device, buffer, nullptr);
++        return false;
++    }
++
++    VkDeviceMemory memory = VK_NULL_HANDLE;
++    if (vkAllocateMemory(p.device, &alloc_info, nullptr, &memory) != VK_SUCCESS) {
+         vkDestroyBuffer(p.device, buffer, nullptr);
+         return false;
+     }
++    if (vkBindBufferMemory(p.device, buffer, memory, 0) != VK_SUCCESS) {
++        vkDestroyBuffer(p.device, buffer, nullptr);
++        vkFreeMemory(p.device, memory, nullptr);
++        return false;
++    }
++
++    p.readback_buffer = buffer;
++    p.readback_memory = memory;
++    p.readback_size = size;
++    return true;
++}
++
++bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
++                         std::vector<uint8_t> &pixels, uint32_t *width,
++                         uint32_t *height)
++{
++    Presenter &p = g_presenter;
++
++    if (p.failed || p.device == VK_NULL_HANDLE || frame == nullptr ||
++        frame->kind != XGRID_FRAME_KIND_VULKAN_IMAGE) {
++        return false;
++    }
++
++    if (!wait_display_fence(frame)) {
++        return false;
++    }
++
++    VkImage image = frame_image(frame);
++    VkDeviceSize size = (VkDeviceSize)frame->width * frame->height * 4;
++
++    if (!ensure_readback_buffer(size)) {
++        return false;
++    }
++
++    VkBuffer buffer = p.readback_buffer;
++    VkDeviceMemory memory = p.readback_memory;
+ 
+     vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
+     vkResetFences(p.device, 1, &p.fence);
+@@ -2044,8 +2092,6 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
+     if (submit_result != VK_SUCCESS ||
+         vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX) !=
+             VK_SUCCESS) {
+-        vkDestroyBuffer(p.device, buffer, nullptr);
+-        vkFreeMemory(p.device, memory, nullptr);
+         p.failed = true;
+         return false;
+     }
+@@ -2084,8 +2130,6 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
+         }
+     }
+ 
+-    vkDestroyBuffer(p.device, buffer, nullptr);
+-    vkFreeMemory(p.device, memory, nullptr);
+     return ok;
+ }
+ 
+@@ -2601,6 +2645,15 @@ extern "C" void xemu_vk_present_cleanup(void)
+         vkFreeMemory(p.device, p.params_memory, nullptr);
+         p.params_memory = VK_NULL_HANDLE;
+     }
++    if (p.readback_buffer != VK_NULL_HANDLE) {
++        vkDestroyBuffer(p.device, p.readback_buffer, nullptr);
++        p.readback_buffer = VK_NULL_HANDLE;
++    }
++    if (p.readback_memory != VK_NULL_HANDLE) {
++        vkFreeMemory(p.device, p.readback_memory, nullptr);
++        p.readback_memory = VK_NULL_HANDLE;
++    }
++    p.readback_size = 0;
+     if (p.image_available != VK_NULL_HANDLE) {
+         vkDestroySemaphore(p.device, p.image_available, nullptr);
+         p.image_available = VK_NULL_HANDLE;

@@ -69,7 +69,8 @@ the initial values through `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
 A headless benchmark that only reads the frame counter sets
 `present.sink-mode=1`; `xgrid_display_publish_counters()` then writes only the
 32-byte header, with no readback, format conversion or pixel copy. Screenshots
-and recordings keep the full-pixel path.
+and recordings keep the full-pixel path, and the Vulkan readback reuses one
+host-visible staging buffer across captures.
 
 ### Runtime settings
 

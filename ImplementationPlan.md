@@ -287,8 +287,9 @@ and `docs/development/threading.md` describe one host. Effort **L**; risk
 counts frames; no per-capture allocation or full fence wait when a capture is
 needed.
 
-**Status:** `[~]` counters-only sink and `present.sink-mode` are in; the
-persistent capture ring and the capture timings remain.
+**Status:** `[~]` counters-only sink, `present.sink-mode` and the persistent
+Vulkan readback buffer are in; the GL PBO ring, the multi-slot capture ring and
+the capture timings remain.
 
 **Current state.**
 
@@ -310,10 +311,12 @@ persistent capture ring and the capture timings remain.
 2. [x] Add the `present.sink-mode` setting (0 pixels, 1 counters) and let
    `HeadlessRunner` select counters through the launch argument. Keep the sink
    enabled so the core still renders off-screen and hides the window.
-3. Add a persistent capture ring: two or three Vulkan staging buffers with
+3. [~] Add a persistent capture ring: two or three Vulkan staging buffers with
    fences, and a GL PBO ring. Reuse it for screenshots, recording and the
-   headless pixel path. Drop the per-capture `vkAllocateMemory` and the
-   synchronous wait when a ring slot is still in flight.
+   headless pixel path. The single persistent Vulkan staging buffer is in; the
+   multi-slot ring and the GL PBO path remain. Drop the per-capture
+   `vkAllocateMemory` and the synchronous wait when a ring slot is still in
+   flight.
 4. Add `capture_us`, `readback_us` and `encode_us` to the extended `STATS` tail
    and bump the layout version.
 5. Add a fixed-scene benchmark script that runs counters-only, records median
