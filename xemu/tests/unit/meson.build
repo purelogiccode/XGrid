@@ -251,7 +251,7 @@ record_avi = executable(
   ),
   include_directories: [stb_image_write_include],
   c_args: ['-Wno-missing-prototypes'],
-  dependencies: [qemuutil],
+  dependencies: [qemuutil, libm],
 )
 test('test-xgrid-record-avi', record_avi,
      args: ['--tap', '-k'],
@@ -267,7 +267,7 @@ if x264_test.found()
       '../../xgrid-core/record/xgrid-mp4.c',
       '../../xgrid-core/record/xgrid-record-mp4.c',
     ),
-    dependencies: [qemuutil, x264_test],
+    dependencies: [qemuutil, libm, x264_test],
   )
   test('test-xgrid-record-mp4', record_mp4,
        args: ['--tap', '-k'],
