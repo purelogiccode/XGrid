@@ -742,8 +742,13 @@ vice versa; the check fails on a violation.
 - [~] **G3. Crash dumps everywhere.** Windows writes a minidump, summary and
       JSON event; POSIX writes a backtrace summary and JSON event. Symbolization
       and host-side attach remain.
-- [ ] **G4. Soak.** Snapshots, disc changes and renderer switches over a long
-      run with bounded memory.
+- [~] **G4. Soak.** `scripts/core-soak.ps1` cycles snapshot save/load, disc
+      eject/load, presentation filters and renderer relaunches on a private HDD
+      copy, sampling private memory. A three-minute Vulkan run (20 cycles across
+      two segments) grew 3.3 MB and the NULL renderer is flat, so both are
+      bounded. The same loop on OpenGL grows by about 147 MB per snapshot load
+      and fails the bound after a few cycles; the OpenGL growth is the remaining
+      blocker.
 - [~] **G5. Recording/replay integration test (new).** Native tests now feed
       live and replay frames plus audio through both the MP4 muxer and the AVI
       fallback and validate the container tracks and duration. The render hook

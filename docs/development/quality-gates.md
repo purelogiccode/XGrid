@@ -457,6 +457,25 @@ pwsh -File scripts/wasapi-soak.ps1 -Minutes 1 -StallSeconds 4
 The soak needs a real Windows audio endpoint and firmware/HDD media, so it is a
 development and release-host check.
 
+`scripts/core-soak.ps1` is the stateful soak. It runs from a private copy of the
+HDD image and cycles snapshot save/load, disc eject/load, presentation filters
+and overlays, and an OpenGL/Vulkan relaunch every `-CyclesPerSegment` cycles. It
+samples the core's private memory and fails when a segment grows by more than
+`-MaxGrowthMB` after warmup:
+
+```powershell
+pwsh -File scripts/core-soak.ps1 -Minutes 20
+pwsh -File scripts/core-soak.ps1 -Renderers VULKAN -Minutes 3
+pwsh -File scripts/core-soak.ps1 -Cycles 20 -CyclesPerSegment 4 -Keep
+```
+
+Vulkan and the NULL renderer stay flat in this loop. The OpenGL renderer
+currently grows by about 147 MB per snapshot load, so an OpenGL soak fails the
+growth bound after a few cycles; use `-Renderers VULKAN` for a bounded
+release-host run until that OpenGL growth is fixed. `-NoDiscChanges` and
+`-NoPresentationChanges` narrow a diagnostic run. The report is
+`wt-data/core-soak/soak.json`.
+
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it
 needs no firmware, GPU or audio endpoint:
