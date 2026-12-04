@@ -77,7 +77,8 @@ selective port is tracked in section 3.5.
       filter) keyed by title ID or path.
 - [x] Pause, resume and single-frame stepping; 4x fast-forward on Space.
 - [x] Fullscreen Esc sequence: pause and leave fullscreen, then stop the game
-      and show the library, then close the shell.
+      and show the library, then close the shell. The game window forwards Esc
+      so the same sequence runs from either window.
 - [x] Command-line launch switches, settings overrides, `--autostart`,
       `-fullscreen`, `--benchmark` and headless runs with console/JSON reports.
 - [x] Disc swap and eject in both hosting modes.
@@ -949,9 +950,10 @@ shell does not reparent or embed the picture. See
 - [x] Fullscreen and focus shortcuts target the game window. The shell sends
       `WINDOW_FULLSCREEN` through the dispatcher (or the control channel); the
       core changes its own window and swapchain, and the game window handles F11,
-      Alt+Enter and (while fullscreen) Esc itself when focused. The toolbar's
-      fullscreen button focuses the game window and leaves the shell open
-      behind it.
+      Alt+Enter and F8 (core-side screenshot) when focused. Esc is forwarded to
+      the shell, which runs the pause / stop-and-show-library / close sequence
+      from either window. The toolbar's fullscreen button focuses the game window
+      and leaves the shell open behind it.
 - [x] Audio selection reaches the running core through `AUDIO`: the backend and
       device are stored for the next launch and WASAPI reopens its endpoint on
       request.
