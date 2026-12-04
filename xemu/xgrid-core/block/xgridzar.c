@@ -29,12 +29,15 @@
 #define XGRIDZAR_ENTRIES_PER_RECORD 16u
 #define XGRIDZAR_RECORD_SIZE 40u
 #define XGRIDZAR_TREE_ENTRY_SIZE 16u
+/* Metadata tables are read whole; a malformed footer must not allocate more. */
+#define XGRIDZAR_MAX_SECTION (64u * 1024u * 1024u)
 
 typedef struct XGridZarIsoNode XGridZarIsoNode;
 typedef struct XGridZarExtent XGridZarExtent;
 
 typedef struct BDRVXgridZarState {
     FILE *file;
+    uint64_t archive_size;
     uint8_t *offset_records;
     uint64_t records_size;
     uint8_t *names;
@@ -95,8 +98,13 @@ static bool zar_read_at(BDRVXgridZarState *s, uint64_t offset, uint64_t size,
 static bool zar_read_section(BDRVXgridZarState *s, uint64_t offset,
                              uint64_t size, uint8_t **out, Error **errp)
 {
-    if (size == 0 || size > 0x7FFFFFFFull) {
+    if (size == 0 || size > XGRIDZAR_MAX_SECTION) {
         error_setg(errp, "xgridzar: unsupported section size %" PRIu64, size);
+        return false;
+    }
+
+    if (offset > s->archive_size || size > s->archive_size - offset) {
+        error_setg(errp, "xgridzar: section is outside the archive");
         return false;
     }
 
@@ -196,6 +204,8 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
         return -EINVAL;
     }
 
+    s->archive_size = file_length;
+
     if (!zar_read_at(s, file_length - XGRIDZAR_FOOTER_SIZE,
                      XGRIDZAR_FOOTER_SIZE, footer)) {
         error_setg(errp, "xgridzar: could not read the archive footer");
@@ -221,14 +231,28 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
     uint64_t records_offset = zar_be64(footer + 16);
     s->records_size = zar_be64(footer + 24);
     uint64_t names_offset = zar_be64(footer + 32);
-    s->name_size = (uint32_t)zar_be64(footer + 40);
+    uint64_t name_size = zar_be64(footer + 40);
     uint64_t tree_offset = zar_be64(footer + 48);
-    s->tree_size = (uint32_t)zar_be64(footer + 56);
+    uint64_t tree_size = zar_be64(footer + 56);
+
+    if (name_size > UINT32_MAX || tree_size > UINT32_MAX) {
+        error_setg(errp, "xgridzar: archive section is too large");
+        return -EINVAL;
+    }
+
+    s->name_size = (uint32_t)name_size;
+    s->tree_size = (uint32_t)tree_size;
 
     if (s->records_size == 0 || s->records_size % XGRIDZAR_RECORD_SIZE != 0 ||
         s->name_size == 0 || s->tree_size < XGRIDZAR_TREE_ENTRY_SIZE ||
         s->tree_size % XGRIDZAR_TREE_ENTRY_SIZE != 0) {
         error_setg(errp, "xgridzar: archive sections are malformed");
+        return -EINVAL;
+    }
+
+    if (s->compressed_offset > s->archive_size ||
+        s->compressed_size > s->archive_size - s->compressed_offset) {
+        error_setg(errp, "xgridzar: compressed payload is outside the archive");
         return -EINVAL;
     }
 
