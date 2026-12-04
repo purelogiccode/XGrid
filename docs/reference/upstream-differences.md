@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0105`; 99 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0106`; 100 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,8 +30,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 98 |
-| Patch files in the current record | 99 |
+| Existing upstream source/build files changed | 99 |
+| Patch files in the current record | 100 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 134 |
 
@@ -138,8 +138,9 @@ read the current location from the map at the end of this page.
 | `0103-core-recording-frame-sink.patch` | Sample the frame sink after present for recording and instant replay, and keep the recording read independent of the backend | `ui/xemu.c` |
 | `0104-nv2a-two-sided-lighting.patch` | Two-sided fixed-function lighting with back material/ambient/diffuse/specular sources and the back-light methods, plus `rgba` swizzles in the generated vertex and pixel shaders | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/pgraph/glsl/psh.c`, `psh.h`, `vsh.c`, `vsh.h`, `vsh-ff.c`, `pgraph/methods.h.inc`, `pgraph/pgraph.c`, `pgraph/pgraph.h` |
 | `0105-nv2a-shader-cache-bounds.patch` | Reject corrupt or legacy shader-cache files by bounding the metadata and program lengths against the file size and fixed limits, then delete the entry | `hw/xbox/nv2a/pgraph/gl/shaders.c` |
+| `0106-nv2a-rcp-rounding.patch` | Round generated vertex-shader RCP/RCC results towards zero to match hardware and avoid geometry drift | `hw/xbox/nv2a/pgraph/glsl/vsh-prog.c` |
 
-Later patch records 0056-0105 are kept in the same directory; this table is
+Later patch records 0056-0106 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
