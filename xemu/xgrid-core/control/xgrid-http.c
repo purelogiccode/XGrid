@@ -503,6 +503,18 @@ static void http_connection(http_socket_t fd)
     }
 
     if (strcmp(request.method, "GET") == 0 &&
+        strcmp(request.target, "/stats") == 0) {
+        (void)http_execute_and_send(fd, "STATS", true);
+        goto out;
+    }
+
+    if (strcmp(request.method, "GET") == 0 &&
+        strcmp(request.target, "/config") == 0) {
+        (void)http_execute_and_send(fd, "CONFIG", true);
+        goto out;
+    }
+
+    if (strcmp(request.method, "GET") == 0 &&
         g_str_has_prefix(request.target, "/events")) {
         const char *query = strchr(request.target, '?');
         unsigned long long after = 0;

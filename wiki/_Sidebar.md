@@ -27,6 +27,7 @@
 * **Help**
   * [Compatibility](Compatibility)
   * [Data folders](Data-Folders)
+  * [HTTP control transport](HTTP-Control-Transport)
   * [Error and status codes](Error-Codes)
   * [Troubleshooting](Troubleshooting)
   * [FAQ](FAQ)

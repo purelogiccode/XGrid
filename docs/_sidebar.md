@@ -34,6 +34,7 @@
   - [Architecture](reference/architecture.md)
   - [xemu baseline differences](reference/upstream-differences.md)
   - [Configuration](reference/configuration.md)
+  - [HTTP control transport](reference/http-transport.md)
   - [Data folders](reference/data-folders.md)
   - [Error and status codes](reference/error-codes.md)
   - [Keyboard shortcuts](reference/shortcuts.md)

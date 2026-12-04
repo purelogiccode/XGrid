@@ -200,6 +200,10 @@ try {
     if ($null -eq $httpEvents) { throw 'HTTP events returned no payload' }
     $httpHealth = Invoke-RestMethod -Uri "$httpBase/health" -Headers $httpHeaders
     if ($httpHealth.ok -ne $true) { throw 'HTTP health failed' }
+    $httpStats = Invoke-RestMethod -Uri "$httpBase/stats" -Headers $httpHeaders
+    if ($null -eq $httpStats) { throw 'HTTP stats returned no payload' }
+    $httpConfig = Invoke-RestMethod -Uri "$httpBase/config" -Headers $httpHeaders
+    if ($null -eq $httpConfig) { throw 'HTTP config returned no payload' }
     try {
         Invoke-WebRequest -Uri "$httpBase/health" -Headers @{
             Authorization = 'Bearer wrong-token'

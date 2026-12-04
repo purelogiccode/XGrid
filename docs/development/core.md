@@ -518,8 +518,9 @@ An optional HTTP listener starts beside the line channel and writes its port to
 `<port_file>.http`. It binds only `127.0.0.1` and requires
 `Authorization: Bearer <token>`. `POST /command` takes one text command as the
 body and returns a JSON envelope (`ok`, `value`, `json`, `text` or `data`);
-`GET /events?after=N` returns the event array; `GET /health` is a liveness
-check. One request is handled per connection, the request and body are
+`GET /events?after=N` returns the event array, `GET /stats` and `GET /config`
+return their normal JSON, and `GET /health` is a liveness check. One request is
+handled per connection, the request and body are
 capped at 16 KiB and 8 KiB, and both transports call
 `xgrid_control_execute_line()` so they cannot drift. The shell keeps using the
 line channel; the HTTP listener is for external tools and diagnostics.
