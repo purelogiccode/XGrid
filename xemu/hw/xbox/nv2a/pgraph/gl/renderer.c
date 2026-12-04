@@ -21,6 +21,8 @@
 
 #include "hw/xbox/nv2a/nv2a_int.h"
 #include "hw/xbox/nv2a/pgraph/pgraph.h"
+#include "ui/xemu-settings.h"
+#include "xgrid-core/events/xgrid-events.h"
 #include "debug.h"
 #include "renderer.h"
 
@@ -31,20 +33,40 @@ static void early_context_init(void)
 {
     g_nv2a_context_render = glo_context_create();
     g_nv2a_context_display = glo_context_create();
+    if (g_nv2a_context_render == NULL || g_nv2a_context_display == NULL) {
+        xgrid_event_emit_code(XGRID_EVENT_RENDERER, XGRID_EVENT_ERROR,
+                              XGRID_EVENT_CODE_NONE, "renderer",
+                              g_config.display.renderer,
+                              "OpenGL context creation failed");
+        return;
+    }
 
     // Note: Due to use of shared contexts, this must happen after some other
     // context is created so the temporary context will not become the thread
     // context. After destroying the context, some a durable context should be
     // selected.
     GloContext *context = glo_context_create();
+    bool temporary = context != NULL;
+    if (!temporary) {
+        /* Query on the durable context when the temporary one cannot be
+         * created; the context is already shared. */
+        context = g_nv2a_context_display;
+    }
     pgraph_gl_determine_gpu_properties();
-    glo_context_destroy(context);
+    if (temporary) {
+        glo_context_destroy(context);
+    }
     glo_set_current(g_nv2a_context_display);
 }
 
 static void pgraph_gl_init(NV2AState *d, Error **errp)
 {
     PGRAPHState *pg = &d->pgraph;
+
+    if (g_nv2a_context_render == NULL || g_nv2a_context_display == NULL) {
+        error_setg(errp, "OpenGL context creation failed");
+        return;
+    }
 
     pg->gl_renderer_state = g_malloc0(sizeof(*pg->gl_renderer_state));
     PGRAPHGLState *r = pg->gl_renderer_state;

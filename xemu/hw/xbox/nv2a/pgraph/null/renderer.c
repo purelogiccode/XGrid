@@ -43,7 +43,7 @@ static void pgraph_null_finalize(NV2AState *d)
     PGRAPHState *pg = &d->pgraph;
     PGRAPHNullState *r = pg->null_renderer_state;
     if (r) {
-        if (r->blank_texture) {
+        if (r->blank_texture && g_null_gl_context != NULL) {
             glo_set_current(g_null_gl_context);
             glDeleteTextures(1, &r->blank_texture);
             glo_set_current(NULL);
@@ -147,7 +147,7 @@ static bool pgraph_null_get_framebuffer_surface(NV2AState *d,
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHNullState *r = pg->null_renderer_state;
-    if (r) {
+    if (r && g_null_gl_context != NULL) {
         if (!r->blank_texture) {
             static const uint8_t black_pixel[4] = { 0, 0, 0, 255 };
             glGenTextures(1, &r->blank_texture);

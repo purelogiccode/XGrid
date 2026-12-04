@@ -39,8 +39,10 @@ struct _GloContext {
 /* Create an OpenGL context */
 GloContext *glo_context_create(void)
 {
-    GloContext *context = (GloContext *)malloc(sizeof(GloContext));
-    assert(context != NULL);
+    GloContext *context = (GloContext *)calloc(1, sizeof(GloContext));
+    if (context == NULL) {
+        return NULL;
+    }
 
     SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
@@ -64,16 +66,16 @@ GloContext *glo_context_create(void)
         SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     if (context->window == NULL) {
         fprintf(stderr, "%s: Failed to create window\n", __func__);
-        SDL_Quit();
-        exit(1);
+        free(context);
+        return NULL;
     }
 
     context->gl_context = SDL_GL_CreateContext(context->window);
     if (context->gl_context == NULL) {
         fprintf(stderr, "%s: Failed to create GL context\n", __func__);
         SDL_DestroyWindow(context->window);
-        SDL_Quit();
-        exit(1);
+        free(context);
+        return NULL;
     }
 
     glo_set_current(context);
@@ -96,6 +98,12 @@ void glo_context_destroy(GloContext *context)
 {
     if (!context) return;
     glo_set_current(NULL);
+    if (context->gl_context != NULL) {
+        SDL_GL_DestroyContext(context->gl_context);
+    }
+    if (context->window != NULL) {
+        SDL_DestroyWindow(context->window);
+    }
     free(context);
 }
 
