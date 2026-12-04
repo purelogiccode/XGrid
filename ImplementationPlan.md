@@ -787,9 +787,11 @@ The baseline is 0.8.139; upstream `master` has 32 commits since `aa54c34c`.
 
 **Status:** ported `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`,
 `49bfab07a5` and `97ef814361` as `0101-nv2a-upstream-fixes.patch` and
-`0104-nv2a-two-sided-lighting.patch`; `b2aeafac4b` was already present. The
-remaining work is the renderer-switch reclaim, the point-size consolidation,
-the dependency bumps and the upstream tests.
+`0104-nv2a-two-sided-lighting.patch`; `b2aeafac4b` was already present.
+Corrupt or legacy GL shader-cache entries are now rejected instead of feeding
+an unchecked length to `g_malloc` (`0105`). The remaining work is the
+renderer-switch reclaim, the point-size consolidation, the dependency bumps and
+the upstream tests.
 
 - [x] `25e1ee2fd5` - set `DIRTY_MEMORY_NV2A` on blit and surface downloads.
 - [x] `03b988c9d7` - fix the erroneous signed conversion for `SZ_R6G5B5`

@@ -1,0 +1,92 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c b/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c
+index 2f8acc82..0a4270ed 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c
+@@ -22,6 +22,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu/fast-hash.h"
+ #include "qemu/mstring.h"
++#include <glib/gstdio.h>
+ 
+ #include "xemu-version.h"
+ #include "ui/xemu-settings.h"
+@@ -30,6 +31,12 @@
+ #include "debug.h"
+ #include "renderer.h"
+ 
++/* Cache metadata is a few short strings; program binaries are much larger but
++ * still bounded. A corrupt or legacy cache file must never drive an allocation
++ * from an unchecked length. */
++#define SHADER_CACHE_MAX_METADATA_SIZE (64 * 1024)
++#define SHADER_CACHE_MAX_PROGRAM_SIZE (256 * 1024 * 1024)
++
+ static GLenum get_gl_primitive_mode(enum ShaderPolygonMode polygon_mode, enum ShaderPrimitiveMode primitive_mode)
+ {
+     switch (primitive_mode) {
+@@ -420,17 +427,37 @@ static void shader_load_from_disk(PGRAPHState *pg, uint64_t hash)
+         goto error;
+     }
+ 
++    GStatBuf cache_stat;
++    if (g_stat(shader_path, &cache_stat) != 0 || cache_stat.st_size < 0) {
++        fclose(shader_file);
++        goto error;
++    }
++
++    uint64_t remaining = (uint64_t)cache_stat.st_size;
+     size_t nread;
+     #define READ_OR_ERR(data, data_len) \
+         do { \
++            if ((uint64_t)(data_len) > remaining) { \
++                fclose(shader_file); \
++                goto error; \
++            } \
+             nread = fread(data, data_len, 1, shader_file); \
+             if (nread != 1) { \
+                 fclose(shader_file); \
+                 goto error; \
+             } \
++            remaining -= (uint64_t)(data_len); \
++        } while (0)
++    #define CHECK_LEN(value, max) \
++        do { \
++            if ((value) == 0 || (value) > (max) || (value) > remaining) { \
++                fclose(shader_file); \
++                goto error; \
++            } \
+         } while (0)
+ 
+     READ_OR_ERR(&cached_xemu_version_len, sizeof(cached_xemu_version_len));
++    CHECK_LEN(cached_xemu_version_len, SHADER_CACHE_MAX_METADATA_SIZE);
+ 
+     cached_xemu_version = g_malloc(cached_xemu_version_len +1);
+     READ_OR_ERR(cached_xemu_version, cached_xemu_version_len);
+@@ -440,6 +467,7 @@ static void shader_load_from_disk(PGRAPHState *pg, uint64_t hash)
+     }
+ 
+     READ_OR_ERR(&gl_vendor_len, sizeof(gl_vendor_len));
++    CHECK_LEN(gl_vendor_len, SHADER_CACHE_MAX_METADATA_SIZE);
+ 
+     cached_gl_vendor = g_malloc(gl_vendor_len);
+     READ_OR_ERR(cached_gl_vendor, gl_vendor_len);
+@@ -449,6 +477,7 @@ static void shader_load_from_disk(PGRAPHState *pg, uint64_t hash)
+     }
+ 
+     READ_OR_ERR(&gl_version_len, sizeof(gl_version_len));
++    CHECK_LEN(gl_version_len, SHADER_CACHE_MAX_METADATA_SIZE);
+ 
+     cached_gl_version = g_malloc(gl_version_len);
+     READ_OR_ERR(cached_gl_version, gl_version_len);
+@@ -460,10 +489,12 @@ static void shader_load_from_disk(PGRAPHState *pg, uint64_t hash)
+     READ_OR_ERR(&program_binary_format, sizeof(program_binary_format));
+     READ_OR_ERR(&state, sizeof(state));
+     READ_OR_ERR(&shader_size, sizeof(shader_size));
++    CHECK_LEN(shader_size, SHADER_CACHE_MAX_PROGRAM_SIZE);
+ 
+     program_buffer = g_malloc(shader_size);
+     READ_OR_ERR(program_buffer, shader_size);
+ 
++    #undef CHECK_LEN
+     #undef READ_OR_ERR
+ 
+     fclose(shader_file);
