@@ -23,6 +23,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
     private readonly XemuLaunchSettings _settings;
     private readonly CoreControlClient _control;
+    private readonly RemotePresentation _presentation;
     private readonly string _controlPath;
     private readonly string _controlToken;
     private Process? _process;
@@ -45,6 +46,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         _controlPath = Path.Combine(settings.WorkingDirectory, "xgrid-control.port");
         _controlToken = Guid.NewGuid().ToString("N");
         _control = new CoreControlClient(_controlPath, _controlToken);
+        _presentation = new RemotePresentation(_control);
         SaveStates = new RemoteSaveStateService(_control);
         Playback = new RemotePlayback(_control);
         Discs = new RemoteDiscs(_control);
@@ -170,7 +172,18 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <inheritdoc />
     public bool TrySetSpeed(int multiplier)
     {
-        if (!OperatingSystem.IsWindows() || multiplier is < 1 or > 8)
+        if (multiplier is < 1 or > 8)
+        {
+            return false;
+        }
+
+        if (_control.Send(
+                "SPEED " + multiplier.ToString(System.Globalization.CultureInfo.InvariantCulture)).Ok)
+        {
+            return true;
+        }
+
+        if (!OperatingSystem.IsWindows())
         {
             return false;
         }
@@ -192,46 +205,43 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <inheritdoc />
     public bool TrySetPresentationFilter(string filter)
     {
-        // The separate process receives the filter at launch; there is no live
-        // channel back into it.
-        return false;
+        return _presentation.TrySetFilter(filter);
     }
 
     /// <inheritdoc />
     public bool TrySetFpsOverlay(bool enabled)
     {
-        return false;
+        return _presentation.TrySetFpsOverlay(enabled);
     }
 
     /// <inheritdoc />
     public bool TrySetDiagnosticOverlay(bool enabled)
     {
-        return false;
+        return _presentation.TrySetDiagnosticOverlay(enabled);
     }
 
     /// <inheritdoc />
     public bool TrySetFrameRateLimit(int fps)
     {
-        return false;
+        return _presentation.TrySetFrameRateLimit(fps);
     }
 
     /// <inheritdoc />
     public bool TrySetFrameSkip(bool enabled)
     {
-        return false;
+        return _presentation.TrySetFrameSkip(enabled);
     }
 
     /// <inheritdoc />
     public bool TrySetColorAdjust(int brightness, int contrast, int saturation, int gamma)
     {
-        // The separate process reads the values from xemu.toml at launch.
-        return false;
+        return _presentation.TrySetColorAdjust(brightness, contrast, saturation, gamma);
     }
 
     /// <inheritdoc />
     public bool TrySetGeometry(bool integerScale, int overscan)
     {
-        return false;
+        return _presentation.TrySetGeometry(integerScale, overscan);
     }
 
     /// <inheritdoc />

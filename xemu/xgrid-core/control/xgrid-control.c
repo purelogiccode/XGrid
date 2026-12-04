@@ -29,6 +29,7 @@
 #include "../command/xgrid-command.h"
 #include "../command/xgrid-commands.h"
 #include "../context/xgrid-context.h"
+#include "../display/xgrid-display.h"
 #include "../events/xgrid-events.h"
 #include "../media/xgrid-media.h"
 #include "../record/xgrid-record.h"
@@ -624,6 +625,25 @@ static bool control_parse_u32(const char *text, uint32_t maximum,
     return true;
 }
 
+static bool control_parse_i32(const char *text, int32_t minimum,
+                              int32_t maximum, int32_t *value)
+{
+    char *end = NULL;
+    gint64 parsed;
+
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+
+    parsed = g_ascii_strtoll(text, &end, 10);
+    if (end == text || *end != '\0' || parsed < minimum || parsed > maximum) {
+        return false;
+    }
+
+    *value = (int32_t)parsed;
+    return true;
+}
+
 static char *control_decode_path(const char *text)
 {
     char *path = control_decode_arg(text);
@@ -846,6 +866,73 @@ static bool control_memory_command(ControlClient *client, char **parts,
     return control_write_error(client, -2);
 }
 
+static bool control_display_command(ControlClient *client, char **parts,
+                                    int count)
+{
+    int32_t args[4];
+
+    if (count == 3 && strcmp(parts[1], "FILTER") == 0) {
+        if (!control_parse_i32(parts[2], 0, XGRID_FILTER_FSR, &args[0])) {
+            return control_write_error(client, -2);
+        }
+        return control_run(client, XGRID_CMD_PRESENT_FILTER, 1, args, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 3 && strcmp(parts[1], "FPS") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1000, &args[0])) {
+            return control_write_error(client, -2);
+        }
+        return control_run(client, XGRID_CMD_PRESENT_FPS_LIMIT, 1, args, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 3 && strcmp(parts[1], "OVERLAY") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return control_write_error(client, -2);
+        }
+        return control_run(client, XGRID_CMD_PRESENT_FPS_OVERLAY, 1, args,
+                           NULL, CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 3 && strcmp(parts[1], "DIAGNOSTIC") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return control_write_error(client, -2);
+        }
+        return control_run(client, XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY, 1,
+                           args, NULL, CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 3 && strcmp(parts[1], "FRAMESKIP") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return control_write_error(client, -2);
+        }
+        return control_run(client, XGRID_CMD_PRESENT_FRAME_SKIP, 1, args, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 6 && strcmp(parts[1], "COLOR") == 0) {
+        for (int i = 0; i < 4; i++) {
+            if (!control_parse_i32(parts[2 + i], -1000, 1000, &args[i])) {
+                return control_write_error(client, -2);
+            }
+        }
+        return control_run(client, XGRID_CMD_PRESENT_COLOR, 4, args, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 4 && strcmp(parts[1], "GEOMETRY") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0]) ||
+            !control_parse_i32(parts[3], 0, 100, &args[1])) {
+            return control_write_error(client, -2);
+        }
+        return control_run(client, XGRID_CMD_PRESENT_GEOMETRY, 2, args, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+
+    return control_write_error(client, -2);
+}
+
 static bool control_command(ControlClient *client, char *line)
 {
     char **parts = g_strsplit(line, " ", 7);
@@ -928,6 +1015,8 @@ static bool control_command(ControlClient *client, char *line)
         keep_going = control_input_command(client, parts, count);
     } else if (strcmp(parts[0], "MEMORY") == 0) {
         keep_going = control_memory_command(client, parts, count);
+    } else if (strcmp(parts[0], "DISPLAY") == 0) {
+        keep_going = control_display_command(client, parts, count);
     } else if (strcmp(parts[0], "XMU") == 0) {
         keep_going = control_xmu_command(client, parts, count);
     } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {

@@ -79,9 +79,8 @@ Unlimited.
 **Vertical sync** is off by default for latency. Turn it on only if you see
 tearing and prefer a stable scanout to the lowest input latency.
 
-The game view badge and Activity page show the active limit and skip state. A
-separate core process receives these values at launch, so relaunch after
-changing them; in-process hosting applies them live.
+The game view badge and Activity page show the active limit and skip state.
+Changes apply live in both hosting modes.
 
 ## Fast-forward
 

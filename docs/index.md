@@ -155,7 +155,7 @@ Known limitations:
 
 - Save states, pause/step, speed, live disc swap, memory units, video/input
   recording, instant replay and guest memory use the control channel in both
-  hosting modes. Fast-forward works in both hosting modes on Windows.
+  hosting modes. Fast-forward works in both hosting modes on every host.
 - Network play is for two-player Xbox System Link or a two-cabinet Chihiro link;
   it is not Xbox Live. Three- or four-cabinet Chihiro links remain LAN/direct
   only.

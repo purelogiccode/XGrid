@@ -496,10 +496,10 @@ transport is a codec over the same dispatcher.
       a small lifecycle set (`start`, `stop`, `join`) is the target. Keep the
       old exports as thin shims for one release.
       *Status:* **not complete.** The header exports 68 functions. Recording,
-      replay, input recording, guest memory, snapshots, disc, XMU and media now
-      have command IDs; the remaining flat-only surface is presentation
-      filters, crash directory, event callback, `get_stats_ex` and the
-      in-process memory fast path. Finish the migration, update
+      replay, input recording, guest memory, snapshots, disc, XMU, media and
+      the live presentation settings now have command IDs; the remaining
+      flat-only surface is the crash directory, event callback, `get_stats_ex`
+      and the in-process memory fast path. Finish the migration, update
       `abi-baseline.json`, and then delete the shims.
 - [x] **A4. Loopback transport.** `xgrid-control.c` decodes text lines into A2
       requests instead of its own `strcmp` ladder. Token handshake and port
@@ -535,6 +535,10 @@ transport is a codec over the same dispatcher.
       fit the 16 KiB control line, and the core validates every range. The
       remote path is covered by `CoreControlClientTests` and a live
       `XGridCore.exe` probe.
+- [x] **A12. Remote presentation settings (new).** `DISPLAY` commands carry the
+      filter, colour, geometry, frame limit, frame skip and overlay flags, and
+      speed uses the `SPEED` command. The separate-process host applies them
+      live instead of waiting for the next launch.
 
 **Acceptance:** pause/step/speed, snapshots, disc change, memory units,
 screenshots, stats, recording, instant replay, input recording and guest memory
@@ -733,7 +737,7 @@ vice versa; the check fails on a violation.
 
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
-| A. Protocol | A1, A2, A4, A5, A7-A11 | A3 | A6 (optional HTTP) |
+| A. Protocol | A1, A2, A4, A5, A7-A12 | A3 | A6 (optional HTTP) |
 | B. Frame sink | B1-B3, B6, B7, B9 | B4, B5, B8, B10 | B11, B12 |
 | C. Context/lifecycle | C1-C5 | C6 | - |
 | D. Events/logs | D1-D5 | - | - |
@@ -761,8 +765,8 @@ screenshot comparison are already in the product path.
 
 - One native core, two hosts: in-process DLL and separate process, one command
   registry and one event ring. Both expose playback, snapshots, disc, memory
-  units, recording, replay, input recording and guest memory; the separate
-  process chunks memory transfers into 8 KiB requests.
+  units, recording, replay, input recording, guest memory and live presentation
+  settings; the separate process chunks memory transfers into 8 KiB requests.
 - `xemu_run()` is a thin adapter over parse/configure/create/run/stop; the host
   callbacks still live in `ui/xemu.c`.
 - Presentation is renderer-neutral and windowed. A Vulkan launch initializes no
@@ -1080,10 +1084,11 @@ than by release. Effort is S (days), M (weeks) or L (months).
       in either hosting mode.
 - [x] **Cross-platform control channel (M)** - token-authenticated loopback TCP
       for pause/step, speed, snapshots, disc swap, memory units, recording,
-      instant replay, input recording and guest memory on Windows, Linux and
-      macOS. The core writes its bound port; the shell maps the channel onto
-      `ICorePlayback`, `ISaveStateService`, `ICoreDiscs`, `ICoreMemoryCards`,
-      `ICoreRecorder`, `ICoreInputRecording` and `ICoreMemory`.
+      instant replay, input recording, guest memory and live presentation
+      settings on Windows, Linux and macOS. The core writes its bound port; the
+      shell maps the channel onto `ICorePlayback`, `ISaveStateService`,
+      `ICoreDiscs`, `ICoreMemoryCards`, `ICoreRecorder`, `ICoreInputRecording`
+      and `ICoreMemory`.
 - [x] **XMU save manager (M)** - attach/detach/list through a queued ABI, live
       in both hosting modes and persisted through `[input.peripherals.*]`. The
       Memory cards page creates blank 8 MB FATX cards, lists them per slot, and

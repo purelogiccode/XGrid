@@ -133,10 +133,11 @@ palette, so the shell still never receives, copies or filters a frame.
 - **Overscan crop** removes up to 20% from every picture edge, simulating a
   television that hides the outer frame.
 
-An in-process core applies changes live; a separate core process reads them at
-launch. Screenshots and recordings use the same final-blit shader, so they
-include the colour adjustments and overscan crop. Integer scaling affects the
-windowed presentation only.
+Colour and geometry changes apply live in both hosting modes; the shell sends
+the values over the in-process ABI or the control channel. Screenshots and
+recordings use the same final-blit shader, so they include the colour
+adjustments and overscan crop. Integer scaling affects the windowed
+presentation only.
 
 ## Fullscreen
 
@@ -223,9 +224,7 @@ at the next interval, trading smoothness for a lighter, more even render load.
 The option has no effect while the limit is **Unlimited**.
 
 The shell only selects these values; pacing and skipping run in the core's
-render loop. In-process hosting applies a change live. With a separate core
-process, the initial values come from the launch environment, so a change takes
-effect on the next launch.
+render loop. Changes apply live in both hosting modes.
 
 ## Performance notes
 

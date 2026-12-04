@@ -86,12 +86,11 @@ saving.
 | --- | --- |
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
-| **Core hosting** | **In-process (recommended)** loads the core library into the shell with lower overhead and enables live presentation-filter and colour changes. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches playback, save states, disc changes, memory units, recording, instant replay, input recording and guest memory through the local control channel. The in-process library is Windows-only; the control channel works on every host. |
+| **Core hosting** | **In-process (recommended)** loads the core library into the shell with lower overhead. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches playback, save states, disc changes, memory units, recording, instant replay, input recording and guest memory through the local control channel. The in-process library is Windows-only; the control channel works on every host. |
 
-> In-process hosting is still needed for live presentation-filter, colour and
-> pacing changes. Recording, replay, input recording and guest memory work in
-> both modes. On Linux and macOS the core always runs as a separate process with
-> its own window.
+> Presentation filters, colour, geometry and pacing apply live in both modes.
+> On Linux and macOS the core always runs as a separate process with its own
+> window.
 
 ## Graphics
 
@@ -254,9 +253,8 @@ platforms. **Save settings** persists the choice.
 - `Ctrl+S` saves while the Settings page is open.
 - Failed writes are reported in the Activity log.
 - Settings apply on the next power-on; a running core keeps its generated
-  configuration. The presentation filter, frame-rate limit and frame-skip
-  choice are the exceptions: in-process hosting applies them live, and a
-  separate core process picks them up on the next launch.
+  configuration. The presentation filter, colour/geometry, frame-rate limit and
+  frame-skip choice are the exceptions: both hosting modes apply them live.
 - Invalid values are repaired on load: RAM is 64, 128 or 256, scale is clamped to
   1–8, unknown renderers fall back to OpenGL, unknown filters fall back to
   nearest, and empty override rows are dropped.

@@ -138,6 +138,20 @@ typedef enum XGridCommandId {
     XGRID_CMD_MEMORY_WRITE = 92,
     /** args: address, size; returns the FNV hash in the result value. */
     XGRID_CMD_MEMORY_HASH = 93,
+    /** args[0]: presentation filter id. */
+    XGRID_CMD_PRESENT_FILTER = 100,
+    /** args[0]: frame-rate limit, 0 is unlimited. */
+    XGRID_CMD_PRESENT_FPS_LIMIT = 101,
+    /** args[0]: non-zero for the frame-rate overlay. */
+    XGRID_CMD_PRESENT_FPS_OVERLAY = 102,
+    /** args[0]: non-zero for the diagnostics overlay. */
+    XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY = 103,
+    /** args[0]: non-zero to drop missed presentation deadlines. */
+    XGRID_CMD_PRESENT_FRAME_SKIP = 104,
+    /** args: brightness, contrast, saturation, gamma. */
+    XGRID_CMD_PRESENT_COLOR = 105,
+    /** args: integer scale, overscan. */
+    XGRID_CMD_PRESENT_GEOMETRY = 106,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

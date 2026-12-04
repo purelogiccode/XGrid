@@ -714,6 +714,73 @@ static int xgrid_cmd_memory_hash(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_present_filter(void *opaque,
+                                    const XGridCommand *command,
+                                    XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_core_set_present_filter(command->args[0]);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_fps_limit(void *opaque,
+                                       const XGridCommand *command,
+                                       XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_core_set_fps_limit(command->args[0]);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_fps_overlay(void *opaque,
+                                         const XGridCommand *command,
+                                         XGridCommandResult *result)
+{
+    (void)opaque;
+    xgrid_core_set_fps_overlay(command->args[0]);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_diagnostic_overlay(
+    void *opaque, const XGridCommand *command, XGridCommandResult *result)
+{
+    (void)opaque;
+    xgrid_core_set_diagnostic_overlay(command->args[0]);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_frame_skip(void *opaque,
+                                        const XGridCommand *command,
+                                        XGridCommandResult *result)
+{
+    (void)opaque;
+    xgrid_core_set_frame_skip(command->args[0]);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_color(void *opaque, const XGridCommand *command,
+                                   XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value =
+        xgrid_core_set_color_adjust(command->args[0], command->args[1],
+                                    command->args[2], command->args[3]);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_geometry(void *opaque,
+                                      const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value =
+        xgrid_core_set_geometry(command->args[0], command->args[1]);
+    return XGRID_STATUS_OK;
+}
+
 void xgrid_commands_register(XGridCommandRegistry *registry)
 {
     xgrid_command_registry_init(registry);
@@ -858,4 +925,29 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_MEMORY_HASH,
                                           "MEMORY", 2, 2,
                                           xgrid_cmd_memory_hash);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_PRESENT_FILTER,
+                                          "DISPLAY", 1, 1,
+                                          xgrid_cmd_present_filter);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_PRESENT_FPS_LIMIT,
+                                          "DISPLAY", 1, 1,
+                                          xgrid_cmd_present_fps_limit);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_PRESENT_FPS_OVERLAY,
+                                          "DISPLAY", 1, 1,
+                                          xgrid_cmd_present_fps_overlay);
+    (void)xgrid_command_registry_register(
+        registry, XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY, "DISPLAY", 1, 1,
+        xgrid_cmd_present_diagnostic_overlay);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_PRESENT_FRAME_SKIP,
+                                          "DISPLAY", 1, 1,
+                                          xgrid_cmd_present_frame_skip);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_PRESENT_COLOR,
+                                          "DISPLAY", 4, 4,
+                                          xgrid_cmd_present_color);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_PRESENT_GEOMETRY,
+                                          "DISPLAY", 2, 2,
+                                          xgrid_cmd_present_geometry);
 }

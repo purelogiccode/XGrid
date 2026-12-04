@@ -70,7 +70,7 @@ checking that it does not contain guest memory you want to keep private.
 | White game view that recovers after Stop and Start | The core was slow to create or attach its display; the shell now keeps polling without freezing. | Wait a few seconds. If the picture stays white, stop the console and start the game again. Separate-process hosting isolates a stalled core. |
 | Black display only in a game | The title may not render yet, or it may not support the selected AV pack. | Try a known-good title, check the core log, and set **AV pack** to **HDTV**. |
 | Frozen picture | Core stopped or UI stalled. | Check status; stop and power on again. |
-| No filters | A separate process has not relaunched since the filter changed. | Relaunch; in-process hosting applies filters live. |
+| No filters | The filter is not compiled in, or the core is not running. | Check the renderer manifest and the Activity log. |
 | Vulkan missing | The core build has no Vulkan. | Use OpenGL; the Settings hint explains why. |
 
 | Colored or stale band at the bottom after a resize | The window or presentation target kept a copied edge, or the display shader stretched the last surface row beyond the guest picture. | Update the core; resizes now avoid copied client bits, reconcile the target size, reset the clear state and render out-of-range rows as black. |

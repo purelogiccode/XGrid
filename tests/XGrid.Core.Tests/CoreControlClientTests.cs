@@ -326,6 +326,42 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
+    public void RemotePresentation_UsesDisplayCommands()
+    {
+        const string token = "0123456789abcdef";
+        string portFile = Path.Combine(_root, "control.port");
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                return line.StartsWith("DISPLAY ", StringComparison.Ordinal)
+                    ? "OK"
+                    : "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var presentation = new RemotePresentation(client);
+
+        Assert.True(presentation.TrySetFilter(XemuPresentationFilter.Crt));
+        Assert.True(presentation.TrySetFpsOverlay(true));
+        Assert.True(presentation.TrySetDiagnosticOverlay(false));
+        Assert.True(presentation.TrySetFrameRateLimit(60));
+        Assert.True(presentation.TrySetFrameSkip(true));
+        Assert.True(presentation.TrySetColorAdjust(10, 20, 30, 40));
+        Assert.True(presentation.TrySetGeometry(true, 5));
+
+        Assert.Contains("DISPLAY FILTER 3", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY OVERLAY 1", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY DIAGNOSTIC 0", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY FPS 60", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY FRAMESKIP 1", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY COLOR 10 20 30 40", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY GEOMETRY 1 5", received, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void ClientExposesAnErrorStatusFromTheCore()
     {
         const string token = "0123456789abcdef";

@@ -117,8 +117,8 @@ a **reference oracle** for validation. They are not the product path.
   initial presentation selection. `XGRID_FPS_OVERLAY` and
   `XGRID_DIAGNOSTIC_OVERLAY` are accepted for compatibility but draw nothing.
   Colour and geometry adjustments come from the generated `display.color` and
-  `display.geometry` sections; changing those live still needs the in-process
-  ABI.
+  `display.geometry` sections; both can also be changed live through the ABI or
+  the control channel.
 - `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the
