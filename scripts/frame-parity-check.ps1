@@ -141,7 +141,16 @@ function Save-Anchors($document) {
     if ($parent) {
         New-Item -ItemType Directory -Force $parent | Out-Null
     }
-    $document | ConvertTo-Json -Depth 8 | Set-Content -Path $anchorPath -Encoding utf8
+
+    # Keep the tracked file LF-only so an update on Windows does not produce a
+    # whole-file line-ending diff.
+    $json = $document | ConvertTo-Json -Depth 8
+    $json = $json.Replace("`r`n", "`n")
+    if (-not $json.EndsWith("`n")) {
+        $json += "`n"
+    }
+    [System.IO.File]::WriteAllText(
+        $anchorPath, $json, [System.Text.UTF8Encoding]::new($false))
 }
 
 
