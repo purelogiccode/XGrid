@@ -1,0 +1,328 @@
+diff --git a/xemu/hw/xbox/mcpx/apu/apu.c b/xemu/hw/xbox/mcpx/apu/apu.c
+index e6491d4c..7b8c986a 100644
+--- a/xemu/hw/xbox/mcpx/apu/apu.c
++++ b/xemu/hw/xbox/mcpx/apu/apu.c
+@@ -177,7 +177,7 @@ static void throttle(MCPXAPUState *d)
+     int queued_bytes = -1;
+ 
+     if (d->monitor.stream) {
+-        queued_bytes = SDL_GetAudioStreamQueued(d->monitor.stream);
++        queued_bytes = xgrid_host_audio_queued(d->monitor.stream);
+         if (queued_bytes >= 0) {
+             throttle_record_queue(d, queued_bytes);
+         }
+@@ -186,7 +186,7 @@ static void throttle(MCPXAPUState *d)
+             if (d->pause_requested) {
+                 break;
+             }
+-            queued_bytes = SDL_GetAudioStreamQueued(d->monitor.stream);
++            queued_bytes = xgrid_host_audio_queued(d->monitor.stream);
+         }
+     }
+ 
+diff --git a/xemu/hw/xbox/mcpx/apu/apu_int.h b/xemu/hw/xbox/mcpx/apu/apu_int.h
+index 55cac2e8..3d91e39c 100644
+--- a/xemu/hw/xbox/mcpx/apu/apu_int.h
++++ b/xemu/hw/xbox/mcpx/apu/apu_int.h
+@@ -23,7 +23,6 @@
+ 
+ #include "qemu/osdep.h"
+ #include <math.h>
+-#include <SDL3/SDL.h>
+ #include "hw/hw.h"
+ #include "hw/pci/pci.h"
+ #include "hw/pci/pci_device.h"
+@@ -36,6 +35,7 @@
+ #include "qemu/timer.h"
+ #include "system/runstate.h"
+ #include "ui/xemu-settings.h"
++#include "xgrid-core/audio/xgrid-host-audio.h"
+ 
+ #include "trace.h"
+ #include "apu.h"
+@@ -120,7 +120,7 @@ typedef struct MCPXAPUState {
+     struct {
+         McpxApuDebugMonitorPoint point;
+         int16_t frame_buf[256][2]; // 1 EP frame (0x400 bytes)
+-        SDL_AudioStream *stream;
++        XGridHostAudioStream *stream;
+         int queued_bytes_low, queued_bytes_high;
+         bool muted;
+         AudioBackend *audio_be;
+diff --git a/xemu/hw/xbox/mcpx/apu/monitor.c b/xemu/hw/xbox/mcpx/apu/monitor.c
+index e60a78ed..b0750010 100644
+--- a/xemu/hw/xbox/mcpx/apu/monitor.c
++++ b/xemu/hw/xbox/mcpx/apu/monitor.c
+@@ -81,11 +81,6 @@ static void monitor_audio_callback(void *opaque, int avail)
+ 
+ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+ {
+-    SDL_AudioSpec spec = {
+-        .freq = 48000,
+-        .format = SDL_AUDIO_S16LE,
+-        .channels = 2,
+-    };
+     struct audsettings settings = {
+         .freq = 48000,
+         .nchannels = 2,
+@@ -102,7 +97,7 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+     qemu_mutex_init(&d->monitor.audio_lock);
+ 
+     /*
+-     * Feed the selected QEMU backend from the APU mix. The SDL stream below
++     * Feed the selected QEMU backend from the APU mix. The host stream below
+      * stays as a pacing clock and, if the QEMU voice cannot open, as the
+      * audio fallback.
+      */
+@@ -124,36 +119,24 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+         warn_report_err(audio_err);
+     }
+ 
+-    if (!SDL_Init(SDL_INIT_AUDIO)) {
+-        error_setg(errp, "SDL_Init failed: %s", SDL_GetError());
+-        return;
+-    }
+-
+-    d->monitor.stream = SDL_OpenAudioDeviceStream(
+-        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
++    char error[256];
++    d->monitor.stream = xgrid_host_audio_open(
++        XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
+     if (d->monitor.stream == NULL) {
+-        error_setg(errp, "SDL_OpenAudioDeviceStream failed: %s",
+-                   SDL_GetError());
++        error_setg(errp, "%s", error);
+         return;
+     }
+ 
+-    SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(d->monitor.stream);
+-
+-    SDL_AudioSpec dev_spec;
+-    int dev_buf_frames = 0;
+-    int dev_drain_bytes = 0;
+-    if (SDL_GetAudioDeviceFormat(dev, &dev_spec, &dev_buf_frames)) {
+-        dev_drain_bytes = dev_buf_frames * spec.channels *
+-                          SDL_AUDIO_BYTESIZE(spec.format) *
+-                          spec.freq / dev_spec.freq;
+-    }
++    int dev_buf_frames =
++        xgrid_host_audio_device_buffer_frames(d->monitor.stream);
++    int dev_drain_bytes = dev_buf_frames * 2 * sizeof(int16_t);
+     int frame_bytes = sizeof(d->monitor.frame_buf);
+     int drain = MAX(dev_drain_bytes, frame_bytes);
+     d->monitor.queued_bytes_low = drain;
+     d->monitor.queued_bytes_high = 3 * drain;
+ 
+     /*
+-     * When the QEMU voice carries the mix, the SDL stream is only a clock.
++     * When the QEMU voice carries the mix, the host stream is only a clock.
+      * If the voice could not open, keep the old null/WAV silence rule.
+      */
+     const char *driver = audio_get_default_driver_name();
+@@ -161,7 +144,7 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+         (strcmp(driver, "none") == 0 || strcmp(driver, "wav") == 0);
+     d->monitor.muted = d->monitor.audio_voice != NULL || sink_is_silent;
+ 
+-    SDL_ResumeAudioDevice(dev);
++    xgrid_host_audio_resume(d->monitor.stream);
+ }
+ 
+ void mcpx_apu_monitor_finalize(MCPXAPUState *d)
+@@ -175,7 +158,7 @@ void mcpx_apu_monitor_finalize(MCPXAPUState *d)
+     qemu_mutex_destroy(&d->monitor.audio_lock);
+ 
+     if (d->monitor.stream) {
+-        SDL_DestroyAudioStream(d->monitor.stream);
++        xgrid_host_audio_close(d->monitor.stream);
+         d->monitor.stream = NULL;
+     }
+ }
+@@ -212,9 +195,9 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+     if (d->monitor.stream) {
+         float vu = d->monitor.muted ? 0.0f :
+             pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
+-        SDL_SetAudioStreamGain(d->monitor.stream, vu);
+-        SDL_PutAudioStreamData(d->monitor.stream, d->monitor.frame_buf,
+-                            sizeof(d->monitor.frame_buf));
++        xgrid_host_audio_set_gain(d->monitor.stream, vu);
++        xgrid_host_audio_write(d->monitor.stream, d->monitor.frame_buf,
++                               sizeof(d->monitor.frame_buf));
+     }
+ 
+     memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
+diff --git a/xemu/hw/xbox/mcpx/apu/vp/vp.c b/xemu/hw/xbox/mcpx/apu/vp/vp.c
+index c57ecb63..d2a34577 100644
+--- a/xemu/hw/xbox/mcpx/apu/vp/vp.c
++++ b/xemu/hw/xbox/mcpx/apu/vp/vp.c
+@@ -1768,7 +1768,7 @@ static void voice_work_init(MCPXAPUState *d)
+ {
+     VoiceWorkDispatch *vwd = &d->vp.voice_work_dispatch;
+ 
+-    int num_workers = g_config.audio.vp.num_workers ?: SDL_GetNumLogicalCPUCores();
++    int num_workers = g_config.audio.vp.num_workers ?: g_get_num_processors();
+     vwd->num_workers = MAX(1, MIN(num_workers, MAX_VOICE_WORKERS));
+     vwd->workers = g_malloc0_n(vwd->num_workers, sizeof(VoiceWorker));
+     vwd->workers_should_exit = false;
+diff --git a/xemu/hw/xbox/xblc.c b/xemu/hw/xbox/xblc.c
+index c81f20bf..df8b7844 100644
+--- a/xemu/hw/xbox/xblc.c
++++ b/xemu/hw/xbox/xblc.c
+@@ -25,7 +25,7 @@
+ #include "hw/usb.h"
+ #include "hw/usb/desc.h"
+ 
+-#include <SDL3/SDL.h>
++#include "xgrid-core/audio/xgrid-host-audio.h"
+ 
+ /* #define DEBUG_XBLC */
+ #ifdef DEBUG_XBLC
+@@ -63,8 +63,8 @@ typedef struct USBXBLCState {
+     USBDevice dev;
+     uint16_t sample_rate;
+ 
+-    SDL_AudioStream *in;
+-    SDL_AudioStream *out;
++    XGridHostAudioStream *in;
++    XGridHostAudioStream *out;
+ } USBXBLCState;
+ 
+ enum {
+@@ -150,37 +150,27 @@ static int xblc_get_sample_rate_for_index(unsigned int index)
+     return index < ARRAY_SIZE(sample_rates) ? sample_rates[index] : 0;
+ }
+ 
+-static SDL_AudioSpec xblc_get_audio_spec(USBXBLCState *s)
+-{
+-    SDL_AudioSpec spec = { .channels = 1,
+-                           .freq = s->sample_rate,
+-                           .format = SDL_AUDIO_S16LE };
+-    return spec;
+-}
+-
+-static void xblc_handle_reset(USBDevice *dev)
++static void xblc_audio_channel_update_format(USBXBLCState *s)
+ {
+-    USBXBLCState *s = USB_XBLC(dev);
+-
+-    DPRINTF("Reset");
+-
+     if (s->in != NULL) {
+-        SDL_ClearAudioStream(s->in);
++        xgrid_host_audio_set_format(s->in, 1, s->sample_rate);
+     }
+     if (s->out != NULL) {
+-        SDL_ClearAudioStream(s->out);
++        xgrid_host_audio_set_format(s->out, 1, s->sample_rate);
+     }
+ }
+ 
+-static void xblc_audio_channel_update_format(USBXBLCState *s)
++static void xblc_handle_reset(USBDevice *dev)
+ {
+-    SDL_AudioSpec spec = xblc_get_audio_spec(s);
++    USBXBLCState *s = USB_XBLC(dev);
++
++    DPRINTF("Reset");
+ 
+     if (s->in != NULL) {
+-        SDL_SetAudioStreamFormat(s->in, &spec, &spec);
++        xgrid_host_audio_clear(s->in);
+     }
+     if (s->out != NULL) {
+-        SDL_SetAudioStreamFormat(s->out, &spec, &spec);
++        xgrid_host_audio_clear(s->out);
+     }
+ }
+ 
+@@ -238,9 +228,9 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+             break;
+         }
+ 
+-        int available = SDL_GetAudioStreamAvailable(s->in);
++        int available = xgrid_host_audio_available(s->in);
+         if (available < 0) {
+-            DPRINTF("SDL_GetAudioStreamAvailable failed: %s", SDL_GetError());
++            DPRINTF("Host audio availability query failed");
+             break;
+         }
+ 
+@@ -248,17 +238,17 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+             s->sample_rate * XBLC_BYTES_PER_SAMPLE * XBLC_QUEUE_SIZE_MS / 1000;
+         if (available > max_queued_data) {
+             DPRINTF("Available data exceeded max threshold. Clearing stream.");
+-            SDL_ClearAudioStream(s->in);
++            xgrid_host_audio_clear(s->in);
+             available = 0;
+         }
+ 
+         for (size_t remaining = MIN(p->iov.size, available); remaining > 0;) {
+             uint8_t packet[XBLC_MAX_PACKET];
+ 
+-            int chunk_len = SDL_GetAudioStreamData(
++            int chunk_len = xgrid_host_audio_read(
+                 s->in, packet, MIN(sizeof(packet), remaining));
+             if (chunk_len < 0) {
+-                DPRINTF("SDL_GetAudioStreamData failed: %s", SDL_GetError());
++                DPRINTF("Host audio read failed");
+                 break;
+             } else if (chunk_len > 0) {
+                 usb_packet_copy(p, (void *)packet, chunk_len);
+@@ -276,9 +266,9 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+             break;
+         }
+         if (s->out != NULL) {
+-            if (!SDL_PutAudioStreamData(s->out, p->iov.iov->iov_base,
++            if (!xgrid_host_audio_write(s->out, p->iov.iov->iov_base,
+                                         p->iov.size)) {
+-                DPRINTF("SDL_PutAudioStreamData failed: %s", SDL_GetError());
++                DPRINTF("Host audio write failed");
+             }
+         }
+         break;
+@@ -294,22 +284,22 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+ 
+ static void xblc_audio_channel_init(USBXBLCState *s, bool capture, Error **errp)
+ {
+-    SDL_AudioStream **channel = capture ? &s->in : &s->out;
+-    SDL_AudioDeviceID devid = capture ? SDL_AUDIO_DEVICE_DEFAULT_RECORDING :
+-                                        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+-    SDL_AudioSpec spec = xblc_get_audio_spec(s);
++    XGridHostAudioStream **channel = capture ? &s->in : &s->out;
++    char error[256];
+ 
+     if (*channel != NULL) {
+-        SDL_DestroyAudioStream(*channel);
++        xgrid_host_audio_close(*channel);
+     }
+-    *channel = SDL_OpenAudioDeviceStream(devid, &spec, NULL, (void *)s);
++
++    *channel = xgrid_host_audio_open(
++        capture ? XGRID_HOST_AUDIO_CAPTURE : XGRID_HOST_AUDIO_PLAYBACK, 1,
++        s->sample_rate, error, sizeof(error));
+     if (*channel == NULL) {
+-        error_setg(errp, "Failed to open audio device stream: %s",
+-                   SDL_GetError());
++        error_setg(errp, "Failed to open audio device stream: %s", error);
+         return;
+     }
+ 
+-    SDL_ResumeAudioStreamDevice(*channel);
++    xgrid_host_audio_resume(*channel);
+ }
+ 
+ static void xblc_realize(USBDevice *dev, Error **errp)
+@@ -342,12 +332,12 @@ static void xblc_unrealize(USBDevice *dev)
+     USBXBLCState *s = USB_XBLC(dev);
+ 
+     if (s->in) {
+-        SDL_DestroyAudioStream(s->in);
++        xgrid_host_audio_close(s->in);
+         s->in = NULL;
+     }
+ 
+     if (s->out) {
+-        SDL_DestroyAudioStream(s->out);
++        xgrid_host_audio_close(s->out);
+         s->out = NULL;
+     }
+ }

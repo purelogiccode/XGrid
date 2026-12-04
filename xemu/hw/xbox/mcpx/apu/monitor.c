@@ -81,11 +81,6 @@ static void monitor_audio_callback(void *opaque, int avail)
 
 void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
 {
-    SDL_AudioSpec spec = {
-        .freq = 48000,
-        .format = SDL_AUDIO_S16LE,
-        .channels = 2,
-    };
     struct audsettings settings = {
         .freq = 48000,
         .nchannels = 2,
@@ -102,7 +97,7 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
     qemu_mutex_init(&d->monitor.audio_lock);
 
     /*
-     * Feed the selected QEMU backend from the APU mix. The SDL stream below
+     * Feed the selected QEMU backend from the APU mix. The host stream below
      * stays as a pacing clock and, if the QEMU voice cannot open, as the
      * audio fallback.
      */
@@ -124,36 +119,24 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
         warn_report_err(audio_err);
     }
 
-    if (!SDL_Init(SDL_INIT_AUDIO)) {
-        error_setg(errp, "SDL_Init failed: %s", SDL_GetError());
-        return;
-    }
-
-    d->monitor.stream = SDL_OpenAudioDeviceStream(
-        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    char error[256];
+    d->monitor.stream = xgrid_host_audio_open(
+        XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
     if (d->monitor.stream == NULL) {
-        error_setg(errp, "SDL_OpenAudioDeviceStream failed: %s",
-                   SDL_GetError());
+        error_setg(errp, "%s", error);
         return;
     }
 
-    SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(d->monitor.stream);
-
-    SDL_AudioSpec dev_spec;
-    int dev_buf_frames = 0;
-    int dev_drain_bytes = 0;
-    if (SDL_GetAudioDeviceFormat(dev, &dev_spec, &dev_buf_frames)) {
-        dev_drain_bytes = dev_buf_frames * spec.channels *
-                          SDL_AUDIO_BYTESIZE(spec.format) *
-                          spec.freq / dev_spec.freq;
-    }
+    int dev_buf_frames =
+        xgrid_host_audio_device_buffer_frames(d->monitor.stream);
+    int dev_drain_bytes = dev_buf_frames * 2 * sizeof(int16_t);
     int frame_bytes = sizeof(d->monitor.frame_buf);
     int drain = MAX(dev_drain_bytes, frame_bytes);
     d->monitor.queued_bytes_low = drain;
     d->monitor.queued_bytes_high = 3 * drain;
 
     /*
-     * When the QEMU voice carries the mix, the SDL stream is only a clock.
+     * When the QEMU voice carries the mix, the host stream is only a clock.
      * If the voice could not open, keep the old null/WAV silence rule.
      */
     const char *driver = audio_get_default_driver_name();
@@ -161,7 +144,7 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
         (strcmp(driver, "none") == 0 || strcmp(driver, "wav") == 0);
     d->monitor.muted = d->monitor.audio_voice != NULL || sink_is_silent;
 
-    SDL_ResumeAudioDevice(dev);
+    xgrid_host_audio_resume(d->monitor.stream);
 }
 
 void mcpx_apu_monitor_finalize(MCPXAPUState *d)
@@ -175,7 +158,7 @@ void mcpx_apu_monitor_finalize(MCPXAPUState *d)
     qemu_mutex_destroy(&d->monitor.audio_lock);
 
     if (d->monitor.stream) {
-        SDL_DestroyAudioStream(d->monitor.stream);
+        xgrid_host_audio_close(d->monitor.stream);
         d->monitor.stream = NULL;
     }
 }
@@ -212,9 +195,9 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
     if (d->monitor.stream) {
         float vu = d->monitor.muted ? 0.0f :
             pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
-        SDL_SetAudioStreamGain(d->monitor.stream, vu);
-        SDL_PutAudioStreamData(d->monitor.stream, d->monitor.frame_buf,
-                            sizeof(d->monitor.frame_buf));
+        xgrid_host_audio_set_gain(d->monitor.stream, vu);
+        xgrid_host_audio_write(d->monitor.stream, d->monitor.frame_buf,
+                               sizeof(d->monitor.frame_buf));
     }
 
     memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));

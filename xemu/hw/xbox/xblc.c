@@ -25,7 +25,7 @@
 #include "hw/usb.h"
 #include "hw/usb/desc.h"
 
-#include <SDL3/SDL.h>
+#include "xgrid-core/audio/xgrid-host-audio.h"
 
 /* #define DEBUG_XBLC */
 #ifdef DEBUG_XBLC
@@ -63,8 +63,8 @@ typedef struct USBXBLCState {
     USBDevice dev;
     uint16_t sample_rate;
 
-    SDL_AudioStream *in;
-    SDL_AudioStream *out;
+    XGridHostAudioStream *in;
+    XGridHostAudioStream *out;
 } USBXBLCState;
 
 enum {
@@ -150,12 +150,14 @@ static int xblc_get_sample_rate_for_index(unsigned int index)
     return index < ARRAY_SIZE(sample_rates) ? sample_rates[index] : 0;
 }
 
-static SDL_AudioSpec xblc_get_audio_spec(USBXBLCState *s)
+static void xblc_audio_channel_update_format(USBXBLCState *s)
 {
-    SDL_AudioSpec spec = { .channels = 1,
-                           .freq = s->sample_rate,
-                           .format = SDL_AUDIO_S16LE };
-    return spec;
+    if (s->in != NULL) {
+        xgrid_host_audio_set_format(s->in, 1, s->sample_rate);
+    }
+    if (s->out != NULL) {
+        xgrid_host_audio_set_format(s->out, 1, s->sample_rate);
+    }
 }
 
 static void xblc_handle_reset(USBDevice *dev)
@@ -165,22 +167,10 @@ static void xblc_handle_reset(USBDevice *dev)
     DPRINTF("Reset");
 
     if (s->in != NULL) {
-        SDL_ClearAudioStream(s->in);
+        xgrid_host_audio_clear(s->in);
     }
     if (s->out != NULL) {
-        SDL_ClearAudioStream(s->out);
-    }
-}
-
-static void xblc_audio_channel_update_format(USBXBLCState *s)
-{
-    SDL_AudioSpec spec = xblc_get_audio_spec(s);
-
-    if (s->in != NULL) {
-        SDL_SetAudioStreamFormat(s->in, &spec, &spec);
-    }
-    if (s->out != NULL) {
-        SDL_SetAudioStreamFormat(s->out, &spec, &spec);
+        xgrid_host_audio_clear(s->out);
     }
 }
 
@@ -238,9 +228,9 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
             break;
         }
 
-        int available = SDL_GetAudioStreamAvailable(s->in);
+        int available = xgrid_host_audio_available(s->in);
         if (available < 0) {
-            DPRINTF("SDL_GetAudioStreamAvailable failed: %s", SDL_GetError());
+            DPRINTF("Host audio availability query failed");
             break;
         }
 
@@ -248,17 +238,17 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
             s->sample_rate * XBLC_BYTES_PER_SAMPLE * XBLC_QUEUE_SIZE_MS / 1000;
         if (available > max_queued_data) {
             DPRINTF("Available data exceeded max threshold. Clearing stream.");
-            SDL_ClearAudioStream(s->in);
+            xgrid_host_audio_clear(s->in);
             available = 0;
         }
 
         for (size_t remaining = MIN(p->iov.size, available); remaining > 0;) {
             uint8_t packet[XBLC_MAX_PACKET];
 
-            int chunk_len = SDL_GetAudioStreamData(
+            int chunk_len = xgrid_host_audio_read(
                 s->in, packet, MIN(sizeof(packet), remaining));
             if (chunk_len < 0) {
-                DPRINTF("SDL_GetAudioStreamData failed: %s", SDL_GetError());
+                DPRINTF("Host audio read failed");
                 break;
             } else if (chunk_len > 0) {
                 usb_packet_copy(p, (void *)packet, chunk_len);
@@ -276,9 +266,9 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
             break;
         }
         if (s->out != NULL) {
-            if (!SDL_PutAudioStreamData(s->out, p->iov.iov->iov_base,
+            if (!xgrid_host_audio_write(s->out, p->iov.iov->iov_base,
                                         p->iov.size)) {
-                DPRINTF("SDL_PutAudioStreamData failed: %s", SDL_GetError());
+                DPRINTF("Host audio write failed");
             }
         }
         break;
@@ -294,22 +284,22 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
 
 static void xblc_audio_channel_init(USBXBLCState *s, bool capture, Error **errp)
 {
-    SDL_AudioStream **channel = capture ? &s->in : &s->out;
-    SDL_AudioDeviceID devid = capture ? SDL_AUDIO_DEVICE_DEFAULT_RECORDING :
-                                        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
-    SDL_AudioSpec spec = xblc_get_audio_spec(s);
+    XGridHostAudioStream **channel = capture ? &s->in : &s->out;
+    char error[256];
 
     if (*channel != NULL) {
-        SDL_DestroyAudioStream(*channel);
+        xgrid_host_audio_close(*channel);
     }
-    *channel = SDL_OpenAudioDeviceStream(devid, &spec, NULL, (void *)s);
+
+    *channel = xgrid_host_audio_open(
+        capture ? XGRID_HOST_AUDIO_CAPTURE : XGRID_HOST_AUDIO_PLAYBACK, 1,
+        s->sample_rate, error, sizeof(error));
     if (*channel == NULL) {
-        error_setg(errp, "Failed to open audio device stream: %s",
-                   SDL_GetError());
+        error_setg(errp, "Failed to open audio device stream: %s", error);
         return;
     }
 
-    SDL_ResumeAudioStreamDevice(*channel);
+    xgrid_host_audio_resume(*channel);
 }
 
 static void xblc_realize(USBDevice *dev, Error **errp)
@@ -342,12 +332,12 @@ static void xblc_unrealize(USBDevice *dev)
     USBXBLCState *s = USB_XBLC(dev);
 
     if (s->in) {
-        SDL_DestroyAudioStream(s->in);
+        xgrid_host_audio_close(s->in);
         s->in = NULL;
     }
 
     if (s->out) {
-        SDL_DestroyAudioStream(s->out);
+        xgrid_host_audio_close(s->out);
         s->out = NULL;
     }
 }

@@ -23,7 +23,6 @@
 
 #include "qemu/osdep.h"
 #include <math.h>
-#include <SDL3/SDL.h>
 #include "hw/hw.h"
 #include "hw/pci/pci.h"
 #include "hw/pci/pci_device.h"
@@ -36,6 +35,7 @@
 #include "qemu/timer.h"
 #include "system/runstate.h"
 #include "ui/xemu-settings.h"
+#include "xgrid-core/audio/xgrid-host-audio.h"
 
 #include "trace.h"
 #include "apu.h"
@@ -120,7 +120,7 @@ typedef struct MCPXAPUState {
     struct {
         McpxApuDebugMonitorPoint point;
         int16_t frame_buf[256][2]; // 1 EP frame (0x400 bytes)
-        SDL_AudioStream *stream;
+        XGridHostAudioStream *stream;
         int queued_bytes_low, queued_bytes_high;
         bool muted;
         AudioBackend *audio_be;

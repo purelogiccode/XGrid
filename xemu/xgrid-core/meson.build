@@ -76,6 +76,10 @@ system_ss.add(files('lifecycle/xgrid-lifecycle.c'))
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 
+# Host audio streams for the APU monitor and USB audio capture. The QEMU mixer
+# and its device backends stay the emulated audio path.
+system_ss.add(files('audio/xgrid-host-audio.c'))
+
 # Renderer-neutral frame surface and the presentation sink contract.
 system_ss.add(files(
   'display/xgrid-frame.c',

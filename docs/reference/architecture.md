@@ -389,10 +389,11 @@ attachment.
 The MCPX APU mixes the guest voices and DSP output. The monitor stores each
 5.3 ms frame in a small ring buffer; QEMU audio drains it on the main loop and
 writes it to the selected backend (WASAPI, DirectSound, PulseAudio and so on).
-The monitor's SDL stream stays open as a pacing clock and is muted while the
-QEMU voice is active, so the selected backend is the only host output. If the
-QEMU voice cannot open, the SDL stream is the fallback. Null and WAV never open
-a speaker path; WAV receives the same mix.
+The monitor's host audio stream (`xgrid-core/audio/xgrid-host-audio.c`) stays
+open as a pacing clock and is muted while the QEMU voice is active, so the
+selected backend is the only host output. If the QEMU voice cannot open, the
+host stream is the fallback. Null and WAV never open a speaker path; WAV
+receives the same mix.
 
 ## Headless display sink
 

@@ -177,7 +177,7 @@ static void throttle(MCPXAPUState *d)
     int queued_bytes = -1;
 
     if (d->monitor.stream) {
-        queued_bytes = SDL_GetAudioStreamQueued(d->monitor.stream);
+        queued_bytes = xgrid_host_audio_queued(d->monitor.stream);
         if (queued_bytes >= 0) {
             throttle_record_queue(d, queued_bytes);
         }
@@ -186,7 +186,7 @@ static void throttle(MCPXAPUState *d)
             if (d->pause_requested) {
                 break;
             }
-            queued_bytes = SDL_GetAudioStreamQueued(d->monitor.stream);
+            queued_bytes = xgrid_host_audio_queued(d->monitor.stream);
         }
     }
 

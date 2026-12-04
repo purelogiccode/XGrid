@@ -481,10 +481,15 @@ the oracle tests still compare both implementations.
       subsurface behind it.
       *Status:* not started. Both paths live under `ui/`; `xemu/host/` is
       QEMU's CPU host headers, not this abstraction.
-- [ ] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one
+- [~] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one
       device interface; the QEMU mixer stays.
-      *Status:* not started. The backends are QEMU audio drivers under
-      `xemu/audio/`.
+      *Status:* `xgrid-core/audio/xgrid-host-audio.*` is the host stream
+      interface. The APU monitor's pacing clock and the Xbox Live Communicator
+      headset use it, so `hw/` no longer includes SDL for audio. The QEMU mixer
+      and the WASAPI/DirectSound/SDL/WAV device backends still use their
+      existing QEMU audio driver interface; moving device selection/opening
+      behind the host interface and retiring the remaining audio globals
+      remains.
 - [ ] **F3. `host/input`.** One shared-memory transport on all platforms and
       one pad interface; XInput/SDL are implementations, not branches in the
       sink.
@@ -495,12 +500,13 @@ the oracle tests still compare both implementations.
       `<windows.h>`, `<X11/*>`, `<Cocoa/*>` or `<SDL3/*>` outside `host/`.
       *Status:* `.github/scripts/host_include_check.py` scans `hw/` and
       `system/`, ignores comments, and fails on a new platform include or a
-      stale baseline entry; the native-core CI job runs it. Five existing SDL
+      stale baseline entry; the native-core CI job runs it. Three existing SDL
       includes are recorded in `.github/scripts/host-include-baseline.json`
-      (APU monitor and USB audio capture, the macOS GL debug loader, the
-      vendored offscreen GL helper and `system/main.c`). The remaining work is
-      to move those call sites behind `host/audio`, `host/window` and the GL
-      loader, then empty the baseline.
+      (the macOS GL debug loader, the vendored offscreen GL helper and
+      `system/main.c`). The APU monitor and USB headset no longer include SDL;
+      the remaining work is to move the GL debug/offscreen call sites behind the
+      GL loader and the entry point behind `host/window`, then empty the
+      baseline.
 
 **Acceptance:** a Linux build compiles with no Windows SDK include path and
 vice versa; the check fails on a violation.
@@ -565,7 +571,7 @@ vice versa; the check fails on a violation.
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | E1, E2 | — | E3–E4 |
-| F. Host isolation | — | F4 (gate with five recorded SDL exceptions) | F1–F3 |
+| F. Host isolation | — | F4 (gate with three recorded SDL exceptions) | F1–F3 |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 

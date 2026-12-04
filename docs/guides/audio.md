@@ -3,9 +3,9 @@
 The core emulates the Xbox MCPX APU, its voice processor and the guest DSP
 microcode. XGrid exposes the host sink, backend and output device; the
 emulation itself is part of the core. The APU's mixed output is fed to the
-selected backend through QEMU's audio mixer. The monitor's SDL stream remains
-as a pacing clock and is muted whenever the backend voice opens; it is only an
-audio fallback if that voice cannot open.
+selected backend through QEMU's audio mixer. The monitor's host audio stream
+remains as a pacing clock and is muted whenever the backend voice opens; it is
+only an audio fallback if that voice cannot open.
 
 ## Host audio backends
 
@@ -57,8 +57,8 @@ queued frames and underrun count while a game runs; the core log records the
 endpoint.
 
 **Null (no output)** and **WAV capture** keep the APU mix out of the host
-speakers; WAV capture writes it to `audio.wav`. Neither leaks through the SDL
-monitor stream.
+speakers; WAV capture writes it to `audio.wav`. Neither leaks through the APU
+monitor's host stream.
 
 The device name cannot contain a comma; QEMU uses commas to separate audio
 options.

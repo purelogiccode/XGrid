@@ -29,6 +29,7 @@ xemu/
 | `block/xgridzar.c` | ZArchive block driver; decodes zstd blocks, exposes an entry-form `.iso`, and synthesizes XDVDFS for file-tree archives. |
 | `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE certificate identity over any disc driver plus FATX directory listings, returned as JSON. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
+| `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
@@ -73,9 +74,10 @@ python .github/scripts/host_include_check.py
 It fails on a new include and on a baseline entry that no longer exists; its
 unit test is `.github/scripts/test_host_include_check.py`.
 `.github/scripts/host-include-baseline.json` records the remaining SDL leaks
-(APU monitor and USB audio capture, the macOS GL debug loader, the vendored
-offscreen GL helper and the SDL `main()` wrapper in `system/main.c`); the list
-can only shrink. The native-core CI job runs the same check.
+(the macOS GL debug loader, the vendored offscreen GL helper and the SDL
+`main()` wrapper in `system/main.c`); the APU monitor and USB headset now use
+the host audio stream interface. The list can only shrink. The native-core CI
+job runs the same check.
 
 ## Renderers
 
