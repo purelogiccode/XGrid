@@ -151,10 +151,10 @@ validates the request and runs the same handler the loopback control channel
 uses. A command declares CALLER or MAIN; a MAIN command is scheduled on the core
 main loop when the caller is another thread. A MAIN command called after the
 machine has stopped returns `not running` instead of queueing work with no loop
-to run it. Playback, snapshot, disc, memory-card, media, statistics, recording,
-replay, input-recording, guest-memory and presentation operations are command-
-backed; their flat exports remain as shims for older shells. The paused-state
-query remains direct. Fullscreen is a command-only operation: it sets an atomic
+to run it. The in-process shell and the loopback channel use the dispatcher for
+playback, snapshot, disc, memory-card, media, statistics, recording, replay,
+input-recording and presentation operations; their flat exports remain as shims
+for older shells. The paused-state query remains direct. Fullscreen is a command-only operation: it sets an atomic
 request that the window loop applies on the window thread, so SDL is never
 called off-thread.
 

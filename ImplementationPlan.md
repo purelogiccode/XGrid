@@ -491,12 +491,13 @@ transport is a codec over the same dispatcher.
 - [~] **A3. In-process transport.** `xgrid_core_command(request, response)` plus
       a small lifecycle set (`start`, `stop`, `join`) is the target. Keep the
       old exports as thin shims for one release.
-      *Status:* **not complete.** The header exports 68 functions. Recording,
-      replay, input recording, guest memory, snapshots, disc, XMU, media and
-      the live presentation settings now have command IDs; the remaining
-      flat-only surface is the crash directory, event callback, `get_stats_ex`
-      and the in-process memory fast path. Finish the migration, update
-      `abi-baseline.json`, and then delete the shims.
+      *Status:* **close.** The in-process shell now routes playback,
+      presentation, recording, replay, input recording, snapshots, disc, XMU
+      and statistics through the command dispatcher; the flat exports remain as
+      fallbacks for older cores. The remaining flat-only surface is the crash
+      directory, the event callback, the lifecycle calls and the in-process
+      guest-memory fast path. Delete the shims after one release and update
+      `abi-baseline.json`.
 - [x] **A4. Loopback transport.** `xgrid-control.c` decodes text lines into A2
       requests instead of its own `strcmp` ladder. Token handshake and port
       file preserved. Every command (`PING`, `PAUSE`, `STEP`, `SPEED`,
@@ -760,9 +761,11 @@ screenshot comparison are already in the product path.
 ### 3.4 Current core state
 
 - One native core, two hosts: in-process DLL and separate process, one command
-  registry and one event ring. Both expose playback, snapshots, disc, memory
-  units, recording, replay, input recording, guest memory and live presentation
-  settings; the separate process chunks memory transfers into 8 KiB requests.
+  registry and one event ring. The in-process shell now routes its feature calls
+  through the dispatcher, and both hosts expose playback, snapshots, disc,
+  memory units, recording, replay, input recording, guest memory and live
+  presentation settings; the separate process chunks memory transfers into
+  8 KiB requests.
 - `xemu_run()` is a thin adapter over parse/configure/create/run/stop; the host
   callbacks still live in `ui/xemu.c`.
 - Presentation is renderer-neutral and windowed. A Vulkan launch initializes no

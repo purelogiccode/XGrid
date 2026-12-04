@@ -23,7 +23,56 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
 {
     private const string LibraryFileName = "xgrid_core.dll";
     private const uint ProtocolVersion = 1;
+    private const int CommandUnknown = 2;
+    private const uint PauseCommandId = 1;
+    private const uint StepCommandId = 2;
+    private const uint SpeedGetCommandId = 3;
+    private const uint SpeedSetCommandId = 4;
+    private const uint ScreenshotCommandId = 5;
+    private const uint StatsCommandId = 7;
+    private const uint StatsSubscribeCommandId = 9;
+    private const uint SnapshotRefreshCommandId = 10;
+    private const uint SnapshotStatusCommandId = 11;
+    private const uint SnapshotCountCommandId = 12;
+    private const uint SnapshotErrorCommandId = 13;
+    private const uint SnapshotNameCommandId = 14;
+    private const uint SnapshotSaveCommandId = 15;
+    private const uint SnapshotLoadCommandId = 16;
+    private const uint SnapshotDeleteCommandId = 17;
+    private const uint DiscLoadCommandId = 20;
+    private const uint DiscEjectCommandId = 21;
+    private const uint DiscStatusCommandId = 22;
+    private const uint DiscErrorCommandId = 23;
+    private const uint XmuStatusCommandId = 30;
+    private const uint XmuErrorCommandId = 31;
+    private const uint XmuAttachCommandId = 32;
+    private const uint XmuDetachCommandId = 33;
+    private const uint XmuAttachedCommandId = 34;
+    private const uint XmuPathCommandId = 35;
     private const uint WindowFullscreenCommandId = 50;
+    private const uint RecordStartCommandId = 70;
+    private const uint RecordStopCommandId = 71;
+    private const uint RecordStatusCommandId = 72;
+    private const uint RecordErrorCommandId = 73;
+    private const uint ReplayStartCommandId = 75;
+    private const uint ReplayStopCommandId = 76;
+    private const uint ReplayStatusCommandId = 77;
+    private const uint ReplayCountCommandId = 78;
+    private const uint ReplaySaveCommandId = 79;
+    private const uint InputRecordStartCommandId = 80;
+    private const uint InputRecordStopCommandId = 81;
+    private const uint InputRecordStateCommandId = 82;
+    private const uint InputPlayStartCommandId = 83;
+    private const uint InputPlayStopCommandId = 84;
+    private const uint InputPlayStateCommandId = 85;
+    private const uint InputErrorCommandId = 86;
+    private const uint PresentFilterCommandId = 100;
+    private const uint PresentFpsLimitCommandId = 101;
+    private const uint PresentFpsOverlayCommandId = 102;
+    private const uint PresentDiagnosticCommandId = 103;
+    private const uint PresentFrameSkipCommandId = 104;
+    private const uint PresentColorCommandId = 105;
+    private const uint PresentGeometryCommandId = 106;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int StartDelegate(
@@ -527,7 +576,14 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the core accepted the value.</returns>
     public bool SetPresentationFilter(int filter)
     {
-        return _setPresentFilter is not null && _setPresentFilter(filter) == 0;
+        int status = SendCommand(PresentFilterCommandId, 1, filter, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value == 0;
+        }
+
+        return status == CommandUnknown && _setPresentFilter is not null
+            && _setPresentFilter(filter) == 0;
     }
 
     /// <summary>Turns the core-drawn frame-rate overlay on or off.</summary>
@@ -535,7 +591,13 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the running core supports the overlay.</returns>
     public bool SetFpsOverlay(bool enabled)
     {
-        if (_setFpsOverlay is null)
+        int status = SendCommand(PresentFpsOverlayCommandId, 1, enabled ? 1 : 0, out _);
+        if (status == 0)
+        {
+            return true;
+        }
+
+        if (status != CommandUnknown || _setFpsOverlay is null)
         {
             return false;
         }
@@ -549,7 +611,13 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the running core supports the overlay.</returns>
     public bool SetDiagnosticOverlay(bool enabled)
     {
-        if (_setDiagnosticOverlay is null)
+        int status = SendCommand(PresentDiagnosticCommandId, 1, enabled ? 1 : 0, out _);
+        if (status == 0)
+        {
+            return true;
+        }
+
+        if (status != CommandUnknown || _setDiagnosticOverlay is null)
         {
             return false;
         }
@@ -563,7 +631,13 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the running core accepted the value.</returns>
     public bool SetFrameRateLimit(int fps)
     {
-        return _setFpsLimit is not null && _setFpsLimit(fps) == 0;
+        int status = SendCommand(PresentFpsLimitCommandId, 1, fps, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value == 0;
+        }
+
+        return status == CommandUnknown && _setFpsLimit is not null && _setFpsLimit(fps) == 0;
     }
 
     /// <summary>Enables or disables dropping missed presentation deadlines.</summary>
@@ -571,7 +645,13 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the running core supports frame skipping.</returns>
     public bool SetFrameSkip(bool enabled)
     {
-        if (_setFrameSkip is null)
+        int status = SendCommand(PresentFrameSkipCommandId, 1, enabled ? 1 : 0, out _);
+        if (status == 0)
+        {
+            return true;
+        }
+
+        if (status != CommandUnknown || _setFrameSkip is null)
         {
             return false;
         }
@@ -584,7 +664,20 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the running core accepted the values.</returns>
     public bool SetColorAdjust(int brightness, int contrast, int saturation, int gamma)
     {
-        return _setColorAdjust is not null
+        int status = SendCommand(
+            PresentColorCommandId,
+            4,
+            brightness,
+            contrast,
+            saturation,
+            gamma,
+            out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value == 0;
+        }
+
+        return status == CommandUnknown && _setColorAdjust is not null
             && _setColorAdjust(brightness, contrast, saturation, gamma) == 0;
     }
 
@@ -592,7 +685,16 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the running core accepted the values.</returns>
     public bool SetGeometry(bool integerScale, int overscan)
     {
-        return _setGeometry is not null && _setGeometry(integerScale ? 1 : 0, overscan) == 0;
+        int status = SendCommand(
+            PresentGeometryCommandId, 2, integerScale ? 1 : 0, overscan,
+            out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value == 0;
+        }
+
+        return status == CommandUnknown && _setGeometry is not null
+            && _setGeometry(integerScale ? 1 : 0, overscan) == 0;
     }
 
     /// <summary>Largest read or write the core accepts in one request.</summary>
@@ -711,7 +813,14 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the running core accepted the request.</returns>
     public bool RequestScreenshot()
     {
-        return _requestScreenshot is not null && _requestScreenshot() == 0;
+        int status = SendCommand(ScreenshotCommandId, 0, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value == 0;
+        }
+
+        return status == CommandUnknown && _requestScreenshot is not null
+            && _requestScreenshot() == 0;
     }
 
     /// <summary>Reads the running machine's diagnostic counters.</summary>
@@ -719,6 +828,12 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the core filled the snapshot.</returns>
     public bool TryGetStatistics(out CoreStatistics stats)
     {
+        if (TryGetExtendedStatistics(out ExtendedCoreStatistics extended))
+        {
+            stats = extended.ToCoreStatistics();
+            return true;
+        }
+
         if (_disposed || _getStats is null)
         {
             stats = default;
@@ -739,6 +854,25 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             return false;
         }
 
+        if (_command is not null)
+        {
+            int status = SendCommand(StatsCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                ExtendedCoreStatistics extended = CommandStruct<ExtendedCoreStatistics>(result);
+                if (extended.StructSize >= Marshal.SizeOf<ExtendedCoreStatistics>()
+                    && extended.Version >= 2)
+                {
+                    stats = extended;
+                    return true;
+                }
+            }
+            else if (status != CommandUnknown)
+            {
+                return false;
+            }
+        }
+
         if (_getExtendedStats is { } get)
         {
             stats.StructSize = (uint)Marshal.SizeOf<ExtendedCoreStatistics>();
@@ -753,8 +887,14 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>True when the core accepted the interval.</returns>
     public bool TrySubscribeStatistics(int intervalMs)
     {
-        return !_disposed && _statsSubscribe is not null &&
-               _statsSubscribe(intervalMs) == 0;
+        int status = SendCommand(StatsSubscribeCommandId, 1, intervalMs, out _);
+        if (status == 0)
+        {
+            return true;
+        }
+
+        return status == CommandUnknown && !_disposed && _statsSubscribe is not null
+            && _statsSubscribe(intervalMs) == 0;
     }
 
     /// <summary>Starts a live core-side recording.</summary>
@@ -763,20 +903,49 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="quality">Encoder quality, 1 to 100.</param>
     public int RecordStart(string path, int fps, int quality)
     {
-        return _disposed || _recordStart is null ? -1 : _recordStart(path, fps, quality);
+        int status = SendCommand(
+            RecordStartCommandId, 2, fps, quality, text: path,
+            out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _recordStart is not null
+            ? _recordStart(path, fps, quality)
+            : -1;
     }
 
     /// <summary>Stops and finalizes the live recording, if any.</summary>
     public void RecordStop()
     {
-        if (!_disposed)
+        int status = SendCommand(RecordStopCommandId, 0, out _);
+        if (status == 0)
+        {
+            return;
+        }
+
+        if (status == CommandUnknown && !_disposed)
         {
             _recordStop?.Invoke();
         }
     }
 
     /// <summary>Gets a value indicating whether a live recording is active.</summary>
-    public bool IsRecording => !_disposed && _recordIsActive?.Invoke() == 1;
+    public bool IsRecording
+    {
+        get
+        {
+            int status = SendCommand(RecordStatusCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return result.Value == 1;
+            }
+
+            return status == CommandUnknown && !_disposed
+                && _recordIsActive?.Invoke() == 1;
+        }
+    }
 
     /// <summary>Starts or replaces the in-memory instant-replay ring.</summary>
     /// <param name="seconds">Seconds of history to keep, 1 to 120.</param>
@@ -784,67 +953,175 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="quality">Encoder quality, 1 to 100.</param>
     public int ReplayStart(int seconds, int fps, int quality)
     {
-        return _disposed || _replayStart is null ? -1 : _replayStart(seconds, fps, quality);
+        int status = SendCommand(
+            ReplayStartCommandId, 3, seconds, fps, quality,
+            out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _replayStart is not null
+            ? _replayStart(seconds, fps, quality)
+            : -1;
     }
 
     /// <summary>Drops the instant-replay ring and its frames.</summary>
     public void ReplayStop()
     {
-        if (!_disposed)
+        int status = SendCommand(ReplayStopCommandId, 0, out _);
+        if (status == 0)
+        {
+            return;
+        }
+
+        if (status == CommandUnknown && !_disposed)
         {
             _replayStop?.Invoke();
         }
     }
 
     /// <summary>Gets a value indicating whether the replay ring is collecting frames.</summary>
-    public bool IsReplayActive => !_disposed && _replayIsActive?.Invoke() == 1;
+    public bool IsReplayActive
+    {
+        get
+        {
+            int status = SendCommand(ReplayStatusCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return result.Value == 1;
+            }
+
+            return status == CommandUnknown && !_disposed
+                && _replayIsActive?.Invoke() == 1;
+        }
+    }
 
     /// <summary>Gets the number of frames currently buffered for replay.</summary>
-    public int ReplayFrameCount => _disposed || _replayFrameCount is null ? 0 : _replayFrameCount();
+    public int ReplayFrameCount
+    {
+        get
+        {
+            int status = SendCommand(ReplayCountCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return result.Value;
+            }
+
+            return status == CommandUnknown && !_disposed && _replayFrameCount is not null
+                ? _replayFrameCount()
+                : 0;
+        }
+    }
 
     /// <summary>Writes the current replay ring using the core's container.</summary>
     /// <param name="path">Destination video path.</param>
     public int ReplaySave(string path)
     {
-        return _disposed || _replaySave is null ? -1 : _replaySave(path);
+        int status = SendCommand(ReplaySaveCommandId, 0, text: path, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _replaySave is not null
+            ? _replaySave(path)
+            : -1;
     }
 
     /// <summary>Gets the last recording or replay error, or an empty string.</summary>
-    public string RecordError =>
-        _disposed || _recordError is null ? string.Empty : Marshal.PtrToStringUTF8(_recordError()) ?? string.Empty;
+    public string RecordError
+    {
+        get
+        {
+            int status = SendCommand(RecordErrorCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return CommandText(result);
+            }
+
+            return status == CommandUnknown && !_disposed && _recordError is not null
+                ? Marshal.PtrToStringUTF8(_recordError()) ?? string.Empty
+                : string.Empty;
+        }
+    }
 
     /// <summary>Starts recording the core's input stream.</summary>
     /// <param name="path">Destination input-recording path.</param>
     /// <returns>0 when started; a negative ABI status otherwise.</returns>
     public int InputRecordStart(string path)
     {
-        return _disposed || _inputRecordStart is null ? -1 : _inputRecordStart(path);
+        int status = SendCommand(
+            InputRecordStartCommandId, 0, text: path, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _inputRecordStart is not null
+            ? _inputRecordStart(path)
+            : -1;
     }
 
     /// <summary>Stops and finalizes the input recording, if any.</summary>
     public void InputRecordStop()
     {
-        if (!_disposed)
+        int status = SendCommand(InputRecordStopCommandId, 0, out _);
+        if (status == 0)
+        {
+            return;
+        }
+
+        if (status == CommandUnknown && !_disposed)
         {
             _inputRecordStop?.Invoke();
         }
     }
 
     /// <summary>Gets a value indicating whether an input recording is active.</summary>
-    public bool IsInputRecording => !_disposed && _inputRecordState?.Invoke() == 1;
+    public bool IsInputRecording
+    {
+        get
+        {
+            int status = SendCommand(
+                InputRecordStateCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return result.Value == 1;
+            }
+
+            return status == CommandUnknown && !_disposed
+                && _inputRecordState?.Invoke() == 1;
+        }
+    }
 
     /// <summary>Starts replaying an input-recording file.</summary>
     /// <param name="path">Input recording written by the core.</param>
     /// <returns>0 when started; a negative ABI status otherwise.</returns>
     public int InputPlayStart(string path)
     {
-        return _disposed || _inputPlayStart is null ? -1 : _inputPlayStart(path);
+        int status = SendCommand(
+            InputPlayStartCommandId, 0, text: path, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _inputPlayStart is not null
+            ? _inputPlayStart(path)
+            : -1;
     }
 
     /// <summary>Stops the input replay, if any.</summary>
     public void InputPlayStop()
     {
-        if (!_disposed)
+        int status = SendCommand(InputPlayStopCommandId, 0, out _);
+        if (status == 0)
+        {
+            return;
+        }
+
+        if (status == CommandUnknown && !_disposed)
         {
             _inputPlayStop?.Invoke();
         }
@@ -855,12 +1132,21 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     {
         get
         {
-            if (_disposed || _inputPlayState is null)
+            int status = SendCommand(InputPlayStateCommandId, 0, out NativeCommandResult result);
+            int state;
+            if (status == 0)
+            {
+                state = result.Value;
+            }
+            else if (status == CommandUnknown && !_disposed && _inputPlayState is not null)
+            {
+                state = _inputPlayState();
+            }
+            else
             {
                 return CoreInputPlayState.Idle;
             }
 
-            int state = _inputPlayState();
             return Enum.IsDefined(typeof(CoreInputPlayState), state)
                 ? (CoreInputPlayState)state
                 : CoreInputPlayState.Idle;
@@ -868,8 +1154,21 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     }
 
     /// <summary>Gets the last input recording or replay error, or an empty string.</summary>
-    public string InputRecordingError =>
-        _disposed || _inputError is null ? string.Empty : Marshal.PtrToStringUTF8(_inputError()) ?? string.Empty;
+    public string InputRecordingError
+    {
+        get
+        {
+            int status = SendCommand(InputErrorCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return CommandText(result);
+            }
+
+            return status == CommandUnknown && !_disposed && _inputError is not null
+                ? Marshal.PtrToStringUTF8(_inputError()) ?? string.Empty
+                : string.Empty;
+        }
+    }
 
     /// <summary>
     /// Loads the core DLL when it exists beside the executable, returning null
@@ -1003,24 +1302,58 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="paused">True to pause, false to resume.</param>
     public int SetPaused(bool paused)
     {
-        return _disposed || _setPaused is null ? -1 : _setPaused(paused ? 1 : 0);
+        int status = SendCommand(PauseCommandId, 1, paused ? 1 : 0, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _setPaused is not null
+            ? _setPaused(paused ? 1 : 0)
+            : -1;
     }
 
     /// <summary>Queues one frame step while paused (0 accepted, negative refused).</summary>
     public int StepFrame()
     {
-        return _disposed || _frameStep is null ? -1 : _frameStep();
+        int status = SendCommand(StepCommandId, 0, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _frameStep is not null ? _frameStep() : -1;
     }
 
     /// <summary>Sets the presentation pace (1 is real time); 0 accepted, negative refused.</summary>
     /// <param name="multiplier">Speed multiplier from 1 to 8.</param>
     public int SetSpeed(int multiplier)
     {
-        return _disposed || _setSpeed is null ? -1 : _setSpeed(multiplier);
+        int status = SendCommand(SpeedSetCommandId, 1, multiplier, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _setSpeed is not null
+            ? _setSpeed(multiplier)
+            : -1;
     }
 
     /// <summary>Gets the current presentation pace (1 is real time).</summary>
-    public int Speed => _disposed || _getSpeed is null ? 1 : _getSpeed();
+    public int Speed
+    {
+        get
+        {
+            int status = SendCommand(SpeedGetCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return result.Value;
+            }
+
+            return status == CommandUnknown && _getSpeed is not null ? _getSpeed() : 1;
+        }
+    }
 
     /// <summary>
     /// Queues a fullscreen change for the core's own game window through the
@@ -1030,19 +1363,12 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <returns>0 when queued, or a negative value when the core refused it.</returns>
     public int RequestFullscreen(int mode)
     {
-        if (_disposed || _command is null || mode is < 0 or > 2)
+        if (mode is < 0 or > 2)
         {
             return -1;
         }
 
-        var command = new NativeCommand
-        {
-            Version = ProtocolVersion,
-            Id = WindowFullscreenCommandId,
-            Argc = 1,
-            Arg0 = mode,
-        };
-        int status = _command(ref command, out NativeCommandResult result);
+        int status = SendCommand(WindowFullscreenCommandId, 1, mode, out NativeCommandResult result);
         return status == 0 ? result.Value : -1;
     }
 
@@ -1050,21 +1376,58 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="path">ISO/XISO, CHD or ZArchive image.</param>
     public int DiscLoad(string path)
     {
-        return _disposed || _discLoad is null ? -1 : _discLoad(path);
+        int status = SendCommand(DiscLoadCommandId, 0, text: path, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _discLoad is not null ? _discLoad(path) : -1;
     }
 
     /// <summary>Queues a disc eject (0 accepted, negative refused).</summary>
     public int DiscEject()
     {
-        return _disposed || _discEject is null ? -1 : _discEject();
+        int status = SendCommand(DiscEjectCommandId, 0, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _discEject is not null ? _discEject() : -1;
     }
 
     /// <summary>Gets the last disc request's state.</summary>
-    public int DiscStatus => _disposed || _discStatus is null ? 0 : _discStatus();
+    public int DiscStatus
+    {
+        get
+        {
+            int status = SendCommand(DiscStatusCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return result.Value;
+            }
+
+            return status == CommandUnknown && _discStatus is not null ? _discStatus() : 0;
+        }
+    }
 
     /// <summary>Gets the last disc request's error text, or an empty string.</summary>
-    public string DiscError =>
-        _disposed || _discError is null ? string.Empty : Marshal.PtrToStringUTF8(_discError()) ?? string.Empty;
+    public string DiscError
+    {
+        get
+        {
+            int status = SendCommand(DiscErrorCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return CommandText(result);
+            }
+
+            return status == CommandUnknown && _discError is not null
+                ? Marshal.PtrToStringUTF8(_discError()) ?? string.Empty
+                : string.Empty;
+        }
+    }
 
     /// <summary>Queues attachment of a memory-unit image (0 accepted, negative refused).</summary>
     /// <param name="player">Controller port, 0 to 3.</param>
@@ -1072,7 +1435,17 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="path">Writable FATX image.</param>
     public int XmuAttach(int player, int slot, string path)
     {
-        return _disposed || _xmuAttach is null ? -1 : _xmuAttach(player, slot, path);
+        int status = SendCommand(
+            XmuAttachCommandId, 2, player, slot, text: path,
+            out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _xmuAttach is not null
+            ? _xmuAttach(player, slot, path)
+            : -1;
     }
 
     /// <summary>Queues detachment of a memory unit (0 accepted, negative refused).</summary>
@@ -1080,22 +1453,65 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="slot">Expansion slot, 0 or 1.</param>
     public int XmuDetach(int player, int slot)
     {
-        return _disposed || _xmuDetach is null ? -1 : _xmuDetach(player, slot);
+        int status = SendCommand(
+            XmuDetachCommandId, 2, player, slot, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _xmuDetach is not null
+            ? _xmuDetach(player, slot)
+            : -1;
     }
 
     /// <summary>Gets the last memory-unit request's state.</summary>
-    public int XmuStatus => _disposed || _xmuStatus is null ? 0 : _xmuStatus();
+    public int XmuStatus
+    {
+        get
+        {
+            int status = SendCommand(XmuStatusCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return result.Value;
+            }
+
+            return status == CommandUnknown && _xmuStatus is not null ? _xmuStatus() : 0;
+        }
+    }
 
     /// <summary>Gets the last memory-unit request's error text, or an empty string.</summary>
-    public string XmuError =>
-        _disposed || _xmuError is null ? string.Empty : Marshal.PtrToStringUTF8(_xmuError()) ?? string.Empty;
+    public string XmuError
+    {
+        get
+        {
+            int status = SendCommand(XmuErrorCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
+            {
+                return CommandText(result);
+            }
+
+            return status == CommandUnknown && _xmuError is not null
+                ? Marshal.PtrToStringUTF8(_xmuError()) ?? string.Empty
+                : string.Empty;
+        }
+    }
 
     /// <summary>Reports whether a memory-unit slot holds a card (1 yes, 0 no, -1 invalid).</summary>
     /// <param name="player">Controller port, 0 to 3.</param>
     /// <param name="slot">Expansion slot, 0 or 1.</param>
     public int XmuAttached(int player, int slot)
     {
-        return _disposed || _xmuAttached is null ? -1 : _xmuAttached(player, slot);
+        int status = SendCommand(
+            XmuAttachedCommandId, 2, player, slot, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _xmuAttached is not null
+            ? _xmuAttached(player, slot)
+            : -1;
     }
 
     /// <summary>Gets an attached card's image path, or an empty string.</summary>
@@ -1103,7 +1519,14 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="slot">Expansion slot, 0 or 1.</param>
     public string XmuPath(int player, int slot)
     {
-        if (_disposed || _xmuPath is null)
+        int status = SendCommand(
+            XmuPathCommandId, 2, player, slot, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return CommandText(result);
+        }
+
+        if (status != CommandUnknown || _xmuPath is null)
         {
             return string.Empty;
         }
@@ -1125,27 +1548,63 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     /// <param name="name">Snapshot name; an existing one is replaced.</param>
     public int SnapshotSave(string name)
     {
-        return _disposed || _snapshotSave is null ? -1 : _snapshotSave(name);
+        int status = SendCommand(
+            SnapshotSaveCommandId, 0, text: name, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _snapshotSave is not null
+            ? _snapshotSave(name)
+            : -1;
     }
 
     /// <summary>Queues a snapshot load (0 accepted, negative refused).</summary>
     /// <param name="name">Snapshot name.</param>
     public int SnapshotLoad(string name)
     {
-        return _disposed || _snapshotLoad is null ? -1 : _snapshotLoad(name);
+        int status = SendCommand(
+            SnapshotLoadCommandId, 0, text: name, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _snapshotLoad is not null
+            ? _snapshotLoad(name)
+            : -1;
     }
 
     /// <summary>Queues a snapshot delete (0 accepted, negative refused).</summary>
     /// <param name="name">Snapshot name.</param>
     public int SnapshotDelete(string name)
     {
-        return _disposed || _snapshotDelete is null ? -1 : _snapshotDelete(name);
+        int status = SendCommand(
+            SnapshotDeleteCommandId, 0, text: name, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _snapshotDelete is not null
+            ? _snapshotDelete(name)
+            : -1;
     }
 
     /// <summary>Queues a refresh of the snapshot list (0 accepted).</summary>
     public int SnapshotRefresh()
     {
-        return _disposed || _snapshotRefresh is null ? -1 : _snapshotRefresh();
+        int status = SendCommand(
+            SnapshotRefreshCommandId, 0, out NativeCommandResult result);
+        if (status == 0)
+        {
+            return result.Value;
+        }
+
+        return status == CommandUnknown && _snapshotRefresh is not null
+            ? _snapshotRefresh()
+            : -1;
     }
 
     /// <summary>Gets the last request's state.</summary>
@@ -1153,14 +1612,24 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     {
         get
         {
-            if (_disposed || _snapshotStatus is null)
+            int status = SendCommand(
+                SnapshotStatusCommandId, 0, out NativeCommandResult result);
+            int value;
+            if (status == 0)
+            {
+                value = result.Value;
+            }
+            else if (status == CommandUnknown && _snapshotStatus is not null)
+            {
+                value = _snapshotStatus();
+            }
+            else
             {
                 return XemuSaveStateStatus.Idle;
             }
 
-            int status = _snapshotStatus();
-            return Enum.IsDefined(typeof(XemuSaveStateStatus), status)
-                ? (XemuSaveStateStatus)status
+            return Enum.IsDefined(typeof(XemuSaveStateStatus), value)
+                ? (XemuSaveStateStatus)value
                 : XemuSaveStateStatus.Failed;
         }
     }
@@ -1170,12 +1639,16 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     {
         get
         {
-            if (_disposed || _snapshotError is null)
+            int status = SendCommand(
+                SnapshotErrorCommandId, 0, out NativeCommandResult result);
+            if (status == 0)
             {
-                return string.Empty;
+                return CommandText(result);
             }
 
-            return Marshal.PtrToStringUTF8(_snapshotError()) ?? string.Empty;
+            return status == CommandUnknown && _snapshotError is not null
+                ? Marshal.PtrToStringUTF8(_snapshotError()) ?? string.Empty
+                : string.Empty;
         }
     }
 
@@ -1184,28 +1657,65 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     {
         get
         {
-            if (_disposed || _snapshotCount is null || _snapshotName is null)
+            int status = SendCommand(
+                SnapshotCountCommandId, 0, out NativeCommandResult result);
+            int count;
+            if (status == 0)
+            {
+                count = result.Value;
+            }
+            else if (status == CommandUnknown && _snapshotCount is not null)
+            {
+                count = _snapshotCount();
+            }
+            else
             {
                 return Array.Empty<string>();
             }
 
-            int count = _snapshotCount();
             if (count <= 0)
             {
                 return Array.Empty<string>();
             }
 
-            var names = new List<string>(count);
+            if (status == 0)
+            {
+                var names = new List<string>(count);
+                for (int i = 0; i < count; i++)
+                {
+                    int nameStatus = SendCommand(
+                        SnapshotNameCommandId, 1, i, out NativeCommandResult nameResult);
+                    if (nameStatus != 0)
+                    {
+                        break;
+                    }
+
+                    string name = CommandText(nameResult);
+                    if (!string.IsNullOrEmpty(name))
+                    {
+                        names.Add(name);
+                    }
+                }
+
+                return names;
+            }
+
+            if (_snapshotName is null)
+            {
+                return Array.Empty<string>();
+            }
+
+            var fallbackNames = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
                 string? name = Marshal.PtrToStringUTF8(_snapshotName(i));
                 if (!string.IsNullOrEmpty(name))
                 {
-                    names.Add(name);
+                    fallbackNames.Add(name);
                 }
             }
 
-            return names;
+            return fallbackNames;
         }
     }
 
@@ -1230,6 +1740,127 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
                 s_nativeEventCallback = null;
             }
         }
+    }
+
+    private int SendCommand(uint id, int argc, out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, 0, 0, 0, 0, null, out result);
+    }
+
+    private int SendCommand(uint id, int argc, int arg0, out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, arg0, 0, 0, 0, null, out result);
+    }
+
+    private int SendCommand(uint id, int argc, int arg0, int arg1, out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, arg0, arg1, 0, 0, null, out result);
+    }
+
+    private int SendCommand(
+        uint id, int argc, int arg0, int arg1, int arg2, out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, arg0, arg1, arg2, 0, null, out result);
+    }
+
+    private int SendCommand(
+        uint id, int argc, int arg0, int arg1, int arg2, int arg3,
+        out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, arg0, arg1, arg2, arg3, null, out result);
+    }
+
+    private int SendCommand(
+        uint id, int argc, string? text, out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, 0, 0, 0, 0, text, out result);
+    }
+
+    private int SendCommand(
+        uint id, int argc, int arg0, string? text, out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, arg0, 0, 0, 0, text, out result);
+    }
+
+    private int SendCommand(
+        uint id, int argc, int arg0, int arg1, string? text,
+        out NativeCommandResult result)
+    {
+        return SendCommandFull(id, argc, arg0, arg1, 0, 0, text, out result);
+    }
+
+    private int SendCommandFull(
+        uint id,
+        int argc,
+        int arg0,
+        int arg1,
+        int arg2,
+        int arg3,
+        string? text,
+        out NativeCommandResult result)
+    {
+        result = default;
+        if (_disposed)
+        {
+            return -1;
+        }
+
+        if (_command is null)
+        {
+            /* An older core has no dispatcher; the caller falls back to the
+             * flat export when it sees this status. */
+            return CommandUnknown;
+        }
+
+        IntPtr nativeText = IntPtr.Zero;
+        try
+        {
+            if (text is not null)
+            {
+                nativeText = Marshal.StringToCoTaskMemUTF8(text);
+            }
+
+            var command = new NativeCommand
+            {
+                Version = ProtocolVersion,
+                Id = id,
+                Argc = (uint)argc,
+                Arg0 = arg0,
+                Arg1 = arg1,
+                Arg2 = arg2,
+                Arg3 = arg3,
+                Text = nativeText,
+            };
+            return _command(ref command, out result);
+        }
+        finally
+        {
+            if (nativeText != IntPtr.Zero)
+            {
+                Marshal.FreeCoTaskMem(nativeText);
+            }
+        }
+    }
+
+    private static string CommandText(NativeCommandResult result)
+    {
+        return result.Text != IntPtr.Zero
+            ? Marshal.PtrToStringUTF8(result.Text) ?? string.Empty
+            : string.Empty;
+    }
+
+    private static T CommandStruct<T>(NativeCommandResult result)
+        where T : struct
+    {
+        int size = Marshal.SizeOf<T>();
+        if (result.Data == IntPtr.Zero || result.Size < size)
+        {
+            return default;
+        }
+
+        byte[] bytes = new byte[size];
+        Marshal.Copy(result.Data, bytes, 0, size);
+        return MemoryMarshal.Read<T>(bytes);
     }
 
     private T Get<T>(string name)
