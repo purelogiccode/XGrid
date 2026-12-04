@@ -112,6 +112,18 @@ The first command is offline and verifies the manifest against the tree. The
 second compares the installed MSYS2 packages with `xemu/msys2-packages.lock`.
 See [Native dependencies](dependencies.md).
 
+The upstream edit record is checked against the pristine baseline:
+
+```powershell
+python .github/scripts/tree_provenance_check.py
+```
+
+Every file that differs from `References2/xemu-0.8.139` must be named in a
+`xemu/xemu-patches/*.patch` record or listed in
+`scripts/xemu-owned-paths.txt`. The check is read-only and ignores line-ending
+differences, build outputs and downloaded subprojects. The `native-core` CI job
+runs it.
+
 The portable core trees are checked for host SDK includes before the native
 build:
 

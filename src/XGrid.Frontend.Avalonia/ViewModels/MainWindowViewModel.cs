@@ -3723,8 +3723,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (message.Contains("separate core process", StringComparison.Ordinal))
             {
                 // In-process QEMU state is single-use; the fallback is normal
-                // after the first session, but the user should know why save
-                // states and pause are no longer available.
+                // after the first session. Playback, save states, disc changes
+                // and memory units still work over the control channel;
+                // video/input recording and guest memory are in-process only.
                 ShowToast("In-process core already ran; this game uses a separate process.");
             }
         });

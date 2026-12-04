@@ -7,9 +7,10 @@ core modernization checkpoints. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Known regressions:** video recording and instant replay are disconnected
-> from the render loop (section 2.1), and the native dependency-manifest gate is
-> red (section 2.2). Fix these before adding features.
+> **Current focus:** the recording hook, dependency gate, provenance records,
+> shared-memory ordering and build cleanup are in. The remaining high-leverage
+> work is the command-scratch refactor (2.7), the dead thumbnail/overlay paths
+> (2.10), protocol closure (A3/A10/A11) and the upstream nv2a port (3.5).
 
 ## 0. How the product is put together
 
@@ -160,6 +161,10 @@ docs and provenance in the same commit.
 
 ### 2.1 Restore video recording and instant replay (P0, M)
 
+**Status:** done. The render loop samples the frame sink after present, GL and
+Vulkan readbacks both work, and `scripts/recording-audio-check.ps1` passes for
+a 5-second capture and a saved replay (one H.264 stream plus one PCM track).
+
 **Symptom.** Recording starts successfully, the UI shows it as active, but no
 file appears. Saving a replay fails with "the replay ring has no encoded
 frames."
@@ -198,6 +203,8 @@ records without creating a GL context; the shell never receives a pixel.
 
 ### 2.2 Green the dependency-manifest gate (P0, S)
 
+**Status:** done. The check exits 0.
+
 **Symptom.** `python .github/scripts/xemu_upstream_report.py --check` exits 1
 with:
 
@@ -220,21 +227,31 @@ this host, and SDL3 3.4.20 matches the upstream bump.
 
 ### 2.3 Record the remaining upstream edits (P0, S)
 
-Four files differ from the pristine baseline but are not named in any patch
+**Status:** done. `0097`-`0100` record the four files above plus the warning
+cleanup and the archive-source edit; the tree-level check reports zero
+unrecorded changes.
+
+Four files differed from the pristine baseline but were not named in any patch
 record:
 
 - `version.rc` and `data/xemu_64x64.png` - XGrid branding.
 - `hw/xbox/nv2a/debug.h` and `hw/xbox/nv2a/pgraph/profile.c` - the
   `mspf_us`, `frame_us` and `last_stall_time` fields added for diagnostics v2.
 
-**Fix.** Add a `0097-core-extended-stats.patch` for the NV2A statistics fields
-and a `0098-app-branding.patch` for the icon and version resource. Keep the
-six-digit sequence and the original notices. Do not renumber existing records.
+**Fix.** Added `0097-core-extended-stats.patch` for the NV2A statistics fields,
+`0098-app-branding.patch` for the icon and version resource,
+`0099-nv2a-build-warnings.patch` for the warning cleanup and
+`0100-build-remove-imgui.patch` for the source archive. Keep the six-digit
+sequence and the original notices; do not renumber existing records.
 
 **Acceptance.** The tree-level provenance check in 2.11 reports zero
 unrecorded upstream edits.
 
 ### 2.4 Clean up the native build after the host GL loader (P0, S-M)
+
+**Status:** done. The duplicate declaration, the unused window helpers, the
+missing returns and the lifecycle buffer are fixed; the native build has no
+first-party uninitialized or return-type warning.
 
 The host GL loader is committed as `0096-host-gl-loader.patch`:
 `ui/xemu-gl-context.c`, `xgrid-core/gl/xgrid-host-gl.h`, the `gl/debug.c` lookup
@@ -266,6 +283,10 @@ native build log contains no first-party warning; `git-audit.ps1` prints
 
 ### 2.5 Remove the shutdown hang in MAIN command dispatch (P1, S-M)
 
+**Status:** done. The dispatcher uses a 5-second timed semaphore, copies the
+command and result into a refcounted request, and the display loop clears
+`machine_running` before the control thread is joined.
+
 **Symptom.** The control thread can block forever during shutdown.
 
 **Cause.** `xgrid_command_registry_dispatch()` queues a bottom half and calls
@@ -287,8 +308,12 @@ the control thread, and the shell reports a clean stop.
 
 ### 2.6 Order the shared-memory handshakes (P1, S-M)
 
-The display and input sections are lock-free, but the current code relies on
-x86 store ordering and ignores the sequence words.
+**Status:** done. Display publication has a release fence, the input pad uses a
+seqlock, rumble uses an odd/even sequence, and the shell reads with the matching
+barriers. The core tests cover the odd-sequence rejection.
+
+The display and input sections were lock-free but relied on x86 store ordering
+and ignored the sequence words.
 
 - **Display.** `xgrid_display_publish()` writes the pixels and then the frame
   counter as a plain 64-bit store (`xgrid-display.c:535-536`, and the RGBA twin
@@ -327,10 +352,13 @@ returns independent results.
 
 ### 2.8 Bound the ZAR sections (P1, S)
 
-`zar_read_section()` accepts up to 2 GiB and allocates before checking that the
-section fits the archive (`xgridzar.c:95-103`). The footer fields at
-`:219-238` are read as 64-bit values and truncated into `uint32_t` without a
-range check. A corrupt or hostile archive can force a multi-gigabyte
+**Status:** done. Sections are capped at 64 MiB, checked against the archive
+length, and the 64-bit footer fields are range-checked before the 32-bit cast.
+
+`zar_read_section()` accepted up to 2 GiB and allocated before checking that the
+section fit the archive (`xgridzar.c:95-103`). The footer fields at
+`:219-238` were read as 64-bit values and truncated into `uint32_t` without a
+range check. A corrupt or hostile archive could force a multi-gigabyte
 allocation.
 
 **Fix.** Before allocating, require `offset <= file_length` and
@@ -343,10 +371,14 @@ use; the G1 corpus covers the case.
 
 ### 2.9 Make the GL context helper embed-safe (P2, S)
 
-`ui/xemu-gl-context.c` still calls `exit(1)` when the offscreen SDL window or
-GL context cannot be created (`:65-77`), which kills the shell process inside
-the in-process host. `glo_context_destroy()` frees only the struct (`:95-100`)
-and leaks the SDL window and GL context on every renderer restart.
+**Status:** done. Creation returns `NULL` and emits a renderer error instead of
+exiting; destruction releases the SDL context and window. The GL and NULL
+renderers guard a failed context.
+
+`ui/xemu-gl-context.c` called `exit(1)` when the offscreen SDL window or GL
+context could not be created (`:65-77`), which killed the shell process inside
+the in-process host. `glo_context_destroy()` freed only the struct (`:95-100`)
+and leaked the SDL window and GL context on every renderer restart.
 
 **Fix.** Return `NULL` and emit `XGRID_EVENT_RENDERER` / code 2 instead of
 exiting. Destroy the SDL GL context and window in `glo_context_destroy()`. Have
@@ -356,6 +388,12 @@ the caller report a renderer failure and use the existing OpenGL fallback.
 reports one event; repeated init/destroy does not leak windows or contexts.
 
 ### 2.10 Delete dead picture and overlay paths (P2, S)
+
+**Status:** partial. The GL-only thumbnail path is removed; new snapshots write
+an empty thumbnail field and old ones are skipped without a GL context. The
+unused window helpers, duplicate declaration and stale archive-source entries
+are gone. The no-op overlay toggles and the test-only shell pixel reader
+remain.
 
 - **Save-state thumbnails.** `ui/xemu-thumbnail.cc` is GL-only,
   `xemu_snapshots_load_data()` calls `glGenTextures()` during listing with no
@@ -379,6 +417,10 @@ pixels; the UI exposes only behavior that exists.
 
 ### 2.11 Add a tree-level provenance gate (P2, S)
 
+**Status:** done. `.github/scripts/tree_provenance_check.py` compares the
+tracked tree with the baseline, fails on an unrecorded edit, and runs in the
+native-core CI job.
+
 The per-file patch record is historical by design, and it silently drifted:
 four upstream files were changed without a record. Add a check that compares
 the tracked `xemu/` tree with `References2/xemu-0.8.139` (ignoring line
@@ -391,7 +433,10 @@ are recorded; CI runs it beside `xemu-upstream-audit.ps1`.
 
 ### 2.12 Fix docs that describe removed code (P2, S)
 
-- `docs/reference/upstream-differences.md` still says 60 changed files, 97
+**Status:** done for the named pages. The recording hook, patch range, counts,
+quality gate and in-process fallback text now match the tree.
+
+- `docs/reference/upstream-differences.md` said 60 changed files, 97
   `xgrid-core` files and "patches 0007-0055". Update the counts and the range;
   it must not claim recording works until 2.1 lands.
 - `docs/development/core.md:422` says the render loop reads the picture back
@@ -526,11 +571,12 @@ feature.
       Wayland and MoltenVK Metal surfaces from the `host/window` handles; Linux
       and macOS keep the core's top-level SDL window. macOS product remains
       OpenGL.
-- [ ] **B9. Frame-sink readback for recording and thumbnails (new).** Add the
-      renderer-neutral read from 2.1 and route screenshots, recording and (if
-      kept) thumbnails through it.
-- [ ] **B10. Remove the dead picture paths (new).** Delete or re-home the
-      GL-only thumbnail path and the no-op overlay toggles; see 2.10.
+- [x] **B9. Frame-sink readback for recording (new).** `xgrid_frame_sink_read_rgb`
+      returns a top-down RGB copy; GL and Vulkan implement it, and the recorder
+      samples it after present. Screenshots keep their existing path.
+- [~] **B10. Remove the dead picture paths (new).** The GL-only thumbnail path
+      is removed; the no-op overlay toggles and the test-only shell pixel reader
+      remain. See 2.10.
 - [ ] **B11. MoltenVK portability (new).** Convert triangle fans to a triangle
       list, emulate image-view swizzle in the shader, and reduce the sampler
       count below the Metal limit. This is what closes the macOS 3D path.
@@ -671,8 +717,9 @@ vice versa; the check fails on a violation.
 - [ ] **H4. CI parity.** Same gates for Windows x64/ARM64, Linux x64/ARM64 and
       macOS arm64; native core build plus managed tests. `ci.yml` has no macOS
       job and no hosted ARM64 job.
-- [ ] **H5. Tree-level provenance gate (new).** The check in 2.11; it fails on
-      an unrecorded upstream edit.
+- [x] **H5. Tree-level provenance gate (new).**
+      `.github/scripts/tree_provenance_check.py` fails on an unrecorded edit and
+      runs in the native-core CI job.
 - [ ] **H6. Native warning gate (new).** Fail the native build on a
       first-party warning (or keep a reviewed baseline), not on vendored
       subproject warnings.
@@ -682,13 +729,13 @@ vice versa; the check fails on a violation.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1, A2, A4, A5, A7-A9 | A3, A10, A11 | A6 (optional HTTP) |
-| B. Frame sink | B1-B3, B6, B7 | B4, B5, B8 | B9-B12 |
+| B. Frame sink | B1-B3, B6, B7, B9 | B4, B5, B8 | B10-B12 |
 | C. Context/lifecycle | C1-C5 | C6 | - |
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2 | - | E3-E5 |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | - | G1-G3 | G4-G6 |
-| H. Release | H1, H3 | - | H2, H4-H6 |
+| H. Release | H1, H3, H5 | - | H2, H4, H6 |
 
 Verified against the tree: A2/A4 dispatch through the context registry
 (`control/xgrid-control.c`); A5 events and A9 tests exist under
@@ -724,21 +771,28 @@ screenshot comparison are already in the product path.
 ### 3.5 Upstream sync
 
 The baseline is 0.8.139; upstream `master` has 32 commits since `aa54c34c`.
-Port these before the next release:
 
-- `25e1ee2fd5` - set `DIRTY_MEMORY_NV2A` on blit and surface downloads.
-- `03b988c9d7` - fix the erroneous signed conversion for `SZ_R6G5B5` textures.
-- `49bfab07a5` - use `rgba` swizzles for color values in generated GLSL.
-- `b2aeafac4b` - clear `sync_pending` on the GL early return.
-- `bf45c033b0` - download dirty surfaces before vertex fetch.
-- `8593a61ae7` - reclaim the framebuffer before parking the CPU for a renderer
-  switch; adapt the `ui/xemu.c` hunk to the XGrid lifecycle.
-- `97ef814361` - two-sided lighting.
-- `6f797b9c88` - remove the point-sprite linear-texture assert.
-- `e0f44c1cb9` - ignore `SET_POINT_SIZE` inside `BEGIN/END`. This supersedes
-  `0051-point-size-begin-end.patch`; drop the local patch and take the upstream
-  test instead.
-- `4bdad19910` - select the Vulkan device from the GL context. **Not
+**Status:** ported `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0` and `6f797b9c88`
+as `0101-nv2a-upstream-fixes.patch`; `b2aeafac4b` was already present. The
+remaining work is the larger renderer changes, the point-size consolidation,
+the dependency bumps and the upstream tests.
+
+- [x] `25e1ee2fd5` - set `DIRTY_MEMORY_NV2A` on blit and surface downloads.
+- [x] `03b988c9d7` - fix the erroneous signed conversion for `SZ_R6G5B5`
+  textures.
+- [ ] `49bfab07a5` - use `rgba` swizzles for color values in generated GLSL.
+  Rebase against the XGrid colour/geometry patches.
+- [x] `b2aeafac4b` - clear `sync_pending` on the GL early return. Already
+  present in the display path.
+- [x] `bf45c033b0` - download dirty surfaces before vertex fetch.
+- [ ] `8593a61ae7` - reclaim the framebuffer before parking the CPU for a
+  renderer switch; adapt the `ui/xemu.c` hunk to the XGrid lifecycle.
+- [ ] `97ef814361` - two-sided lighting.
+- [x] `6f797b9c88` - remove the point-sprite linear-texture assert.
+- [x] `e0f44c1cb9` - ignore `SET_POINT_SIZE` inside `BEGIN/END`. Already
+  implemented by `0051-point-size-begin-end.patch`, including the unit test;
+  no separate port is needed.
+- [ ] `4bdad19910` - select the Vulkan device from the GL context. **Not
   applicable:** XGrid deleted the GL bridge. Record it as skipped, not as a
   merge conflict.
 - Adopt `tests/xbox/point_size` and `tests/xbox/swizzle` and the upstream test
@@ -1029,14 +1083,15 @@ than by release. Effort is S (days), M (weeks) or L (months).
 
 ### 5.3 Flagship differentiators
 
-- [~] **Core-side recording and instant replay (M-L)** - the encoder, MP4
-      writer, AVI fallback and replay ring are implemented, but the render hook
-      was lost with the ImGui removal. Section 2.1 restores it; do not mark this
-      done before the acceptance test passes.
-- [~] **Recording audio muxing (M)** - the APU's mixed buffer feeds the
+- [x] **Core-side recording and instant replay (M-L)** - the render loop
+      samples the frame sink after present; the encoder, MP4 writer, AVI
+      fallback and replay ring are in the product path. A 5-second OpenGL and
+      Vulkan capture and a saved replay pass `recording-audio-check.ps1`.
+- [x] **Recording audio muxing (M)** - the APU's mixed buffer feeds the
       recorder; live recordings and the replay ring carry 48 kHz stereo S16LE
       audio. MP4 writes a QuickTime `sowt` PCM track and AVI an `auds` PCM
-      stream. The muxer is implemented; end-to-end depends on 2.1.
+      stream. The acceptance capture has one video stream and one matching PCM
+      track.
 - [ ] **Texture pack injection (L)** - hash uploaded textures after unswizzle
       and substitute per-title DDS/PNG packs across GL and Vulkan. Deferred
       until test texture packs are available.
@@ -1244,6 +1299,10 @@ exceptions, hangs or out-of-memory reads. Effort S-M.
 
 Order by dependency and risk, not by the order of the sections. Each step is
 one logical change with tests, docs and provenance.
+
+**Landed:** the gates and build cleanup (step 1), the recording/replay hook
+(step 2), and the dispatcher, shared-memory and ZAR safety fixes (step 4).
+**Next:** the upstream nv2a port (step 3), then protocol closure (step 5).
 
 1. **Regressions and gates.** Fix the dependency manifest, record the four
    unprovenanced files, remove the duplicate declaration and dead statics, and

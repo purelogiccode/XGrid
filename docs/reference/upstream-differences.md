@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 90 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0103`; 97 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,11 +30,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 60 |
-| Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 90 |
+| Existing upstream source/build files changed | 98 |
+| Patch files in the current record | 97 |
 | New Sega Chihiro files | 34 |
-| Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
+| Files under `xemu/xgrid-core/` (including vendored libraries) | 134 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -130,8 +129,15 @@ read the current location from the map at the end of this page.
 | `0094-host-input-contract.patch` | Add one host pad record/source dispatch, move the XGD-versus-SDL choice out of controller and rumble code, and add the source-dispatch unit test | `ui/xemu-input.c`, `tests/unit/test-xgrid-host-input.c`, `tests/unit/meson.build` |
 | `0095-remove-legacy-embedder.patch` | Remove the SDL include from the process entry point and the hidden/reparent window path from the core's SDL window; the core always opens a normal top-level game window and the shell only locates/focuses it | `system/main.c`, `ui/xemu.c`, `tests/unit/test-xgrid-settings.c` |
 | `0096-host-gl-loader.patch` | Move the SDL offscreen GL context to `ui/xemu-gl-context.c`, route the macOS debug entry-point lookup through `xgrid-core/gl/xgrid-host-gl.h`, and leave `hw/` with only the portable `gloffscreen.h` contract | `hw/xbox/nv2a/pgraph/gl/debug.c`, `hw/xbox/nv2a/pgraph/gl/meson.build`, `hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c`, `hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/gloffscreen.h`, `hw/xbox/nv2a/pgraph/thirdparty/meson.build`, `ui/meson.build` |
+| `0097-core-extended-stats.patch` | Add the `mspf_us`, `frame_us` and `last_stall_time` fields used by the extended statistics snapshot | `hw/xbox/nv2a/debug.h`, `hw/xbox/nv2a/pgraph/profile.c` |
+| `0098-app-branding.patch` | Use the XGrid icon and version resource for the core | `version.rc`, `data/xemu_64x64.png` |
+| `0099-nv2a-build-warnings.patch` | Initialize the blit, image and vertex state that the compiler cannot prove is assigned, and stop the default branches from falling through | `hw/xbox/nv2a/pgraph/gl/blit.c`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/blit.c`, `hw/xbox/nv2a/pgraph/vk/image.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `hw/xbox/nv2a/pgraph/vk/vertex.c` |
+| `0100-build-remove-imgui.patch` | Drop the removed ImGui/ImPlot subprojects from the source archive | `scripts/archive-source.sh` |
+| `0101-nv2a-upstream-fixes.patch` | Set `DIRTY_MEMORY_NV2A` on blit and surface downloads, fix the R6G5B5 conversion, download dirty surfaces before vertex fetch and remove the point-sprite linear-texture assert | `hw/xbox/nv2a/pgraph/gl/blit.c`, `gl/surface.c`, `gl/constants.h`, `gl/vertex.c`, `glsl/psh.c`, `pgraph/texture.c`, `vk/blit.c`, `vk/surface.c`, `vk/constants.h`, `vk/texture.c` |
+| `0102-ui-remove-snapshot-thumbnails.patch` | Remove the GL-only save-state thumbnail path; new snapshots write an empty thumbnail field and old ones are skipped without a GL context | `ui/xemu-thumbnail.cc`, `ui/xemu-snapshots.c`, `ui/xemu-snapshots.h`, `ui/xemu.c`, `ui/meson.build` |
+| `0103-core-recording-frame-sink.patch` | Sample the frame sink after present for recording and instant replay, and keep the recording read independent of the backend | `ui/xemu.c` |
 
-Later patch records 0056-0096 are kept in the same directory; this table is
+Later patch records 0056-0103 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
