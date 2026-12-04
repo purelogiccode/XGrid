@@ -59,8 +59,6 @@ subprojects=(
   berkeley-testfloat-3
   genconfig
   glslang
-  imgui
-  implot
   nlohmann_json
   keycodemapdb
   nv2a_vsh_cpu

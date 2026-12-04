@@ -1,0 +1,190 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/blit.c b/xemu/hw/xbox/nv2a/pgraph/gl/blit.c
+index 4c2f2c6b..efe92653 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/blit.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/blit.c
+@@ -114,7 +114,7 @@ void pgraph_gl_image_blit(NV2AState *d)
+ 
+     assert(context_surfaces->object_instance == image_blit->context_surfaces);
+ 
+-    unsigned int bytes_per_pixel;
++    unsigned int bytes_per_pixel = 0;
+     switch (context_surfaces->color_format) {
+     case NV062_SET_COLOR_FORMAT_LE_Y8:
+         bytes_per_pixel = 1;
+@@ -131,8 +131,7 @@ void pgraph_gl_image_blit(NV2AState *d)
+     default:
+         fprintf(stderr, "Unknown blit surface format: 0x%x\n",
+                 context_surfaces->color_format);
+-        assert(!"Unknown blit surface format");
+-        break;
++        g_assert_not_reached();
+     }
+ 
+     hwaddr source_dma_len;
+@@ -250,6 +249,8 @@ void pgraph_gl_image_blit(NV2AState *d)
+                                    DIRTY_MEMORY_VGA);
+     memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
+                                    DIRTY_MEMORY_NV2A_TEX);
++    memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
++                                   DIRTY_MEMORY_NV2A);
+ 
+     if (pgraph_gl_mark_surfaces_in_range_for_upload(d, dest_addr,
+                                                     clipped_dest_size)) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/texture.c b/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
+index 369200d0..d735780d 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
+@@ -419,7 +419,7 @@ gl_internal_format_to_s3tc_enum(GLint gl_internal_format)
+     case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
+         return S3TC_DECOMPRESS_FORMAT_DXT5;
+     default:
+-        assert(!"Invalid gl_internal_format");
++        g_assert_not_reached();
+     }
+ }
+ 
+@@ -651,7 +651,7 @@ static TextureBinding* generate_texture(const TextureShape s,
+     GLuint gl_texture;
+     glGenTextures(1, &gl_texture);
+ 
+-    GLenum gl_target;
++    GLenum gl_target = GL_TEXTURE_2D;
+     if (s.cubemap) {
+         assert(f.linear == false);
+         assert(s.dimensionality == 2);
+@@ -667,8 +667,7 @@ static TextureBinding* generate_texture(const TextureShape s,
+             case 3: gl_target = GL_TEXTURE_3D; break;
+             default:
+                 NV2A_GL_DPRINTF(true, "Invalid texture dimensionality: %u", (unsigned)s.dimensionality);
+-                assert(!"Invalid texture dimensionality");
+-                break;
++                g_assert_not_reached();
+             }
+         }
+     }
+@@ -678,7 +677,7 @@ static TextureBinding* generate_texture(const TextureShape s,
+     NV2A_GL_DLABEL(GL_TEXTURE, gl_texture,
+                    "offset: 0x%08lx, format: 0x%02X%s, %d dimensions%s, "
+                    "width: %d, height: %d, depth: %d",
+-                   texture_data - g_nv2a->vram_ptr,
++                   texture_data - nv2a_current_machine()->vram_ptr,
+                    s.color_format, f.linear ? "" : " (SZ)",
+                    s.dimensionality, s.cubemap ? " (Cubemap)" : "",
+                    s.width, s.height, s.depth);
+@@ -802,6 +801,13 @@ void pgraph_gl_init_textures(NV2AState *d)
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
++    /*
++     * Texture rows are tightly packed, or have an explicit unpack row length
++     * in pixels. The default 4-byte alignment corrupts narrow 1 BPP uploads
++     * such as a 2x2 texture, so read each row at byte alignment.
++     */
++    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
++
+     const size_t texture_cache_size = 512;
+     lru_init(&r->texture_cache);
+     r->texture_cache_entries = malloc(texture_cache_size * sizeof(TextureLruNode));
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/blit.c b/xemu/hw/xbox/nv2a/pgraph/vk/blit.c
+index b54b6c40..4abcdefd 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/blit.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/blit.c
+@@ -118,7 +118,7 @@ void pgraph_vk_image_blit(NV2AState *d)
+ 
+     assert(context_surfaces->object_instance == image_blit->context_surfaces);
+ 
+-    unsigned int bytes_per_pixel;
++    unsigned int bytes_per_pixel = 0;
+     switch (context_surfaces->color_format) {
+     case NV062_SET_COLOR_FORMAT_LE_Y8:
+         bytes_per_pixel = 1;
+@@ -135,8 +135,7 @@ void pgraph_vk_image_blit(NV2AState *d)
+     default:
+         fprintf(stderr, "Unknown blit surface format: 0x%x\n",
+                 context_surfaces->color_format);
+-        assert(!"Unknown blit surface format");
+-        break;
++        g_assert_not_reached();
+     }
+ 
+     hwaddr source_dma_len;
+@@ -254,6 +253,8 @@ void pgraph_vk_image_blit(NV2AState *d)
+                                    DIRTY_MEMORY_VGA);
+     memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
+                                    DIRTY_MEMORY_NV2A_TEX);
++    memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
++                                   DIRTY_MEMORY_NV2A);
+ 
+     if (pgraph_vk_mark_surfaces_in_range_for_upload(d, dest_addr,
+                                                     clipped_dest_size)) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/image.c b/xemu/hw/xbox/nv2a/pgraph/vk/image.c
+index de8e4d30..c75600b3 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/image.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/image.c
+@@ -60,8 +60,8 @@ void pgraph_vk_transition_image_layout(PGRAPHState *pg, VkCommandBuffer cmd,
+         barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+     }
+ 
+-    VkPipelineStageFlags sourceStage;
+-    VkPipelineStageFlags destinationStage;
++    VkPipelineStageFlags sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
++    VkPipelineStageFlags destinationStage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+ 
+     // Undefined -> Dst
+     if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+@@ -201,7 +201,7 @@ void pgraph_vk_transition_image_layout(PGRAPHState *pg, VkCommandBuffer cmd,
+         destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+ 
+     } else {
+-        assert(!"unsupported layout transition!");
++        g_assert_not_reached();
+     }
+ 
+     vkCmdPipelineBarrier(cmd, sourceStage, destinationStage, 0, 0,
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+index 861bd521..c30f9607 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+@@ -80,7 +80,7 @@ static enum S3TC_DECOMPRESS_FORMAT kelvin_format_to_s3tc_format(int color_format
+     case NV097_SET_TEXTURE_FORMAT_COLOR_L_DXT45_A8R8G8B8:
+         return S3TC_DECOMPRESS_FORMAT_DXT5;
+     default:
+-        assert(!"Invalid texture color format");
++        g_assert_not_reached();
+     }
+ }
+ 
+@@ -900,6 +900,10 @@ static bool check_surface_to_texture_compatiblity(const SurfaceBinding *surface,
+         return true;
+     }
+ 
++    if (shape->color_format == NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R6G5B5) {
++        return false;
++    }
++
+     VkColorFormatInfo tex_vkf = kelvin_color_format_vk_map[shape->color_format];
+     return tex_vkf.vk_format &&
+            surface->host_fmt.host_bytes_per_pixel == vk_format_texel_size(tex_vkf.vk_format);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/vertex.c b/xemu/hw/xbox/nv2a/pgraph/vk/vertex.c
+index 1e84101f..40a88238 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/vertex.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/vertex.c
+@@ -154,7 +154,7 @@ void pgraph_vk_bind_vertex_attributes(NV2AState *d, unsigned int min_element,
+             continue;
+         }
+ 
+-        VkFormat vk_format;
++        VkFormat vk_format = VK_FORMAT_UNDEFINED;
+         bool needs_conversion = false;
+         bool d3d_swizzle = false;
+ 
+@@ -188,8 +188,7 @@ void pgraph_vk_bind_vertex_attributes(NV2AState *d, unsigned int min_element,
+             break;
+         default:
+             fprintf(stderr, "Unknown vertex type: 0x%x\n", attr->format);
+-            assert(!"Unknown vertex type");
+-            break;
++            g_assert_not_reached();
+         }
+ 
+         nv2a_profile_inc_counter(NV2A_PROF_ATTR_BIND);

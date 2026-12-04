@@ -124,6 +124,9 @@ jobs:
       - name: Check the native dependency manifest
         run: python3 .github/scripts/xemu_upstream_report.py --check
 
+      - name: Check the upstream edit record
+        run: python3 .github/scripts/tree_provenance_check.py
+
       - name: Test and check the host include boundary
         run: |
           python3 .github/scripts/test_host_include_check.py
