@@ -391,8 +391,8 @@ reports one event; repeated init/destroy does not leak windows or contexts.
 **Status:** partial. The GL-only thumbnail path is removed; new snapshots write
 an empty thumbnail field and old ones are skipped without a GL context. The
 unused window helpers, duplicate declaration and stale archive-source entries
-are gone. The no-op overlay toggles and the test-only shell pixel reader
-remain.
+are gone. The test-only pixel reader is internal to the core assembly. The
+no-op overlay toggles remain.
 
 - **Save-state thumbnails.** `ui/xemu-thumbnail.cc` is GL-only,
   `xemu_snapshots_load_data()` calls `glGenTextures()` during listing with no
@@ -403,10 +403,10 @@ remain.
   are documented no-ops but still appear in Settings and the View menu. Either
   draw them in the core's own window (legitimate: the core owns the picture) or
   remove the settings, menu items and ABI exports.
-- **Shell-side frame reader.** `XemuDisplaySink.TryRead()` is used only by
-  `tests/XGrid.Core.Tests/XemuDisplaySinkTests.cs`. Keep the counter reader for
-  headless runs and move the pixel reader to the test project so the product
-  assembly has no frame path.
+- **Shell-side frame reader.** `XemuDisplaySink.TryRead()` and
+  `XemuDisplayFrame` are now internal and remain test-only; the public counter
+  reader still serves headless runs. The product assembly exposes no frame
+  path.
 - **Unused symbols.** `xemu_get_window`, `xemu_is_fullscreen`, the duplicate
   `pgraph_renderers_print` declaration and the `imgui` line in
   `scripts/archive-source.sh`.

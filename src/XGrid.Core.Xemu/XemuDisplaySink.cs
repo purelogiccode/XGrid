@@ -8,8 +8,11 @@ using Serilog;
 namespace XGrid.Core.Xemu;
 
 /// <summary>One frame read from the core's shared display section.</summary>
-/// <remarks>The pixel buffer is reused between reads; copy it before the next call.</remarks>
-public sealed class XemuDisplayFrame
+/// <remarks>
+/// The pixel buffer is reused between reads; copy it before the next call. This
+/// is a test-only reader; the product presentation path stays in the core.
+/// </remarks>
+internal sealed class XemuDisplayFrame
 {
     /// <summary>Gets the frame width in pixels.</summary>
     public int Width { get; internal set; }
@@ -101,7 +104,11 @@ public sealed partial class XemuDisplaySink : IDisposable
     /// </summary>
     /// <param name="frame">The frame, valid until the next call.</param>
     /// <returns>True when a complete frame was read.</returns>
-    public bool TryRead(out XemuDisplayFrame frame)
+    /// <remarks>
+    /// Test-only. Product presentation never reads a frame in the shell; the
+    /// core owns the picture and its window.
+    /// </remarks>
+    internal bool TryRead(out XemuDisplayFrame frame)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         frame = _frame;
