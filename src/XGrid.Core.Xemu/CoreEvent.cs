@@ -70,6 +70,9 @@ public static class CoreEventCode
 
     /// <summary>The core's statistics tick interval elapsed.</summary>
     public const uint StatsTick = 11;
+
+    /// <summary>Esc was pressed in the core's own window.</summary>
+    public const uint HostEscape = 12;
 }
 
 /// <summary>

@@ -69,6 +69,8 @@ typedef enum XGridEventCode {
     XGRID_EVENT_CODE_MACHINE_CLAIMED = 9,
     XGRID_EVENT_CODE_LIFECYCLE_FAILED = 10,
     XGRID_EVENT_CODE_STATS_TICK = 11,
+    /** Esc was pressed in the core's own window; the shell runs its sequence. */
+    XGRID_EVENT_CODE_HOST_ESCAPE = 12,
     XGRID_EVENT_CODE__COUNT
 } XGridEventCode;
 

@@ -698,34 +698,53 @@ static void handle_keydown(SDL_Event *ev)
     }
 
     /*
-     * XGrid: the shell normally owns F11, but the core window receives the
-     * key when it has focus (separate-window launches). Toggle the same
-     * fullscreen state the WINDOW_FULLSCREEN command changes.
+     * XGrid: F8 saves a screenshot from the core window too. The shell owns
+     * the same shortcut when it has focus; the core serves its own request
+     * after the next present, so the picture is never read by the shell.
      */
-    if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_F11) {
+    if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_F8) {
         if (!ev->key.repeat) {
-            toggle_full_screen(scon);
+            xemu_request_screenshot();
         }
         return;
     }
 
     /*
-     * XGrid: Alt+Enter is the conventional fullscreen toggle and Esc is the
-     * way out. Both belong to the core window while it is fullscreen; a
-     * windowed core still sends Esc to the guest so the shell's own Esc
-     * sequence keeps working from the shell window.
+     * XGrid: the shell normally owns F11, but the core window receives the
+     * key when it has focus (separate-window launches). Queue the same
+     * fullscreen change the WINDOW_FULLSCREEN command uses; changing the SDL
+     * window state inside the key handler would block the event loop.
      */
-    if ((ev->key.mod & SDL_KMOD_ALT) != 0 &&
-        ev->key.scancode == SDL_SCANCODE_RETURN) {
+    if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_F11) {
         if (!ev->key.repeat) {
-            toggle_full_screen(scon);
+            xemu_request_fullscreen(XEMU_FULLSCREEN_TOGGLE);
         }
         return;
     }
 
-    if (gui_fullscreen && ev->key.scancode == SDL_SCANCODE_ESCAPE) {
+    /*
+     * XGrid: Alt+Enter is the conventional fullscreen toggle and Esc drives
+     * the shell's own Esc sequence (pause, stop and show the library, then
+     * close). The core window consumes both: it leaves fullscreen itself and
+     * tells the shell, which owns the pause and shutdown steps. A windowed
+     * core still forwards Esc so the sequence works from either window.
+     */
+    if ((ev->key.mod & SDL_KMOD_ALT) != 0 &&
+        ev->key.scancode == SDL_SCANCODE_RETURN) {
         if (!ev->key.repeat) {
-            set_full_screen(scon, false);
+            xemu_request_fullscreen(XEMU_FULLSCREEN_TOGGLE);
+        }
+        return;
+    }
+
+    if (ev->key.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!ev->key.repeat) {
+            if (gui_fullscreen) {
+                xemu_request_fullscreen(XEMU_FULLSCREEN_LEAVE);
+            }
+            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                  XGRID_EVENT_CODE_HOST_ESCAPE, "ui", 0,
+                                  "Escape pressed in the game window");
         }
         return;
     }

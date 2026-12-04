@@ -26,11 +26,12 @@ separate process reaches them through the local control channel. Screenshots
 work in both modes, and the core always writes them from its own picture.
 `Space` is ignored while a text field has focus, so it can still type a space.
 
-The core's game window also handles `F11`, `Alt+Enter` and, while it is
-fullscreen, `Esc` itself when it has focus, so the shortcut leaves fullscreen
-without returning to the shell first. The shell stays open behind the game
-window and the toolbar's **Fullscreen** button focuses the game window after it
-changes the mode.
+The core's game window also handles `F11` and `Alt+Enter` itself when it has
+focus. `Esc` in that window is forwarded to the shell, so the same sequence
+(pause and leave fullscreen, stop and show the library, close XGrid) runs from
+either window; the shell comes forward when the console stops. The shell stays
+open behind the game window and the toolbar's **Fullscreen** button focuses the
+game window after it changes the mode.
 
 ## Escape sequence
 

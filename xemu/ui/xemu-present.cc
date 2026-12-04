@@ -968,9 +968,14 @@ static GLuint g_overlay_texture;
 static uint32_t g_overlay_texture_serial;
 static bool g_overlay_offscreen;
 
+/* A unit the guest renderer never uses (nv2a binds stages 0..3). */
+#define XEMU_OVERLAY_TEXTURE_UNIT 7
+
 /*
  * Uploads the overlay panel when its content changed. The panel is a plain
- * RGBA texture sampled in framebuffer space by the present shader.
+ * RGBA texture sampled in framebuffer space by the present shader. The active
+ * texture unit and the unit's binding are restored so the guest renderer's
+ * cached texture state is untouched.
  */
 static bool OverlayPrepare(int width, int height, XemuOverlayFrame *frame)
 {
@@ -987,7 +992,11 @@ static bool OverlayPrepare(int width, int height, XemuOverlayFrame *frame)
         g_overlay_texture_serial = 0;
     }
 
-    glActiveTexture(GL_TEXTURE1);
+    GLint previous_unit = GL_TEXTURE0;
+    GLint previous_binding = 0;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &previous_unit);
+    glActiveTexture(GL_TEXTURE0 + XEMU_OVERLAY_TEXTURE_UNIT);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_binding);
     glBindTexture(GL_TEXTURE_2D, g_overlay_texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -996,14 +1005,20 @@ static bool OverlayPrepare(int width, int height, XemuOverlayFrame *frame)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
     if (g_overlay_texture_serial != frame->serial) {
+        GLint previous_alignment = 4;
+        GLint previous_row_length = 0;
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &previous_alignment);
+        glGetIntegerv(GL_UNPACK_ROW_LENGTH, &previous_row_length);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, frame->width, frame->height,
                      0, GL_RGBA, GL_UNSIGNED_BYTE, frame->pixels);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, previous_alignment);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, previous_row_length);
         g_overlay_texture_serial = frame->serial;
     }
 
-    glActiveTexture(GL_TEXTURE0);
+    glActiveTexture(previous_unit);
     return true;
 }
 
@@ -1012,7 +1027,7 @@ static void OverlayUniforms(DecalShader *s, bool enabled,
                             int height)
 {
     if (s->overlay_tex_loc >= 0) {
-        glUniform1i(s->overlay_tex_loc, 1);
+        glUniform1i(s->overlay_tex_loc, XEMU_OVERLAY_TEXTURE_UNIT);
     }
 
     if (!enabled) {

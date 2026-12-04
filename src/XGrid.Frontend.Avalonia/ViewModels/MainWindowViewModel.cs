@@ -149,6 +149,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>The shell window, kept for window screenshots.</summary>
     private Window? _window;
 
+    /// <summary>
+    /// Raised when Esc was pressed in the core's own game window. The shell
+    /// runs the same pause/stop/close sequence it uses for its own Esc key.
+    /// </summary>
+    public event EventHandler? EscapeRequested;
+
     [ObservableProperty]
     private GameEntry? _currentGame;
 
@@ -3765,6 +3771,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         Dispatcher.UIThread.Post(() =>
         {
+            if (coreEvent.Code == CoreEventCode.HostEscape)
+            {
+                EscapeRequested?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
             if (coreEvent.Code == CoreEventCode.StatsTick)
             {
                 PollCoreStatistics();

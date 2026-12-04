@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.ViewModels;
 
 namespace XGrid.Frontend.Avalonia.Views;
@@ -50,13 +51,24 @@ public partial class MainWindow : Window
         if (_subscribedViewModel is not null)
         {
             _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _subscribedViewModel.EscapeRequested -= OnEscapeRequested;
         }
 
         _subscribedViewModel = DataContext as MainWindowViewModel;
         if (_subscribedViewModel is not null)
         {
             _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _subscribedViewModel.EscapeRequested += OnEscapeRequested;
         }
+    }
+
+    /// <summary>
+    /// Runs the shell Esc sequence when the core's game window reports an Esc
+    /// press, so the sequence works from either window.
+    /// </summary>
+    private void OnEscapeRequested(object? sender, EventArgs e)
+    {
+        HandleEscape();
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -526,6 +538,14 @@ public partial class MainWindow : Window
                 }
 
                 viewModel.StopSessionAndShowLibrary();
+
+                // The core window is closing; the next Esc must reach the shell
+                // so the third press can close XGrid.
+                if (OperatingSystem.IsWindows())
+                {
+                    _ = WindowActivation.BringToForeground(this);
+                }
+
                 break;
 
             case FullscreenEscapeAction.CloseApplication:

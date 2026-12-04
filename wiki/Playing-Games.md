@@ -82,8 +82,8 @@ See [Video recording and replay](Recording) and
 
 **F11** toggles fullscreen on the core's game window while a game runs, and on
 the shell when it does not. The game window also handles **F11** and
-**Alt+Enter**, and leaves fullscreen with **Esc** while it has focus. In the
-fullscreen shell, **Esc** pauses a running game and leaves
+**Alt+Enter**, and forwards **Esc** to the shell so the same sequence runs from
+either window. In the fullscreen shell, **Esc** pauses a running game and leaves
 fullscreen; the next **Esc** stops the game and shows the library, and the next
 closes XGrid. With no game running, **Esc** leaves fullscreen outside the
 library and closes XGrid from the library.

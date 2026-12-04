@@ -149,8 +149,8 @@ presentation only.
   channel for a separate process), and the core changes its window and
   swapchain. The shell stays open behind the game window, and the game window
   takes focus so the keyboard drives the console.
-- The game window handles **F11**, **Alt+Enter** and, while it is fullscreen,
-  **Esc** itself when it has focus.
+- The game window handles **F11** and **Alt+Enter** itself, and forwards **Esc**
+  to the shell so the pause/stop/close sequence below runs from either window.
 - With no game running, the same controls toggle the shell window instead and
   hide the shell chrome (menu, toolbar, header, transport strip, log dock and
   status bar).

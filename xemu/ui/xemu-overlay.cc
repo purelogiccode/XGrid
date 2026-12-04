@@ -318,6 +318,18 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
     }
 
     /*
+     * A narrow window must not clip the panel. Reduce the glyph scale until
+     * the panel fits, down to the native 8x16 font.
+     */
+    int columns = overlay_text_width(text);
+    int unscaled_width =
+        columns * XEMU_OVERLAY_FONT_WIDTH + 2 * XEMU_OVERLAY_PADDING;
+    while (scale > 1 &&
+           unscaled_width * scale > surface_width - 2 * XEMU_OVERLAY_MARGIN) {
+        scale--;
+    }
+
+    /*
      * Rebuild only when the content or the scale changed. The serial drives
      * the presenter's texture upload, so an unchanged panel is free.
      */
