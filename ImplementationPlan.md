@@ -813,8 +813,10 @@ the upstream tests.
 - [ ] `4bdad19910` - select the Vulkan device from the GL context. **Not
   applicable:** XGrid deleted the GL bridge. Record it as skipped, not as a
   merge conflict.
-- Adopt `tests/xbox/point_size` and `tests/xbox/swizzle` and the upstream test
-  CI job. This is G2 progress for free.
+- [~] Adopt `tests/xbox/point_size` and `tests/xbox/swizzle` and the upstream
+  test CI job. A native shader-generation test now covers the two-sided
+  back-light terms and the `rgb`/material-alpha swizzles; the full guest tests
+  still need the upstream job.
 - Bump SDL3 to 3.4.20, toml++ to 3.5.1, VMA to 3.5.0 and the dsp56300 release
   URL with the matching upstream commits; refresh `dependencies.json`,
   `msys2-packages.lock` and the wrap pins in the same change.

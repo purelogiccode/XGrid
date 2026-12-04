@@ -78,6 +78,9 @@ tests = {
     '../../xgrid-core/settings/xgrid-settings.c',
     '../../xgrid-core/events/xgrid-events.c',
   ],
+  'test-xgrid-shaders': [
+    '../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.c',
+  ],
 }
 
 if have_system or have_tools

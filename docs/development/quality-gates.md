@@ -291,6 +291,18 @@ xemu/build/tests/unit/test-xgrid-lifecycle.exe
 It checks phase order, stop-on-failure, the code 10 event, and the required
 step set.
 
+The fixed-function shader generator has a native test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-shaders.exe
+xemu/build/tests/unit/test-xgrid-shaders.exe
+```
+
+It checks that two-sided lighting emits the back ambient, diffuse and specular
+terms with the selected colour sources, that single-sided lighting does not, and
+that the generated light colours use the `rgb` swizzle with material alpha read
+from the lighting context instead of a separate uniform.
+
 `scripts/vulkan-validation-check.ps1` runs a windowed Vulkan core with the
 Khronos validation layer and explicit synchronization validation enabled. It
 fails on any `Validation Error`, `VUID-` or `SYNC-` message, or when no frame is
