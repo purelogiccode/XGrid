@@ -722,9 +722,10 @@ vice versa; the check fails on a violation.
       fallback and validate the container tracks and duration. The render hook
       and the end-to-end PCM timing still come from
       `scripts/recording-audio-check.ps1`, which remains a release-host gate.
-- [ ] **G6. Shared-memory stress test (new).** Concurrent reader/writer tests
-      for the display frame counter, pad seqlock and rumble sequence on an
-      ARM64 host.
+- [~] **G6. Shared-memory stress test (new).** The context test now runs
+      concurrent pad seqlock and rumble-sequence writers/readers and checks for
+      torn values. The display frame counter and a real ARM64 host still need
+      coverage.
 
 #### H. Packaging and release
 
@@ -763,7 +764,7 @@ vice versa; the check fails on a violation.
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2, E4 | - | E3, E5 |
 | F. Host isolation | F1-F5 | - | - |
-| G. Safety | - | G1-G3, G5 | G4, G6 |
+| G. Safety | - | G1-G3, G5, G6 | G4 |
 | H. Release | H1, H3, H5, H6 | H2, H4 | - |
 
 Verified against the tree: A2/A4 dispatch through the context registry

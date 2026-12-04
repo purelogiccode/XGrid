@@ -6,6 +6,15 @@
 
 #include "qemu/osdep.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include "../../xgrid-core/command/xgrid-command.h"
 #include "../../xgrid-core/context/xgrid-context.h"
 #include "../../xgrid-core/display/xgrid-display.h"
@@ -251,6 +260,248 @@ static void test_host_audio_belongs_to_context(void)
     xgrid_context_destroy(context);
 }
 
+#define TEST_INPUT_SIZE \
+    (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
+
+typedef struct TestInputSection {
+    void *view;
+#ifdef _WIN32
+    HANDLE mapping;
+#else
+    int fd;
+#endif
+} TestInputSection;
+
+typedef struct TestPadWriter {
+    uint8_t *view;
+    gint stop;
+} TestPadWriter;
+
+typedef struct TestRumbleWriter {
+    gint stop;
+} TestRumbleWriter;
+
+static char *test_input_name(void)
+{
+    guint random = g_random_int();
+    gint64 now = g_get_monotonic_time();
+
+#ifdef _WIN32
+    return g_strdup_printf("Local\\XGridInputStress-%u-%" G_GINT64_FORMAT,
+                           random, now);
+#else
+    char *file = g_strdup_printf("xgrid-input-stress-%u-%" G_GINT64_FORMAT,
+                                 random, now);
+    char *path = g_build_filename(g_get_tmp_dir(), file, NULL);
+
+    g_free(file);
+    return path;
+#endif
+}
+
+static bool test_input_section_create(TestInputSection *section,
+                                      const char *name)
+{
+    memset(section, 0, sizeof(*section));
+
+#ifdef _WIN32
+    section->mapping = CreateFileMappingA(
+        INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, TEST_INPUT_SIZE, name);
+    if (section->mapping == NULL) {
+        return false;
+    }
+    section->view = MapViewOfFile(section->mapping, FILE_MAP_ALL_ACCESS, 0, 0,
+                                  TEST_INPUT_SIZE);
+    if (section->view == NULL) {
+        CloseHandle(section->mapping);
+        section->mapping = NULL;
+        return false;
+    }
+#else
+    section->fd = open(name, O_CREAT | O_RDWR | O_TRUNC, 0600);
+    if (section->fd < 0) {
+        return false;
+    }
+    if (ftruncate(section->fd, TEST_INPUT_SIZE) != 0) {
+        close(section->fd);
+        section->fd = -1;
+        return false;
+    }
+    section->view = mmap(NULL, TEST_INPUT_SIZE, PROT_READ | PROT_WRITE,
+                         MAP_SHARED, section->fd, 0);
+    if (section->view == MAP_FAILED) {
+        section->view = NULL;
+        close(section->fd);
+        section->fd = -1;
+        return false;
+    }
+#endif
+
+    return true;
+}
+
+static void test_input_section_destroy(TestInputSection *section,
+                                       const char *name)
+{
+    if (section->view != NULL) {
+#ifdef _WIN32
+        UnmapViewOfFile(section->view);
+#else
+        munmap(section->view, TEST_INPUT_SIZE);
+#endif
+        section->view = NULL;
+    }
+
+#ifdef _WIN32
+    if (section->mapping != NULL) {
+        CloseHandle(section->mapping);
+        section->mapping = NULL;
+    }
+#else
+    if (section->fd >= 0) {
+        close(section->fd);
+        section->fd = -1;
+    }
+    g_remove(name);
+#endif
+}
+
+static void test_input_section_init(TestInputSection *section)
+{
+    uint32_t header[4] = {
+        0x49444758u, /* 'XGDI' */
+        XGRID_INPUT_VERSION,
+        XGRID_INPUT_PADS,
+        1,
+    };
+
+    memcpy(section->view, header, sizeof(header));
+}
+
+static gpointer test_pad_writer(gpointer opaque)
+{
+    TestPadWriter *writer = opaque;
+    uint32_t value = 0;
+    uint8_t *record = (uint8_t *)writer->view + XGRID_INPUT_HEADER;
+
+    while (!g_atomic_int_get(&writer->stop)) {
+        uint32_t sequence = ++value * 2 - 1;
+        uint32_t fields[7] = { value, value, value, value,
+                               value, value, value };
+
+        __atomic_store_n((uint32_t *)(record + 28), sequence,
+                         __ATOMIC_RELEASE);
+        memcpy(record, fields, sizeof(fields));
+        sequence++;
+        __atomic_store_n((uint32_t *)(record + 28), sequence,
+                         __ATOMIC_RELEASE);
+        g_usleep(100);
+    }
+    return NULL;
+}
+
+static gpointer test_rumble_writer(gpointer opaque)
+{
+    TestRumbleWriter *writer = opaque;
+    uint16_t value = 0;
+
+    while (!g_atomic_int_get(&writer->stop)) {
+        value++;
+        g_assert_true(xgrid_input_state_write_rumble(0, value, value));
+        g_usleep(100);
+    }
+    return NULL;
+}
+
+static void test_input_seqlock_stress(void)
+{
+    char error[256];
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+    char *name = test_input_name();
+    TestInputSection section;
+    TestPadWriter pad_writer;
+    TestRumbleWriter rumble_writer;
+    GThread *pad_thread;
+    GThread *rumble_thread;
+    uint32_t values[8];
+    uint8_t *rumble;
+    int pad_success = 0;
+    int pad_torn = 0;
+    int rumble_success = 0;
+    int rumble_torn = 0;
+
+    g_assert_nonnull(context);
+    g_assert_true(test_input_section_create(&section, name));
+    test_input_section_init(&section);
+    xgrid_input_state_set_sink(name);
+    g_assert_true(xgrid_input_state_enabled());
+
+    memset(&pad_writer, 0, sizeof(pad_writer));
+    pad_writer.view = section.view;
+    pad_thread = g_thread_new("pad-writer", test_pad_writer, &pad_writer);
+
+    for (int attempt = 0; attempt < 200000 && pad_success < 1000; attempt++) {
+        if (xgrid_input_state_read(0, values)) {
+            pad_success++;
+            for (int i = 1; i < 7; i++) {
+                if (values[i] != values[0]) {
+                    pad_torn++;
+                }
+            }
+            if ((values[7] & 1u) != 0) {
+                pad_torn++;
+            }
+        }
+    }
+
+    g_atomic_int_set(&pad_writer.stop, 1);
+    g_thread_join(pad_thread);
+    g_assert_true(xgrid_input_state_read(0, values));
+    for (int i = 1; i < 7; i++) {
+        g_assert_cmpuint(values[i], ==, values[0]);
+    }
+    g_assert_cmpint(values[7] & 1u, ==, 0);
+    g_assert_cmpint(pad_success, >, 0);
+    g_assert_cmpint(pad_torn, ==, 0);
+
+    memset(&rumble_writer, 0, sizeof(rumble_writer));
+    rumble = (uint8_t *)section.view + XGRID_INPUT_HEADER + XGRID_INPUT_INPUT;
+    rumble_thread = g_thread_new("rumble-writer", test_rumble_writer,
+                                 &rumble_writer);
+
+    for (int attempt = 0; attempt < 200000 && rumble_success < 1000;
+         attempt++) {
+        uint32_t before = __atomic_load_n((uint32_t *)(rumble + 4),
+                                          __ATOMIC_ACQUIRE);
+        uint16_t left;
+        uint16_t right;
+        uint32_t after;
+
+        if ((before & 1u) != 0) {
+            continue;
+        }
+        memcpy(&left, rumble, sizeof(left));
+        memcpy(&right, rumble + sizeof(left), sizeof(right));
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        after = __atomic_load_n((uint32_t *)(rumble + 4), __ATOMIC_ACQUIRE);
+        if (before == after) {
+            rumble_success++;
+            if (left != right || (after & 1u) != 0) {
+                rumble_torn++;
+            }
+        }
+    }
+
+    g_atomic_int_set(&rumble_writer.stop, 1);
+    g_thread_join(rumble_thread);
+    g_assert_cmpint(rumble_success, >, 0);
+    g_assert_cmpint(rumble_torn, ==, 0);
+
+    xgrid_context_destroy(context);
+    test_input_section_destroy(&section, name);
+    g_free(name);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -261,6 +512,8 @@ int main(int argc, char **argv)
                     test_main_command_requires_running_machine);
     g_test_add_func("/xgrid/context/display", test_display_belongs_to_context);
     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
+    g_test_add_func("/xgrid/context/input-stress",
+                    test_input_seqlock_stress);
     g_test_add_func("/xgrid/context/private-state",
                     test_private_state_belongs_to_context);
     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);
