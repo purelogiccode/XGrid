@@ -14,6 +14,8 @@ test_nv2a_ptimer = executable(
     include_directories('../../../target/i386'),
   ],
   dependencies: [qemuutil],
+  # NV2AState is a 4.4 MB test fixture; the Windows default stack is 1 MB.
+  link_args: host_os == 'windows' ? ['-Wl,--stack,16777216'] : [],
   build_by_default: false,
 )
 

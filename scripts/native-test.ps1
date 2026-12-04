@@ -1,0 +1,80 @@
+# Run the XGrid native unit and Xbox tests against an existing build tree.
+#
+# The build itself is scripts/build-native-xemu.ps1. This script is shared by
+# the Windows CI job and local development so the test list is defined once.
+#
+# Usage:
+#   pwsh -File scripts/native-test.ps1
+#   pwsh -File scripts/native-test.ps1 -Build xemu/build
+
+param(
+    [string]$Build = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($Build)) {
+    $Build = if ($env:XGRID_NATIVE_BUILD) {
+        $env:XGRID_NATIVE_BUILD
+    } else {
+        Join-Path $root 'xemu/build'
+    }
+}
+if (-not (Test-Path (Join-Path $Build 'build.ninja'))) {
+    throw "Missing native build at $Build; run scripts/build-native-xemu.ps1 first."
+}
+
+$tests = @(
+    'test-xgrid-command'
+    'test-xgrid-context'
+    'test-xgrid-events'
+    'test-xgrid-mailbox'
+    'test-xgrid-frame'
+    'test-xgrid-host-input'
+    'test-xgrid-lifecycle'
+    'test-xgrid-settings'
+    'test-xgrid-media'
+    'test-xgrid-shaders'
+)
+
+if ($IsWindows) {
+    $msys = $env:MSYS2_ROOT
+    if ([string]::IsNullOrWhiteSpace($msys)) {
+        $msys = @(
+            'C:\msys64',
+            (Join-Path $env:USERPROFILE 'msys64')
+        ) | Where-Object { Test-Path (Join-Path $_ 'usr/bin/bash.exe') } |
+            Select-Object -First 1
+    }
+    if ([string]::IsNullOrWhiteSpace($msys)) {
+        throw 'MSYS2 was not found; set MSYS2_ROOT or install to C:\msys64.'
+    }
+
+    $toolchain = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
+        'clangarm64'
+    } else {
+        'mingw64'
+    }
+    $env:MSYSTEM = if ($toolchain -eq 'clangarm64') { 'CLANGARM64' } else { 'MINGW64' }
+    $env:PATH = "$msys\$toolchain\bin;$msys\usr\bin;$env:PATH"
+
+    $meson = Join-Path $Build 'pyvenv/bin/meson.exe'
+    if (-not (Test-Path $meson)) {
+        $meson = Join-Path $msys "$toolchain/bin/meson.exe"
+    }
+    if (-not (Test-Path $meson)) {
+        throw "meson was not found under $msys."
+    }
+} else {
+    $meson = 'meson'
+}
+
+& $meson test -C $Build --print-errorlogs @tests
+if ($LASTEXITCODE -ne 0) {
+    throw "The XGrid native unit tests failed with exit code $LASTEXITCODE."
+}
+
+& $meson test -C $Build --print-errorlogs --suite xbox
+if ($LASTEXITCODE -ne 0) {
+    throw "The Xbox native tests failed with exit code $LASTEXITCODE."
+}

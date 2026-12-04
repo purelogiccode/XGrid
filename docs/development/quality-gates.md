@@ -226,6 +226,22 @@ needs an OpenGL 4.0 context, so hosted CI runs only the probe; the null run is a
 self-hosted or release-host check. Windows ARM64 is covered on the release host
 when the hosted runner cannot provide a context.
 
+The XGrid native suite runs as one gate:
+
+```powershell
+pwsh -File scripts/native-test.ps1
+```
+
+```bash
+bash scripts/native-test.sh
+```
+
+It builds and runs the `test-xgrid-*` unit tests plus the `xbox` Meson suite
+(point size, GLSL point size and point sprites, swizzle, vertex inline, vertex
+shader carryover and PTIMER). Both native CI jobs run it after the warning gate.
+The scripts share the test list, so a new native test only needs to be added in
+one place.
+
 The command dispatcher has a native unit test:
 
 ```powershell

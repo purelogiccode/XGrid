@@ -1,0 +1,13 @@
+diff --git a/xemu/tests/xbox/ptimer/meson.build b/xemu/tests/xbox/ptimer/meson.build
+index 94af2c70..dab23392 100644
+--- a/xemu/tests/xbox/ptimer/meson.build
++++ b/xemu/tests/xbox/ptimer/meson.build
+@@ -14,6 +14,8 @@ test_nv2a_ptimer = executable(
+     include_directories('../../../target/i386'),
+   ],
+   dependencies: [qemuutil],
++  # NV2AState is a 4.4 MB test fixture; the Windows default stack is 1 MB.
++  link_args: host_os == 'windows' ? ['-Wl,--stack,16777216'] : [],
+   build_by_default: false,
+ )
+ 

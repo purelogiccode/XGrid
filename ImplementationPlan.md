@@ -721,9 +721,10 @@ vice versa; the check fails on a violation.
       the SmartScreen/Gatekeeper path. The macOS DMG is ad-hoc signed only; no
       Windows signing step exists.
 - [x] **H3. SBOM.** CycloneDX per RID and the `osv-scanner` pass are green.
-- [ ] **H4. CI parity.** Same gates for Windows x64/ARM64, Linux x64/ARM64 and
-      macOS arm64; native core build plus managed tests. `ci.yml` has no macOS
-      job and no hosted ARM64 job.
+- [~] **H4. CI parity.** The Linux and Windows native jobs now run the full
+      XGrid unit and Xbox suite through `scripts/native-test.*`. The Linux,
+      Windows x64/ARM64 and managed matrices are covered; macOS has no native
+      CI job and the Windows native job is still manual/nightly.
 - [x] **H5. Tree-level provenance gate (new).**
       `.github/scripts/tree_provenance_check.py` fails on an unrecorded edit and
       runs in the native-core CI job.
@@ -744,7 +745,7 @@ vice versa; the check fails on a violation.
 | E. Media | E1, E2 | - | E3-E5 |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | - | G1-G3 | G4-G6 |
-| H. Release | H1, H3, H5, H6 | - | H2, H4 |
+| H. Release | H1, H3, H5, H6 | H4 | H2 |
 
 Verified against the tree: A2/A4 dispatch through the context registry
 (`control/xgrid-control.c`); A5 events and A9 tests exist under
@@ -816,10 +817,9 @@ tests.
 - [ ] `4bdad19910` - select the Vulkan device from the GL context. **Not
   applicable:** XGrid deleted the GL bridge. Record it as skipped, not as a
   merge conflict.
-- [~] Adopt `tests/xbox/point_size` and `tests/xbox/swizzle` and the upstream
-  test CI job. A native shader-generation test now covers the two-sided
-  back-light terms and the `rgb`/material-alpha swizzles; the full guest tests
-  still need the upstream job.
+- [x] Adopt `tests/xbox/point_size` and `tests/xbox/swizzle`, and run the whole
+  `xbox` suite from both native CI jobs. A native shader-generation test also
+  covers the two-sided back-light terms and the `rgb`/material-alpha swizzles.
 - Bump SDL3 to 3.4.20, toml++ to 3.5.1, VMA to 3.5.0 and the dsp56300 release
   URL with the matching upstream commits; refresh `dependencies.json`,
   `msys2-packages.lock` and the wrap pins in the same change.

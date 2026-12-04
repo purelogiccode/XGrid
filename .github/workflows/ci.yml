@@ -148,6 +148,9 @@ jobs:
       - name: Check first-party warnings
         run: python3 .github/scripts/native_warning_check.py --log wt-data/xemu-build.log
 
+      - name: Run the XGrid native tests
+        run: bash scripts/native-test.sh
+
       - name: Probe the registered audio drivers
         run: |
           set -euo pipefail
@@ -195,6 +198,10 @@ jobs:
       - name: Check first-party warnings
         shell: pwsh
         run: python .github/scripts/native_warning_check.py
+
+      - name: Run the XGrid native tests
+        shell: pwsh
+        run: pwsh -File scripts/native-test.ps1
 
       - name: Probe the registered audio drivers
         shell: pwsh
