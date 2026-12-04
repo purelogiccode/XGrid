@@ -180,6 +180,11 @@ static void test_parse_assignment(void)
     g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_FPS_LIMIT);
     g_assert_cmpint(value, ==, 144);
 
+    g_assert_true(
+        xgrid_setting_parse("present.sink-mode=on", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_SINK_MODE);
+    g_assert_cmpint(value, ==, 1);
+
     g_assert_false(xgrid_setting_parse("unknown=1", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter=bogus", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter", &key, &value));

@@ -66,6 +66,11 @@ multiplies the limit by the speed multiplier. The separate-process path passes
 the initial values through `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
 `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP`.
 
+A headless benchmark that only reads the frame counter sets
+`present.sink-mode=1`; `xgrid_display_publish_counters()` then writes only the
+32-byte header, with no readback, format conversion or pixel copy. Screenshots
+and recordings keep the full-pixel path.
+
 ### Runtime settings
 
 `settings/xgrid-settings.c` is the one resolver for the integer settings shared

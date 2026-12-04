@@ -592,6 +592,52 @@ static void test_display_counter_stress(void)
     g_free(name);
 }
 
+static void test_display_counters_only(void)
+{
+    char error[256];
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+    char *name = test_display_name();
+    TestDisplayView view;
+    uint32_t width = 64;
+    uint32_t height = 48;
+    uint32_t stride = width * 4;
+    size_t size = 32;
+    uint32_t header[4];
+    uint64_t counter;
+
+    g_assert_nonnull(context);
+    xgrid_display_set_sink(name);
+    xgrid_display_set_counters_only(true);
+    g_assert_true(xgrid_display_counters_only());
+
+    xgrid_display_publish_counters(width, height, stride);
+    g_assert_true(test_display_open(&view, name, size));
+
+    memcpy(header, view.view, sizeof(header));
+    g_assert_cmpuint(header[0], ==, 0x53444758u);
+    g_assert_cmpuint(header[1], ==, width);
+    g_assert_cmpuint(header[2], ==, height);
+    g_assert_cmpuint(header[3], ==, stride);
+
+    counter = __atomic_load_n((const uint64_t *)((const uint8_t *)view.view + 16),
+                              __ATOMIC_ACQUIRE);
+    g_assert_cmpuint(counter, ==, 1);
+
+    xgrid_display_publish_counters(width, height, stride);
+    counter = __atomic_load_n((const uint64_t *)((const uint8_t *)view.view + 16),
+                              __ATOMIC_ACQUIRE);
+    g_assert_cmpuint(counter, ==, 2);
+
+    test_display_close(&view, size);
+    xgrid_display_set_counters_only(false);
+    g_assert_false(xgrid_display_counters_only());
+    xgrid_context_destroy(context);
+#ifndef _WIN32
+    shm_unlink(name);
+#endif
+    g_free(name);
+}
+
 static void test_input_seqlock_stress(void)
 {
     char error[256];
@@ -695,6 +741,8 @@ int main(int argc, char **argv)
                     test_input_seqlock_stress);
     g_test_add_func("/xgrid/context/display-stress",
                     test_display_counter_stress);
+    g_test_add_func("/xgrid/context/display-counters",
+                    test_display_counters_only);
     g_test_add_func("/xgrid/context/private-state",
                     test_private_state_belongs_to_context);
     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);

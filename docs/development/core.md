@@ -385,6 +385,12 @@ gamma in 50..300. Geometry selects whole-multiple scaling and an overscan crop
 of 0..20% per edge. All of these live in the core's final blit; the guest clock
 and the emulated picture are unchanged.
 
+A headless benchmark sets `present.sink-mode=1` (the launch argument
+`-xgrid-config present.sink-mode=1`). The display sink then publishes only the
+32-byte header and frame counter, so the core skips the GPU readback, the
+RGBA-to-BGRA conversion and the shared-memory pixel copy. The full-pixel sink
+remains the default for tests and tools that actually read a frame.
+
 `SCREENSHOT` queues a capture on the core's render loop. The core writes the
 PNG into `general.screenshot_dir`; the shell never receives the pixels.
 

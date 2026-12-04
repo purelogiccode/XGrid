@@ -293,6 +293,13 @@ public sealed record XemuLaunchSettings
     public string DisplaySinkName { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets a value indicating whether the display sink should publish only
+    /// its 32-byte header and frame counter. Headless benchmarks select this
+    /// so the core does not read back or copy a picture nobody consumes.
+    /// </summary>
+    public bool DisplaySinkCountersOnly { get; init; }
+
+    /// <summary>
     /// Gets the shared-section name (Windows) or file path (POSIX) the core
     /// should read its pads from, or an empty string to use SDL input.
     /// </summary>

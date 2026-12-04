@@ -1581,7 +1581,18 @@ static bool gl_render_frame(struct xemu_console *scon)
     }
 
     if (xgrid_display_enabled()) {
-        if (vulkan_frame) {
+        if (xgrid_display_counters_only()) {
+            /*
+             * A benchmark reads only the frame counter. Publish the header
+             * without a GPU readback or a pixel copy; the core still renders
+             * into its hidden window, so the guest sees the same picture.
+             */
+            if (present_w > 0 && present_h > 0) {
+                xgrid_display_publish_counters((uint32_t)present_w,
+                                               (uint32_t)present_h,
+                                               (uint32_t)present_w * 4);
+            }
+        } else if (vulkan_frame) {
             uint32_t sink_w = 0, sink_h = 0;
             uint8_t *sink_pixels = xemu_vk_present_read_pixels(
                 &frame_surface, flip_required, &sink_w, &sink_h);
@@ -2348,6 +2359,8 @@ static bool xemu_lifecycle_configure(void *opaque, char *error, size_t size)
     xgrid_settings_load_toml();
     xgrid_settings_parse_arguments(state->argc, state->argv);
     xgrid_setting_emit_all();
+    xgrid_display_set_counters_only(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_SINK_MODE, NULL) != 0);
 
 #ifdef _WIN32
     if (g_config.display.setup_nvidia_profile) {

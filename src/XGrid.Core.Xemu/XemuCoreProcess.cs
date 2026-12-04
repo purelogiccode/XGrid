@@ -114,6 +114,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                 break;
         }
 
+        if (settings.DisplaySinkCountersOnly)
+        {
+            arguments.Add("-xgrid-config");
+            arguments.Add("present.sink-mode=1");
+        }
+
         AddChihiroLinkArguments(arguments, settings);
         return arguments;
     }

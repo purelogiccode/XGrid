@@ -103,8 +103,10 @@ public static class HeadlessRunner
             with
         {
             // Headless always needs the frame sink; it never opens a game
-            // window.
+            // window. The runner only reads the frame counter, so the core
+            // publishes the header without reading back or copying pixels.
             DisplaySinkName = XemuDisplaySink.CreateName(),
+            DisplaySinkCountersOnly = true,
             InputSinkName = string.Empty,
             VSync = false,
             FullscreenOnStartup = false,

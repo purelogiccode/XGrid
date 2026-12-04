@@ -64,6 +64,9 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_GAMMA] = {
         "present.gamma", NULL, XGRID_GAMMA_MIN, XGRID_GAMMA_MAX, 100,
     },
+    [XGRID_SETTING_PRESENT_SINK_MODE] = {
+        "present.sink-mode", "XGRID_DISPLAY_SINK_MODE", 0, 1, 0,
+    },
 };
 
 static const char *const g_filter_names[] = {
@@ -152,6 +155,7 @@ static bool xgrid_setting_is_bool(XGridSettingKey key)
     case XGRID_SETTING_PRESENT_FPS_OVERLAY:
     case XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY:
     case XGRID_SETTING_PRESENT_INTEGER_SCALE:
+    case XGRID_SETTING_PRESENT_SINK_MODE:
         return true;
     default:
         return false;

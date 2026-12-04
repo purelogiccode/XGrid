@@ -120,6 +120,17 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildExtraArguments_SelectsTheCountersOnlySink()
+    {
+        Assert.Equal(
+            ["-xgrid-config", "present.sink-mode=1"],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                DisplaySinkCountersOnly = true,
+            }));
+    }
+
+    [Fact]
     public void BuildExtraArguments_BridgesTheHostCabinetLink()
     {
         Assert.Equal(

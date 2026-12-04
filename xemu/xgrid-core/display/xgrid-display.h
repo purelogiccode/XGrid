@@ -16,6 +16,9 @@
  *   uint32 stride  bytes per row
  *   uint64 frame   increments once per published frame
  *   pixel data     width x height BGRA, top row first
+ *
+ * In counters mode the section is only the 32-byte header; a reader that only
+ * counts frames never pays for a readback or a pixel copy.
  */
 
 #ifndef XGRID_DISPLAY_H
@@ -191,6 +194,25 @@ void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
  */
 void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
                                 uint32_t height, uint32_t stride);
+
+/**
+ * Selects counters-only publication. The section then contains just the
+ * 32-byte header, and publish calls skip every pixel copy. A reader that only
+ * needs the frame counter (a headless benchmark) uses this so the core does
+ * not pay for a readback, a format conversion or a shared-memory copy.
+ */
+void xgrid_display_set_counters_only(bool enabled);
+
+/** Returns true when the sink publishes the header without pixels. */
+bool xgrid_display_counters_only(void);
+
+/**
+ * Publishes one frame counter and header without pixels. The geometry must be
+ * non-zero so a counter reader can validate the section; the core calls this
+ * instead of a readback when counters-only mode is selected.
+ */
+void xgrid_display_publish_counters(uint32_t width, uint32_t height,
+                                    uint32_t stride);
 
 #ifdef __cplusplus
 }

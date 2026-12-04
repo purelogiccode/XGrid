@@ -422,9 +422,11 @@ object with the same layout. The core renders off-screen when the sink is active
 No shell window presents these frames; the runner reads the header to count
 throughput.
 
-Headless runs use the same sink on every host, but only read the 32-byte header:
-they count the frame counter without copying pixels, so a benchmark does not pay
-for presentation it never shows.
+A benchmark that only counts frames selects the sink's counters-only mode
+(`present.sink-mode=1`). The section is then just the 32-byte header, and the
+core skips the GPU readback, the RGBA-to-BGRA conversion and the pixel copy.
+Screenshots and recordings keep the full-pixel path; they sample the core's own
+frame surface and never route pixels through the shell.
 
 ## Core capabilities
 

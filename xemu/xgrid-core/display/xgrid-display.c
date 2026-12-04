@@ -43,6 +43,7 @@ struct XGridDisplay {
     uint32_t height;
     uint32_t stride;
     uint64_t frame;
+    bool counters_only;
 
     /* Presentation lateness is written by the render thread every frame. */
     atomic_uint_fast64_t present_late_count;
@@ -462,18 +463,23 @@ static bool map_section(XGridDisplay *display, uint32_t width, uint32_t height,
                         uint32_t stride)
 {
     uint32_t size;
+    uint32_t pixel_bytes = 0;
     const char *name = sink_name(display);
 
     if (name == NULL || stride == 0) {
         return false;
     }
 
-    if (height != 0 &&
-        (uint64_t)stride > (0xFFFFFFFFu - XGRID_DISPLAY_HEADER) / height) {
-        return false;
+    if (!display->counters_only) {
+        if (height != 0 &&
+            (uint64_t)stride >
+                (0xFFFFFFFFu - XGRID_DISPLAY_HEADER) / height) {
+            return false;
+        }
+        pixel_bytes = stride * height;
     }
 
-    size = XGRID_DISPLAY_HEADER + stride * height;
+    size = XGRID_DISPLAY_HEADER + pixel_bytes;
 
     if (display->view != NULL && display->capacity >= size &&
         display->width == width && display->height == height) {
@@ -496,6 +502,88 @@ static bool map_section(XGridDisplay *display, uint32_t width, uint32_t height,
     return true;
 }
 
+static bool map_and_write_header(XGridDisplay *display, uint32_t width,
+                                 uint32_t height, uint32_t stride,
+                                 uint8_t **base)
+{
+    if (display == NULL || width == 0 || height == 0 ||
+        (uint64_t)stride < (uint64_t)width * 4) {
+        return false;
+    }
+
+    if (!map_section(display, width, height, stride)) {
+        return false;
+    }
+
+    *base = (uint8_t *)display->view;
+    memcpy(*base + 0, &(uint32_t){XGRID_DISPLAY_MAGIC}, 4);
+    memcpy(*base + 4, &width, 4);
+    memcpy(*base + 8, &height, 4);
+    memcpy(*base + 12, &stride, 4);
+    return true;
+}
+
+/*
+ * Pixels first, then the counter, so a reader never sees a torn frame without
+ * also seeing the matching count. The release fence orders the pixel stores
+ * before the counter on weakly ordered hosts. In counters-only mode there are
+ * no pixels, but the same fence keeps the header stores ordered.
+ */
+static void publish_frame_counter(XGridDisplay *display)
+{
+    uint8_t *base = (uint8_t *)display->view;
+
+    atomic_thread_fence(memory_order_release);
+    display->frame++;
+    memcpy(base + 16, &display->frame, 8);
+
+    if (display->frame_callback != NULL) {
+        display->frame_callback(display->frame_callback_opaque);
+    }
+}
+
+void xgrid_display_set_counters_only(bool enabled)
+{
+    XGridDisplay *display = display_current();
+
+    if (display == NULL || display->counters_only == enabled) {
+        return;
+    }
+
+    /*
+     * Drop the old section so the next publication maps the new size. The
+     * POSIX object is not unlinked: a reader holding the old mapping keeps it
+     * until it remaps or disposes, and the next map reuses the same name.
+     */
+    if (display->view != NULL) {
+        platform_release_section(display, false);
+    }
+
+    display->counters_only = enabled;
+}
+
+bool xgrid_display_counters_only(void)
+{
+    XGridDisplay *display = display_current();
+
+    return display != NULL && display->counters_only;
+}
+
+void xgrid_display_publish_counters(uint32_t width, uint32_t height,
+                                    uint32_t stride)
+{
+    XGridDisplay *display = display_current();
+    uint8_t *base;
+
+    if (display == NULL || !display->counters_only) {
+        return;
+    }
+
+    if (map_and_write_header(display, width, height, stride, &base)) {
+        publish_frame_counter(display);
+    }
+}
+
 void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
                            uint32_t stride)
 {
@@ -508,38 +596,26 @@ void xgrid_display_publish(const void *pixels, uint32_t width, uint32_t height,
         return;
     }
 
-    if (!map_section(display, width, height, stride)) {
+    if (!map_and_write_header(display, width, height, stride, &base)) {
         return;
     }
 
-    base = (uint8_t *)display->view;
-    memcpy(base + 0, &(uint32_t){XGRID_DISPLAY_MAGIC}, 4);
-    memcpy(base + 4, &width, 4);
-    memcpy(base + 8, &height, 4);
-    memcpy(base + 12, &stride, 4);
-
-    /*
-     * glReadPixels returns the framebuffer bottom-up (the GL origin is the
-     * lower-left corner); the shell draws the pixels top-down, so the rows are
-     * written in reverse. A whole-buffer memcpy here presents every frame
-     * upside down - the boot animation hides it, a text overlay does not.
-     */
-    for (uint32_t row = 0; row < height; row++) {
-        memcpy(base + XGRID_DISPLAY_HEADER + (size_t)row * stride,
-               source + (size_t)(height - 1 - row) * stride,
-               (size_t)width * 4);
+    if (!display->counters_only) {
+        /*
+         * glReadPixels returns the framebuffer bottom-up (the GL origin is the
+         * lower-left corner); the shell draws the pixels top-down, so the rows
+         * are written in reverse. A whole-buffer memcpy here presents every
+         * frame upside down - the boot animation hides it, a text overlay does
+         * not.
+         */
+        for (uint32_t row = 0; row < height; row++) {
+            memcpy(base + XGRID_DISPLAY_HEADER + (size_t)row * stride,
+                   source + (size_t)(height - 1 - row) * stride,
+                   (size_t)width * 4);
+        }
     }
 
-    /* Pixels first, then the counter, so a reader never sees a torn frame
-     * without also seeing the matching count. The release fence orders the
-     * pixel stores before the counter on weakly ordered hosts. */
-    atomic_thread_fence(memory_order_release);
-    display->frame++;
-    memcpy(base + 16, &display->frame, 8);
-
-    if (display->frame_callback != NULL) {
-        display->frame_callback(display->frame_callback_opaque);
-    }
+    publish_frame_counter(display);
 }
 
 void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
@@ -554,36 +630,25 @@ void xgrid_display_publish_rgba(const void *pixels, uint32_t width,
         return;
     }
 
-    if (!map_section(display, width, height, stride)) {
+    if (!map_and_write_header(display, width, height, stride, &base)) {
         return;
     }
 
-    base = (uint8_t *)display->view;
-    memcpy(base + 0, &(uint32_t){XGRID_DISPLAY_MAGIC}, 4);
-    memcpy(base + 4, &width, 4);
-    memcpy(base + 8, &height, 4);
-    memcpy(base + 12, &stride, 4);
-
-    /* The reader expects BGRA; the source is RGBA with the top row first. */
-    for (uint32_t row = 0; row < height; row++) {
-        const uint8_t *src = source + (size_t)row * stride;
-        uint8_t *dst = base + XGRID_DISPLAY_HEADER + (size_t)row * stride;
-        for (uint32_t x = 0; x < width; x++) {
-            dst[0] = src[2];
-            dst[1] = src[1];
-            dst[2] = src[0];
-            dst[3] = src[3];
-            src += 4;
-            dst += 4;
+    if (!display->counters_only) {
+        /* The reader expects BGRA; the source is RGBA with the top row first. */
+        for (uint32_t row = 0; row < height; row++) {
+            const uint8_t *src = source + (size_t)row * stride;
+            uint8_t *dst = base + XGRID_DISPLAY_HEADER + (size_t)row * stride;
+            for (uint32_t x = 0; x < width; x++) {
+                dst[0] = src[2];
+                dst[1] = src[1];
+                dst[2] = src[0];
+                dst[3] = src[3];
+                src += 4;
+                dst += 4;
+            }
         }
     }
 
-    /* Publish the pixels before the counter; see xgrid_display_publish(). */
-    atomic_thread_fence(memory_order_release);
-    display->frame++;
-    memcpy(base + 16, &display->frame, 8);
-
-    if (display->frame_callback != NULL) {
-        display->frame_callback(display->frame_callback_opaque);
-    }
+    publish_frame_counter(display);
 }
