@@ -10,10 +10,10 @@ the shell owns everything the user touches.
 │ Library · Game view · Settings · Activity · About            │
 │                                                              │
 │ settings.json → launch plan → generated xemu.toml            │
-│ shell pad → shared input     save-state requests → core ABI  │
+│ shell pad → shared input     save-state requests → command   │
 │ native window host ← core    status/errors ← core            │
 └───────────────────────────┬──────────────────────────────────┘
-                            │ in-process DLL or separate process
+                            │ separate core process (legacy in-process DLL)
 ┌───────────────────────────▼──────────────────────────────────┐
 │ XGrid core (xemu 0.8.139 lineage + XGrid changes)            │
 │ QEMU TCG i386 · NV2A · MCPX · APU/ACI · IDE · USB · SMBus    │
@@ -74,35 +74,7 @@ a **reference oracle** for validation. They are not the product path.
 
 ## Hosting modes
 
-### In-process (Windows default)
-
-- The shell loads `xgrid_core.dll` with `NativeLibrary.Load`.
-- The machine runs on its own thread inside the shell process.
-- The core opens its own top-level game window and paints with its own
-  swapchain, like RPCS3. The shell manages the launch and copies no frames.
-- The shell keeps the page that launched the game (normally the library)
-  visible; it never switches to an empty picture page. **Return to game**
-  brings the core's own window forward.
-- The shell publishes pad records to a named shared section.
-- Presentation filters, the frame-rate and diagnostics overlays, the presented
-  frame-rate limit, frame skipping, colour adjustments and integer
-  scaling/overscan are core features selected through the `DISPLAY` commands;
-  the shell never touches a pixel. The core draws the overlays itself and has
-  no menus or dialogs; the statistics command feeds the shell's Activity page.
-- Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
-  H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay,
-  core-side `.xgin` input recording/replay, and RAM-only guest memory
-  read/write/hash for tools work through the in-process ABI or the control
-  channel.
-- QEMU's global state is single-use: the in-process core hosts one machine per
-  shell. A later power-on falls back to the separate process with a log message
-  and a toast; restart XGrid to host in-process again. The separate process now
-  carries the same playback, snapshot, disc, memory-unit, recording, input and
-  guest-memory operations over the control channel.
-- A missing or unusable library falls back to the separate process with a log
-  message.
-
-### Separate process
+### Separate process (product default)
 
 - The shell starts `XGridCore.exe` (or `xemu` on Linux) with
   `-config_path <generated xemu.toml>`.
@@ -120,8 +92,8 @@ a **reference oracle** for validation. They are not the product path.
 - `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the
-  channel onto the same playback, save-state, disc and memory-unit services it
-  uses in-process. An optional HTTP listener writes its port to
+  channel onto playback, save-state, disc, memory-unit, recording, input and
+  guest-memory services. An optional HTTP listener writes its port to
   `<port_file>.http` and exposes the same commands and events with the same
   Bearer token; the shell keeps using the line channel.
 - The shell assigns the core process to a Windows job that kills it when the
@@ -132,6 +104,18 @@ a **reference oracle** for validation. They are not the product path.
   reads/writes are chunked and validated by the core. The channel carries no
   picture. The window command only queues a request; the core's window loop
   applies it on the window thread.
+- Every launch starts a fresh core process. A second game needs no shell
+  restart, and a core crash cannot take down the shell.
+
+### Developer-only in-process path
+
+The legacy `xgrid_core.dll` path remains compiled for development only. It loads
+the core library into the shell process with `NativeLibrary.Load`, runs the
+machine on its own thread, and shares the shell process. It is gated behind
+`XGRID_ALLOW_INPROCESS_CORE=1`; the settings UI no longer offers it. QEMU's
+global state is single-use, so that path hosts one machine per shell. It is
+being retired in favor of the separate process; see §3.1 of the implementation
+plan.
 
 ### Linux
 
@@ -308,10 +292,10 @@ toolbar and a badge over the picture.
 Fast-forward scales the guest's `QEMU_CLOCK_VIRTUAL` and the vblank interval
 together, so the vCPU timers, the Xbox TSC and the presented frame rate all run
 at 4×. The shell toggles it with Space or **Emulation → Fast-Forward** and restores
-1× on the next press, pause or session end. In-process hosting sends the change
-through the ABI; a separate process receives it over the control channel, with
-the registered `XGrid.SetSpeed` window message as a fallback, so the shortcut
-works in both modes.
+1× on the next press, pause or session end. The separate process receives the
+change over the control channel, with the registered `XGrid.SetSpeed` window
+message as a fallback; the legacy in-process path uses the command dispatcher.
+The shortcut works in both modes.
 
 ## Control channel
 

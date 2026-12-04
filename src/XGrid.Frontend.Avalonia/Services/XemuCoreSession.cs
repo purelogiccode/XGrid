@@ -246,7 +246,11 @@ public sealed class XemuCoreSession : IDisposable
         }
 
         IXemuCoreRuntime runtime;
-        if (string.Equals(launch.HostMode, "in-process", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(launch.HostMode, "in-process", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(
+                Environment.GetEnvironmentVariable("XGRID_ALLOW_INPROCESS_CORE"),
+                "1",
+                StringComparison.Ordinal))
         {
             XemuInProcessRuntime? inProcess = StartInProcess(launch);
             if (inProcess is not null)

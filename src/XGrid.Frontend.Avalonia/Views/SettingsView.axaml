@@ -772,7 +772,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Core hosting" Classes="label" />
-                    <TextBlock Text="In-process loads the core library into the shell and enables save states, pause, frame step and disc swap. It hosts one machine per shell; later launches fall back to a separate process. Separate process can start a new machine every time and isolates a crashing core."
+                    <TextBlock Text="The core runs in a separate process. It can start a new machine every time, and a crashing core cannot take down the shell. The legacy in-process path is a developer-only option."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ComboBox Grid.Column="1"
@@ -780,7 +780,7 @@
                             ItemsSource="{Binding CoreHostingOptions}"
                             SelectedItem="{Binding SelectedCoreHosting, Mode=TwoWay}"
                             VerticalAlignment="Center"
-                            ToolTip.Tip="Choose whether the core runs in-process or separately">
+                            ToolTip.Tip="The core runs as a separate process">
                     <ComboBox.ItemTemplate>
                       <DataTemplate DataType="vm:KeyedOption">
                         <TextBlock Text="{Binding Label}" />

@@ -103,7 +103,8 @@ While the console runs:
 
 The core changes the block medium on its own loop, so the guest sees a tray
 cycle rather than a reboot. Multi-disc games that ask for the next disc accept
-the swap directly. In-process hosting is required.
+the swap directly. The separate process carries the request over the control
+channel; the legacy in-process path uses the command dispatcher.
 
 ## Save states
 

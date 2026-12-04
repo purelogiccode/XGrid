@@ -77,10 +77,10 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the fully integrated host** | In-process hosting is Windows-only. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
-| **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, instant replay, input recording and guest memory work in-process and in the separate process through the local control channel. |
+| **Windows is the fully integrated host** | The separate process is the product path on every host. The legacy in-process path is Windows-only and developer-gated. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
+| **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, instant replay, input recording and guest memory work through the separate process's local control channel; the legacy in-process path uses the command dispatcher. |
 | **Presentation settings** | Presentation filters, colour/geometry and pacing apply live in both hosting modes; the initial values also come from the generated configuration. |
-| **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |
+| **QEMU state is single-use in-process** | The legacy in-process path hosts one machine per shell. The default separate process starts a fresh machine every time; the in-process path is developer-only. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |
 | **Network play scope** | Two XGrid instances can share one Ethernet segment through the lobby for Xbox System Link, or carry a two-cabinet Chihiro link through the lobby's TCP relay. This is not Xbox Live and does not provide deterministic lockstep. Three- or four-cabinet Chihiro links remain LAN/direct only. |
 | **Chihiro GD-ROM launch is cached** | The ported machine boots FATX images, not a GD-ROM drive. **File → Open Chihiro GD-ROM...** decrypts a cue/bin set, CHD, ZIP or XBOXOG ISO into `<data>/chihiro-cache/` on first launch and reuses it afterwards. A Redump/CHD source needs its MAME key ZIP; standalone conversion is still available in Settings or the CLI. |

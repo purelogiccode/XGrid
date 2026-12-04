@@ -50,7 +50,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Area | State |
 | --- | --- |
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
-| Core hosting | In-process DLL first, separate process fallback. The target is separate process only; the in-process removal is §3.1. |
+| Core hosting | Separate process is the product default on Windows; the legacy in-process DLL is developer-gated. The removal is §3.1. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings and the benchmark script are in; the GL/multi-slot ring and the reference baseline remain. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
@@ -250,11 +250,16 @@ one release, then it is removed.
   has feature parity.
 - Linux and macOS already use the separate process; Windows should match.
 
+**Status:** `[~]` the separate process is the product default on Windows and the
+settings UI no longer offers in-process; the DLL, exports and shims remain for
+the developer path.
+
 **Work.**
 
-1. **Default switch.** Launch `XGridCore.exe` / `xemu` for every product
-   session on Windows. Keep the in-process choice behind a developer setting
-   for one release. Record the chosen host in the launch plan and logs.
+1. [x] **Default switch.** Launch `XGridCore.exe` / `xemu` for every product
+   session on Windows. The in-process choice is gated behind
+   `XGRID_ALLOW_INPROCESS_CORE=1` and is no longer in the settings UI. Record
+   the chosen host in the launch plan and logs.
 2. **Feature parity.** Exercise every command over the control channel:
    snapshots, disc load/eject, XMU, recording, replay, input recording, guest
    memory, presentation, fullscreen, screenshots, statistics, events and crash
@@ -904,14 +909,14 @@ one logical change with tests, docs and provenance.
 
 ### Phase 0 - Baseline and measurement
 
-1. Add capture/readback/encode timings to `STATS` (§3.2, step 4).
-2. Add the fixed-scene benchmark harness and record the current baseline
-   (§3.2, step 5).
+1. [x] Add capture/readback/encode timings to `STATS` (§3.2, step 4).
+2. [~] Add the fixed-scene benchmark harness and record the current baseline
+   (§3.2, step 5). The harness is in; the reference-host baseline remains.
 3. Re-run the Vulkan validation check and the frame-parity anchors.
 
 ### Phase 1 - One hosting model
 
-4. Make the separate process the default on Windows and keep the in-process
+4. [x] Make the separate process the default on Windows and keep the in-process
    path behind a developer setting (§3.1, step 1).
 5. Extend the live control check to every command and add the repeated
    start/stop/relaunch test (§3.1, step 2).

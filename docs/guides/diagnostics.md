@@ -18,11 +18,12 @@ slider or toggle to read what it does before changing it.
 - process start/stop and exit codes;
 - warnings and errors from the shell and hosting layer.
 
-While a machine runs with in-process hosting, the Activity header also shows the
-core's live diagnostics: XBE title ID, guest flip rate, last frame time, total
-flips, draw calls and emulated VRAM. The counters come from the core's own
-profiling state; the shell does not sample the picture. Separate-process cores
-and older core builds leave the line hidden.
+While a machine runs, the Activity header also shows the core's live
+diagnostics: XBE title ID, guest flip rate, last frame time, total flips, draw
+calls and emulated VRAM. The counters come from the core's own profiling state;
+the shell does not sample the picture. The separate process serves them over the
+control channel; the legacy in-process path uses the command dispatcher. Older
+core builds leave the line hidden.
 
 Use the severity filter to narrow the list. The log is selectable: drag over
 one or more lines and press `Ctrl+C`, or use **Copy** to copy every visible
@@ -47,9 +48,8 @@ Files are named `xgrid-YYYYMMDD.log`; the last 14 days are kept. Set
 `XGRID_FRONTEND_TRACE=1` raises the level to `Debug` for the native display and
 game-window diagnostics.
 
-In separate-process mode the core writes its own log to
-`<data>/xemu/xgrid.log`. In-process hosting has no separate core log; its messages
-reach Activity and the rolling log.
+The core writes its own log to `<data>/xemu/xgrid.log`. The legacy in-process
+path has no separate core log; its messages reach Activity and the rolling log.
 
 ## What is logged
 

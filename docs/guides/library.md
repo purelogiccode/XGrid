@@ -188,8 +188,9 @@ with:
 If the console is already running, choosing another game **swaps the disc**
 instead of restarting it. Choosing the running title again returns to its game
 view. Use **File → Eject Disc** (`Ctrl+E`) to leave the tray empty, or
-**Emulation → Power On / Off** (`F5`) to power off. Swapping needs in-process
-core hosting, like save states.
+**Emulation → Power On / Off** (`F5`) to power off. Swapping uses the core
+control channel in the default separate process, and the command dispatcher in
+the developer-only in-process path.
 
 ## Per-title overrides
 

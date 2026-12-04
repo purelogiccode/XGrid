@@ -174,9 +174,9 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 `<data>/screenshots/`.
 
 - The core writes the capture itself (`xemu-YYYY-MM-DD-HH-MM-SS.png`): through
-  the ABI with in-process hosting, and through the control channel when the core
-  runs as its own process. The game window's picture is captured without the
-  shell reading frames.
+  the control channel in the default separate process, or through the command
+  dispatcher in the developer-only in-process path. The game window's picture is
+  captured without the shell reading frames.
 - Only when no console is running does the shell capture its own window
   (`screenshot-YYYYMMDD-HHMMSS.png`).
 

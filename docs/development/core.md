@@ -151,6 +151,11 @@ configurable and may be a `file://` catalog for offline use.
 
 ## In-process ABI
 
+> The in-process path is developer-only and gated by
+> `XGRID_ALLOW_INPROCESS_CORE=1`. The product host is the separate process over
+> the control channel. This section documents the legacy ABI while it is being
+> retired; see §3.1 of `ImplementationPlan.md`.
+
 The forward path for host operations is the command dispatcher:
 
 ```c

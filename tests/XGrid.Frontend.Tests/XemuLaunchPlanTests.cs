@@ -717,12 +717,12 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
-    public void Create_DefaultsToTheInProcessCore()
+    public void Create_DefaultsToTheSeparateProcess()
     {
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             Settings(), null, 640, 480, Path.Combine(_root, "work"));
 
-        Assert.Equal(EmulatorSettings.CoreHostingInProcess, launch.HostMode);
+        Assert.Equal(EmulatorSettings.CoreHostingProcess, launch.HostMode);
     }
 
     [Fact]

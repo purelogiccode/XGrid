@@ -48,8 +48,9 @@ data/                         local firmware/media (git-ignored)
   localization pass lives in `Localization/`.
 - `src/XGrid.Localization` - embedded JSON locale catalogs and the runtime
   lookup used by the shell and command-line locale override.
-- `src/XGrid.Core.Xemu` — launch planning, generated configuration, process and
-  in-process hosting, display/input sinks, playback and save-state wrappers.
+- `src/XGrid.Core.Xemu` — launch planning, generated configuration, process
+  hosting (plus the developer-only in-process path), display/input sinks,
+  playback and save-state wrappers.
 - `src/XGrid.Diagnostics` — Serilog configuration, the warning/error bug-report
   queue, the startup statistics call, the GitHub update check, the verified update download and the donation
   verification client.

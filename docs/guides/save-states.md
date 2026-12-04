@@ -12,11 +12,11 @@ dedicated qcow2 file.
 
 ## Requirements
 
-- **A core with save-state control.** In-process hosting queues the request
-  through the core's command dispatcher.
-  A separate process uses the local control channel, so the same menu entries
-  work on Windows, Linux and macOS. If the channel cannot start (an older core
-  or a blocked port), the menu reports that save states are unavailable.
+- **A core with save-state control.** The default separate process queues the
+  request through the local control channel. The legacy in-process path uses
+  the core's command dispatcher and is developer-only. If the channel cannot
+  start (an older core or a blocked port), the menu reports that save states are
+  unavailable.
 - A running console.
 - A writable HDD image for Xbox. A raw or read-only HDD gets a dedicated
   `xbox_snapshots.qcow2` store automatically; a qcow2 HDD keeps the snapshots

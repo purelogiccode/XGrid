@@ -605,6 +605,8 @@
     "ui.the_cabinet_reads_sdl_gamepads_directly_choose_the_pad_for_each_player_t": "The cabinet reads SDL gamepads directly. Choose the pad for each player, tune the steering and player-2 aim dead zones and the trigger threshold, and remap the cabinet buttons. Analog steering, gas/brake and gun aim stay on their SDL axes.",
     "ui.the_check_runs_once_per_launch_and_can_be_disabled_with_xgrid_disable_up": "The check runs once per launch and can be disabled with XGRID_DISABLE_UPDATE_CHECK=1.",
     "ui.the_core_draws_the_presented_frame_rate_and_average_frame_time_over_the": "The core draws the presented frame rate and average frame time over the picture.",
+    "ui.the_core_runs_as_a_separate_process": "The core runs as a separate process",
+    "ui.the_core_runs_in_a_separate_process_it_can_start_a_new_machine_every_time_an": "The core runs in a separate process. It can start a new machine every time, and a crashing core cannot take down the shell. The legacy in-process path is a developer-only option.",
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "The core runs the guest DSP and mixes the APU voices; these options select the host sink and mixer behavior.",
     "ui.the_core_s_picture_fit_inside_its_window": "The core's picture fit inside its window.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "The email is sent only when checking donation status. You can change or clear it later from the donation banner.",

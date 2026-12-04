@@ -605,6 +605,8 @@
     "ui.the_cabinet_reads_sdl_gamepads_directly_choose_the_pad_for_each_player_t": "Das Gehäuse liest SDL-Gamepads direkt. Wählen Sie das Pad für jeden Spieler, stimmen Sie die Lenk- und Zielzonen für Spieler 2 sowie die Auslöseschwelle ab und ordnen Sie die Gehäusetasten neu zu. Analoge Lenkung, Gas/Bremse und Waffenausrichtung bleiben auf ihren SDL-Achsen.",
     "ui.the_check_runs_once_per_launch_and_can_be_disabled_with_xgrid_disable_up": "Die Prüfung wird einmal pro Start ausgeführt und kann mit XGRID_DISABLE_UPDATE_CHECK=1 deaktiviert werden.",
     "ui.the_core_draws_the_presented_frame_rate_and_average_frame_time_over_the": "Der Kern zeichnet die dargestellte Bildrate und average Bildzeit über das Bild.",
+    "ui.the_core_runs_as_a_separate_process": "Der Kern läuft als separater Prozess",
+    "ui.the_core_runs_in_a_separate_process_it_can_start_a_new_machine_every_time_an": "Der Kern läuft in einem separaten Prozess. Er kann jedes Mal eine neue Maschine starten, und ein abstürzender Kern kann die Shell nicht beenden. Der alte In-Process-Pfad ist eine reine Entwickleroption.",
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "Der Kern betreibt den Gast-DSP und mischt die APU-Stimmen; Diese Optionen wählen die Host-Senke und den Mixer behavior aus.",
     "ui.the_core_s_picture_fit_inside_its_window": "Das Bild des Kerns passte in sein Fenster.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "Die E-Mail wird nur gesendet, wenn der Spendenstatus überprüft wird. Sie können es später über das Spendenbanner ändern oder löschen.",

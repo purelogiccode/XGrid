@@ -605,6 +605,8 @@
     "ui.the_cabinet_reads_sdl_gamepads_directly_choose_the_pad_for_each_player_t": "柜体直接读取SDL游戏手柄。为每个玩家选择打击垫，调整转向和玩家 2 瞄准盲区和触发阈值，并重新映射机柜按钮。模拟转向、油门/制动和枪瞄准保持在其 SDL 轴上。",
     "ui.the_check_runs_once_per_launch_and_can_be_disabled_with_xgrid_disable_up": "该检查每次启动运行一次，可以通过 XGRID_DISABLE_UPDATE_CHECK=1 禁用。",
     "ui.the_core_draws_the_presented_frame_rate_and_average_frame_time_over_the": "核心在图片上绘制呈现的帧速率和 average 帧时间。",
+    "ui.the_core_runs_as_a_separate_process": "核心作为独立进程运行",
+    "ui.the_core_runs_in_a_separate_process_it_can_start_a_new_machine_every_time_an": "核心在独立进程中运行。每次都可以启动新的机器，核心崩溃也不会关闭外壳。旧的内进程路径仅限开发者使用。",
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "核心运行客户 DSP 并混合 APU 声音；这些选项选择主机水槽和混合器 behavior。",
     "ui.the_core_s_picture_fit_inside_its_window": "核心的图片适合其窗口。",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "仅在检查捐赠状态时发送电子邮件。您可以稍后从捐赠横幅中更改或清除它。",

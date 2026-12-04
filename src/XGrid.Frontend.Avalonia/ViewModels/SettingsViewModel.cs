@@ -753,7 +753,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         FilterOptions = [.. XemuPresentationFilter.All.Select(item => new KeyedOption(item.Key, item.Label))];
         CoreHostingOptions =
         [
-            new KeyedOption(EmulatorSettings.CoreHostingInProcess, "In-process (recommended)"),
             new KeyedOption(EmulatorSettings.CoreHostingProcess, "Separate process"),
         ];
         GamepadSourceOptions =
@@ -1573,7 +1572,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             },
             Audio = BuildAudioSettings(),
             XemuCorePath = XemuCorePath.Trim(),
-            CoreHosting = SelectedCoreHosting?.Key ?? EmulatorSettings.CoreHostingInProcess,
+            CoreHosting = SelectedCoreHosting?.Key ?? EmulatorSettings.CoreHostingProcess,
             PowerOnAtStartup = PowerOnAtStartup,
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,

@@ -150,7 +150,7 @@ The shell writes indented JSON. The main fields are:
 | `AutoSaveStateOnPause` | Write the automatic session snapshot when the console pauses. |
 | `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
 | `ApplyPatches` | Apply matching user-supplied JSON patch files from `patches/` after a game starts. |
-| `CoreHosting` | `in-process` or `process`. |
+| `CoreHosting` | `process` (the product path). `in-process` is a developer-only legacy path gated by `XGRID_ALLOW_INPROCESS_CORE=1`. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
 | `Recording` | Instant-replay switch, recording/replay frame rate, video quality and replay length. |
@@ -321,8 +321,7 @@ Chihiro launch uses `chihiro_snapshots.qcow2` instead. See
 
 ## Screenshots
 
-**F8** writes a PNG to `<data>/screenshots/`. With in-process hosting the core
-captures its own picture:
+**F8** writes a PNG to `<data>/screenshots/`. The core captures its own picture:
 
 ```text
 xemu-YYYY-MM-DD-HH-MM-SS.png
@@ -340,8 +339,8 @@ Shell captures get `-1`, `-2`, and so on when two land in the same second.
 ## Recording and instant replay
 
 **F9** starts or stops an MP4 video recording (MJPEG AVI without x264);
-**Ctrl+F9** saves the replay buffer. Both are core-side features and need
-in-process hosting:
+**Ctrl+F9** saves the replay buffer. Both run inside the core and work in both
+hosting modes; the separate process is the default:
 
 ```text
 <data>/recordings/

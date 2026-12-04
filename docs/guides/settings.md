@@ -86,7 +86,7 @@ saving.
 | --- | --- |
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
-| **Core hosting** | **In-process (recommended)** loads the core library into the shell with lower overhead. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches playback, save states, disc changes, memory units, recording, instant replay, input recording and guest memory through the local control channel. The in-process library is Windows-only; the control channel works on every host. |
+| **Core hosting** | **Separate process** is the product path: it starts a new machine every time, isolates a core crash, and reaches playback, save states, disc changes, memory units, recording, instant replay, input recording and guest memory through the local control channel. The legacy in-process library is Windows-only and developer-gated. |
 
 > Presentation filters, colour, geometry and pacing apply live in both modes.
 > On Linux and macOS the core always runs as a separate process with its own

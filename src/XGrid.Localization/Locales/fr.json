@@ -605,6 +605,8 @@
     "ui.the_cabinet_reads_sdl_gamepads_directly_choose_the_pad_for_each_player_t": "L'armoire lit directement les manettes de jeu SDL. Choisissez le pad pour chaque joueur, réglez les zones mortes de direction et de visée du joueur 2 ainsi que le seuil de déclenchement, et remapper les boutons de l'armoire. La direction analogique, le gaz/frein et la visée du pistolet restent sur leurs axes SDL.",
     "ui.the_check_runs_once_per_launch_and_can_be_disabled_with_xgrid_disable_up": "La vérification s'exécute une fois par lancement et peut être désactivée avec XGRID_DISABLE_UPDATE_CHECK=1.",
     "ui.the_core_draws_the_presented_frame_rate_and_average_frame_time_over_the": "Le noyau dessine la fréquence d'images présentée et la durée d'image average sur l'image.",
+    "ui.the_core_runs_as_a_separate_process": "Le cœur s'exécute comme un processus séparé",
+    "ui.the_core_runs_in_a_separate_process_it_can_start_a_new_machine_every_time_an": "Le cœur s'exécute dans un processus séparé. Il peut démarrer une nouvelle machine à chaque fois, et un plantage du cœur ne peut pas fermer l'interface. L'ancien mode en processus est réservé aux développeurs.",
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "Le noyau exécute le DSP invité et mixe les voix de l'APU ; ces options sélectionnent le récepteur hôte et le mélangeur behavior.",
     "ui.the_core_s_picture_fit_inside_its_window": "L'image du noyau tenait à l'intérieur de sa fenêtre.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "L'e-mail est envoyé uniquement lors de la vérification du statut du don. Vous pourrez le modifier ou l'effacer ultérieurement à partir de la bannière de don.",

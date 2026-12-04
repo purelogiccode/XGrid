@@ -605,6 +605,8 @@
     "ui.the_cabinet_reads_sdl_gamepads_directly_choose_the_pad_for_each_player_t": "O gabinete lê gamepads SDL diretamente. Escolha o pad para cada jogador, ajuste as zonas mortas de direção e de mira do jogador 2 e o limite de disparo e remapeie os botões do gabinete. A direção analógica, o acelerador/freio e a mira da arma permanecem em seus eixos SDL.",
     "ui.the_check_runs_once_per_launch_and_can_be_disabled_with_xgrid_disable_up": "A verificação é executada uma vez por inicialização e pode ser desativada com XGRID_DISABLE_UPDATE_CHECK=1.",
     "ui.the_core_draws_the_presented_frame_rate_and_average_frame_time_over_the": "O núcleo desenha a taxa de quadros apresentada e o tempo de quadro average sobre a imagem.",
+    "ui.the_core_runs_as_a_separate_process": "O núcleo é executado como um processo separado",
+    "ui.the_core_runs_in_a_separate_process_it_can_start_a_new_machine_every_time_an": "O núcleo é executado em um processo separado. Ele pode iniciar uma nova máquina a cada vez, e um travamento do núcleo não fecha o shell. O caminho em processo legado é apenas para desenvolvedores.",
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "O núcleo executa o DSP convidado e mixa as vozes do APU; essas opções selecionam o coletor do host e o mixer behavior.",
     "ui.the_core_s_picture_fit_inside_its_window": "A imagem do núcleo cabia dentro de sua janela.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "O e-mail é enviado apenas na verificação do status da doação. Você pode alterá-lo ou apagá-lo posteriormente no banner de doação.",

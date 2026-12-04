@@ -113,11 +113,10 @@ public sealed class EmulatorSettings
     public const int MaxAutoSaveIntervalMinutes = 120;
 
     /// <summary>
-    /// Gets or sets the core hosting mode: <c>in-process</c> (experimental;
-    /// the shell loads the core library) or <c>process</c> (the core runs
-    /// beside the shell, the stable default).
+    /// Gets or sets the core hosting mode: <c>process</c> runs the core beside
+    /// the shell. <c>in-process</c> is a developer-only legacy path.
     /// </summary>
-    public string CoreHosting { get; set; } = CoreHostingInProcess;
+    public string CoreHosting { get; set; } = CoreHostingProcess;
 
     /// <summary>Hosting mode that loads the core into the shell's process.</summary>
     public const string CoreHostingInProcess = "in-process";
@@ -460,9 +459,7 @@ public sealed class EmulatorSettings
             AutoSaveStateIntervalMinutes,
             0,
             MaxAutoSaveIntervalMinutes);
-        CoreHosting = string.Equals(CoreHosting, CoreHostingProcess, StringComparison.OrdinalIgnoreCase)
-            ? CoreHostingProcess
-            : CoreHostingInProcess;
+        CoreHosting = CoreHostingProcess;
         Filter = XemuPresentationFilter.Normalize(Filter);
         MemoryCards = NormalizeMemoryCards(MemoryCards);
         Input = NullSafe.Value(Input, new InputSettings());

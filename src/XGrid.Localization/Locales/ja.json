@@ -605,6 +605,8 @@
     "ui.the_cabinet_reads_sdl_gamepads_directly_choose_the_pad_for_each_player_t": "キャビネットは SDL ゲームパッドを直接読み取ります。各プレーヤーのパッドを選択し、ステアリングとプレーヤー 2 のエイム デッド ゾーンとトリガーのしきい値を調整し、キャビネットのボタンを再マップします。アナログ ステアリング、ガス/ブレーキ、銃の照準は SDL 軸上に留まります。",
     "ui.the_check_runs_once_per_launch_and_can_be_disabled_with_xgrid_disable_up": "チェックは起動ごとに 1 回実行され、XGRID_DISABLE_UPDATE_CHECK=1 で無効にできます。",
     "ui.the_core_draws_the_presented_frame_rate_and_average_frame_time_over_the": "コアは、提示されたフレーム レートと average フレーム時間をピクチャ上に描画します。",
+    "ui.the_core_runs_as_a_separate_process": "コアは別プロセスで実行されます",
+    "ui.the_core_runs_in_a_separate_process_it_can_start_a_new_machine_every_time_an": "コアは別プロセスで実行されます。起動するたびに新しいマシンを開始でき、コアがクラッシュしてもシェルは終了しません。従来のインプロセス経路は開発者専用です。",
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "コアはゲスト DSP を実行し、APU 音声をミックスします。これらのオプションは、ホスト シンクとミキサー behavior を選択します。",
     "ui.the_core_s_picture_fit_inside_its_window": "コアの写真がウィンドウ内に収まりました。",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "寄付状況を確認する場合のみメールを送信します。後から寄付バナーから変更またはクリアできます。",
