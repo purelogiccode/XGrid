@@ -1,37 +1,88 @@
 # XGrid implementation plan
 
 XGrid is the **Avalonia shell + native xemu 0.8.139 core**. This file is the
-current product roadmap; user documentation lives in `docs/`.
+single product and core roadmap; it merges the former product plan with the
+core modernization checkpoints. User documentation lives in `docs/`.
+
+Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
+Effort: **S** (days), **M** (weeks), **L** (months).
+
+> **Known regressions:** video recording and instant replay are disconnected
+> from the render loop (section 2.1), and the native dependency-manifest gate is
+> red (section 2.2). Fix these before adding features.
+
+## 0. How the product is put together
+
+- **One native core, two hosts.** An in-process DLL with a flat C ABI and a
+  command dispatcher, and a separate process with a token-authenticated
+  loopback control channel. Both dispatch the same command registry and
+  poll/callback the same event ring.
+- **The core owns every emulated pixel.** It opens its own top-level game
+  window, runs the presentation filter and presents with its own swapchain.
+  The shell never receives, copies, filters, overlays, scales or draws a frame.
+  Child-window embedding is not part of the product because child windows
+  cannot host the Vulkan swapchain.
+- **The core is a service, not an application.** One binary, one command
+  contract, no user interface. New host operations enter through the command
+  dispatcher, not through a new export, environment variable or ad hoc channel.
+- **Renderer-neutral pictures.** GL and Vulkan publish frames through one
+  surface contract; presentation, filters, screenshots and recording do not
+  assume GL.
+- **Settings resolve in one order:** launch argument > command/ABI >
+  environment > TOML > default. The effective values are available as JSON and
+  `config` events.
+- **Portable by construction.** `hw/` and `system/` never include a platform
+  SDK. Windows, macOS, X11 and Wayland code lives behind the `host/window`,
+  `host/audio`, `host/input` and `host/gl` interfaces.
+- **One machine per process.** The in-process host is single-use; after the
+  first launch the shell uses the separate process.
+- **Upstream edits are patches.** Every edit to an existing upstream file is
+  recorded in `xemu/xemu-patches/`; `References2/xemu-0.8.139` is the
+  read-only baseline. New XGrid-native files are ordinary tracked files.
+
+### 0.1 Current state
+
+| Area | State |
+| --- | --- |
+| Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
+| Core hosting | In-process DLL first, separate process after the in-process machine has run; the loopback channel carries playback, snapshots, disc and memory units. |
+| Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. |
+| Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
+| Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. |
+| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing and the long soak are incomplete. |
+| Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
+
+The core is **xemu 0.8.139** (`aa54c34c`, October 2026). There is no newer
+upstream release, but upstream `master` has 32 commits since the baseline; the
+selective port is tracked in section 3.5.
 
 ## 1. Shipped
 
-### Application
+### 1.1 Application
 
 - [x] Avalonia desktop shell: Game, Library, Settings, Memory cards, Activity
       and About.
-- [x] Dark theme with accent palettes.
-- [x] Menu, toolbar, log dock, status bar and toast messages.
-- [x] Library scan of ISO/CHD/ZAR/XBE with title parsing and launch.
-- [x] Settings tabs: System, Graphics, Audio, Input, Titles, Library, Appearance.
+- [x] Dark theme with accent palettes; menu, toolbar, log dock, status bar and
+      toast messages.
+- [x] Library scan of ISO/CHD/ZAR/XBE with title parsing and launch; multiple
+      roots, recently played, optional online cover catalog, local covers and
+      multi-disc `.m3u` playlists.
+- [x] Settings tabs: System, Graphics, Audio, Input, Titles, Library,
+      Appearance.
 - [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux and
       macOS) with capture, dead zones and trigger threshold.
-- [x] Per-title overrides (memory, renderer, texture filtering, presentation filter) keyed by title ID or path.
-- [x] Pause, resume and single-frame stepping.
-- [x] 4x fast-forward toggled with Space.
+- [x] Per-title overrides (memory, renderer, texture filtering, presentation
+      filter) keyed by title ID or path.
+- [x] Pause, resume and single-frame stepping; 4x fast-forward on Space.
 - [x] Fullscreen Esc sequence: pause and leave fullscreen, then stop the game
       and show the library, then close the shell.
-- [x] Command-line launch switches: `--autostart`, `-fullscreen`/`--fullscreen`/`-f`.
-- [x] Disc swap and eject through the in-process ABI and the separate-process
-      control channel.
-- [x] Dedicated Screenshots page (the Library strip was removed).
-- [x] Local cover art from the user covers folder, keyed by title ID or title.
+- [x] Command-line launch switches, settings overrides, `--autostart`,
+      `-fullscreen`, `--benchmark` and headless runs with console/JSON reports.
+- [x] Disc swap and eject in both hosting modes.
+- [x] Dedicated Screenshots page; core-side screenshots in both hosting modes.
 - [x] First-run wizard with a shortcut sheet.
-- [x] Controller assignment for players 1–4, with all four pad records published to the core.
-- [x] Core-side screenshots (F8/Shot) in both hosting modes; whole-window fallback only when no console is running.
-- [x] Power, stop, fullscreen, disc-open and settings shortcuts.
-- [x] Command-line settings overrides and headless runs with console and JSON
-      reports for automation and benchmarks.
-- [x] Multiple library roots, a recently played list and `--benchmark` runs.
+- [x] Controller assignment for players 1-4, with all four pad records
+      published to the core.
 - [x] Live statistics on the Activity page and status bar: present rate,
       average frame time, draw calls, VRAM, renderer and audio statistics. The
       core draws no overlay.
@@ -39,41 +90,56 @@ current product roadmap; user documentation lives in `docs/`.
       counters, NV2A cache/shader counters, a size-negotiated stats ABI, a
       `STATS` control-channel command and headless-report fields.
 - [x] Core-driven statistics cadence: `STATS_SUBSCRIBE` selects the tick and
-      the shell refreshes the status bar from the event stream instead of a
-      fixed UI poll.
-- [x] Separate game window for native presentation (RPCS3-style), so the shell
-      and the core each own their windows. The earlier embedding path is removed.
+      the shell refreshes the status bar from the event stream.
+- [x] Separate game window for native presentation (RPCS3-style); the shell
+      focuses it, the core draws in it. The embedding path is removed.
 - [x] Tooltips on every interactive control in every window and page.
 - [x] Serilog rolling logs, warning/error bug reports with environment and
       exception details, startup usage statistics and a GitHub update check.
-- [x] Donationware banner with email-based donation verification; it hides only
-      after the service confirms a donation.
-- [x] Memory cards page for Xbox memory units, including FATX card creation,
-      attach/eject, browsing, import/export, folders, rename and delete.
+- [x] Donationware banner with email-based donation verification.
+- [x] Memory cards page: FATX card creation, attach/eject, browsing,
+      import/export, folders, rename and delete.
 - [x] Multi-page documentation for donations, accessibility, privacy, service
       endpoints, testing and code inspection, mirrored in `wiki/`.
-- [x] XML documentation required for every public type and member.
-- [x] `Async` suffix on asynchronous methods.
+- [x] XML documentation required for every public type and member; `Async`
+      suffix on asynchronous methods.
 
-### Core integration
+### 1.2 Core integration
 
 - [x] Core built from the tracked `xemu/` tree.
 - [x] In-process hosting by default; separate-process fallback.
 - [x] Core-owned frame sink and shell pad input sink.
 - [x] Generated `xemu.toml` per launch.
-- [x] Firmware, storage, RAM, AV pack, renderer, scale, filtering, aspect, audio
-      and DSP settings.
+- [x] Firmware, storage, RAM, AV pack, renderer, scale, filtering, aspect,
+      audio and DSP settings.
 - [x] Four save-state slots through the in-process ABI and the
       separate-process control channel.
 - [x] Renderer capability manifest (`xgrid-core.json`).
 - [x] Core-side `MEDIA PROBE` and `MEDIA BROWSE` over every disc driver,
       including FATX memory-unit listings. The shell still parses media with
-      `XGrid.Xbe`/`XGrid.XboxFs`; that migration is E3 in
-      [ModernizeTheCore.md](ModernizeTheCore.md).
+      `XGrid.Xbe`/`XGrid.XboxFs`; that migration is E3 in section 3.2.
 - [x] Review and test all graphic filters.
+- [x] EEPROM profiles: `sys.eeprom` carries region, language and video
+      standard; the core patches the EEPROM in place and preserves serial, MAC
+      and keys. Auto region comes from the XBE certificate, auto language from
+      the UI locale.
+- [x] Colour and geometry controls: brightness, contrast, saturation, gamma,
+      integer scaling and overscan after the DAC palette.
+- [x] Vulkan and GL caches on disk, per title, with atomic writes and a global
+      budget.
+- [x] Guest memory access: RAM-only physical read/write and a polling FNV hash
+      through the in-process ABI, a 1 MiB transfer limit and range validation.
+- [x] Per-title patch engine: user JSON patch files keyed by XBE title ID and
+      certificate version, applied once through the guest memory ABI.
+- [x] Core-side recording, recording audio muxing and instant replay were
+      implemented; the render hook was lost with the ImGui removal and is
+      section 2.1. Do not mark recording end-to-end until 2.1 lands.
+- [x] Input recording and replay: four-pad `XGDI` stream with virtual-time
+      offsets and guest frames in `.xgin` files.
+- [x] XMU manager: attach/detach/list through a queued ABI, persisted through
+      `[input.peripherals.*]`; the shell creates and browses 8 MB FATX cards.
 
-
-### Media and packaging
+### 1.3 Media and packaging
 
 - [x] ISO/XISO, compressed CHD and entry-form ZAR discs.
 - [x] XDVDFS synthesis for file-tree ZArchive discs.
@@ -87,78 +153,664 @@ current product roadmap; user documentation lives in `docs/`.
 - [x] ABI, version and upstream-commit baseline check for each core rebase.
 - [x] GPL-2.0-or-later license set, third-party notices, source availability.
 
-## 2. Next
+## 2. Fix now - regressions and red gates
 
-### Release engineering
+These are ordered by user impact. Each item is one logical change with a test,
+docs and provenance in the same commit.
 
-0.3.0 shipped the single frontend + CLI + core bundle on five RIDs, the
-per-user Windows installers and the Apple Silicon DMG. The release workflow now
-consumes native media artifacts instead of publishing shell-only archives. The
-release work is:
+### 2.1 Restore video recording and instant replay (P0, M)
+
+**Symptom.** Recording starts successfully, the UI shows it as active, but no
+file appears. Saving a replay fails with "the replay ring has no encoded
+frames."
+
+**Cause.** `xgrid_record_add_frame()` (`xemu/xgrid-core/record/xgrid-record-mp4.c`,
+and the AVI twin) has no caller. The hook lived in `xemu_hud_render()` in
+`ui/xui/main.cc`, which was deleted with the ImGui removal (`e2972b99`). The
+MP4/AVI writer is opened lazily on the first frame, so a recording with no
+frames leaves no file. The shell still advertises recording because the ABI
+exports exist (`SupportsRecording`).
+
+**Fix.**
+
+1. Extend `xgrid_frame_sink` with a renderer-neutral read operation, for
+   example `bool (*read_rgba)(void *opaque, const XGridFrameSurface *frame,
+   bool flip, uint8_t **pixels, int *width, int *height, int *stride)`.
+2. Refactor the existing screenshot readback so screenshots and recording share
+   the same read: GL uses `RenderFramebufferToRgb` in `ui/xemu-present.cc`;
+   Vulkan uses the presenter/readback path that already feeds
+   `pgraph_vk_read_display_pixels()`.
+3. In the render loop in `ui/xemu.c`, after present, if
+   `xgrid_record_wants_frame()` is true, read one RGB frame through the sink and
+   pass it to `xgrid_record_add_frame()` with a monotonic timestamp. Do not add
+   a shell path.
+4. Add `tests/unit/test-xgrid-record.c` that starts a recording, feeds synthetic
+   frames through the public recorder API, stops, and validates the container
+   (one video stream, one audio stream, expected duration). Run
+   `scripts/recording-audio-check.ps1` on a firmware-capable host and make it a
+   release-candidate gate.
+5. Update `docs/development/core.md`, `docs/guides/recording.md` and
+   `xemu/xgrid-core/README.md` with the real hook.
+
+**Acceptance.** A five-second recording produces one playable video stream and
+one 48 kHz stereo PCM track; `Ctrl+F9` saves a playable replay; a Vulkan launch
+records without creating a GL context; the shell never receives a pixel.
+
+### 2.2 Green the dependency-manifest gate (P0, S)
+
+**Symptom.** `python .github/scripts/xemu_upstream_report.py --check` exits 1
+with:
+
+```
+ERROR: imgui: location does not exist: xemu/subprojects/imgui.wrap
+ERROR: implot: location does not exist: xemu/subprojects/implot.wrap
+```
+
+**Cause.** The ImGui/ImPlot wraps were deleted with the UI removal, but the
+entries remain in `xemu/dependencies.json` (lines 87 and 97). CI runs this check
+in the native-core job (`.github/workflows/ci.yml:125`).
+
+**Fix.** Remove the two entries and their notes. Remove the stale
+`xemu/subprojects/imgui` and `xemu/subprojects/implot` directories (git-ignored)
+from build hosts. Refresh `xemu/msys2-packages.lock` only after reviewing the
+package diff; the current lock records older GCC, GLib, SDL3, LZ4 and zstd than
+this host, and SDL3 3.4.20 matches the upstream bump.
+
+**Acceptance.** The check exits 0; `--publish` reports no missing component.
+
+### 2.3 Record the remaining upstream edits (P0, S)
+
+Four files differ from the pristine baseline but are not named in any patch
+record:
+
+- `version.rc` and `data/xemu_64x64.png` - XGrid branding.
+- `hw/xbox/nv2a/debug.h` and `hw/xbox/nv2a/pgraph/profile.c` - the
+  `mspf_us`, `frame_us` and `last_stall_time` fields added for diagnostics v2.
+
+**Fix.** Add a `0097-core-extended-stats.patch` for the NV2A statistics fields
+and a `0098-app-branding.patch` for the icon and version resource. Keep the
+six-digit sequence and the original notices. Do not renumber existing records.
+
+**Acceptance.** The tree-level provenance check in 2.11 reports zero
+unrecorded upstream edits.
+
+### 2.4 Clean up the native build after the host GL loader (P0, S-M)
+
+The host GL loader is committed as `0096-host-gl-loader.patch`:
+`ui/xemu-gl-context.c`, `xgrid-core/gl/xgrid-host-gl.h`, the `gl/debug.c` lookup
+change and an empty `.github/scripts/host-include-baseline.json`. The include
+gate passes.
+
+Now remove the remaining build noise:
+
+- `pgraph_renderers_print` is declared in both
+  `hw/xbox/nv2a/pgraph/pgraph.h:290` and `hw/xbox/nv2a/nv2a.h:38`; this produces
+  49 `-Wredundant-decls` warnings per build. Keep one declaration.
+- `xemu_get_window()` (`ui/xemu.c:418`) and `xemu_is_fullscreen()`
+  (`ui/xemu.c:614`) are unused after the embedder removal. Delete them.
+- Add explicit returns after `assert(0)` in the Vulkan default branches
+  (`hw/xbox/nv2a/pgraph/vk/glsl.c:395`, `vk/texture.c:85`) or replace them with
+  `g_assert_not_reached()`. A default branch that only asserts is undefined
+  behavior when assertions are compiled out.
+- Widen the `failure[256]` buffer in `xgrid-core/lifecycle/xgrid-lifecycle.c:66`
+  or build it with `g_strdup_printf`; the current `"phase: message"` can
+  truncate.
+- Remove the `imgui` reference from `scripts/archive-source.sh`.
+
+Optionally enable `-Werror` for `xgrid-core/` and the modified `ui/` targets,
+not for the vendored subprojects.
+
+**Acceptance.** `host_include_check.py` passes with an empty baseline; the
+native build log contains no first-party warning; `git-audit.ps1` prints
+`CLEAN`.
+
+### 2.5 Remove the shutdown hang in MAIN command dispatch (P1, S-M)
+
+**Symptom.** The control thread can block forever during shutdown.
+
+**Cause.** `xgrid_command_registry_dispatch()` queues a bottom half and calls
+`qemu_event_wait()` with no timeout (`xgrid-command.c:161-188`).
+`machine_running` stays `true` until after the QEMU thread is joined
+(`ui/xemu.c:2412`), while `xgrid_control_stop()` joins the control thread first
+(`ui/xemu.c:2395`). A `MEDIA PROBE` or `MEDIA BROWSE` in flight in that window
+queues work that never runs.
+
+**Fix.** Use a timed wait (a `QemuSemaphore`, as `xgrid-memory.c` already does)
+and return `XGRID_STATUS_NOT_RUNNING` on timeout. Clear `machine_running` as
+soon as the display loop exits, before stopping the control channel. Add a
+cancellation check in `control_run()` so a stopping control thread refuses new
+work. Add a unit test that dispatches a `MAIN` command with a stopped loop and
+asserts the timeout path.
+
+**Acceptance.** Stopping the core with a media command in flight never hangs
+the control thread, and the shell reports a clean stop.
+
+### 2.6 Order the shared-memory handshakes (P1, S-M)
+
+The display and input sections are lock-free, but the current code relies on
+x86 store ordering and ignores the sequence words.
+
+- **Display.** `xgrid_display_publish()` writes the pixels and then the frame
+  counter as a plain 64-bit store (`xgrid-display.c:535-536`, and the RGBA twin
+  at `:579-580`). Add a `memory_order_release` fence before the counter store
+  and an acquire load on the reader. Otherwise a Windows ARM64 or macOS arm64
+  reader can see the new counter with stale pixels.
+- **Input.** The shell writes fields and then the per-pad sequence word
+  (`XemuInputSink.Write`), but the core copies 32 bytes and ignores the
+  sequence (`xgrid-input-state.c:224`). Implement a seqlock read: read the
+  sequence, read the record, read the sequence again, retry if it changed or
+  is odd. On the writer side, increment before writing and write the final
+  sequence last.
+- **Rumble.** The core writes the strengths and then release-stores the
+  sequence (`xgrid-input-state.c:275`). The shell reads the values and then the
+  sequence; read the sequence before and after and retry on change.
+
+**Acceptance.** A stress test with a 1 kHz writer and a reader on ARM64 finds
+no torn pad or frame; the existing display-sink and input tests still pass.
+
+### 2.7 Make command handlers reentrant (P1, S-M)
+
+`xgrid-core/command/xgrid-commands.c` keeps mutable scratch in process globals:
+`g_events_json`, `g_config_json`, `g_media_json`, `g_stats_snapshot`,
+`g_media_error` and `g_xmu_path` (lines 73-78). One socket thread is safe today,
+but the "one dispatcher, any transport" rule and the E3 migration will call
+these from the in-process ABI too.
+
+**Fix.** Make the result caller-owned: pass a scratch buffer in
+`XGridCommandResult` (or an opaque allocator), or allocate and add an explicit
+`free` callback. Do not hold a global lock across a media read. Add a test that
+dispatches `EVENTS`, `STATS` and `CONFIG` from two threads and checks the
+payloads.
+
+**Acceptance.** No handler writes process-global scratch; concurrent dispatch
+returns independent results.
+
+### 2.8 Bound the ZAR sections (P1, S)
+
+`zar_read_section()` accepts up to 2 GiB and allocates before checking that the
+section fits the archive (`xgridzar.c:95-103`). The footer fields at
+`:219-238` are read as 64-bit values and truncated into `uint32_t` without a
+range check. A corrupt or hostile archive can force a multi-gigabyte
+allocation.
+
+**Fix.** Before allocating, require `offset <= file_length` and
+`size <= file_length - offset`; cap `records_size`, `name_size` and `tree_size`
+at 64 MiB; reject a 64-bit value that does not fit the 32-bit field. Add
+regression tests for huge/truncated sections.
+
+**Acceptance.** A malformed footer fails with a clean error and bounded memory
+use; the G1 corpus covers the case.
+
+### 2.9 Make the GL context helper embed-safe (P2, S)
+
+`ui/xemu-gl-context.c` still calls `exit(1)` when the offscreen SDL window or
+GL context cannot be created (`:65-77`), which kills the shell process inside
+the in-process host. `glo_context_destroy()` frees only the struct (`:95-100`)
+and leaks the SDL window and GL context on every renderer restart.
+
+**Fix.** Return `NULL` and emit `XGRID_EVENT_RENDERER` / code 2 instead of
+exiting. Destroy the SDL GL context and window in `glo_context_destroy()`. Have
+the caller report a renderer failure and use the existing OpenGL fallback.
+
+**Acceptance.** A forced context-creation failure leaves the process alive and
+reports one event; repeated init/destroy does not leak windows or contexts.
+
+### 2.10 Delete dead picture and overlay paths (P2, S)
+
+- **Save-state thumbnails.** `ui/xemu-thumbnail.cc` is GL-only,
+  `xemu_snapshots_load_data()` calls `glGenTextures()` during listing with no
+  context on Vulkan, and the Avalonia shell never consumes `gl_thumbnail`.
+  Delete the thumbnail path, or move it behind the frame sink read from 2.1.
+  Do not port the current code to Vulkan as-is.
+- **Overlay toggles.** `present.fps-overlay` and `present.diagnostic-overlay`
+  are documented no-ops but still appear in Settings and the View menu. Either
+  draw them in the core's own window (legitimate: the core owns the picture) or
+  remove the settings, menu items and ABI exports.
+- **Shell-side frame reader.** `XemuDisplaySink.TryRead()` is used only by
+  `tests/XGrid.Core.Tests/XemuDisplaySinkTests.cs`. Keep the counter reader for
+  headless runs and move the pixel reader to the test project so the product
+  assembly has no frame path.
+- **Unused symbols.** `xemu_get_window`, `xemu_is_fullscreen`, the duplicate
+  `pgraph_renderers_print` declaration and the `imgui` line in
+  `scripts/archive-source.sh`.
+
+**Acceptance.** No unused first-party symbol; no shell product type exposes
+pixels; the UI exposes only behavior that exists.
+
+### 2.11 Add a tree-level provenance gate (P2, S)
+
+The per-file patch record is historical by design, and it silently drifted:
+four upstream files were changed without a record. Add a check that compares
+the tracked `xemu/` tree with `References2/xemu-0.8.139` (ignoring line
+endings, build outputs, `subprojects/` and the release zip). Every changed
+upstream file must be named in a patch record or listed in
+`scripts/xemu-owned-paths.txt`.
+
+**Acceptance.** The check fails on the four files in 2.3 and passes after they
+are recorded; CI runs it beside `xemu-upstream-audit.ps1`.
+
+### 2.12 Fix docs that describe removed code (P2, S)
+
+- `docs/reference/upstream-differences.md` still says 60 changed files, 97
+  `xgrid-core` files and "patches 0007-0055". Update the counts and the range;
+  it must not claim recording works until 2.1 lands.
+- `docs/development/core.md:422` says the render loop reads the picture back
+  for recording. That hook does not exist.
+- `xemu/xgrid-core/README.md:110` points at `ui/xui/main.cc` for
+  `xgrid_record_wants_frame()`.
+- `MainWindowViewModel.cs:3723-3728` tells the user that save states and pause
+  are unavailable in the separate process, but `RemoteSaveStateService` and
+  `RemotePlayback` exist. Remove or correct the toast.
+- Any link to the old separate core roadmap now points at this file; that
+  document no longer exists.
+
+**Acceptance.** No documentation references a deleted file or a removed hook;
+the UI text matches the implementation.
+
+## 3. Core architecture and modernization
+
+### 3.1 Principles
+
+1. The core is a **service**, not an application: one binary, one command
+   contract, no UI.
+2. **One protocol.** In-process, loopback and any future HTTP transport call
+   the same command dispatcher. No feature gets its own export, environment
+   variable or ad hoc channel.
+3. **Renderer-neutral pictures.** NV2A backends publish frames through one
+   surface contract; presentation and filters do not assume OpenGL.
+4. **No hidden globals.** New code receives a context; existing singletons are
+   retired incrementally.
+5. **Portable by construction.** `hw/` and `system/` never include a platform
+   SDK; platform code lives behind host interfaces.
+6. Emulation stays in the core; the shell never parses media for product
+   behavior and never touches a frame.
+
+### 3.2 Checkpoints
+
+#### A. One command and event protocol
+
+**Goal:** every host operation has one request type and one event type; every
+transport is a codec over the same dispatcher.
+
+- [x] **A1. Schema.** `xgrid-core/protocol/xgrid-protocol.h`: protocol version,
+      command IDs, request/response payloads and event payloads. Fixed-width
+      integers, no pointers in wire structs, length-prefixed UTF-8. Additive
+      fields only; incompatible changes bump the version.
+- [x] **A2. Dispatcher.** `xgrid-core/command/xgrid-command.c`: a table of
+      `{id, name, validate, execute, thread}` owned by the context. Commands
+      declare CALLER, MAIN or CORE; the dispatcher performs the handoff and
+      returns a structured status. Unknown or malformed requests return an
+      error, never a crash.
+      *Status:* CALLER and MAIN declarations exist. The queued MAIN path now has
+      a product caller (`MEDIA`), so it needs the timeout fix in section 2.5 and
+      a queued-path test.
+- [~] **A3. In-process transport.** `xgrid_core_command(request, response)` plus
+      a small lifecycle set (`start`, `stop`, `join`) is the target. Keep the
+      old exports as thin shims for one release.
+      *Status:* **not complete.** The header exports 67 functions while the
+      protocol has 34 commands. Recording, replay, input recording, guest
+      memory, presentation filters, crash directory, event callback and
+      `get_stats_ex` are still flat exports. Finish the migration, update
+      `abi-baseline.json`, and then delete the shims.
+- [x] **A4. Loopback transport.** `xgrid-control.c` decodes text lines into A2
+      requests instead of its own `strcmp` ladder. Token handshake and port
+      file preserved. Every command (`PING`, `PAUSE`, `STEP`, `SPEED`,
+      `SCREENSHOT`, `STOP`, `SNAPSHOT`, `DISC`, `XMU`, `STATS`,
+      `STATS_SUBSCRIBE`, `EVENTS`, `CONFIG`, `MEDIA`, `WINDOW`) executes through
+      the dispatcher.
+- [x] **A5. Event stream.** A bounded 256-entry ring (`log`, `state`,
+      `renderer`, `crash`, `config`) with a drop policy, stable code and
+      sequence number. TCP writes JSON lines; the in-process transport
+      delivers through a callback. The crash handler writes one durable
+      `type: 3` JSON event beside the dump.
+- [ ] **A6. HTTP/JSON transport (optional).** A loopback HTTP listener that maps
+      `POST /command` and `GET /events` onto A2/A5. Same token auth, same
+      schema.
+- [x] **A7. Shell client.** One transport-agnostic client in
+      `src/XGrid.Core.Xemu` used by both `XemuInProcessCore` and
+      `XemuCoreProcess`; command payloads are defined once.
+- [x] **A8. Settings precedence.** Launch > command/ABI > environment > TOML >
+      default, exposed as effective JSON and one `config` event per key.
+- [x] **A9. Protocol tests.** Table-driven decode/validate tests and managed
+      tests over both transports. Extend with the control-line parser and the
+      recorder tests from 2.1.
+- [ ] **A10. ABI handshake (new).** Export an `xgrid_core_abi_version()` and
+      check it (plus the protocol and frame-surface versions) before the shell
+      loads delegates. `xgrid_core_version()` returns "0.8.139", which is not an
+      ABI contract; `CoreCapabilities` should also carry the ABI version.
+- [ ] **A11. Remote recording, replay, input recording and guest memory (new).**
+      Add command IDs and a binary request/response field so the separate-
+      process host can implement `ICoreRecorder`, `ICoreInputRecording` and
+      `ICoreMemory`. Today `XemuCoreProcess.Recorder` and `InputRecording`
+      return `null`, so those features only exist in the single-use in-process
+      host. Chunk memory transfers to fit the 16 KiB control line or add a
+      length-prefixed binary frame.
+
+**Acceptance:** pause/step/speed, snapshots, disc change, memory units,
+screenshots and stats work over the in-process and TCP transports with one
+implementation; no new environment variable or transport is needed for a new
+feature.
+
+#### B. Renderer-neutral frame sink
+
+**Goal:** the core presents one frame contract regardless of the NV2A backend.
+
+- [x] **B1. Frame surface type.** `xgrid-core/display/xgrid-frame.h`: kind,
+      format, flags (including flip), size, stride, fence, a memory pointer and
+      the Vulkan description.
+- [x] **B2. Sink contract.** The current `xgrid_frame_sink` has `present` and
+      `save_screenshot`; the target adds an explicit acquire/release/resize
+      lifecycle. The display path calls only this interface. The GL sink lives
+      in `ui/xemu.c`; the Vulkan sink lives in `ui/xemu-vk-present.cc`.
+- [x] **B3. GL backend.** Publishes its display texture as a frame surface;
+      `GLuint` is gone from the renderer ops.
+- [~] **B4. Vulkan backend.** Publishes the `VkImage` directly and reads it
+      back for screenshots and headless runs. The external-memory/GL bridge is
+      deleted. Win32, X11, Wayland and MoltenVK Metal surfaces exist; X11 and
+      Wayland pass explicit synchronization validation. macOS presents the
+      VGA/2D frame but the 3D path is blocked by the MoltenVK portability
+      subset (triangle fans, image-view swizzle and the 96-sampler cap).
+- [~] **B5. Presentation filters.** One GLSL filter body is shared; the Vulkan
+      sink compiles it with a Vulkan prologue, a uniform block for the DAC
+      palette and its own render pass, including FSR. GL keeps the reference
+      pass. Fixed-scene GL/Vulkan captures match on the Windows host; a
+      dedicated deterministic scene and a CI job remain.
+- [x] **B6. Frame mailbox.** A single-slot mailbox with a fence replaces the
+      `framebuffer_in_use` handshake and the `pfifo_kick` round trip; a late
+      frame is dropped, not waited on.
+- [x] **B7. Screenshots.** They read the frame surface through the sink, not a
+      GL texture name. Vulkan readback feeds `xemu_present_save_rgb()`.
+      Save-state thumbnails are still GL-only and unused by the shell; see 2.10.
+- [~] **B8. Platform presenters.** Windows presents GL through DXGI and Vulkan
+      through its own Win32 swapchain. The Vulkan presenter creates X11,
+      Wayland and MoltenVK Metal surfaces from the `host/window` handles; Linux
+      and macOS keep the core's top-level SDL window. macOS product remains
+      OpenGL.
+- [ ] **B9. Frame-sink readback for recording and thumbnails (new).** Add the
+      renderer-neutral read from 2.1 and route screenshots, recording and (if
+      kept) thumbnails through it.
+- [ ] **B10. Remove the dead picture paths (new).** Delete or re-home the
+      GL-only thumbnail path and the no-op overlay toggles; see 2.10.
+- [ ] **B11. MoltenVK portability (new).** Convert triangle fans to a triangle
+      list, emulate image-view swizzle in the shader, and reduce the sampler
+      count below the Metal limit. This is what closes the macOS 3D path.
+- [ ] **B12. Deterministic parity scene and CI (new).** Record one fixed guest
+      scene per backend, compare in CI, and add Linux/macOS anchors.
+
+**Acceptance:** Vulkan presents without initializing a GL display path; the
+same frame hash and filter output as OpenGL for a fixed scene; screenshots
+match across backends.
+
+#### C. Context and lifecycle
+
+- [x] **C1. Context.** `xgrid-core/context/xgrid-context.h` owns settings,
+      machine, display, input, command dispatcher, event queue and effective
+      configuration. The host audio backend is context-owned; QEMU audio
+      drivers stay behind `audio/`.
+- [x] **C2. Lifecycle split.** `parse -> configure -> create -> run -> stop` in
+      `xgrid-core/lifecycle/`; `xemu_run()` is a thin adapter.
+- [x] **C3. Explicit renderer registry.** One static `renderers[]` table in
+      `pgraph.c`; `nv2a_context_init()` initializes only the selected backend;
+      `XGridCore -renderers` generates `xgrid-core.json`.
+- [x] **C4. Thread contract.** `docs/development/threading.md` owns the table;
+      snapshot and disc bottom halves assert `bql_locked()`.
+- [x] **C5. One machine per process.** `xgrid_context_claim_machine()` claims
+      once; a second start returns -1 and emits code 9. The shell falls back to
+      the separate process.
+- [ ] **C6. Move the remaining ABI globals into the context (new).**
+      `xgrid-core/abi/xgrid-core.c` still has 38 file-scope globals for
+      snapshot, disc, XMU, record and playback state. One machine per process
+      makes that tolerable today, but it blocks a second context in tests and
+      contradicts "no hidden globals". Move the state into `XGridContext` and
+      keep only the lock-free atomics that the render thread reads.
+
+**Acceptance:** the core can be constructed twice in a test process (the second
+returns a clean policy error); no new file reads a global directly.
+
+#### D. Errors, logs and telemetry
+
+- [x] **D1. Event schema.** Level, subsystem, code, message and typed data;
+      stable codes for device lost, missing firmware, bad disc and snapshot
+      mismatch.
+- [x] **D2. Core log bridge.** `xgrid_event_log()` replaces `fprintf(stderr)`
+      in core modules; stderr remains the fallback sink when no in-process
+      subscriber exists.
+- [x] **D3. Shell mirror.** Serilog, Activity and toasts consume the event
+      stream; notifications are no longer a separate path.
+- [x] **D4. Crash events.** One `crash` event with the dump path is written as
+      a durable JSON sidecar beside the dump.
+- [x] **D5. Stats cadence.** `STATS_SUBSCRIBE` selects the core tick; the shell
+      refreshes from the event instead of polling on the UI timer.
+
+**Acceptance:** one test can assert events for a failed launch, a renderer
+fallback and a crash, without scraping stderr.
+
+#### E. Media ownership
+
+**Goal:** the core is the only product parser of Xbox media.
+
+- [x] **E1. Probe command.** `MEDIA PROBE <path>` returns one JSON object with
+      container format, game-partition offset, XBE title ID, name, region,
+      certificate version and disc number. It reads ISO/XISO through the raw
+      stream and CHD/CCI/ZArchive through their block drivers.
+- [x] **E2. Browser command.** `MEDIA BROWSE <path> [index...]` lists XDVDFS
+      and FATX directories, including memory-unit images, with a 4096-entry cap
+      and a `truncated` flag.
+- [ ] **E3. Shell migration.** Move `GameEntry`, `GameLibraryService`,
+      `MemoryCardsViewModel`, `HeadlessRunner`, `SettingsViewModel` and the CLI
+      onto E1/E2. The managed `XGrid.Xbe`/`XGrid.XboxFs` readers remain the test
+      oracle.
+- [ ] **E4. Cache.** One content-addressed cache for probe results, keyed by
+      file size, timestamp and a header hash.
+- [ ] **E5. Move media probing off the main loop (new).** `MEDIA PROBE` and
+      `MEDIA BROWSE` are MAIN commands, so a large CHD/ZAR probe stalls the
+      guest. Use the E4 cache and/or a worker with its own block graph; add a
+      timeout and a progress event. At minimum, document the stall.
+
+**Acceptance:** no shell code path parses an ISO/XBE for product behavior; the
+oracle tests still compare both implementations.
+
+#### F. Host isolation
+
+**Goal:** portability is a property of the tree, not a build flag.
+
+- [x] **F1. `host/window`.** Native handle, size, fullscreen, focus and
+      presentation. The core always opens its own top-level game window.
+- [x] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one device
+      interface; the QEMU mixer stays. The default backend handle is
+      context-owned.
+- [x] **F3. `host/input`.** One shared-memory transport on all platforms and
+      one pad interface; XInput/SDL are implementations, not branches in the
+      sink.
+- [x] **F4. Include check.** `.github/scripts/host_include_check.py` scans
+      `hw/` and `system/`, ignores comments, and fails on a new platform
+      include or a stale baseline entry. The baseline is empty. The native-core
+      CI job runs it.
+- [x] **F5. Host GL loader.** The SDL offscreen context lives in
+      `ui/xemu-gl-context.c` behind `gloffscreen.h`; the macOS debug entry-point
+      lookup goes through `xgrid-core/gl/xgrid-host-gl.h`. Recorded and
+      committed as `0096-host-gl-loader.patch`; the remaining build cleanup is
+      section 2.4.
+
+**Acceptance:** a Linux build compiles with no Windows SDK include path and
+vice versa; the check fails on a violation.
+
+#### G. Reliability and safety
+
+- [~] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories,
+      XDVDFS, ZAR, CHD and CCI. Size bounds exist for ZAR name/tree tables,
+      FATX entries, XDVDFS entries and XBE section totals. Add the ZAR section
+      fix from 2.8; split the control-line parser out of `xgrid-control.c` so it
+      can be fuzzed; add the corpus fuzz pass, CHD/CCI targets and the nightly
+      run.
+- [~] **G2. Golden render tests.** The headless `--guest-frames` limit plus
+      `--screenshot` feeds `scripts/frame-parity-check.ps1`, which compares the
+      GL and Vulkan capture by SHA-256 and picture diff. It passes for a tested
+      title on Windows. Add the dedicated deterministic scene, per-backend
+      anchors and a CI job (B12).
+- [~] **G3. Crash dumps everywhere.** Windows writes a minidump, summary and
+      JSON event; POSIX writes a backtrace summary and JSON event. Symbolization
+      and host-side attach remain.
+- [ ] **G4. Soak.** Snapshots, disc changes and renderer switches over a long
+      run with bounded memory.
+- [ ] **G5. Recording/replay integration test (new).** Cover the render hook,
+      muxer and AVI fallback; add the `recording-audio-check.ps1` release gate.
+- [ ] **G6. Shared-memory stress test (new).** Concurrent reader/writer tests
+      for the display frame counter, pad seqlock and rumble sequence on an
+      ARM64 host.
+
+#### H. Packaging and release
+
+- [x] **H1. Dependency audit.** `d3dcompiler` and the D3D11 renderer are gone
+      from the build and notices; `package-verify.ps1` rejects a stale line or
+      a shipped D3D binary.
+- [ ] **H2. Signing.** Code-sign the Windows executables and installer; document
+      the SmartScreen/Gatekeeper path. The macOS DMG is ad-hoc signed only; no
+      Windows signing step exists.
+- [x] **H3. SBOM.** CycloneDX per RID and the `osv-scanner` pass are green.
+- [ ] **H4. CI parity.** Same gates for Windows x64/ARM64, Linux x64/ARM64 and
+      macOS arm64; native core build plus managed tests. `ci.yml` has no macOS
+      job and no hosted ARM64 job.
+- [ ] **H5. Tree-level provenance gate (new).** The check in 2.11; it fails on
+      an unrecorded upstream edit.
+- [ ] **H6. Native warning gate (new).** Fail the native build on a
+      first-party warning (or keep a reviewed baseline), not on vendored
+      subproject warnings.
+
+### 3.3 Checkpoint status
+
+| Area | Done | In progress | Not started |
+| --- | --- | --- | --- |
+| A. Protocol | A1, A2, A4, A5, A7-A9 | A3, A10, A11 | A6 (optional HTTP) |
+| B. Frame sink | B1-B3, B6, B7 | B4, B5, B8 | B9-B12 |
+| C. Context/lifecycle | C1-C5 | C6 | - |
+| D. Events/logs | D1-D5 | - | - |
+| E. Media | E1, E2 | - | E3-E5 |
+| F. Host isolation | F1-F5 | - | - |
+| G. Safety | - | G1-G3 | G4-G6 |
+| H. Release | H1, H3 | - | H2, H4-H6 |
+
+Verified against the tree: A2/A4 dispatch through the context registry
+(`control/xgrid-control.c`); A5 events and A9 tests exist under
+`xemu/tests/unit/`; C2 phases live in `lifecycle/xgrid-lifecycle.c`; C5 is
+covered by `test-xgrid-context`; D4/G3 live in `diagnostics/xgrid-crash.c`;
+E1/E2 live in `media/xgrid-media*.c` and are covered by `test-xgrid-media`; F4
+is enforced by `host_include_check.py`; H1/H3 are enforced by
+`package-verify.ps1` and `release.yml`.
+
+B4/B5/B8 stay in progress until the macOS MoltenVK portability gaps and the
+deterministic parity run land. The Win32 and Linux X11/Wayland swapchains, the
+macOS Metal surface and VGA frame, GL-free startup, VGA upload, the
+synchronization-valid 3D present path, both present fences, the non-draining
+PRESENTING submit, the shell's OpenGL fallback and the Windows fixed-scene
+screenshot comparison are already in the product path.
+
+### 3.4 Current core state
+
+- One native core, two hosts: in-process DLL and separate process, one command
+  registry and one event ring.
+- `xemu_run()` is a thin adapter over parse/configure/create/run/stop; the host
+  callbacks still live in `ui/xemu.c`.
+- Presentation is renderer-neutral and windowed. A Vulkan launch initializes no
+  GL context, and VGA/2D frames upload into the Vulkan display image.
+- Settings resolve launch > command/ABI > environment > TOML > default.
+- `MEDIA PROBE`/`MEDIA BROWSE` read through the core block layer; the shell
+  migration is E3.
+- Events carry stable codes; the shell mirrors them into Serilog, Activity and
+  toasts; crash reports add a durable JSON sidecar.
+- The remaining process-global state is in the ABI (C6 to fix) plus a few
+  startup-only selection pointers; the host audio backend is context-owned.
+
+### 3.5 Upstream sync
+
+The baseline is 0.8.139; upstream `master` has 32 commits since `aa54c34c`.
+Port these before the next release:
+
+- `25e1ee2fd5` - set `DIRTY_MEMORY_NV2A` on blit and surface downloads.
+- `03b988c9d7` - fix the erroneous signed conversion for `SZ_R6G5B5` textures.
+- `49bfab07a5` - use `rgba` swizzles for color values in generated GLSL.
+- `b2aeafac4b` - clear `sync_pending` on the GL early return.
+- `bf45c033b0` - download dirty surfaces before vertex fetch.
+- `8593a61ae7` - reclaim the framebuffer before parking the CPU for a renderer
+  switch; adapt the `ui/xemu.c` hunk to the XGrid lifecycle.
+- `97ef814361` - two-sided lighting.
+- `6f797b9c88` - remove the point-sprite linear-texture assert.
+- `e0f44c1cb9` - ignore `SET_POINT_SIZE` inside `BEGIN/END`. This supersedes
+  `0051-point-size-begin-end.patch`; drop the local patch and take the upstream
+  test instead.
+- `4bdad19910` - select the Vulkan device from the GL context. **Not
+  applicable:** XGrid deleted the GL bridge. Record it as skipped, not as a
+  merge conflict.
+- Adopt `tests/xbox/point_size` and `tests/xbox/swizzle` and the upstream test
+  CI job. This is G2 progress for free.
+- Bump SDL3 to 3.4.20, toml++ to 3.5.1, VMA to 3.5.0 and the dsp56300 release
+  URL with the matching upstream commits; refresh `dependencies.json`,
+  `msys2-packages.lock` and the wrap pins in the same change.
+- `0053-gl-unpack-alignment`, `0054-glsl-point-size-scale` and
+  `0055-glsl-point-sprite-orientation` need a careful rebase against
+  `49bfab07a5` and `6f797b9c88`; verify the point-size and colour paths before
+  dropping anything.
+
+Update `XEMU_REVIEWED_COMMIT`, `docs/reference/upstream-differences.md` and the
+patch record when the port lands. Do not replay the historical patch files;
+they are records, not a script.
+
+## 4. Product roadmap - next
+
+### 4.1 Release engineering
+
+0.4.0 shipped the single frontend + CLI + core bundle on five RIDs, the
+per-user Windows installers and the Apple Silicon DMG. The release workflow
+consumes native media artifacts instead of publishing shell-only archives.
 
 - [x] Align `release.yml` with `scripts/package.ps1`: package the real bundles,
       run `package-verify.ps1`, and smoke-test the x64/ARM64 installers, both
       AppImages and the DMG on native runners.
-- [x] Add the native media producer: a workflow (or per-host artifact-upload
-      jobs) that builds and uploads `xgrid-cores`, `xgrid-appimages` and
-      `xgrid-dmg` for the run IDs the release workflow consumes.
-- [x] Add native-core CI jobs for Windows x64 and ARM64: build the tracked
-      `xemu/` tree under MSYS2 and run the `-audio-drivers` probe on both. The
-      x64 null run follows on the self-hosted GPU host on manual and nightly
-      runs; the ARM64 null run stays a release-host check because hosted
-      runners have no OpenGL 4.0 context.
-- [x] Complete the update flow. `GitHubUpdateChecker` reports that a version
-      exists but cannot fetch it; add an explicit Download action that retrieves
-      the release asset, verifies the published SHA-256 and opens the installer
-      or archive. Never install silently.
-- [x] Dry-run the release workflow with `publish=false` against 0.4.0 media and
-      confirm every smoke job before enabling a published release.
+- [x] Add the native media producer and the artifact-upload jobs.
+- [x] Add native-core CI jobs for Windows x64 and ARM64.
+- [x] Complete the update flow: `GitHubUpdateChecker` reports a new version and
+      offers an explicit Download action that verifies the published SHA-256
+      and opens the installer or archive. Never install silently.
+- [x] Dry-run the release workflow with `publish=false` against 0.4.0 media.
 - [x] Ship 0.4.0 with the false bug-report fix (`630ab1c9`), the compatibility
-      matrix, the release-workflow fixes and any installer/DMG follow-ups.
-- [x] Automate the ARM64 installer smoke in the release workflow alongside the
-      x64 smoke. The `smoke-win-arm64` job runs on `windows-11-arm`.
+      matrix, the release-workflow fixes and the installer/DMG follow-ups.
+- [x] Automate the ARM64 installer smoke (`smoke-win-arm64` on
+      `windows-11-arm`).
 
-### Validation and compatibility
+### 4.2 Validation and compatibility
 
-- [~] Run the Vulkan presenter under `VK_LAYER_KHRONOS_validation` with
-      synchronization validation on a Windows GPU host, then repeat on Linux
-      X11/Wayland. The layer is staged and registered on the Windows test host;
-      the swapchain path, including the GL-free VGA upload and a windowed 3D
-      run, loads it with explicit synchronization validation and reports no
-      validation errors. The Linux X11 and Wayland runs now also present a
-      windowed 3D frame with zero validation errors; that pass fixed a missing
+- [~] **Vulkan validation.** The Khronos layer loads on the Windows test host
+      with explicit synchronization validation; the swapchain path, GL-free VGA
+      upload and a windowed 3D run report no errors. Linux X11/Wayland present
+      the same windowed 3D frame with no errors; that pass fixed a missing
       `TRANSFER_SRC` usage and unsynchronized queue calls on single-queue
-      devices. A headless fixed-scene GL/Vulkan screenshot comparison also
-      passes for a tested title on Windows. A CI job and a dedicated
-      deterministic scene remain.
+      devices. A headless fixed-scene GL/Vulkan capture passes on Windows. A CI
+      job and a dedicated deterministic scene remain (B12).
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
-      three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows
-      and save states on both Windows architectures.
+      three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows and
+      save states on both Windows architectures.
 - [ ] Validate on real Windows ARM64 hardware with a vendor OpenGL 4.x driver
-      and a working audio endpoint. The Azure Cobalt test VM required Mesa
-      llvmpipe, so it cannot prove the hardware GPU path or WASAPI playback.
+      and a working audio endpoint. The Azure Cobalt VM used Mesa llvmpipe, so
+      it cannot prove the hardware GPU path or WASAPI playback.
 - [ ] Extend the ARM64 and macOS columns to all ten titles.
-- [ ] Add in-game scene checks, not only publisher/title frames, for the matrix.
-- [ ] Reproduce the Linux x64 matrix on the LAN host when a faster GPU/CPU is
-      available; WSL2 with llvmpipe was used for the 0.3.0 pass.
+- [ ] Add in-game scene checks, not only publisher/title frames.
+- [ ] Reproduce the Linux x64 matrix on the LAN host with a faster GPU/CPU;
+      the 0.3.0 pass used WSL2 with llvmpipe.
 - [ ] Add a netplay end-to-end check: two shell instances over loopback, the
       lobby protocol, host/join, System Link Ethernet and the Chihiro relay. The
       current tests cover framing, the datagram codec and the bridge, not a real
-      room. The room's emulator tag and a non-zero protocol version are now
-      checked on create and join responses and on the public room status before
-      a join consumes the host's second slot; a mismatch is refused with one
-      clear message. Remaining: the end-to-end check and lobby health in
-      diagnostics.
-- [ ] Add a performance budget: store benchmark baselines per runner (median
-      frame time, 1% low and startup) and fail only on large regressions. Use
-      the stable self-hosted LAN runner; hosted runners are too noisy.
+      room. The room's emulator tag and protocol version are checked; the
+      end-to-end check and lobby health in diagnostics remain.
+- [ ] Add a performance budget: per-runner benchmark baselines (median frame
+      time, 1% low, startup) and a fail only on large regressions. Use the
+      stable self-hosted LAN runner.
 
-### 0.5.0: separate game window
+### 4.3 Separate game window (0.5.0)
 
-The product follows the RPCS3 model: the Avalonia shell manages the launch, and
-the core opens its own top-level **game window** with its own swapchain. The
+The product follows the RPCS3 model: the Avalonia shell manages the launch,
+and the core opens its own top-level game window with its own swapchain. The
 shell does not reparent or embed the picture. See
-[Display and filters](guides/display.md).
+[Display and filters](docs/guides/display.md).
 
 - [x] Windows: the game runs in its own window for OpenGL and Vulkan. Vulkan
       presents through a real Vulkan swapchain; the picture is upright and the
@@ -168,631 +820,504 @@ shell does not reparent or embed the picture. See
 - [x] Xbox pads stay on the portable shell input sink for both backends; the
       game window handles the keyboard and core shortcuts.
 - [x] Linux X11 and Wayland: the core opens the separate window, presents
-      Vulkan through its own swapchain and reaches a 3D frame. The window,
-      focus and pad path were verified on the LAN Linux host.
-- [~] macOS uses the same separate window (no embedding work). The MoltenVK
-      Metal surface is implemented and presents the VGA/2D boot frame; the 3D
-      path is blocked by the MoltenVK portability subset (triangle fans,
-      image-view swizzle and the 96-sampler cap), so the macOS product stays on
-      OpenGL.
-- [x] Fullscreen and focus shortcuts in the shell target the game window. The
-      shell sends `WINDOW_FULLSCREEN` through the core dispatcher (or the
-      control channel for a separate process); the core changes its own window
-      and swapchain, and the game window handles F11 itself when focused.
-- [ ] Shell pad input, rumble and audio device changes with the separate window.
+      Vulkan through its own swapchain and reaches a 3D frame.
+- [~] macOS uses the same separate window. The MoltenVK Metal surface presents
+      the VGA/2D boot frame; the 3D path is blocked by the portability subset
+      (triangle fans, image-view swizzle, 96-sampler cap), so the macOS product
+      stays on OpenGL. B11 closes this.
+- [x] Fullscreen and focus shortcuts target the game window. The shell sends
+      `WINDOW_FULLSCREEN` through the dispatcher (or the control channel); the
+      core changes its own window and swapchain, and the game window handles F11
+      itself when focused.
+- [ ] Shell pad input, rumble and audio device changes with the separate
+      window.
 
 The former single-window embedding (X11 reparent, macOS `NSView`, Wayland
 subsurface, Windows child/overlay) was removed: child windows cannot host a
 Vulkan swapchain reliably, and the D3D11/overlay alternatives were withdrawn.
 
-### Graphics
+### 4.4 Graphics
 
 The core has OpenGL, Vulkan and NULL render backends plus DXGI presentation on
 Windows. Direct3D 11 was a Windows-only development backend and has been
-removed: Vulkan already covers Windows, and keeping two Windows GPU paths split
-the renderer work for no product gain.
+removed: Vulkan covers Windows, and a third GPU path split the renderer work for
+no product gain.
 
-On `master`, Vulkan presents through its own swapchain in the separate game
-window: the display image is published as a `VK_IMAGE`, the filter pass runs in
-Vulkan and the picture never touches the CPU. With vsync off the swapchain uses
-`IMMEDIATE` (`MAILBOX` fallback), so it is not capped at the display refresh.
-The core reads frames back only for screenshots and headless output. OpenGL
-presents through the GL/DXGI swapchain in the same kind of window. A Vulkan
-launch creates no GL context; VGA/2D frames are converted and uploaded into the
-Vulkan display image, while the 3D path stays zero-copy.
+Vulkan presents through its own swapchain in the separate game window: the
+display image is published as a `VK_IMAGE`, the filter pass runs in Vulkan and
+the picture never touches the CPU. With vsync off the swapchain uses `IMMEDIATE`
+(`MAILBOX` fallback), so it is not capped at the display refresh. The core reads
+frames back only for screenshots and headless output. OpenGL presents through
+the GL/DXGI swapchain in the same kind of window. A Vulkan launch creates no GL
+context; VGA/2D frames are converted and uploaded into the Vulkan display image,
+while the 3D path stays zero-copy.
 
 Remaining Vulkan work:
 
-- [~] **Validation and parity.** The Khronos layer loads on the Windows test
-      host and on Linux X11/Wayland with explicit synchronization validation
-      and reports no errors for a windowed 3D run. A fixed-scene headless
-      comparison now captures the same guest frame on both backends and passes
-      byte-for-byte for a tested title on Windows. Remaining: a dedicated
-      deterministic scene and a CI job.
+- [~] **Validation and parity** (B4/B5/B12).
 - [x] **Present handoff.** The Vulkan display pass is fenced, the presenter
       returns the display image through a semaphore ring, and the GL path
       releases one pass later on a GL fence instead of `glFinish()`. A
       PRESENTING submit stays in flight; the display pass queues behind it and
-      the next command-buffer use reaps the fence, so `pgraph_vk_finish` no
-      longer drains the Vulkan 3D work.
-- [~] **Platform surfaces.** X11 and Wayland present through their own
-      surfaces and were verified on the LAN Linux host. macOS creates the
-      MoltenVK Metal surface and presents the VGA/2D frame, but its 3D path is
-      blocked by the portability subset (triangle fans, image-view swizzle and
-      the sampler cap), so macOS stays on OpenGL. The `host/window` contract
-      exists and both presenters use it; the shell's legacy embedder and the
-      Wayland subsurface path were removed.
+      the next command-buffer use reaps the fence.
+- [~] **Platform surfaces** (B8/B11).
 - [x] **Device-failure fallback.** A Vulkan launch has no GL context, so the
-      shell detects a Vulkan device-initialization failure and relaunches the
-      title with OpenGL instead of switching in-process.
+      shell detects a device-initialization failure and relaunches the title
+      with OpenGL instead of switching in-process.
 
 Do not advertise Vulkan as a fully independent backend until the macOS
-portability gaps and the Linux parity scene pass. The Windows and Linux
-X11/Wayland validation runs already match OpenGL for the tested frames.
+portability gaps and the deterministic parity scene pass.
 
-### Library
+### 4.5 Library
 
-- [x] Optional online cover-art catalog for titles without local covers.
-      Local and R2 covers share annotation stripping and Jaro-Winkler
-      matching; the catalog is content-addressed and cached under
-      `<data>/covers-cache/`.
-- [x] Add multi-disc playlists (`.m3u`/`.m3u8`): one library entry, relative or
+- [x] Optional online cover-art catalog for titles without local covers. Local
+      and R2 covers share annotation stripping and Jaro-Winkler matching; the
+      catalog is content-addressed under `<data>/covers-cache/`.
+- [x] Multi-disc playlists (`.m3u`/`.m3u8`): one library entry, relative or
       absolute discs, first disc on launch and referenced discs hidden.
-- [x] Add the **Next disc** command and a **Disc N of M** indicator for the
-      running playlist; the playlist entry stays selected across the swap.
-- [ ] Add the automatic "insert disc" prompt for the next playlist disc. The
-      manual swap through the ABI remains the fallback. Xbox software shows the
-      swap screen itself and usually leaves the virtual tray closed, so the
-      guest gives the host no reliable signal; revisit with a title-tested tray
-      or read probe rather than guessing from idle time.
+- [x] **Next disc** command and a **Disc N of M** indicator for the running
+      playlist.
+- [ ] Automatic "insert disc" prompt for the next playlist disc. The manual
+      swap through the ABI remains the fallback. The guest shows its own swap
+      screen and usually leaves the virtual tray closed, so there is no reliable
+      host signal; revisit with a title-tested tray or read probe.
 
-### Platform
+### 4.6 Platform
 
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
-- [ ] Separate game window on macOS and Wayland (Linux X11 uses the core's SDL
-      window; the 0.5.0 milestone above).
-- [x] Verify save states on Linux through the control channel (save, load and
-      save again on linuxgpu, with the audio DSP enabled and disabled).
+- [ ] Separate game window on macOS and Wayland; Linux X11 uses the core's SDL
+      window and is verified.
+- [x] Verify Linux save states through the control channel (save, load, save
+      again on linuxgpu, with the audio DSP on and off).
 - [ ] Verify save states on macOS through the control channel.
 - [x] Quiesce the APU promptly with the DSP enabled: the audio thread yields
-      its lock between frames so the guest and a snapshot request can run on a
-      slow host.
+      its lock between frames.
 - [ ] Optional: validate a handheld/Steam Deck profile on the Linux AppImage
       (gamescope, suspend/resume, shell pads and audio device changes).
 
-### Core input and audio
+### 4.7 Core input and audio
 
 #### Rumble return path for shell pads
 
 The shell publishes pads as `INPUT_DEVICE_XGRID`; `xemu_input_update_rumble()`
-only drives an SDL gamepad, so shell-mapped players 1-4 never vibrate. The core
-already receives rumble output from XID in `rumble_l`/`rumble_r`; it needs a
-return path to the shell.
+only drives an SDL gamepad, so shell-mapped players 1-4 never vibrate.
 
-- [x] Extend `XGDI` to version 3: keep the 32-byte input record and add a
-      16-byte output tail per pad (rumble left/right, core sequence, reserved),
-      for a 48-byte stride.
+- [x] Extend `XGDI` to version 3: 32-byte input plus a 16-byte output tail per
+      pad (rumble left/right, core sequence, reserved), 48-byte stride.
 - [x] Open the input section read-write in `xgrid-input.c` and add
       `xgrid_input_write_rumble()`; call it from `xemu_input_update_rumble()`
       for `INPUT_DEVICE_XGRID`.
 - [x] Have `XemuInputSink` read the output words and apply XInput vibration,
       with a neutral write on pause, stop, rebind and shell exit.
-- [x] Bump the layout version and keep a clear failure when a shell and core
-      version do not match.
+- [x] Bump the layout version and keep a clear failure when shell and core
+      versions do not match.
 - [x] Add a round-trip test for the layout.
 - [ ] Manual test with a title that uses continuous and impulse rumble.
 
-Acceptance: a shell-mapped pad vibrates exactly as an SDL pad does, stops when
-the machine pauses or the binding is released, and no SDL-only path regresses.
-Likely files: `xemu/xgrid-core/input/xgrid-input.c`,
-`xemu/ui/xemu-input.c`, `src/XGrid.Core.Xemu/XemuInputSink.cs`,
-`src/XGrid.Input/XInputGamepadReader.cs`, `XemuCoreSession.cs` and the shell
-game view loop.
+**Acceptance:** a shell-mapped pad vibrates exactly as an SDL pad does, stops
+when the machine pauses or the binding is released, and no SDL-only path
+regresses.
 
 #### WASAPI audio backend
 
-Windows currently exposes DirectSound, which the OS implements over WASAPI with
-less control over latency and endpoints. Add a native WASAPI driver for lower
-latency, shared/exclusive mode and endpoint selection. Keep QEMU's mixer and the
-null and WAV sinks unchanged. On Windows `auto` prefers `wasapi` and falls back
-to `dsound`; DirectSound stays selectable. That default change is intentional.
+Windows exposes DirectSound, which the OS implements over WASAPI with less
+control over latency and endpoints. The native WASAPI driver keeps QEMU's
+mixer and the null and WAV sinks unchanged.
 
-- [x] Add a `wasapi` audio driver under `xemu/audio/` on
-      `IMMDeviceEnumerator`, `IAudioClient` and `IAudioRenderClient`, with
-      event-driven shared mode and opt-in exclusive mode.
-- [x] Make shared mode accept the core's mix (48 kHz S16 stereo) with
-      `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY`.
-      In exclusive mode request the same format exactly and fall back to shared
-      on `AUDCLNT_E_UNSUPPORTED_FORMAT`, `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED`
-      or a period mismatch; log the chosen mode and never fail the launch when
-      the fallback works.
-- [x] Register it end to end: a `wasapi` feature and dependency in
-      `xemu/meson.build` (headers plus `ole32`, `uuid`, `avrt`),
-      `audio/meson.build`, `audio/audio.c` (`audio_prio_list` and
-      `audio_create_pdos`), `qapi/audio.json` (`AudiodevDriver` and options), the
-      `-audio-drivers` probe and the QAPI/ABI baseline check if it covers the
-      audio schema.
-- [x] Put `wasapi` before `dsound` in the audio priority list and add it to the
-      `audio_drv_list` choices in `xemu/meson_options.txt`, so `auto` selects it.
-      Verify `-audio wasapi`, `dsound`, `none` and `wav` on builds with and
-      without the driver.
-- [x] Select endpoints by WASAPI endpoint ID, not the DirectSound GUID.
-      Enumerate with `IPropertyStore` for friendly names, add a Refresh path to
-      Settings, store the endpoint ID, and use `GetDefaultAudioEndpoint` when it
-      is unset or stale. Keep the shell model in step: `AudioBackends.Wasapi`,
-      Windows-only availability, the same device option key and the
-      `AudioChoices` label.
-- [x] Keep the core running when no render endpoint exists: log one warning
-      and discard host audio instead of failing the launch. `core-smoke.ps1`
-      starts a WASAPI run on Windows.
-- [x] Handle device loss while running: register `IMMNotificationClient`, reopen
-      the default endpoint on `AUDCLNT_E_DEVICE_INVALIDATED`, removal or a
-      default-device change, and keep the guest audio path alive. A launch with
-      a missing endpoint falls back to the default with one warning.
+- [x] Add a `wasapi` driver under `xemu/audio/` on `IMMDeviceEnumerator`,
+      `IAudioClient` and `IAudioRenderClient`, with event-driven shared mode and
+      opt-in exclusive mode.
+- [x] Shared mode accepts the core's 48 kHz S16 stereo mix; exclusive mode
+      requests the same format and falls back to shared on unsupported format,
+      disallowed exclusive mode or a period mismatch.
+- [x] Register it end to end: feature and dependency in `xemu/meson.build`,
+      `audio/meson.build`, `audio/audio.c`, `qapi/audio.json`, the
+      `-audio-drivers` probe and the QAPI/ABI baseline check.
+- [x] Put `wasapi` before `dsound` in the priority list and add it to the
+      `audio_drv_list` choices, so `auto` selects it.
+- [x] Select endpoints by WASAPI endpoint ID, not the DirectSound GUID;
+      enumerate friendly names with `IPropertyStore`, add Refresh, and use
+      `GetDefaultAudioEndpoint` when unset or stale.
+- [x] Keep the core running when no render endpoint exists: log one warning and
+      discard host audio instead of failing the launch.
+- [x] Handle device loss while running: `IMMNotificationClient`, reopen the
+      default endpoint on invalidation/removal/default change.
 - [ ] Validate a physical endpoint unplug, replug and default-device change on
-      a Windows host with audio; the notification registration and the silent
-      no-endpoint fallback are covered by `core-smoke.ps1`.
-- [x] Track buffer duration, padding and underruns: mode, buffer frames,
-      frequency, queued frames and underruns are exposed through the statistics
-      ABI and the Activity page; the endpoint is written to the core log.
-- [x] Feed the APU monitor mix to the selected QEMU audio backend through a
-      ring buffer and callback; keep the SDL stream as a muted pacing clock and
-      fallback. Null and WAV do not open a speaker path.
-- [ ] Verify the routed APU mix against the AC'97 path on a host with audio, and
-      confirm there is no duplication or level change.
-- [ ] Add the instrumented soak: at least 10 minutes of a known 48 kHz stereo
-      mix with zero underruns, plus a forced-stall run that proves the counter
-      fires. Hosted Windows runners have no audio endpoint, so the soak runs on
-      a self-hosted Windows machine with a real or virtual device; hosted jobs
-      compile and run `-audio-drivers` only.
-- [x] Verify null, WAV capture and DirectSound remain selectable, and update
+      Windows hardware. `core-smoke.ps1` covers the registration and the silent
+      no-endpoint fallback.
+- [x] Track buffer duration, padding and underruns through the statistics ABI
+      and the Activity page; write the endpoint to the core log.
+- [x] Feed the APU monitor mix to the selected QEMU backend through a ring and
+      callback; keep the SDL stream as a muted pacing clock and fallback.
+- [ ] Verify the routed APU mix against the AC'97 path on a host with audio.
+- [ ] Add the instrumented soak: 10 minutes of a known 48 kHz stereo mix with
+      zero underruns, plus a forced-stall run.
+- [x] Verify null, WAV capture and DirectSound remain selectable; update
       `docs/guides/audio.md`, `docs/reference/configuration.md`,
-      `docs/reference/architecture.md` (the manifest example),
-      `docs/reference/compatibility.md`, `XemuCoreProcess.cs`, the Audio settings
-      page and the `"wasapi"` expectation in `SettingsAndInputTests`.
+      `docs/reference/architecture.md`, `docs/reference/compatibility.md`,
+      `XemuCoreProcess.cs`, the Audio settings page and the
+      `SettingsAndInputTests` expectation.
 
-Acceptance: shared mode plays the core's mix for 10 minutes without underruns on
-Windows x64 and ARM64 hardware; exclusive mode either plays the exact format or
-falls back once with a warning; `auto` picks WASAPI and DirectSound remains
-selectable; a selected endpoint survives a normal launch; a missing or removed
-endpoint falls back cleanly; null and WAV capture are unchanged.
+**Acceptance:** shared mode plays the core's mix for 10 minutes without
+underruns on Windows x64 and ARM64 hardware; exclusive mode either plays the
+exact format or falls back once with a warning; `auto` picks WASAPI and
+DirectSound remains selectable; a selected endpoint survives a normal launch; a
+missing or removed endpoint falls back cleanly; null and WAV capture are
+unchanged.
 
 #### Cross-platform shell pad input
 
-The shell now has one host-pad interface with an XInput backend on Windows and
-an SDL3 backend on Linux and macOS. Both publish the same `HostPad` records,
-player slots and rumble output, so remapping and player assignment stay in the
-shell. The input sink is portable: a named section on Windows and a
-shared-memory file on Linux/macOS. The separate-window Windows path uses it;
-Linux and macOS shell-pad validation remains.
+The shell has one host-pad interface with an XInput backend on Windows and an
+SDL3 backend on Linux and macOS. Both publish the same `HostPad` records,
+player slots and rumble output. The input sink is a named section on Windows
+and a shared-memory file on Linux/macOS.
 
-- [x] Put XInput behind a small host-pad interface and add an SDL3 backend
-      that publishes the same `HostPad` records, player slots and rumble output.
-      Mapping and assignment stay in the shell; P/Invoke is limited to the host
-      API.
+- [x] Put XInput behind a small host-pad interface and add an SDL3 backend.
 - [x] Enumerate pads with stable IDs, friendly names and hot-plug handling;
       keep the keyboard overlay and the per-port rumble refresh.
 - [x] Select exactly one input path per launch: shell pads when the input sink
       is active, and the core's SDL pads for a launch that bypasses the sink
-      (Chihiro and hosts where the sink is unavailable), so a physical pad never
-      appears twice.
+      (Chihiro and hosts where the sink is unavailable).
 - [ ] Test players 1-4, keyboard merge, rumble, disconnect/reconnect and a
       controller added while the game runs on Windows, Linux and macOS. Linux
       X11 SDL enumeration, keyboard merge, focus and hot-plug are covered;
       Windows rumble needs a physical pad and macOS needs a Mac host with
       in-process hosting.
 
-Acceptance: the same pad mapping, player assignment and rumble work wherever
+**Acceptance:** the same pad mapping, player assignment and rumble work wherever
 the shell hosts the picture, and no host feeds one physical pad to two paths.
-Likely files: `src/XGrid.Input/`,
-`src/XGrid.Frontend.Avalonia/ViewModels/MainWindowViewModel.cs`,
-`XemuInputSink.cs`, `xemu/ui/xemu-input.c`, the Input settings page and docs.
 
-## 3. Core enhancement backlog
+## 5. Core enhancement backlog
 
 These are candidate additions to the custom core, ordered by leverage rather
-than by release. The immediate input and audio tasks are tracked under
-[Core input and audio](#core-input-and-audio); the rest can land independently
-of the 0.4.0 platform milestone and the hardening work in section 4. Every item
-keeps the existing rules: emulation and the picture stay in the core, the shell
-selects behavior through the ABI, and upstream edits are recorded in
-`xemu/xemu-patches/`. Effort is S (days), M (weeks) or L (months).
+than by release. Effort is S (days), M (weeks) or L (months).
 
-### 3.1 Quick wins
+### 5.1 Quick wins
 
-- [x] **EEPROM profiles (S-M)** - `sys.eeprom` carries region, language and
-      video standard. The core patches the configured EEPROM in place, detects
-      the existing key version, re-encrypts the protected block and preserves
-      the serial/MAC/keys. The shell resolves **Auto** region from the disc's
-      XBE certificate and **Auto** language from the UI locale. The AV pack
-      remains `sys.avpack`.
+- [x] **EEPROM profiles (S-M)** - region, language and video standard; patch
+      the EEPROM in place, detect the key version, re-encrypt and preserve
+      serial/MAC/keys. Auto region from the XBE certificate, auto language from
+      the UI locale.
 - [x] **Colour and geometry controls (S)** - brightness, contrast, saturation,
-      gamma, integer scaling and overscan cropping in the final blit. The core
-      applies them after the DAC palette; the shell selects them through the ABI
-      or `display.color`/`display.geometry` and never touches a frame.
+      gamma, integer scaling and overscan in the final blit, after the DAC
+      palette.
 - [x] **Vulkan cache on disk (S-M)** - serialise `VkPipelineCache` and generated
       shader modules under `xemu/vulkan-cache/`; corrupt files are ignored and
-      rebuilt. GL has an on-disk cache as well.
-- [x] **Core statistics ABI (S-M)** — frame count, present time, draw calls,
-      VRAM and title ID exposed to the shell; the Activity page shows the live
-      counters.
+      rebuilt. GL has a per-title on-disk cache as well.
+- [x] **Core statistics ABI (S-M)** - frame count, present time, draw calls,
+      VRAM and title ID exposed to the shell.
 
-### 3.2 Foundation
+### 5.2 Foundation
 
 - [x] **Guest memory access (M)** - RAM-only physical read/write and a polling
-      FNV hash through the in-process ABI; requests run on the core main loop,
-      with a 1 MiB transfer limit and range validation. The shell exposes it as
-      `ICoreMemory`. Guest RAM is not carried by the control channel, so this
-      remains an in-process feature.
-- [x] **Per-title patch engine (M)** - user-supplied JSON patch files matched
-      by XBE title ID and optional certificate version; applied once through the
-      guest memory ABI after the title starts. In-process hosting is required.
-- [x] **Cross-platform control channel (M)** - a token-authenticated loopback
-      TCP channel that gives the separate-process core the ABI operations
-      (pause/step, speed, snapshots, disc swap and memory units) on Windows,
-      Linux and macOS. The core writes its bound port to the working directory;
-      the shell's `XemuCoreProcess` maps the channel onto `ICorePlayback`,
-      `ISaveStateService`, `ICoreDiscs` and `ICoreMemoryCards`, closing the
-      documented parity gap.
-- [x] **XMU save manager (M)** - attach/detach/list through a queued core ABI,
-      live in both hosting modes and persisted through the generated
-      `[input.peripherals.*]` configuration. The **Memory cards** page creates
-      blank 8 MB FATX cards, lists them per controller slot, and browses,
-      imports, exports, organizes, renames and deletes saves with a FATX
-      browser. Every edit requires the card to be ejected while the image is
-      rewritten. XBLC is the Live Communicator headset, not storage, so it is
-      not part of the save manager.
+      FNV hash through the in-process ABI; 1 MiB transfer limit and range
+      validation. The shell exposes `ICoreMemory`.
+- [x] **Per-title patch engine (M)** - user JSON patch files keyed by XBE title
+      ID and optional certificate version, applied once through the memory ABI.
+- [x] **Cross-platform control channel (M)** - token-authenticated loopback TCP
+      for pause/step, speed, snapshots, disc swap and memory units on Windows,
+      Linux and macOS. The core writes its bound port; the shell maps the
+      channel onto `ICorePlayback`, `ISaveStateService`, `ICoreDiscs` and
+      `ICoreMemoryCards`.
+- [x] **XMU save manager (M)** - attach/detach/list through a queued ABI, live
+      in both hosting modes and persisted through `[input.peripherals.*]`. The
+      Memory cards page creates blank 8 MB FATX cards, lists them per slot, and
+      browses, imports, exports, organizes, renames and deletes saves. Every
+      edit requires the card to be ejected while the image is rewritten. XBLC
+      is the Live Communicator headset, not storage.
 
-### 3.3 Flagship differentiators
+### 5.3 Flagship differentiators
 
-- [x] **Core-side recording and instant replay (M-L)** - the core samples its
-      final composed texture and encodes H.264 through x264 into MP4, with an
-      MJPEG AVI 1.0 fallback when x264 is unavailable. A memory ring keeps the
-      last 30 seconds (up to 120 s or 7,200 frames) of encoded samples for
-      `Ctrl+F9`. The shell only chooses paths and options; it never receives
-      pixels.
-- [x] **Recording audio muxing (M)** - the APU's mixed buffer feeds the
+- [~] **Core-side recording and instant replay (M-L)** - the encoder, MP4
+      writer, AVI fallback and replay ring are implemented, but the render hook
+      was lost with the ImGui removal. Section 2.1 restores it; do not mark this
+      done before the acceptance test passes.
+- [~] **Recording audio muxing (M)** - the APU's mixed buffer feeds the
       recorder; live recordings and the replay ring carry 48 kHz stereo S16LE
       audio. MP4 writes a QuickTime `sowt` PCM track and AVI an `auds` PCM
-      stream. Captured audio is resampled to the video duration for stable
-      sync.
+      stream. The muxer is implemented; end-to-end depends on 2.1.
 - [ ] **Texture pack injection (L)** - hash uploaded textures after unswizzle
-      and substitute per-title DDS/PNG packs across GL and Vulkan.
-      Deferred until test texture packs are available.
-- [x] **Direct Chihiro GD-ROM launch (M)** — **File → Open Chihiro GD-ROM...**
+      and substitute per-title DDS/PNG packs across GL and Vulkan. Deferred
+      until test texture packs are available.
+- [x] **Direct Chihiro GD-ROM launch (M)** - **File -> Open Chihiro GD-ROM...**
       accepts a cue/bin set, CHD, ZIP, XBOXOG ISO and FATX `.bin`, converts on
       first launch with the saved MAME key and caches the FATX image.
-- [ ] **Core-native Chihiro GD-ROM mount (L)** — boot and decrypt the disc in
+- [ ] **Core-native Chihiro GD-ROM mount (L)** - boot and decrypt the disc in
       the core instead of preparing a cached netboot image first.
-- [x] **Input recording and replay (M)** — the core records the four-pad `XGDI`
-      stream with virtual-time offsets and guest frame numbers in `.xgin` files,
-      replays those samples through the input path, and exposes start/stop,
-      state and error through the in-process ABI. The shell adds Emulation menu
-      controls; replay uses the save state taken before the recording. Pairs
-      with frame step and is the low-risk alternative to rewind.
+- [x] **Input recording and replay (M)** - the core records the four-pad `XGDI`
+      stream with virtual-time offsets and guest frame numbers in `.xgin`
+      files, replays those samples through the input path, and exposes
+      start/stop, state and error through the in-process ABI. The shell adds
+      Emulation menu controls; replay uses the save state taken before the
+      recording. Pairs with frame step and is the low-risk alternative to
+      rewind.
 
-### 3.4 Deep work
+### 5.4 Deep work
 
-- [ ] **Disc and video accuracy (M-L)** — XDVD security responses, PAL50/video
+- [ ] **Disc and video accuracy (M-L)** - XDVD security responses, PAL50/video
       timing and the open NV2A edge cases in the upstream watchlist.
-- [ ] **APU and Chihiro audio (M-L)** — fix the cyclic voice-list lockup,
+- [ ] **APU and Chihiro audio (M-L)** - fix the cyclic voice-list lockup,
       surround hangs and missing Chihiro effects.
-- [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit` value,
-      exposed as **256 MB (experimental)** in the global and per-title settings.
-      The core now maps the enum explicitly to 64/128/256 MB (the old
-      index-based formula passed 192 MB) and the shell writes, validates and
-      tests the extra value. Not part of the default compatibility matrix.
-- [ ] **CPU clock control (M)** - optional experimental CPU frequency selection;
-      needs a tested timing model before it is offered.
-- [ ] **Rewind (L, research)** — frame-accurate rewind over the snapshot store.
+- [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit`, exposed
+      as **256 MB (experimental)** in the global and per-title settings. The
+      core maps the enum explicitly to 64/128/256 MB; not part of the default
+      compatibility matrix.
+- [ ] **CPU clock control (M)** - optional experimental CPU frequency
+      selection; needs a tested timing model before it is offered.
+- [ ] **Rewind (L, research)** - frame-accurate rewind over the snapshot store.
       Block-device state is part of the snapshot, so input replay is the first
-      step; treat this as a research project, not a quick addition.
+      step; treat this as research, not a quick addition.
 
-### 3.5 RPCS3 0.0.44 review
+### 5.5 RPCS3 0.0.44 review
 
 A read-only comparison against the RPCS3 0.0.44 snapshot in `References2/`
-(oracle set under `References2/`) found useful renderer, synchronization
-and instrumentation engineering. This is an idea source, not a porting
-commitment: that snapshot is old, its Cell/RSX-specific code does not map to
-Xbox, and any re-implemented algorithm must follow
-`docs/legal/porting-policy.md` (RPCS3 is GPL-2.0; XGrid is GPL-2.0-or-later).
-Prefer re-implementation over copying C++ utility code into the QEMU-style C
-core.
+found useful renderer, synchronization and instrumentation engineering. This
+is an idea source, not a porting commitment: that snapshot is old, its
+Cell/RSX-specific code does not map to Xbox, and any re-implemented algorithm
+must follow `docs/legal/porting-policy.md` (RPCS3 is GPL-2.0; XGrid is
+GPL-2.0-or-later). Prefer re-implementation over copying C++ utility code into
+the QEMU-style C core.
 
 Candidates, ordered by leverage:
 
-- [x] **Diagnostics v2 (S-M)** - uses the existing `NV2AStats.frame_history`
-      ring. Adds p50/p95/p99/1% low frame times, present late-count/late-max and
-      the existing `NV2A_PROF_*` cache/shader counters. A size-negotiated stats
-      ABI and a `STATS` control-channel command expose the same fields to the
-      Activity page and headless reports. Per-thread CPU utilisation remains a
-      follow-up. Source: `perf_meter`, `perf_monitor`, `overlay_perf_metrics`.
-- [x] **Present handoff (M)** - the Vulkan display pass submits with a display
-      fence; the presenter and headless readback wait on it, and the VGA staging
-      buffer persists until the fence. The GL path releases its frame one pass
-      later on a GL fence instead of calling `glFinish()`. The display image
-      stays in the frame mailbox while the host reads it. A PRESENTING submit
-      stays in flight; the display pass queues behind it and the next
-      command-buffer use reaps the fence, so the 3D flip no longer drains the
-      renderer. Source: `RSXThread.cpp` `request_emu_flip`/`handle_emu_flip`.
-      This affects every game.
+- [x] **Diagnostics v2 (S-M)** - p50/p95/p99/1% low frame times,
+      present late-count/late-max and the `NV2A_PROF_*` cache/shader counters.
+      A size-negotiated ABI and a `STATS` command expose the same fields.
+- [x] **Present handoff (M)** - the Vulkan display pass is fenced; the presenter
+      and headless readback wait on it; the VGA staging buffer persists until
+      the fence; GL releases one pass later on a GL fence. A PRESENTING submit
+      stays in flight and the next command-buffer use reaps the fence.
 - [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
-      region-aware sampling of compatible render targets. Start with
-      base-level, same-format, whole-surface cases, then add offsets and
-      sub-rects. Source: `surface_store`, `texture_cache`. Highest real-title
-      win after the present handoff.
+      region-aware sampling of compatible render targets. Start with base-level,
+      same-format, whole-surface cases, then add offsets and sub-rects.
+      Highest real-title win after the present handoff.
 - [ ] **Deferred ZPASS report retirement (M)** - stop blocking on
       `glGetQueryObjectuiv(GL_QUERY_RESULT)` in `pgraph/gl/reports.c`; queue
       reports, retire them on a result-available tick, write the report block
-      with one atomic 16-byte store and set `done` correctly. Source:
-      `RSXZCULL`. Needs a synchronous fallback outside TCG and a drain in the
-      save-state path.
+      with one atomic 16-byte store and set `done` correctly. Needs a synchronous
+      fallback outside TCG and a drain in the save-state path.
 - [ ] **State-signal dirty mask and texture-stage pruning (S-M)** - map NV2A
-      register groups to dirty bits, skip unchanged uniform/state uploads,
-      and bind only texture stages the current pixel shader samples. XGrid
-      already has per-register dirty bits; extend them. Source:
-      `RSXDriverState`, `rsx_methods`, per-shader texture masks.
+      register groups to dirty bits, skip unchanged uniform/state uploads, and
+      bind only texture stages the current pixel shader samples. XGrid already
+      has per-register dirty bits; extend them.
 - [ ] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
-      directories keyed by title ID + XBE timestamp/size, one global cache
-      budget with 80% LRU trimming, atomic list writes and boot preload.
-      Per-title directories keyed by title ID + XBE timestamp/size, the
-      disc-name fallback, atomic GL lists and the 2 GiB global budget with 80%
-      trimming are in place; cross-backend boot preload remains. Source:
-      `rsx_cache`, `cache_utils`. Low risk; improves warm starts.
-- [ ] **Async pipeline compilation (M, conditional)** - placeholder binding,
-      a small compiler worker pool and a completion callback. Measure Vulkan
-      and GL compile time first because NV2A shaders are small. Source:
-      `GLPipelineCompiler`, `VKPipelineCompiler`.
+      directories keyed by title ID + XBE timestamp/size, one global budget
+      with 80% LRU trimming, atomic list writes and boot preload. Per-title
+      directories, the disc-name fallback, atomic GL lists and the 2 GiB budget
+      are in place; cross-backend boot preload remains.
+- [ ] **Async pipeline compilation (M, conditional)** - placeholder binding, a
+      small compiler worker pool and a completion callback. Measure Vulkan and
+      GL compile time first because NV2A shaders are small.
 - [ ] **Texture cache predictor (M, research)** - confidence-based write/flush
       history for texture ranges. Only pursue if `SURF_DOWNLOAD`/`SURF_UPLOAD`
-      profiling shows repeated churn. Source: `texture_cache_predictor`.
+      profiling shows repeated churn.
 - [ ] **Region-based surface store (L-XL, research)** - split/invalidate/reuse
       overlapping render targets and preserve contents across pitch/format
       changes. High accuracy value, high risk; requires a title-driven corpus
-      and per-backend traits. Source: `surface_store`.
+      and per-backend traits.
 
-Do not port: PPU/SPU LLVM/ASMJIT recompilers, PPU function analysis,
-persistent TCG code caches, RSX FIFO flattening, generic RSX DMA offload, or
-the shader interpreter. They are Cell/RSX-specific or would move GL work off
-the render thread without a matching win.
+Do not port: PPU/SPU LLVM/ASMJIT recompilers, PPU function analysis, persistent
+TCG code caches, RSX FIFO flattening, generic RSX DMA offload, or the shader
+interpreter. They are Cell/RSX-specific or would move GL work off the render
+thread without a matching win.
 
-### 3.6 Core architecture modernization
-
-The headless-core work is tracked checkpoint-by-checkpoint in
-[ModernizeTheCore.md](ModernizeTheCore.md). Current state:
-
-- [x] One command dispatcher shared by the in-process ABI and the loopback
-      channel; the context owns the command registry.
-- [x] One context-owned event ring with a stable `code`, per-key `config`
-      events, a `core` log bridge and a shell mirror into Serilog, Activity and
-      toasts.
-- [x] Settings precedence: launch > command/ABI > environment > TOML >
-      default, with `CONFIG` returning the effective JSON and source.
-- [x] Ordered lifecycle: parse → configure → create → run → stop, with
-      stop-on-failure and a structured failure event.
-- [x] One machine per process enforced in the context factory; the second start
-      returns a policy error (code 9).
-- [x] Thread contract documented, with BQL assertions at the snapshot and disc
-      boundaries.
-- [x] Context migration for core-owned state: display, input, the active
-      machine and the effective configuration are context-backed. The APU
-      monitor is machine state; the default host audio backend is context-owned
-      and the QEMU drivers sit behind the host audio interface, tracked under
-      F2.
-- [x] Explicit renderer registry: one static table drives selection,
-      initialization is selected-only, and the build probes the table to write
-      `xgrid-core.json`.
-- [~] **Direct Vulkan presentation** - the Win32 path is in the product: frame
-      surface v2, `VK_IMAGE` publication, a Vulkan filter pass, a real Win32
-      swapchain in the separate game window, GL-free startup, VGA/2D upload,
-      verified readback and screenshots, and a clean windowed 3D run under
-      `VK_LAYER_KHRONOS_validation` with explicit synchronization validation.
-      The X11, Wayland and MoltenVK Metal surfaces are implemented; X11 and
-      Wayland pass the same validation run on the LAN Linux host, including the
-      fixes for single-queue submission and the compute-buffer transfer usage.
-      The display pass is fenced with a persistent VGA staging buffer, the
-      presenter returns the display image through a semaphore ring, and GL
-      presents through its own deferred fence. The PRESENTING submit no longer
-      drains the 3D work, and a Vulkan device-initialization failure restarts
-      the launch with OpenGL. macOS creates the Metal surface and presents the
-      VGA/2D frame; its 3D portability gaps and the fixed-scene parity scene
-      remain.
-- [x] `media.probe` and `media.browse` in the core, covered by
-      `test-xgrid-media`; the shell still parses XBE, XDVDFS and FATX through
-      `XGrid.Xbe`/`XGrid.XboxFs` until the E3 migration lands.
-
-The remaining core modernization work is therefore: the macOS MoltenVK
-portability gaps and a dedicated deterministic parity scene; the shell media
-migration; then fuzzing, golden render anchors, signing and CI parity.
-
-### 3.7 Backlog order
+### 5.6 Backlog order
 
 Before new features, close the remaining Vulkan gaps (a dedicated deterministic
-parity scene and the Linux validation run) and finish the F2 host audio
-boundary. When the goal is
-frame time rather than a new feature, diagnostics v2 is shipped; run the rest
-of the section 3.5 track next: finish the present handoff, then
-surface-to-texture, deferred ZPASS
-and state pruning. Cache hygiene can land in parallel; async pipeline compilation
-and the two research items wait for measurements.
+parity scene and the macOS portability work) and finish the A3/A10/A11 protocol
+work. When the goal is frame time rather than a new feature, diagnostics v2 is
+shipped; run the rest of 5.5 next: surface-to-texture, deferred ZPASS and state
+pruning. Cache hygiene can land in parallel; async pipeline compilation and the
+two research items wait for measurements.
 
-1. Texture packs when test packs exist; no core hash/substitution hook exists
+1. Recording and replay end-to-end (2.1).
+2. Texture packs when test packs exist; no core hash/substitution hook exists
    yet.
-2. Core-native Chihiro GD-ROM mount.
-3. Disc/video accuracy and APU/Chihiro audio.
-4. CPU clock control; rewind stays a research project.
+3. Core-native Chihiro GD-ROM mount.
+4. Disc/video accuracy and APU/Chihiro audio.
+5. CPU clock control; rewind stays a research project.
 
-## 4. Reliability, data safety and engineering hygiene
+## 6. Reliability, data safety and engineering hygiene
 
-Sections 2 and 3 cover features. This section covers the failures that are
-cheap to prevent now and expensive to debug after release. Two controls already
-exist and should not be rebuilt: `SettingsStore` writes through a temp file and
-backs up corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with
-an `osv-scanner` pass.
+Sections 2 and 3 cover features. This section covers failures that are cheap to
+prevent now and expensive to debug after release. Two controls already exist
+and should not be rebuilt: `SettingsStore` writes through a temp file and backs
+up corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
+`osv-scanner` pass.
 
-### 4.1 Quick Resume and snapshot compatibility
+### 6.1 Quick Resume and snapshot compatibility
 
 The shell has four manual save slots and an opt-in session snapshot that is
 restored on the next launch. It is written on exit, on pause and at a
-configurable interval; the crash and core-rebase paths still need tests.
+configurable interval.
 
-- [x] Autosave the automatic session snapshot when the console pauses and every
-      1 to 120 minutes while it runs. Autosaves stay separate from slots 1-4,
-      rotate between `xgrid-session` and `xgrid-session-backup`, update the
-      resume sidecar, and wait for an in-flight request before the shell reports
-      a failed stop save.
+- [x] Autosave the session snapshot when the console pauses and every 1 to 120
+      minutes while it runs. Autosaves stay separate from slots 1-4, rotate
+      between `xgrid-session` and `xgrid-session-backup`, update the resume
+      sidecar, and wait for an in-flight request before the shell reports a
+      failed stop save.
 - [x] Keep the resume snapshot crash-safe: each save writes the inactive
-      `xgrid-session`/`xgrid-session-backup` generation, and the sidecar
-      (temp file plus rename) is the commit point. An interrupted save never
-      removes the last good session snapshot, and the four manual slots are
-      never used for the session.
+      generation, and the sidecar (temp file plus rename) is the commit point.
 - [x] Restore the opt-in resume snapshot on the next launch. A successful
-      resume deletes both session generations and the sidecar, so a stale state
-      is never restored twice; turning the setting off leaves the snapshots
-      untouched.
-- [x] Record the core build, title ID and timestamp beside the snapshot. The
-      shell writes `xemu/xgrid-session.json`; a build, title or HDD mismatch
-      skips automatic resume with an Activity warning and leaves the snapshot
-      in the store for a later matching launch.
+      resume deletes both generations and the sidecar; turning the setting off
+      leaves the snapshots untouched.
+- [x] Record the core build, title ID and timestamp beside the snapshot. A
+      build, title or HDD mismatch skips automatic resume with an Activity
+      warning and leaves the snapshot for a later matching launch.
 - [ ] Test a crash, a forced power loss and a core rebase.
 
-Acceptance: a crashed or cleanly stopped session offers the last stable snapshot
-on the next launch, a successful resume removes it, and no snapshot from
-another build is loaded without a warning.
-Effort M.
+**Acceptance:** a crashed or cleanly stopped session offers the last stable
+snapshot on the next launch, a successful resume removes it, and no snapshot
+from another build is loaded without a warning. Effort M.
 
-### 4.2 Crash safety and safe mode
+### 6.2 Crash safety and safe mode
 
-Managed exceptions are logged, but an unexpected native core exit leaves no
-dump and no way back in. Add:
+Managed exceptions are logged, but an unexpected native core exit must leave a
+dump and a way back in.
 
-- [x] Write a crash marker with the launch plan before the core starts and clear
-      it on a clean stop. `xemu/xgrid-crash.json` keeps the count and last
-      launch summary.
+- [x] Write a crash marker with the launch plan before the core starts and
+      clear it on a clean stop. `xemu/xgrid-crash.json` keeps the count and the
+      last launch summary.
 - [x] Capture a Windows minidump (`MiniDumpWriteDump`) and a backtrace or core
-      dump on Linux and macOS when the core dies unexpectedly. The handler runs
-      in the core, because only the crashing process can describe its own exit;
-      reports land in `$XGRID_CRASH_DIR` (the shell uses `xemu/dumps`) and the
-      shell logs the newest one. Linux and macOS re-raise the signal so the
-      host's core-dump policy still applies.
-- [x] After two consecutive crashes, offer safe mode: null audio and the OpenGL
-      renderer. A one-click "start normally" clears the marker. A clean safe-mode
-      stop also resets the count.
-- [x] Add a forced-crash check: `XGRID_CRASH_TEST=1` faults before the machine
-      starts, so `scripts/crash-report-check.ps1` proves the report path on any
-      build without firmware, a GPU or an audio endpoint.
+      dump on Linux and macOS when the core dies unexpectedly. Reports land in
+      `$XGRID_CRASH_DIR` (the shell uses `xemu/dumps`) and the shell logs the
+      newest one. Linux and macOS re-raise the signal so the host core-dump
+      policy still applies.
+- [x] After two consecutive crashes, offer safe mode: null audio and the
+      OpenGL renderer. A one-click "start normally" clears the marker.
+- [x] Add `XGRID_CRASH_TEST=1`, which faults before the machine starts, so
+      `scripts/crash-report-check.ps1` proves the report path without firmware,
+      a GPU or an audio endpoint.
 
-Acceptance: a crash produces a reportable dump, the next launch offers safe
-mode, and normal mode remains one click away.
-Effort S-M.
+**Acceptance:** a crash produces a reportable dump, the next launch offers safe
+mode, and normal mode remains one click away. Effort S-M.
 
-### 4.3 Settings and memory-card data safety
-
-`settings.json` is already safe on write. The cards and caches need the same
-care.
+### 6.3 Settings and memory-card data safety
 
 - [x] Add an explicit settings schema version and a migration chain. Refuse a
-      file from a newer schema with a readable message instead of silently
-      normalizing unknown fields.
-- [x] Back up a memory-card image before a rewrite and offer Restore in the
-      card page. Card edits already use temp + verify + rename and now keep the
-      previous image as `<image>.bak`.
+      file from a newer schema with a readable message.
+- [x] Back up a memory-card image before a rewrite and offer Restore in the card
+      page. Card edits use temp + verify + rename and keep the previous image as
+      `<image>.bak`.
 - [x] Use the same temp + rename discipline for cache writes. The managed
       library and cover caches already did; the GL shader binary and LRU list
-      now write through GLib's atomic file replacement.
+      now use GLib's atomic file replacement.
 - [ ] Test corrupt JSON, a read-only folder, a full disk and an interrupted
       write.
 
-Acceptance: no edit can leave a card half-written, and an interrupted save
-leaves the previous file intact.
-Effort S-M.
+**Acceptance:** no edit can leave a card half-written, and an interrupted save
+leaves the previous file intact. Effort S-M.
 
-### 4.4 Parser fuzzing
+### 6.4 Parser fuzzing
 
 Upstream xemu has OSS-Fuzz targets; XGrid's XBE, FATX, XDVDFS and ZAR readers
 do not.
 
-- [x] Bound every directory allocation by the container before reading it:
-      ZAR name/tree tables by the file length and a 64 MiB limit, FATX entries
-      by the partition data area, XDVDFS entries by the image length, and XBE
-      section totals by the image size. Regression tests cover oversized
-      tables and entries plus truncated ZAR and XDVDFS images.
+- [x] Bound every directory allocation by the container before reading it: ZAR
+      name/tree tables by the file length and a 64 MiB limit, FATX entries by
+      the partition data area, XDVDFS entries by the image length, and XBE
+      section totals by the image size. Regression tests cover oversized tables
+      and entries plus truncated ZAR and XDVDFS images.
+- [ ] Fix the ZAR section allocator (2.8) and add a regression input.
 - [ ] Add fuzz targets for the certificate and section parser, FATX
       directories, XDVDFS and ZAR entry tables.
+- [ ] Split the control-line parser out of `xgrid-control.c` and fuzz it.
 - [ ] Run a short corpus in CI and a longer pass nightly; keep new crashes as
       regression inputs under `tests/`.
 
-Acceptance: the parsers survive malformed and truncated inputs without
-exceptions, hangs or out-of-memory reads.
-Effort S-M.
+**Acceptance:** the parsers survive malformed and truncated inputs without
+exceptions, hangs or out-of-memory reads. Effort S-M.
 
-## 5. Implementation order
+### 6.5 Build and provenance gates
 
-Order by dependency and risk, not by the order of the sections. Each step is one
-logical change with tests, docs and provenance.
+- [ ] Tree-level provenance: every changed upstream file is recorded in a patch
+      record or an owned path (2.11).
+- [ ] Native first-party warnings are clean; vendored subprojects may keep
+      their warnings (2.4).
+- [ ] `xemu_upstream_report.py --check`, `host_include_check.py`,
+      `core-baseline.ps1`, `package-verify.ps1` and `git-audit.ps1` are green
+      in the same run.
 
-1. **Vulkan validation and parity** - explicit synchronization validation is
-   clean on Windows and on Linux X11/Wayland; the headless fixed-scene GL/Vulkan
-   capture passes for a tested title on Windows. Add the macOS MoltenVK
-   portability gaps (triangle fans, image-view swizzle, sampler cap) and a
-   dedicated deterministic scene. GL-free startup and VGA upload are done; the
-   platform swapchains are in the product path.
-2. **Present handoff and renderer performance** - the Vulkan 3D present handoff
-   is complete: the PRESENTING submit stays in flight, the display pass queues
-   behind it and the GL `glFinish` drain is gone. Then surface-to-texture,
-   deferred ZPASS and state pruning.
-3. **Host boundaries** - F1-F4 are complete: the window contract and
-   presenters, host audio stream/device interfaces, one pad record/source, and
-   an empty host-include baseline. The SDL GL context and macOS entry-point
-   lookup live behind the GL loader.
-4. **Separate window on the remaining hosts** - macOS presentation and
-   verification; Linux X11 and Wayland are verified. Focus/fullscreen and shell
-   pad/rumble/audio device changes remain.
-5. **Input and audio closure** - shell-pad rumble manual test, WASAPI soak and
+## 7. Implementation order
+
+Order by dependency and risk, not by the order of the sections. Each step is
+one logical change with tests, docs and provenance.
+
+1. **Regressions and gates.** Fix the dependency manifest, record the four
+   unprovenanced files, remove the duplicate declaration and dead statics, and
+   get `git-audit`, the native include check and the native build warnings
+   clean (the host GL loader itself is committed).
+2. **Recording and replay.** Restore the render hook through the frame sink,
+   add the recorder integration test and make the recording acceptance check a
+   release gate.
+3. **Upstream nv2a port.** Port the eight nv2a fixes, adopt the upstream
+   point-size and swizzle tests, drop `0051`, and bump SDL3/toml++/VMA/dsp56300.
+4. **Core reliability.** Fix the MAIN dispatch timeout, the display/input
+   memory ordering, the command scratch, the ZAR bounds and the embed-safe GL
+   context.
+5. **Protocol closure.** Finish A3, add the ABI handshake (A10) and the remote
+   recording/memory/input commands (A11); then the separate process has the
+   same feature set as the in-process host.
+6. **Vulkan closure.** The macOS portability gaps (B11) and the deterministic
+   parity scene/CI (B12); re-run explicit synchronization validation on
+   Windows, Linux X11/Wayland and macOS.
+7. **Product validation.** The ARM64 hardware pass, the remaining matrix
+   columns, the netplay end-to-end check and the performance budget.
+8. **Input and audio closure.** Shell-pad rumble manual test, WASAPI soak and
    physical hot-plug/default-change validation.
-6. **Hardening** - Quick Resume autosave/resume, symbolized POSIX crash
-   reports and corrupt-settings/card-write fault tests.
-7. **Services and benchmarks** - netplay end-to-end/lobby version, benchmark
-   baselines, update download and verification.
-8. **Polish** - automatic multi-disc prompt, handheld/Steam Deck validation.
-9. **Backlog** - texture packs, core-native Chihiro mount, disc/video accuracy,
-   APU/Chihiro audio, CPU clock, rewind research.
+9. **Hardening.** Quick Resume crash test, symbolized POSIX crash reports,
+   corrupt-settings/card-write fault tests and the long soak.
+10. **Backlog.** Texture packs, core-native Chihiro mount, disc/video accuracy,
+    APU/Chihiro audio, CPU clock and rewind research.
 
 Release engineering runs alongside the list: the native media producer and the
-0.4.0 release work are independent of the renderer and audio milestones.
+release work are independent of the renderer and audio milestones.
 
-## 6. Non-goals
-
-- Treating the managed validation oracle as the product path.
-- Shipping firmware, BIOS images, EEPROMs, HDD images or game data.
-- Replacing xemu's device emulation with a new implementation.
-- Silent or unsigned update installation; the update action downloads, verifies
-  and opens the installer.
-
-## 7. Definition of done
+## 8. Definition of done
 
 A change is done when:
 
 - it builds with warnings as errors;
-- tests cover the new behavior;
+- tests cover the new behavior, not only the happy path;
 - `dotnet format --verify-no-changes` is clean;
-- the native core still builds when touched, on Windows and Linux;
-- documentation and `wiki/` are updated;
-- license/provenance records are updated for ported code;
-- schema, ABI and manifest changes update their baselines and migration tests;
+- the native core still builds when touched, on Windows and Linux, without a
+  new first-party warning;
+- the ABI, manifest or schema baselines are updated in the same change;
+- `docs/` and `wiki/` describe the behavior;
+- upstream edits have a patch record in `xemu/xemu-patches/`;
 - data-format changes include backup and recovery coverage;
-- the package gate passes for release-affecting changes.
+- the package gate passes for release-affecting changes;
+- `scripts/git-audit.ps1` prints `CLEAN` and the change is pushed to `origin`.
 
-## 8. Documentation
+## 9. Non-goals
 
-- `docs/index.md` — user documentation home.
-- `docs/reference/architecture.md` — architecture.
-- `docs/development/building.md` — toolchain.
-- `docs/development/quality-gates.md` — checks.
-- `docs/legal/` — licensing and provenance.
-- `wiki/` — wiki-ready pages.
+- Re-implementing the emulator in the shell.
+- A user interface in the core.
+- A Direct3D backend (removed; Vulkan covers Windows).
+- A second command implementation per transport.
+- A per-frame picture path through the shell, a `WriteableBitmap`/`Image` frame
+  canvas or a shell frame sink.
+- Child-window embedding or the D3D11 bridge.
+- Treating the managed validation oracle as the product path.
+- Shipping firmware, BIOS images, EEPROMs, HDD images or game data.
+- Silent or unsigned update installation; the update action downloads, verifies
+  and opens the installer.
 
-Historical session logs and wave notes are intentionally not part of the product
-documentation.
+## 10. References
+
+- `docs/index.md` - user documentation home.
+- `docs/reference/architecture.md` - shell/core split.
+- `docs/development/building.md` - toolchain.
+- `docs/development/quality-gates.md` - checks.
+- `docs/development/xemu-upgrade.md` - selective upstream port.
+- `docs/development/threading.md` - thread contract.
+- `docs/legal/` - licensing and provenance.
+- `wiki/` - wiki-ready pages.
+- `References2/xemu-0.8.139` - read-only pristine baseline.
+- `xemu/xemu-patches/` - upstream edit record.
+- `scripts/xemu-owned-paths.txt` - XGrid-owned native paths.
+
+Historical session logs and wave notes are intentionally not part of the
+product documentation.
