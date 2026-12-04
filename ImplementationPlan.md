@@ -802,9 +802,9 @@ The baseline is 0.8.139; upstream `master` has 32 commits since `aa54c34c`.
 `0101-nv2a-upstream-fixes.patch`, `0104-nv2a-two-sided-lighting.patch` and
 `0106-nv2a-rcp-rounding.patch`; `b2aeafac4b` was already present. Corrupt or
 legacy GL shader-cache entries are now rejected instead of feeding an unchecked
-length to `g_malloc` (`0105`). The remaining work is the renderer-switch
-reclaim, the point-size consolidation, the dependency bumps and the upstream
-tests.
+length to `g_malloc` (`0105`). The dependency pins and the dsp56300 project
+URLs are current (`0108`). The remaining work is the renderer-switch reclaim,
+the point-size consolidation and the upstream guest tests.
 
 - [x] `04ff7fb4a7` - round RCP/RCC towards zero in generated vertex programs to
   match hardware. Ported in `0106`.
@@ -831,9 +831,10 @@ tests.
 - [x] Adopt `tests/xbox/point_size` and `tests/xbox/swizzle`, and run the whole
   `xbox` suite from both native CI jobs. A native shader-generation test also
   covers the two-sided back-light terms and the `rgb`/material-alpha swizzles.
-- Bump SDL3 to 3.4.20, toml++ to 3.5.1, VMA to 3.5.0 and the dsp56300 release
-  URL with the matching upstream commits; refresh `dependencies.json`,
-  `msys2-packages.lock` and the wrap pins in the same change.
+- [x] SDL3 3.4.20, toml++ 3.5.1, VMA 3.5.0 and the dsp56300 project URLs are
+  in; `dependencies.json`, `msys2-packages.lock` and the wrap pins were
+  refreshed together (`0108`). The core was rebuilt and the native suite passed
+  against the new headers and libraries.
 - `0053-gl-unpack-alignment`, `0054-glsl-point-size-scale` and
   `0055-glsl-point-sprite-orientation` need a careful rebase against
   `49bfab07a5` and `6f797b9c88`; verify the point-size and colour paths before
