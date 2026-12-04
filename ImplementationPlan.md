@@ -52,7 +52,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
 | Core hosting | In-process DLL first, separate process fallback. The target is separate process only; the in-process removal is §3.1. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
-| Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink is in; the capture ring and capture timings are §3.2. |
+| Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink and the persistent Vulkan readback buffer are in; the GL/multi-slot ring and capture timings are §3.2. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. x264 currently runs on the render thread; the encode worker and hardware path are §3.7. |
