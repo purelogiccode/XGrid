@@ -61,6 +61,14 @@ int xgrid_command_registry_dispatch(XGridCommandRegistry *registry,
                                     const XGridCommand *command,
                                     XGridCommandResult *result);
 
+/**
+ * Releases a result payload after the transport has copied it.
+ *
+ * Safe on a zeroed result and on a result without an owner. The handler keeps
+ * ownership until this call, so a transport must copy `text` and `data` first.
+ */
+void xgrid_command_result_release(XGridCommandResult *result);
+
 /** Registers the built-in commands. Idempotent. */
 void xgrid_command_init(void);
 

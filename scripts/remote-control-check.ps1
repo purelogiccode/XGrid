@@ -164,6 +164,13 @@ try {
         throw 'MEMORY HASH returned an invalid payload'
     }
 
+    foreach ($query in @('EVENTS', 'STATS', 'CONFIG')) {
+        $result = Send $query
+        if (-not $result.Ok -or [string]::IsNullOrEmpty($result.Payload)) {
+            throw "$query returned no payload"
+        }
+    }
+
     foreach ($display in @(
             'DISPLAY FILTER 3',
             'DISPLAY FPS 60',

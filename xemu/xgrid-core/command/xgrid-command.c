@@ -53,9 +53,21 @@ typedef struct XGridPendingCommand {
     gint refs;
 } XGridPendingCommand;
 
+void xgrid_command_result_release(XGridCommandResult *result)
+{
+    if (result == NULL || result->release == NULL) {
+        return;
+    }
+
+    result->release(result->release_opaque);
+    result->release = NULL;
+    result->release_opaque = NULL;
+}
+
 static void xgrid_pending_release(XGridPendingCommand *pending)
 {
     if (g_atomic_int_dec_and_test(&pending->refs)) {
+        xgrid_command_result_release(&pending->result);
         qemu_sem_destroy(&pending->done);
         g_free(pending->text);
         g_free(pending);
@@ -215,6 +227,10 @@ int xgrid_command_registry_dispatch(XGridCommandRegistry *registry,
 
             *result = pending->result;
             status = pending->status;
+            /* The caller now owns the payload; the pending request must not
+             * release it again when its refcount drops. */
+            pending->result.release = NULL;
+            pending->result.release_opaque = NULL;
             xgrid_pending_release(pending);
             return status;
         }

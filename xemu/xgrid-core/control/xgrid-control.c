@@ -175,27 +175,36 @@ static bool control_run(ControlClient *client, uint32_t id, uint32_t argc,
     status = xgrid_command_registry_dispatch(g_registry, NULL, &command,
                                              &result);
     if (status != XGRID_STATUS_OK) {
+        xgrid_command_result_release(&result);
         return control_write_error(client, -2);
     }
 
+    bool ok;
     switch (kind) {
     case CONTROL_RESULT_INT:
-        return control_write_ok_int(client, result.value);
+        ok = control_write_ok_int(client, result.value);
+        break;
     case CONTROL_RESULT_STRING:
-        return result.value == 0 && result.text != NULL
-                   ? control_write_ok_string(client, result.text)
-                   : control_write_error(client,
-                                         result.value != 0 ? result.value : -2);
+        ok = result.value == 0 && result.text != NULL
+                 ? control_write_ok_string(client, result.text)
+                 : control_write_error(client,
+                                       result.value != 0 ? result.value : -2);
+        break;
     case CONTROL_RESULT_DATA:
-        return result.value == 0 && result.data != NULL
-                   ? control_write_ok_data(client, result.data, result.size)
-                   : control_write_error(client,
-                                         result.value != 0 ? result.value : -2);
+        ok = result.value == 0 && result.data != NULL
+                 ? control_write_ok_data(client, result.data, result.size)
+                 : control_write_error(client,
+                                       result.value != 0 ? result.value : -2);
+        break;
     case CONTROL_RESULT_PLAIN:
     default:
-        return result.value == 0 ? control_write_ok(client)
-                                 : control_write_error(client, result.value);
+        ok = result.value == 0 ? control_write_ok(client)
+                               : control_write_error(client, result.value);
+        break;
     }
+
+    xgrid_command_result_release(&result);
+    return ok;
 }
 
 static bool control_write_ok_string(ControlClient *client, const char *text)

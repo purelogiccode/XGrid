@@ -166,6 +166,8 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
         public IntPtr Data;
         public uint Size;
         public IntPtr Text;
+        public IntPtr Release;
+        public IntPtr ReleaseOpaque;
     }
 
     private readonly IntPtr _library;
@@ -357,7 +359,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     public uint AbiVersion => _abiVersion?.Invoke() ?? 0;
 
     /// <summary>Gets the newest ABI layout this shell understands.</summary>
-    public const uint SupportedAbiVersion = 1;
+    public const uint SupportedAbiVersion = 2;
 
     /// <summary>Gets a value indicating whether the machine is running.</summary>
     public bool IsRunning => !_disposed && _isRunning() != 0;

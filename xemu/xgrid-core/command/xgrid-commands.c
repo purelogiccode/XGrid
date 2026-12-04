@@ -70,13 +70,6 @@ static int xgrid_cmd_stop(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
-static XGridCoreStatsEx g_stats_snapshot;
-static char *g_events_json;
-static char *g_config_json;
-static char *g_media_json;
-static char g_media_error[512];
-static char g_xmu_path[4096];
-
 static int xgrid_cmd_snapshot_refresh(void *opaque,
                                             const XGridCommand *command,
                                             XGridCommandResult *result)
@@ -259,15 +252,19 @@ static int xgrid_cmd_xmu_attached(void *opaque,
 static int xgrid_cmd_xmu_path(void *opaque, const XGridCommand *command,
                                     XGridCommandResult *result)
 {
+    char *path = g_malloc(4096);
     int length;
 
     (void)opaque;
-    length = xgrid_internal_xmu_path(command->args[0], command->args[1],
-                                 g_xmu_path, sizeof(g_xmu_path));
+    length = xgrid_internal_xmu_path(command->args[0], command->args[1], path,
+                                     4096);
     if (length < 0) {
+        g_free(path);
         result->value = -2;
     } else {
-        result->text = g_xmu_path;
+        result->text = path;
+        result->release = g_free;
+        result->release_opaque = path;
     }
     return XGRID_STATUS_OK;
 }
@@ -276,29 +273,34 @@ static int xgrid_cmd_events(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
     size_t length = 0;
+    char *json;
 
     (void)opaque;
-    g_free(g_events_json);
-    g_events_json = xgrid_events_to_json(
+    json = xgrid_events_to_json(
         command->argc > 0 ? (uint32_t)command->args[0] : 0, &length);
-    result->data = g_events_json;
+    result->data = json;
     result->size = (uint32_t)length;
+    result->release = g_free;
+    result->release_opaque = json;
     return XGRID_STATUS_OK;
 }
 
 static int xgrid_cmd_stats(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
+    XGridCoreStatsEx *snapshot = g_new0(XGridCoreStatsEx, 1);
+
     (void)opaque;
     (void)command;
 
-    memset(&g_stats_snapshot, 0, sizeof(g_stats_snapshot));
-    result->value = xgrid_internal_get_stats_ex(&g_stats_snapshot,
-                                            sizeof(g_stats_snapshot));
+    result->value = xgrid_internal_get_stats_ex(snapshot, sizeof(*snapshot));
     if (result->value == 0) {
-        result->data = &g_stats_snapshot;
-        result->size = MIN(g_stats_snapshot.struct_size,
-                           (uint32_t)sizeof(g_stats_snapshot));
+        result->data = snapshot;
+        result->size = MIN(snapshot->struct_size, (uint32_t)sizeof(*snapshot));
+        result->release = g_free;
+        result->release_opaque = snapshot;
+    } else {
+        g_free(snapshot);
     }
     return XGRID_STATUS_OK;
 }
@@ -317,14 +319,16 @@ static int xgrid_cmd_config_get(void *opaque, const XGridCommand *command,
                                 XGridCommandResult *result)
 {
     size_t length = 0;
+    char *json;
 
     (void)opaque;
     (void)command;
 
-    g_free(g_config_json);
-    g_config_json = xgrid_setting_to_json(&length);
+    json = xgrid_setting_to_json(&length);
     result->value = 0;
-    result->text = g_config_json;
+    result->text = json;
+    result->release = g_free;
+    result->release_opaque = json;
     return XGRID_STATUS_OK;
 }
 
@@ -361,27 +365,25 @@ static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
     XGridMediaInfo info;
+    char error[512];
+    char *json;
 
     (void)opaque;
-
-    g_free(g_media_json);
-    g_media_json = NULL;
-    g_media_error[0] = '\0';
 
     if (command->text == NULL || command->text[0] == '\0') {
         result->value = -2;
         return XGRID_STATUS_OK;
     }
 
-    if (!xgrid_media_probe_path(command->text, &info, g_media_error,
-                                sizeof(g_media_error))) {
-        g_media_json = xgrid_media_error_to_json(g_media_error, NULL);
-        result->text = g_media_json;
-        return XGRID_STATUS_OK;
+    if (!xgrid_media_probe_path(command->text, &info, error, sizeof(error))) {
+        json = xgrid_media_error_to_json(error, NULL);
+    } else {
+        json = xgrid_media_info_to_json(&info, NULL);
     }
 
-    g_media_json = xgrid_media_info_to_json(&info, NULL);
-    result->text = g_media_json;
+    result->text = json;
+    result->release = g_free;
+    result->release_opaque = json;
     return XGRID_STATUS_OK;
 }
 
@@ -390,12 +392,10 @@ static int xgrid_cmd_media_browse(void *opaque, const XGridCommand *command,
 {
     XGridMediaListing listing;
     GArray *entries;
+    char error[512];
+    char *json;
 
     (void)opaque;
-
-    g_free(g_media_json);
-    g_media_json = NULL;
-    g_media_error[0] = '\0';
 
     if (command->text == NULL || command->text[0] == '\0') {
         result->value = -2;
@@ -405,14 +405,16 @@ static int xgrid_cmd_media_browse(void *opaque, const XGridCommand *command,
     entries = g_array_new(FALSE, FALSE, sizeof(XGridMediaEntry));
     if (!xgrid_media_browse_path(command->text, command->args, command->argc,
                                  xgrid_cmd_media_collect, entries, &listing,
-                                 g_media_error, sizeof(g_media_error))) {
-        g_media_json = xgrid_media_error_to_json(g_media_error, NULL);
+                                 error, sizeof(error))) {
+        json = xgrid_media_error_to_json(error, NULL);
     } else {
-        g_media_json = xgrid_media_listing_to_json(
+        json = xgrid_media_listing_to_json(
             &listing, (const XGridMediaEntry *)entries->data, NULL);
     }
     g_array_free(entries, TRUE);
-    result->text = g_media_json;
+    result->text = json;
+    result->release = g_free;
+    result->release_opaque = json;
     return XGRID_STATUS_OK;
 }
 
@@ -631,14 +633,6 @@ static int xgrid_cmd_input_error(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
-/*
- * The control transport consumes result.data before the next command, so one
- * reusable read buffer is enough. The in-process host uses the flat memory ABI
- * with a caller buffer instead of this path.
- */
-static uint8_t *g_memory_read_buffer;
-static uint32_t g_memory_hash;
-
 static int xgrid_cmd_memory_size(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
@@ -661,12 +655,15 @@ static int xgrid_cmd_memory_read(void *opaque, const XGridCommand *command,
         return XGRID_STATUS_OK;
     }
 
-    g_free(g_memory_read_buffer);
-    g_memory_read_buffer = g_malloc(size);
-    result->value = xgrid_core_memory_read(address, g_memory_read_buffer, size);
+    uint8_t *buffer = g_malloc(size);
+    result->value = xgrid_core_memory_read(address, buffer, size);
     if (result->value == 0) {
-        result->data = g_memory_read_buffer;
+        result->data = buffer;
         result->size = size;
+        result->release = g_free;
+        result->release_opaque = buffer;
+    } else {
+        g_free(buffer);
     }
     return XGRID_STATUS_OK;
 }
@@ -703,13 +700,18 @@ static int xgrid_cmd_memory_hash(void *opaque, const XGridCommand *command,
 {
     uint32_t address = (uint32_t)command->args[0];
     uint32_t size = (uint32_t)command->args[1];
+    uint32_t *hash = g_new(uint32_t, 1);
 
     (void)opaque;
 
-    result->value = xgrid_core_memory_hash(address, size, &g_memory_hash);
+    result->value = xgrid_core_memory_hash(address, size, hash);
     if (result->value == 0) {
-        result->data = &g_memory_hash;
-        result->size = sizeof(g_memory_hash);
+        result->data = hash;
+        result->size = sizeof(*hash);
+        result->release = g_free;
+        result->release_opaque = hash;
+    } else {
+        g_free(hash);
     }
     return XGRID_STATUS_OK;
 }

@@ -1312,12 +1312,36 @@ XGRID_CORE_EXPORT uint32_t xgrid_core_abi_version(void)
     return XGRID_CORE_ABI_VERSION;
 }
 
+typedef struct XGridCommandResultCopy {
+    char *text;
+    void *data;
+} XGridCommandResultCopy;
+
+static void xgrid_command_result_copy_free(gpointer opaque)
+{
+    XGridCommandResultCopy *copy = opaque;
+
+    g_free(copy->text);
+    g_free(copy->data);
+    g_free(copy);
+}
+
+/*
+ * The in-process caller reads the result after xgrid_core_command returns, so
+ * an owned payload is copied into thread-local storage and released from the
+ * handler. The copy stays valid until the next command on the same thread,
+ * matching the documented "copy before the next request" rule.
+ */
+static GPrivate g_command_result_copy =
+    G_PRIVATE_INIT(xgrid_command_result_copy_free);
+
 /** Runs one host command through the shared dispatcher. */
 XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
                                          XGridCommandResult *result)
 {
     XGridContext *context = xgrid_core_ensure_context();
     XGridCommandRegistry *registry;
+    int status;
 
     if (context == NULL) {
         return XGRID_STATUS_UNSUPPORTED;
@@ -1326,7 +1350,32 @@ XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
     /* Registration is idempotent; this also makes PING work before start. */
     registry = xgrid_context_commands(context);
     xgrid_commands_register(registry);
-    return xgrid_command_registry_dispatch(registry, NULL, request, result);
+    status = xgrid_command_registry_dispatch(registry, NULL, request, result);
+
+    if (result != NULL && result->release != NULL) {
+        XGridCommandResultCopy *copy = g_private_get(&g_command_result_copy);
+
+        if (copy == NULL) {
+            copy = g_new0(XGridCommandResultCopy, 1);
+            g_private_set(&g_command_result_copy, copy);
+        }
+
+        g_free(copy->text);
+        g_free(copy->data);
+        copy->text = result->text != NULL ? g_strdup(result->text) : NULL;
+        copy->data = result->data != NULL && result->size > 0
+                         ? g_memdup2(result->data, result->size)
+                         : NULL;
+
+        xgrid_command_result_release(result);
+        result->text = copy->text;
+        result->data = copy->data;
+        if (copy->data == NULL) {
+            result->size = 0;
+        }
+    }
+
+    return status;
 }
 
 static XGridEventRing *xgrid_core_event_ring(void)

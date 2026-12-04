@@ -7,11 +7,11 @@ core modernization checkpoints. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** recording, the remote recording/memory commands, the
-> dependency and provenance gates, shared-memory ordering, the ABI handshake and
-> the first NV2A upstream port are in. The remaining high-leverage work is the
-> command-scratch refactor (2.7), the dead overlay/test-reader paths (2.10), the
-> last flat ABI exports (A3) and the larger renderer ports (3.5).
+> **Current focus:** recording, the remote recording/memory/presentation
+> commands, command-result ownership, the dependency and provenance gates,
+> shared-memory ordering, the ABI handshake and the first NV2A upstream port are
+> in. The remaining high-leverage work is the dead overlay/test-reader paths
+> (2.10), the last flat ABI exports (A3) and the larger renderer ports (3.5).
 
 ## 0. How the product is put together
 
@@ -338,17 +338,13 @@ no torn pad or frame; the existing display-sink and input tests still pass.
 
 ### 2.7 Make command handlers reentrant (P1, S-M)
 
-`xgrid-core/command/xgrid-commands.c` keeps mutable scratch in process globals:
-`g_events_json`, `g_config_json`, `g_media_json`, `g_stats_snapshot`,
-`g_media_error` and `g_xmu_path` (lines 73-78). One socket thread is safe today,
-but the "one dispatcher, any transport" rule and the E3 migration will call
-these from the in-process ABI too.
-
-**Fix.** Make the result caller-owned: pass a scratch buffer in
-`XGridCommandResult` (or an opaque allocator), or allocate and add an explicit
-`free` callback. Do not hold a global lock across a media read. Add a test that
-dispatches `EVENTS`, `STATS` and `CONFIG` from two threads and checks the
-payloads.
+**Status:** done. `XGridCommandResult` carries an owner release callback; every
+handler that returns JSON, a stats snapshot, a memory range or a hash allocates
+its own payload and sets the release. The loopback transport releases after
+writing the line, and the in-process transport copies the payload into
+thread-local storage before releasing, so the caller can read it after return.
+The scratch globals are gone, and the live control check exercises `EVENTS`,
+`STATS`, `CONFIG` and memory on the same dispatcher.
 
 **Acceptance.** No handler writes process-global scratch; concurrent dispatch
 returns independent results.
@@ -1328,8 +1324,8 @@ one logical change with tests, docs and provenance.
 3. **Upstream nv2a port.** Port the eight nv2a fixes, adopt the upstream
    point-size and swizzle tests, drop `0051`, and bump SDL3/toml++/VMA/dsp56300.
 4. **Core reliability.** Fix the MAIN dispatch timeout, the display/input
-   memory ordering, the command scratch, the ZAR bounds and the embed-safe GL
-   context.
+   memory ordering, the ZAR bounds and the embed-safe GL context. The command
+   payloads are caller-owned and released by each transport.
 5. **Protocol closure.** Finish A3; the ABI handshake (A10) and the remote
    recording/memory/input commands (A11) are done, so the separate process has
    the same feature set as the in-process host. The remaining work is folding

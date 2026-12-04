@@ -29,7 +29,7 @@
  * struct or calling convention; the shell refuses a newer core instead of
  * interpreting its memory with an older layout.
  */
-#define XGRID_CORE_ABI_VERSION 1u
+#define XGRID_CORE_ABI_VERSION 2u
 
 #ifdef __cplusplus
 extern "C" {

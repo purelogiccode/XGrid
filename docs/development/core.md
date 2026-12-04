@@ -143,14 +143,18 @@ int xgrid_core_command(const XGridCommand *request,
 
 A command carries a protocol version, an id, up to four integer arguments and
 an optional text argument. The result carries a dispatcher status, an integer
-value and borrowed data/text. The dispatcher validates the request and runs the
-same handler the loopback control channel uses. A command declares CALLER or
-MAIN; a MAIN command is scheduled on the core main loop when the caller is
-another thread. A MAIN command called after the machine has stopped returns
-`not running` instead of queueing work with no loop to run it. The pause, step,
-speed, screenshot, snapshot, disc, memory-card and statistics exports are shims
-over that command; media probe and browse are command-only. Only the
-paused-state query remains direct. Fullscreen is a command-only operation: it sets an atomic
+value and owned data/text. The handler keeps ownership until the transport
+calls `xgrid_command_result_release()`; the in-process transport copies the
+payload into thread-local storage so the caller can read it after return, and
+the loopback transport releases it after writing the line. The dispatcher
+validates the request and runs the same handler the loopback control channel
+uses. A command declares CALLER or MAIN; a MAIN command is scheduled on the core
+main loop when the caller is another thread. A MAIN command called after the
+machine has stopped returns `not running` instead of queueing work with no loop
+to run it. Playback, snapshot, disc, memory-card, media, statistics, recording,
+replay, input-recording, guest-memory and presentation operations are command-
+backed; their flat exports remain as shims for older shells. The paused-state
+query remains direct. Fullscreen is a command-only operation: it sets an atomic
 request that the window loop applies on the window thread, so SDL is never
 called off-thread.
 

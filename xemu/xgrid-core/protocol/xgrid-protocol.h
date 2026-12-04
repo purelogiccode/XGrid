@@ -192,11 +192,15 @@ typedef struct XGridCommand {
     const char *text;
 } XGridCommand;
 
+/** Releases a result payload after the transport has copied it. */
+typedef void (*XGridCommandResultRelease)(void *opaque);
+
 /**
  * One command result.
  *
- * `data` and `text` are borrowed for the duration of the call. A transport that
- * needs to keep them must copy them before dispatching another command.
+ * `data` and `text` are owned by the handler until the transport calls
+ * xgrid_command_result_release(). A transport that needs to keep them must copy
+ * them before releasing.
  */
 typedef struct XGridCommandResult {
     int32_t status;
@@ -206,6 +210,9 @@ typedef struct XGridCommandResult {
     uint32_t size;
     /** Read-only UTF-8 string result such as a path or an error. */
     const char *text;
+    /** Optional owner release, or NULL when the payload is static. */
+    XGridCommandResultRelease release;
+    void *release_opaque;
 } XGridCommandResult;
 
 #endif /* XGRID_PROTOCOL_H */
