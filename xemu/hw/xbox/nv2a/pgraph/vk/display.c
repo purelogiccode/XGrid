@@ -400,7 +400,7 @@ static void create_display_pipeline(PGRAPHState *pg)
     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
-        .primitiveRestartEnable = VK_FALSE,
+        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
     };
 
     VkPipelineViewportStateCreateInfo viewport_state = {

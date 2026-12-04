@@ -14,7 +14,9 @@ swapchain; the shell never copies, filters or redraws a frame.
 - **Vulkan:** a Vulkan launch creates no OpenGL context. VGA/2D frames are
   uploaded into the Vulkan display image; the 3D path stays zero-copy. If the
   Vulkan device cannot be initialized, the shell restarts the title with
-  OpenGL.
+  OpenGL. macOS MoltenVK is experimental: the Metal surface and VGA frame work,
+  but the 3D path is blocked by MoltenVK portability features; use OpenGL on
+  macOS.
 - **Headless:** the core renders off-screen into a shared-memory display sink for
   frame counting. See [Headless](Headless).
 

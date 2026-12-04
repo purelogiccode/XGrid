@@ -78,7 +78,7 @@ cd "$tree"
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
     --disable-curl --disable-cocoa \
-    -Dzstd=enabled --enable-tools $vulkan_option -Dxgrid_d3d11=false
+    -Dzstd=enabled --enable-tools $vulkan_option
 
 # configure recreates the Meson venv; its build helpers import PyYAML.
 if [ -x build/pyvenv/bin/python ]; then
@@ -90,17 +90,19 @@ ninja -C build -j "$jobs" "$target"
 mkdir -p dist
 if [ "$target" = qemu-system-i386-unsigned ]; then
     cp -f build/qemu-system-i386-unsigned dist/XGridCore
-    # The subproject libslirp sits beside the core in dist and in the packaged
-    # core folder; the Homebrew rpath does not cover it.
-    install_name_tool -add_rpath @loader_path dist/XGridCore 2>/dev/null || true
-    echo "xgrid: ad-hoc signing dist/XGridCore"
-    if codesign --force --sign - dist/XGridCore; then
-        echo "xgrid: core signed"
-    else
-        echo "xgrid: codesign failed; the linker signature is kept"
-    fi
 else
     cp -f build/qemu-system-i386 dist/XGridCore
+fi
+
+# The subproject libslirp sits beside the core in dist and in the packaged core
+# folder; the Homebrew rpath does not cover it. install_name_tool invalidates
+# the linker's ad-hoc signature, so sign again.
+install_name_tool -add_rpath @loader_path dist/XGridCore 2>/dev/null || true
+echo "xgrid: ad-hoc signing dist/XGridCore"
+if codesign --force --sign - dist/XGridCore; then
+    echo "xgrid: core signed"
+else
+    echo "xgrid: codesign failed; the linker signature is kept"
 fi
 cp -f build/subprojects/slirp/libslirp.0.dylib dist/
 rm -f dist/xemu

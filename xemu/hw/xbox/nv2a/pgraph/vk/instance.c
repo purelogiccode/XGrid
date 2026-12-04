@@ -141,12 +141,9 @@ add_optional_instance_extension_names(PGRAPHState *pg,
      * MoltenVK exposes a portability-subset device. The loader only returns it
      * when the instance opts into portability enumeration.
      */
-    if (is_extension_available(available_extensions,
-                               VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
-        g_array_append_val(enabled_extension_names,
-                           VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
-        portability_enumeration = true;
-    }
+    portability_enumeration = add_extension_if_available(
+        available_extensions, enabled_extension_names,
+        VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
 #endif
 
     /*
@@ -251,7 +248,7 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
                 : NULL,
     };
 
-#if defined(VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR)
+#if defined(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)
     if (portability_enumeration) {
         create_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
     }
@@ -575,14 +572,15 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     g_autoptr(StringArray) enabled_extension_names =
         get_required_device_extension_names();
 
-#if defined(VK_USE_PLATFORM_METAL_EXT) && \
-    defined(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME)
+#if defined(VK_USE_PLATFORM_METAL_EXT)
     /*
-     * MoltenVK requires the portability subset extension to be enabled on the
-     * device. It is advertised by the portability-subset physical device.
+     * MoltenVK advertises the portability subset on the physical device. The
+     * name lives in vulkan_beta.h, which the core does not include, so use the
+     * stable extension string directly.
      */
+    static const char portability_subset[] = "VK_KHR_portability_subset";
     add_extension_if_available(available_extensions, enabled_extension_names,
-                               VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
+                               portability_subset);
 #endif
 
     add_optional_device_extension_names(pg, available_extensions,
@@ -633,12 +631,12 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
             .required = req, \
         }
         F(depthClamp, true),
-        F(fillModeNonSolid, true),
-        F(geometryShader, true),
+        F(fillModeNonSolid, false),
+        F(geometryShader, false),
         F(occlusionQueryPrecise, true),
         F(samplerAnisotropy, false),
         F(shaderClipDistance, true),
-        F(shaderTessellationAndGeometryPointSize, true),
+        F(shaderTessellationAndGeometryPointSize, false),
         F(wideLines, false),
         #undef F
         // clang-format on
@@ -724,11 +722,11 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
         .pNext = next_struct,
     };
 
-    if (enable_validation) {
-        device_create_info.enabledLayerCount = ARRAY_SIZE(validation_layers);
-        device_create_info.ppEnabledLayerNames = validation_layers;
-    }
-
+    /*
+     * Device layers are legacy and were never valid for validation; the
+     * instance layer above is the supported path. MoltenVK rejects a non-zero
+     * device layer count.
+     */
     result = vkCreateDevice(r->physical_device, &device_create_info, NULL,
                             &r->device);
     if (result != VK_SUCCESS) {

@@ -101,26 +101,32 @@ static VkPipeline create_test_pipeline(
     PGRAPHState *pg = &d->pgraph;
     PGRAPHVkState *r = pg->vk_renderer_state;
 
-    VkPipelineShaderStageCreateInfo shader_stages[] = {
+    uint32_t shader_stage_count = 0;
+    VkPipelineShaderStageCreateInfo shader_stages[3];
+    shader_stages[shader_stage_count++] =
         (VkPipelineShaderStageCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_VERTEX_BIT,
             .module = vert_shader_module,
             .pName = "main",
-        },
-        (VkPipelineShaderStageCreateInfo){
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
-            .module = geom_shader_module,
-            .pName = "main",
-        },
+        };
+    if (r->enabled_physical_device_features.geometryShader &&
+        geom_shader_module != VK_NULL_HANDLE) {
+        shader_stages[shader_stage_count++] =
+            (VkPipelineShaderStageCreateInfo){
+                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
+                .module = geom_shader_module,
+                .pName = "main",
+            };
+    }
+    shader_stages[shader_stage_count++] =
         (VkPipelineShaderStageCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
             .module = frag_shader_module,
             .pName = "main",
-        },
-    };
+        };
 
     VkPipelineVertexInputStateCreateInfo vertex_input_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
@@ -131,7 +137,7 @@ static VkPipeline create_test_pipeline(
     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = primitive_topology,
-        .primitiveRestartEnable = VK_FALSE,
+        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
     };
 
     VkViewport viewport = {
@@ -189,7 +195,7 @@ static VkPipeline create_test_pipeline(
 
     VkGraphicsPipelineCreateInfo pipeline_info = {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .stageCount = ARRAY_SIZE(shader_stages),
+        .stageCount = shader_stage_count,
         .pStages = shader_stages,
         .pVertexInputState = &vertex_input_info,
         .pInputAssemblyState = &input_assembly,
@@ -347,13 +353,17 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
 
     ShaderModuleInfo *vsh_info = pgraph_vk_create_shader_module_from_glsl(
         r, VK_SHADER_STAGE_VERTEX_BIT, vertex_shader_source);
-    ShaderModuleInfo *geom_info = pgraph_vk_create_shader_module_from_glsl(
-        r, VK_SHADER_STAGE_GEOMETRY_BIT, geometry_shader_source);
+    ShaderModuleInfo *geom_info = NULL;
+    if (r->enabled_physical_device_features.geometryShader) {
+        geom_info = pgraph_vk_create_shader_module_from_glsl(
+            r, VK_SHADER_STAGE_GEOMETRY_BIT, geometry_shader_source);
+    }
     ShaderModuleInfo *psh_info = pgraph_vk_create_shader_module_from_glsl(
         r, VK_SHADER_STAGE_FRAGMENT_BIT, fragment_shader_source);
 
     VkShaderModule vert_shader_module = vsh_info->module;
-    VkShaderModule geom_shader_module = geom_info->module;
+    VkShaderModule geom_shader_module =
+        geom_info != NULL ? geom_info->module : VK_NULL_HANDLE;
     VkShaderModule frag_shader_module = psh_info->module;
 
     VkPipelineLayoutCreateInfo pipeline_layout_info = {
@@ -382,7 +392,9 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
         width, height);
 
     pgraph_vk_destroy_shader_module(r, psh_info);
-    pgraph_vk_destroy_shader_module(r, geom_info);
+    if (geom_info != NULL) {
+        pgraph_vk_destroy_shader_module(r, geom_info);
+    }
     pgraph_vk_destroy_shader_module(r, vsh_info);
 
     VkCommandBufferBeginInfo begin_info = {

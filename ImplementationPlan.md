@@ -171,7 +171,10 @@ shell does not reparent or embed the picture. See
       Vulkan through its own swapchain and reaches a 3D frame. The window,
       focus and pad path were verified on the LAN Linux host.
 - [~] macOS uses the same separate window (no embedding work). The MoltenVK
-      Metal surface is implemented; the verification run remains.
+      Metal surface is implemented and presents the VGA/2D boot frame; the 3D
+      path is blocked by the MoltenVK portability subset (triangle fans,
+      image-view swizzle and the 96-sampler cap), so the macOS product stays on
+      OpenGL.
 - [x] Fullscreen and focus shortcuts in the shell target the game window. The
       shell sends `WINDOW_FULLSCREEN` through the core dispatcher (or the
       control channel for a separate process); the core changes its own window
@@ -213,16 +216,18 @@ Remaining Vulkan work:
       the next command-buffer use reaps the fence, so `pgraph_vk_finish` no
       longer drains the Vulkan 3D work.
 - [~] **Platform surfaces.** X11 and Wayland present through their own
-      surfaces and were verified on the LAN Linux host; the MoltenVK Metal
-      surface is implemented and needs its macOS run. The `host/window` split
-      from F1 remains parked.
+      surfaces and were verified on the LAN Linux host. macOS creates the
+      MoltenVK Metal surface and presents the VGA/2D frame, but its 3D path is
+      blocked by the portability subset (triangle fans, image-view swizzle and
+      the sampler cap), so macOS stays on OpenGL. The `host/window` split from
+      F1 remains parked.
 - [x] **Device-failure fallback.** A Vulkan launch has no GL context, so the
       shell detects a Vulkan device-initialization failure and relaunches the
       title with OpenGL instead of switching in-process.
 
-Do not advertise Vulkan as a fully independent backend until the macOS run and
-the Linux parity scene pass. The Windows and Linux X11/Wayland validation runs
-already match OpenGL for the tested frames.
+Do not advertise Vulkan as a fully independent backend until the macOS
+portability gaps and the Linux parity scene pass. The Windows and Linux
+X11/Wayland validation runs already match OpenGL for the tested frames.
 
 ### Library
 
@@ -589,15 +594,15 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       presenter returns the display image through a semaphore ring, and GL
       presents through its own deferred fence. The PRESENTING submit no longer
       drains the 3D work, and a Vulkan device-initialization failure restarts
-      the launch with OpenGL. Remaining: the macOS run and the fixed-scene
-      parity scene; the fixed-scene GL/Vulkan screenshot comparison passes for
-      a tested title on Windows.
+      the launch with OpenGL. macOS creates the Metal surface and presents the
+      VGA/2D frame; its 3D portability gaps and the fixed-scene parity scene
+      remain.
 - [x] `media.probe` and `media.browse` in the core, covered by
       `test-xgrid-media`; the shell still parses XBE, XDVDFS and FATX through
       `XGrid.Xbe`/`XGrid.XboxFs` until the E3 migration lands.
 
-The remaining core modernization work is therefore: the macOS Vulkan
-verification run and a dedicated deterministic parity scene, the `host/window`
+The remaining core modernization work is therefore: the macOS MoltenVK
+portability gaps and a dedicated deterministic parity scene, the `host/window`
 split; F2 host audio; the shell media migration and the remaining host
 abstractions; then fuzzing, golden render anchors, signing and CI parity.
 
@@ -729,9 +734,10 @@ logical change with tests, docs and provenance.
 
 1. **Vulkan validation and parity** - explicit synchronization validation is
    clean on Windows and on Linux X11/Wayland; the headless fixed-scene GL/Vulkan
-   capture passes for a tested title on Windows. Add the macOS verification run
-   and a dedicated deterministic scene. GL-free startup and VGA upload are done;
-   the platform swapchains are in the product path.
+   capture passes for a tested title on Windows. Add the macOS MoltenVK
+   portability gaps (triangle fans, image-view swizzle, sampler cap) and a
+   dedicated deterministic scene. GL-free startup and VGA upload are done; the
+   platform swapchains are in the product path.
 2. **Present handoff and renderer performance** - the Vulkan 3D present handoff
    is complete: the PRESENTING submit stays in flight, the display pass queues
    behind it and the GL `glFinish` drain is gone. Then surface-to-texture,

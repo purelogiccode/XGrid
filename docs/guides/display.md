@@ -53,7 +53,9 @@ the 3D path stays zero-copy. With vsync off the swapchain uses `IMMEDIATE`
 (falling back to `MAILBOX`), so the picture is not capped at the display
 refresh. The image is read back only for screenshots; headless runs use the
 shared-section sink. If the Vulkan device cannot be initialized, the shell
-relaunches the title with OpenGL instead of leaving a failed launch.
+relaunches the title with OpenGL instead of leaving a failed launch. macOS
+MoltenVK is experimental: the Metal surface and VGA/2D frame present, but the
+3D path is blocked by the MoltenVK portability subset; use OpenGL on macOS.
 
 ## Presentation filters
 

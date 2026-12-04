@@ -1,0 +1,261 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/display.c b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+index f1c815fe..492f907f 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -400,7 +400,7 @@ static void create_display_pipeline(PGRAPHState *pg)
+     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+         .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+-        .primitiveRestartEnable = VK_FALSE,
++        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
+     };
+ 
+     VkPipelineViewportStateCreateInfo viewport_state = {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
+index 17b1ba4c..2c01c521 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -539,7 +539,7 @@ static void create_clear_pipeline(PGRAPHState *pg)
+     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+         .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+-        .primitiveRestartEnable = VK_FALSE,
++        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
+     };
+ 
+     VkPipelineViewportStateCreateInfo viewport_state = {
+@@ -802,7 +802,8 @@ static void create_pipeline(PGRAPHState *pg)
+             .module = r->shader_binding->vsh.module_info->module,
+             .pName = "main",
+         };
+-    if (r->shader_binding->geom.module_info) {
++    if (r->shader_binding->geom.module_info &&
++        r->enabled_physical_device_features.geometryShader) {
+         shader_stages[num_active_shader_stages++] =
+             (VkPipelineShaderStageCreateInfo){
+                 .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+@@ -832,7 +833,7 @@ static void create_pipeline(PGRAPHState *pg)
+     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+         .topology = get_primitive_topology(pg),
+-        .primitiveRestartEnable = VK_FALSE,
++        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
+     };
+ 
+     VkPipelineViewportStateCreateInfo viewport_state = {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c b/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c
+index 4fca34df..5ccc681f 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/gpuprops.c
+@@ -101,26 +101,32 @@ static VkPipeline create_test_pipeline(
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+-    VkPipelineShaderStageCreateInfo shader_stages[] = {
++    uint32_t shader_stage_count = 0;
++    VkPipelineShaderStageCreateInfo shader_stages[3];
++    shader_stages[shader_stage_count++] =
+         (VkPipelineShaderStageCreateInfo){
+             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+             .stage = VK_SHADER_STAGE_VERTEX_BIT,
+             .module = vert_shader_module,
+             .pName = "main",
+-        },
+-        (VkPipelineShaderStageCreateInfo){
+-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+-            .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
+-            .module = geom_shader_module,
+-            .pName = "main",
+-        },
++        };
++    if (r->enabled_physical_device_features.geometryShader &&
++        geom_shader_module != VK_NULL_HANDLE) {
++        shader_stages[shader_stage_count++] =
++            (VkPipelineShaderStageCreateInfo){
++                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
++                .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
++                .module = geom_shader_module,
++                .pName = "main",
++            };
++    }
++    shader_stages[shader_stage_count++] =
+         (VkPipelineShaderStageCreateInfo){
+             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+             .module = frag_shader_module,
+             .pName = "main",
+-        },
+-    };
++        };
+ 
+     VkPipelineVertexInputStateCreateInfo vertex_input_info = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+@@ -131,7 +137,7 @@ static VkPipeline create_test_pipeline(
+     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+         .topology = primitive_topology,
+-        .primitiveRestartEnable = VK_FALSE,
++        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
+     };
+ 
+     VkViewport viewport = {
+@@ -189,7 +195,7 @@ static VkPipeline create_test_pipeline(
+ 
+     VkGraphicsPipelineCreateInfo pipeline_info = {
+         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+-        .stageCount = ARRAY_SIZE(shader_stages),
++        .stageCount = shader_stage_count,
+         .pStages = shader_stages,
+         .pVertexInputState = &vertex_input_info,
+         .pInputAssemblyState = &input_assembly,
+@@ -347,13 +353,17 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
+ 
+     ShaderModuleInfo *vsh_info = pgraph_vk_create_shader_module_from_glsl(
+         r, VK_SHADER_STAGE_VERTEX_BIT, vertex_shader_source);
+-    ShaderModuleInfo *geom_info = pgraph_vk_create_shader_module_from_glsl(
+-        r, VK_SHADER_STAGE_GEOMETRY_BIT, geometry_shader_source);
++    ShaderModuleInfo *geom_info = NULL;
++    if (r->enabled_physical_device_features.geometryShader) {
++        geom_info = pgraph_vk_create_shader_module_from_glsl(
++            r, VK_SHADER_STAGE_GEOMETRY_BIT, geometry_shader_source);
++    }
+     ShaderModuleInfo *psh_info = pgraph_vk_create_shader_module_from_glsl(
+         r, VK_SHADER_STAGE_FRAGMENT_BIT, fragment_shader_source);
+ 
+     VkShaderModule vert_shader_module = vsh_info->module;
+-    VkShaderModule geom_shader_module = geom_info->module;
++    VkShaderModule geom_shader_module =
++        geom_info != NULL ? geom_info->module : VK_NULL_HANDLE;
+     VkShaderModule frag_shader_module = psh_info->module;
+ 
+     VkPipelineLayoutCreateInfo pipeline_layout_info = {
+@@ -382,7 +392,9 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
+         width, height);
+ 
+     pgraph_vk_destroy_shader_module(r, psh_info);
+-    pgraph_vk_destroy_shader_module(r, geom_info);
++    if (geom_info != NULL) {
++        pgraph_vk_destroy_shader_module(r, geom_info);
++    }
+     pgraph_vk_destroy_shader_module(r, vsh_info);
+ 
+     VkCommandBufferBeginInfo begin_info = {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+index feda41b2..95cc285e 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -141,12 +141,9 @@ add_optional_instance_extension_names(PGRAPHState *pg,
+      * MoltenVK exposes a portability-subset device. The loader only returns it
+      * when the instance opts into portability enumeration.
+      */
+-    if (is_extension_available(available_extensions,
+-                               VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)) {
+-        g_array_append_val(enabled_extension_names,
+-                           VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+-        portability_enumeration = true;
+-    }
++    portability_enumeration = add_extension_if_available(
++        available_extensions, enabled_extension_names,
++        VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+ #endif
+ 
+     /*
+@@ -251,7 +248,7 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
+                 : NULL,
+     };
+ 
+-#if defined(VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR)
++#if defined(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)
+     if (portability_enumeration) {
+         create_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+     }
+@@ -575,14 +572,15 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+     g_autoptr(StringArray) enabled_extension_names =
+         get_required_device_extension_names();
+ 
+-#if defined(VK_USE_PLATFORM_METAL_EXT) && \
+-    defined(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME)
++#if defined(VK_USE_PLATFORM_METAL_EXT)
+     /*
+-     * MoltenVK requires the portability subset extension to be enabled on the
+-     * device. It is advertised by the portability-subset physical device.
++     * MoltenVK advertises the portability subset on the physical device. The
++     * name lives in vulkan_beta.h, which the core does not include, so use the
++     * stable extension string directly.
+      */
++    static const char portability_subset[] = "VK_KHR_portability_subset";
+     add_extension_if_available(available_extensions, enabled_extension_names,
+-                               VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
++                               portability_subset);
+ #endif
+ 
+     add_optional_device_extension_names(pg, available_extensions,
+@@ -633,12 +631,12 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+             .required = req, \
+         }
+         F(depthClamp, true),
+-        F(fillModeNonSolid, true),
+-        F(geometryShader, true),
++        F(fillModeNonSolid, false),
++        F(geometryShader, false),
+         F(occlusionQueryPrecise, true),
+         F(samplerAnisotropy, false),
+         F(shaderClipDistance, true),
+-        F(shaderTessellationAndGeometryPointSize, true),
++        F(shaderTessellationAndGeometryPointSize, false),
+         F(wideLines, false),
+         #undef F
+         // clang-format on
+@@ -724,11 +722,11 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+         .pNext = next_struct,
+     };
+ 
+-    if (enable_validation) {
+-        device_create_info.enabledLayerCount = ARRAY_SIZE(validation_layers);
+-        device_create_info.ppEnabledLayerNames = validation_layers;
+-    }
+-
++    /*
++     * Device layers are legacy and were never valid for validation; the
++     * instance layer above is the supported path. MoltenVK rejects a non-zero
++     * device layer count.
++     */
+     result = vkCreateDevice(r->physical_device, &device_create_info, NULL,
+                             &r->device);
+     if (result != VK_SUCCESS) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+index e812c3c7..6d171431 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -41,6 +41,16 @@
+ #include "constants.h"
+ #include "glsl.h"
+ 
++/*
++ * Metal always enables primitive restart; MoltenVK rejects a pipeline that
++ * asks to disable it.
++ */
++#if defined(VK_USE_PLATFORM_METAL_EXT)
++#define XGRID_VK_PRIMITIVE_RESTART VK_TRUE
++#else
++#define XGRID_VK_PRIMITIVE_RESTART VK_FALSE
++#endif
++
+ typedef struct QueueFamilyIndices {
+     int queue_family;
+     uint32_t queue_count;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c b/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c
+index df5a5279..07e14d06 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/shaders.c
+@@ -264,7 +264,9 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
+ 
+     ShaderModuleCacheKey key;
+ 
+-    bool need_geometry_shader = pgraph_glsl_need_geom(&binding->state.geom);
++    bool need_geometry_shader =
++        r->enabled_physical_device_features.geometryShader &&
++        pgraph_glsl_need_geom(&binding->state.geom);
+     if (need_geometry_shader) {
+         memset(&key, 0, sizeof(key));
+         key.kind = VK_SHADER_STAGE_GEOMETRY_BIT;

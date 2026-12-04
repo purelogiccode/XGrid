@@ -539,7 +539,7 @@ static void create_clear_pipeline(PGRAPHState *pg)
     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
-        .primitiveRestartEnable = VK_FALSE,
+        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
     };
 
     VkPipelineViewportStateCreateInfo viewport_state = {
@@ -802,7 +802,8 @@ static void create_pipeline(PGRAPHState *pg)
             .module = r->shader_binding->vsh.module_info->module,
             .pName = "main",
         };
-    if (r->shader_binding->geom.module_info) {
+    if (r->shader_binding->geom.module_info &&
+        r->enabled_physical_device_features.geometryShader) {
         shader_stages[num_active_shader_stages++] =
             (VkPipelineShaderStageCreateInfo){
                 .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -832,7 +833,7 @@ static void create_pipeline(PGRAPHState *pg)
     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = get_primitive_topology(pg),
-        .primitiveRestartEnable = VK_FALSE,
+        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
     };
 
     VkPipelineViewportStateCreateInfo viewport_state = {

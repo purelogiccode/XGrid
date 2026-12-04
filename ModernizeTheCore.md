@@ -147,10 +147,12 @@ Ordered by product impact:
       are fenced, and `pgraph_vk_finish(PRESENTING)` no longer drains the 3D
       submit. The display pass queues behind it and the next command-buffer use
       reaps the fence.
-- [x] X11 and Wayland surfaces. The Win32 path is in the product; the X11 and
-      Wayland paths are verified with a windowed 3D frame under explicit
-      synchronization validation. The macOS MoltenVK Metal path is implemented
-      and needs its verification run; the `host/window` split stays with F1.
+- [~] X11 and Wayland surfaces are verified with a windowed 3D frame under
+      explicit synchronization validation. The macOS MoltenVK Metal path
+      creates a surface and presents the VGA/2D frame; the 3D path is blocked
+      by the portability subset (triangle fans, image-view swizzle and the
+      sampler cap), so macOS remains OpenGL. The `host/window` split stays with
+      F1.
 - [x] Restart-based fallback when Vulkan device creation fails. The shell
       detects a Vulkan initialization failure and relaunches the title with
       OpenGL; a Vulkan launch has no GL context to switch in-process.
@@ -313,8 +315,12 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       display pass queues behind it on the same queue and the next
       command-buffer use reaps the fence, so the 3D flip no longer drains the
       renderer. A Vulkan device-creation failure restarts the launch with
-      OpenGL from the shell. Remaining: the macOS verification run and long-run
-      stability. The D3D11 bridge and embedding experiments are withdrawn.
+      OpenGL from the shell. The macOS MoltenVK run creates the Metal surface
+      and presents the VGA/2D boot frame, but MoltenVK's portability subset
+      blocks the 3D path (triangle fans, image-view swizzle and a 96-sampler
+      cap), so macOS stays on OpenGL. Remaining: long-run stability and those
+      portability gaps. The D3D11 bridge and embedding experiments are
+      withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
@@ -343,9 +349,11 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       the Vulkan presenter creates X11, Wayland and MoltenVK Metal surfaces
       from the SDL window, and Linux and macOS keep the core's top-level SDL
       window. Linux X11 and Wayland are verified with a windowed Vulkan 3D
-      frame and explicit synchronization validation; macOS verification
-      remains. The `host/window` abstraction and child-window embedding are
-      parked; the overlay and D3D11 bridge experiments were withdrawn.
+      frame and explicit synchronization validation. macOS creates the Metal
+      surface and presents the VGA/2D frame; its 3D path is blocked by the
+      MoltenVK portability subset, so the macOS product remains OpenGL. The
+      `host/window` abstraction and child-window embedding are parked; the
+      overlay and D3D11 bridge experiments were withdrawn.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -569,12 +577,12 @@ E1/E2 live in `media/xgrid-media*.c` and are covered by `test-xgrid-media`,
 F4 is enforced by `.github/scripts/host_include_check.py`, and H1/H3 are
 enforced by `scripts/package-verify.ps1` and `release.yml`.
 
-B4/B5/B8 stay in progress until the macOS verification run and the
+B4/B5/B8 stay in progress until the macOS MoltenVK portability gaps and the
 Linux/dedicated-scene parity run land. The Win32 and Linux X11/Wayland Vulkan
-swapchains, GL-free startup, VGA upload, the synchronization-valid 3D present
-path, both present fences, the non-draining PRESENTING submit, the shell's
-OpenGL fallback and the Windows fixed-scene screenshot comparison are already
-in the product path.
+swapchains, the macOS Metal surface and VGA frame, GL-free startup, VGA upload,
+the synchronization-valid 3D present path, both present fences, the
+non-draining PRESENTING submit, the shell's OpenGL fallback and the Windows
+fixed-scene screenshot comparison are already in the product path.
 
 ## Order of work
 

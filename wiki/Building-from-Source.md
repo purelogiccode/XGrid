@@ -54,7 +54,8 @@ xemu/dist/LICENSE.txt
 
 Vulkan is built by default on Windows and Linux; pass `-NoVulkan` or
 `--no-vulkan` for an OpenGL-only core. The macOS script builds OpenGL by
-default and takes `--vulkan` when MoltenVK and the Vulkan loader are installed.
+default and takes `--vulkan` when MoltenVK and the Vulkan loader are installed;
+the macOS Vulkan path is experimental and its 3D path is not yet usable.
 Use `-Clean`/`--clean` for a clean rebuild.
 
 ## Run

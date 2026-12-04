@@ -41,6 +41,16 @@
 #include "constants.h"
 #include "glsl.h"
 
+/*
+ * Metal always enables primitive restart; MoltenVK rejects a pipeline that
+ * asks to disable it.
+ */
+#if defined(VK_USE_PLATFORM_METAL_EXT)
+#define XGRID_VK_PRIMITIVE_RESTART VK_TRUE
+#else
+#define XGRID_VK_PRIMITIVE_RESTART VK_FALSE
+#endif
+
 typedef struct QueueFamilyIndices {
     int queue_family;
     uint32_t queue_count;
