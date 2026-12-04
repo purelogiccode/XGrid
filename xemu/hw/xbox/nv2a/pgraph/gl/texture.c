@@ -419,7 +419,7 @@ gl_internal_format_to_s3tc_enum(GLint gl_internal_format)
     case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
         return S3TC_DECOMPRESS_FORMAT_DXT5;
     default:
-        assert(!"Invalid gl_internal_format");
+        g_assert_not_reached();
     }
 }
 
@@ -651,7 +651,7 @@ static TextureBinding* generate_texture(const TextureShape s,
     GLuint gl_texture;
     glGenTextures(1, &gl_texture);
 
-    GLenum gl_target;
+    GLenum gl_target = GL_TEXTURE_2D;
     if (s.cubemap) {
         assert(f.linear == false);
         assert(s.dimensionality == 2);
@@ -667,8 +667,7 @@ static TextureBinding* generate_texture(const TextureShape s,
             case 3: gl_target = GL_TEXTURE_3D; break;
             default:
                 NV2A_GL_DPRINTF(true, "Invalid texture dimensionality: %u", (unsigned)s.dimensionality);
-                assert(!"Invalid texture dimensionality");
-                break;
+                g_assert_not_reached();
             }
         }
     }

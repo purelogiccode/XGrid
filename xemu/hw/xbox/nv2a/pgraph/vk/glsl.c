@@ -390,7 +390,7 @@ static glslang_stage_t vk_shader_stage_to_glslang_stage(VkShaderStageFlagBits st
     case VK_SHADER_STAGE_COMPUTE_BIT:
         return GLSLANG_STAGE_COMPUTE;
     default:
-        assert(0);
+        g_assert_not_reached();
     }
 }
 

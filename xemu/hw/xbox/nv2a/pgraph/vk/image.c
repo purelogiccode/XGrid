@@ -60,8 +60,8 @@ void pgraph_vk_transition_image_layout(PGRAPHState *pg, VkCommandBuffer cmd,
         barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     }
 
-    VkPipelineStageFlags sourceStage;
-    VkPipelineStageFlags destinationStage;
+    VkPipelineStageFlags sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+    VkPipelineStageFlags destinationStage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
 
     // Undefined -> Dst
     if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
@@ -201,7 +201,7 @@ void pgraph_vk_transition_image_layout(PGRAPHState *pg, VkCommandBuffer cmd,
         destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
 
     } else {
-        assert(!"unsupported layout transition!");
+        g_assert_not_reached();
     }
 
     vkCmdPipelineBarrier(cmd, sourceStage, destinationStage, 0, 0,

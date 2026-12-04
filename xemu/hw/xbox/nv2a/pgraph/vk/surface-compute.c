@@ -121,7 +121,7 @@ const char *unpack_z24s8_to_d32_sfloat_s8_uint_glsl =
 static gchar *get_compute_shader_glsl(VkFormat host_fmt, bool pack,
                                       int workgroup_size)
 {
-    const char *template;
+    const char *template = NULL;
 
     switch (host_fmt) {
     case VK_FORMAT_D24_UNORM_S8_UINT:
@@ -133,8 +133,7 @@ static gchar *get_compute_shader_glsl(VkFormat host_fmt, bool pack,
                           unpack_z24s8_to_d32_sfloat_s8_uint_glsl;
         break;
     default:
-        assert(!"Unsupported host fmt");
-        break;
+        g_assert_not_reached();
     }
     assert(template);
 

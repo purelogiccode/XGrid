@@ -39,7 +39,7 @@ bool xgrid_lifecycle_run(const XGridLifecycleOps *ops, char *error,
                          size_t size)
 {
     XGridLifecycleStep steps[XGRID_LIFECYCLE__COUNT];
-    char failure[256];
+    char failure[320];
 
     if (ops == NULL || ops->parse == NULL || ops->configure == NULL ||
         ops->create == NULL || ops->run == NULL || ops->stop == NULL) {

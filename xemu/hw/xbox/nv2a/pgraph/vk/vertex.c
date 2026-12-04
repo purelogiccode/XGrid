@@ -154,7 +154,7 @@ void pgraph_vk_bind_vertex_attributes(NV2AState *d, unsigned int min_element,
             continue;
         }
 
-        VkFormat vk_format;
+        VkFormat vk_format = VK_FORMAT_UNDEFINED;
         bool needs_conversion = false;
         bool d3d_swizzle = false;
 
@@ -188,8 +188,7 @@ void pgraph_vk_bind_vertex_attributes(NV2AState *d, unsigned int min_element,
             break;
         default:
             fprintf(stderr, "Unknown vertex type: 0x%x\n", attr->format);
-            assert(!"Unknown vertex type");
-            break;
+            g_assert_not_reached();
         }
 
         nv2a_profile_inc_counter(NV2A_PROF_ATTR_BIND);
