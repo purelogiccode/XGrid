@@ -52,6 +52,7 @@
 #include "../xgrid-core/command/xgrid-command.h"
 #include "../xgrid-core/context/xgrid-context.h"
 #include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
+#include "../xgrid-core/window/xgrid-host-window.h"
 #include "../xgrid-core/settings/xgrid-settings.h"
 #include "xemu-input.h"
 #include "xemu-vk-present.h"
@@ -76,6 +77,9 @@
 #include <locale.h>
 #include <math.h>
 #include <SDL3/SDL.h>
+#if defined(__APPLE__)
+#include <SDL3/SDL_metal.h>
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -244,10 +248,125 @@ static int guest_x, guest_y;
 static SDL_Cursor *guest_sprite;
 static Notifier mouse_mode_notifier;
 static SDL_Window *m_window;
+#if defined(__APPLE__)
+static SDL_MetalView m_metal_view;
+#endif
 
 SDL_Window *xemu_get_main_window(void)
 {
     return m_window;
+}
+
+XGridHostWindow *xemu_get_host_window(void)
+{
+    return (XGridHostWindow *)m_window;
+}
+
+void *xgrid_host_window_native(XGridHostWindow *window,
+                               XGridHostWindowNative kind)
+{
+    SDL_Window *sdl = (SDL_Window *)window;
+
+    if (sdl == NULL) {
+        return NULL;
+    }
+
+    switch (kind) {
+    case XGRID_HOST_WINDOW_NATIVE_WIN32_HWND:
+        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
+                                      SDL_PROP_WINDOW_WIN32_HWND_POINTER,
+                                      NULL);
+    case XGRID_HOST_WINDOW_NATIVE_X11_DISPLAY:
+        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
+                                      SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
+                                      NULL);
+    case XGRID_HOST_WINDOW_NATIVE_X11_WINDOW:
+        return (void *)(uintptr_t)SDL_GetNumberProperty(
+            SDL_GetWindowProperties(sdl), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    case XGRID_HOST_WINDOW_NATIVE_WAYLAND_DISPLAY:
+        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
+                                      SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
+                                      NULL);
+    case XGRID_HOST_WINDOW_NATIVE_WAYLAND_SURFACE:
+        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
+                                      SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER,
+                                      NULL);
+    case XGRID_HOST_WINDOW_NATIVE_COCOA_WINDOW:
+        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
+                                      SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+                                      NULL);
+    case XGRID_HOST_WINDOW_NATIVE_METAL_LAYER:
+#if defined(__APPLE__)
+        if (m_metal_view == NULL) {
+            m_metal_view = SDL_Metal_CreateView(sdl);
+        }
+        return m_metal_view != NULL ? SDL_Metal_GetLayer(m_metal_view) : NULL;
+#else
+        return NULL;
+#endif
+    default:
+        return NULL;
+    }
+}
+
+const char *xgrid_host_window_video_driver(XGridHostWindow *window)
+{
+    (void)window;
+    return SDL_GetCurrentVideoDriver();
+}
+
+bool xgrid_host_window_get_size(XGridHostWindow *window, int *width,
+                                int *height)
+{
+    return window != NULL && SDL_GetWindowSize((SDL_Window *)window, width,
+                                               height);
+}
+
+bool xgrid_host_window_get_pixel_size(XGridHostWindow *window, int *width,
+                                      int *height)
+{
+    return window != NULL &&
+           SDL_GetWindowSizeInPixels((SDL_Window *)window, width, height);
+}
+
+bool xgrid_host_window_is_hidden(XGridHostWindow *window)
+{
+    return window == NULL ||
+           (SDL_GetWindowFlags((SDL_Window *)window) & SDL_WINDOW_HIDDEN) != 0;
+}
+
+void xgrid_host_window_show(XGridHostWindow *window)
+{
+    if (window != NULL) {
+        SDL_ShowWindow((SDL_Window *)window);
+    }
+}
+
+void xgrid_host_window_hide(XGridHostWindow *window)
+{
+    if (window != NULL) {
+        SDL_HideWindow((SDL_Window *)window);
+    }
+}
+
+void xgrid_host_window_focus(XGridHostWindow *window)
+{
+    if (window != NULL) {
+        SDL_RaiseWindow((SDL_Window *)window);
+    }
+}
+
+void xgrid_host_window_set_title(XGridHostWindow *window, const char *title)
+{
+    if (window != NULL) {
+        SDL_SetWindowTitle((SDL_Window *)window, title);
+    }
+}
+
+bool xgrid_host_window_set_fullscreen(XGridHostWindow *window, bool fullscreen)
+{
+    return window != NULL &&
+           SDL_SetWindowFullscreen((SDL_Window *)window, fullscreen);
 }
 
 static SDL_GLContext m_context;
@@ -1746,7 +1865,7 @@ static void display_early_init(DisplayOptions *o)
     }
 #ifdef _WIN32
     if (!vulkan_renderer) {
-        win32_dxgi_present_init(m_window);
+        win32_dxgi_present_init(xemu_get_host_window());
     }
 #endif
     if (!vulkan_renderer) {
@@ -1860,6 +1979,12 @@ static void display_finalize(void)
         SDL_GL_DestroyContext(m_context);
         m_context = NULL;
     }
+#if defined(__APPLE__)
+    if (m_metal_view != NULL) {
+        SDL_Metal_DestroyView(m_metal_view);
+        m_metal_view = NULL;
+    }
+#endif
     SDL_DestroyWindow(m_window);
     SDL_Quit();
 }

@@ -20,8 +20,9 @@
 #ifndef XEMU_WIN32_DXGI_PRESENT_H
 #define XEMU_WIN32_DXGI_PRESENT_H
 
-#include <SDL3/SDL.h>
 #include <stdbool.h>
+
+struct XGridHostWindow;
 
 #ifdef __cplusplus
 extern "C" {
@@ -32,7 +33,7 @@ extern "C" {
  * Returns true if DXGI presentation is active and ready to use, false
  * otherwise.
  */
-bool win32_dxgi_present_init(SDL_Window *window);
+bool win32_dxgi_present_init(struct XGridHostWindow *window);
 
 /**
  * Clean up all DXGI, D3D11, and WGL interop resources.

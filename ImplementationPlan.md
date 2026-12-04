@@ -219,8 +219,9 @@ Remaining Vulkan work:
       surfaces and were verified on the LAN Linux host. macOS creates the
       MoltenVK Metal surface and presents the VGA/2D frame, but its 3D path is
       blocked by the portability subset (triangle fans, image-view swizzle and
-      the sampler cap), so macOS stays on OpenGL. The `host/window` split from
-      F1 remains parked.
+      the sampler cap), so macOS stays on OpenGL. The `host/window` contract
+      exists and both presenters use it; the legacy shell embedder and Wayland
+      subsurface remain.
 - [x] **Device-failure fallback.** A Vulkan launch has no GL context, so the
       shell detects a Vulkan device-initialization failure and relaunches the
       title with OpenGL instead of switching in-process.
@@ -603,9 +604,9 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       `XGrid.Xbe`/`XGrid.XboxFs` until the E3 migration lands.
 
 The remaining core modernization work is therefore: the macOS MoltenVK
-portability gaps and a dedicated deterministic parity scene, the `host/window`
-split; the shell media migration and the remaining host abstractions; then
-fuzzing, golden render anchors, signing and CI parity.
+portability gaps and a dedicated deterministic parity scene, the remaining
+`host/window` migration; the shell media migration and the remaining host
+abstractions; then fuzzing, golden render anchors, signing and CI parity.
 
 ### 3.7 Backlog order
 

@@ -478,11 +478,16 @@ the oracle tests still compare both implementations.
 
 **Goal:** portability is a property of the tree, not a build flag.
 
-- [ ] **F1. `host/window`.** Embed, resize, fullscreen, focus, present. Move
+- [~] **F1. `host/window`.** Embed, resize, fullscreen, focus, present. Move
       `win32-dxgi-present.cc`, the X11 reparent path and the future Wayland
       subsurface behind it.
-      *Status:* not started. Both paths live under `ui/`; `xemu/host/` is
-      QEMU's CPU host headers, not this abstraction.
+      *Status:* `xgrid-core/window/xgrid-host-window.h` is the host window
+      contract and `ui/xemu.c` implements it. The Vulkan presenter asks for
+      Win32/X11/Wayland/Metal handles, the video driver and the pixel size; the
+      DXGI presenter uses the same handle and size path; fullscreen, focus,
+      title and visibility helpers exist. The legacy shell embedder and the
+      Wayland subsurface path are still outside the contract, and the platform
+      presenter sources remain under `ui/`.
 - [x] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one
       device interface; the QEMU mixer stays.
       *Status:* `xgrid-core/audio/xgrid-host-audio.*` is the host stream
@@ -575,7 +580,7 @@ vice versa; the check fails on a violation.
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | E1, E2 | — | E3–E4 |
-| F. Host isolation | F2 | F4 (gate with three recorded SDL exceptions) | F1, F3 |
+| F. Host isolation | F2 | F1, F4 (gate with three recorded SDL exceptions) | F3 |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
@@ -606,8 +611,10 @@ fixed-scene screenshot comparison are already in the product path.
    semaphore ring, and the PRESENTING submit no longer drains the 3D work. Next:
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
-3. **F1 host window** - the next host boundary; audio now lives behind the host
-   interface and the include baseline has only the GL/entry-point exceptions.
+3. **F1 host window** - the contract is in place and both presenters use it;
+   move the legacy shell embedder and Wayland subsurface behind it and relocate
+   the platform presenter sources. The include baseline has only the GL/entry
+   exceptions.
 4. **E, F1/F3/F4, G, H** - the shell migration onto core media probing and
    browsing, the remaining host boundaries, safety and release work.
 

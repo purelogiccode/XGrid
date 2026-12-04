@@ -24,6 +24,7 @@
 #include "ui/xemu-window.h"
 #include "xgrid-core/display/xgrid-display.h"
 #include "xgrid-core/display/xgrid-frame.h"
+#include "xgrid-core/window/xgrid-host-window.h"
 #include "hw/xbox/nv2a/pgraph/vk/glsl-compile.h"
 
 extern "C" {
@@ -31,8 +32,6 @@ extern "C" {
 }
 
 #include <volk.h>
-
-#include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <cmath>
@@ -44,9 +43,7 @@ extern "C" {
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#elif defined(__APPLE__)
-#include <SDL3/SDL_metal.h>
-#else
+#elif !defined(__APPLE__)
 #if defined(VK_USE_PLATFORM_XLIB_KHR)
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -609,10 +606,6 @@ struct Presenter {
     uint32_t queue_family = 0;
 
     VkSurfaceKHR surface = VK_NULL_HANDLE;
-#if defined(__APPLE__)
-    /* Owned Metal view backing the MoltenVK surface. */
-    SDL_MetalView metal_view = NULL;
-#endif
     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
     VkExtent2D extent = { 0, 0 };
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
@@ -728,16 +721,15 @@ VkImage frame_image(const XGridFrameSurface *frame)
  */
 bool present_window_ready(void)
 {
-    SDL_Window *window = xemu_get_main_window();
+    XGridHostWindow *window = xemu_get_host_window();
 
     if (window == NULL) {
         return false;
     }
 
 #if defined(VK_USE_PLATFORM_WIN32_KHR)
-    HWND hwnd = (HWND)SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
-        NULL);
+    HWND hwnd = (HWND)xgrid_host_window_native(
+        window, XGRID_HOST_WINDOW_NATIVE_WIN32_HWND);
     /*
      * The shell hosts the picture as an owned top-level overlay, so the window
      * has no parent. Visibility is the handoff point: the swapchain must not be
@@ -745,7 +737,7 @@ bool present_window_ready(void)
      */
     return hwnd != NULL && IsWindowVisible(hwnd);
 #else
-    return (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0;
+    return !xgrid_host_window_is_hidden(window);
 #endif
 }
 
@@ -1761,18 +1753,17 @@ bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
 extern "C" bool xemu_vk_present_requested(void)
 {
     return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
-           xemu_get_main_window() != NULL && !xgrid_display_enabled();
+           xemu_get_host_window() != NULL && !xgrid_display_enabled();
 }
 
 #if defined(VK_USE_PLATFORM_XLIB_KHR)
-static bool create_xlib_surface(SDL_Window *window)
+static bool create_xlib_surface(XGridHostWindow *window)
 {
     Presenter &p = g_presenter;
-    Display *display = (Display *)SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
-        NULL);
-    Window xwindow = (Window)SDL_GetNumberProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    Display *display = (Display *)xgrid_host_window_native(
+        window, XGRID_HOST_WINDOW_NATIVE_X11_DISPLAY);
+    Window xwindow = (Window)(uintptr_t)xgrid_host_window_native(
+        window, XGRID_HOST_WINDOW_NATIVE_X11_WINDOW);
     if (display == NULL || xwindow == 0) {
         return false;
     }
@@ -1787,15 +1778,13 @@ static bool create_xlib_surface(SDL_Window *window)
 #endif
 
 #if defined(VK_USE_PLATFORM_WAYLAND_KHR)
-static bool create_wayland_surface(SDL_Window *window)
+static bool create_wayland_surface(XGridHostWindow *window)
 {
     Presenter &p = g_presenter;
-    struct wl_display *display = (struct wl_display *)SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
-        NULL);
-    struct wl_surface *surface = (struct wl_surface *)SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER,
-        NULL);
+    struct wl_display *display = (struct wl_display *)xgrid_host_window_native(
+        window, XGRID_HOST_WINDOW_NATIVE_WAYLAND_DISPLAY);
+    struct wl_surface *surface = (struct wl_surface *)xgrid_host_window_native(
+        window, XGRID_HOST_WINDOW_NATIVE_WAYLAND_SURFACE);
     if (display == NULL || surface == NULL) {
         return false;
     }
@@ -1810,18 +1799,11 @@ static bool create_wayland_surface(SDL_Window *window)
 #endif
 
 #if defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
-static bool create_metal_surface(SDL_Window *window)
+static bool create_metal_surface(XGridHostWindow *window)
 {
     Presenter &p = g_presenter;
-
-    if (p.metal_view == NULL) {
-        p.metal_view = SDL_Metal_CreateView(window);
-        if (p.metal_view == NULL) {
-            return false;
-        }
-    }
-
-    void *layer = SDL_Metal_GetLayer(p.metal_view);
+    void *layer = xgrid_host_window_native(
+        window, XGRID_HOST_WINDOW_NATIVE_METAL_LAYER);
     if (layer == NULL) {
         return false;
     }
@@ -1837,7 +1819,7 @@ static bool create_metal_surface(SDL_Window *window)
 extern "C" bool xemu_vk_present_create_surface(void *instance)
 {
     Presenter &p = g_presenter;
-    SDL_Window *window = xemu_get_main_window();
+    XGridHostWindow *window = xemu_get_host_window();
 
     if (window == NULL) {
         return false;
@@ -1846,9 +1828,8 @@ extern "C" bool xemu_vk_present_create_surface(void *instance)
     p.instance = static_cast<VkInstance>(instance);
 
 #if defined(VK_USE_PLATFORM_WIN32_KHR)
-    HWND hwnd = (HWND)SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
-        NULL);
+    HWND hwnd = (HWND)xgrid_host_window_native(
+        window, XGRID_HOST_WINDOW_NATIVE_WIN32_HWND);
     if (hwnd == NULL) {
         return false;
     }
@@ -1862,7 +1843,7 @@ extern "C" bool xemu_vk_present_create_surface(void *instance)
 #elif defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
     return create_metal_surface(window);
 #else
-    const char *driver = SDL_GetCurrentVideoDriver();
+    const char *driver = xgrid_host_window_video_driver(window);
     bool wayland = driver != NULL && strcmp(driver, "wayland") == 0;
 
 #if defined(VK_USE_PLATFORM_WAYLAND_KHR)
@@ -2264,12 +2245,6 @@ extern "C" void xemu_vk_present_cleanup(void)
         vkDestroySurfaceKHR(p.instance, p.surface, nullptr);
         p.surface = VK_NULL_HANDLE;
     }
-#if defined(__APPLE__)
-    if (p.metal_view != NULL) {
-        SDL_Metal_DestroyView(p.metal_view);
-        p.metal_view = NULL;
-    }
-#endif
 
     p.instance = VK_NULL_HANDLE;
     p.physical_device = VK_NULL_HANDLE;

@@ -1,0 +1,489 @@
+diff --git a/xemu/ui/win32-dxgi-present.cc b/xemu/ui/win32-dxgi-present.cc
+index 6137754d..421034ab 100644
+--- a/xemu/ui/win32-dxgi-present.cc
++++ b/xemu/ui/win32-dxgi-present.cc
+@@ -30,9 +30,12 @@
+ #include <wrl/client.h>
+ #include <epoxy/gl.h>
+ #include <epoxy/wgl.h>
++#include <SDL3/SDL.h>
+ #include <stdio.h>
+ #include <atomic>
+ 
++#include "xgrid-core/window/xgrid-host-window.h"
++
+ using Microsoft::WRL::ComPtr;
+ 
+ // Fallback constant definitions for MinGW-w64 compatibility
+@@ -90,7 +93,7 @@ public:
+         Cleanup();
+     }
+ 
+-    bool Init(SDL_Window *window);
++    bool Init(XGridHostWindow *window);
+     void Cleanup();
+     bool IsActive() const
+     {
+@@ -125,7 +128,7 @@ private:
+     int m_width = 0;
+     int m_height = 0;
+ 
+-    SDL_Window *m_window = nullptr;
++    XGridHostWindow *m_window = nullptr;
+ 
+     ComPtr<ID3D11Device> m_d3d_device;
+     ComPtr<ID3D11DeviceContext> m_d3d_context;
+@@ -391,7 +394,7 @@ bool Win32DxgiPresenter::PerformResize(int width, int height)
+     return true;
+ }
+ 
+-bool Win32DxgiPresenter::Init(SDL_Window *window)
++bool Win32DxgiPresenter::Init(XGridHostWindow *window)
+ {
+     if (m_active.load(std::memory_order_acquire)) {
+         return true;
+@@ -400,11 +403,10 @@ bool Win32DxgiPresenter::Init(SDL_Window *window)
+     m_window = window;
+ 
+     auto hwnd = static_cast<HWND>(
+-        SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+-                               SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
++        xgrid_host_window_native(window, XGRID_HOST_WINDOW_NATIVE_WIN32_HWND));
+     if (!hwnd) {
+         fprintf(stderr,
+-                "win32_dxgi_present: Failed to obtain HWND from SDL_Window\n");
++                "win32_dxgi_present: Failed to obtain the host window HWND\n");
+         return false;
+     }
+ 
+@@ -481,7 +483,7 @@ bool Win32DxgiPresenter::Init(SDL_Window *window)
+     adapter.Reset();
+ 
+     int width = 0, height = 0;
+-    SDL_GetWindowSizeInPixels(window, &width, &height);
++    xgrid_host_window_get_pixel_size(window, &width, &height);
+     if (width <= 0)
+         width = 640;
+     if (height <= 0)
+@@ -606,16 +608,17 @@ void Win32DxgiPresenter::BeginFrame()
+     }
+ 
+     /*
+-     * The shell reparents and resizes the core window asynchronously. An SDL
+-     * resize event can be missed or arrive after the render loop already has
+-     * the new client size, which used to leave the FBO and the swap chain at
+-     * different sizes and expose an uninitialized band at the bottom of the
+-     * picture. Reconcile against SDL's authoritative pixel size every frame.
++     * The shell reparents and resizes the core window asynchronously. A resize
++     * event can be missed or arrive after the render loop already has the new
++     * client size, which used to leave the FBO and the swap chain at different
++     * sizes and expose an uninitialized band at the bottom of the picture.
++     * Reconcile against the host window's authoritative pixel size every frame.
+      */
+     int window_width = 0;
+     int window_height = 0;
+     if (m_window &&
+-        SDL_GetWindowSizeInPixels(m_window, &window_width, &window_height) &&
++        xgrid_host_window_get_pixel_size(m_window, &window_width,
++                                         &window_height) &&
+         window_width > 0 && window_height > 0 &&
+         (window_width != m_width || window_height != m_height)) {
+         PerformResize(window_width, window_height);
+@@ -708,7 +711,7 @@ static Win32DxgiPresenter g_dxgi_presenter;
+ 
+ extern "C" {
+ 
+-bool win32_dxgi_present_init(SDL_Window *window)
++bool win32_dxgi_present_init(XGridHostWindow *window)
+ {
+     return g_dxgi_presenter.Init(window);
+ }
+@@ -744,7 +747,7 @@ void win32_dxgi_present_resize(int width, int height)
+ 
+ extern "C" {
+ 
+-bool win32_dxgi_present_init(SDL_Window *window)
++bool win32_dxgi_present_init(XGridHostWindow *window)
+ {
+     (void)window;
+     return false;
+diff --git a/xemu/ui/win32-dxgi-present.h b/xemu/ui/win32-dxgi-present.h
+index fd97ed91..75b3d316 100644
+--- a/xemu/ui/win32-dxgi-present.h
++++ b/xemu/ui/win32-dxgi-present.h
+@@ -20,9 +20,10 @@
+ #ifndef XEMU_WIN32_DXGI_PRESENT_H
+ #define XEMU_WIN32_DXGI_PRESENT_H
+ 
+-#include <SDL3/SDL.h>
+ #include <stdbool.h>
+ 
++struct XGridHostWindow;
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+@@ -32,7 +33,7 @@ extern "C" {
+  * Returns true if DXGI presentation is active and ready to use, false
+  * otherwise.
+  */
+-bool win32_dxgi_present_init(SDL_Window *window);
++bool win32_dxgi_present_init(struct XGridHostWindow *window);
+ 
+ /**
+  * Clean up all DXGI, D3D11, and WGL interop resources.
+diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
+index 6d326721..41c6730f 100644
+--- a/xemu/ui/xemu-vk-present.cc
++++ b/xemu/ui/xemu-vk-present.cc
+@@ -24,6 +24,7 @@
+ #include "ui/xemu-window.h"
+ #include "xgrid-core/display/xgrid-display.h"
+ #include "xgrid-core/display/xgrid-frame.h"
++#include "xgrid-core/window/xgrid-host-window.h"
+ #include "hw/xbox/nv2a/pgraph/vk/glsl-compile.h"
+ 
+ extern "C" {
+@@ -32,8 +33,6 @@ extern "C" {
+ 
+ #include <volk.h>
+ 
+-#include <SDL3/SDL.h>
+-
+ #include <algorithm>
+ #include <cmath>
+ #include <cstring>
+@@ -44,9 +43,7 @@ extern "C" {
+ #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
+-#elif defined(__APPLE__)
+-#include <SDL3/SDL_metal.h>
+-#else
++#elif !defined(__APPLE__)
+ #if defined(VK_USE_PLATFORM_XLIB_KHR)
+ #include <X11/Xlib.h>
+ #include <X11/Xutil.h>
+@@ -609,10 +606,6 @@ struct Presenter {
+     uint32_t queue_family = 0;
+ 
+     VkSurfaceKHR surface = VK_NULL_HANDLE;
+-#if defined(__APPLE__)
+-    /* Owned Metal view backing the MoltenVK surface. */
+-    SDL_MetalView metal_view = NULL;
+-#endif
+     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
+     VkExtent2D extent = { 0, 0 };
+     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
+@@ -728,16 +721,15 @@ VkImage frame_image(const XGridFrameSurface *frame)
+  */
+ bool present_window_ready(void)
+ {
+-    SDL_Window *window = xemu_get_main_window();
++    XGridHostWindow *window = xemu_get_host_window();
+ 
+     if (window == NULL) {
+         return false;
+     }
+ 
+ #if defined(VK_USE_PLATFORM_WIN32_KHR)
+-    HWND hwnd = (HWND)SDL_GetPointerProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
+-        NULL);
++    HWND hwnd = (HWND)xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_WIN32_HWND);
+     /*
+      * The shell hosts the picture as an owned top-level overlay, so the window
+      * has no parent. Visibility is the handoff point: the swapchain must not be
+@@ -745,7 +737,7 @@ bool present_window_ready(void)
+      */
+     return hwnd != NULL && IsWindowVisible(hwnd);
+ #else
+-    return (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) == 0;
++    return !xgrid_host_window_is_hidden(window);
+ #endif
+ }
+ 
+@@ -1761,18 +1753,17 @@ bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
+ extern "C" bool xemu_vk_present_requested(void)
+ {
+     return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
+-           xemu_get_main_window() != NULL && !xgrid_display_enabled();
++           xemu_get_host_window() != NULL && !xgrid_display_enabled();
+ }
+ 
+ #if defined(VK_USE_PLATFORM_XLIB_KHR)
+-static bool create_xlib_surface(SDL_Window *window)
++static bool create_xlib_surface(XGridHostWindow *window)
+ {
+     Presenter &p = g_presenter;
+-    Display *display = (Display *)SDL_GetPointerProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
+-        NULL);
+-    Window xwindow = (Window)SDL_GetNumberProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
++    Display *display = (Display *)xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_X11_DISPLAY);
++    Window xwindow = (Window)(uintptr_t)xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_X11_WINDOW);
+     if (display == NULL || xwindow == 0) {
+         return false;
+     }
+@@ -1787,15 +1778,13 @@ static bool create_xlib_surface(SDL_Window *window)
+ #endif
+ 
+ #if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+-static bool create_wayland_surface(SDL_Window *window)
++static bool create_wayland_surface(XGridHostWindow *window)
+ {
+     Presenter &p = g_presenter;
+-    struct wl_display *display = (struct wl_display *)SDL_GetPointerProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
+-        NULL);
+-    struct wl_surface *surface = (struct wl_surface *)SDL_GetPointerProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER,
+-        NULL);
++    struct wl_display *display = (struct wl_display *)xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_WAYLAND_DISPLAY);
++    struct wl_surface *surface = (struct wl_surface *)xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_WAYLAND_SURFACE);
+     if (display == NULL || surface == NULL) {
+         return false;
+     }
+@@ -1810,18 +1799,11 @@ static bool create_wayland_surface(SDL_Window *window)
+ #endif
+ 
+ #if defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
+-static bool create_metal_surface(SDL_Window *window)
++static bool create_metal_surface(XGridHostWindow *window)
+ {
+     Presenter &p = g_presenter;
+-
+-    if (p.metal_view == NULL) {
+-        p.metal_view = SDL_Metal_CreateView(window);
+-        if (p.metal_view == NULL) {
+-            return false;
+-        }
+-    }
+-
+-    void *layer = SDL_Metal_GetLayer(p.metal_view);
++    void *layer = xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_METAL_LAYER);
+     if (layer == NULL) {
+         return false;
+     }
+@@ -1837,7 +1819,7 @@ static bool create_metal_surface(SDL_Window *window)
+ extern "C" bool xemu_vk_present_create_surface(void *instance)
+ {
+     Presenter &p = g_presenter;
+-    SDL_Window *window = xemu_get_main_window();
++    XGridHostWindow *window = xemu_get_host_window();
+ 
+     if (window == NULL) {
+         return false;
+@@ -1846,9 +1828,8 @@ extern "C" bool xemu_vk_present_create_surface(void *instance)
+     p.instance = static_cast<VkInstance>(instance);
+ 
+ #if defined(VK_USE_PLATFORM_WIN32_KHR)
+-    HWND hwnd = (HWND)SDL_GetPointerProperty(
+-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
+-        NULL);
++    HWND hwnd = (HWND)xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_WIN32_HWND);
+     if (hwnd == NULL) {
+         return false;
+     }
+@@ -1862,7 +1843,7 @@ extern "C" bool xemu_vk_present_create_surface(void *instance)
+ #elif defined(__APPLE__) && defined(VK_USE_PLATFORM_METAL_EXT)
+     return create_metal_surface(window);
+ #else
+-    const char *driver = SDL_GetCurrentVideoDriver();
++    const char *driver = xgrid_host_window_video_driver(window);
+     bool wayland = driver != NULL && strcmp(driver, "wayland") == 0;
+ 
+ #if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+@@ -2264,12 +2245,6 @@ extern "C" void xemu_vk_present_cleanup(void)
+         vkDestroySurfaceKHR(p.instance, p.surface, nullptr);
+         p.surface = VK_NULL_HANDLE;
+     }
+-#if defined(__APPLE__)
+-    if (p.metal_view != NULL) {
+-        SDL_Metal_DestroyView(p.metal_view);
+-        p.metal_view = NULL;
+-    }
+-#endif
+ 
+     p.instance = VK_NULL_HANDLE;
+     p.physical_device = VK_NULL_HANDLE;
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index b52f747f..b481d675 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -52,6 +52,7 @@
+ #include "../xgrid-core/command/xgrid-command.h"
+ #include "../xgrid-core/context/xgrid-context.h"
+ #include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
++#include "../xgrid-core/window/xgrid-host-window.h"
+ #include "../xgrid-core/settings/xgrid-settings.h"
+ #include "xemu-input.h"
+ #include "xemu-vk-present.h"
+@@ -76,6 +77,9 @@
+ #include <locale.h>
+ #include <math.h>
+ #include <SDL3/SDL.h>
++#if defined(__APPLE__)
++#include <SDL3/SDL_metal.h>
++#endif
+ 
+ #ifdef _WIN32
+ #include <windows.h>
+@@ -244,12 +248,127 @@ static int guest_x, guest_y;
+ static SDL_Cursor *guest_sprite;
+ static Notifier mouse_mode_notifier;
+ static SDL_Window *m_window;
++#if defined(__APPLE__)
++static SDL_MetalView m_metal_view;
++#endif
+ 
+ SDL_Window *xemu_get_main_window(void)
+ {
+     return m_window;
+ }
+ 
++XGridHostWindow *xemu_get_host_window(void)
++{
++    return (XGridHostWindow *)m_window;
++}
++
++void *xgrid_host_window_native(XGridHostWindow *window,
++                               XGridHostWindowNative kind)
++{
++    SDL_Window *sdl = (SDL_Window *)window;
++
++    if (sdl == NULL) {
++        return NULL;
++    }
++
++    switch (kind) {
++    case XGRID_HOST_WINDOW_NATIVE_WIN32_HWND:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_WIN32_HWND_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_X11_DISPLAY:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_X11_WINDOW:
++        return (void *)(uintptr_t)SDL_GetNumberProperty(
++            SDL_GetWindowProperties(sdl), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
++    case XGRID_HOST_WINDOW_NATIVE_WAYLAND_DISPLAY:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_WAYLAND_SURFACE:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_COCOA_WINDOW:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_METAL_LAYER:
++#if defined(__APPLE__)
++        if (m_metal_view == NULL) {
++            m_metal_view = SDL_Metal_CreateView(sdl);
++        }
++        return m_metal_view != NULL ? SDL_Metal_GetLayer(m_metal_view) : NULL;
++#else
++        return NULL;
++#endif
++    default:
++        return NULL;
++    }
++}
++
++const char *xgrid_host_window_video_driver(XGridHostWindow *window)
++{
++    (void)window;
++    return SDL_GetCurrentVideoDriver();
++}
++
++bool xgrid_host_window_get_size(XGridHostWindow *window, int *width,
++                                int *height)
++{
++    return window != NULL && SDL_GetWindowSize((SDL_Window *)window, width,
++                                               height);
++}
++
++bool xgrid_host_window_get_pixel_size(XGridHostWindow *window, int *width,
++                                      int *height)
++{
++    return window != NULL &&
++           SDL_GetWindowSizeInPixels((SDL_Window *)window, width, height);
++}
++
++bool xgrid_host_window_is_hidden(XGridHostWindow *window)
++{
++    return window == NULL ||
++           (SDL_GetWindowFlags((SDL_Window *)window) & SDL_WINDOW_HIDDEN) != 0;
++}
++
++void xgrid_host_window_show(XGridHostWindow *window)
++{
++    if (window != NULL) {
++        SDL_ShowWindow((SDL_Window *)window);
++    }
++}
++
++void xgrid_host_window_hide(XGridHostWindow *window)
++{
++    if (window != NULL) {
++        SDL_HideWindow((SDL_Window *)window);
++    }
++}
++
++void xgrid_host_window_focus(XGridHostWindow *window)
++{
++    if (window != NULL) {
++        SDL_RaiseWindow((SDL_Window *)window);
++    }
++}
++
++void xgrid_host_window_set_title(XGridHostWindow *window, const char *title)
++{
++    if (window != NULL) {
++        SDL_SetWindowTitle((SDL_Window *)window, title);
++    }
++}
++
++bool xgrid_host_window_set_fullscreen(XGridHostWindow *window, bool fullscreen)
++{
++    return window != NULL &&
++           SDL_SetWindowFullscreen((SDL_Window *)window, fullscreen);
++}
++
+ static SDL_GLContext m_context;
+ static QemuSemaphore display_init_sem;
+ static QemuSemaphore display_shutdown_sem;
+@@ -1746,7 +1865,7 @@ static void display_early_init(DisplayOptions *o)
+     }
+ #ifdef _WIN32
+     if (!vulkan_renderer) {
+-        win32_dxgi_present_init(m_window);
++        win32_dxgi_present_init(xemu_get_host_window());
+     }
+ #endif
+     if (!vulkan_renderer) {
+@@ -1860,6 +1979,12 @@ static void display_finalize(void)
+         SDL_GL_DestroyContext(m_context);
+         m_context = NULL;
+     }
++#if defined(__APPLE__)
++    if (m_metal_view != NULL) {
++        SDL_Metal_DestroyView(m_metal_view);
++        m_metal_view = NULL;
++    }
++#endif
+     SDL_DestroyWindow(m_window);
+     SDL_Quit();
+ }

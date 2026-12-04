@@ -30,8 +30,11 @@
 #include <wrl/client.h>
 #include <epoxy/gl.h>
 #include <epoxy/wgl.h>
+#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <atomic>
+
+#include "xgrid-core/window/xgrid-host-window.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -90,7 +93,7 @@ public:
         Cleanup();
     }
 
-    bool Init(SDL_Window *window);
+    bool Init(XGridHostWindow *window);
     void Cleanup();
     bool IsActive() const
     {
@@ -125,7 +128,7 @@ private:
     int m_width = 0;
     int m_height = 0;
 
-    SDL_Window *m_window = nullptr;
+    XGridHostWindow *m_window = nullptr;
 
     ComPtr<ID3D11Device> m_d3d_device;
     ComPtr<ID3D11DeviceContext> m_d3d_context;
@@ -391,7 +394,7 @@ bool Win32DxgiPresenter::PerformResize(int width, int height)
     return true;
 }
 
-bool Win32DxgiPresenter::Init(SDL_Window *window)
+bool Win32DxgiPresenter::Init(XGridHostWindow *window)
 {
     if (m_active.load(std::memory_order_acquire)) {
         return true;
@@ -400,11 +403,10 @@ bool Win32DxgiPresenter::Init(SDL_Window *window)
     m_window = window;
 
     auto hwnd = static_cast<HWND>(
-        SDL_GetPointerProperty(SDL_GetWindowProperties(window),
-                               SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+        xgrid_host_window_native(window, XGRID_HOST_WINDOW_NATIVE_WIN32_HWND));
     if (!hwnd) {
         fprintf(stderr,
-                "win32_dxgi_present: Failed to obtain HWND from SDL_Window\n");
+                "win32_dxgi_present: Failed to obtain the host window HWND\n");
         return false;
     }
 
@@ -481,7 +483,7 @@ bool Win32DxgiPresenter::Init(SDL_Window *window)
     adapter.Reset();
 
     int width = 0, height = 0;
-    SDL_GetWindowSizeInPixels(window, &width, &height);
+    xgrid_host_window_get_pixel_size(window, &width, &height);
     if (width <= 0)
         width = 640;
     if (height <= 0)
@@ -606,16 +608,17 @@ void Win32DxgiPresenter::BeginFrame()
     }
 
     /*
-     * The shell reparents and resizes the core window asynchronously. An SDL
-     * resize event can be missed or arrive after the render loop already has
-     * the new client size, which used to leave the FBO and the swap chain at
-     * different sizes and expose an uninitialized band at the bottom of the
-     * picture. Reconcile against SDL's authoritative pixel size every frame.
+     * The shell reparents and resizes the core window asynchronously. A resize
+     * event can be missed or arrive after the render loop already has the new
+     * client size, which used to leave the FBO and the swap chain at different
+     * sizes and expose an uninitialized band at the bottom of the picture.
+     * Reconcile against the host window's authoritative pixel size every frame.
      */
     int window_width = 0;
     int window_height = 0;
     if (m_window &&
-        SDL_GetWindowSizeInPixels(m_window, &window_width, &window_height) &&
+        xgrid_host_window_get_pixel_size(m_window, &window_width,
+                                         &window_height) &&
         window_width > 0 && window_height > 0 &&
         (window_width != m_width || window_height != m_height)) {
         PerformResize(window_width, window_height);
@@ -708,7 +711,7 @@ static Win32DxgiPresenter g_dxgi_presenter;
 
 extern "C" {
 
-bool win32_dxgi_present_init(SDL_Window *window)
+bool win32_dxgi_present_init(XGridHostWindow *window)
 {
     return g_dxgi_presenter.Init(window);
 }
@@ -744,7 +747,7 @@ void win32_dxgi_present_resize(int width, int height)
 
 extern "C" {
 
-bool win32_dxgi_present_init(SDL_Window *window)
+bool win32_dxgi_present_init(XGridHostWindow *window)
 {
     (void)window;
     return false;
