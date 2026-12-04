@@ -110,6 +110,49 @@ jobs:
           retention-days: 3
 
   # ---------------------------------------------------------------------------
+  # macOS managed build and tests. Hosted Apple Silicon minutes are limited,
+  # so this runs on manual and nightly dispatch instead of every push.
+  # ---------------------------------------------------------------------------
+  build-test-macos:
+    name: Build & test (macOS arm64)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
+
+      - name: Restore
+        run: dotnet restore XGrid.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build XGrid.sln -c Release --no-restore --nologo
+
+      - name: Test
+        run: >
+          dotnet test XGrid.sln -c Release --no-build --no-restore --nologo
+          --logger "trx"
+          --results-directory TestResults
+          --blame-hang --blame-hang-timeout 20m
+
+      - name: Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-macos-15
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
   # Native core: compile the product emulator from the vendored xemu tree.
   # Linux builds on the LAN runner; the Windows jobs use the same MSYS2
   # toolchain as the release and run on manual and nightly dispatch.

@@ -54,7 +54,8 @@ manual dispatch:
 
 - Release build with warnings as errors.
 - Full test suite on Linux and Windows. Linux collects coverage and enforces a
-  60% line / 50% branch floor.
+  60% line / 50% branch floor. A hosted Apple Silicon macOS build/test job runs
+  on manual and nightly dispatch.
 - Native core build on Linux from the tracked `xemu/` tree, with the
   `-audio-drivers` probe.
 - Host include boundary: `xemu/hw/` and `xemu/system/` may not include a
