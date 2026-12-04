@@ -1352,8 +1352,11 @@ mode, and normal mode remains one click away. Effort S-M.
 - [x] Use the same temp + rename discipline for cache writes. The managed
       library and cover caches already did; the GL shader binary and LRU list
       now use GLib's atomic file replacement.
-- [ ] Test corrupt JSON, a read-only folder, a full disk and an interrupted
-      write.
+- [x] Test corrupt JSON, a read-only folder, a full disk and an interrupted
+      write. `SettingsStoreTests`/`SettingsStoreEdgeTests` cover corrupt and
+      newer-schema files, a locked file, a blocked temporary path (the stand-in
+      for a full disk), a stale temporary file, a read-only target and a failed
+      replace; every failure leaves the previous file intact.
 
 **Acceptance:** no edit can leave a card half-written, and an interrupted save
 leaves the previous file intact. Effort S-M.
