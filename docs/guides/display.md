@@ -50,13 +50,14 @@ Wayland and macOS (MoltenVK Metal). A Vulkan launch creates no OpenGL context;
 VGA/2D frames are converted and uploaded into the Vulkan display image, while
 the 3D path stays zero-copy. With vsync off the swapchain uses `IMMEDIATE`
 (falling back to `MAILBOX`), so the picture is not capped at the display
-refresh. The image is read back only for screenshots; headless runs use the
-shared-section sink. If the Vulkan device cannot be initialized, the shell
-relaunches the title with OpenGL instead of leaving a failed launch. macOS
-MoltenVK is experimental: the Metal surface and VGA/2D frame present, fan draws
-are converted to indexed triangle lists, and texture component swizzles run in
-the pixel shader where the driver cannot remap image views. The sampler cap
-still limits the 3D path; use OpenGL on macOS.
+refresh. The image is read back only for screenshots, recording/instant replay
+and headless output; headless runs deliver it through the shared-section sink.
+If the Vulkan device cannot be initialized, the shell relaunches the title with
+OpenGL instead of leaving a failed launch. macOS MoltenVK is experimental: the
+Metal surface and VGA/2D frame present, fan draws are converted to indexed
+triangle lists, and texture component swizzles run in the pixel shader where the
+driver cannot remap image views. The sampler cap still limits the 3D path; use
+OpenGL on macOS.
 
 ## Presentation filters
 

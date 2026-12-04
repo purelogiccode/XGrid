@@ -139,9 +139,9 @@ selective port is tracked in section 3.5.
 - [x] Per-title patch engine: user JSON patch files keyed by XBE title ID and
       certificate version, applied once through the guest memory API in either
       hosting mode.
-- [x] Core-side recording, recording audio muxing and instant replay were
-      implemented; the render hook was lost with the ImGui removal and is
-      section 2.1. Do not mark recording end-to-end until 2.1 lands.
+- [x] Core-side recording, recording audio muxing and instant replay are in
+      the product path; the render loop samples the frame sink after present
+      (2.1).
 - [x] Input recording and replay: four-pad `XGDI` stream with virtual-time
       offsets and guest frames in `.xgin` files.
 - [x] XMU manager: attach/detach/list through a queued ABI, persisted through
@@ -390,14 +390,16 @@ the caller report a renderer failure and use the existing OpenGL fallback.
 **Acceptance.** A forced context-creation failure leaves the process alive and
 reports one event; repeated init/destroy does not leak windows or contexts.
 
-### 2.10 Delete dead picture and overlay paths (P2, S)
+### 2.10 Remove dead picture paths and restore the overlays (P2, S)
 
 **Status:** done. The GL-only thumbnail path is removed; new snapshots write an
 empty thumbnail field and old ones are skipped without a GL context. The unused
 window helpers, duplicate declaration and stale archive-source entries are
-gone. The test-only pixel reader is internal, and the no-op overlay menu items
-and settings toggles are removed from the UI. The legacy settings keys and ABI
-setters stay for older settings files but are not exposed.
+gone. The test-only pixel reader is internal. The frame-rate and diagnostics
+overlays are drawn by the core (`ui/xemu-overlay.cc`) after the picture and
+every presentation filter, so the settings, menu items and ABI commands are
+live and the overlay never reaches a screenshot, a recording or the display
+sink.
 
 - **Save-state thumbnails.** `ui/xemu-thumbnail.cc` is GL-only,
   `xemu_snapshots_load_data()` calls `glGenTextures()` during listing with no
@@ -405,9 +407,9 @@ setters stay for older settings files but are not exposed.
   Delete the thumbnail path, or move it behind the frame sink read from 2.1.
   Do not port the current code to Vulkan as-is.
 - **Overlay toggles.** `present.fps-overlay` and `present.diagnostic-overlay`
-  are documented no-ops but still appear in Settings and the View menu. Either
-  draw them in the core's own window (legitimate: the core owns the picture) or
-  remove the settings, menu items and ABI exports.
+  were documented no-ops. They are now drawn in the core's own window
+  (`ui/xemu-overlay.cc`) after the picture and every presentation filter, and
+  they never reach a screenshot, a recording or the display sink.
 - **Shell-side frame reader.** `XemuDisplaySink.TryRead()` and
   `XemuDisplayFrame` are now internal and remain test-only; the public counter
   reader still serves headless runs. The product assembly exposes no frame
@@ -441,15 +443,15 @@ are recorded; CI runs it beside `xemu-upstream-audit.ps1`.
 quality gate and in-process fallback text now match the tree.
 
 - `docs/reference/upstream-differences.md` said 60 changed files, 97
-  `xgrid-core` files and "patches 0007-0055". Update the counts and the range;
-  it must not claim recording works until 2.1 lands.
-- `docs/development/core.md:422` says the render loop reads the picture back
-  for recording. That hook does not exist.
-- `xemu/xgrid-core/README.md:110` points at `ui/xui/main.cc` for
-  `xgrid_record_wants_frame()`.
-- `MainWindowViewModel.cs:3723-3728` tells the user that save states and pause
-  are unavailable in the separate process, but `RemoteSaveStateService` and
-  `RemotePlayback` exist. Remove or correct the toast.
+  `xgrid-core` files and "patches 0007-0055". The counts, range and recording
+  status now match the tree.
+- `docs/development/core.md:422` claimed the render loop read the picture back
+  for recording before the hook was restored.
+- `xemu/xgrid-core/README.md:110` pointed at `ui/xui/main.cc` for
+  `xgrid_record_wants_frame()`; it now points at the frame sink.
+- `MainWindowViewModel.cs:3723-3728` told the user that save states and pause
+  were unavailable in the separate process, but `RemoteSaveStateService` and
+  `RemotePlayback` exist; the toast is corrected.
 - Any link to the old separate core roadmap now points at this file; that
   document no longer exists.
 
@@ -490,9 +492,9 @@ transport is a codec over the same dispatcher.
       declare CALLER, MAIN or CORE; the dispatcher performs the handoff and
       returns a structured status. Unknown or malformed requests return an
       error, never a crash.
-      *Status:* CALLER and MAIN declarations exist. The queued MAIN path now has
-      a product caller (`MEDIA`), so it needs the timeout fix in section 2.5 and
-      a queued-path test.
+      *Status:* CALLER and MAIN declarations exist. The queued MAIN path has a
+      product caller (`MEDIA`), the 5-second timeout from 2.5 and the
+      queued-path test in `test-xgrid-context.c`.
 - [x] **A3. In-process transport.** `xgrid_core_command(request, response)` plus
       the small lifecycle set (`start`, `stop`, `join`, `version`,
       `abi_version`) and the event transport is the surface. Playback,
@@ -527,9 +529,9 @@ transport is a codec over the same dispatcher.
       `XemuCoreProcess`; command payloads are defined once.
 - [x] **A8. Settings precedence.** Launch > command/ABI > environment > TOML >
       default, exposed as effective JSON and one `config` event per key.
-- [x] **A9. Protocol tests.** Table-driven decode/validate tests and managed
-      tests over both transports. Extend with the control-line parser and the
-      recorder tests from 2.1.
+- [x] **A9. Protocol tests.** Table-driven decode/validate tests, managed tests
+      over both transports, the live control check and the recorder tests from
+      2.1.
 - [x] **A10. ABI handshake (new).** `xgrid_core_abi_version()` is exported and
       recorded in `abi-baseline.json`; the in-process loader refuses a core
       whose layout is newer than the shell understands and treats a missing
@@ -592,8 +594,8 @@ environment variable or transport is needed for a new feature.
       returns a top-down RGB copy; GL and Vulkan implement it, and the recorder
       samples it after present. Screenshots keep their existing path.
 - [x] **B10. Remove the dead picture paths (new).** The GL-only thumbnail path
-      is removed, the test-only pixel reader is internal and the no-op overlay
-      controls are gone from the UI. See 2.10.
+      is removed and the test-only pixel reader is internal. The frame-rate and
+      diagnostics overlays are core-drawn and live again. See 2.10.
 - [~] **B11. MoltenVK portability (new).** Fan and filled-polygon draws are
       converted to indexed triangle lists in the Vulkan backend, including the
       GPU winding probe, and the static `xgu-distance_fog_ffp` screenshot is
@@ -714,10 +716,9 @@ vice versa; the check fails on a violation.
 
 - [~] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories,
       XDVDFS, ZAR, CHD and CCI. Size bounds exist for ZAR name/tree tables,
-      FATX entries, XDVDFS entries and XBE section totals. Add the ZAR section
-      fix from 2.8; split the control-line parser out of `xgrid-control.c` so it
-      can be fuzzed; add the corpus fuzz pass, CHD/CCI targets and the nightly
-      run.
+      FATX entries, XDVDFS entries and XBE section totals. Split the
+      control-line parser out of `xgrid-control.c` so it can be fuzzed; add the
+      corpus fuzz pass, CHD/CCI targets and the nightly run.
 - [~] **G2. Golden render tests.** The headless `--guest-frames` limit plus
       `--screenshot` feeds `scripts/frame-parity-check.ps1`, which compares the
       GL and Vulkan capture by SHA-256 and picture diff. It passes for a tested
@@ -954,7 +955,8 @@ shell does not reparent or embed the picture. See
 - [x] Audio selection reaches the running core through `AUDIO`: the backend and
       device are stored for the next launch and WASAPI reopens its endpoint on
       request.
-- [ ] Shell pad input and rumble with the separate window.
+- [x] Shell pad input and rumble with the separate window; the physical rumble
+      check remains in 4.7.
 
 The former single-window embedding (X11 reparent, macOS `NSView`, Wayland
 subsurface, Windows child/overlay) was removed: child windows cannot host a
@@ -971,10 +973,10 @@ Vulkan presents through its own swapchain in the separate game window: the
 display image is published as a `VK_IMAGE`, the filter pass runs in Vulkan and
 the picture never touches the CPU. With vsync off the swapchain uses `IMMEDIATE`
 (`MAILBOX` fallback), so it is not capped at the display refresh. The core reads
-frames back only for screenshots and headless output. OpenGL presents through
-the GL/DXGI swapchain in the same kind of window. A Vulkan launch creates no GL
-context; VGA/2D frames are converted and uploaded into the Vulkan display image,
-while the 3D path stays zero-copy.
+frames back only for screenshots, recording/instant replay and headless output.
+OpenGL presents through the GL/DXGI swapchain in the same kind of window. A
+Vulkan launch creates no GL context; VGA/2D frames are converted and uploaded
+into the Vulkan display image, while the 3D path stays zero-copy.
 
 Remaining Vulkan work:
 
@@ -1010,8 +1012,9 @@ portability gaps and the deterministic parity scene pass.
 
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
-- [ ] Separate game window on macOS and Wayland; Linux X11 uses the core's SDL
-      window and is verified.
+- [~] Separate game window on macOS: the Metal surface presents the VGA/2D
+      frame, but the 3D path waits on the sampler cap (B11). Linux X11 and
+      Wayland are verified.
 - [x] Verify Linux save states through the control channel (save, load, save
       again on linuxgpu, with the audio DSP on and off).
 - [ ] Verify save states on macOS through the control channel.
@@ -1260,12 +1263,11 @@ shipped; run the rest of 5.5 next: surface-to-texture, deferred ZPASS and state
 pruning. Cache hygiene can land in parallel; async pipeline compilation and the
 two research items wait for measurements.
 
-1. Recording and replay end-to-end (2.1).
-2. Texture packs when test packs exist; no core hash/substitution hook exists
+1. Texture packs when test packs exist; no core hash/substitution hook exists
    yet.
-3. Core-native Chihiro GD-ROM mount.
-4. Disc/video accuracy and APU/Chihiro audio.
-5. CPU clock control; rewind stays a research project.
+2. Core-native Chihiro GD-ROM mount.
+3. Disc/video accuracy and APU/Chihiro audio.
+4. CPU clock control; rewind stays a research project.
 
 ## 6. Reliability, data safety and engineering hygiene
 
@@ -1348,7 +1350,6 @@ do not.
       the partition data area, XDVDFS entries by the image length, and XBE
       section totals by the image size. Regression tests cover oversized tables
       and entries plus truncated ZAR and XDVDFS images.
-- [ ] Fix the ZAR section allocator (2.8) and add a regression input.
 - [ ] Add fuzz targets for the certificate and section parser, FATX
       directories, XDVDFS and ZAR entry tables.
 - [ ] Split the control-line parser out of `xgrid-control.c` and fuzz it.
