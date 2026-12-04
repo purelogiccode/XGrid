@@ -132,11 +132,9 @@
     </Border>
 
     <!-- ===================== The picture ===================== -->
-    <!-- The core's own swapchain paints into this native child. Avalonia
-         never copies, filters, overlays or redraws a frame. -->
+    <!-- The core's own swapchain paints into its separate top-level game
+         window. Avalonia never copies, filters, overlays or redraws a frame. -->
     <Grid Grid.Row="1" Background="#000000">
-      <Grid x:Name="CoreDisplayContainer" IsVisible="{Binding Shell.ShowCoreDisplay}" />
-
       <StackPanel HorizontalAlignment="Center"
                   VerticalAlignment="Center"
                   Spacing="8"

@@ -43,7 +43,6 @@
     "xgrid_core_set_color_adjust",
     "xgrid_core_set_crash_directory",
     "xgrid_core_set_diagnostic_overlay",
-    "xgrid_core_set_embed",
     "xgrid_core_set_event_callback",
     "xgrid_core_set_fps_limit",
     "xgrid_core_set_fps_overlay",

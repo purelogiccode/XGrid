@@ -5,7 +5,7 @@ drives **player 1**; a host controller can drive any player. The shell remaps
 and forwards pads on Windows (XInput) and Linux X11 (SDL3), so player
 assignment, dead zones and rumble behave the same wherever the shell hosts the
 picture. On Wayland and macOS the core keeps its own SDL window and reads pads
-there until native embedding lands.
+there.
 
 ## Default keyboard map
 

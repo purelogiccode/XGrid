@@ -608,6 +608,8 @@
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "核心运行客户 DSP 并混合 APU 声音；这些选项选择主机水槽和混合器 behavior。",
     "ui.the_core_s_picture_fit_inside_its_window": "核心的图片适合其窗口。",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "仅在检查捐赠状态时发送电子邮件。您可以稍后从捐赠横幅中更改或清除它。",
+    "ui.the_core_s_game_window_starts_in_its_own_fullscreen_mode": "核心的游戏窗口以自身的全屏模式启动。",
+    "ui.used_when_the_core_opens_its_game_window": "用于核心打开其游戏窗口时。",
     "ui.the_embedded_window_follows_the_core_s_own_mode": "嵌入窗口遵循内核自己的模式。",
     "ui.the_emulator_renders_on_the_host_gpu_it_has_no_directx_or_software_backe": "模拟器在主机 GPU 上渲染。它没有 DirectX 或软件后端，因此不提供这些。",
     "ui.the_emulator_window_is_open_outside_xgrid_on_this_platform": "在此平台上，模拟器窗口在 XGrid 外部打开。",

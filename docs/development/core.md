@@ -31,7 +31,7 @@ xemu/
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
-| `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL and the presenters consume it. |
+| `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL, the presenters consume it, and the shell only locates/focuses the separate game window. |
 | `input/xgrid-host-input.c` | One pad record and source interface: the XGD shared sink is built in, SDL registers as a fallback, and controller/rumble dispatch no longer branches in the sink. |
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
@@ -77,10 +77,9 @@ python .github/scripts/host_include_check.py
 It fails on a new include and on a baseline entry that no longer exists; its
 unit test is `.github/scripts/test_host_include_check.py`.
 `.github/scripts/host-include-baseline.json` records the remaining SDL leaks
-(the macOS GL debug loader, the vendored offscreen GL helper and the SDL
-`main()` wrapper in `system/main.c`); the APU monitor and USB headset now use
-the host audio stream interface. The list can only shrink. The native-core CI
-job runs the same check.
+(the macOS GL debug loader and the vendored offscreen GL helper); the APU
+monitor, USB headset and process entry point no longer include SDL. The list can
+only shrink. The native-core CI job runs the same check.
 
 ## Renderers
 
@@ -220,7 +219,7 @@ New codes are appended, never renumbered.
 `xgrid_event_log(level, subsystem, format, ...)` is the core's log entry
 point. It emits a `log` event with that level and writes the same line to
 stderr only when no in-process subscriber is registered, so a separate-process
-core still leaves a log file while an embedded core uses the event stream.
+core still leaves a log file while an in-process core uses the event stream.
 
 ```c
 int  xgrid_core_start(const char *config_path,

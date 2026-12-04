@@ -167,8 +167,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <inheritdoc />
     public bool TrySetSpeed(int multiplier)
     {
-        if (!OperatingSystem.IsWindows() || !XemuWindowEmbedder.IsSupported
-            || multiplier is < 1 or > 8)
+        if (!OperatingSystem.IsWindows() || multiplier is < 1 or > 8)
         {
             return false;
         }
@@ -432,9 +431,9 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <summary>
-    /// Writes the configuration and starts the core. The process is started
-    /// detached from any shell window; call <see cref="WaitForWindow"/> before
-    /// embedding it.
+    /// Writes the configuration and starts the core. The core opens its own
+    /// top-level game window; <see cref="TryFindWindow"/> locates it for focus
+    /// and close requests.
     /// </summary>
     /// <exception cref="XemuConfigurationException">The settings are unusable or the process could not start.</exception>
     public void Start()
@@ -502,23 +501,6 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             _settings.FrameRateLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         startInfo.Environment["XGRID_FRAME_SKIP"] = _settings.FrameSkip ? "1" : "0";
 
-        // Tell the core the shell will reparent its window: create it hidden
-        // and give it the title the locator matches, so it never flashes as a
-        // second top-level window before the embed completes.
-        startInfo.Environment["XGRID_EMBED"] =
-            !_settings.SeparateWindow
-                && string.IsNullOrEmpty(_settings.DisplaySinkName)
-                && XemuWindowEmbedder.IsSupported
-                ? "1"
-                : "0";
-        if (OperatingSystem.IsLinux()
-            && string.Equals(startInfo.Environment["XGRID_EMBED"], "1", StringComparison.Ordinal))
-        {
-            // The shell's native host is an X11 window; a Wayland SDL surface
-            // in another process cannot be reparented into it.
-            startInfo.Environment["SDL_VIDEODRIVER"] = "x11";
-        }
-
         try
         {
             _process = Process.Start(startInfo)
@@ -556,7 +538,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <returns>The window handle, or <see cref="IntPtr.Zero"/>.</returns>
     public IntPtr TryFindWindow()
     {
-        if (!XemuWindowEmbedder.IsSupported)
+        if (!XemuHostWindow.IsSupported)
         {
             return IntPtr.Zero;
         }
@@ -575,8 +557,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         if (_window == IntPtr.Zero && IsRunning)
         {
-            // The embedded core opens a hidden window titled XGridCore; fall
-            // back to the visible-window search for an unpatched core.
+            // The core titles its game window XGridCore; fall back to the
+            // largest visible window for an older core.
             _window = XemuWindowLocator.FindTitled(ProcessId, "XGridCore");
             if (_window == IntPtr.Zero)
             {
@@ -587,31 +569,6 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         return _window;
     }
 
-    /// <summary>Waits for the core's main window to be created.</summary>
-    /// <param name="timeout">How long to wait (30 s is generous for a cold start).</param>
-    /// <returns>The window handle, or <see cref="IntPtr.Zero"/> on timeout.</returns>
-    public IntPtr WaitForWindow(TimeSpan timeout)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!XemuWindowEmbedder.IsSupported)
-        {
-            return IntPtr.Zero;
-        }
-
-        if (_window != IntPtr.Zero)
-        {
-            return _window;
-        }
-
-        if (!IsRunning)
-        {
-            return IntPtr.Zero;
-        }
-
-        _window = XemuWindowLocator.WaitForMainWindow(ProcessId, timeout, () => !IsRunning);
-        return _window;
-    }
-
     /// <summary>
     /// Asks the core to power off by closing its window, without waiting. The
     /// caller observes the exit through <see cref="IsRunning"/> or the shell's
@@ -619,11 +576,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// </summary>
     public void RequestClose()
     {
-        if (OperatingSystem.IsWindows() && XemuWindowEmbedder.IsSupported)
+        if (OperatingSystem.IsWindows() && XemuHostWindow.IsSupported)
         {
-            // A headless launch never embeds, so the window may not be cached
-            // yet. Find it now: a close request is the core's power-off path,
-            // and skipping it lets the session kill the process instead.
+            // A headless launch hides its window, so the cached handle may be
+            // missing. Find it now: a close request is the core's power-off
+            // path, and skipping it lets the session kill the process instead.
             IntPtr window = _window;
             if (window == IntPtr.Zero || !Win32Window.IsWindow(window))
             {

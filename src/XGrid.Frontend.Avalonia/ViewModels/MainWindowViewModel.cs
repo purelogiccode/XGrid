@@ -281,26 +281,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsBiosReady => IsBiosReadyForSession;
 
     /// <summary>
-    /// Gets a value indicating whether the native core display should be shown
-    /// in the game view. A core with its own top-level window has no embedded
-    /// picture to host, so the native surface stays hidden.
-    /// </summary>
-    public bool ShowCoreDisplay => IsRunning
-        && !_core.UsesSeparateWindow
-        && IsEmbeddedDisplaySupported;
-
-    /// <summary>
     /// Gets a value indicating whether the game view should explain that the
-    /// core window is outside XGrid instead of showing an empty native surface.
+    /// core window is outside XGrid.
     /// </summary>
-    public bool ShowExternalDisplayHint => IsRunning
-        && (_core.UsesSeparateWindow || !IsEmbeddedDisplaySupported);
-
-    /// <summary>
-    /// Gets a value indicating whether the native core window can be embedded in
-    /// the game view on this host.
-    /// </summary>
-    public bool IsEmbeddedDisplaySupported { get; } = XemuWindowEmbedder.IsSupported;
+    public bool ShowExternalDisplayHint => IsRunning;
 
     /// <summary>Gets a value indicating whether the game view is selected.</summary>
     public bool IsGamePage => SelectedNavigationItem?.Kind == PageKind.Game;
@@ -1067,17 +1051,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (_core.UsesSeparateWindow)
+        if (!_core.TryFocusCoreWindow())
         {
-            if (!_core.TryFocusCoreWindow())
-            {
-                ShowToast("The game window is still opening.");
-            }
-
-            return;
+            ShowToast("The game window is still opening.");
         }
-
-        NavigateTo(PageKind.Game);
     }
 
     /// <summary>
@@ -1368,34 +1345,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _core.SetPad(port, mask, sticks[0], sticks[1], sticks[2], sticks[3], lt, rt);
     }
 
-    /// <summary>
-    /// Reports the native display surface the core should be embedded in.
-    /// Called by the home view when the surface is created or resized.
-    /// </summary>
-    /// <param name="handle">Host child window handle.</param>
-    /// <param name="width">Width in physical pixels.</param>
-    /// <param name="height">Height in physical pixels.</param>
-    public void AttachCoreDisplay(IntPtr handle, int width, int height)
-    {
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        // The control publishes before its first layout pass (1x1); keep the
-        // last meaningful size until the real one arrives, so the core is not
-        // launched into a 64x64 window.
-        _coreDisplayWidth = width >= 64 ? width : _coreDisplayWidth;
-        _coreDisplayHeight = height >= 64 ? height : _coreDisplayHeight;
-        _core.AttachDisplay(handle, _coreDisplayWidth, _coreDisplayHeight);
-    }
-
-    /// <summary>Reports that the native display surface was destroyed.</summary>
-    public void DetachCoreDisplay()
-    {
-        _core.DetachDisplay();
-    }
-
     /// <summary>Builds and starts the core for a title, logging why it cannot.</summary>
     private void StartCore(GameEntry? game)
     {
@@ -1450,6 +1399,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (problem is not null)
         {
             throw new InvalidOperationException(problem);
+        }
+
+        // The core's game window is top-level, but matching the shell's client
+        // area at launch keeps the first window a sensible size. "Last used"
+        // still comes from the core's own saved dimensions.
+        if (_window is { } window)
+        {
+            double scaling = window.RenderScaling > 0 ? window.RenderScaling : 1.0;
+            _coreDisplayWidth = Math.Max(640, (int)Math.Ceiling(window.ClientSize.Width * scaling));
+            _coreDisplayHeight = Math.Max(480, (int)Math.Ceiling(window.ClientSize.Height * scaling));
         }
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
@@ -1611,7 +1570,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </returns>
     public bool TryToggleGameFullscreen()
     {
-        if (!IsRunning || !_core.UsesSeparateWindow)
+        if (!IsRunning)
         {
             return false;
         }
@@ -1751,8 +1710,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // A running in-process core can capture its own picture, which is the
-        // only path that includes the embedded GL child window.
+        // A running core can capture its own picture, including the final
+        // filter and colour adjustments.
         if (IsRunning)
         {
             string coreDirectory = ScreenshotNaming.Directory(SettingsStore.ResolveDirectory());
@@ -1785,31 +1744,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ? _window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero
                 : IntPtr.Zero;
 
-            // The core picture is a native child window. Capture that child
-            // directly so a screenshot contains only the emulated canvas and
-            // never the shell toolbar, log dock or status bar.
-            int width = 0;
-            int height = 0;
-            IntPtr canvasHandle = IntPtr.Zero;
-            bool canvasOnly = IsRunning
-                && _core.TryGetDisplayWindow(out canvasHandle, out width, out height);
-            PixelSize size = canvasOnly
-                ? new PixelSize(width, height)
-                : windowSize;
-            IntPtr captureHandle = canvasOnly ? canvasHandle : windowHandle;
-
+            // The running console captures its own picture above. This fallback
+            // captures the shell window when the console is off or the core did
+            // not answer the request.
             WriteableBitmap? captured = null;
             try
             {
-                if (IsRunning && captureHandle != IntPtr.Zero)
+                if (windowHandle != IntPtr.Zero)
                 {
-                    captured = WindowCapture.CaptureClient(captureHandle, size);
-                    if (captured is null && canvasOnly && windowHandle != IntPtr.Zero)
-                    {
-                        // A compositor or driver may refuse the child capture;
-                        // keep the screenshot useful rather than failing.
-                        captured = WindowCapture.CaptureClient(windowHandle, windowSize);
-                    }
+                    captured = WindowCapture.CaptureClient(windowHandle, windowSize);
                 }
 
                 if (captured is not null)
@@ -3084,14 +3027,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 : "Launching " + game.Title + ".");
 
             // The core owns its own top-level game window, so the shell keeps
-            // the library the user launched from visible. The Game page only
-            // hosts an embedded picture and would otherwise show an empty
-            // native surface.
-            if (!_core.UsesSeparateWindow)
-            {
-                NavigateTo(PageKind.Game);
-            }
-
+            // the library the user launched from visible.
             _sessionResume = null;
             _sessionDeleteAfterResume = false;
             _sessionDeleteQueue.Clear();
@@ -3644,7 +3580,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(GameDetail));
-        OnPropertyChanged(nameof(ShowCoreDisplay));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(OpenDiscHint));
@@ -3720,10 +3655,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             item.IsSelected = active;
             item.Page.IsActive = active;
         }
-
-        // A native child window is not clipped by the shell's visual tree; hide
-        // it while another page is on top so it cannot cover the settings tabs.
-        _core.SetDisplayVisible(value?.Kind == PageKind.Game);
 
         OnPropertyChanged(nameof(IsGamePage));
         OnPropertyChanged(nameof(IsLibraryPage));
@@ -4479,7 +4410,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SettingsPath));
         OnPropertyChanged(nameof(GameDetail));
         OnPropertyChanged(nameof(RendererLabel));
-        OnPropertyChanged(nameof(ShowCoreDisplay));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(ShowDonationBanner));
         OnPropertyChanged(nameof(ShowFpsOverlay));

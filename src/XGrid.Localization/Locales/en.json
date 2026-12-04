@@ -608,6 +608,8 @@
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "The core runs the guest DSP and mixes the APU voices; these options select the host sink and mixer behavior.",
     "ui.the_core_s_picture_fit_inside_its_window": "The core's picture fit inside its window.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "The email is sent only when checking donation status. You can change or clear it later from the donation banner.",
+    "ui.the_core_s_game_window_starts_in_its_own_fullscreen_mode": "The core's game window starts in its own fullscreen mode.",
+    "ui.used_when_the_core_opens_its_game_window": "Used when the core opens its game window.",
     "ui.the_embedded_window_follows_the_core_s_own_mode": "The embedded window follows the core's own mode.",
     "ui.the_emulator_renders_on_the_host_gpu_it_has_no_directx_or_software_backe": "The emulator renders on the host GPU. It has no DirectX or software backend, so those are not offered.",
     "ui.the_emulator_window_is_open_outside_xgrid_on_this_platform": "The emulator window is open outside XGrid on this platform.",

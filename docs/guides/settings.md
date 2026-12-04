@@ -86,7 +86,7 @@ saving.
 | --- | --- |
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
-| **Core hosting** | **In-process (recommended)** loads the core library into the shell and enables embedded presentation, save states, pause/step, speed, disc swap, core-side screenshots, video/input recording and guest memory. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches pause/step, speed, save states and disc changes through a local control channel. The in-process library is Windows-only; the control channel works on every host. |
+| **Core hosting** | **In-process (recommended)** loads the core library into the shell and enables save states, pause/step, speed, disc swap, core-side screenshots, video/input recording and guest memory. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches pause/step, speed, save states and disc changes through a local control channel. The in-process library is Windows-only; the control channel works on every host. |
 
 > In-process hosting is still needed for video/input recording, instant replay,
 > guest memory access and live presentation-filter/colour changes. On Linux and
@@ -101,7 +101,7 @@ saving.
 | **Renderer** | OpenGL, Vulkan (when compiled), Null | The core renderer. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. |
 | **Internal resolution scale** | 1, 2, 3, 4, 5, 6, 8 | Renders the guest at a multiple of its native resolution. Higher values cost GPU time and memory. |
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
-| **Window startup size** | various | Used when the core starts in a window; the shell still embeds it. |
+| **Window startup size** | various | Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Frame-rate overlay** | on/off | Kept for compatibility; the core no longer draws it. Live statistics are on the Activity page. |
 | **Diagnostics Overlay** | on/off | Kept for compatibility; the core no longer draws it. Activity shows the same counters. |
@@ -111,7 +111,7 @@ saving.
 | **Gamma** | 50 to 300% | Final-blit display gamma. 100 is neutral; higher values brighten midtones. |
 | **Integer scaling** | on/off | Whole-multiple scaling of the aspect-corrected picture, centred with black borders. Overrides stretch fit. |
 | **Overscan crop** | 0 to 20% | Hides that percentage of every picture edge. |
-| **Start fullscreen** | on/off | The embedded core follows the core's own mode. |
+| **Start fullscreen** | on/off | The core's game window starts in its own fullscreen mode. |
 | **Exclusive fullscreen** | on/off | Only used when fullscreen starts. |
 | **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. |
 | **Fit mode** | Scale, Center, Stretch | Scale preserves aspect; stretch fills the window. |

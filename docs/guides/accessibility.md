@@ -76,8 +76,9 @@ diagnostics channel as other bugs; see
 
 ## Known limitations
 
-- The native emulator display is a child window; a screen reader sees it as a
-  single image, not as individual game elements. This is inherent to emulation.
+- The emulator display is a separate top-level game window; a screen reader
+  sees it as a single image, not as individual game elements. This is inherent
+  to emulation.
 - The frame presentation path is tuned for games and does not announce frames.
 - The update and donation dialogs are intentionally small and centered; they do
   not resize with large text settings.

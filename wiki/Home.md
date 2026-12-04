@@ -18,7 +18,7 @@ display/input plumbing, screenshots and packaging.
 | [Playing games](Playing-Games) | Power, pause, fast-forward, disc swap and screenshots. |
 | [Network play](Network-Play) | Two-player Xbox System Link over the internet. |
 | [Settings](Settings) | Every tab and option. |
-| [Display and filters](Display-and-Filters) | Embedded window, core filters, frame-rate limit/skip, fullscreen. |
+| [Display and filters](Display-and-Filters) | Game window, core filters, frame-rate limit/skip, fullscreen. |
 | [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
 | [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
 | [Video recording and replay](Recording) | F9 MP4 recording (AVI fallback), instant replay and the recordings folder. |

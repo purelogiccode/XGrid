@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 88 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 89 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | --- | --- |
 | Existing upstream source/build files changed | 60 |
 | Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 88 |
+| Patch files in the current record | 89 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
 
@@ -45,7 +45,7 @@ hooks.
 | Capability | Upstream xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
 | **Process model** | Standalone `XGridCore.exe` / `xemu` | Standalone binary **plus** `xgrid_core.dll` for in-process hosting |
-| **Shell integration** | None | Embedding, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
+| **Shell integration** | None | Separate game-window focus, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
@@ -128,8 +128,9 @@ read the current location from the map at the end of this page.
 | `0092-host-audio-backend.patch` | Open the APU monitor's output voice through the host audio device interface, remove QEMU audio types from the APU header, store the default QEMU audio backend in the core context, and cover the context round-trip | `audio/audio.c`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/monitor.c`, `tests/unit/test-xgrid-context.c` |
 | `0093-host-window-contract.patch` | Add the host window contract and route the Vulkan and DXGI presenters through its native handle, video-driver, pixel-size and visibility queries; move the Metal view ownership to the SDL host window | `ui/xemu.c`, `ui/xemu-vk-present.cc`, `ui/win32-dxgi-present.cc`, `ui/win32-dxgi-present.h` |
 | `0094-host-input-contract.patch` | Add one host pad record/source dispatch, move the XGD-versus-SDL choice out of controller and rumble code, and add the source-dispatch unit test | `ui/xemu-input.c`, `tests/unit/test-xgrid-host-input.c`, `tests/unit/meson.build` |
+| `0095-remove-legacy-embedder.patch` | Remove the SDL include from the process entry point and the hidden/reparent window path from the core's SDL window; the core always opens a normal top-level game window and the shell only locates/focuses it | `system/main.c`, `ui/xemu.c`, `tests/unit/test-xgrid-settings.c` |
 
-Later patch records 0056-0094 are kept in the same directory; this table is
+Later patch records 0056-0095 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -223,8 +224,8 @@ objects as `xgrid_core.dll` as well, with a fixed image base and a 16 MB thread
 stack. The shell loads it with `NativeLibrary.Load`; the core starts one machine
 on a background thread and the shell calls the ABI.
 
-The embedded mode hides the SDL window, titles it `XGridCore`, and reparents it
-into the game view. Library mode suppresses modal dialogs and returns startup
+The in-process core titles its SDL window `XGridCore` and opens it as a normal
+top-level game window. Library mode suppresses modal dialogs and returns startup
 errors to the shell instead of terminating the host. QEMU's global state remains
 single-use: one machine per process. A second in-process start is refused and the
 shell falls back to the separate process.

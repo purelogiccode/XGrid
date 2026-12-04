@@ -75,13 +75,9 @@ public static class XemuLaunchPlan
         ChihiroLinkSettings link = NullSafe.Value(chihiroLinkOverride, settings.Chihiro.Link);
 
         // The core owns the picture. The shell only selects the filter and the
-        // overlay; it never receives or presents frames. Shell pads need the
-        // shell to stay active, which only works when it hosts the picture.
-        // Wayland and macOS keep the core's separate window, so the core reads
-        // its own SDL pads there until native embedding lands.
-        // The game runs in its own top-level window, so the shell no longer
-        // needs to host the picture to supply pads. The portable input sink
-        // works for both renderers and keeps the shell's pad mapping.
+        // overlay; it never receives or presents frames. Shell pads travel
+        // through the portable input sink where the host supports it; Wayland
+        // and macOS keep the core's own SDL input.
         bool hostInput = XemuInputSink.IsSupported;
 
         // The disc's XBE certificate carries a region mask. Auto resolves it
@@ -169,8 +165,6 @@ public static class XemuLaunchPlan
             Renderer = ResolveRenderer(settings.Graphics.Renderer, CoreCapabilities.Read(core)),
             // Both renderers run the game in their own top-level window, like
             // RPCS3: the shell manages the launch, the core owns the picture.
-            // That avoids reparenting and child-window swapchain limits.
-            SeparateWindow = true,
             SurfaceScale = settings.Graphics.SurfaceScale,
             Brightness = settings.Graphics.Brightness,
             Contrast = settings.Graphics.Contrast,

@@ -909,12 +909,6 @@ XGRID_CORE_EXPORT int xgrid_core_set_geometry(int integer_scale, int overscan)
     return xgrid_present_set_geometry(integer_scale, overscan);
 }
 
-/** Selects embedding before the core creates its window. */
-XGRID_CORE_EXPORT void xgrid_core_set_embed(int enabled)
-{
-    xgrid_present_set_embed(enabled != 0);
-}
-
 /** Sets the crash report directory before start(). */
 XGRID_CORE_EXPORT void xgrid_core_set_crash_directory(const char *directory)
 {

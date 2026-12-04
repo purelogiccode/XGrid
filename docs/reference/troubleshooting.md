@@ -28,7 +28,7 @@ per-user local application-data folder elsewhere). See
 | “The emulator binary was not found.” | The packaged core is missing and no path is set. | Set **Emulator binary**, set `XGRID_CORE`, or build `xemu/dist`. |
 | “The in-process core library is not available; starting a separate core process.” | `xgrid_core.dll` is missing or incompatible. | Build the core, or use separate process deliberately. |
 | “Power-on failed: …” | Validation or process-start error. | Read the full message and the Activity log. |
-| The core opens its own window | Wayland or macOS hosting; X11 and Windows embed the picture. | Use the core window; headless runs use the shared-memory sink instead. |
+| The core opens its own window | The core always owns a top-level game window. | Use the game window; headless runs use the shared-memory sink instead. |
 | Save-state entries disabled | The core control channel did not start (older core or blocked loopback port). | Use a matching core build; check Activity for the control-channel error. |
 | A core crash closes the whole app | In-process hosting shares the shell's process. | Switch **Core hosting** to **Separate process** for isolation. |
 | The first-run wizard keeps returning | The data folder is not writable, or settings were not saved. | Check folder permissions and the Activity log. |

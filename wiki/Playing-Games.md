@@ -61,9 +61,9 @@ shell. Space is reserved for this shortcut.
 ## Save states and screenshots
 
 - **F6** / **F7** quick save / quick load the selected slot.
-- **F8** saves a PNG. With in-process hosting the core captures its own picture;
-  on Windows with a separate core process the shell captures the embedded
-  canvas. With no console running, or on Linux, it captures the whole window.
+- **F8** saves a PNG. The core captures its own picture in both hosting modes.
+  With no console running, or if the core does not answer, the shell captures
+  its own window.
 - Screenshots go to `<data>/screenshots/`.
 
 ## Video recording and instant replay

@@ -242,8 +242,8 @@ Runtime selections resolve in a fixed order: launch arguments
 environment, the generated TOML and then built-in defaults. The presentation
 filter, colour adjustments and integer scaling/overscan read
 `display.filtering`, `display.color.*` and `display.geometry.*` from the TOML;
-the frame-rate limit, frame skip, overlays and embedding have no TOML key and
-fall back to the environment or the default. `CONFIG` on the loopback control
+the frame-rate limit, frame skip and overlays have no TOML key and fall back to
+the environment or the default. `CONFIG` on the loopback control
 channel returns the effective values as JSON with the winning source, and the
 core emits one `config` event per setting.
 
@@ -328,9 +328,8 @@ captures its own picture:
 xemu-YYYY-MM-DD-HH-MM-SS.png
 ```
 
-On Windows with separate-process hosting the shell captures the embedded console
-canvas; when no console runs, on Linux, or when the canvas cannot be read, it
-captures the whole window:
+The core writes the console picture in both hosting modes. When no console runs,
+or when the core does not answer the request, the shell captures its own window:
 
 ```text
 screenshot-YYYYMMDD-HHMMSS.png

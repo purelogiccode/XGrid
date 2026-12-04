@@ -187,9 +187,6 @@ XGRID_CORE_EXPORT int xgrid_core_set_color_adjust(int brightness, int contrast,
  */
 XGRID_CORE_EXPORT int xgrid_core_set_geometry(int integer_scale, int overscan);
 
-/** Selects embedding before the core creates its window. */
-XGRID_CORE_EXPORT void xgrid_core_set_embed(int enabled);
-
 /**
  * Sets the crash report directory before start().
  *

@@ -10,11 +10,6 @@
       "path": "xemu/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/sdl.c",
       "include": "SDL3/SDL.h",
       "reason": "The vendored offscreen GL helper still creates an SDL context; the product path does not use it."
-    },
-    {
-      "path": "xemu/system/main.c",
-      "include": "SDL.h",
-      "reason": "SDL renames main() on some hosts; the platform entry point should move behind host/window."
     }
   ]
 }

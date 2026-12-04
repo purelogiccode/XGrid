@@ -8,9 +8,9 @@ using Serilog;
 namespace XGrid.Frontend.Avalonia.Services;
 
 /// <summary>
-/// Captures a window's client area from the Windows desktop. The embedded core
-/// window paints with its own swapchain, which a visual-tree render cannot see;
-/// a screen capture includes that native child exactly as DWM composites it.
+/// Captures a window's client area from the Windows desktop. This is the shell
+/// fallback when no console is running or the core cannot capture its own
+/// picture.
 /// </summary>
 internal static partial class WindowCapture
 {

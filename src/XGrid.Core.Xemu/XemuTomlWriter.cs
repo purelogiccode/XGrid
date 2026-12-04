@@ -73,7 +73,7 @@ public static class XemuTomlWriter
         text.Append("[display.ui]\n");
         text.Append("show_menubar = ").Append(Bool(settings.ShowMenuBar)).Append('\n');
         // The shell surfaces its own messages; core toasts would draw inside
-        // the embedded display rectangle.
+        // the game window.
         text.Append("show_notifications = false\n");
         text.Append("fit = '").Append(settings.Fit).Append("'\n");
         text.Append("aspect_ratio = '").Append(settings.AspectRatio).Append("'\n");

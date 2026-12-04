@@ -24,13 +24,6 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string HostMode { get; init; } = "in-process";
 
-    /// <summary>
-    /// Gets a value indicating whether the core owns a separate game window
-    /// instead of being embedded in the shell. Vulkan presentation requires a
-    /// top-level window, so a Vulkan launch uses this mode.
-    /// </summary>
-    public bool SeparateWindow { get; init; }
-
     /// <summary>Gets the MCPX boot ROM image (512 bytes, <c>mcpx_1.0.bin</c>).</summary>
     public string BootRomPath { get; init; } = string.Empty;
 
@@ -288,8 +281,8 @@ public sealed record XemuLaunchSettings
 
     /// <summary>
     /// Gets a value indicating whether the core's own menu bar is visible.
-    /// Hidden by default: the shell is the menu, and an embedded core must not
-    /// draw chrome inside the display rectangle.
+    /// Hidden by default: the shell is the menu, and the core should not draw
+    /// chrome inside its game window.
     /// </summary>
     public bool ShowMenuBar { get; init; }
 

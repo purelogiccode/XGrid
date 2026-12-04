@@ -19,7 +19,6 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     private long _stoppedAt;
     private int? _exitCode;
     private IntPtr _window;
-    private bool _embedSupported;
 
     /// <summary>Creates a runtime for one launch.</summary>
     /// <param name="settings">Validated launch settings.</param>
@@ -151,23 +150,10 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     {
         IReadOnlyList<string> extra = XemuCoreProcess.BuildExtraArguments(_settings);
 
-        bool embed = !_settings.SeparateWindow
-            && string.IsNullOrEmpty(_settings.DisplaySinkName)
-            && XemuWindowEmbedder.IsSupported;
-        if (embed)
-        {
-            // Best effort: ask the core to create its window hidden. The DLL's
-            // CRT can snapshot the environment at load time, so the ABI call
-            // below is the authoritative path.
-            Environment.SetEnvironmentVariable("XGRID_EMBED", "1");
-        }
-
-        // Subscribe before selecting the embed setting: changing it emits a
-        // configuration event immediately, and the core keeps one process-wide
-        // callback. A previous launch's callback must be replaced first.
+        // Subscribe before starting the machine: the core keeps one
+        // process-wide callback, and a previous launch's callback must be
+        // replaced first.
         _ = _core.SetEventSink(coreEvent => EventReceived?.Invoke(coreEvent));
-
-        _embedSupported = _core.SetEmbed(embed);
 
         // Crash reports land beside the core's other files. The ABI call is the
         // reliable path: the loaded library's CRT does not see the shell's
@@ -271,48 +257,35 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     }
 
     /// <summary>
-    /// Returns the core's own window if it exists yet, without blocking. The
-    /// window is created on the core's thread a second or two after start.
+    /// Returns the core's own game window if it exists yet, without blocking.
+    /// The window is created on the core's thread a second or two after start.
     /// </summary>
     /// <returns>The window handle, or <see cref="IntPtr.Zero"/>.</returns>
     /// <remarks>
     /// Only the core's own window is considered: the core gives it the
-    /// <c>XGridCore</c> title while it is hidden for embedding. SDL also creates
-    /// helper windows in this process, some with the same <c>SDL_app</c> class,
-    /// so a class-only search could embed the wrong window. The title read is
-    /// bounded by a short timeout. A core without the embed ABI is found by its
-    /// visible SDL window class instead.
+    /// <c>XGridCore</c> title. SDL also creates helper windows in this process,
+    /// so a title match is safer than a class-only search. The title read is
+    /// bounded by a short timeout.
     /// </remarks>
     public IntPtr TryFindWindow()
     {
-        if (!XemuWindowEmbedder.IsSupported || !_core.IsRunning)
+        if (!XemuHostWindow.IsSupported || !_core.IsRunning)
         {
             return IntPtr.Zero;
         }
 
-        if (_window != IntPtr.Zero && !Win32Window.IsWindow(_window))
+        if (_window != IntPtr.Zero && OperatingSystem.IsWindows()
+            && !Win32Window.IsWindow(_window))
         {
             _window = IntPtr.Zero;
         }
 
         if (_window == IntPtr.Zero)
         {
+            // The core always titles its game window XGridCore. Do not fall
+            // back to a size search here: the shell's own window shares this
+            // process and would be the largest match.
             _window = XemuWindowLocator.FindTitled(Environment.ProcessId, "XGridCore");
-        }
-
-        if (_window == IntPtr.Zero && !_embedSupported)
-        {
-            // Compatibility for a core built before the hidden-window ABI:
-            // its window is visible and has the default title, so the class
-            // search is the only way to find it. SDL's helper windows are
-            // hidden, and the visible filter skips them.
-            _window = XemuWindowLocator.FindClass(Environment.ProcessId, "SDL_app");
-            if (_window != IntPtr.Zero)
-            {
-                // Hide it before the reparent so the embed never flashes a
-                // second top-level window over the shell.
-                _ = Win32Window.ShowWindow(_window, Win32Window.SwHide);
-            }
         }
 
         return _window;

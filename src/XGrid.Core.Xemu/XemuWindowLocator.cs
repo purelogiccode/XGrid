@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace XGrid.Core.Xemu;
 
@@ -13,40 +11,10 @@ namespace XGrid.Core.Xemu;
 /// </summary>
 internal static unsafe partial class XemuWindowLocator
 {
-    /// <summary>
-    /// Waits for the core's main window.
-    /// </summary>
-    /// <param name="processId">Core process id.</param>
-    /// <param name="timeout">How long to wait.</param>
-    /// <param name="cancelled">Optional cancellation check.</param>
-    /// <returns>The window handle, or <see cref="IntPtr.Zero"/> on timeout.</returns>
-    internal static IntPtr WaitForMainWindow(int processId, TimeSpan timeout, Func<bool>? cancelled = null)
-    {
-        long deadline = Stopwatch.GetTimestamp() + (long)(timeout.TotalSeconds * Stopwatch.Frequency);
-        while (Stopwatch.GetTimestamp() < deadline)
-        {
-            if (cancelled is not null && cancelled())
-            {
-                return IntPtr.Zero;
-            }
-
-            IntPtr handle = Find(processId);
-            if (handle != IntPtr.Zero)
-            {
-                return handle;
-            }
-
-            Thread.Sleep(50);
-        }
-
-        return IntPtr.Zero;
-    }
-
     /// <summary>Returns the largest visible top-level window owned by a process.</summary>
     /// <param name="processId">Core process id.</param>
-    /// <param name="requireVisible">False to accept a hidden window (the embedding case).</param>
     /// <returns>The window handle, or zero when the process owns no candidate window.</returns>
-    internal static IntPtr Find(int processId, bool requireVisible = true)
+    internal static IntPtr Find(int processId)
     {
         if (OperatingSystem.IsLinux())
         {
@@ -79,8 +47,8 @@ internal static unsafe partial class XemuWindowLocator
             }
 
             int style = Win32Window.GetWindowLongW(handle, Win32Window.GwlStyle);
-            if (!Win32Window.IsEmbeddable(unchecked((uint)style))
-                || (requireVisible && !Win32Window.IsWindowVisible(handle)))
+            if (!Win32Window.IsTopLevel(unchecked((uint)style))
+                || !Win32Window.IsWindowVisible(handle))
             {
                 continue;
             }
@@ -204,72 +172,6 @@ internal static unsafe partial class XemuWindowLocator
         }
 
         return IntPtr.Zero;
-    }
-
-    /// <summary>
-    /// Finds the largest visible top-level window of a given window class.
-    /// </summary>
-    /// <param name="processId">Process id.</param>
-    /// <param name="className">Exact Win32 class name, for example <c>SDL_app</c>.</param>
-    /// <returns>The window handle, or zero when the process owns no matching window.</returns>
-    /// <remarks>
-    /// The in-process core shares the shell's process, so a class filter is the
-    /// only safe way to pick its SDL window instead of the Avalonia main window.
-    /// </remarks>
-    internal static IntPtr FindClass(int processId, string className)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(className);
-        if (!OperatingSystem.IsWindows())
-        {
-            return IntPtr.Zero;
-        }
-
-        var candidates = new List<IntPtr>(4);
-        GCHandle state = GCHandle.Alloc(candidates);
-        try
-        {
-            EnumWindows(&CollectWindow, GCHandle.ToIntPtr(state));
-        }
-        finally
-        {
-            state.Free();
-        }
-
-        IntPtr best = IntPtr.Zero;
-        long bestArea = 0;
-        foreach (IntPtr handle in candidates)
-        {
-            _ = Win32Window.GetWindowThreadProcessId(handle, out uint owner);
-            if (owner != processId
-                || !string.Equals(ReadClassName(handle), className, StringComparison.Ordinal)
-                || !Win32Window.IsWindowVisible(handle))
-            {
-                continue;
-            }
-
-            int style = Win32Window.GetWindowLongW(handle, Win32Window.GwlStyle);
-            if (!Win32Window.IsEmbeddable(unchecked((uint)style))
-                || !Win32Window.GetWindowRect(handle, out Win32Window.Rect rect))
-            {
-                continue;
-            }
-
-            long area = (long)(rect.Right - rect.Left) * (rect.Bottom - rect.Top);
-            if (area > bestArea)
-            {
-                bestArea = area;
-                best = handle;
-            }
-        }
-
-        return best;
-    }
-
-    private static string ReadClassName(IntPtr handle)
-    {
-        char* buffer = stackalloc char[256];
-        int copied = Win32Window.GetClassNameW(handle, buffer, 256);
-        return copied <= 0 ? string.Empty : new string(buffer, 0, copied);
     }
 
     private static string ReadTitle(IntPtr handle, uint ownerProcessId)

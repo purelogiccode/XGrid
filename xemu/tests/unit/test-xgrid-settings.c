@@ -20,7 +20,6 @@ static void clear_environment(void)
     g_unsetenv("XGRID_FRAME_SKIP");
     g_unsetenv("XGRID_FPS_OVERLAY");
     g_unsetenv("XGRID_DIAGNOSTIC_OVERLAY");
-    g_unsetenv("XGRID_EMBED");
 }
 
 static void reset_settings(void)
@@ -46,7 +45,6 @@ static void test_defaults(void)
         xgrid_setting_get(XGRID_SETTING_PRESENT_GAMMA, &source), ==, 100);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, &source), ==, 0);
-    g_assert_cmpint(xgrid_setting_get(XGRID_SETTING_EMBED, &source), ==, 0);
 }
 
 static void test_precedence(void)
@@ -164,7 +162,7 @@ static void test_environment(void)
 
 static void test_parse_assignment(void)
 {
-    XGridSettingKey key = XGRID_SETTING_EMBED;
+    XGridSettingKey key = XGRID_SETTING_PRESENT_GAMMA;
     int value = -1;
 
     g_assert_true(

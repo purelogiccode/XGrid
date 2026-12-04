@@ -43,8 +43,8 @@ control to read what it does.
 
 Avalonia exposes control names and automation peers. Text buttons are announced
 by label; icon-only buttons have an accessible name and tooltip. The emulator
-picture is a native child window and is announced as one image, not individual
-game elements.
+picture is a separate top-level game window, so screen readers announce the
+shell controls rather than individual game elements.
 
 ## Known limits
 

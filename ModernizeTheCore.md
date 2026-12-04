@@ -50,8 +50,8 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
   real Vulkan swapchain on Win32, X11, Wayland and MoltenVK Metal; OpenGL
   presents through its GL/DXGI swapchain. A Vulkan launch initializes no GL
   context, and VGA/2D frames upload into the Vulkan display image. The shell
-  manages the launch and never receives a frame. Reparented child-window
-  embedding is parked because child windows cannot host the Vulkan swapchain.
+  manages the launch and never receives a frame; child-window embedding is not
+  part of the product because child windows cannot host the Vulkan swapchain.
 - Events carry a stable code; the shell mirrors them into Serilog, Activity and
   toasts. Crash reports add a durable JSON event beside the dump.
 - The remaining process-global state is the host audio module, tracked under
@@ -104,8 +104,7 @@ the remaining gaps:
    CI job remain.
 8. **Separate game window.** Done: the core opens its own top-level window for
    both backends; the shell focuses it, manages the launch and keeps the
-   controls. Child-window embedding, the DXGI bridge and the overlay window are
-   parked.
+   controls. The earlier child-window embedding was removed.
 9. **Parity.** Done for Windows: the headless `--guest-frames` limit and
    `--screenshot` capture feed `scripts/frame-parity-check.ps1`, which compares
    a fixed-scene GL/Vulkan capture by SHA-256 and picture diff. It passes for a
@@ -118,7 +117,7 @@ the remaining gaps:
     surface from the SDL X11 window, a Wayland surface from the SDL Wayland
     window, and a MoltenVK Metal surface from SDL's Metal view. macOS enables
     portability enumeration and the portability-subset device extension. The
-    `host/window` split from F1 remains parked.
+    presenters now use the F1 `host/window` contract for their native handles.
 12. **GL-free Vulkan startup.** Done: a Vulkan launch creates a Vulkan window,
     skips the GL context and GL filter, and initializes only the selected
     renderer. Verified by the absence of the GL driver log on a Vulkan run and
@@ -152,8 +151,8 @@ Ordered by product impact:
       explicit synchronization validation. The macOS MoltenVK Metal path
       creates a surface and presents the VGA/2D frame; the 3D path is blocked
       by the portability subset (triangle fans, image-view swizzle and the
-      sampler cap), so macOS remains OpenGL. The `host/window` split stays with
-      F1.
+      sampler cap), so macOS remains OpenGL. The `host/window` contract is in
+      place for these surfaces.
 - [x] Restart-based fallback when Vulkan device creation fails. The shell
       detects a Vulkan initialization failure and relaunches the title with
       OpenGL; a Vulkan launch has no GL context to switch in-process.
@@ -172,8 +171,9 @@ Ordered by product impact:
       remains: `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
       `HeadlessRunner`, `SettingsViewModel` and the CLI still call the managed
       readers directly.
-- [~] `host/window`, `host/audio`, `host/input` and the CI include check.
-      The rule and its CI gate exist; the recorded SDL exceptions remain.
+- [~] The CI include check. The rule and its gate exist; only the macOS GL
+      debug loader and the vendored offscreen helper remain as recorded SDL
+      exceptions.
 
 **Reliability and release (G/H)**
 
@@ -344,17 +344,17 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       read back and encoded through `xemu_present_save_rgb`. Save-state
       thumbnails still use the GL path.
 - [~] **B8. Platform presenters.** `host/window` implementations for Windows
-      (DXGI), X11, Wayland and macOS; embedding is a presenter feature.
+      (DXGI), X11, Wayland and macOS.
       *Status:* the product uses separate game windows like RPCS3. Windows
       presents OpenGL through DXGI and Vulkan through its own Win32 swapchain;
       the Vulkan presenter creates X11, Wayland and MoltenVK Metal surfaces
-      from the SDL window, and Linux and macOS keep the core's top-level SDL
-      window. Linux X11 and Wayland are verified with a windowed Vulkan 3D
-      frame and explicit synchronization validation. macOS creates the Metal
-      surface and presents the VGA/2D frame; its 3D path is blocked by the
-      MoltenVK portability subset, so the macOS product remains OpenGL. The
-      `host/window` abstraction and child-window embedding are parked; the
-      overlay and D3D11 bridge experiments were withdrawn.
+      from the `host/window` handles, and Linux and macOS keep the core's
+      top-level SDL window. Linux X11 and Wayland are verified with a windowed
+      Vulkan 3D frame and explicit synchronization validation. macOS creates
+      the Metal surface and presents the VGA/2D frame; its 3D path is blocked
+      by the MoltenVK portability subset, so the macOS product remains OpenGL.
+      Child-window embedding was removed; the overlay and D3D11 bridge
+      experiments were withdrawn.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -478,16 +478,16 @@ the oracle tests still compare both implementations.
 
 **Goal:** portability is a property of the tree, not a build flag.
 
-- [~] **F1. `host/window`.** Embed, resize, fullscreen, focus, present. Move
-      `win32-dxgi-present.cc`, the X11 reparent path and the future Wayland
-      subsurface behind it.
+- [x] **F1. `host/window`.** Native handle, size, fullscreen, focus and
+      presentation. The core always opens its own top-level game window; the
+      parked child-reparent and Wayland-subsurface paths are gone.
       *Status:* `xgrid-core/window/xgrid-host-window.h` is the host window
       contract and `ui/xemu.c` implements it. The Vulkan presenter asks for
       Win32/X11/Wayland/Metal handles, the video driver and the pixel size; the
       DXGI presenter uses the same handle and size path; fullscreen, focus,
-      title and visibility helpers exist. The legacy shell embedder and the
-      Wayland subsurface path are still outside the contract, and the platform
-      presenter sources remain under `ui/`.
+      title and visibility helpers exist. The shell no longer contains a
+      native window embedder: it locates and focuses the core's separate game
+      window through `XemuHostWindow`. The entry point no longer includes SDL.
 - [x] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one
       device interface; the QEMU mixer stays.
       *Status:* `xgrid-core/audio/xgrid-host-audio.*` is the host stream
@@ -513,12 +513,11 @@ the oracle tests still compare both implementations.
       `<windows.h>`, `<X11/*>`, `<Cocoa/*>` or `<SDL3/*>` outside `host/`.
       *Status:* `.github/scripts/host_include_check.py` scans `hw/` and
       `system/`, ignores comments, and fails on a new platform include or a
-      stale baseline entry; the native-core CI job runs it. Three existing SDL
-      includes are recorded in `.github/scripts/host-include-baseline.json`
-      (the macOS GL debug loader, the vendored offscreen GL helper and
-      `system/main.c`). The APU monitor and USB headset no longer include SDL;
-      the remaining work is to move the GL debug/offscreen call sites behind the
-      GL loader and the entry point behind `host/window`, then empty the
+      stale baseline entry; the native-core CI job runs it. Two SDL includes
+      remain in `.github/scripts/host-include-baseline.json` (the macOS GL debug
+      loader and the vendored offscreen GL helper). The APU monitor, USB headset
+      and process entry point no longer include SDL; the remaining work is to
+      move the GL debug/offscreen call sites behind the GL loader, then empty the
       baseline.
 
 **Acceptance:** a Linux build compiles with no Windows SDK include path and
@@ -584,7 +583,7 @@ vice versa; the check fails on a violation.
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | E1, E2 | — | E3–E4 |
-| F. Host isolation | F2, F3 | F1, F4 (gate with three recorded SDL exceptions) | — |
+| F. Host isolation | F1, F2, F3 | F4 (gate with two recorded SDL exceptions) | — |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
@@ -615,12 +614,10 @@ fixed-scene screenshot comparison are already in the product path.
    semaphore ring, and the PRESENTING submit no longer drains the 3D work. Next:
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
-3. **F1 host window** - the contract is in place and both presenters use it;
-   move the legacy shell embedder and Wayland subsurface behind it and relocate
-   the platform presenter sources. The include baseline has only the GL/entry
-   exceptions.
-4. **E, F1/F4, G, H** - the shell migration onto core media probing and
-   browsing, the remaining host boundaries, safety and release work.
+3. **F4 include gate** - the entry point no longer includes SDL; only the
+   macOS GL debug loader and the vendored offscreen helper remain.
+4. **E, G, H** - the shell migration onto core media probing and browsing,
+   safety and release work.
 
 ## Definition of done
 

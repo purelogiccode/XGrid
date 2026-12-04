@@ -608,6 +608,8 @@
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "코어는 게스트 DSP를 실행하고 APU 음성을 믹싱합니다. 이 옵션은 호스트 싱크와 믹서 behavior를 선택합니다.",
     "ui.the_core_s_picture_fit_inside_its_window": "코어의 사진이 창 안에 딱 맞습니다.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "기부현황 확인시에만 이메일이 발송됩니다. 나중에 기부 배너에서 변경하거나 삭제할 수 있습니다.",
+    "ui.the_core_s_game_window_starts_in_its_own_fullscreen_mode": "코어의 게임 창은 자체 전체 화면 모드로 시작됩니다.",
+    "ui.used_when_the_core_opens_its_game_window": "코어가 게임 창을 열 때 사용됩니다.",
     "ui.the_embedded_window_follows_the_core_s_own_mode": "내장된 창은 코어 자체 모드를 따릅니다.",
     "ui.the_emulator_renders_on_the_host_gpu_it_has_no_directx_or_software_backe": "에뮬레이터는 호스트 GPU에서 렌더링됩니다. DirectX나 소프트웨어 백엔드가 없으므로 제공되지 않습니다.",
     "ui.the_emulator_window_is_open_outside_xgrid_on_this_platform": "에뮬레이터 창은 이 플랫폼의 XGrid 외부에서 열려 있습니다.",

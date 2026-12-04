@@ -195,7 +195,6 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly MemoryWriteDelegate? _memoryWrite;
     private readonly MemoryHashDelegate? _memoryHash;
     private readonly MemorySizeDelegate? _memorySize;
-    private readonly VoidIntDelegate? _setEmbed;
     private readonly StringValueDelegate? _setCrashDirectory;
     private readonly SetEventCallbackDelegate? _setEventCallback;
     private EventCallback? _eventCallback;
@@ -291,7 +290,6 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             _memoryWrite = TryGet<MemoryWriteDelegate>("xgrid_core_memory_write");
             _memoryHash = TryGet<MemoryHashDelegate>("xgrid_core_memory_hash");
             _memorySize = TryGet<MemorySizeDelegate>("xgrid_core_memory_size");
-            _setEmbed = TryGet<VoidIntDelegate>("xgrid_core_set_embed");
             _setCrashDirectory = TryGet<StringValueDelegate>("xgrid_core_set_crash_directory");
             _setEventCallback = TryGet<SetEventCallbackDelegate>("xgrid_core_set_event_callback");
             _requestScreenshot = TryGet<NoArgIntDelegate>("xgrid_core_request_screenshot");
@@ -440,27 +438,9 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     }
 
     /// <summary>
-    /// Selects embedding before the machine creates its window. This is the
-    /// reliable path: the DLL's CRT may not see an environment variable set
-    /// after it was loaded.
-    /// </summary>
-    /// <param name="enabled">True to create the window hidden for embedding.</param>
-    /// <returns>True when the loaded core supports the selection.</returns>
-    public bool SetEmbed(bool enabled)
-    {
-        if (_setEmbed is null)
-        {
-            return false;
-        }
-
-        _setEmbed(enabled ? 1 : 0);
-        return true;
-    }
-
-    /// <summary>
-    /// Sets the directory the core writes a crash report to when it dies.
-    /// The same CRT caveat as <see cref="SetEmbed"/> applies, so this is the
-    /// reliable path for an in-process run.
+    /// Sets the directory the core writes a crash report to when it dies. The
+    /// ABI call is the reliable path for an in-process run: the DLL's CRT may
+    /// not see an environment variable set after it was loaded.
     /// </summary>
     /// <param name="directory">Absolute directory for minidumps or backtraces.</param>
     /// <returns>True when the loaded core supports crash reports.</returns>

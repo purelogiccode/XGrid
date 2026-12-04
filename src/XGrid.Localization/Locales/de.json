@@ -608,6 +608,8 @@
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "Der Kern betreibt den Gast-DSP und mischt die APU-Stimmen; Diese Optionen wählen die Host-Senke und den Mixer behavior aus.",
     "ui.the_core_s_picture_fit_inside_its_window": "Das Bild des Kerns passte in sein Fenster.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "Die E-Mail wird nur gesendet, wenn der Spendenstatus überprüft wird. Sie können es später über das Spendenbanner ändern oder löschen.",
+    "ui.the_core_s_game_window_starts_in_its_own_fullscreen_mode": "Das Spielfenster des Kerns startet im eigenen Vollbildmodus.",
+    "ui.used_when_the_core_opens_its_game_window": "Wird verwendet, wenn der Kern sein Spielfenster öffnet.",
     "ui.the_embedded_window_follows_the_core_s_own_mode": "Das eingebettete Fenster folgt dem eigenen Modus des Kerns.",
     "ui.the_emulator_renders_on_the_host_gpu_it_has_no_directx_or_software_backe": "Der Emulator rendert auf dem Host GPU. Es gibt kein DirectX oder Software-Backend, daher werden diese nicht angeboten.",
     "ui.the_emulator_window_is_open_outside_xgrid_on_this_platform": "Das Emulatorfenster ist auf dieser Plattform außerhalb von XGrid geöffnet.",

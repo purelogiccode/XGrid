@@ -13,7 +13,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Area | Upstream | XGrid |
 | --- | --- | --- |
 | Process | Standalone `xemu` | Standalone **plus** `xgrid_core.dll` in-process |
-| Shell integration | None | Embedding, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; separate-process control channel |
+| Shell integration | None | Separate game-window focus, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; separate-process control channel |
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
 | Renderers | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, integer scaling and overscan |

@@ -45,7 +45,7 @@ Files are named `xgrid-YYYYMMDD.log`; the last 14 days are kept. Set
 `Verbose`, `Debug`, `Information`, `Warning`, `Error` or `Fatal`.
 
 `XGRID_FRONTEND_TRACE=1` raises the level to `Debug` for the native display and
-embedding diagnostics.
+game-window diagnostics.
 
 In separate-process mode the core writes its own log to
 `<data>/xemu/xgrid.log`. In-process hosting has no separate core log; its messages

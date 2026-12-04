@@ -25,9 +25,8 @@ reparent the picture.
 - Headless runs publish frames into a named shared section for frame counting
   and do not open a window.
 
-The former single-window embedding (reparenting the core window into the game
-view) is parked: child-window swapchains are the reason it could not present
-Vulkan reliably.
+There is no child-window path: child-window swapchains cannot present Vulkan
+reliably, so the core's window is always a normal top-level window.
 
 ### Renderer backends
 

@@ -438,22 +438,6 @@ void xgrid_display_set_sink(const char *name)
              name);
 }
 
-bool xgrid_embed_enabled(void)
-{
-    /*
-     * The shell sets the ABI value for in-process hosting (Windows) and
-     * XGRID_EMBED for the separate-process hosts. Linux X11 reparents the SDL
-     * window into the shell; macOS remains a separate window until the core
-     * can be hosted in-process there.
-     */
-    return xgrid_setting_get(XGRID_SETTING_EMBED, NULL) != 0;
-}
-
-void xgrid_present_set_embed(bool enabled)
-{
-    xgrid_present_setting(XGRID_SETTING_EMBED, enabled ? 1 : 0);
-}
-
 bool xgrid_display_enabled(void)
 {
     XGridDisplay *display = display_current();

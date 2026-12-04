@@ -179,8 +179,8 @@ supports X11 and Wayland when `wayland-client` is installed at build time.
 
 The Linux build is the standalone core. The in-process `xgrid_core` library and
 four save-state slots remain Windows-only; on Linux the shell launches the core
-as a separate process. X11 can embed the core's window, Wayland keeps it as a
-separate window, and host pad input uses the portable shared input sink.
+as a separate process. The core keeps its own top-level game window on every
+host, and host pad input uses the portable shared input sink where supported.
 `--headless` uses the POSIX display sink. The recipe is tested on Ubuntu 22.04
 with SDL3 3.4.20, also under WSL2/WSLg.
 
@@ -274,10 +274,10 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   into an AppImage. It needs `appimagetool`; pass `APPIMAGETOOL` or `--tool`.
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
 - The in-process core and the Windows display sink are Windows-only for the
-  normal shell UI. The core opens its own window on Linux and macOS; the shell
-  does not reparent it. Host pads travel through the portable input sink when
-  the shell hosts the picture (Windows and Linux X11); Wayland and macOS use
-  the core's SDL input. The shell still owns
+  normal shell UI. The core opens its own top-level window on every host; the
+  shell does not reparent it. Host pads travel through the portable input sink
+  where supported (Windows and Linux X11); Wayland and macOS use the core's SDL
+  input. The shell still owns
   the library, settings and diagnostics. Pause/step, speed, save states, disc
   changes and screenshots use the loopback control channel on every host;
   video/input recording and guest memory remain in-process-only. Headless runs

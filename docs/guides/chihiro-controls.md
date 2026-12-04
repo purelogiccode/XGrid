@@ -4,9 +4,9 @@ The Chihiro cabinet uses its own keyboard, mouse, gamepad and light-gun mapping.
 The Xbox pad map does not apply to a Chihiro launch. Configure the cabinet under
 **Settings → Input → Sega Chihiro cabinet keys**.
 
-> Click the game picture once after launch. The embedded core takes keyboard
-> focus for the cabinet (the Xbox path keeps focus in the shell for its pad
-> sink). Click the toolbar or a shell page to return focus to XGrid.
+> Click the game window once after launch. The core takes keyboard focus for the
+> cabinet (the Xbox path keeps focus in the shell for its pad sink). Click the
+> toolbar or a shell page to return focus to XGrid.
 
 ## How gamepads reach the cabinet
 

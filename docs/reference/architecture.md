@@ -107,9 +107,9 @@ a **reference oracle** for validation. They are not the product path.
   `-config_path <generated xemu.toml>`.
 - The process gets the input sink name (Windows) or shared-memory file path
   (Linux/macOS) through `XGRID_INPUT_SHM`.
-- The separate-window path creates a visible, resizable top-level game window
-  titled `XGridCore`; the shell focuses it and keeps the library visible.
-  `XGRID_EMBED=1` selects the parked hidden/reparent path.
+- The core creates a visible, resizable top-level game window titled
+  `XGridCore`; the shell focuses it and keeps the library visible. The shell
+  never reparents or embeds the picture.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` carry the
   initial presentation selection. `XGRID_FPS_OVERLAY` and
   `XGRID_DIAGNOSTIC_OVERLAY` are accepted for compatibility but draw nothing.
@@ -171,12 +171,12 @@ clear only covers the scissor rectangle and writes enabled color channels, so
 the core resets scissor/color-mask state, clamps edge sampling and blacks out
 rows below a guest surface that is shorter than the video mode. This keeps a
 stale, uninitialized or stretched band from appearing at the bottom of a
-resized embedded window.
+resized game window.
 
-The only shell-side picture work during presentation is native window hosting
-(Windows and X11). Screenshots are written by the core on request in both
-hosting modes; the shell never reads the frame. The shell-only fallback is used
-when no console is running or the core does not answer the request.
+The shell performs no picture work during presentation. Screenshots are written
+by the core on request in both hosting modes; the shell never reads the frame.
+The shell-only fallback is used when no console is running or the core does not
+answer the request.
 
 ## Input sink
 
@@ -485,5 +485,3 @@ and only a successful verification response hides the banner.
 - [Service endpoints](service-endpoints.md) — every outbound call and opt-out.
 - [The native core](../development/core.md) — building and extending the core.
 - [Save states](../guides/save-states.md) — user-facing behavior.
-- [Platform embedding](../development/platform-embedding.md) — the non-Windows
-  window-hosting plan.

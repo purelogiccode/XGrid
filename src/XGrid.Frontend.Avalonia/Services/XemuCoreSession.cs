@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using XGrid.Core.Xemu;
-using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -33,29 +32,19 @@ public sealed class XemuCoreStoppedEventArgs(bool faulted, string message, int e
 
 /// <summary>
 /// Owns one xemu core launch for the shell: the process, its generated
-/// configuration and the embedded display. All members are called on the UI
-/// thread; the only background work is a 500 ms liveness poll.
+/// configuration and the separate game window. All members are called on the
+/// UI thread; the only background work is a 500 ms liveness poll.
 /// </summary>
 public sealed class XemuCoreSession : IDisposable
 {
     private readonly Lock _gate = new();
     private IXemuCoreRuntime? _runtime;
-    private XemuWindowEmbedder? _embedder;
     private XemuInputSink? _input;
     private Timer? _monitor;
-    private IntPtr _displayHost;
-    private int _displayWidth;
-    private int _displayHeight;
-    private bool _displayVisible = true;
-    private bool _takeFocus;
-    private bool _overlayDisplay;
-    private bool _separateWindow;
     private bool _separateWindowShown;
     private long _stopDeadline;
     private bool _stopping;
     private bool _stopDeadlineReported;
-    private int _embedFailures;
-    private bool _embedFailureReported;
     private bool _startWaitReported;
     private uint _coreEventSequence;
     private int _eventPollTicks;
@@ -107,9 +96,6 @@ public sealed class XemuCoreSession : IDisposable
 
     /// <summary>Gets a value indicating whether the core shares the shell's process.</summary>
     public bool IsInProcess => _runtime?.IsInProcess == true;
-
-    /// <summary>Gets a value indicating whether the core window is embedded in the shell.</summary>
-    public bool IsEmbedded => _embedder?.IsEmbedded == true;
 
     /// <summary>
     /// Gets the core's save-state controls, or null when the running core
@@ -191,46 +177,6 @@ public sealed class XemuCoreSession : IDisposable
     /// <summary>Gets how long the core has been running.</summary>
     public TimeSpan Uptime => _runtime?.Uptime ?? TimeSpan.Zero;
 
-    /// <summary>
-    /// Reports the shell control that owns the display area. Calling it before
-    /// a launch is fine: the window is embedded as soon as both exist.
-    /// </summary>
-    /// <param name="host">Native host window handle.</param>
-    /// <param name="width">Display width in physical pixels.</param>
-    /// <param name="height">Display height in physical pixels.</param>
-    public void AttachDisplay(IntPtr host, int width, int height)
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _displayHost = host;
-        // The control publishes before its first layout pass (1x1); keep the
-        // last meaningful size until the real one arrives.
-        if (width >= 64 && height >= 64)
-        {
-            _displayWidth = width;
-            _displayHeight = height;
-        }
-
-        FrontendTrace.Write($"display attached hwnd=0x{host.ToInt64():X} {width}x{height}");
-        if (_embedder is { IsEmbedded: true } embedder && embedder.IsEmbeddedIn(host))
-        {
-            embedder.Resize(_displayWidth, _displayHeight);
-        }
-        else
-        {
-            // The page host is new (the old one was destroyed), so the core
-            // window must be moved into it rather than merely resized. The
-            // 250 ms poll does the reparent; this UI call must not wait on the
-            // core's window thread.
-            _embedFailures = 0;
-            _embedFailureReported = false;
-            _embedder?.Detach();
-        }
-    }
-
     /// <summary>Forwards one pad state to the core.</summary>
     /// <param name="port">Xbox port index, 0 to 3.</param>
     /// <param name="buttons">xemu XID button mask.</param>
@@ -245,46 +191,12 @@ public sealed class XemuCoreSession : IDisposable
         _input?.Write(port, buttons, lx, ly, rx, ry, lt, rt);
     }
 
-    /// <summary>
-    /// Gets the embedded core picture window for a canvas-only screenshot.
-    /// </summary>
-    /// <param name="window">Receives the native core window handle.</param>
-    /// <param name="width">Receives the client width in physical pixels.</param>
-    /// <param name="height">Receives the client height in physical pixels.</param>
-    /// <returns><c>true</c> when the core picture is embedded and visible.</returns>
-    public bool TryGetDisplayWindow(out IntPtr window, out int width, out int height)
-    {
-        if (_embedder is { IsEmbedded: true } embedder)
-        {
-            return embedder.TryGetDisplayWindow(out window, out width, out height);
-        }
-
-        window = IntPtr.Zero;
-        width = 0;
-        height = 0;
-        return false;
-    }
-
-    /// <summary>Shows or hides the core picture without stopping the core.</summary>
-    /// <param name="visible">True on the console page, false on any other page.</param>
-    public void SetDisplayVisible(bool visible)
-    {
-        _displayVisible = visible;
-        _embedder?.SetVisible(visible);
-    }
-
-    /// <summary>
-    /// Gets a value indicating whether the running picture lives in the core's
-    /// own top-level window instead of the shell's game view.
-    /// </summary>
-    public bool UsesSeparateWindow => _separateWindow;
-
     /// <summary>Brings the core's own game window to the foreground.</summary>
-    /// <returns>True when a live core window was found.</returns>
+    /// <returns>True when a live core window was found and focused.</returns>
     public bool TryFocusCoreWindow()
     {
         IXemuCoreRuntime? runtime = _runtime;
-        if (runtime is null || !_separateWindow)
+        if (runtime is null)
         {
             return false;
         }
@@ -307,21 +219,11 @@ public sealed class XemuCoreSession : IDisposable
         }
 
         _separateWindowShown = true;
-        XemuWindowEmbedder.Focus(window);
+        _ = XemuHostWindow.TryFocus(window);
         return true;
     }
 
-    /// <summary>Reports that the display control is gone (page change, closed window).</summary>
-    public void DetachDisplay()
-    {
-        _displayHost = IntPtr.Zero;
-        _embedder?.Detach();
-    }
-
-    /// <summary>
-    /// Starts the core. The display is embedded when a host handle is attached;
-    /// until then the core runs with its own window off-screen.
-    /// </summary>
+    /// <summary>Starts the core and its separate top-level game window.</summary>
     /// <param name="launch">Validated launch settings.</param>
     public void Start(XemuLaunchSettings launch)
     {
@@ -332,18 +234,6 @@ public sealed class XemuCoreSession : IDisposable
             throw new InvalidOperationException("The core is already running.");
         }
 
-        // Xbox pads and the keyboard travel through the portable shell input
-        // sink, so the shell keeps focus. A Chihiro cabinet reads its controls
-        // through the core's SDL path and needs focus in the core window.
-        _takeFocus = launch.IsChihiro;
-
-        // Vulkan WSI needs a top-level window. The shell hosts the core window
-        // as an owned overlay on Windows instead of reparenting it as a child;
-        // OpenGL keeps the proven child embedding.
-        _overlayDisplay = OperatingSystem.IsWindows()
-            && string.Equals(launch.Renderer, GraphicsSettings.RendererVulkan,
-                             StringComparison.OrdinalIgnoreCase);
-        _separateWindow = launch.SeparateWindow;
         _separateWindowShown = false;
 
         // The core owns the picture. The shell never creates a frame reader;
@@ -658,9 +548,9 @@ public sealed class XemuCoreSession : IDisposable
             Finish(runtime);
             if (!stopped)
             {
-                // Never reparent a live GL window: the driver can fault while
-                // its swapchain is still in use. The process is exiting.
-                Serilog.Log.Warning("The in-process core did not stop; leaving its display attached until process exit");
+                // Never tear down a live GL/Vulkan swapchain: the driver can
+                // fault while it is still in use. The process is exiting.
+                Serilog.Log.Warning("The in-process core did not stop; leaving its game window open until process exit");
                 _monitor?.Dispose();
                 _monitor = null;
                 _input?.Dispose();
@@ -675,13 +565,11 @@ public sealed class XemuCoreSession : IDisposable
         _monitor = null;
         _input?.Dispose();
         _input = null;
-        _embedder?.Dispose();
-        _embedder = null;
         _runtime?.Dispose();
         _runtime = null;
     }
 
-    private void FocusSeparateWindow(IXemuCoreRuntime runtime)
+    private void FocusGameWindow(IXemuCoreRuntime runtime)
     {
         if (_separateWindowShown)
         {
@@ -702,126 +590,14 @@ public sealed class XemuCoreSession : IDisposable
 
         if (window == IntPtr.Zero)
         {
-            return;
-        }
-
-        _separateWindowShown = true;
-        XemuWindowEmbedder.Focus(window);
-        Log?.Invoke(this, "The game is running in its own window.");
-    }
-
-    private void TryEmbed()
-    {
-        IXemuCoreRuntime? runtime;
-        lock (_gate)
-        {
-            runtime = _runtime;
-        }
-
-        if (runtime is null)
-        {
-            return;
-        }
-
-        if (_separateWindow)
-        {
-            FocusSeparateWindow(runtime);
-            return;
-        }
-
-        if (!XemuWindowEmbedder.IsSupported)
-        {
-            return;
-        }
-
-        IntPtr host;
-        lock (_gate)
-        {
-            if (_displayHost == IntPtr.Zero || _embedder?.IsEmbedded == true)
-            {
-                return;
-            }
-
-            host = _displayHost;
-        }
-
-        if (runtime is not (XemuCoreProcess or XemuInProcessRuntime))
-        {
-            // The display host exists before the console is powered on.
-            return;
-        }
-
-        // The window appears a second or two after the core starts; the 250 ms
-        // poll retries, so the UI thread never waits for it. Never hold _gate
-        // while looking: the core shares this process, and a title or message
-        // query can wait on the core's busy boot thread.
-        IntPtr window;
-        try
-        {
-            window = runtime is XemuCoreProcess process
-                ? process.TryFindWindow()
-                : ((XemuInProcessRuntime)runtime).TryFindWindow();
-        }
-        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
-        {
-            // The session stopped while the lookup was running.
-            return;
-        }
-
-        if (window == IntPtr.Zero)
-        {
             FrontendTrace.Write($"core window not found yet (pid {runtime.ProcessId})");
             return;
         }
 
-        lock (_gate)
-        {
-            if (_displayHost != host || _embedder?.IsEmbedded == true)
-            {
-                return;
-            }
-
-            FrontendTrace.Write($"embed check host=0x{host.ToInt64():X} child=0x{window.ToInt64():X}");
-
-            try
-            {
-                _embedder ??= new XemuWindowEmbedder();
-                _embedder.TakeFocus = _takeFocus;
-                _embedder.Overlay = _overlayDisplay;
-                _embedder.Embed(host, window, _displayWidth, _displayHeight);
-                // The embed may arrive while the user is on another page.
-                _embedder.SetVisible(_displayVisible);
-                _embedFailures = 0;
-                _embedFailureReported = false;
-                FrontendTrace.Write($"core window 0x{window.ToInt64():X} embedded in 0x{host.ToInt64():X}");
-                Log?.Invoke(this, "Emulator display attached.");
-            }
-            catch (XemuConfigurationException exception)
-            {
-                // A fresh core can briefly expose a window handle that is
-                // already being recreated. The next poll picks up the final
-                // window; only a repeated failure is worth the activity log.
-                _embedFailures++;
-                Serilog.Log.Debug(exception, "The core display could not be attached");
-                FrontendTrace.Write("embed failed: " + exception.Message);
-                if (_embedFailures >= 3 && !_embedFailureReported)
-                {
-                    _embedFailureReported = true;
-                    Log?.Invoke(this, "Could not attach the core display: " + exception.Message);
-                }
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                // The timer callback must never fault: a display integration
-                // failure should leave the game running and retry on the next
-                // tick, not take down the shell.
-                _embedder?.Dispose();
-                _embedder = null;
-                Serilog.Log.Warning(exception, "Unexpected core display failure");
-                FrontendTrace.Write("embed failed: " + exception.Message);
-                Log?.Invoke(this, "Could not attach the core display: " + exception.Message);
-            }
-        }
+        _separateWindowShown = true;
+        _ = XemuHostWindow.TryFocus(window);
+        FrontendTrace.Write($"core window 0x{window.ToInt64():X} found");
+        Log?.Invoke(this, "The game is running in its own window.");
     }
 
     private void Poll()
@@ -833,8 +609,6 @@ public sealed class XemuCoreSession : IDisposable
             {
                 return;
             }
-
-            _embedder?.Reposition();
 
             if (runtime.IsRunning)
             {
@@ -853,7 +627,7 @@ public sealed class XemuCoreSession : IDisposable
                 }
 
                 if (!_startWaitReported
-                    && _embedder?.IsEmbedded != true
+                    && !_separateWindowShown
                     && runtime.Uptime > TimeSpan.FromSeconds(15))
                 {
                     // A window normally appears in one to three seconds. This is
@@ -871,7 +645,7 @@ public sealed class XemuCoreSession : IDisposable
                     PollCoreEvents(process);
                 }
 
-                TryEmbed();
+                FocusGameWindow(runtime);
                 return;
             }
 
@@ -892,7 +666,6 @@ public sealed class XemuCoreSession : IDisposable
 
         int exitCode;
         bool requested;
-        XemuWindowEmbedder? embedder = null;
         lock (_gate)
         {
             if (_runtime != runtime)
@@ -905,16 +678,7 @@ public sealed class XemuCoreSession : IDisposable
             exitCode = runtime.ExitCode;
             _monitor?.Dispose();
             _monitor = null;
-            if (!runtime.IsRunning)
-            {
-                embedder = _embedder;
-                _embedder = null;
-            }
         }
-
-        // Reparenting can wait on the core's window thread; never do it while
-        // holding the session lock, or a stuck core freezes the UI.
-        embedder?.Dispose();
 
         // The runtime is detached from the session above, so read the tail
         // through this local before it is disposed.

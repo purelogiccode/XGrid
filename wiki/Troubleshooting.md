@@ -22,7 +22,7 @@ Separate-process mode also writes `<data>/xemu/xgrid.log`.
 | "Choose a BIOS image first." | Set **Settings → System → BIOS image**. |
 | "The emulator binary was not found." | Set **Emulator binary**, `XGRID_CORE`, or build `xemu/dist`. |
 | "The in-process core library is not available…" | Build `xgrid_core.dll` or use the separate process deliberately. |
-| The core opens its own window | Wayland or macOS hosting; X11 and Windows embed the picture. |
+| The core opens its own window | The core always owns a top-level game window. |
 | Save-state entries disabled | The core control channel did not start; use a matching core build and check Activity. |
 | A core crash closes the whole app | Switch **Core hosting** to **Separate process**. |
 

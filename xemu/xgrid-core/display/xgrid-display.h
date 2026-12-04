@@ -3,9 +3,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The core owns the picture. It paints directly into its own swapchain when the
- * shell embeds the window, and publishes frames only for headless runs and
- * benchmarks (XGRID_DISPLAY_SHM). Presentation filters and the frame-rate
+ * The core owns the picture. It paints directly into its own top-level game
+ * window and publishes frames only for headless runs and benchmarks
+ * (XGRID_DISPLAY_SHM). Presentation filters and the frame-rate
  * overlay are core features: the shell only selects them. Windows uses a named
  * file mapping for the sink; other hosts use a POSIX shared-memory object.
  *
@@ -153,15 +153,6 @@ void xgrid_present_set_frame_skip(bool enabled);
 
 /** Returns true when missed presentations may be dropped. */
 bool xgrid_present_frame_skip(void);
-
-/**
- * Returns true when the shell will embed the core window (XGRID_EMBED) or the
- * in-process ABI selected embedding before the machine started.
- */
-bool xgrid_embed_enabled(void);
-
-/** Selects embedding before the window is created. */
-void xgrid_present_set_embed(bool enabled);
 
 /**
  * Selects the shared-section sink by name instead of the environment. Used by

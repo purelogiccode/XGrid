@@ -102,8 +102,8 @@ public static class HeadlessRunner
                 gameXbeImageSize: identity.ImageSize)
             with
         {
-            // Headless always needs the frame sink, including on hosts where
-            // the shell has no native embedding backend.
+            // Headless always needs the frame sink; it never opens a game
+            // window.
             DisplaySinkName = XemuDisplaySink.CreateName(),
             InputSinkName = string.Empty,
             VSync = false,

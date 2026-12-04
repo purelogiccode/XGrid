@@ -69,9 +69,9 @@ See [Network play](Network-Play).
 
 - **Emulator binary** - optional explicit core path.
 - **Guest memory** - 64 MB retail, 128 MB debug kit, 256 MB experimental.
-- **Core hosting** - **In-process (recommended, Windows)** enables embedded
-  presentation, save states, pause/step, speed, disc swap, screenshots,
-  video/input recording and guest memory, but hosts one machine per shell.
+- **Core hosting** - **In-process (recommended, Windows)** enables save states,
+  pause/step, speed, disc swap, screenshots, video/input recording and guest
+  memory, but hosts one machine per shell.
   **Separate process** can start a new machine every time, isolates a crash, and
   reaches pause/step, speed, save states and disc changes through the local
   control channel. Video/input recording and guest memory still need in-process

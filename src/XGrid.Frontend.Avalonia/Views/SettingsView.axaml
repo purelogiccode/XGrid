@@ -858,7 +858,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Window startup size" Classes="label" />
-                    <TextBlock Text="Used when the core starts in a window; the shell still embeds it." Classes="hint" />
+                    <TextBlock Text="Used when the core opens its game window." Classes="hint" />
                   </StackPanel>
                   <ComboBox Grid.Column="1" Width="220"
                             ItemsSource="{Binding StartupSizeOptions}"
@@ -938,7 +938,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Start fullscreen" Classes="label" />
-                    <TextBlock Text="The embedded window follows the core's own mode." Classes="hint" />
+                    <TextBlock Text="The core's game window starts in its own fullscreen mode." Classes="hint" />
                   </StackPanel>
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding FullscreenOnStartup, Mode=TwoWay}"
                                 OnContent="" OffContent="" VerticalAlignment="Center"

@@ -64,9 +64,6 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_GAMMA] = {
         "present.gamma", NULL, XGRID_GAMMA_MIN, XGRID_GAMMA_MAX, 100,
     },
-    [XGRID_SETTING_EMBED] = {
-        "embed", "XGRID_EMBED", 0, 1, 0,
-    },
 };
 
 static const char *const g_filter_names[] = {
@@ -155,7 +152,6 @@ static bool xgrid_setting_is_bool(XGridSettingKey key)
     case XGRID_SETTING_PRESENT_FPS_OVERLAY:
     case XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY:
     case XGRID_SETTING_PRESENT_INTEGER_SCALE:
-    case XGRID_SETTING_EMBED:
         return true;
     default:
         return false;

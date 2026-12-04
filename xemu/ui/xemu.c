@@ -173,7 +173,7 @@ static int64_t vblank_interval_current_ns(void)
 /*
  * The shell has no ABI into a separate core process. It powers the same
  * fast-forward control by posting this registered message to the core window;
- * a window message needs no shared section and survives reparenting.
+ * a window message needs no shared section.
  */
 #define XGRID_SPEED_MESSAGE_NAME L"XGrid.SetSpeed"
 
@@ -1663,11 +1663,10 @@ static void poll_events(struct xemu_console *scon)
 static bool xemu_vk_window_requested(void)
 {
     /*
-     * The parked embedding path still uses a GL window. A normal separate
-     * Vulkan launch must not create a GL context at all.
+     * The core opens its own top-level window. A Vulkan launch must not create
+     * a GL context at all.
      */
-    return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN &&
-           !xgrid_embed_enabled();
+    return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN;
 }
 
 static bool display_very_early_init(DisplayOptions *o)
@@ -1761,11 +1760,9 @@ static bool display_very_early_init(DisplayOptions *o)
         (vulkan_window ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) |
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 
-    /* XGrid embeds this window: create it hidden and give it a title the
-     * shell can find, so it never flashes as a top-level window. The
-     * in-process library hides by default too: the shell may not have been
-     * able to update this DLL's CRT environment before the window exists. */
-    bool xgrid_hidden = xgrid_embed_enabled() || xgrid_display_enabled();
+    /* A headless display-sink run keeps its window hidden; the product path
+     * opens a normal top-level game window the shell can focus. */
+    bool xgrid_hidden = xgrid_display_enabled();
     if (xgrid_hidden) {
         window_flags |= SDL_WINDOW_HIDDEN;
     }
@@ -1780,10 +1777,7 @@ static bool display_very_early_init(DisplayOptions *o)
         return false;
     }
     g_free(title);
-    /*
-     * The locator matches this title exactly, whether the shell reparents the
-     * window or hosts it as a separate game window.
-     */
+    /* The shell locates the separate game window by this exact title. */
     SDL_SetWindowTitle(m_window, "XGridCore");
     SDL_SetWindowMinimumSize(m_window, min_window_width, min_window_height);
     if (xgrid_display_enabled()) {

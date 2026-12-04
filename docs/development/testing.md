@@ -110,7 +110,7 @@ not need the core.
 | UI state | The pure view-model or helper, not the rendered control. |
 | Bug fix | A regression test that fails on the old behavior. |
 
-UI rendering, native window embedding and live GPU paths are covered by the
+UI rendering, native game-window focus and live GPU paths are covered by the
 smoke and headless scripts, not by unit tests.
 
 ## Static analysis

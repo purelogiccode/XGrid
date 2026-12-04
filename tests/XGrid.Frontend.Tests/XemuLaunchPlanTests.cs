@@ -734,9 +734,9 @@ public sealed class XemuLaunchPlanTests : IDisposable
         // The shell never requests a frame section: the core owns the picture.
         Assert.Empty(launch.DisplaySinkName);
 
-        // Shell pads are only used when the shell hosts the picture; a
-        // headless or Wayland/macOS launch keeps the core's SDL input.
-        bool shellHost = XemuInputSink.IsSupported && XemuWindowEmbedder.IsSupported;
+        // The shell publishes pads through the portable input sink whenever
+        // the host supports it; a Chihiro launch keeps the core's own input.
+        bool shellHost = XemuInputSink.IsSupported;
         Assert.Equal(shellHost, !string.IsNullOrEmpty(launch.InputSinkName));
     }
 

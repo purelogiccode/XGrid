@@ -98,7 +98,7 @@ application.
 | **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states and disc changes |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
-| **Display** | Core-owned picture (embedded window on Windows, own SDL window on Linux), nearest/bilinear/scanline/CRT filters, colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
+| **Display** | Core-owned top-level game window on every host, nearest/bilinear/scanline/CRT filters, colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
@@ -120,7 +120,7 @@ areas:
 
 | Area | Stock xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
-| **Hosting** | Standalone `xemu` with its own SDL window | Same standalone binary **plus** an in-process `xgrid_core.dll` with a C ABI for start/stop, embedding, picture settings, playback, disc changes and snapshots; a token-authenticated loopback control channel gives the standalone process the same playback/snapshot/disc operations |
+| **Hosting** | Standalone `xemu` with its own SDL window | Same standalone binary **plus** an in-process `xgrid_core.dll` with a C ABI for start/stop, picture settings, playback, disc changes and snapshots; a token-authenticated loopback control channel gives the standalone process the same playback/snapshot/disc operations |
 | **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
 | **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together |
 | **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the ABI; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
@@ -287,7 +287,7 @@ notes.
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, embedded picture, save states, pause/step, fast-forward, live disc swap through the local control channel, mapped pads |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, separate game window, save states, pause/step, fast-forward, live disc swap through the local control channel, mapped pads |
 | **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
 | **macOS Apple Silicon** | DMG with the standalone core in its own SDL window; shell save states, pause/step and disc swap are not available |
 

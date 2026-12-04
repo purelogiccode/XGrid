@@ -608,6 +608,8 @@
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "コアはゲスト DSP を実行し、APU 音声をミックスします。これらのオプションは、ホスト シンクとミキサー behavior を選択します。",
     "ui.the_core_s_picture_fit_inside_its_window": "コアの写真がウィンドウ内に収まりました。",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "寄付状況を確認する場合のみメールを送信します。後から寄付バナーから変更またはクリアできます。",
+    "ui.the_core_s_game_window_starts_in_its_own_fullscreen_mode": "コアのゲームウィンドウは独自の全画面モードで起動します。",
+    "ui.used_when_the_core_opens_its_game_window": "コアがゲームウィンドウを開くときに使用します。",
     "ui.the_embedded_window_follows_the_core_s_own_mode": "埋め込みウィンドウはコア独自のモードに従います。",
     "ui.the_emulator_renders_on_the_host_gpu_it_has_no_directx_or_software_backe": "エミュレータはホスト GPU 上でレンダリングします。 DirectX やソフトウェア バックエンドがないため、それらは提供されません。",
     "ui.the_emulator_window_is_open_outside_xgrid_on_this_platform": "このプラットフォームでは、エミュレーター ウィンドウが XGrid の外で開かれています。",

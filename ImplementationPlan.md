@@ -42,7 +42,7 @@ current product roadmap; user documentation lives in `docs/`.
       the shell refreshes the status bar from the event stream instead of a
       fixed UI poll.
 - [x] Separate game window for native presentation (RPCS3-style), so the shell
-      and the core each own their windows. The earlier embedding path is parked.
+      and the core each own their windows. The earlier embedding path is removed.
 - [x] Tooltips on every interactive control in every window and page.
 - [x] Serilog rolling logs, warning/error bug reports with environment and
       exception details, startup usage statistics and a GitHub update check.
@@ -182,8 +182,8 @@ shell does not reparent or embed the picture. See
 - [ ] Shell pad input, rumble and audio device changes with the separate window.
 
 The former single-window embedding (X11 reparent, macOS `NSView`, Wayland
-subsurface, Windows child/overlay) is parked: child windows cannot host a Vulkan
-swapchain reliably, and the D3D11/overlay alternatives were withdrawn.
+subsurface, Windows child/overlay) was removed: child windows cannot host a
+Vulkan swapchain reliably, and the D3D11/overlay alternatives were withdrawn.
 
 ### Graphics
 
@@ -220,8 +220,8 @@ Remaining Vulkan work:
       MoltenVK Metal surface and presents the VGA/2D frame, but its 3D path is
       blocked by the portability subset (triangle fans, image-view swizzle and
       the sampler cap), so macOS stays on OpenGL. The `host/window` contract
-      exists and both presenters use it; the legacy shell embedder and Wayland
-      subsurface remain.
+      exists and both presenters use it; the shell's legacy embedder and the
+      Wayland subsurface path were removed.
 - [x] **Device-failure fallback.** A Vulkan launch has no GL context, so the
       shell detects a Vulkan device-initialization failure and relaunches the
       title with OpenGL instead of switching in-process.
@@ -604,9 +604,9 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       `XGrid.Xbe`/`XGrid.XboxFs` until the E3 migration lands.
 
 The remaining core modernization work is therefore: the macOS MoltenVK
-portability gaps and a dedicated deterministic parity scene, the remaining
-`host/window` migration; the shell media migration and the remaining host
-abstractions; then fuzzing, golden render anchors, signing and CI parity.
+portability gaps and a dedicated deterministic parity scene; the shell media
+migration and the remaining host abstractions; then fuzzing, golden render
+anchors, signing and CI parity.
 
 ### 3.7 Backlog order
 
@@ -744,9 +744,10 @@ logical change with tests, docs and provenance.
    is complete: the PRESENTING submit stays in flight, the display pass queues
    behind it and the GL `glFinish` drain is gone. Then surface-to-texture,
    deferred ZPASS and state pruning.
-3. **Host audio boundary** - F2 is complete: host stream/device interfaces,
-   context-owned default backend and no SDL/QEMU audio types in `hw/`. Next is
-   `host/window` and the remaining host abstractions.
+3. **Host boundaries** - F1, F2 and F3 are complete: the window contract and
+   presenters, host audio stream/device interfaces, and one pad record/source.
+   Next is the F4 include gate: move the macOS GL debug loader and the vendored
+   offscreen helper behind the GL loader.
 4. **Separate window on the remaining hosts** - macOS presentation and
    verification; Linux X11 and Wayland are verified. Focus/fullscreen and shell
    pad/rumble/audio device changes remain.

@@ -608,6 +608,8 @@
     "ui.the_core_runs_the_guest_dsp_and_mixes_the_apu_voices_these_options_selec": "El núcleo ejecuta el DSP invitado y mezcla las voces de la APU; estas opciones seleccionan el receptor host y el mezclador behavior.",
     "ui.the_core_s_picture_fit_inside_its_window": "La imagen del núcleo cabía dentro de su ventana.",
     "ui.the_email_is_sent_only_when_checking_donation_status_you_can_change_or_c": "El correo electrónico se envía únicamente cuando se verifica el estado de la donación. Puedes cambiarlo o borrarlo más tarde desde el banner de donación.",
+    "ui.the_core_s_game_window_starts_in_its_own_fullscreen_mode": "La ventana de juego del núcleo se inicia en su propio modo de pantalla completa.",
+    "ui.used_when_the_core_opens_its_game_window": "Se usa cuando el núcleo abre su ventana de juego.",
     "ui.the_embedded_window_follows_the_core_s_own_mode": "La ventana integrada sigue el modo propio del núcleo.",
     "ui.the_emulator_renders_on_the_host_gpu_it_has_no_directx_or_software_backe": "El emulador se procesa en el host GPU. No tiene DirectX ni software backend, por lo que no se ofrecen.",
     "ui.the_emulator_window_is_open_outside_xgrid_on_this_platform": "La ventana del emulador está abierta fuera de XGrid en esta plataforma.",

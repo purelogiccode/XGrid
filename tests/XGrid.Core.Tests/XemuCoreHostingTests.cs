@@ -163,11 +163,9 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
-    public void WindowEmbedding_IsWindowsOnly()
+    public void HostWindowFocus_RejectsAnEmptyHandle()
     {
-        // Reparenting needs a host window handle and Win32; the separate core
-        // process owns its window everywhere else.
-        Assert.Equal(OperatingSystem.IsWindows(), XemuWindowEmbedder.IsSupported);
+        Assert.False(XemuHostWindow.TryFocus(IntPtr.Zero));
     }
 
     [Fact]
