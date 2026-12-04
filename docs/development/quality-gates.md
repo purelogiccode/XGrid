@@ -64,6 +64,9 @@ manual dispatch:
 - Native core build on Windows x64 and ARM64 under MSYS2 (MINGW64 and
   CLANGARM64), with the same probe, on manual and nightly runs. The x64 null run
   follows on the self-hosted Windows host.
+- Native core build on macOS Apple Silicon with Homebrew dependencies, renderer
+  and audio probes, provenance/host gates and an uploaded core artifact on
+  manual and nightly runs.
 - Deterministic build check: two clean builds must produce identical assemblies.
 - `dotnet format --verify-no-changes`.
 - InspectCode gate on warnings. Accepted findings live in

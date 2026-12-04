@@ -84,9 +84,9 @@ not useful. Prefer tests that pin a contract or a bug that was actually observed
 
 ## Deterministic tests
 
-CI runs the suite on Windows and Linux, plus a manual/nightly Apple Silicon
-macOS leg. Keep tests independent of the host so every leg behaves the same
-way:
+CI runs the suite on Windows and Linux, plus manual/nightly Apple Silicon
+macOS managed and native-core legs. Keep tests independent of the host so every
+leg behaves the same way:
 
 - use `Path.GetTempPath()` and a unique folder per test;
 - dispose temporary folders in `Dispose` and tolerate a leftover file;

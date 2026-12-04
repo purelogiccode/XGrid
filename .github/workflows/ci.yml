@@ -268,6 +268,52 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # ---------------------------------------------------------------------------
+  # Native core on macOS Apple Silicon. The Homebrew build is slow and the
+  # hosted runner minutes are limited, so it runs on manual and nightly
+  # dispatch. CI=true selects the unsigned target that avoids QEMU's
+  # entitlement/Rez step and ad-hoc signs the result.
+  # ---------------------------------------------------------------------------
+  native-core-macos:
+    name: Native core (macOS arm64)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: >-
+          brew install meson ninja pkgconf glib pixman zlib gmp zstd lz4
+          libusb libpcap libsamplerate sdl3 libepoxy x264
+
+      - name: Check the dependency and provenance gates
+        run: |
+          python3 .github/scripts/xemu_upstream_report.py --check
+          python3 .github/scripts/tree_provenance_check.py
+          python3 .github/scripts/host_include_check.py
+
+      - name: Build the core
+        run: bash scripts/build-native-xemu-macos.sh -j"$(sysctl -n hw.ncpu)"
+
+      - name: Probe the renderers and audio drivers
+        run: |
+          ./xemu/dist/XGridCore -renderers
+          ./xemu/dist/XGridCore -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
+          grep -qx none "$RUNNER_TEMP/audio.txt"
+          grep -qx wav "$RUNNER_TEMP/audio.txt"
+
+      - name: Upload the core
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-core-macos-arm64
+          path: |
+            xemu/dist/XGridCore
+            xemu/dist/xgrid-core.json
+            xemu/dist/LICENSE.txt
+          if-no-files-found: error
+          retention-days: 3
+
   # The null run needs an OpenGL 4.0 context. It runs on the self-hosted
   # Windows host on manual and nightly runs so an offline runner cannot hold up
   # a pull request.

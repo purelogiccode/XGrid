@@ -739,11 +739,11 @@ vice versa; the check fails on a violation.
       certificate and a real signed release still need to be configured and
       checked.
 - [x] **H3. SBOM.** CycloneDX per RID and the `osv-scanner` pass are green.
-- [~] **H4. CI parity.** The Linux and Windows native jobs now run the full
-      XGrid unit and Xbox suite through `scripts/native-test.*`, and a hosted
-      Apple Silicon managed build/test job runs on manual and nightly dispatch.
-      The Windows native jobs remain manual/nightly, and macOS still has no
-      native core build job.
+- [~] **H4. CI parity.** The Linux and Windows native jobs run the full XGrid
+      unit and Xbox suite through `scripts/native-test.*`. A hosted Apple
+      Silicon job builds the native core and runs the managed suite on manual
+      and nightly dispatch, and uploads the core. The Windows and macOS native
+      jobs remain manual/nightly; Linux ARM64 still has no native CI runner.
 - [x] **H5. Tree-level provenance gate (new).**
       `.github/scripts/tree_provenance_check.py` fails on an unrecorded edit and
       runs in the native-core CI job.
