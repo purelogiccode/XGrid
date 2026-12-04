@@ -140,7 +140,13 @@ jobs:
           fi
 
       - name: Build xemu core
-        run: bash scripts/build-native-xemu.sh -j"$(nproc)"
+        run: |
+          set -o pipefail
+          mkdir -p wt-data
+          bash scripts/build-native-xemu.sh -j"$(nproc)" 2>&1 | tee wt-data/xemu-build.log
+
+      - name: Check first-party warnings
+        run: python3 .github/scripts/native_warning_check.py --log wt-data/xemu-build.log
 
       - name: Probe the registered audio drivers
         run: |
@@ -185,6 +191,10 @@ jobs:
       - name: Build the core
         shell: pwsh
         run: pwsh -File scripts/build-native-xemu.ps1 -Architecture ${{ matrix.arch }} -Jobs 4
+
+      - name: Check first-party warnings
+        shell: pwsh
+        run: python .github/scripts/native_warning_check.py
 
       - name: Probe the registered audio drivers
         shell: pwsh

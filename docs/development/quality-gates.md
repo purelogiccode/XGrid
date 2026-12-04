@@ -151,6 +151,17 @@ short clip, saves a replay, records input, reads/writes/hashes guest memory and
 applies live presentation settings. It needs the built core, development
 firmware and a bootable disc.
 
+The native build is checked for first-party warnings:
+
+```powershell
+python .github/scripts/native_warning_check.py --log wt-data/xemu-build.log
+```
+
+It fails on a warning in `xemu/xgrid-core/` (excluding vendored `thirdparty/`)
+or in the modified `xemu/ui/xemu*` host files. Warnings in vendored code and
+downloaded Meson subprojects are ignored, so the gate tracks our own regressions
+without forcing changes to third-party code. Both native CI jobs run it.
+
 The native core is built locally, and the `native-core` CI job rebuilds it on
 Linux from the tracked tree:
 

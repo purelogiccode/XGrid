@@ -727,9 +727,11 @@ vice versa; the check fails on a violation.
 - [x] **H5. Tree-level provenance gate (new).**
       `.github/scripts/tree_provenance_check.py` fails on an unrecorded edit and
       runs in the native-core CI job.
-- [ ] **H6. Native warning gate (new).** Fail the native build on a
-      first-party warning (or keep a reviewed baseline), not on vendored
-      subproject warnings.
+- [x] **H6. Native warning gate (new).**
+      `.github/scripts/native_warning_check.py` fails on a warning in
+      `xgrid-core/` (excluding vendored code) or `ui/xemu*`; both native CI
+      jobs run it after the build. Vendored and subproject warnings stay out of
+      scope.
 
 ### 3.3 Checkpoint status
 
@@ -742,7 +744,7 @@ vice versa; the check fails on a violation.
 | E. Media | E1, E2 | - | E3-E5 |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | - | G1-G3 | G4-G6 |
-| H. Release | H1, H3, H5 | - | H2, H4, H6 |
+| H. Release | H1, H3, H5, H6 | - | H2, H4 |
 
 Verified against the tree: A2/A4 dispatch through the context registry
 (`control/xgrid-control.c`); A5 events and A9 tests exist under
@@ -1301,10 +1303,10 @@ exceptions, hangs or out-of-memory reads. Effort S-M.
 
 ### 6.5 Build and provenance gates
 
-- [ ] Tree-level provenance: every changed upstream file is recorded in a patch
+- [x] Tree-level provenance: every changed upstream file is recorded in a patch
       record or an owned path (2.11).
-- [ ] Native first-party warnings are clean; vendored subprojects may keep
-      their warnings (2.4).
+- [x] Native first-party warnings are clean; vendored subprojects may keep
+      their warnings (2.4, H6).
 - [ ] `xemu_upstream_report.py --check`, `host_include_check.py`,
       `core-baseline.ps1`, `package-verify.ps1` and `git-audit.ps1` are green
       in the same run.
