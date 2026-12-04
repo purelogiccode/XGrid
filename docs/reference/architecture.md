@@ -123,7 +123,9 @@ a **reference oracle** for validation. They are not the product path.
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the
   channel onto the same playback, save-state, disc and memory-unit services it
-  uses in-process.
+  uses in-process. An optional HTTP listener writes its port to
+  `<port_file>.http` and exposes the same commands and events with the same
+  Bearer token; the shell keeps using the line channel.
 - The shell assigns the core process to a Windows job that kills it when the
   shell exits, so closing or crashing XGrid also closes the game window.
 - The core writes `xgrid.log` in its working directory.

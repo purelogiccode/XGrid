@@ -7,11 +7,11 @@ core modernization checkpoints. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** recording, the remote recording/memory/presentation
-> commands, command-result ownership, the in-process dispatcher migration, the
-> dependency and provenance gates, shared-memory ordering, the ABI handshake
-> and the first NV2A upstream port are in. The remaining high-leverage work is
-> the last flat ABI exports (A3) and the larger renderer ports (3.5).
+> **Current focus:** both transports (line and HTTP), the context-owned ABI
+> state, media probe caching, recording/container tests, the renderer accuracy
+> ports and the native CI gates are in. The remaining high-leverage work is the
+> last flat ABI exports (A3), media ownership (E3/E5), deterministic renderer
+> parity (B11/B12) and Windows signing (H2).
 
 ## 0. How the product is put together
 
@@ -510,9 +510,13 @@ transport is a codec over the same dispatcher.
       sequence number. TCP writes JSON lines; the in-process transport
       delivers through a callback. The crash handler writes one durable
       `type: 3` JSON event beside the dump.
-- [ ] **A6. HTTP/JSON transport (optional).** A loopback HTTP listener that maps
-      `POST /command` and `GET /events` onto A2/A5. Same token auth, same
-      schema.
+- [x] **A6. HTTP/JSON transport (optional).** `control/xgrid-http.c` binds a
+      second random loopback port and writes it to `<port_file>.http`. It
+      requires the same Bearer token, maps `POST /command` and
+      `GET /events?after=N` through `xgrid_control_execute_line()` onto A2/A5,
+      and adds `GET /health`. Request/body sizes are capped and one request is
+      handled per connection. The live control check exercises the token, a
+      command, the event array and a rejected token.
 - [x] **A7. Shell client.** One transport-agnostic client in
       `src/XGrid.Core.Xemu` used by both `XemuInProcessCore` and
       `XemuCoreProcess`; command payloads are defined once.
@@ -748,7 +752,7 @@ vice versa; the check fails on a violation.
 
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
-| A. Protocol | A1, A2, A4, A5, A7-A12 | A3 | A6 (optional HTTP) |
+| A. Protocol | A1, A2, A4-A12 | A3 | - |
 | B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8 | B11, B12 |
 | C. Context/lifecycle | C1-C6 | - | - |
 | D. Events/logs | D1-D5 | - | - |

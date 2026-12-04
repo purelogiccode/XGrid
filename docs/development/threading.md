@@ -10,6 +10,7 @@ a queued bottom half.
 | Core display loop (`xemu_run` caller) | the SDL window, the GL context, presentation pacing, the frame sink | the published frame surface, screenshots, the display sink; acquires the BQL before machine calls |
 | QEMU main (`qemu_main`) | TCG, the BQL, the FIFO, NV2A, the renderer, snapshots and disc changes after handoff | machine state under the BQL |
 | Loopback control (`xgrid-control`) | one socket and its line parser | `xgrid_command_dispatch`, which queues `MAIN` work or calls thread-safe handlers |
+| HTTP listener (`xgrid-http`) | one request socket per connection | `xgrid_control_execute_line`, which uses the same dispatcher and `MAIN` handoff |
 | Event producers | their own message buffer | `xgrid_event_emit` / `xgrid_event_log`; the ring has its own lock |
 | Audio backend | host audio device | the QEMU mixer / APU path; no shell state |
 
@@ -28,9 +29,9 @@ a queued bottom half.
 4. **Events may be emitted from any core thread.** The ring copies the fixed
    event under its lock; the in-process callback runs on the emitting thread
    and must not block or re-enter the emitter.
-5. **The control channel may run handlers on its own thread.** Handlers that
-   need the machine use the dispatcher's `MAIN` handoff; the socket thread must
-   not take the BQL itself.
+5. **The control and HTTP channels may run handlers on their own threads.**
+   Handlers that need the machine use the dispatcher's `MAIN` handoff; a socket
+   thread must not take the BQL itself.
 6. **One machine per process.** `xgrid_context_claim_machine()` is permanent;
    a second start returns a policy error and emits `code: 9`.
 

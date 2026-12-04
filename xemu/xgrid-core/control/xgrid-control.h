@@ -26,4 +26,14 @@ bool xgrid_control_start(const char *port_file, const char *token);
 /** Stops the listener and joins its thread, releasing the port file. */
 void xgrid_control_stop(void);
 
+/**
+ * Executes one line-protocol command and captures its response line.
+ *
+ * The HTTP transport uses this so both transports share the same command
+ * decoding. The caller owns the returned string.
+ *
+ * @return The response line, or NULL before the listener has a registry.
+ */
+char *xgrid_control_execute_line(const char *line);
+
 #endif /* XGRID_CONTROL_H */

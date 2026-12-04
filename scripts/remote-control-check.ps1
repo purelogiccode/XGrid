@@ -183,6 +183,36 @@ try {
         throw 'the cached MEDIA PROBE result changed'
     }
 
+    $httpPortFile = $portFile + '.http'
+    $deadline = (Get-Date).AddSeconds(10)
+    while (-not (Test-Path $httpPortFile) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path $httpPortFile)) { throw 'the core did not write the HTTP port' }
+    $httpPort = [int](Get-Content $httpPortFile -Raw).Trim()
+    $httpBase = "http://127.0.0.1:$httpPort"
+    $httpHeaders = @{ Authorization = "Bearer $token" }
+    $httpPing = Invoke-RestMethod -Uri "$httpBase/command" -Method Post `
+        -Headers $httpHeaders -ContentType 'text/plain' -Body 'PING'
+    if ($httpPing.ok -ne $true) { throw 'HTTP PING failed' }
+    $httpEvents = Invoke-RestMethod -Uri "$httpBase/events?after=0" `
+        -Headers $httpHeaders
+    if ($null -eq $httpEvents) { throw 'HTTP events returned no payload' }
+    $httpHealth = Invoke-RestMethod -Uri "$httpBase/health" -Headers $httpHeaders
+    if ($httpHealth.ok -ne $true) { throw 'HTTP health failed' }
+    try {
+        Invoke-WebRequest -Uri "$httpBase/health" -Headers @{
+            Authorization = 'Bearer wrong-token'
+        } -ErrorAction Stop | Out-Null
+        throw 'HTTP accepted an invalid token'
+    }
+    catch {
+        if ($_.Exception.Response -eq $null -or
+            [int]$_.Exception.Response.StatusCode -ne 401) {
+            throw
+        }
+    }
+
     foreach ($display in @(
             'DISPLAY FILTER 3',
             'DISPLAY FPS 60',

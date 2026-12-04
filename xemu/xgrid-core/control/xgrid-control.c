@@ -61,6 +61,7 @@ typedef socklen_t control_socklen_t;
 #endif
 
 #include "xgrid-control.h"
+#include "xgrid-http.h"
 #include "../abi/xgrid-core.h"
 
 #define XGRID_CONTROL_TOKEN_MAX 128u
@@ -71,6 +72,8 @@ typedef struct ControlClient {
     char buffer[XGRID_CONTROL_BUFFER];
     size_t start;
     size_t end;
+    /* Non-NULL when a transport captures one response instead of writing it. */
+    GString *capture;
 } ControlClient;
 
 static control_socket_t g_listen_fd = CONTROL_INVALID_SOCKET;
@@ -97,6 +100,11 @@ static bool control_write_all(ControlClient *client, const char *line,
                               size_t length)
 {
     size_t sent = 0;
+
+    if (client->capture != NULL) {
+        g_string_append_len(client->capture, line, length);
+        return true;
+    }
 
     while (sent < length) {
         int result =
@@ -1090,6 +1098,32 @@ out:
     return keep_going;
 }
 
+char *xgrid_control_execute_line(const char *line)
+{
+    ControlClient client;
+    char *command;
+    char *response;
+
+    if (line == NULL || g_registry == NULL) {
+        return NULL;
+    }
+
+    memset(&client, 0, sizeof(client));
+    client.fd = CONTROL_INVALID_SOCKET;
+    client.capture = g_string_new(NULL);
+    command = g_strdup(line);
+    g_strstrip(command);
+
+    if (command[0] != '\0') {
+        (void)control_command(&client, command);
+    }
+
+    response = g_strdup(client.capture->str);
+    g_free(command);
+    g_string_free(client.capture, TRUE);
+    return response;
+}
+
 static void control_connection(ControlClient *client)
 {
     char *line = NULL;
@@ -1282,6 +1316,10 @@ bool xgrid_control_start(const char *port_file, const char *token)
     qemu_thread_create(&g_thread, "xgrid-control", control_thread,
                        (void *)(uintptr_t)g_listen_fd, QEMU_THREAD_JOINABLE);
     g_thread_started = true;
+    if (!xgrid_http_start(port_file, token)) {
+        xgrid_event_log(XGRID_EVENT_WARNING, "control",
+                        "the HTTP transport could not start");
+    }
     g_started = true;
     return true;
 
@@ -1302,6 +1340,7 @@ void xgrid_control_stop(void)
         return;
     }
 
+    xgrid_http_stop();
     qatomic_set(&g_stop, true);
     if (g_listen_fd != CONTROL_INVALID_SOCKET) {
         control_close(g_listen_fd);

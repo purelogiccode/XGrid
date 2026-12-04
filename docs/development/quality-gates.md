@@ -147,9 +147,11 @@ pwsh -File scripts/remote-control-check.ps1
 ```
 
 It starts `XGridCore.exe`, authenticates to the loopback channel, records a
-short clip, saves a replay, records input, reads/writes/hashes guest memory and
-applies live presentation settings. It needs the built core, development
-firmware and a bootable disc.
+short clip, saves a replay, records input, reads/writes/hashes guest memory,
+probes the disc twice through the media cache and applies live presentation
+settings. It also reads the HTTP port, sends an authenticated `POST /command`
+and `GET /events`, and checks that a bad token is rejected. It needs the built
+core, development firmware and a bootable disc.
 
 The native build is checked for first-party warnings:
 

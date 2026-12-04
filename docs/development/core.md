@@ -37,6 +37,7 @@ xemu/
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
+| `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and the in-memory instant-replay ring. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the replay ring used when x264 is not available. |
 | `abi/xgrid-core.c` | In-process host ABI, playback, recording/replay and save-state request bridge. |
@@ -512,6 +513,16 @@ shell's `XemuCoreProcess` maps the channel onto `ICorePlayback`,
 `ISaveStateService`, `ICoreDiscs`, `ICoreMemoryCards`, `ICoreRecorder`,
 `ICoreInputRecording` and `ICoreMemory`, so `MainWindowViewModel` does not
 branch on hosting mode.
+
+An optional HTTP listener starts beside the line channel and writes its port to
+`<port_file>.http`. It binds only `127.0.0.1` and requires
+`Authorization: Bearer <token>`. `POST /command` takes one text command as the
+body and returns a JSON envelope (`ok`, `value`, `json`, `text` or `data`);
+`GET /events?after=N` returns the event array; `GET /health` is a liveness
+check. One request is handled per connection, the request and body are
+capped at 16 KiB and 8 KiB, and both transports call
+`xgrid_control_execute_line()` so they cannot drift. The shell keeps using the
+line channel; the HTTP listener is for external tools and diagnostics.
 
 `system/vl.c` builds an `XboxEEPROMProfile` from `sys.eeprom.region`,
 `sys.eeprom.language` and `sys.eeprom.video_standard`. A new EEPROM is generated
