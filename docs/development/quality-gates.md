@@ -312,10 +312,11 @@ xemu/build/tests/unit/test-xgrid-context.exe
 ```
 
 It checks one context per process, one machine per process across context
-lifetimes, and the running flag. The same executable runs a concurrent pad
-seqlock/rumble test: one thread publishes pad records and rumble updates while
-another reads the shared section, and the test fails on any torn field or odd
-sequence.
+lifetimes, and the running flag. The same executable runs concurrent
+shared-memory stress tests: one thread publishes pad records and rumble updates
+while another reads the section, and a display writer publishes frames while a
+reader checks the header and frame counter. The tests fail on any torn field,
+odd sequence or counter regression.
 
 The lifecycle has a native test:
 

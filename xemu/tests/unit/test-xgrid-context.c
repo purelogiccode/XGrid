@@ -281,6 +281,22 @@ typedef struct TestRumbleWriter {
     gint stop;
 } TestRumbleWriter;
 
+typedef struct TestDisplayView {
+    void *view;
+#ifdef _WIN32
+    HANDLE mapping;
+#else
+    int fd;
+#endif
+} TestDisplayView;
+
+typedef struct TestDisplayWriter {
+    uint8_t *pixels;
+    uint32_t width;
+    uint32_t height;
+    gint stop;
+} TestDisplayWriter;
+
 static char *test_input_name(void)
 {
     guint random = g_random_int();
@@ -413,6 +429,169 @@ static gpointer test_rumble_writer(gpointer opaque)
     return NULL;
 }
 
+static char *test_display_name(void)
+{
+#ifdef _WIN32
+    return g_strdup_printf("Local\\XGridDisplayStress-%u",
+                           g_random_int());
+#else
+    return g_strdup_printf("/xgdisp%u", g_random_int());
+#endif
+}
+
+static bool test_display_open(TestDisplayView *view, const char *name,
+                              size_t size)
+{
+    memset(view, 0, sizeof(*view));
+
+#ifdef _WIN32
+    view->mapping = OpenFileMappingA(FILE_MAP_READ, FALSE, name);
+    if (view->mapping == NULL) {
+        return false;
+    }
+    view->view = MapViewOfFile(view->mapping, FILE_MAP_READ, 0, 0, size);
+    if (view->view == NULL) {
+        CloseHandle(view->mapping);
+        view->mapping = NULL;
+        return false;
+    }
+#else
+    struct stat status;
+
+    view->fd = shm_open(name, O_RDONLY, 0);
+    if (view->fd < 0) {
+        return false;
+    }
+    if (fstat(view->fd, &status) != 0 ||
+        status.st_size < (off_t)size) {
+        close(view->fd);
+        view->fd = -1;
+        return false;
+    }
+    view->view = mmap(NULL, size, PROT_READ, MAP_SHARED, view->fd, 0);
+    if (view->view == MAP_FAILED) {
+        view->view = NULL;
+        close(view->fd);
+        view->fd = -1;
+        return false;
+    }
+#endif
+    return true;
+}
+
+static void test_display_close(TestDisplayView *view, size_t size)
+{
+    if (view->view != NULL) {
+#ifdef _WIN32
+        UnmapViewOfFile(view->view);
+#else
+        munmap(view->view, size);
+#endif
+        view->view = NULL;
+    }
+#ifdef _WIN32
+    if (view->mapping != NULL) {
+        CloseHandle(view->mapping);
+        view->mapping = NULL;
+    }
+#else
+    if (view->fd >= 0) {
+        close(view->fd);
+        view->fd = -1;
+    }
+#endif
+}
+
+static gpointer test_display_writer(gpointer opaque)
+{
+    TestDisplayWriter *writer = opaque;
+    uint32_t stride = writer->width * 4;
+
+    while (!g_atomic_int_get(&writer->stop)) {
+        for (uint32_t i = 0; i < writer->width * writer->height; i++) {
+            uint8_t *pixel = writer->pixels + i * 4;
+            pixel[0] = (uint8_t)i;
+            pixel[1] = (uint8_t)(i >> 8);
+            pixel[2] = (uint8_t)(i >> 16);
+            pixel[3] = 0xff;
+        }
+        xgrid_display_publish(writer->pixels, writer->width, writer->height,
+                              stride);
+        g_usleep(100);
+    }
+    return NULL;
+}
+
+static void test_display_counter_stress(void)
+{
+    char error[256];
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+    char *name = test_display_name();
+    TestDisplayWriter writer;
+    TestDisplayView view;
+    GThread *thread;
+    uint32_t width = 64;
+    uint32_t height = 48;
+    uint32_t stride = width * 4;
+    size_t size = 32 + (size_t)stride * height;
+    uint64_t previous = 0;
+    int success = 0;
+    int torn = 0;
+
+    g_assert_nonnull(context);
+    xgrid_display_set_sink(name);
+
+    memset(&writer, 0, sizeof(writer));
+    writer.width = width;
+    writer.height = height;
+    writer.pixels = g_malloc0((size_t)stride * height);
+    thread = g_thread_new("display-writer", test_display_writer, &writer);
+    memset(&view, 0, sizeof(view));
+
+    for (int attempt = 0; attempt < 200000 && success < 1000; attempt++) {
+        uint32_t header[4];
+        uint64_t counter;
+        const uint8_t *base;
+
+        if (view.view == NULL && !test_display_open(&view, name, size)) {
+            g_usleep(1000);
+            continue;
+        }
+
+        base = view.view;
+        memcpy(header, base, sizeof(header));
+        if (header[0] != 0x53444758u || header[1] != width ||
+            header[2] != height || header[3] != stride) {
+            continue;
+        }
+
+        counter = __atomic_load_n((const uint64_t *)(base + 16),
+                                  __ATOMIC_ACQUIRE);
+        if (counter == 0) {
+            continue;
+        }
+        if (counter < previous) {
+            torn++;
+        }
+        previous = counter;
+        success++;
+    }
+
+    g_atomic_int_set(&writer.stop, 1);
+    g_thread_join(thread);
+    g_assert_cmpint(success, >, 0);
+    g_assert_cmpint(torn, ==, 0);
+    g_assert_cmpuint(previous, >, 0);
+
+    test_display_close(&view, size);
+    xgrid_context_destroy(context);
+#ifndef _WIN32
+    shm_unlink(name);
+#endif
+    g_free(writer.pixels);
+    g_free(name);
+}
+
 static void test_input_seqlock_stress(void)
 {
     char error[256];
@@ -514,6 +693,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
     g_test_add_func("/xgrid/context/input-stress",
                     test_input_seqlock_stress);
+    g_test_add_func("/xgrid/context/display-stress",
+                    test_display_counter_stress);
     g_test_add_func("/xgrid/context/private-state",
                     test_private_state_belongs_to_context);
     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);
