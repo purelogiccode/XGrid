@@ -49,6 +49,7 @@
 #include "../xgrid-core/events/xgrid-events.h"
 #include "../xgrid-core/display/xgrid-display.h"
 #include "../xgrid-core/display/xgrid-frame-sink.h"
+#include "../xgrid-core/record/xgrid-record.h"
 #include "../xgrid-core/command/xgrid-command.h"
 #include "../xgrid-core/context/xgrid-context.h"
 #include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
@@ -415,11 +416,6 @@ static void xemu_main_loop_unlock(void)
     qemu_mutex_unlock_main_loop();
 }
 
-static SDL_Window *xemu_get_window(void)
-{
-    return m_window;
-}
-
 /*
  * The shell asks for a screenshot through the ABI. The frame path owns the
  * display texture, so the request is latched here and served after the next
@@ -609,11 +605,6 @@ static void set_full_screen(struct xemu_console *scon, bool set)
 static void toggle_full_screen(struct xemu_console *scon)
 {
     set_full_screen(scon, !gui_fullscreen);
-}
-
-static int xemu_is_fullscreen(void)
-{
-    return gui_fullscreen;
 }
 
 bool xemu_request_fullscreen(int mode)
@@ -1330,10 +1321,32 @@ static bool xemu_frame_sink_screenshot(void *opaque,
     return true;
 }
 
+static uint8_t *xemu_frame_sink_read_rgb(void *opaque,
+                                         const XGridFrameSurface *frame,
+                                         bool flip, int *width, int *height)
+{
+    (void)opaque;
+
+    if (frame == NULL) {
+        return NULL;
+    }
+
+    if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
+        return xemu_vk_present_read_rgb(frame, flip, width, height);
+    }
+
+    if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
+        return NULL;
+    }
+
+    return xemu_present_read_rgb((GLuint)frame->handle, flip, width, height);
+}
+
 static const XGridFrameSink g_xemu_frame_sink = {
     .version = XGRID_FRAME_SINK_VERSION,
     .present = xemu_frame_sink_present,
     .save_screenshot = xemu_frame_sink_screenshot,
+    .read_rgb = xemu_frame_sink_read_rgb,
 };
 
 /**
@@ -1465,7 +1478,6 @@ static bool gl_render_frame(struct xemu_console *scon)
 
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
-        xemu_snapshots_set_framebuffer_texture(tex, flip_required);
     }
 
     /* FIXME: Finer locking. Event handlers in segments of the code expect
@@ -1503,6 +1515,25 @@ static bool gl_render_frame(struct xemu_console *scon)
             (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
         }
         xemu_main_loop_unlock();
+    }
+
+    /*
+     * Recording and instant replay sample the same core-owned picture as a
+     * screenshot. The BQL is already released and the GL context is current.
+     * The recorder rate-limits the sample, so the readback only happens when a
+     * frame will actually be encoded.
+     */
+    if (xgrid_record_wants_frame()) {
+        int record_width = 0;
+        int record_height = 0;
+        uint8_t *record_rgb =
+            xgrid_frame_sink_read_rgb(&frame_surface, flip_required,
+                                      &record_width, &record_height);
+        if (record_rgb != NULL) {
+            (void)xgrid_record_add_frame(record_rgb, record_width,
+                                         record_height, 0);
+            g_free(record_rgb);
+        }
     }
 
     if (release_surface_texture) {
@@ -2392,6 +2423,13 @@ static bool xemu_lifecycle_stop(void *opaque, char *error, size_t size)
     (void)error;
     (void)size;
 
+    /*
+     * The display loop has exited, so no new MAIN command can be queued. Clear
+     * this before joining the control thread; a command already in flight is
+     * still bounded by the dispatcher timeout.
+     */
+    xgrid_context_set_machine_running(xgrid_context_current(), false);
+
     if (state->control_started) {
         xgrid_control_stop();
     }
@@ -2409,7 +2447,6 @@ static bool xemu_lifecycle_stop(void *opaque, char *error, size_t size)
     if (state->display_initialized) {
         display_finalize();
     }
-    xgrid_context_set_machine_running(xgrid_context_current(), false);
     state->exit_status = exit_status;
     return true;
 }

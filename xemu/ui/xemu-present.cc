@@ -1153,6 +1153,34 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
     return true;
 }
 
+extern "C" uint8_t *xemu_present_read_rgb(GLuint tex, bool flip, int *width,
+                                           int *height)
+{
+    std::vector<uint8_t> rgb;
+    int w = 0;
+    int h = 0;
+
+    if (width != nullptr) {
+        *width = 0;
+    }
+    if (height != nullptr) {
+        *height = 0;
+    }
+    if (!RenderFramebufferToRgb(tex, flip, rgb, &w, &h, 0, 0)) {
+        return nullptr;
+    }
+
+    uint8_t *result = static_cast<uint8_t *>(g_malloc(rgb.size()));
+    memcpy(result, rgb.data(), rgb.size());
+    if (width != nullptr) {
+        *width = w;
+    }
+    if (height != nullptr) {
+        *height = h;
+    }
+    return result;
+}
+
 bool RenderFramebufferToPng(GLuint tex, bool flip, std::vector<uint8_t> &png, int max_width, int max_height)
 {
     int width = 0, height = 0;

@@ -2131,6 +2131,43 @@ extern "C" uint8_t *xemu_vk_present_read_pixels(
     return result;
 }
 
+extern "C" uint8_t *xemu_vk_present_read_rgb(
+    const XGridFrameSurface *frame, bool flip, int *width, int *height)
+{
+    uint32_t w = 0;
+    uint32_t h = 0;
+    uint8_t *rgba = xemu_vk_present_read_pixels(frame, &w, &h);
+
+    (void)flip; /* read_display_pixels returns the picture top-down. */
+    if (width != nullptr) {
+        *width = 0;
+    }
+    if (height != nullptr) {
+        *height = 0;
+    }
+    if (rgba == nullptr || w == 0 || h == 0) {
+        g_free(rgba);
+        return nullptr;
+    }
+
+    size_t pixels = (size_t)w * h;
+    uint8_t *rgb = static_cast<uint8_t *>(g_malloc(pixels * 3));
+    for (size_t i = 0; i < pixels; i++) {
+        rgb[i * 3 + 0] = rgba[i * 4 + 0];
+        rgb[i * 3 + 1] = rgba[i * 4 + 1];
+        rgb[i * 3 + 2] = rgba[i * 4 + 2];
+    }
+    g_free(rgba);
+
+    if (width != nullptr) {
+        *width = (int)w;
+    }
+    if (height != nullptr) {
+        *height = (int)h;
+    }
+    return rgb;
+}
+
 extern "C" bool xemu_vk_present_screenshot(const XGridFrameSurface *frame,
                                            bool flip)
 {

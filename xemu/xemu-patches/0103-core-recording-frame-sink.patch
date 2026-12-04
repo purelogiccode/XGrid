@@ -1,0 +1,1796 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 47bb0a95..ecab7d62 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -29,12 +29,14 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qemu/module.h"
++#include "qemu/audio.h"
+ #include "qemu/thread.h"
+ #include "qemu/main-loop.h"
+ #include "qemu/rcu.h"
+ #include "qemu-version.h"
+ #include "qapi/error.h"
+ #include "qapi/qapi-commands-block.h"
++#include "block/aio.h"
+ #include "qobject/qdict.h"
+ #include "ui/console.h"
+ #include "ui/input.h"
+@@ -42,14 +44,30 @@
+ #include "system/runstate.h"
+ #include "system/runstate-action.h"
+ #include "system/system.h"
+-#include "xui/xemu-hud.h"
++#include "system/cpu-timers.h"
++#include "xemu-present.hh"
++#include "../xgrid-core/events/xgrid-events.h"
++#include "../xgrid-core/display/xgrid-display.h"
++#include "../xgrid-core/display/xgrid-frame-sink.h"
++#include "../xgrid-core/record/xgrid-record.h"
++#include "../xgrid-core/command/xgrid-command.h"
++#include "../xgrid-core/context/xgrid-context.h"
++#include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
++#include "../xgrid-core/window/xgrid-host-window.h"
++#include "../xgrid-core/settings/xgrid-settings.h"
+ #include "xemu-input.h"
++#include "xemu-vk-present.h"
++#include "xemu-window.h"
+ #include "xemu-settings.h"
+ #include "xemu-snapshots.h"
+ #include "xemu-version.h"
+ #include "xemu-os-utils.h"
++#include "xemu-run.h"
++#include "../xgrid-core/abi/xgrid-core.h"
++#include "../xgrid-core/control/xgrid-control.h"
++#include "../xgrid-core/input/xgrid-input.h"
+ 
+-#include "data/xemu_64x64.png.h"
++#include "data/xgrid-icon.png.h"
+ 
+ #include "hw/xbox/smbus.h" // For eject, drive tray
+ #include "hw/xbox/nv2a/nv2a.h"
+@@ -60,11 +78,18 @@
+ #include <locale.h>
+ #include <math.h>
+ #include <SDL3/SDL.h>
++#if defined(__APPLE__)
++#include <SDL3/SDL_metal.h>
++#endif
+ 
+ #ifdef _WIN32
+-#include "xui/win32-dxgi-present.h"
++#include <windows.h>
++#include "win32-dxgi-present.h"
+ #endif
+ 
++#include "../xgrid-core/display/xgrid-display.h"
++#include "../xgrid-core/diagnostics/xgrid-crash.h"
++
+ #ifndef DEBUG_XEMU_C
+ #define DEBUG_XEMU_C 0
+ #endif
+@@ -78,6 +103,113 @@
+ uint64_t vblank_interval_ns = 16666666LL;
+ bool use_vblank_timer_thread = true;
+ 
++/*
++ * XGrid: fast-forward runs the vblank pace faster without changing the guest's
++ * clock. The shell sets it from its own thread; the vblank thread reads it once
++ * per frame, so the value is atomic.
++ */
++static int xemu_speed_multiplier = 1;
++static const int XEMU_MAX_SPEED_MULTIPLIER = 8;
++
++static int xemu_clamp_speed_multiplier(int multiplier)
++{
++    if (multiplier < 1) {
++        return 1;
++    }
++    if (multiplier > XEMU_MAX_SPEED_MULTIPLIER) {
++        return XEMU_MAX_SPEED_MULTIPLIER;
++    }
++    return multiplier;
++}
++
++void xemu_set_speed_multiplier(int multiplier)
++{
++    multiplier = xemu_clamp_speed_multiplier(multiplier);
++    qatomic_set(&xemu_speed_multiplier, multiplier);
++
++    /*
++     * Guest timers run on QEMU_CLOCK_VIRTUAL. Scaling that clock is what makes
++     * the machine itself faster; the vblank pace below only matches the
++     * display refresh to it.
++     */
++    cpus_set_virtual_clock_scale(multiplier);
++    xgrid_input_set_speed(multiplier);
++}
++
++/*
++ * The speed key/message path runs on the UI thread, which does not hold the
++ * BQL. Apply the virtual-clock scale from the main loop, like the ABI's speed
++ * request; the atomic pace is visible immediately for the vblank thread.
++ */
++static void xemu_apply_speed_scale(void *opaque)
++{
++    xemu_set_speed_multiplier((int)(intptr_t)opaque);
++}
++
++static void xemu_request_speed_multiplier(int multiplier)
++{
++    multiplier = xemu_clamp_speed_multiplier(multiplier);
++    qatomic_set(&xemu_speed_multiplier, multiplier);
++
++    AioContext *context = qemu_get_aio_context();
++    if (context != NULL) {
++        aio_bh_schedule_oneshot(context, xemu_apply_speed_scale,
++                                (void *)(intptr_t)multiplier);
++    } else {
++        xemu_set_speed_multiplier(multiplier);
++    }
++}
++
++int xemu_get_speed_multiplier(void)
++{
++    return qatomic_read(&xemu_speed_multiplier);
++}
++
++static int64_t vblank_interval_current_ns(void)
++{
++    return vblank_interval_ns / qatomic_read(&xemu_speed_multiplier);
++}
++
++#ifdef _WIN32
++/*
++ * The shell has no ABI into a separate core process. It powers the same
++ * fast-forward control by posting this registered message to the core window;
++ * a window message needs no shared section.
++ */
++#define XGRID_SPEED_MESSAGE_NAME L"XGrid.SetSpeed"
++
++static UINT xgrid_speed_message;
++
++bool xgrid_speed_message_handle(void *opaque)
++{
++    MSG *msg = opaque;
++
++    if (xgrid_speed_message != 0 && msg->message == xgrid_speed_message) {
++        int multiplier = (int)msg->wParam;
++        if (multiplier >= 1 && multiplier <= XEMU_MAX_SPEED_MULTIPLIER) {
++            xemu_request_speed_multiplier(multiplier);
++        }
++        return true;
++    }
++
++    return false;
++}
++
++static bool xgrid_speed_message_hook(void *userdata, MSG *msg)
++{
++    (void)userdata;
++    return !xgrid_speed_message_handle(msg);
++}
++
++static void xgrid_speed_message_register(void)
++{
++    xgrid_speed_message = RegisterWindowMessageW(XGRID_SPEED_MESSAGE_NAME);
++    if (xgrid_speed_message != 0) {
++        SDL_SetWindowsMessageHook(xgrid_speed_message_hook, NULL);
++    }
++}
++#endif
++
+ struct xemu_console {
+     DisplayChangeListener dcl;
+     DisplaySurface *surface;
+@@ -107,6 +239,7 @@ static bool alt_grab;
+ static bool ctrl_grab;
+ static int gui_saved_grab;
+ static int gui_fullscreen;
++static int gui_fullscreen_request = -1;
+ static int gui_grab_code = SDL_KMOD_LALT | SDL_KMOD_LCTRL;
+ static SDL_Cursor *sdl_cursor_normal;
+ static SDL_Cursor *sdl_cursor_hidden;
+@@ -116,6 +249,127 @@ static int guest_x, guest_y;
+ static SDL_Cursor *guest_sprite;
+ static Notifier mouse_mode_notifier;
+ static SDL_Window *m_window;
++#if defined(__APPLE__)
++static SDL_MetalView m_metal_view;
++#endif
++
++SDL_Window *xemu_get_main_window(void)
++{
++    return m_window;
++}
++
++XGridHostWindow *xemu_get_host_window(void)
++{
++    return (XGridHostWindow *)m_window;
++}
++
++void *xgrid_host_window_native(XGridHostWindow *window,
++                               XGridHostWindowNative kind)
++{
++    SDL_Window *sdl = (SDL_Window *)window;
++
++    if (sdl == NULL) {
++        return NULL;
++    }
++
++    switch (kind) {
++    case XGRID_HOST_WINDOW_NATIVE_WIN32_HWND:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_WIN32_HWND_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_X11_DISPLAY:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_X11_DISPLAY_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_X11_WINDOW:
++        return (void *)(uintptr_t)SDL_GetNumberProperty(
++            SDL_GetWindowProperties(sdl), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
++    case XGRID_HOST_WINDOW_NATIVE_WAYLAND_DISPLAY:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_WAYLAND_SURFACE:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_COCOA_WINDOW:
++        return SDL_GetPointerProperty(SDL_GetWindowProperties(sdl),
++                                      SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
++                                      NULL);
++    case XGRID_HOST_WINDOW_NATIVE_METAL_LAYER:
++#if defined(__APPLE__)
++        if (m_metal_view == NULL) {
++            m_metal_view = SDL_Metal_CreateView(sdl);
++        }
++        return m_metal_view != NULL ? SDL_Metal_GetLayer(m_metal_view) : NULL;
++#else
++        return NULL;
++#endif
++    default:
++        return NULL;
++    }
++}
++
++const char *xgrid_host_window_video_driver(XGridHostWindow *window)
++{
++    (void)window;
++    return SDL_GetCurrentVideoDriver();
++}
++
++bool xgrid_host_window_get_size(XGridHostWindow *window, int *width,
++                                int *height)
++{
++    return window != NULL && SDL_GetWindowSize((SDL_Window *)window, width,
++                                               height);
++}
++
++bool xgrid_host_window_get_pixel_size(XGridHostWindow *window, int *width,
++                                      int *height)
++{
++    return window != NULL &&
++           SDL_GetWindowSizeInPixels((SDL_Window *)window, width, height);
++}
++
++bool xgrid_host_window_is_hidden(XGridHostWindow *window)
++{
++    return window == NULL ||
++           (SDL_GetWindowFlags((SDL_Window *)window) & SDL_WINDOW_HIDDEN) != 0;
++}
++
++void xgrid_host_window_show(XGridHostWindow *window)
++{
++    if (window != NULL) {
++        SDL_ShowWindow((SDL_Window *)window);
++    }
++}
++
++void xgrid_host_window_hide(XGridHostWindow *window)
++{
++    if (window != NULL) {
++        SDL_HideWindow((SDL_Window *)window);
++    }
++}
++
++void xgrid_host_window_focus(XGridHostWindow *window)
++{
++    if (window != NULL) {
++        SDL_RaiseWindow((SDL_Window *)window);
++    }
++}
++
++void xgrid_host_window_set_title(XGridHostWindow *window, const char *title)
++{
++    if (window != NULL) {
++        SDL_SetWindowTitle((SDL_Window *)window, title);
++    }
++}
++
++bool xgrid_host_window_set_fullscreen(XGridHostWindow *window, bool fullscreen)
++{
++    return window != NULL &&
++           SDL_SetWindowFullscreen((SDL_Window *)window, fullscreen);
++}
++
+ static SDL_GLContext m_context;
+ static QemuSemaphore display_init_sem;
+ static QemuSemaphore display_shutdown_sem;
+@@ -124,6 +378,19 @@ static QemuThread vblank_thread;
+ static bool qemu_exiting;
+ static int exit_status;
+ 
++/*
++ * Set by xgrid_core_start(): the process owns the UI, so this run must not
++ * show modal dialogs and must report a startup failure to its caller instead
++ * of terminating the host.
++ */
++static bool xemu_library_mode;
++static bool xemu_stop_requested;
++
++bool xemu_is_library_mode(void)
++{
++    return xemu_library_mode;
++}
++
+ void tcg_register_init_ctx(void); // tcg.c
+ 
+ #if DEBUG_XEMU_C
+@@ -131,7 +398,7 @@ static uint64_t lock_held_acc;
+ static uint64_t lock_start;
+ #endif
+ 
+-void xemu_main_loop_lock(void)
++static void xemu_main_loop_lock(void)
+ {
+     qemu_mutex_lock_main_loop();
+     bql_lock();
+@@ -140,7 +407,7 @@ void xemu_main_loop_lock(void)
+ #endif
+ }
+ 
+-void xemu_main_loop_unlock(void)
++static void xemu_main_loop_unlock(void)
+ {
+ #if DEBUG_XEMU_C
+     lock_held_acc += qemu_clock_get_ns(QEMU_CLOCK_REALTIME) - lock_start;
+@@ -149,9 +416,23 @@ void xemu_main_loop_unlock(void)
+     qemu_mutex_unlock_main_loop();
+ }
+ 
+-SDL_Window *xemu_get_window(void)
++/*
++ * The shell asks for a screenshot through the ABI. The frame path owns the
++ * display texture, so the request is latched here and served after the next
++ * presented frame.
++ */
++static bool screenshot_pending;
++
++/*
++ * The GL present path hands the display texture back to the renderer one
++ * frame later. This fence covers the draw that samples it, so the mailbox is
++ * not released while the GPU may still be reading the texture.
++ */
++static GLsync g_present_sync;
++
++void xemu_request_screenshot(void)
+ {
+-    return m_window;
++    screenshot_pending = true;
+ }
+ 
+ static struct xemu_console *get_scon_from_window(uint32_t window_id)
+@@ -326,14 +607,43 @@ static void toggle_full_screen(struct xemu_console *scon)
+     set_full_screen(scon, !gui_fullscreen);
+ }
+ 
+-void xemu_toggle_fullscreen(void)
++bool xemu_request_fullscreen(int mode)
+ {
+-    toggle_full_screen(&scon_list[0]);
++    if (mode < XEMU_FULLSCREEN_TOGGLE || mode > XEMU_FULLSCREEN_LEAVE) {
++        return false;
++    }
++
++    qatomic_set(&gui_fullscreen_request, mode);
++    return true;
+ }
+ 
+-int xemu_is_fullscreen(void)
++static void apply_fullscreen_request(void)
+ {
+-    return gui_fullscreen;
++    int mode = qatomic_xchg(&gui_fullscreen_request, -1);
++
++    if (mode < XEMU_FULLSCREEN_TOGGLE || mode > XEMU_FULLSCREEN_LEAVE ||
++        num_outputs <= 0 || scon_list == NULL ||
++        scon_list[0].real_window == NULL) {
++        return;
++    }
++
++    switch (mode) {
++    case XEMU_FULLSCREEN_TOGGLE:
++        toggle_full_screen(&scon_list[0]);
++        break;
++    case XEMU_FULLSCREEN_ENTER:
++        if (!gui_fullscreen) {
++            toggle_full_screen(&scon_list[0]);
++        }
++        break;
++    case XEMU_FULLSCREEN_LEAVE:
++        if (gui_fullscreen) {
++            toggle_full_screen(&scon_list[0]);
++        }
++        break;
++    default:
++        break;
++    }
+ }
+ 
+ static int get_mod_state(void)
+@@ -361,6 +671,8 @@ static void process_key(struct xemu_console *scon, SDL_KeyboardEvent *ev)
+     qkbd_state_key_event(scon->kbd, qcode, ev->type == SDL_EVENT_KEY_DOWN);
+ }
+ 
++static bool xgrid_speed_key_down;
++
+ static void handle_keydown(SDL_Event *ev)
+ {
+     int win;
+@@ -369,6 +681,34 @@ static void handle_keydown(SDL_Event *ev)
+     int gui_key_modifier_pressed = get_mod_state();
+     int gui_keysym = 0;
+ 
++    /*
++     * XGrid: Space is reserved for fast-forward. The shell normally receives
++     * it, but the core's own window also gets it when it has focus (standalone
++     * launches, Linux/macOS and a focusable Chihiro picture). Toggle the same
++     * 1x/4x pace and consume the key so the guest never sees it.
++     */
++    if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_SPACE) {
++        if (!ev->key.repeat) {
++            xemu_request_speed_multiplier(xemu_get_speed_multiplier() > 1
++                                              ? 1
++                                              : 4);
++            xgrid_speed_key_down = true;
++        }
++        return;
++    }
++
++    /*
++     * XGrid: the shell normally owns F11, but the core window receives the
++     * key when it has focus (separate-window launches). Toggle the same
++     * fullscreen state the WINDOW_FULLSCREEN command changes.
++     */
++    if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_F11) {
++        if (!ev->key.repeat) {
++            toggle_full_screen(scon);
++        }
++        return;
++    }
++
+     if (!scon->ignore_hotkeys && gui_key_modifier_pressed && !ev->key.repeat) {
+         switch (ev->key.scancode) {
+         case SDL_SCANCODE_2:
+@@ -426,6 +766,11 @@ static void handle_keyup(SDL_Event *ev)
+     struct xemu_console *scon = get_scon_from_window(ev->key.windowID);
+     if (!scon) return;
+ 
++    if (xgrid_speed_key_down && ev->key.scancode == SDL_SCANCODE_SPACE) {
++        xgrid_speed_key_down = false;
++        return;
++    }
++
+     scon->ignore_hotkeys = false;
+     process_key(scon, &ev->key);
+ }
+@@ -696,6 +1041,22 @@ static void xb_surface_gl_create_texture(DisplaySurface *surface)
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+ }
+ 
++static uint32_t xgrid_frame_format_from_pixman(pixman_format_code_t format)
++{
++    switch (format) {
++    case PIXMAN_BE_b8g8r8x8:
++    case PIXMAN_BE_b8g8r8a8:
++        return XGRID_FRAME_FORMAT_BGRA8;
++    case PIXMAN_BE_x8r8g8b8:
++    case PIXMAN_BE_a8r8g8b8:
++        return XGRID_FRAME_FORMAT_RGBA8;
++    case PIXMAN_r5g6b5:
++        return XGRID_FRAME_FORMAT_RGB565;
++    default:
++        return XGRID_FRAME_FORMAT_UNKNOWN;
++    }
++}
++
+ static bool xb_console_gl_check_format(DisplayChangeListener *dcl,
+                                        pixman_format_code_t format)
+ {
+@@ -762,7 +1123,7 @@ static void vblank_timer_callback(void *opaque)
+ 
+     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+     process_vblank(scon);
+-    timer_mod_ns(vblank_timer, now + vblank_interval_ns);
++    timer_mod_ns(vblank_timer, now + vblank_interval_current_ns());
+ }
+ 
+ static void *vblank_timer_thread(void *opaque)
+@@ -772,13 +1133,14 @@ static void *vblank_timer_thread(void *opaque)
+ 
+     while (!qatomic_read(&qemu_exiting)) {
+         // Schedule next vblank at fixed interval (absolute deadline)
+-        next_vblank += vblank_interval_ns;
++        int64_t interval_ns = vblank_interval_current_ns();
++        next_vblank += interval_ns;
+ 
+         // Wait until deadline
+         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+         if (now < next_vblank) {
+             SDL_DelayPrecise(next_vblank - now);
+-        } else if (now > next_vblank + vblank_interval_ns) {
++        } else if (now > next_vblank + interval_ns) {
+             // We've fallen behind by more than one frame, reset to avoid
+             // rapid-fire catch-up
+             next_vblank = now;
+@@ -814,18 +1176,216 @@ static void report_stats(void)
+ }
+ #endif
+ 
++/*
++ * XGrid presentation pacing.
++ *
++ * The guest's vblank thread decides when new guest frames exist; this loop
++ * decides how often the core presents the latest one. Without a limit the
++ * historical behavior is kept: every loop iteration presents. With a limit the
++ * loop waits for the next deadline, and frame skipping can drop a missed
++ * backlog so a slow host is not presented a burst of stale frames.
++ *
++ * The limit scales with fast-forward: a 60 fps choice presents up to 240 fps at
++ * 4x so fast-forward still looks like fast-forward instead of a 60 fps slideshow.
++ */
++static int64_t present_next_ns;
++static int64_t present_interval_ns;
++
++static int64_t present_target_interval_ns(int limit)
++{
++    int speed = qatomic_read(&xemu_speed_multiplier);
++    int64_t effective = (int64_t)limit * (speed > 0 ? speed : 1);
++
++    if (effective <= 0) {
++        return 0;
++    }
++    if (effective > 1000) {
++        effective = 1000;
++    }
++
++    return 1000000000LL / effective;
++}
++
++static void present_reconfigure(int64_t interval_ns)
++{
++    if (interval_ns == present_interval_ns) {
++        return;
++    }
++
++    present_interval_ns = interval_ns;
++    present_next_ns = 0;
++}
++
++static int64_t present_delay_ns(int64_t now)
++{
++    if (present_interval_ns <= 0) {
++        return 0;
++    }
++    if (present_next_ns == 0) {
++        present_next_ns = now;
++    }
++
++    return present_next_ns > now ? present_next_ns - now : 0;
++}
++
++static bool present_due(int64_t now)
++{
++    if (present_interval_ns <= 0) {
++        return true;
++    }
++    if (present_next_ns == 0) {
++        present_next_ns = now;
++    }
++    if (now < present_next_ns) {
++        return false;
++    }
++
++    if (now > present_next_ns) {
++        uint64_t late_us = (uint64_t)(now - present_next_ns) / 1000u;
++        xgrid_present_note_late((uint32_t)MIN(late_us, UINT32_MAX));
++    }
++
++    /*
++     * More than one whole interval late means the host missed a frame. With
++     * skipping on, move the deadline to now and drop the backlog; otherwise
++     * leave it in the past so the next iterations catch up immediately.
++     */
++    if (xgrid_present_frame_skip() &&
++        now - present_next_ns >= present_interval_ns) {
++        present_next_ns = now;
++    }
++
++    return true;
++}
++
++static void present_advance(int64_t now)
++{
++    if (present_interval_ns <= 0) {
++        present_next_ns = 0;
++        return;
++    }
++
++    present_next_ns += present_interval_ns;
++
++    if (xgrid_present_frame_skip() && present_next_ns < now) {
++        present_next_ns = now + present_interval_ns;
++    }
++}
++
++/*
++ * The core-owned sink. It dispatches by frame kind: GL frames go through the
++ * GL filter/present pass, Vulkan frames through the Vulkan presenter. The
++ * render loop does not change when a backend is added.
++ */
++static bool xemu_frame_sink_present(void *opaque,
++                                    const XGridFrameSurface *frame, int width,
++                                    int height, bool flip)
++{
++    (void)opaque;
++
++    if (frame == NULL) {
++        return false;
++    }
++
++    if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
++        return xemu_vk_present_frame(frame, width, height, flip);
++    }
++
++    if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
++        return false;
++    }
++
++    xemu_present_frame((GLuint)frame->handle, width, height, flip);
++    return true;
++}
++
++static bool xemu_frame_sink_screenshot(void *opaque,
++                                       const XGridFrameSurface *frame,
++                                       bool flip)
++{
++    (void)opaque;
++
++    if (frame == NULL) {
++        return false;
++    }
++
++    if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
++        return xemu_vk_present_screenshot(frame, flip);
++    }
++
++    if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
++        return false;
++    }
++
++    xemu_present_save_screenshot((GLuint)frame->handle, flip);
++    return true;
++}
++
++static uint8_t *xemu_frame_sink_read_rgb(void *opaque,
++                                         const XGridFrameSurface *frame,
++                                         bool flip, int *width, int *height)
++{
++    (void)opaque;
++
++    if (frame == NULL) {
++        return NULL;
++    }
++
++    if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
++        return xemu_vk_present_read_rgb(frame, flip, width, height);
++    }
++
++    if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
++        return NULL;
++    }
++
++    return xemu_present_read_rgb((GLuint)frame->handle, flip, width, height);
++}
++
++static const XGridFrameSink g_xemu_frame_sink = {
++    .version = XGRID_FRAME_SINK_VERSION,
++    .present = xemu_frame_sink_present,
++    .save_screenshot = xemu_frame_sink_screenshot,
++    .read_rgb = xemu_frame_sink_read_rgb,
++};
++
+ /**
+  * Renders the main interface. Usually called from the main thread,
+  * but may sometimes be called from another thread.
++ *
++ * Returns true when the picture was presented. A concurrent render (the
++ * resize/expose watch) reports false so the pacer still owns the deadline.
+  */
+-static void gl_render_frame(struct xemu_console *scon)
++static bool gl_render_frame(struct xemu_console *scon)
+ {
+     static bool rendering;
+     if (qatomic_xchg(&rendering, true) || qatomic_read(&qemu_exiting)) {
+-        return;
++        return false;
+     }
+ 
+-    SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
++    if (g_present_sync != NULL) {
++        if (scon->winctx == NULL) {
++            glDeleteSync(g_present_sync);
++            g_present_sync = NULL;
++            nv2a_release_framebuffer_surface();
++        } else {
++            GLenum status;
++
++            SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
++            status =
++                glClientWaitSync(g_present_sync, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
++            if (status == GL_ALREADY_SIGNALED ||
++                status == GL_CONDITION_SATISFIED || status == GL_WAIT_FAILED) {
++                glDeleteSync(g_present_sync);
++                g_present_sync = NULL;
++                nv2a_release_framebuffer_surface();
++            } else {
++                /* The previous present is still sampling the texture. */
++                qatomic_set(&rendering, false);
++                return false;
++            }
++        }
++    }
+ 
+     bool flip_required = false;
+     bool release_surface_texture = false;
+@@ -840,31 +1400,85 @@ static void gl_render_frame(struct xemu_console *scon)
+      * the guest code isn't using HW accelerated rendering, but just blitting
+      * to the framebuffer, fall back to the VGA path.
+      */
+-    GLuint tex = nv2a_get_framebuffer_surface();
++    XGridFrameSurface frame_surface;
++    bool have_surface = nv2a_get_framebuffer_surface(&frame_surface);
++    bool vulkan_frame =
++        have_surface && frame_surface.kind == XGRID_FRAME_KIND_VULKAN_IMAGE;
++    GLuint tex = (have_surface && !vulkan_frame) ? (GLuint)frame_surface.handle
++                                                 : 0;
+ 
+-    ASSERT_NO_GL_ERROR();
++    /*
++     * A Vulkan launch can still hit the VGA/2D path before the guest uses a
++     * 3D surface. Upload that frame through the Vulkan backend instead of
++     * falling back to a GL texture and the GL presenter.
++     */
++    if (!vulkan_frame && !have_surface && scon->surface != NULL &&
++        g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN) {
++        XGridFrameSurface source;
++        xgrid_frame_surface_init(&source);
++        source.kind = XGRID_FRAME_KIND_MEMORY;
++        source.format =
++            xgrid_frame_format_from_pixman(surface_format(scon->surface));
++        source.width = surface_width(scon->surface);
++        source.height = surface_height(scon->surface);
++        source.stride = surface_stride(scon->surface);
++        source.size = (size_t)source.stride * source.height;
++        source.memory = surface_data(scon->surface);
++        if (source.format != XGRID_FRAME_FORMAT_UNKNOWN &&
++            nv2a_present_vga_frame(&source, &frame_surface)) {
++            vulkan_frame = true;
++            flip_required = true;
++        }
++    }
+ 
+-    if (tex == 0) {
+-        xemu_main_loop_lock();
+-        // FIXME: Don't upload if notdirty
+-        xb_surface_gl_create_texture(scon->surface);
+-        tex = scon->surface->texture;
+-        scon->surface->texture = 0;
+-        flip_required = true;
+-        release_surface_texture = true;
+-        xemu_main_loop_unlock();
++    if (!vulkan_frame && scon->winctx == NULL) {
++        /* A Vulkan launch must never enter the GL path without a context. */
++        nv2a_release_framebuffer_surface();
++        qatomic_set(&rendering, false);
++        return false;
+     }
+ 
++    if (!vulkan_frame) {
++        SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
++        ASSERT_NO_GL_ERROR();
++
++        if (tex == 0) {
++            xemu_main_loop_lock();
++            // FIXME: Don't upload if notdirty
++            xb_surface_gl_create_texture(scon->surface);
++            tex = scon->surface->texture;
++            scon->surface->texture = 0;
++            flip_required = true;
++            release_surface_texture = true;
++            xemu_main_loop_unlock();
++        }
++
++        if (frame_surface.kind == XGRID_FRAME_KIND_NONE) {
++            /* The VGA fallback is a plain GL texture as well. */
++            frame_surface.kind = XGRID_FRAME_KIND_GL_TEXTURE;
++            frame_surface.handle = (intptr_t)tex;
++        }
++
++        /*
++         * A clear only covers the scissor rectangle and only writes enabled
++         * color channels. The HUD and guest paths leave both in arbitrary
++         * states, and a native presentation target that is only partly
++         * cleared shows whatever the driver left in it. Reset the full-target
++         * state before the clear so every presented frame starts from a known
++         * opaque black surface.
++         */
++        glDisable(GL_SCISSOR_TEST);
++        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++
+ #ifdef _WIN32
+-    if (win32_dxgi_present_is_active()) {
+-        win32_dxgi_present_begin_frame();
+-    }
++        if (win32_dxgi_present_is_active()) {
++            win32_dxgi_present_begin_frame();
++        }
+ #endif
+ 
+-    glClearColor(0, 0, 0, 0);
+-    glClear(GL_COLOR_BUFFER_BIT);
+-    xemu_snapshots_set_framebuffer_texture(tex, flip_required);
+-    xemu_hud_set_framebuffer_texture(tex, flip_required);
++        glClearColor(0, 0, 0, 1);
++        glClear(GL_COLOR_BUFFER_BIT);
++    }
+ 
+     /* FIXME: Finer locking. Event handlers in segments of the code expect
+      * to be running on the main thread with the BQL. For now, acquire the
+@@ -872,41 +1486,132 @@ static void gl_render_frame(struct xemu_console *scon)
+      * possible lengthy blocking (for vsync).
+      */
+     xemu_main_loop_lock();
+-    xemu_hud_update();
+-    xemu_main_loop_unlock();
++    int present_w = 0, present_h = 0;
++    SDL_GetWindowSizeInPixels(m_window, &present_w, &present_h);
++    bool take_screenshot = screenshot_pending;
++    if (take_screenshot) {
++        screenshot_pending = false;
++    }
++    if (vulkan_frame) {
++        /*
++         * Keep the BQL off the Vulkan present. The guest keeps running while
++         * the sink waits for the GPU; the frame mailbox holds the display
++         * image, so the renderer cannot overwrite it meanwhile.
++         */
++        xemu_main_loop_unlock();
++        if (present_w > 0 && present_h > 0) {
++            (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
++                                           flip_required);
++        }
++        if (take_screenshot) {
++            (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
++        }
++    } else {
++        if (present_w > 0 && present_h > 0) {
++            (void)xgrid_frame_sink_present(&frame_surface, present_w, present_h,
++                                           flip_required);
++        }
++        if (take_screenshot) {
++            (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
++        }
++        xemu_main_loop_unlock();
++    }
+ 
+-    xemu_hud_render();
+-    glFinish();
++    /*
++     * Recording and instant replay sample the same core-owned picture as a
++     * screenshot. The BQL is already released and the GL context is current.
++     * The recorder rate-limits the sample, so the readback only happens when a
++     * frame will actually be encoded.
++     */
++    if (xgrid_record_wants_frame()) {
++        int record_width = 0;
++        int record_height = 0;
++        uint8_t *record_rgb =
++            xgrid_frame_sink_read_rgb(&frame_surface, flip_required,
++                                      &record_width, &record_height);
++        if (record_rgb != NULL) {
++            (void)xgrid_record_add_frame(record_rgb, record_width,
++                                         record_height, 0);
++            g_free(record_rgb);
++        }
++    }
+ 
+     if (release_surface_texture) {
+         glDeleteTextures(1, &tex);
+     }
+ 
+-    nv2a_release_framebuffer_surface();
++    if (xgrid_display_enabled()) {
++        if (vulkan_frame) {
++            uint32_t sink_w = 0, sink_h = 0;
++            uint8_t *sink_pixels =
++                xemu_vk_present_read_pixels(&frame_surface, &sink_w, &sink_h);
++            if (sink_pixels != NULL) {
++                xgrid_display_publish_rgba(sink_pixels, sink_w, sink_h,
++                                           sink_w * 4);
++                g_free(sink_pixels);
++            }
++        } else {
++            int sink_w = 0, sink_h = 0;
++            SDL_GetWindowSizeInPixels(m_window, &sink_w, &sink_h);
++            if (sink_w > 0 && sink_h > 0) {
++                uint8_t *sink_pixels = g_malloc((size_t)sink_w * sink_h * 4);
++                glPixelStorei(GL_PACK_ALIGNMENT, 4);
++                glReadPixels(0, 0, sink_w, sink_h, GL_BGRA, GL_UNSIGNED_BYTE,
++                             sink_pixels);
++                xgrid_display_publish(sink_pixels, (uint32_t)sink_w,
++                                      (uint32_t)sink_h, (uint32_t)sink_w * 4);
++                g_free(sink_pixels);
++            }
++        }
++    }
+ 
+-#ifdef _WIN32
+-    if (win32_dxgi_present_is_active()) {
+-        win32_dxgi_present_end_frame(g_config.display.window.vsync);
+-    } else {
+-        static bool warned = false;
+-        if (!warned) {
+-            fprintf(stderr,
+-                    "win32_dxgi present failed or unavailable, falling back to "
+-                    "SDL_GL_SwapWindow\n");
+-            warned = true;
++    /*
++     * Keep the frame mailbox held through the headless readback. For GL,
++     * release it on the frame after the present draw's fence signals instead
++     * of draining the whole context with glFinish().
++     */
++    bool defer_release = false;
++    if (!vulkan_frame && scon->winctx != NULL) {
++        SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
++        g_present_sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++        if (g_present_sync != NULL) {
++            glFlush();
++            defer_release = true;
+         }
+-        SDL_GL_SwapWindow(scon->real_window);
+     }
++    if (!defer_release) {
++        nv2a_release_framebuffer_surface();
++    }
++
++    if (!vulkan_frame) {
++#ifdef _WIN32
++        if (win32_dxgi_present_is_active()) {
++            win32_dxgi_present_end_frame(g_config.display.window.vsync);
++        } else {
++            static bool warned = false;
++            if (!warned && !xemu_vk_present_requested()) {
++                fprintf(stderr,
++                        "win32_dxgi present failed or unavailable, falling back "
++                        "to SDL_GL_SwapWindow\n");
++                warned = true;
++            }
++            SDL_GL_SwapWindow(scon->real_window);
++        }
+ #else
+-    SDL_GL_SwapWindow(scon->real_window);
++        SDL_GL_SwapWindow(scon->real_window);
+ #endif
+-    ASSERT_NO_GL_ERROR();
++    }
++    if (!vulkan_frame) {
++        ASSERT_NO_GL_ERROR();
++    }
+ 
++    xgrid_core_stats_tick();
+     qatomic_set(&rendering, false);
+ 
+ #if DEBUG_XEMU_C
+     report_stats();
+ #endif
++    return true;
+ }
+ 
+ static bool event_watch_callback(void *userdata, SDL_Event *event)
+@@ -940,24 +1645,16 @@ static void poll_events(struct xemu_console *scon)
+     SDL_Event ev1, *ev = &ev1;
+     bool allow_close = true;
+ 
+-    int kbd = 0, mouse = 0;
+-    xemu_hud_should_capture_kbd_mouse(&kbd, &mouse);
+-
+     while (SDL_PollEvent(ev)) {
+         xemu_main_loop_lock();
+ 
+-        // HUD must process events first so that if a controller is detached,
+-        // a latent rebind request can cancel before the state is freed
+-        xemu_hud_process_sdl_events(ev);
+         xemu_input_process_sdl_events(ev);
+ 
+         switch (ev->type) {
+         case SDL_EVENT_KEY_DOWN:
+-            if (kbd) break;
+             handle_keydown(ev);
+             break;
+         case SDL_EVENT_KEY_UP:
+-            if (kbd) break;
+             handle_keyup(ev);
+             break;
+         case SDL_EVENT_QUIT:
+@@ -970,16 +1667,13 @@ static void poll_events(struct xemu_console *scon)
+             }
+             break;
+         case SDL_EVENT_MOUSE_MOTION:
+-            if (mouse) break;
+             handle_mousemotion(ev);
+             break;
+         case SDL_EVENT_MOUSE_BUTTON_DOWN:
+         case SDL_EVENT_MOUSE_BUTTON_UP:
+-            if (mouse) break;
+             handle_mousebutton(ev);
+             break;
+         case SDL_EVENT_MOUSE_WHEEL:
+-            if (mouse) break;
+             handle_mousewheel(ev);
+             break;
+         case SDL_EVENT_WINDOW_FIRST ... SDL_EVENT_WINDOW_LAST:
+@@ -997,8 +1691,19 @@ static void poll_events(struct xemu_console *scon)
+     xemu_main_loop_unlock();
+ }
+ 
+-static void display_very_early_init(DisplayOptions *o)
++static bool xemu_vk_window_requested(void)
+ {
++    /*
++     * The core opens its own top-level window. A Vulkan launch must not create
++     * a GL context at all.
++     */
++    return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN;
++}
++
++static bool display_very_early_init(DisplayOptions *o)
++{
++    nv2a_context_select_renderer();
++
+ #ifdef __linux__
+     /* SDL3 falls back to XWayland on compositors without fifo-v1 [1],
+      * breaking HiDPI. Swap may block when occluded, but the BQL is released
+@@ -1012,29 +1717,37 @@ static void display_very_early_init(DisplayOptions *o)
+     if (!SDL_Init(SDL_INIT_VIDEO)) {
+         fprintf(stderr, "Failed to initialize SDL video subsystem: %s\n",
+                 SDL_GetError());
+-        exit(1);
++        return false;
+     }
+ 
++#ifdef _WIN32
++    xgrid_speed_message_register();
++#endif
++
+ #ifdef SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR /* only available since SDL 2.0.8 */
+     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
+ #endif
+     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+ 
++    const bool vulkan_window = xemu_vk_window_requested();
++
+     // Initialize rendering context
+-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+-    SDL_GL_SetAttribute(
+-        SDL_GL_CONTEXT_PROFILE_MASK,
+-        SDL_GL_CONTEXT_PROFILE_CORE);
+-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+-
+-    char *title = g_strdup_printf("xemu | v%s"
++    if (!vulkan_window) {
++        SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
++        SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
++        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
++        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
++        SDL_GL_SetAttribute(
++            SDL_GL_CONTEXT_PROFILE_MASK,
++            SDL_GL_CONTEXT_PROFILE_CORE);
++        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
++    }
++
++    char *title = g_strdup_printf("XGridCore | v%s"
+ #ifdef XEMU_DEBUG_BUILD
+                                   " Debug"
+ #endif
+@@ -1074,7 +1787,16 @@ static void display_very_early_init(DisplayOptions *o)
+         window_height = min_window_height;
+     }
+ 
+-    SDL_WindowFlags window_flags = (SDL_WindowFlags)(SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
++    SDL_WindowFlags window_flags = (SDL_WindowFlags)(
++        (vulkan_window ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) |
++        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
++
++    /* A headless display-sink run keeps its window hidden; the product path
++     * opens a normal top-level game window the shell can focus. */
++    bool xgrid_hidden = xgrid_display_enabled();
++    if (xgrid_hidden) {
++        window_flags |= SDL_WINDOW_HIDDEN;
++    }
+ 
+     // Create main window
+     m_window = SDL_CreateWindow(
+@@ -1083,10 +1805,16 @@ static void display_very_early_init(DisplayOptions *o)
+     if (m_window == NULL) {
+         fprintf(stderr, "Failed to create main window: %s\n", SDL_GetError());
+         SDL_Quit();
+-        exit(1);
++        return false;
+     }
+     g_free(title);
++    /* The shell locates the separate game window by this exact title. */
++    SDL_SetWindowTitle(m_window, "XGridCore");
+     SDL_SetWindowMinimumSize(m_window, min_window_width, min_window_height);
++    if (xgrid_display_enabled()) {
++        /* The shell presents the picture; keep the context but hide the window. */
++        SDL_HideWindow(m_window);
++    }
+ 
+     const SDL_DisplayMode *disp_mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(m_window));
+     if (disp_mode && (disp_mode->w < window_width || disp_mode->h < window_height)) {
+@@ -1094,30 +1822,34 @@ static void display_very_early_init(DisplayOptions *o)
+         SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+     }
+ 
+-    m_context = SDL_GL_CreateContext(m_window);
++    if (!vulkan_window) {
++        m_context = SDL_GL_CreateContext(m_window);
+ 
+-    if (m_context != NULL && epoxy_gl_version() < 40) {
+-        SDL_GL_MakeCurrent(NULL, NULL);
+-        SDL_GL_DestroyContext(m_context);
+-        m_context = NULL;
+-    }
++        if (m_context != NULL && epoxy_gl_version() < 40) {
++            SDL_GL_MakeCurrent(NULL, NULL);
++            SDL_GL_DestroyContext(m_context);
++            m_context = NULL;
++        }
+ 
+-    if (m_context == NULL) {
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+-            "Unable to create OpenGL context",
+-            "Unable to create OpenGL context. This usually means the\r\n"
+-            "graphics device on this system does not support OpenGL 4.0.\r\n"
+-            "\r\n"
+-            "xemu cannot continue and will now exit.",
+-            m_window);
+-        SDL_DestroyWindow(m_window);
+-        SDL_Quit();
+-        exit(1);
++        if (m_context == NULL) {
++            if (!xemu_library_mode) {
++                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
++                    "Unable to create OpenGL context",
++                    "Unable to create OpenGL context. This usually means the\r\n"
++                    "graphics device on this system does not support OpenGL 4.0.\r\n"
++                    "\r\n"
++                    "xemu cannot continue and will now exit.",
++                    m_window);
++            }
++            SDL_DestroyWindow(m_window);
++            SDL_Quit();
++            return false;
++        }
+     }
+ 
+     int width, height, channels = 0;
+     stbi_set_flip_vertically_on_load(0);
+-    unsigned char *icon_data = stbi_load_from_memory(xemu_64x64_data, xemu_64x64_size, &width, &height, &channels, 4);
++    unsigned char *icon_data = stbi_load_from_memory(xgrid_icon_data, xgrid_icon_size, &width, &height, &channels, 4);
+     if (icon_data) {
+         SDL_Surface *icon = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, icon_data, width*4);
+         if (icon) {
+@@ -1129,27 +1861,42 @@ static void display_very_early_init(DisplayOptions *o)
+ 
+     fprintf(stderr, "CPU: %s\n", xemu_get_cpu_info());
+     fprintf(stderr, "OS_Version: %s\n", xemu_get_os_info());
+-    fprintf(stderr, "GL_VENDOR: %s\n", glGetString(GL_VENDOR));
+-    fprintf(stderr, "GL_RENDERER: %s\n", glGetString(GL_RENDERER));
+-    fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
+-    fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n", glGetString(GL_SHADING_LANGUAGE_VERSION));
++    if (m_context != NULL) {
++        fprintf(stderr, "GL_VENDOR: %s\n", glGetString(GL_VENDOR));
++        fprintf(stderr, "GL_RENDERER: %s\n", glGetString(GL_RENDERER));
++        fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
++        fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n",
++                glGetString(GL_SHADING_LANGUAGE_VERSION));
++    }
+ 
+-    // Initialize offscreen rendering context now
++    // Initialize the selected backend's early context now.
+     nv2a_context_init();
+-    SDL_GL_MakeCurrent(NULL, NULL);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(NULL, NULL);
++    }
++    return true;
+ }
+ 
+ static void display_early_init(DisplayOptions *o)
+ {
+     assert(o->type == DISPLAY_TYPE_XEMU);
+-    display_opengl = 1;
++    const bool vulkan_renderer =
++        g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN;
++    display_opengl = !vulkan_renderer;
+ 
+-    SDL_GL_MakeCurrent(m_window, m_context);
+-    SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(m_window, m_context);
++        SDL_GL_SetSwapInterval(g_config.display.window.vsync ? 1 : 0);
++    }
+ #ifdef _WIN32
+-    win32_dxgi_present_init(m_window);
++    if (!vulkan_renderer) {
++        win32_dxgi_present_init(xemu_get_host_window());
++    }
+ #endif
+-    xemu_hud_init(m_window, m_context);
++    if (!vulkan_renderer) {
++        xemu_present_init();
++    }
++    xgrid_frame_sink_register(&g_xemu_frame_sink);
+ }
+ 
+ static const DisplayChangeListenerOps dcl_gl_ops = {
+@@ -1166,7 +1913,9 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
+     int i;
+ 
+     assert(o->type == DISPLAY_TYPE_XEMU);
+-    SDL_GL_MakeCurrent(m_window, m_context);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(m_window, m_context);
++    }
+ 
+     gui_fullscreen = o->has_full_screen && o->full_screen;
+     gui_fullscreen |= g_config.display.window.fullscreen_on_startup;
+@@ -1218,11 +1967,15 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
+                            &scon_list[0], QEMU_THREAD_JOINABLE);
+     } else {
+         vblank_timer = timer_new_ns(QEMU_CLOCK_REALTIME, vblank_timer_callback, &scon_list[0]);
+-        timer_mod_ns(vblank_timer, qemu_clock_get_ns(QEMU_CLOCK_REALTIME) + vblank_interval_ns);
++        timer_mod_ns(vblank_timer,
++                     qemu_clock_get_ns(QEMU_CLOCK_REALTIME) +
++                         vblank_interval_current_ns());
+     }
+ 
+     /* Tell main thread to go ahead and create the app and enter the run loop */
+-    SDL_GL_MakeCurrent(NULL, NULL);
++    if (m_context != NULL) {
++        SDL_GL_MakeCurrent(NULL, NULL);
++    }
+     qemu_sem_post(&display_init_sem);
+ }
+ 
+@@ -1233,11 +1986,30 @@ static void display_finalize(void)
+     }
+ 
+     SDL_RemoveEventWatch(event_watch_callback, &scon_list[0]);
++    xemu_vk_present_cleanup();
+ #ifdef _WIN32
+     win32_dxgi_present_cleanup();
+ #endif
+-    SDL_GL_MakeCurrent(NULL, NULL);
+-    SDL_GL_DestroyContext(m_context);
++    if (m_context != NULL) {
++        if (g_present_sync != NULL) {
++            SDL_GL_MakeCurrent(m_window, m_context);
++            glClientWaitSync(g_present_sync, GL_SYNC_FLUSH_COMMANDS_BIT,
++                             1000000000);
++            glDeleteSync(g_present_sync);
++            g_present_sync = NULL;
++        }
++        nv2a_release_framebuffer_surface();
++        xemu_present_cleanup();
++        SDL_GL_MakeCurrent(NULL, NULL);
++        SDL_GL_DestroyContext(m_context);
++        m_context = NULL;
++    }
++#if defined(__APPLE__)
++    if (m_metal_view != NULL) {
++        SDL_Metal_DestroyView(m_metal_view);
++        m_metal_view = NULL;
++    }
++#endif
+     SDL_DestroyWindow(m_window);
+     SDL_Quit();
+ }
+@@ -1310,7 +2082,7 @@ static void setup_nvidia_profile(void)
+ 
+     if (nvapi_init()) {
+         nvapi_setup_profile((NvApiProfileOpts){
+-            .profile_name = L"xemu",
++            .profile_name = L"XGridCore",
+             .executable_name = exe_name,
+             .threaded_optimization = false,
+             .present_method = OGL_CPL_PREFER_DXPRESENT_PREFER_DISABLED,
+@@ -1322,19 +2094,17 @@ static void setup_nvidia_profile(void)
+ 
+ static void init_sdl_app_metadata(void)
+ {
+-    SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, "xemu");
++    SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, "XGridCore");
+     SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_VERSION_STRING,
+                                xemu_version);
+     SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_IDENTIFIER_STRING,
+-                               "app.xemu.xemu");
++                               "app.xgrid.xgridcore");
+     SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_URL_STRING,
+-                               "https://xemu.app");
++                               "https://github.com/purelogiccode/XGrid");
+ }
+ 
+ int main(int argc, char **argv)
+ {
+-    QemuThread thread;
+-
+     setlocale(LC_NUMERIC, "C");
+ 
+ #ifdef _WIN32
+@@ -1349,33 +2119,163 @@ int main(int argc, char **argv)
+         }
+     } else {
+         // Launched without a console. Redirect stdout and stderr to a log file.
+-        HANDLE logfile = CreateFileA("xemu.log",
++        HANDLE logfile = CreateFileA("xgrid.log",
+             GENERIC_WRITE, FILE_SHARE_WRITE|FILE_SHARE_READ,
+             NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+         if (logfile != INVALID_HANDLE_VALUE) {
+-            freopen("xemu.log", "a", stdout);
+-            freopen("xemu.log", "a", stderr);
++            freopen("xgrid.log", "a", stdout);
++            freopen("xgrid.log", "a", stderr);
+         }
+     }
+ 
+     _set_error_mode(_OUT_TO_STDERR);
+ #endif
+ 
++    return xemu_run(argc, argv, false);
++}
++
++static int xgrid_settings_clamp(int value, int minimum, int maximum)
++{
++    return value < minimum ? minimum : value > maximum ? maximum : value;
++}
++
++/*
++ * TOML is the persisted layer. Only keys the file actually stores are fed;
++ * everything else falls through to the built-in default.
++ */
++static void xgrid_settings_load_toml(void)
++{
++    const struct display *display = &g_config.display;
++
++    xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
++                      display->filtering == CONFIG_DISPLAY_FILTERING_LINEAR
++                          ? XGRID_FILTER_BILINEAR
++                          : XGRID_FILTER_NEAREST,
++                      XGRID_SETTING_TOML);
++    xgrid_setting_set(XGRID_SETTING_PRESENT_BRIGHTNESS,
++                      xgrid_settings_clamp(display->color.brightness,
++                                           XGRID_COLOR_MIN, XGRID_COLOR_MAX),
++                      XGRID_SETTING_TOML);
++    xgrid_setting_set(XGRID_SETTING_PRESENT_CONTRAST,
++                      xgrid_settings_clamp(display->color.contrast,
++                                           XGRID_COLOR_MIN, XGRID_COLOR_MAX),
++                      XGRID_SETTING_TOML);
++    xgrid_setting_set(XGRID_SETTING_PRESENT_SATURATION,
++                      xgrid_settings_clamp(display->color.saturation,
++                                           XGRID_COLOR_MIN, XGRID_COLOR_MAX),
++                      XGRID_SETTING_TOML);
++    xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA,
++                      xgrid_settings_clamp(display->color.gamma,
++                                           XGRID_GAMMA_MIN, XGRID_GAMMA_MAX),
++                      XGRID_SETTING_TOML);
++    xgrid_setting_set(XGRID_SETTING_PRESENT_INTEGER_SCALE,
++                      display->geometry.integer_scale ? 1 : 0,
++                      XGRID_SETTING_TOML);
++    xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN,
++                      xgrid_settings_clamp(display->geometry.overscan, 0,
++                                           XGRID_OVERSCAN_MAX),
++                      XGRID_SETTING_TOML);
++}
++
++/*
++ * `-xgrid-config key=value` is the launch-argument layer, one generic option
++ * for every runtime setting. The pair is removed from argv before QEMU parses
++ * the command line, like -config_path.
++ */
++static void xgrid_settings_parse_arguments(int argc, char **argv)
++{
++    for (int i = 1; i < argc; i++) {
++        XGridSettingKey key;
++        int value;
++
++        if (argv[i] == NULL || strcmp(argv[i], "-xgrid-config") != 0) {
++            continue;
++        }
++
++        if (i + 1 < argc && argv[i + 1] != NULL) {
++            const char *argument = argv[i + 1];
++
++            if (!xgrid_setting_parse(argument, &key, &value) ||
++                !xgrid_setting_set(key, value, XGRID_SETTING_LAUNCH)) {
++                char message[XGRID_EVENT_MESSAGE_MAX];
++
++                fprintf(stderr, "xgrid: ignoring settings argument '%s'\n",
++                        argument);
++                g_snprintf(message, sizeof(message),
++                           "ignoring settings argument '%s'", argument);
++                xgrid_event_emit(XGRID_EVENT_LOG, XGRID_EVENT_WARNING,
++                                 "config", 0, message);
++            }
++            argv[i + 1] = NULL;
++        }
++        argv[i] = NULL;
++    }
++}
++
++/*
++ * Runs one machine to completion. `main` calls it for the standalone binary;
++ * xgrid_core_start() calls it from the shell's process. QEMU's global state is
++ * single-use, so a process may call this exactly once.
++ */
++typedef struct XemuRunState {
++    int argc;
++    char **argv;
++    bool library_mode;
++    bool display_initialized;
++    bool thread_created;
++    bool standalone_live;
++    bool control_started;
++    bool stop_sent;
++    int exit_status;
++    QemuThread thread;
++    struct xemu_console *scon;
++} XemuRunState;
++
++static bool xemu_lifecycle_parse(void *opaque, char *error, size_t size)
++{
++    XemuRunState *state = opaque;
++    char policy_error[256];
++    XGridContext *context;
++
++    xemu_library_mode = state->library_mode;
++
++    context = xgrid_context_ensure(policy_error, sizeof(policy_error));
++    if (context == NULL) {
++        snprintf(error, size, "%s", policy_error);
++        return false;
++    }
++
++    if (!xgrid_context_machine_claimed(context) &&
++        !xgrid_context_claim_machine(context, policy_error,
++                                     sizeof(policy_error))) {
++        xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
++                              XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
++                              policy_error);
++        snprintf(error, size, "%s", policy_error);
++        return false;
++    }
++    xgrid_context_set_machine_running(context, true);
++
++    xgrid_event_init();
++    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core",
++                     state->library_mode ? 1 : 0, "starting");
++
+     fprintf(stderr, "xemu_version: %s\n", xemu_version);
+     fprintf(stderr, "xemu_commit: %s\n", xemu_commit);
+     fprintf(stderr, "xemu_date: %s\n", xemu_date);
+ 
+     init_sdl_app_metadata();
+ 
+-    gArgc = argc;
+-    gArgv = argv;
++    gArgc = state->argc;
++    gArgv = state->argv;
+ 
+-    for (int i = 1; i < argc; i++) {
+-        if (argv[i] && strcmp(argv[i], "-config_path") == 0) {
+-            argv[i] = NULL;
+-            if (i < argc - 1 && argv[i+1]) {
+-                xemu_settings_set_path(argv[i+1]);
+-                argv[i+1] = NULL;
++    for (int i = 1; i < state->argc; i++) {
++        if (state->argv[i] != NULL &&
++            strcmp(state->argv[i], "-config_path") == 0) {
++            state->argv[i] = NULL;
++            if (i < state->argc - 1 && state->argv[i + 1] != NULL) {
++                xemu_settings_set_path(state->argv[i + 1]);
++                state->argv[i + 1] = NULL;
+             }
+             break;
+         }
+@@ -1383,14 +2283,31 @@ int main(int argc, char **argv)
+ 
+     if (!xemu_settings_load()) {
+         const char *err_msg = xemu_settings_get_error_message();
++
+         fprintf(stderr, "%s", err_msg);
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+-            "Failed to load xemu config file", err_msg,
+-            m_window);
++        if (!state->library_mode) {
++            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
++                "Failed to load xemu config file", err_msg,
++                m_window);
++        }
+         SDL_Quit();
+-        exit(1);
++        snprintf(error, size, "%s", err_msg);
++        return false;
+     }
+     atexit(xemu_settings_save);
++    return true;
++}
++
++static bool xemu_lifecycle_configure(void *opaque, char *error, size_t size)
++{
++    XemuRunState *state = opaque;
++
++    (void)error;
++    (void)size;
++
++    xgrid_settings_load_toml();
++    xgrid_settings_parse_arguments(state->argc, state->argv);
++    xgrid_setting_emit_all();
+ 
+ #ifdef _WIN32
+     if (g_config.display.setup_nvidia_profile) {
+@@ -1398,13 +2315,45 @@ int main(int argc, char **argv)
+     }
+ #endif
+ 
+-    display_very_early_init(NULL);
++    return true;
++}
++
++static bool xemu_lifecycle_create(void *opaque, char *error, size_t size)
++{
++    XemuRunState *state = opaque;
++
++    if (!display_very_early_init(NULL)) {
++        snprintf(error, size, "display initialization failed");
++        return false;
++    }
++    state->display_initialized = true;
+ 
+     qemu_sem_init(&display_init_sem, 0);
+     qemu_sem_init(&display_shutdown_sem, 0);
+-    qemu_thread_create(&thread, "qemu_main", qemu_main,
++    qemu_thread_create(&state->thread, "qemu_main", qemu_main,
+                        NULL, QEMU_THREAD_JOINABLE);
++    state->thread_created = true;
+     qemu_sem_wait(&display_init_sem);
++    fprintf(stderr, "xgrid-core: machine ready\n");
++
++    /*
++     * The separate-process host opens a loopback control channel. The
++     * in-process path already calls the ABI directly and never starts this.
++     * A standalone run is also live for the core's own diagnostics overlay,
++     * which reads the same statistics without a host.
++     */
++    if (!state->library_mode) {
++        const char *control_file = getenv("XGRID_CONTROL_FILE");
++        const char *control_token = getenv("XGRID_CONTROL_TOKEN");
++
++        xgrid_core_standalone_started();
++        state->standalone_live = true;
++        if (control_file != NULL && control_file[0] != '\0' &&
++            control_token != NULL && control_token[0] != '\0') {
++            state->control_started =
++                xgrid_control_start(control_file, control_token);
++        }
++    }
+ 
+     gui_grab = 0;
+     if (gui_fullscreen) {
+@@ -1423,48 +2372,142 @@ int main(int argc, char **argv)
+     xemu_input_init();
+     xemu_main_loop_unlock();
+ 
+-    struct xemu_console *scon = &scon_list[0];
++    state->scon = &scon_list[0];
++    return true;
++}
++
++static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
++{
++    XemuRunState *state = opaque;
++    struct xemu_console *scon = state->scon;
++
++    (void)error;
++    (void)size;
++
+     while (!qatomic_read(&qemu_exiting)) {
++        if (!state->stop_sent && qatomic_read(&xemu_stop_requested)) {
++            state->stop_sent = true;
++            qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
++        }
++        apply_fullscreen_request();
+         poll_events(scon);
+-        gl_render_frame(scon);
++
++        /*
++         * Pace presentation from the core, never from the frontend. The
++         * guest keeps running at its own pace; the limit only decides how
++         * often the latest guest picture is sampled and presented.
++         */
++        int frame_limit = xgrid_present_frame_limit();
++        present_reconfigure(frame_limit > 0
++                                ? present_target_interval_ns(frame_limit)
++                                : 0);
++        int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
++        int64_t delay = present_delay_ns(now);
++        if (delay > 0) {
++            SDL_DelayPrecise(delay);
++            now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
++        }
++
++        if (present_due(now) && gl_render_frame(scon)) {
++            present_advance(now);
++        }
+     }
+-    qemu_sem_post(&display_shutdown_sem);
+-    qemu_thread_join(&thread);
+-    display_finalize();
+-    return exit_status;
++
++    return true;
+ }
+ 
+-void xemu_eject_disc(Error **errp)
++static bool xemu_lifecycle_stop(void *opaque, char *error, size_t size)
+ {
+-    Error *error = NULL;
++    XemuRunState *state = opaque;
+ 
+-    xbox_smc_eject_button();
+-    xemu_settings_set_string(&g_config.sys.files.dvd_path, "");
++    (void)error;
++    (void)size;
++
++    /*
++     * The display loop has exited, so no new MAIN command can be queued. Clear
++     * this before joining the control thread; a command already in flight is
++     * still bounded by the dispatcher timeout.
++     */
++    xgrid_context_set_machine_running(xgrid_context_current(), false);
+ 
+-    // Xbox software may request that the drive open, but do it now anyway
+-    qmp_eject("ide0-cd1", NULL, true, false, &error);
+-    if (error) {
+-        error_propagate(errp, error);
++    if (state->control_started) {
++        xgrid_control_stop();
+     }
++    if (state->standalone_live) {
++        xgrid_core_standalone_stopped();
++    }
++
++    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", exit_status,
++                     "stopped");
+ 
+-    xbox_smc_update_tray_state();
++    if (state->thread_created) {
++        qemu_sem_post(&display_shutdown_sem);
++        qemu_thread_join(&state->thread);
++    }
++    if (state->display_initialized) {
++        display_finalize();
++    }
++    state->exit_status = exit_status;
++    return true;
+ }
+ 
+-void xemu_load_disc(const char *path, Error **errp)
++int xemu_run(int argc, char **argv, bool library_mode)
+ {
+-    Error *error = NULL;
++    XemuRunState state = {
++        .argc = argc,
++        .argv = argv,
++        .library_mode = library_mode,
++        .exit_status = 1,
++    };
++    XGridLifecycleOps ops = {
++        .parse = xemu_lifecycle_parse,
++        .configure = xemu_lifecycle_configure,
++        .create = xemu_lifecycle_create,
++        .run = xemu_lifecycle_run,
++        .stop = xemu_lifecycle_stop,
++        .opaque = &state,
++    };
++    char error[256];
+ 
+-    // Ensure an eject sequence is always triggered so Xbox software reloads
+-    xbox_smc_eject_button();
+-    xemu_settings_set_string(&g_config.sys.files.dvd_path, "");
++    setlocale(LC_NUMERIC, "C");
++    xemu_library_mode = library_mode;
+ 
+-    qmp_blockdev_change_medium("ide0-cd1", NULL, path, "raw", false, false,
+-                               false, 0, &error);
+-    if (error) {
+-        error_propagate(errp, error);
+-    } else {
+-        xemu_settings_set_string(&g_config.sys.files.dvd_path, path);
++    /*
++     * One handler covers both hosts: an in-process core dies with the shell,
++     * and a separate-process core is gone before the shell can ask. The
++     * report goes to $XGRID_CRASH_DIR, or "dumps" in the working directory.
++     */
++    xgrid_crash_handler_install();
++
++    /*
++     * Build-time probe: list the audio drivers this binary actually
++     * registered. It must not initialize SDL/GL, so it runs before the
++     * display path. module_call_init registers the QOM type init functions
++     * that audio_driver_register() lives in.
++     */
++    if (!library_mode) {
++        for (int i = 1; i < argc; i++) {
++            if (argv[i] != NULL && strcmp(argv[i], "-audio-drivers") == 0) {
++                module_call_init(MODULE_INIT_QOM);
++                audio_help();
++                return 0;
++            }
++            if (argv[i] != NULL && strcmp(argv[i], "-renderers") == 0) {
++                pgraph_renderers_print();
++                return 0;
++            }
++        }
++    }
++
++    if (!xgrid_lifecycle_run(&ops, error, sizeof(error))) {
++        fprintf(stderr, "xgrid: %s\n", error[0] != '\0' ? error
++                                                         : "launch failed");
++        return 1;
+     }
+ 
+-    xbox_smc_update_tray_state();
++    return state.exit_status;
++}
++void xemu_request_shutdown(void)
++{
++    qatomic_set(&xemu_stop_requested, true);
+ }

@@ -20,6 +20,7 @@
 
 #include <epoxy/gl.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -32,6 +33,12 @@ void xemu_present_frame(GLuint tex, int width, int height, bool flip);
 
 /* Writes the current picture to the configured screenshot folder. */
 void xemu_present_save_screenshot(GLuint tex, bool flip);
+
+/*
+ * Copies the composed picture to a newly allocated top-down RGB8 buffer.
+ * The caller owns the buffer with g_free().
+ */
+uint8_t *xemu_present_read_rgb(GLuint tex, bool flip, int *width, int *height);
 
 #ifdef __cplusplus
 }

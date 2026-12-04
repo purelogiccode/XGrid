@@ -107,9 +107,13 @@ to the video duration in bounded blocks and writes a PCM track: QuickTime
 `sowt` in MP4 and an `auds` PCM stream in AVI. The monitor hook is patch-recorded
 in `xemu-patches/0041-core-recording-audio.patch`.
 
-The render hook is `xgrid_record_wants_frame()` in `ui/xui/main.cc`, which calls
-`RenderFramebufferToRgb()` from `ui/xui/gl-helpers.cc`. That helper refactors the
-existing screenshot readback so both paths sample the same composed texture.
+The render hook is in `ui/xemu.c`: after presentation, when
+`xgrid_record_wants_frame()` is due, the render loop asks the frame sink for a
+top-down RGB copy (`xgrid_frame_sink_read_rgb`) and passes it to
+`xgrid_record_add_frame()`. GL reads through `xemu_present_read_rgb()`
+(`RenderFramebufferToRgb`); Vulkan reads the display image through
+`xemu_vk_present_read_rgb()`. Both sample the same composed picture as a
+screenshot, and the shell never receives a pixel.
 
 ### EEPROM profile
 

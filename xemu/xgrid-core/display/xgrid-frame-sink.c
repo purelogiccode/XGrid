@@ -46,3 +46,19 @@ bool xgrid_frame_sink_screenshot(const XGridFrameSurface *frame, bool flip)
 
     return g_sink.save_screenshot(g_sink.opaque, frame, flip);
 }
+
+uint8_t *xgrid_frame_sink_read_rgb(const XGridFrameSurface *frame, bool flip,
+                                   int *width, int *height)
+{
+    if (width != NULL) {
+        *width = 0;
+    }
+    if (height != NULL) {
+        *height = 0;
+    }
+    if (frame == NULL || g_sink.read_rgb == NULL) {
+        return NULL;
+    }
+
+    return g_sink.read_rgb(g_sink.opaque, frame, flip, width, height);
+}

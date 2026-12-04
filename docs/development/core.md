@@ -419,11 +419,15 @@ filled size and layout version. The endpoint is written to the core log. The
 Activity page uses the original snapshot; the headless
 reports use the extended one. Older cores expose only the original snapshot.
 
-Recording and instant replay use the same core-owned picture. The render loop
-reads the composed texture back only when the configured sample is due. A build
-with x264 converts it to I420, encodes H.264 and appends the sample to an MP4;
-a build without x264 encodes JPEG with stb_image_write and appends it to an MJPEG
-AVI. The replay ring stores encoded samples from the same encoder:
+Recording and instant replay use the same core-owned picture. After
+presentation, when `xgrid_record_wants_frame()` is due, the render loop asks the
+frame sink for a top-down RGB copy (`xgrid_frame_sink_read_rgb`) and passes it
+to `xgrid_record_add_frame()`. GL reads through `xemu_present_read_rgb()`
+(`RenderFramebufferToRgb`); Vulkan reads the display image through
+`xemu_vk_present_read_rgb()`. The shell never receives a pixel. A build with
+x264 converts the frame to I420, encodes H.264 and appends the sample to an
+MP4; a build without x264 encodes JPEG with stb_image_write and appends it to an
+MJPEG AVI. The replay ring stores encoded samples from the same encoder:
 
 ```c
 const char *xgrid_core_record_extension(void);

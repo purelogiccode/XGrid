@@ -36,6 +36,15 @@ typedef struct XGridFrameSink {
     /** Writes the frame as a PNG screenshot when the sink supports it. */
     bool (*save_screenshot)(void *opaque, const XGridFrameSurface *frame,
                             bool flip);
+
+    /**
+     * Copies the frame to a newly allocated top-down RGB8 buffer.
+     *
+     * The buffer has three bytes per pixel and is owned by the caller, which
+     * frees it with g_free(). Returns NULL when the surface is unsupported.
+     */
+    uint8_t *(*read_rgb)(void *opaque, const XGridFrameSurface *frame,
+                         bool flip, int *width, int *height);
 } XGridFrameSink;
 
 /** Registers the sink for this process. Pass NULL to clear it. */
@@ -54,5 +63,12 @@ bool xgrid_frame_sink_present(const XGridFrameSurface *frame, int width,
 
 /** Writes @p frame as a screenshot through the registered sink. */
 bool xgrid_frame_sink_screenshot(const XGridFrameSurface *frame, bool flip);
+
+/**
+ * Copies @p frame to a top-down RGB8 buffer through the registered sink.
+ * The caller owns the returned buffer with g_free().
+ */
+uint8_t *xgrid_frame_sink_read_rgb(const XGridFrameSurface *frame, bool flip,
+                                   int *width, int *height);
 
 #endif /* XGRID_FRAME_SINK_H */
