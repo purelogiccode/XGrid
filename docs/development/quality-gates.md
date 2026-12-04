@@ -140,6 +140,17 @@ there are no recorded exceptions and the list can only stay empty.
 `.github/scripts/test_host_include_check.py` covers the scanner, the comment
 handling, every platform pattern and the baseline ratchet.
 
+The separate-process control channel has a live acceptance check:
+
+```powershell
+pwsh -File scripts/remote-control-check.ps1
+```
+
+It starts `XGridCore.exe`, authenticates to the loopback channel, records a
+short clip, saves a replay, records input, reads/writes/hashes guest memory and
+applies live presentation settings. It needs the built core, development
+firmware and a bootable disc.
+
 The native core is built locally, and the `native-core` CI job rebuilds it on
 Linux from the tracked tree:
 

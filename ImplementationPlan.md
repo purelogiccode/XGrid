@@ -533,8 +533,8 @@ transport is a codec over the same dispatcher.
       process host now implements `ICoreRecorder`, `ICoreInputRecording` and
       `ICoreMemory`; memory transfers are chunked into 8 KiB requests so they
       fit the 16 KiB control line, and the core validates every range. The
-      remote path is covered by `CoreControlClientTests` and a live
-      `XGridCore.exe` probe.
+      remote path is covered by `CoreControlClientTests` and
+      `scripts/remote-control-check.ps1`, which exercises the live channel.
 - [x] **A12. Remote presentation settings (new).** `DISPLAY` commands carry the
       filter, colour, geometry, frame limit, frame skip and overlay flags, and
       speed uses the `SPEED` command. The separate-process host applies them
