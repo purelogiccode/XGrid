@@ -56,6 +56,7 @@
   - [Updating from upstream xemu](development/xemu-upgrade.md)
   - [Native dependencies](development/dependencies.md)
   - [Quality gates](development/quality-gates.md)
+  - [Parser fuzzing](development/fuzzing.md)
   - [Testing](development/testing.md)
   - [Test matrix](development/test-matrix.md)
   - [Release checklist](development/release-checklist.md)

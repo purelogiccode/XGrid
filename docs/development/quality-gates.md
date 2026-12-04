@@ -248,6 +248,11 @@ shader carryover and PTIMER). Both native CI jobs run it after the warning gate.
 The scripts share the test list, so a new native test only needs to be added in
 one place.
 
+`test-xgrid-fuzz` is part of that suite. It runs 2000 mutated XBE, XDVDFS and
+FATX inputs by default; `XGRID_FUZZ_ITERATIONS` selects a longer pass and
+`XGRID_FUZZ_REPLAY` replays one saved input. A crash leaves the input in the
+system temp folder for the regression corpus. See [Parser fuzzing](fuzzing.md).
+
 The command dispatcher has a native unit test:
 
 ```powershell

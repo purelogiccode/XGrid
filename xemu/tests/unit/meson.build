@@ -119,6 +119,12 @@ if have_block
       '../../xgrid-core/media/xgrid-media-fatx.c',
       testblock,
     ],
+    'test-xgrid-fuzz': [
+      '../../xgrid-core/media/xgrid-media.c',
+      '../../xgrid-core/media/xgrid-media-block.c',
+      '../../xgrid-core/media/xgrid-media-fatx.c',
+      testblock,
+    ],
     'test-crypto-hash': [crypto],
     'test-crypto-hmac': [crypto],
     'test-crypto-cipher': [crypto],
@@ -218,6 +224,7 @@ slow_tests = {
   'test-crypto-tlscredsx509': 90,
   'test-crypto-tlssession': 90,
   'test-replication': 60,
+  'test-xgrid-fuzz': 180,
 }
 
 foreach test_name, extra: tests

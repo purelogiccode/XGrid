@@ -723,11 +723,13 @@ vice versa; the check fails on a violation.
 
 #### G. Reliability and safety
 
-- [~] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories,
-      XDVDFS, ZAR, CHD and CCI. Size bounds exist for ZAR name/tree tables,
-      FATX entries, XDVDFS entries and XBE section totals. Split the
-      control-line parser out of `xgrid-control.c` so it can be fuzzed; add the
-      corpus fuzz pass, CHD/CCI targets and the nightly run.
+- [~] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories and
+      XDVDFS tables are covered by the deterministic `test-xgrid-fuzz` pass in
+      the unit suite (short) and by `XGRID_FUZZ_ITERATIONS` (long), with saved
+      crashes replayed from `tests/unit/fuzz-corpus`. Size bounds exist for ZAR
+      name/tree tables, FATX entries, XDVDFS entries and XBE section totals.
+      The block-backed ZAR/CHD/CCI targets and the split control-line parser
+      remain.
 - [~] **G2. Golden render tests.** The headless `--guest-frames` limit plus
       `--screenshot` feeds `scripts/frame-parity-check.ps1`, which compares the
       GL and Vulkan capture by SHA-256 and picture diff. It passes for a tested
@@ -1371,11 +1373,18 @@ do not.
       the partition data area, XDVDFS entries by the image length, and XBE
       section totals by the image size. Regression tests cover oversized tables
       and entries plus truncated ZAR and XDVDFS images.
-- [ ] Add fuzz targets for the certificate and section parser, FATX
-      directories, XDVDFS and ZAR entry tables.
+- [x] Add the deterministic `test-xgrid-fuzz` pass for the XBE certificate and
+      sections, XDVDFS tables and FATX directories. It runs 2000 mutated inputs
+      in the unit suite; `XGRID_FUZZ_ITERATIONS` selects a longer pass,
+      `XGRID_FUZZ_SEED` another sequence and `XGRID_FUZZ_REPLAY` one saved
+      input. A crash leaves the input in the temp folder and saved inputs live
+      under `tests/unit/fuzz-corpus` for replay.
+- [ ] Add block-backed ZAR, CHD and CCI fuzz targets. They need a temporary
+      image and the block graph, so they are separate from the stream pass.
 - [ ] Split the control-line parser out of `xgrid-control.c` and fuzz it.
-- [ ] Run a short corpus in CI and a longer pass nightly; keep new crashes as
-      regression inputs under `tests/`.
+- [~] Run a short corpus in CI and a longer pass nightly; keep new crashes as
+      regression inputs under `tests/`. The short pass is part of both native
+      CI jobs; the hosted nightly schedule remains.
 
 **Acceptance:** the parsers survive malformed and truncated inputs without
 exceptions, hangs or out-of-memory reads. Effort S-M.
