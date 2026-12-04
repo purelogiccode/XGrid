@@ -19,8 +19,8 @@ control to read what it does.
 | `F6` / `F7` | Quick save / load |
 | `F8` | Screenshot |
 | `F9` / `Ctrl+F9` | Start or stop recording / save instant replay |
-| `F11` | Fullscreen on the game window, or the shell when idle |
-| `Esc` | Pause and leave shell fullscreen; stop the game and show the library; close XGrid |
+| `F11` / `Alt+Enter` | Fullscreen on the game window, or the shell when idle |
+| `Esc` | Leave the game window's fullscreen; pause and leave shell fullscreen; stop the game and show the library; close XGrid |
 | `Ctrl+O` / `Ctrl+E` | Open/swap disc / eject |
 | `Space` | 4× fast-forward while running |
 

@@ -709,6 +709,27 @@ static void handle_keydown(SDL_Event *ev)
         return;
     }
 
+    /*
+     * XGrid: Alt+Enter is the conventional fullscreen toggle and Esc is the
+     * way out. Both belong to the core window while it is fullscreen; a
+     * windowed core still sends Esc to the guest so the shell's own Esc
+     * sequence keeps working from the shell window.
+     */
+    if ((ev->key.mod & SDL_KMOD_ALT) != 0 &&
+        ev->key.scancode == SDL_SCANCODE_RETURN) {
+        if (!ev->key.repeat) {
+            toggle_full_screen(scon);
+        }
+        return;
+    }
+
+    if (gui_fullscreen && ev->key.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!ev->key.repeat) {
+            set_full_screen(scon, false);
+        }
+        return;
+    }
+
     if (!scon->ignore_hotkeys && gui_key_modifier_pressed && !ev->key.repeat) {
         switch (ev->key.scancode) {
         case SDL_SCANCODE_2:

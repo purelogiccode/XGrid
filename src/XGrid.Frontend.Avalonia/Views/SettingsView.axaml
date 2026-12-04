@@ -884,6 +884,28 @@
                 </Grid>
 
                 <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Frame-rate overlay" Classes="label" />
+                    <TextBlock Text="The core draws the presented frame rate and average frame time over the picture."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding Shell.ShowFpsOverlay, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Show the core-drawn frame rate overlay" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Diagnostics Overlay" Classes="label" />
+                    <TextBlock Text="The core draws guest and output frame rates, frame times, draw calls, VRAM and audio statistics over the picture."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding Shell.ShowDiagnosticOverlay, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Show the core-drawn diagnostics overlay" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Frame-rate limit" Classes="label" />
                     <TextBlock Text="Caps how often the core presents the latest frame. Unlimited keeps the historical behavior; fast-forward scales the chosen limit."

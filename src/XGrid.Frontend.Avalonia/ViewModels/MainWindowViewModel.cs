@@ -329,6 +329,72 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether the log dock is visible (never in fullscreen).</summary>
     public bool IsLogDockVisible => ShowLogDock && !IsFullscreen;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the core draws the frame-rate
+    /// overlay. The choice is persisted in <c>settings.json</c> and applied to
+    /// a running core; the core owns the overlay and the shell only toggles it.
+    /// </summary>
+    public bool ShowFpsOverlay
+    {
+        get => Config.ShowFpsOverlay;
+        set
+        {
+            if (Config.ShowFpsOverlay == value)
+            {
+                return;
+            }
+
+            Config.ShowFpsOverlay = value;
+            try
+            {
+                _settingsStore.Save(Config);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                AddLog(LogLevel.Warning, "Could not save the FPS overlay setting: " + exception.Message);
+            }
+
+            OnPropertyChanged();
+            if (IsRunning && !_core.TrySetFpsOverlay(value))
+            {
+                ShowToast("The FPS overlay takes effect on the next launch for this core.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the core draws the diagnostics
+    /// overlay. The choice is persisted in <c>settings.json</c>; the core owns
+    /// the overlay and the shell only toggles it.
+    /// </summary>
+    public bool ShowDiagnosticOverlay
+    {
+        get => Config.ShowDiagnosticOverlay;
+        set
+        {
+            if (Config.ShowDiagnosticOverlay == value)
+            {
+                return;
+            }
+
+            Config.ShowDiagnosticOverlay = value;
+            try
+            {
+                _settingsStore.Save(Config);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                AddLog(LogLevel.Warning, "Could not save the diagnostics overlay setting: " + exception.Message);
+            }
+
+            OnPropertyChanged();
+            if (IsRunning && !_core.TrySetDiagnosticOverlay(value))
+            {
+                ShowToast("The diagnostics overlay takes effect on the next launch for this core.");
+            }
+        }
+    }
+
     /// <summary>Gets the supporting copy shown in the game view header.</summary>
     public string GameDetail
     {
@@ -839,6 +905,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
         string previousFilter = Config.Filter;
+        bool previousOverlay = Config.ShowFpsOverlay;
+        bool previousDiagnosticOverlay = Config.ShowDiagnosticOverlay;
+        string previousAudioBackend = Config.Audio.Backend;
+        string previousAudioDevice = Config.Audio.Device;
         int previousFrameRateLimit = Config.Graphics.FrameRateLimit;
         bool previousFrameSkip = Config.Graphics.FrameSkip;
         int previousBrightness = Config.Graphics.Brightness;
@@ -876,6 +946,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && !_core.TrySetPresentationFilter(Config.Filter))
         {
             AddLog(LogLevel.Info, "The presentation filter applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && previousOverlay != Config.ShowFpsOverlay
+            && !_core.TrySetFpsOverlay(Config.ShowFpsOverlay))
+        {
+            AddLog(LogLevel.Info, "The FPS overlay applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && previousDiagnosticOverlay != Config.ShowDiagnosticOverlay
+            && !_core.TrySetDiagnosticOverlay(Config.ShowDiagnosticOverlay))
+        {
+            AddLog(LogLevel.Info, "The diagnostics overlay applies on the next launch for a separate core process.");
+        }
+
+        bool audioBackendChanged = !string.Equals(
+            previousAudioBackend, Config.Audio.Backend, StringComparison.OrdinalIgnoreCase);
+        bool audioDeviceChanged = !string.Equals(
+            previousAudioDevice, Config.Audio.Device, StringComparison.Ordinal);
+        if (IsRunning && (audioBackendChanged || audioDeviceChanged))
+        {
+            bool stored = _core.TrySetAudioBackend(Config.Audio.Backend);
+            if (Config.Audio.Device.Length > 0)
+            {
+                stored &= _core.TrySetAudioDevice(Config.Audio.Device);
+            }
+
+            // WASAPI can re-resolve its endpoint without a restart; a backend
+            // or device change still needs the next launch.
+            if (string.Equals(Config.Audio.Backend, AudioBackends.Wasapi, StringComparison.OrdinalIgnoreCase))
+            {
+                _ = _core.TryReopenAudio();
+            }
+
+            AddLog(
+                stored ? LogLevel.Info : LogLevel.Warning,
+                "The audio backend and device are stored and apply on the next launch for a running core.",
+                reportBug: false);
         }
 
         if (IsRunning && previousFrameRateLimit != Config.Graphics.FrameRateLimit
@@ -1502,6 +1609,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // refused it; fullscreening the shell instead would hide the
             // controls and leave the game window unchanged.
             return true;
+        }
+
+        // The core owns the picture and its window, so the keyboard must follow
+        // it. The shell stays open behind the game window.
+        if (!_core.TryFocusCoreWindow())
+        {
+            AddLog(
+                LogLevel.Info,
+                "The game window fullscreen changed; it will take focus when it appears.",
+                reportBug: false);
         }
 
         return true;
@@ -4326,6 +4443,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RendererLabel));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
         OnPropertyChanged(nameof(ShowDonationBanner));
+        OnPropertyChanged(nameof(ShowFpsOverlay));
+        OnPropertyChanged(nameof(ShowDiagnosticOverlay));
         StopSessionCommand.NotifyCanExecuteChanged();
     }
 

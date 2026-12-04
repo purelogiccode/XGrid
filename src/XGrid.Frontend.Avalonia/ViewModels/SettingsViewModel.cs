@@ -1590,8 +1590,10 @@ public sealed partial class SettingsViewModel : PageViewModel
         };
         CopyDonationState(next, Shell.Config);
         CopyRecentGames(next, Shell.Config);
-        // The overlay toggle edits the live shell property directly so it can
-        // apply while the settings page is open; preserve that value here.
+        // The overlay toggles edit the live shell property directly so they can
+        // apply while the settings page is open; preserve those values here.
+        next.ShowFpsOverlay = Shell.Config.ShowFpsOverlay;
+        next.ShowDiagnosticOverlay = Shell.Config.ShowDiagnosticOverlay;
         next.LibraryGridView = Shell.Config.LibraryGridView;
         next.LibraryIconSize = Shell.Config.LibraryIconSize;
         next.LibraryPlatformFilter = Shell.Config.LibraryPlatformFilter;

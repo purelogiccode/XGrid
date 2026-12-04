@@ -147,7 +147,10 @@ presentation only.
   **Emulation → Fullscreen** toggle the **core's own game window**. The shell
   sends a fullscreen command through the core dispatcher (or the control
   channel for a separate process), and the core changes its window and
-  swapchain. The game window also handles **F11** itself when it has focus.
+  swapchain. The shell stays open behind the game window, and the game window
+  takes focus so the keyboard drives the console.
+- The game window handles **F11**, **Alt+Enter** and, while it is fullscreen,
+  **Esc** itself when it has focus.
 - With no game running, the same controls toggle the shell window instead and
   hide the shell chrome (menu, toolbar, header, transport strip, log dock and
   status bar).
@@ -204,14 +207,22 @@ channel. See [Playing games](playing-games.md).
 
 ## FPS, diagnostics and pacing
 
-The core has no user interface and draws no overlay. The live counters are
-shown by the shell in **Activity**: guest and output rates, guest frame times
-with p95/p99 and a 1% low, present lateness, draw calls, VRAM, the renderer, the
-audio mode, format, queued frames and underruns, texture uploads, surface
-download/upload traffic and surface-to-texture fallbacks. The
-The legacy **Frame-rate overlay** and **Diagnostics Overlay** values are still
-accepted from older settings files, but the UI no longer exposes them and the
-core draws nothing.
+The core draws the **Frame-rate overlay** and the **Diagnostics Overlay** itself,
+over its own picture, when **Settings → Graphics** or the **View** menu enables
+them. Both are presentation features selected through the core ABI or the
+control channel; the shell never reads or draws a frame. The overlay is
+composited after every presentation filter, is not recorded, and does not appear
+in screenshots.
+
+- **Frame-rate overlay** shows the presented frame rate and the average present
+  frame time.
+- **Diagnostics Overlay** adds guest and output rates, guest frame times with
+  p95/p99 and a 1% low, present lateness, draw calls, VRAM, the renderer, the
+  audio mode, format, queued frames and underruns, texture uploads, surface
+  download/upload traffic and surface-to-texture fallbacks.
+
+Both toggles apply live in both hosting modes. The shell's **Activity** page
+shows the same counters as text.
 
 **Frame-rate limit** caps presented frames per second. **Unlimited** keeps the
 core's historical behavior of presenting as often as the host allows; the fixed

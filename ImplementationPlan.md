@@ -87,7 +87,8 @@ selective port is tracked in section 3.5.
       published to the core.
 - [x] Live statistics on the Activity page and status bar: present rate,
       average frame time, draw calls, VRAM, renderer and audio statistics. The
-      core draws no overlay.
+      core also draws the frame-rate and diagnostics overlays when the shell
+      selects them.
 - [x] Diagnostics v2: p50/p95/p99/1% low guest frame times, present-late
       counters, NV2A cache/shader counters, a size-negotiated stats ABI, a
       `STATS` control-channel command and headless-report fields.
@@ -946,10 +947,14 @@ shell does not reparent or embed the picture. See
       OpenGL. B11 closes this.
 - [x] Fullscreen and focus shortcuts target the game window. The shell sends
       `WINDOW_FULLSCREEN` through the dispatcher (or the control channel); the
-      core changes its own window and swapchain, and the game window handles F11
-      itself when focused.
-- [ ] Shell pad input, rumble and audio device changes with the separate
-      window.
+      core changes its own window and swapchain, and the game window handles F11,
+      Alt+Enter and (while fullscreen) Esc itself when focused. The toolbar's
+      fullscreen button focuses the game window and leaves the shell open
+      behind it.
+- [x] Audio selection reaches the running core through `AUDIO`: the backend and
+      device are stored for the next launch and WASAPI reopens its endpoint on
+      request.
+- [ ] Shell pad input and rumble with the separate window.
 
 The former single-window embedding (X11 reparent, macOS `NSView`, Wayland
 subsurface, Windows child/overlay) was removed: child windows cannot host a

@@ -19,6 +19,7 @@
 #include "qemu/osdep.h"
 #include "ui/xemu-settings.h"
 #include "ui/xemu-notifications.h"
+#include "ui/xemu-overlay.h"
 #include "ui/xemu-present.hh"
 #include "ui/xemu-vk-present.h"
 #include "ui/xemu-window.h"
@@ -67,6 +68,10 @@ struct PresentParams {
     int32_t pad1;
     float scale_offset[4];
     float tex_scale_offset[4];
+    /* Overlay panel rect (x, y from the top, width, height) in pixels. */
+    float overlay_rect[4];
+    /* Overlay surface size and the per-pass enable flag. */
+    float overlay_params[4];
     /*
      * std140 gives every element of a scalar array a 16-byte stride. Store one
      * entry per vec4 slot so the shader's palette[256] indexing matches.
@@ -74,7 +79,7 @@ struct PresentParams {
     uint32_t palette[256 * 4];
 };
 
-static_assert(sizeof(PresentParams) == 4176, "PresentParams std140 layout");
+static_assert(sizeof(PresentParams) == 4208, "PresentParams std140 layout");
 
 const char *const vertex_shader = R"GLSL(
 #version 450
@@ -85,6 +90,8 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
     ivec4 filter_pass_flip;
     vec4 in_ScaleOffset;
     vec4 in_TexScaleOffset;
+    vec4 in_OverlayRect;
+    vec4 in_OverlayParams;
     uint palette[256];
 };
 void main()
@@ -111,12 +118,15 @@ const char *const fragment_shader = R"GLSL(
 layout(location = 0) in vec2 Texcoord;
 layout(location = 0) out vec4 out_Color;
 layout(set = 0, binding = 0) uniform sampler2D tex;
+layout(set = 0, binding = 2) uniform sampler2D overlay_tex;
 layout(set = 0, binding = 1, std140) uniform PresentParams {
     vec4 in_ColorAdjust;
     vec4 frame_size_overscan;
     ivec4 filter_pass_flip;
     vec4 in_ScaleOffset;
     vec4 in_TexScaleOffset;
+    vec4 in_OverlayRect;
+    vec4 in_OverlayParams;
     uint palette[256];
 };
 #define in_FrameSize (frame_size_overscan.xy)
@@ -546,6 +556,26 @@ vec4 present_filter(vec4 col, vec2 uv)
     return col;
 }
 
+/*
+ * The overlay is a small RGBA panel the core rasterises. It is composited in
+ * framebuffer space after the picture and every presentation filter, so the
+ * filters never touch it and it cannot end up in a screenshot.
+ */
+vec4 apply_overlay(vec4 col)
+{
+    if (in_OverlayParams.z < 0.5) {
+        return col;
+    }
+
+    vec2 uv = (gl_FragCoord.xy - in_OverlayRect.xy) / in_OverlayRect.zw;
+    if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
+        return col;
+    }
+
+    vec4 overlay = texture(overlay_tex, uv);
+    return vec4(mix(col.rgb, overlay.rgb, overlay.a), col.a);
+}
+
 void main()
 {
     int filter_mode = in_PresentFilter;
@@ -560,22 +590,23 @@ void main()
     }
 
     if (filter_mode == FILTER_FSR) {
-        out_Color = in_Pass == 1
+        vec4 color = in_Pass == 1
             ? vec4(adjust_color(fsr_rcas(uv)), 1.0)
             : vec4(fsr_easu(uv), 1.0);
+        out_Color = in_Pass == 1 ? apply_overlay(color) : color;
         return;
     }
 
     if (filter_mode == FILTER_CRT_CURVED) {
         uv = curve_uv(uv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-            out_Color = vec4(0.0, 0.0, 0.0, 1.0);
+            out_Color = apply_overlay(vec4(0.0, 0.0, 0.0, 1.0));
             return;
         }
     }
 
     if (filter_mode == FILTER_CAS) {
-        out_Color = vec4(adjust_color(cas_filter(uv)), 1.0);
+        out_Color = apply_overlay(vec4(adjust_color(cas_filter(uv)), 1.0));
         return;
     }
 
@@ -590,8 +621,9 @@ void main()
         source = texture(tex, uv);
     }
 
-    out_Color.rgba =
-        present_filter(vec4(adjust_color(gamma(source).rgb), source.a), uv);
+    out_Color =
+        apply_overlay(present_filter(
+            vec4(adjust_color(gamma(source).rgb), source.a), uv));
 }
 
 )GLSL";
@@ -648,6 +680,22 @@ struct Presenter {
     VkImageView fsr_view = VK_NULL_HANDLE;
     VkFramebuffer fsr_framebuffer = VK_NULL_HANDLE;
     VkExtent2D fsr_extent = { 0, 0 };
+
+    /*
+     * The core-drawn overlay panel. The image is recreated when the panel size
+     * changes and uploaded through a host-visible staging buffer only when the
+     * panel content changes.
+     */
+    VkImage overlay_image = VK_NULL_HANDLE;
+    VkDeviceMemory overlay_memory = VK_NULL_HANDLE;
+    VkImageView overlay_view = VK_NULL_HANDLE;
+    VkBuffer overlay_staging = VK_NULL_HANDLE;
+    VkDeviceMemory overlay_staging_memory = VK_NULL_HANDLE;
+    void *overlay_staging_mapped = nullptr;
+    VkDeviceSize overlay_staging_size = 0;
+    uint32_t overlay_width = 0;
+    uint32_t overlay_height = 0;
+    uint32_t overlay_serial = 0;
 
     bool failed = false;
     bool warned = false;
@@ -784,6 +832,240 @@ void destroy_image(VkImage *image, VkDeviceMemory *memory, VkImageView *view)
         vkFreeMemory(g_presenter.device, *memory, nullptr);
         *memory = VK_NULL_HANDLE;
     }
+}
+
+void write_overlay_descriptor(VkDescriptorSet set);
+
+/*
+ * Creates the overlay image and its view. The descriptor sets point at the
+ * view, so both are rewritten here. The image starts in UNDEFINED layout and
+ * the first upload transitions it to SHADER_READ_ONLY_OPTIMAL.
+ */
+bool create_overlay_image(uint32_t width, uint32_t height)
+{
+    Presenter &p = g_presenter;
+
+    destroy_image(&p.overlay_image, &p.overlay_memory, &p.overlay_view);
+    p.overlay_width = 0;
+    p.overlay_height = 0;
+    p.overlay_serial = 0;
+
+    VkImageCreateInfo image_info = {};
+    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    image_info.extent = { width, height, 1 };
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage =
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (vkCreateImage(p.device, &image_info, nullptr, &p.overlay_image) !=
+        VK_SUCCESS) {
+        return false;
+    }
+
+    VkMemoryRequirements requirements;
+    vkGetImageMemoryRequirements(p.device, p.overlay_image, &requirements);
+
+    VkMemoryAllocateInfo alloc_info = {};
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.allocationSize = requirements.size;
+    alloc_info.memoryTypeIndex =
+        find_memory_type(requirements.memoryTypeBits,
+                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (alloc_info.memoryTypeIndex == UINT32_MAX ||
+        vkAllocateMemory(p.device, &alloc_info, nullptr, &p.overlay_memory) !=
+            VK_SUCCESS) {
+        destroy_image(&p.overlay_image, &p.overlay_memory, &p.overlay_view);
+        return false;
+    }
+
+    if (vkBindImageMemory(p.device, p.overlay_image, p.overlay_memory, 0) !=
+        VK_SUCCESS) {
+        destroy_image(&p.overlay_image, &p.overlay_memory, &p.overlay_view);
+        return false;
+    }
+
+    VkImageViewCreateInfo view_info = {};
+    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image = p.overlay_image;
+    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view_info.subresourceRange.levelCount = 1;
+    view_info.subresourceRange.layerCount = 1;
+    if (vkCreateImageView(p.device, &view_info, nullptr, &p.overlay_view) !=
+        VK_SUCCESS) {
+        destroy_image(&p.overlay_image, &p.overlay_memory, &p.overlay_view);
+        return false;
+    }
+
+    p.overlay_width = width;
+    p.overlay_height = height;
+    p.overlay_serial = 0;
+
+    write_overlay_descriptor(p.descriptor_sets[0]);
+    write_overlay_descriptor(p.descriptor_sets[1]);
+    return true;
+}
+
+bool ensure_overlay_staging(VkDeviceSize size)
+{
+    Presenter &p = g_presenter;
+
+    if (p.overlay_staging != VK_NULL_HANDLE && p.overlay_staging_size >= size) {
+        return true;
+    }
+
+    if (p.overlay_staging_mapped != nullptr) {
+        vkUnmapMemory(p.device, p.overlay_staging_memory);
+        p.overlay_staging_mapped = nullptr;
+    }
+    if (p.overlay_staging != VK_NULL_HANDLE) {
+        vkDestroyBuffer(p.device, p.overlay_staging, nullptr);
+        p.overlay_staging = VK_NULL_HANDLE;
+    }
+    if (p.overlay_staging_memory != VK_NULL_HANDLE) {
+        vkFreeMemory(p.device, p.overlay_staging_memory, nullptr);
+        p.overlay_staging_memory = VK_NULL_HANDLE;
+    }
+    p.overlay_staging_size = 0;
+
+    VkBufferCreateInfo buffer_info = {};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size = size;
+    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (vkCreateBuffer(p.device, &buffer_info, nullptr, &p.overlay_staging) !=
+        VK_SUCCESS) {
+        return false;
+    }
+
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(p.device, p.overlay_staging, &requirements);
+
+    VkMemoryAllocateInfo alloc_info = {};
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.allocationSize = requirements.size;
+    alloc_info.memoryTypeIndex =
+        find_memory_type(requirements.memoryTypeBits,
+                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (alloc_info.memoryTypeIndex == UINT32_MAX ||
+        vkAllocateMemory(p.device, &alloc_info, nullptr,
+                         &p.overlay_staging_memory) != VK_SUCCESS) {
+        return false;
+    }
+
+    if (vkBindBufferMemory(p.device, p.overlay_staging,
+                           p.overlay_staging_memory, 0) != VK_SUCCESS ||
+        vkMapMemory(p.device, p.overlay_staging_memory, 0, VK_WHOLE_SIZE, 0,
+                    &p.overlay_staging_mapped) != VK_SUCCESS) {
+        return false;
+    }
+
+    p.overlay_staging_size = size;
+    return true;
+}
+
+/*
+ * Records the upload of a changed overlay panel. Called before the render pass
+ * on the frame's command buffer; the previous submission is fenced, so the
+ * staging buffer and image are free.
+ */
+bool record_overlay_upload(VkCommandBuffer cmd, const XemuOverlayFrame *overlay)
+{
+    Presenter &p = g_presenter;
+
+    if (overlay == nullptr || overlay->pixels == nullptr ||
+        overlay->serial == p.overlay_serial) {
+        return false;
+    }
+
+    uint32_t width = static_cast<uint32_t>(overlay->width);
+    uint32_t height = static_cast<uint32_t>(overlay->height);
+    if (width == 0 || height == 0) {
+        return false;
+    }
+
+    if (p.overlay_image == VK_NULL_HANDLE || width != p.overlay_width ||
+        height != p.overlay_height) {
+        if (!create_overlay_image(width, height)) {
+            return false;
+        }
+    }
+
+    VkDeviceSize size = (VkDeviceSize)width * height * 4;
+    if (!ensure_overlay_staging(size)) {
+        return false;
+    }
+    memcpy(p.overlay_staging_mapped, overlay->pixels, (size_t)size);
+
+    VkImageMemoryBarrier barrier = {};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.oldLayout = p.overlay_serial == 0
+                            ? VK_IMAGE_LAYOUT_UNDEFINED
+                            : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = p.overlay_image;
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.srcAccessMask = p.overlay_serial == 0
+                                ? 0
+                                : VK_ACCESS_SHADER_READ_BIT;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                         nullptr, 1, &barrier);
+
+    VkBufferImageCopy region = {};
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.layerCount = 1;
+    region.imageExtent = { width, height, 1 };
+    vkCmdCopyBufferToImage(cmd, p.overlay_staging, p.overlay_image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr,
+                         0, nullptr, 1, &barrier);
+
+    p.overlay_serial = overlay->serial;
+    return true;
+}
+
+void destroy_overlay_resources()
+{
+    Presenter &p = g_presenter;
+
+    if (p.overlay_staging_mapped != nullptr) {
+        vkUnmapMemory(p.device, p.overlay_staging_memory);
+        p.overlay_staging_mapped = nullptr;
+    }
+    if (p.overlay_staging != VK_NULL_HANDLE) {
+        vkDestroyBuffer(p.device, p.overlay_staging, nullptr);
+        p.overlay_staging = VK_NULL_HANDLE;
+    }
+    if (p.overlay_staging_memory != VK_NULL_HANDLE) {
+        vkFreeMemory(p.device, p.overlay_staging_memory, nullptr);
+        p.overlay_staging_memory = VK_NULL_HANDLE;
+    }
+    p.overlay_staging_size = 0;
+    destroy_image(&p.overlay_image, &p.overlay_memory, &p.overlay_view);
+    p.overlay_width = 0;
+    p.overlay_height = 0;
+    p.overlay_serial = 0;
 }
 
 void destroy_render_targets()
@@ -1003,7 +1285,7 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
     p.present_done_count = 0;
     unlock_present_done();
 
-    VkDescriptorSetLayoutBinding bindings[2] = {};
+    VkDescriptorSetLayoutBinding bindings[3] = {};
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[0].descriptorCount = 1;
@@ -1013,10 +1295,14 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
     bindings[1].descriptorCount = 1;
     bindings[1].stageFlags =
         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[2].binding = 2;
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[2].descriptorCount = 1;
+    bindings[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
     VkDescriptorSetLayoutCreateInfo layout_info = {};
     layout_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layout_info.bindingCount = 2;
+    layout_info.bindingCount = 3;
     layout_info.pBindings = bindings;
     if (vkCreateDescriptorSetLayout(p.device, &layout_info, nullptr,
                                     &p.descriptor_layout) != VK_SUCCESS) {
@@ -1025,7 +1311,7 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
 
     VkDescriptorPoolSize sizes[2] = {};
     sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    sizes[0].descriptorCount = 2;
+    sizes[0].descriptorCount = 4;
     sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     sizes[1].descriptorCount = 2;
 
@@ -1113,6 +1399,14 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
         return false;
     }
     memset(p.params_mapped, 0, kParamsStride * 2);
+
+    /*
+     * Binding 2 must always reference a valid sampled image even while the
+     * overlays are off, so start with a transparent 1x1 panel.
+     */
+    if (!create_overlay_image(1, 1)) {
+        return false;
+    }
 
     return true;
 }
@@ -1467,6 +1761,30 @@ bool ensure_swapchain(int width, int height)
     return true;
 }
 
+void write_overlay_descriptor(VkDescriptorSet set)
+{
+    Presenter &p = g_presenter;
+
+    if (set == VK_NULL_HANDLE || p.overlay_view == VK_NULL_HANDLE) {
+        return;
+    }
+
+    VkDescriptorImageInfo image_info = {};
+    image_info.imageView = p.overlay_view;
+    image_info.sampler = p.nearest_sampler;
+    image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    VkWriteDescriptorSet write = {};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = set;
+    write.dstBinding = 2;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &image_info;
+
+    vkUpdateDescriptorSets(p.device, 1, &write, 0, nullptr);
+}
+
 void write_descriptor(VkDescriptorSet set, VkImageView view, VkSampler sampler,
                       uint32_t offset)
 {
@@ -1495,11 +1813,14 @@ void write_descriptor(VkDescriptorSet set, VkImageView view, VkSampler sampler,
     writes[1].pBufferInfo = &buffer_info;
 
     vkUpdateDescriptorSets(g_presenter.device, 2, writes, 0, nullptr);
+    write_overlay_descriptor(set);
 }
 
 void fill_params(PresentParams *params, int filter, int pass, bool flip,
                  const float scale[2], uint32_t frame_width,
-                 uint32_t frame_height, float overscan)
+                 uint32_t frame_height, float overscan,
+                 const XemuOverlayFrame *overlay, uint32_t surface_width,
+                 uint32_t surface_height)
 {
     memset(params, 0, sizeof(*params));
 
@@ -1530,6 +1851,17 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
     params->tex_scale_offset[0] = 1.0f;
     params->tex_scale_offset[1] = 1.0f;
 
+    bool overlay_enabled =
+        overlay != nullptr && !(filter == XGRID_FILTER_FSR && pass == 0);
+    params->overlay_rect[0] = overlay_enabled ? (float)overlay->x : 0.0f;
+    params->overlay_rect[1] = overlay_enabled ? (float)overlay->y : 0.0f;
+    params->overlay_rect[2] = overlay_enabled ? (float)overlay->width : 0.0f;
+    params->overlay_rect[3] = overlay_enabled ? (float)overlay->height : 0.0f;
+    params->overlay_params[0] = (float)surface_width;
+    params->overlay_params[1] = (float)surface_height;
+    params->overlay_params[2] = overlay_enabled ? 1.0f : 0.0f;
+    params->overlay_params[3] = 0.0f;
+
     const uint8_t *palette = nv2a_get_dac_palette();
     for (int i = 0; i < 256; i++) {
         params->palette[i * 4] = (uint32_t)palette[i * 3 + 2] << 16 |
@@ -1539,7 +1871,8 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
 }
 
 void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
-                  bool screen_off, uint32_t fsr_width, uint32_t fsr_height)
+                  bool screen_off, uint32_t fsr_width, uint32_t fsr_height,
+                  const XemuOverlayFrame *overlay)
 {
     Presenter &p = g_presenter;
 
@@ -1547,6 +1880,10 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cmd, &begin);
+
+    if (!screen_off) {
+        (void)record_overlay_upload(cmd, overlay);
+    }
 
     VkViewport viewport = {};
     viewport.width = static_cast<float>(p.extent.width);
@@ -1947,11 +2284,20 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     }
 
     PresentParams *params = static_cast<PresentParams *>(p.params_mapped);
+    XemuOverlayFrame overlay;
+    XemuOverlayFrame *overlay_ptr =
+        xemu_overlay_frame(static_cast<int>(p.extent.width),
+                           static_cast<int>(p.extent.height), &overlay)
+            ? &overlay
+            : nullptr;
+
     fill_params(&params[0], filter, 0, !flip, scale, frame->width,
-                frame->height, overscan / 100.0f);
+                frame->height, overscan / 100.0f, overlay_ptr, p.extent.width,
+                p.extent.height);
     if (fsr) {
         fill_params(&params[1], filter, 1, !flip, scale, fsr_width, fsr_height,
-                    overscan / 100.0f);
+                    overscan / 100.0f, overlay_ptr, p.extent.width,
+                    p.extent.height);
     }
 
     VkSampler sampler =
@@ -1993,7 +2339,7 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     }
 
     record_frame(p.command_buffer, image_index, fsr, screen_off, fsr_width,
-                 fsr_height);
+                 fsr_height, overlay_ptr);
 
     VkPipelineStageFlags wait_stage =
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2198,6 +2544,8 @@ extern "C" void xemu_vk_present_cleanup(void)
     }
 
     destroy_render_targets();
+    destroy_overlay_resources();
+    xemu_overlay_shutdown();
 
     if (p.swapchain_pass != VK_NULL_HANDLE) {
         vkDestroyRenderPass(p.device, p.swapchain_pass, nullptr);

@@ -24,6 +24,7 @@
 #include "qemu/osdep.h"
 #include "ui/xemu-settings.h"
 #include "ui/xemu-notifications.h"
+#include "ui/xemu-overlay.h"
 #include "ui/xemu-present.hh"
 #include "ui/xemu-widescreen.h"
 #include "ui/xemu-input.h"
@@ -59,6 +60,9 @@ typedef struct DecalShader_
     GLint frame_size_loc;
     GLint color_adjust_loc;
     GLint overscan_loc;
+    GLint overlay_tex_loc;
+    GLint overlay_rect_loc;
+    GLint overlay_params_loc;
     GLint palette_loc[256];
 } DecalShader;
 
@@ -240,12 +244,15 @@ void main() {
     const char *image_gamma_frag_src = R"(
 #version 400 core
 uniform sampler2D tex;
+uniform sampler2D overlay_tex;
 uniform uint palette[256];
 uniform int in_PresentFilter;
 uniform int in_Pass;
 uniform vec2 in_FrameSize;
 uniform vec4 in_ColorAdjust;
 uniform float in_Overscan;
+uniform vec4 in_OverlayRect;
+uniform vec4 in_OverlayParams;
 in  vec2 Texcoord;
 out vec4 out_Color;
 
@@ -670,6 +677,27 @@ vec4 present_filter(vec4 col, vec2 uv)
     return col;
 }
 
+/*
+ * The overlay is a small RGBA panel the core rasterises. It is composited in
+ * framebuffer space after the picture and every presentation filter, so the
+ * filters never touch it and it cannot end up in a screenshot.
+ */
+vec4 apply_overlay(vec4 col)
+{
+    if (in_OverlayParams.z < 0.5) {
+        return col;
+    }
+
+    vec2 p = vec2(gl_FragCoord.x, in_OverlayParams.y - gl_FragCoord.y);
+    vec2 uv = (p - in_OverlayRect.xy) / in_OverlayRect.zw;
+    if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) {
+        return col;
+    }
+
+    vec4 overlay = texture(overlay_tex, uv);
+    return vec4(mix(col.rgb, overlay.rgb, overlay.a), col.a);
+}
+
 void main()
 {
     int filter_mode = in_PresentFilter;
@@ -684,22 +712,23 @@ void main()
     }
 
     if (filter_mode == FILTER_FSR) {
-        out_Color = in_Pass == 1
+        vec4 color = in_Pass == 1
             ? vec4(adjust_color(fsr_rcas(uv)), 1.0)
             : vec4(fsr_easu(uv), 1.0);
+        out_Color = in_Pass == 1 ? apply_overlay(color) : color;
         return;
     }
 
     if (filter_mode == FILTER_CRT_CURVED) {
         uv = curve_uv(uv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-            out_Color = vec4(0.0, 0.0, 0.0, 1.0);
+            out_Color = apply_overlay(vec4(0.0, 0.0, 0.0, 1.0));
             return;
         }
     }
 
     if (filter_mode == FILTER_CAS) {
-        out_Color = vec4(adjust_color(cas_filter(uv)), 1.0);
+        out_Color = apply_overlay(vec4(adjust_color(cas_filter(uv)), 1.0));
         return;
     }
 
@@ -714,8 +743,9 @@ void main()
         source = texture(tex, uv);
     }
 
-    out_Color.rgba =
-        present_filter(vec4(adjust_color(gamma(source).rgb), source.a), uv);
+    out_Color =
+        apply_overlay(present_filter(
+            vec4(adjust_color(gamma(source).rgb), source.a), uv));
 }
 )";
 
@@ -750,6 +780,9 @@ void main()
     s->frame_size_loc = glGetUniformLocation(s->prog, "in_FrameSize");
     s->color_adjust_loc = glGetUniformLocation(s->prog, "in_ColorAdjust");
     s->overscan_loc = glGetUniformLocation(s->prog, "in_Overscan");
+    s->overlay_tex_loc = glGetUniformLocation(s->prog, "overlay_tex");
+    s->overlay_rect_loc = glGetUniformLocation(s->prog, "in_OverlayRect");
+    s->overlay_params_loc = glGetUniformLocation(s->prog, "in_OverlayParams");
     for (int i = 0; i < 256; i++) {
         char name[64];
         snprintf(name, sizeof(name), "palette[%d]", i);
@@ -931,6 +964,74 @@ static void GetGeometry(bool *integer_scale, int *overscan)
     }
 }
 
+static GLuint g_overlay_texture;
+static uint32_t g_overlay_texture_serial;
+static bool g_overlay_offscreen;
+
+/*
+ * Uploads the overlay panel when its content changed. The panel is a plain
+ * RGBA texture sampled in framebuffer space by the present shader.
+ */
+static bool OverlayPrepare(int width, int height, XemuOverlayFrame *frame)
+{
+    if (g_overlay_offscreen) {
+        return false;
+    }
+
+    if (!xemu_overlay_frame(width, height, frame)) {
+        return false;
+    }
+
+    if (g_overlay_texture == 0) {
+        glGenTextures(1, &g_overlay_texture);
+        g_overlay_texture_serial = 0;
+    }
+
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, g_overlay_texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    if (g_overlay_texture_serial != frame->serial) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, frame->width, frame->height,
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, frame->pixels);
+        g_overlay_texture_serial = frame->serial;
+    }
+
+    glActiveTexture(GL_TEXTURE0);
+    return true;
+}
+
+static void OverlayUniforms(DecalShader *s, bool enabled,
+                            const XemuOverlayFrame *frame, int width,
+                            int height)
+{
+    if (s->overlay_tex_loc >= 0) {
+        glUniform1i(s->overlay_tex_loc, 1);
+    }
+
+    if (!enabled) {
+        if (s->overlay_params_loc >= 0) {
+            glUniform4f(s->overlay_params_loc, 0.0f, 0.0f, 0.0f, 0.0f);
+        }
+        return;
+    }
+
+    if (s->overlay_rect_loc >= 0) {
+        glUniform4f(s->overlay_rect_loc, (float)frame->x, (float)frame->y,
+                    (float)frame->width, (float)frame->height);
+    }
+    if (s->overlay_params_loc >= 0) {
+        glUniform4f(s->overlay_params_loc, (float)width, (float)height, 1.0f,
+                    0.0f);
+    }
+}
+
 void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
 {
     if (g_framebuffer_shader == NULL) {
@@ -991,6 +1092,10 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
     glUniform1i(s->tex_loc, 0);
     glUniform1i(s->present_filter_loc, filter);
 
+    XemuOverlayFrame overlay_frame;
+    bool has_overlay = OverlayPrepare(width, height, &overlay_frame);
+    OverlayUniforms(s, false, &overlay_frame, width, height);
+
     float color_adjust[4];
     GetColorAdjust(color_adjust);
     if (s->color_adjust_loc >= 0) {
@@ -1046,6 +1151,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
         glUniform1i(s->present_filter_loc, filter);
         glUniform1i(s->pass_loc, 0);
         glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+        OverlayUniforms(s, false, &overlay_frame, width, height);
         glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
 
         // RCAS: sharpen the EASU result while presenting it.
@@ -1059,6 +1165,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
         glUniform1i(s->present_filter_loc, filter);
         glUniform1i(s->pass_loc, 1);
         glUniform2f(s->frame_size_loc, (float)vp_w, (float)vp_h);
+        OverlayUniforms(s, has_overlay, &overlay_frame, width, height);
         glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
         return;
     }
@@ -1069,6 +1176,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
     glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
     glUniform1i(s->pass_loc, 0);
     glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+    OverlayUniforms(s, has_overlay, &overlay_frame, width, height);
     glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
 }
 
@@ -1136,7 +1244,13 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
     bool blend = glIsEnabled(GL_BLEND);
     if (blend) glDisable(GL_BLEND);
     float scale[2] = {1.0, 1.0};
+    /*
+     * Offscreen renders serve screenshots, thumbnails and recording. The
+     * overlay is a presentation feature, so it must not appear in them.
+     */
+    g_overlay_offscreen = true;
     RenderFramebuffer(tex, width, height, !flip, scale);
+    g_overlay_offscreen = false;
     if (blend) glEnable(GL_BLEND);
     glPixelStorei(GL_PACK_ROW_LENGTH, width);
     glPixelStorei(GL_PACK_IMAGE_HEIGHT, height);
@@ -1285,6 +1399,13 @@ void xemu_present_cleanup(void)
     }
     DeleteDecalShader(g_framebuffer_shader);
     g_framebuffer_shader = NULL;
+
+    if (g_overlay_texture != 0) {
+        glDeleteTextures(1, &g_overlay_texture);
+        g_overlay_texture = 0;
+        g_overlay_texture_serial = 0;
+    }
+    xemu_overlay_shutdown();
 }
 
 void xemu_present_frame(GLuint tex, int width, int height, bool flip)

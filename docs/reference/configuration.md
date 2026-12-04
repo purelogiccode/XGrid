@@ -141,8 +141,8 @@ The shell writes indented JSON. The main fields are:
 | `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
-| `ShowFpsOverlay` | Legacy; no UI toggle and the core draws no overlay. Statistics are on the Activity page. |
-| `ShowDiagnosticOverlay` | Legacy; no UI toggle and the core draws no overlay. Activity shows the counters. |
+| `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
+| `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
 | `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
 | `SaveStateOnExit` | Write the automatic session snapshot before stopping the console. |
@@ -247,12 +247,11 @@ the environment or the default. `CONFIG` on the loopback control
 channel returns the effective values as JSON with the winning source, and the
 core emits one `config` event per setting.
 
-The presentation filter, frame-rate limit and frame-skip choice can also be
-selected through the in-process `DISPLAY` commands, or through the
-`XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` environment
-variables for a separate core process. `XGRID_FPS_OVERLAY` and
-`XGRID_DIAGNOSTIC_OVERLAY` are still accepted from older launchers but have no
-UI and draw nothing.
+The presentation filter, frame-rate limit, frame-skip choice, overlays and host
+audio selection can also be selected through the in-process `DISPLAY` and
+`AUDIO` commands, or through the `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`,
+`XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY` and `XGRID_DIAGNOSTIC_OVERLAY`
+environment variables for a separate core process.
 
 ### Core capability manifest
 
@@ -282,8 +281,8 @@ fall back.
 | `XGRID_CONTROL_FILE` | File that receives the separate core's loopback control port. |
 | `XGRID_CONTROL_TOKEN` | Per-launch token the shell uses to authenticate to the control channel. |
 | `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
-| `XGRID_FPS_OVERLAY` | Accepted for compatibility; the core draws no overlay. |
-| `XGRID_DIAGNOSTIC_OVERLAY` | Accepted for compatibility; the core draws no overlay. |
+| `XGRID_FPS_OVERLAY` | `1` starts with the core-drawn frame-rate overlay. |
+| `XGRID_DIAGNOSTIC_OVERLAY` | `1` starts with the core-drawn diagnostics overlay. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second; `0` or unset is unlimited. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set. |
 | `XGRID_LOG_DIRECTORY` | Log folder (default: `XGrid/logs` under the per-user local application data). |

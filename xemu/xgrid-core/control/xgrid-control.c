@@ -883,6 +883,43 @@ static bool control_memory_command(ControlClient *client, char **parts,
     return control_write_error(client, -2);
 }
 
+static bool control_audio_command(ControlClient *client, char **parts,
+                                  int count)
+{
+    int32_t args[1];
+
+    if (count == 1) {
+        args[0] = 0;
+        return control_run(client, XGRID_CMD_AUDIO, 1, args, NULL,
+                           CONTROL_RESULT_STRING);
+    }
+
+    if (count == 2 && strcmp(parts[1], "REOPEN") == 0) {
+        args[0] = 3;
+        return control_run(client, XGRID_CMD_AUDIO, 1, args, NULL,
+                           CONTROL_RESULT_INT);
+    }
+
+    if (count == 3 && strcmp(parts[1], "BACKEND") == 0) {
+        args[0] = 1;
+        return control_run(client, XGRID_CMD_AUDIO, 1, args, parts[2],
+                           CONTROL_RESULT_INT);
+    }
+
+    if (count >= 3 && strcmp(parts[1], "DEVICE") == 0) {
+        char *device = g_strjoinv(" ", parts + 2);
+        bool ok;
+
+        args[0] = 2;
+        ok = control_run(client, XGRID_CMD_AUDIO, 1, args, device,
+                         CONTROL_RESULT_INT);
+        g_free(device);
+        return ok;
+    }
+
+    return control_write_error(client, -2);
+}
+
 static bool control_display_command(ControlClient *client, char **parts,
                                     int count)
 {
@@ -1034,6 +1071,8 @@ static bool control_command(ControlClient *client, char *line)
         keep_going = control_memory_command(client, parts, count);
     } else if (strcmp(parts[0], "DISPLAY") == 0) {
         keep_going = control_display_command(client, parts, count);
+    } else if (strcmp(parts[0], "AUDIO") == 0) {
+        keep_going = control_audio_command(client, parts, count);
     } else if (strcmp(parts[0], "XMU") == 0) {
         keep_going = control_xmu_command(client, parts, count);
     } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {

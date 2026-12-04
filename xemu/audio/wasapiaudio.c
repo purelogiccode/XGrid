@@ -746,6 +746,22 @@ static size_t wasapi_put_buffer_out(HWVoiceOut *hw, void *buf, size_t len)
     return frames * hw->info.bytes_per_frame;
 }
 
+/*
+ * Re-resolves the output endpoint on demand. The notification client does the
+ * same when Windows reports a device change; the AUDIO command lets the shell
+ * ask for it explicitly after the user picks a new default device.
+ */
+bool wasapi_audio_reopen(void)
+{
+    WasapiVoiceOut *w = wasapi_voice;
+
+    if (w == NULL || w->s == NULL) {
+        return false;
+    }
+
+    return wasapi_reopen_out(w);
+}
+
 bool wasapi_audio_get_stats(WasapiAudioStats *stats)
 {
     WasapiVoiceOut *w = wasapi_voice;

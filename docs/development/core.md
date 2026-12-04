@@ -29,6 +29,7 @@ xemu/
 | `block/xgridzar.c` | ZArchive block driver; decodes zstd blocks, exposes an entry-form `.iso`, and synthesizes XDVDFS for file-tree archives. |
 | `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE certificate identity over any disc driver plus FATX directory listings, returned as JSON. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
+| `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, the text and the rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
 | `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL, the presenters consume it, and the shell only locates/focuses the separate game window. |
@@ -367,14 +368,18 @@ control channel spells it `MEDIA BROWSE <base64 path> [index...]`.
 
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
-`PRESENT_COLOR` and `PRESENT_GEOMETRY`. `PRESENT_FPS_LIMIT` accepts 0 for the
+`PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument
+returns the active backend name, `AUDIO BACKEND <name>` and
+`AUDIO DEVICE <name>` record a choice for the next launch, and `AUDIO REOPEN`
+re-resolves the running WASAPI endpoint. `PRESENT_FPS_LIMIT` accepts 0 for the
 historical unlimited pace or a 1..1000 frames-per-second cap. Frame skipping
 drops missed presentation deadlines instead of presenting a catch-up burst and
-only applies with a limit. The core draws no overlay: it has no user interface.
-The shell reads the guest flip rate, the presentation-loop rate, frame times,
-draw calls, VRAM, the renderer and the audio pipeline counters from the `STATS`
-command and renders them in its own Activity page. The overlay commands remain
-for compatibility and are accepted without drawing anything.
+only applies with a limit. The core draws the frame-rate and diagnostics
+overlays itself when the shell selects them; they are presentation features and
+never reach the recorded or captured picture. The shell reads the guest flip
+rate, the presentation-loop rate, frame times, draw calls, VRAM, the renderer
+and the audio pipeline counters from the `STATS` command and shows them in its
+own Activity page.
 Colour values are percentages: brightness/contrast/saturation in -100..100 and
 gamma in 50..300. Geometry selects whole-multiple scaling and an overscan crop
 of 0..20% per edge. All of these live in the core's final blit; the guest clock

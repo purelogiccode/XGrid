@@ -106,6 +106,31 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetPresentationFilter(string filter);
 
     /// <summary>
+    /// Returns the active host audio backend name, or an empty string when the
+    /// core cannot report it.
+    /// </summary>
+    string GetAudioBackendName();
+
+    /// <summary>
+    /// Records a host audio backend choice for the next launch. QEMU builds its
+    /// audio backend once, so a running machine cannot replace it.
+    /// </summary>
+    /// <param name="backend">Backend key understood by the core.</param>
+    bool TrySetAudioBackend(string backend);
+
+    /// <summary>
+    /// Records a host audio device choice for the next launch.
+    /// </summary>
+    /// <param name="device">Backend-specific device or server name.</param>
+    bool TrySetAudioDevice(string device);
+
+    /// <summary>
+    /// Reopens the running host audio output endpoint. Returns false when the
+    /// active backend cannot re-resolve its device.
+    /// </summary>
+    bool TryReopenAudio();
+
+    /// <summary>
     /// Enables or disables the core-drawn frame-rate overlay. Returns false
     /// when this hosting mode cannot change it while the machine runs.
     /// </summary>

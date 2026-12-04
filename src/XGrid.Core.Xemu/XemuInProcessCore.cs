@@ -78,6 +78,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private const uint PresentFrameSkipCommandId = 104;
     private const uint PresentColorCommandId = 105;
     private const uint PresentGeometryCommandId = 106;
+    private const uint AudioCommandId = 110;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int StartDelegate(
@@ -348,6 +349,41 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     public bool SetFpsOverlay(bool enabled)
     {
         return SendCommand(PresentFpsOverlayCommandId, 1, enabled ? 1 : 0, out _) == 0;
+    }
+
+    /// <summary>Returns the active host audio backend name.</summary>
+    /// <returns>The backend key, or an empty string.</returns>
+    public string GetAudioBackendName()
+    {
+        return SendCommand(AudioCommandId, 1, 0, out NativeCommandResult result) == 0
+            ? CommandText(result)
+            : string.Empty;
+    }
+
+    /// <summary>Records a host audio backend choice for the next launch.</summary>
+    /// <param name="backend">Backend key understood by the core.</param>
+    /// <returns>True when the core accepted the request.</returns>
+    public bool SetAudioBackend(string backend)
+    {
+        return SendCommand(AudioCommandId, 1, 1, backend, out NativeCommandResult result) == 0
+            && result.Value >= 0;
+    }
+
+    /// <summary>Records a host audio device choice for the next launch.</summary>
+    /// <param name="device">Backend-specific device name.</param>
+    /// <returns>True when the core accepted the request.</returns>
+    public bool SetAudioDevice(string device)
+    {
+        return SendCommand(AudioCommandId, 1, 2, device, out NativeCommandResult result) == 0
+            && result.Value >= 0;
+    }
+
+    /// <summary>Reopens the running host audio output endpoint.</summary>
+    /// <returns>True when the core reopened the endpoint.</returns>
+    public bool ReopenAudio()
+    {
+        return SendCommand(AudioCommandId, 1, 3, out NativeCommandResult result) == 0
+            && result.Value == 0;
     }
 
     /// <summary>Turns the core-drawn diagnostics overlay on or off.</summary>

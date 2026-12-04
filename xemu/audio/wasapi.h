@@ -32,4 +32,12 @@ typedef struct WasapiAudioStats {
 /** Fills @p stats from the running WASAPI voice. */
 bool wasapi_audio_get_stats(WasapiAudioStats *stats);
 
+/**
+ * Re-resolves the WASAPI output endpoint without restarting the console.
+ *
+ * Used by the AUDIO command after the host default device changes. Returns
+ * false when no WASAPI voice is active or the endpoint could not be reopened.
+ */
+bool wasapi_audio_reopen(void);
+
 #endif /* XGRID_AUDIO_WASAPI_H */

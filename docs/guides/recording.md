@@ -90,8 +90,8 @@ The core samples the same composed picture it presents: the guest frame, the
 selected presentation filter, the colour adjustments and the overscan crop,
 with the core's own scaling. Integer scaling only changes the window
 presentation. Shell chrome such as the toolbar, log dock, notifications and
-dialogs is never included. The core has no overlay, so nothing is composited
-over the sampled picture.
+dialogs is never included, and the core's presentation overlays are not sampled
+either.
 
 ## Troubleshooting
 

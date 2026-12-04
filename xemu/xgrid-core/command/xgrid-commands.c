@@ -784,6 +784,31 @@ static int xgrid_cmd_present_frame_skip(void *opaque,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_audio(void *opaque, const XGridCommand *command,
+                           XGridCommandResult *result)
+{
+    char name[64];
+    char *text = NULL;
+
+    (void)opaque;
+
+    if (command->argc < 1) {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    result->value = xgrid_internal_audio_command(command->args[0],
+                                                 command->text, name,
+                                                 sizeof(name));
+    if (command->args[0] == 0 && result->value == 0) {
+        text = g_strdup(name);
+        result->text = text;
+        result->release = g_free;
+        result->release_opaque = text;
+    }
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_present_color(void *opaque, const XGridCommand *command,
                                    XGridCommandResult *result)
 {
@@ -973,4 +998,6 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                           XGRID_CMD_PRESENT_GEOMETRY,
                                           "DISPLAY", 2, 2,
                                           xgrid_cmd_present_geometry);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_AUDIO, "AUDIO",
+                                          1, 1, xgrid_cmd_audio);
 }

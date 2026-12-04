@@ -84,11 +84,11 @@ a **reference oracle** for validation. They are not the product path.
   visible; it never switches to an empty picture page. **Return to game**
   brings the core's own window forward.
 - The shell publishes pad records to a named shared section.
-- Presentation filters, the presented frame-rate limit, frame skipping, colour
-  adjustments and integer scaling/overscan are core features selected through
-  the `DISPLAY` commands; the shell never touches a pixel. The core has no
-  user interface, so it draws no overlay; the statistics command feeds the
-  shell's Activity page.
+- Presentation filters, the frame-rate and diagnostics overlays, the presented
+  frame-rate limit, frame skipping, colour adjustments and integer
+  scaling/overscan are core features selected through the `DISPLAY` commands;
+  the shell never touches a pixel. The core draws the overlays itself and has
+  no menus or dialogs; the statistics command feeds the shell's Activity page.
 - Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
   H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay,
   core-side `.xgin` input recording/replay, and RAM-only guest memory
@@ -111,9 +111,9 @@ a **reference oracle** for validation. They are not the product path.
 - The core creates a visible, resizable top-level game window titled
   `XGridCore`; the shell focuses it and keeps the library visible. The shell
   never reparents or embeds the picture.
-- `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` carry the
-  initial presentation selection. `XGRID_FPS_OVERLAY` and
-  `XGRID_DIAGNOSTIC_OVERLAY` are accepted for compatibility but draw nothing.
+- `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`,
+  `XGRID_FPS_OVERLAY` and `XGRID_DIAGNOSTIC_OVERLAY` carry the initial
+  presentation selection.
   Colour and geometry adjustments come from the generated `display.color` and
   `display.geometry` sections; both can also be changed live through the ABI or
   the control channel.

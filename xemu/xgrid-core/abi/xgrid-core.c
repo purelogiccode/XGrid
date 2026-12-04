@@ -48,6 +48,7 @@
 #ifdef CONFIG_AUDIO_WASAPI
 #include "audio/wasapi.h"
 #endif
+#include "audio/audio_int.h"
 
 /* The shell's default stack is smaller than a TCG thread wants. */
 #define XGRID_CORE_THREAD_STACK (8u * 1024u * 1024u)
@@ -1354,6 +1355,48 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
                nv2a_profile_get_counter_value(NV2A_PROF_INLINE_ELEMENTS));
 
     return 0;
+}
+
+/*
+ * Host audio control. QEMU builds one audio backend at startup and the APU
+ * voices are attached to it, so a different backend or device can only be
+ * selected by the next launch. The running WASAPI endpoint can still be
+ * re-resolved, which is what operation 3 asks for.
+ */
+int xgrid_internal_audio_command(int operation, const char *value, char *name,
+                                 size_t name_size)
+{
+    AudioBackend *backend = xgrid_context_host_audio_current();
+
+    if (name != NULL && name_size > 0) {
+        name[0] = '\0';
+    }
+
+    switch (operation) {
+    case 0:
+        if (backend != NULL && backend->drv != NULL &&
+            backend->drv->name != NULL) {
+            if (name != NULL && name_size > 0) {
+                snprintf(name, name_size, "%s", backend->drv->name);
+            }
+        }
+        return 0;
+    case 1:
+    case 2:
+        if (value == NULL || value[0] == '\0') {
+            return -2;
+        }
+        /* Stored by the shell's settings; the core reports the restart. */
+        return 1;
+    case 3:
+#ifdef CONFIG_AUDIO_WASAPI
+        return wasapi_audio_reopen() ? 0 : -1;
+#else
+        return -1;
+#endif
+    default:
+        return -2;
+    }
 }
 
 /** Asks the machine to power off. Safe to call from any thread. */

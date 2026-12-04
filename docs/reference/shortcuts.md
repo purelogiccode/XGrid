@@ -13,8 +13,9 @@
 | `F9` | Start or stop a core-side MP4 video recording (MJPEG AVI without x264) |
 | `Ctrl+F9` | Save the last moments from the core's instant-replay buffer |
 | `F11` | Toggle fullscreen: the running game's own window, or the shell when no game is running |
+| `Alt+Enter` | Toggle fullscreen on the core's game window |
 | `Space` | Toggle 4× fast-forward while a game is running |
-| `Esc` | Pause and leave fullscreen (shell fullscreen); stop the game and show the library; close XGrid |
+| `Esc` | Leave the core window's fullscreen; in the shell, pause and leave fullscreen, stop the game and show the library, then close XGrid |
 | `Ctrl+O` | Open a disc image (swaps the disc while running) |
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page only) |
@@ -25,8 +26,11 @@ separate process reaches them through the local control channel. Screenshots
 work in both modes, and the core always writes them from its own picture.
 `Space` is ignored while a text field has focus, so it can still type a space.
 
-The core's game window also handles `F11` itself when it has focus, so the
-shortcut leaves fullscreen without returning to the shell first.
+The core's game window also handles `F11`, `Alt+Enter` and, while it is
+fullscreen, `Esc` itself when it has focus, so the shortcut leaves fullscreen
+without returning to the shell first. The shell stays open behind the game
+window and the toolbar's **Fullscreen** button focuses the game window after it
+changes the mode.
 
 ## Escape sequence
 

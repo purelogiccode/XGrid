@@ -81,8 +81,9 @@ See [Video recording and replay](Recording) and
 ## Fullscreen
 
 **F11** toggles fullscreen on the core's game window while a game runs, and on
-the shell when it does not. The game window also handles **F11** itself when it
-has focus. In the fullscreen shell, **Esc** pauses a running game and leaves
+the shell when it does not. The game window also handles **F11** and
+**Alt+Enter**, and leaves fullscreen with **Esc** while it has focus. In the
+fullscreen shell, **Esc** pauses a running game and leaves
 fullscreen; the next **Esc** stops the game and shows the library, and the next
 closes XGrid. With no game running, **Esc** leaves fullscreen outside the
 library and closes XGrid from the library.
@@ -92,7 +93,7 @@ library and closes XGrid from the library.
 **View → FPS Overlay** draws the core's present rate and average frame time over
 the picture. **View → Diagnostics Overlay** adds guest and output frame rates,
 frame times, draw calls, VRAM, renderer and audio statistics in a core-drawn
-panel. In-process hosting applies either toggle live; a separate process applies
-it on the next launch.
+panel. Both toggles apply live in both hosting modes, and neither appears in
+screenshots or recordings.
 
 Full guide: [Playing games](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/playing-games.md).

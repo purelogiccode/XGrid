@@ -43,7 +43,7 @@ and renderers.
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
-| Core FPS and diagnostics overlays | Removed; the core has no UI. Live statistics are on the Activity page. |
+| Core FPS and diagnostics overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |
 | EEPROM region/language/video profile | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
 | Per-title override (memory, renderer, filters) | Supported |
 | Disc swap while running | Supported in-process and through the separate-process control channel |

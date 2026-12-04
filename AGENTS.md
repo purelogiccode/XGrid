@@ -19,10 +19,11 @@ Read:
    belongs in `xemu/xgrid-core/` or an upstream patch.
 2. **The core owns every emulated pixel.** The shell must never receive, copy,
    filter, overlay, scale or redraw the console picture. Presentation filters
-   are core features selected through the core ABI or the launch environment;
-   the core has no user interface and draws no overlay. Do not add a
-   `WriteableBitmap`/`Image` frame canvas, a shell frame sink, or any per-frame
-   Avalonia dependency on the picture.
+   and the frame-rate/diagnostics overlays are core features selected through
+   the core ABI or the launch environment; the core draws them itself and has
+   no menus, dialogs or other user interface. Do not add a
+   `WriteableBitmap`/`Image` frame canvas, a shell frame sink, a shell-drawn
+   overlay, or any per-frame Avalonia dependency on the picture.
 3. **Upstream edits are patches.** Record them in `xemu/xemu-patches/`; keep the
    original copyright/license notices.
 4. **C# first for the shell.** P/Invoke is only for host APIs/OS facilities.

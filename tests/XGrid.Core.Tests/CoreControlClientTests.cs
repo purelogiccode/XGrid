@@ -362,6 +362,41 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
+    public void RemoteAudio_UsesAudioCommands()
+    {
+        const string token = "0123456789abcdef";
+        string portFile = Path.Combine(_root, "control.port");
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                if (string.Equals(line, "AUDIO", StringComparison.Ordinal))
+                {
+                    return "OK " + Convert.ToBase64String(Encoding.UTF8.GetBytes("wasapi"));
+                }
+
+                return line.StartsWith("AUDIO ", StringComparison.Ordinal)
+                    ? "OK 1"
+                    : "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var audio = new RemoteAudio(client);
+
+        Assert.Equal("wasapi", audio.GetBackendName());
+        Assert.True(audio.TrySetBackend("wasapi"));
+        Assert.True(audio.TrySetDevice("Speakers (Realtek)"));
+        Assert.True(audio.TryReopen());
+
+        Assert.Contains("AUDIO", received, StringComparer.Ordinal);
+        Assert.Contains("AUDIO BACKEND wasapi", received, StringComparer.Ordinal);
+        Assert.Contains("AUDIO DEVICE Speakers (Realtek)", received, StringComparer.Ordinal);
+        Assert.Contains("AUDIO REOPEN", received, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void ClientExposesAnErrorStatusFromTheCore()
     {
         const string token = "0123456789abcdef";

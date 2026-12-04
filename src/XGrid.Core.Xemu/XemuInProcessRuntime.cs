@@ -210,6 +210,30 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public string GetAudioBackendName()
+    {
+        return _core.GetAudioBackendName();
+    }
+
+    /// <inheritdoc />
+    public bool TrySetAudioBackend(string backend)
+    {
+        return _core.SetAudioBackend(backend);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetAudioDevice(string device)
+    {
+        return _core.SetAudioDevice(device);
+    }
+
+    /// <inheritdoc />
+    public bool TryReopenAudio()
+    {
+        return _core.ReopenAudio();
+    }
+
+    /// <inheritdoc />
     public bool TrySetFpsOverlay(bool enabled)
     {
         return _core.SetFpsOverlay(enabled);

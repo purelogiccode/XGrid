@@ -24,6 +24,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     private readonly XemuLaunchSettings _settings;
     private readonly CoreControlClient _control;
     private readonly RemotePresentation _presentation;
+    private readonly RemoteAudio _audio;
     private readonly string _controlPath;
     private readonly string _controlToken;
     private Process? _process;
@@ -47,6 +48,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         _controlToken = Guid.NewGuid().ToString("N");
         _control = new CoreControlClient(_controlPath, _controlToken);
         _presentation = new RemotePresentation(_control);
+        _audio = new RemoteAudio(_control);
         SaveStates = new RemoteSaveStateService(_control);
         Playback = new RemotePlayback(_control);
         Discs = new RemoteDiscs(_control);
@@ -206,6 +208,30 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     public bool TrySetPresentationFilter(string filter)
     {
         return _presentation.TrySetFilter(filter);
+    }
+
+    /// <inheritdoc />
+    public string GetAudioBackendName()
+    {
+        return _audio.GetBackendName();
+    }
+
+    /// <inheritdoc />
+    public bool TrySetAudioBackend(string backend)
+    {
+        return _audio.TrySetBackend(backend);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetAudioDevice(string device)
+    {
+        return _audio.TrySetDevice(device);
+    }
+
+    /// <inheritdoc />
+    public bool TryReopenAudio()
+    {
+        return _audio.TryReopen();
     }
 
     /// <inheritdoc />

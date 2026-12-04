@@ -32,6 +32,7 @@ xemu_ss.add(files(
   'xemu-gl-context.c',
   'xemu-data.c',
   'xemu-present.cc',
+  'xemu-overlay.cc',
   'xemu-snapshots.c',
   'xemu-widescreen.c',
 ))

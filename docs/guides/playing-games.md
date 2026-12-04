@@ -169,11 +169,11 @@ separate-process channel) and a writable HDD image.
 
 ## FPS and diagnostics
 
-The core has no user interface and draws no overlay. Open **Activity** for the
-live picture: present rate, average frame time, guest flip rate, frame-time
-percentiles, draw calls, VRAM, renderer and audio statistics. The **View → FPS
-Overlay** and **View → Diagnostics Overlay** entries remain in the menu for
-compatibility but no longer draw anything.
+The core draws the **Frame-rate overlay** and the **Diagnostics Overlay** over
+its own picture when **Settings → Graphics** or the **View** menu enables them.
+Both apply live and are never recorded or captured. Open **Activity** for the
+same counters as text: present rate, average frame time, guest flip rate,
+frame-time percentiles, draw calls, VRAM, renderer and audio statistics.
 
 ## When something goes wrong
 

@@ -56,6 +56,13 @@ alive. The Activity page shows the WASAPI mode, frequency, buffer duration,
 queued frames and underrun count while a game runs; the core log records the
 endpoint.
 
+A backend or device change is sent to the running core through the `AUDIO`
+command, which records it for the next launch: QEMU builds one audio backend at
+startup and the APU voices stay attached to it. On WASAPI the shell also asks the
+core to reopen the current endpoint, so a device that moved or reappeared is
+picked up without restarting the console. The shell log states that the new
+backend applies on the next launch.
+
 **Null (no output)** and **WAV capture** keep the APU mix out of the host
 speakers; WAV capture writes it to `audio.wav`. Neither leaks through the APU
 monitor's host stream.

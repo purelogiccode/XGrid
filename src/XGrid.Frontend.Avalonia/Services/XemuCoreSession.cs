@@ -293,6 +293,35 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetPresentationFilter(filter) == true;
     }
 
+    /// <summary>Returns the active host audio backend name, or an empty string.</summary>
+    public string GetAudioBackendName()
+    {
+        return _runtime?.GetAudioBackendName() ?? string.Empty;
+    }
+
+    /// <summary>Records a host audio backend choice for the next launch.</summary>
+    /// <param name="backend">Backend key understood by the core.</param>
+    /// <returns>True when the running core accepted the request.</returns>
+    public bool TrySetAudioBackend(string backend)
+    {
+        return _runtime?.TrySetAudioBackend(backend) == true;
+    }
+
+    /// <summary>Records a host audio device choice for the next launch.</summary>
+    /// <param name="device">Backend-specific device name.</param>
+    /// <returns>True when the running core accepted the request.</returns>
+    public bool TrySetAudioDevice(string device)
+    {
+        return _runtime?.TrySetAudioDevice(device) == true;
+    }
+
+    /// <summary>Reopens the running host audio output endpoint.</summary>
+    /// <returns>True when the running core reopened the endpoint.</returns>
+    public bool TryReopenAudio()
+    {
+        return _runtime?.TryReopenAudio() == true;
+    }
+
     /// <summary>Turns the core-drawn frame-rate overlay on or off.</summary>
     /// <param name="enabled">True to draw the overlay.</param>
     /// <returns>True when the running core accepted the change.</returns>

@@ -55,8 +55,9 @@ patterns sort chronologically in a file browser.
 ## What is captured
 
 - The core capture includes the emulated picture, the selected presentation
-  filter, the colour and overscan adjustments and the core's FPS or diagnostics
-  overlay if it is enabled.
+  filter and the colour and overscan adjustments. The frame-rate and
+  diagnostics overlays are presentation features and are not written into the
+  capture.
 - The shell capture is used only when no console is running (or the core does
   not answer), and then includes the whole XGrid window.
 - The shell never invents a frame for the core capture. If the core cannot

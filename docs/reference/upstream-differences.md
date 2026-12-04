@@ -283,9 +283,11 @@ selection. XGrid keeps the picture in the core and adds:
 - final-blit brightness, contrast, saturation and gamma adjustments, integer
   scaling and overscan cropping; the shell selects them through the `DISPLAY`
   commands and the core applies them to its own picture;
-- the core has no user interface and draws no overlay; guest and output frame
-  rates, frame times, draw calls, VRAM, renderer and audio statistics are
-  published through the `STATS` command for the shell's Activity page;
+- the core has no menus, dialogs or other user interface; it draws the
+  frame-rate and diagnostics overlays itself when the shell selects them, and
+  publishes guest and output frame
+  rates, frame times, draw calls, VRAM, renderer and audio statistics through
+  the `STATS` command for the shell's Activity page;
 - a core-side presentation pacer with an unlimited or fixed frame-rate limit and
   optional skipping of missed presentation deadlines;
 - a headless `XGDS` sink for frame counting;
