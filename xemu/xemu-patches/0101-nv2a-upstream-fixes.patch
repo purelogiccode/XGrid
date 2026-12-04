@@ -1,0 +1,238 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/blit.c b/xemu/hw/xbox/nv2a/pgraph/gl/blit.c
+index 4c2f2c6b..efe92653 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/blit.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/blit.c
+@@ -114,7 +114,7 @@ void pgraph_gl_image_blit(NV2AState *d)
+ 
+     assert(context_surfaces->object_instance == image_blit->context_surfaces);
+ 
+-    unsigned int bytes_per_pixel;
++    unsigned int bytes_per_pixel = 0;
+     switch (context_surfaces->color_format) {
+     case NV062_SET_COLOR_FORMAT_LE_Y8:
+         bytes_per_pixel = 1;
+@@ -131,8 +131,7 @@ void pgraph_gl_image_blit(NV2AState *d)
+     default:
+         fprintf(stderr, "Unknown blit surface format: 0x%x\n",
+                 context_surfaces->color_format);
+-        assert(!"Unknown blit surface format");
+-        break;
++        g_assert_not_reached();
+     }
+ 
+     hwaddr source_dma_len;
+@@ -250,6 +249,8 @@ void pgraph_gl_image_blit(NV2AState *d)
+                                    DIRTY_MEMORY_VGA);
+     memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
+                                    DIRTY_MEMORY_NV2A_TEX);
++    memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
++                                   DIRTY_MEMORY_NV2A);
+ 
+     if (pgraph_gl_mark_surfaces_in_range_for_upload(d, dest_addr,
+                                                     clipped_dest_size)) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/surface.c b/xemu/hw/xbox/nv2a/pgraph/gl/surface.c
+index 3cda5884..8ef155d4 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/surface.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/surface.c
+@@ -818,6 +818,9 @@ static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
+     memory_region_set_client_dirty(d->vram, surface->vram_addr,
+                                    surface->pitch * surface->height,
+                                    DIRTY_MEMORY_NV2A_TEX);
++    memory_region_set_client_dirty(d->vram, surface->vram_addr,
++                                   surface->pitch * surface->height,
++                                   DIRTY_MEMORY_NV2A);
+ 
+     surface->download_pending = false;
+     surface->draw_dirty = false;
+@@ -1507,3 +1510,27 @@ void pgraph_gl_surface_flush(NV2AState *d)
+         pgraph_gl_surface_update(d, true, true, true);
+     }
+ }
++
++/*
++ * A snapshot restores guest VRAM and the pgraph registers, but the GL surface
++ * bindings and textures still describe the pre-load picture. Mark them dirty,
++ * force the next draw to re-check the restored surface shape and re-upload the
++ * textures from VRAM. The bindings stay valid so a depth-only draw, which may
++ * happen mid-frame, still has a complete framebuffer.
++ */
++void pgraph_gl_reset_after_load(NV2AState *d)
++{
++    PGRAPHState *pg = &d->pgraph;
++    PGRAPHGLState *r = pg->gl_renderer_state;
++
++    pg->surface_color.buffer_dirty = true;
++    pg->surface_zeta.buffer_dirty = true;
++    pg->surface_color.draw_dirty = false;
++    pg->surface_zeta.draw_dirty = false;
++    memset(&pg->last_surface_shape, 0, sizeof(pg->last_surface_shape));
++
++    qatomic_set(&r->downloads_pending, false);
++    qatomic_set(&r->download_dirty_surfaces_pending, false);
++    pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
++    pgraph_gl_update_entire_memory_buffer(d);
++}
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/constants.h b/xemu/hw/xbox/nv2a/pgraph/gl/constants.h
+index c190a408..ff4c1860 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/constants.h
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/constants.h
+@@ -222,7 +222,7 @@ static const ColorFormatInfo kelvin_color_format_gl_map[66] = {
+          {GL_RED, GL_RED, GL_RED, GL_GREEN}},
+ 
+     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R6G5B5] =
+-        {2, false, GL_RGB8_SNORM, GL_RGBA, GL_BYTE}, /* FIXME: This might be signed */
++        {2, false, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE},
+     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_G8B8] =
+         {2, false, GL_RG8, GL_RG, GL_UNSIGNED_BYTE,
+          {GL_RED, GL_GREEN, GL_RED, GL_GREEN}},
+diff --git a/xemu/hw/xbox/nv2a/pgraph/texture.c b/xemu/hw/xbox/nv2a/pgraph/texture.c
+index 39f0b49e..a055786d 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/texture.c
+@@ -385,15 +385,14 @@ uint8_t *pgraph_convert_texture_data(const TextureShape s, const uint8_t *data,
+         for (int y = 0; y < height; y++) {
+             for (int x = 0; x < width; x++) {
+                 uint16_t rgb655 = *(uint16_t *)(data + y * row_pitch + x * 2);
+-                int8_t *pixel = (int8_t *)&converted_data[(y * width + x) * 4];
+-                /* Maps 5 bit G and B signed value range to 8 bit
+-                 * signed values. R is probably unsigned.
+-                 */
+-                rgb655 ^= (1 << 9) | (1 << 4);
+-                pixel[0] = ((rgb655 & 0xFC00) >> 10) * 0x7F / 0x3F;
+-                pixel[1] = ((rgb655 & 0x03E0) >> 5) * 0xFF / 0x1F - 0x80;
+-                pixel[2] = (rgb655 & 0x001F) * 0xFF / 0x1F - 0x80;
+-                pixel[3] = 0x7F;
++                uint8_t *pixel = &converted_data[(y * width + x) * 4];
++                uint8_t r6 = (rgb655 >> 10) & 0x3F;
++                uint8_t g5 = (rgb655 >> 5) & 0x1F;
++                uint8_t b5 = rgb655 & 0x1F;
++                pixel[0] = (r6 << 2) | (r6 >> 4);
++                pixel[1] = (g5 << 3) | (g5 >> 2);
++                pixel[2] = (b5 << 3) | (b5 >> 2);
++                pixel[3] = 0xFF;
+             }
+         }
+     } else {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/blit.c b/xemu/hw/xbox/nv2a/pgraph/vk/blit.c
+index b54b6c40..4abcdefd 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/blit.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/blit.c
+@@ -118,7 +118,7 @@ void pgraph_vk_image_blit(NV2AState *d)
+ 
+     assert(context_surfaces->object_instance == image_blit->context_surfaces);
+ 
+-    unsigned int bytes_per_pixel;
++    unsigned int bytes_per_pixel = 0;
+     switch (context_surfaces->color_format) {
+     case NV062_SET_COLOR_FORMAT_LE_Y8:
+         bytes_per_pixel = 1;
+@@ -135,8 +135,7 @@ void pgraph_vk_image_blit(NV2AState *d)
+     default:
+         fprintf(stderr, "Unknown blit surface format: 0x%x\n",
+                 context_surfaces->color_format);
+-        assert(!"Unknown blit surface format");
+-        break;
++        g_assert_not_reached();
+     }
+ 
+     hwaddr source_dma_len;
+@@ -254,6 +253,8 @@ void pgraph_vk_image_blit(NV2AState *d)
+                                    DIRTY_MEMORY_VGA);
+     memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
+                                    DIRTY_MEMORY_NV2A_TEX);
++    memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
++                                   DIRTY_MEMORY_NV2A);
+ 
+     if (pgraph_vk_mark_surfaces_in_range_for_upload(d, dest_addr,
+                                                     clipped_dest_size)) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/surface.c b/xemu/hw/xbox/nv2a/pgraph/vk/surface.c
+index ec43c7a1..fbfed692 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/surface.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/surface.c
+@@ -507,6 +507,9 @@ static void download_surface(NV2AState *d, SurfaceBinding *surface, bool force)
+     memory_region_set_client_dirty(d->vram, surface->vram_addr,
+                                    surface->pitch * surface->height,
+                                    DIRTY_MEMORY_NV2A_TEX);
++    memory_region_set_client_dirty(d->vram, surface->vram_addr,
++                                   surface->pitch * surface->height,
++                                   DIRTY_MEMORY_NV2A);
+ 
+     surface->download_pending = false;
+     surface->draw_dirty = false;
+@@ -514,7 +517,11 @@ static void download_surface(NV2AState *d, SurfaceBinding *surface, bool force)
+ 
+ void pgraph_vk_wait_for_surface_download(SurfaceBinding *surface)
+ {
+-    NV2AState *d = g_nv2a;
++    NV2AState *d = nv2a_current_machine();
++
++    if (d == NULL) {
++        return;
++    }
+ 
+     if (qatomic_read(&surface->draw_dirty)) {
+         qemu_mutex_lock(&d->pfifo.lock);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/constants.h b/xemu/hw/xbox/nv2a/pgraph/vk/constants.h
+index 60003159..603ecc3b 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/constants.h
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/constants.h
+@@ -246,7 +246,7 @@ static const VkColorFormatInfo kelvin_color_format_vk_map[66] = {
+         { VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G }
+     },
+     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R6G5B5] = {
+-        VK_FORMAT_R8G8B8A8_SNORM, // Converted
++        VK_FORMAT_R8G8B8A8_UNORM, // Converted
+         { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_ONE },
+     },
+     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_G8B8] = {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+index 861bd521..c30f9607 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+@@ -80,7 +80,7 @@ static enum S3TC_DECOMPRESS_FORMAT kelvin_format_to_s3tc_format(int color_format
+     case NV097_SET_TEXTURE_FORMAT_COLOR_L_DXT45_A8R8G8B8:
+         return S3TC_DECOMPRESS_FORMAT_DXT5;
+     default:
+-        assert(!"Invalid texture color format");
++        g_assert_not_reached();
+     }
+ }
+ 
+@@ -900,6 +900,10 @@ static bool check_surface_to_texture_compatiblity(const SurfaceBinding *surface,
+         return true;
+     }
+ 
++    if (shape->color_format == NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R6G5B5) {
++        return false;
++    }
++
+     VkColorFormatInfo tex_vkf = kelvin_color_format_vk_map[shape->color_format];
+     return tex_vkf.vk_format &&
+            surface->host_fmt.host_bytes_per_pixel == vk_format_texel_size(tex_vkf.vk_format);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c b/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c
+index 8e5ebcd2..1d622001 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c
+@@ -37,6 +37,8 @@ static void update_memory_buffer(NV2AState *d, hwaddr addr, hwaddr size,
+     addr &= TARGET_PAGE_MASK;
+     assert(end < memory_region_size(d->vram));
+ 
++    pgraph_gl_download_surfaces_in_range_if_dirty(pg, addr, end - addr);
++
+     static hwaddr last_addr, last_end;
+     if (quick && (addr >= last_addr) && (end <= last_end)) {
+         return;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+index b7325c36..1128d0d4 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
++++ b/xemu/hw/xbox/nv2a/pgraph/glsl/psh.c
+@@ -1097,8 +1097,7 @@ static MString* psh_convert(struct PixelShader *ps)
+     mstring_append(vars, "vec4 pT1 = vtxT1;\n");
+     mstring_append(vars, "vec4 pT2 = vtxT2;\n");
+     if (ps->state->point_sprite) {
+-        assert(!ps->state->rect_tex[3]);
+-        mstring_append(vars, "vec4 pT3 = vec4(gl_PointCoord, 1.0, 1.0);\n");
++        pgraph_glsl_append_point_sprite_coord(vars);
+     } else {
+         mstring_append(vars, "vec4 pT3 = vtxT3;\n");
+     }

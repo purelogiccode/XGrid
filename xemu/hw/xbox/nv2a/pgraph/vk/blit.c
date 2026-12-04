@@ -118,7 +118,7 @@ void pgraph_vk_image_blit(NV2AState *d)
 
     assert(context_surfaces->object_instance == image_blit->context_surfaces);
 
-    unsigned int bytes_per_pixel;
+    unsigned int bytes_per_pixel = 0;
     switch (context_surfaces->color_format) {
     case NV062_SET_COLOR_FORMAT_LE_Y8:
         bytes_per_pixel = 1;
@@ -135,8 +135,7 @@ void pgraph_vk_image_blit(NV2AState *d)
     default:
         fprintf(stderr, "Unknown blit surface format: 0x%x\n",
                 context_surfaces->color_format);
-        assert(!"Unknown blit surface format");
-        break;
+        g_assert_not_reached();
     }
 
     hwaddr source_dma_len;
@@ -254,6 +253,8 @@ void pgraph_vk_image_blit(NV2AState *d)
                                    DIRTY_MEMORY_VGA);
     memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
                                    DIRTY_MEMORY_NV2A_TEX);
+    memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
+                                   DIRTY_MEMORY_NV2A);
 
     if (pgraph_vk_mark_surfaces_in_range_for_upload(d, dest_addr,
                                                     clipped_dest_size)) {

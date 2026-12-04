@@ -1097,7 +1097,6 @@ static MString* psh_convert(struct PixelShader *ps)
     mstring_append(vars, "vec4 pT1 = vtxT1;\n");
     mstring_append(vars, "vec4 pT2 = vtxT2;\n");
     if (ps->state->point_sprite) {
-        assert(!ps->state->rect_tex[3]);
         pgraph_glsl_append_point_sprite_coord(vars);
     } else {
         mstring_append(vars, "vec4 pT3 = vtxT3;\n");
