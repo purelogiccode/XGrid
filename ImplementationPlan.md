@@ -731,9 +731,13 @@ vice versa; the check fails on a violation.
 - [x] **H1. Dependency audit.** `d3dcompiler` and the D3D11 renderer are gone
       from the build and notices; `package-verify.ps1` rejects a stale line or
       a shipped D3D binary.
-- [ ] **H2. Signing.** Code-sign the Windows executables and installer; document
-      the SmartScreen/Gatekeeper path. The macOS DMG is ad-hoc signed only; no
-      Windows signing step exists.
+- [~] **H2. Signing.** `scripts/sign-windows.ps1` and the optional
+      `package.ps1` hook sign the first-party Windows binaries and installer
+      with a PFX, base64 PFX or certificate thumbprint, verify the chain and
+      record `signed` in the manifest. The release workflow reads
+      `XGRID_SIGN_*` secrets. The macOS DMG remains ad-hoc signed. A production
+      certificate and a real signed release still need to be configured and
+      checked.
 - [x] **H3. SBOM.** CycloneDX per RID and the `osv-scanner` pass are green.
 - [~] **H4. CI parity.** The Linux and Windows native jobs now run the full
       XGrid unit and Xbox suite through `scripts/native-test.*`. The Linux,
@@ -759,7 +763,7 @@ vice versa; the check fails on a violation.
 | E. Media | E1, E2, E4 | - | E3, E5 |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | - | G1-G3, G5 | G4, G6 |
-| H. Release | H1, H3, H5, H6 | H4 | H2 |
+| H. Release | H1, H3, H5, H6 | H2, H4 | - |
 
 Verified against the tree: A2/A4 dispatch through the context registry
 (`control/xgrid-control.c`); A5 events and A9 tests exist under

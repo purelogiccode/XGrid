@@ -307,8 +307,31 @@ See [Release licensing](../legal/release-licensing.md) and
 
 ## Signing
 
-The archives are **not code-signed or notarized**. Document the SmartScreen and
-Gatekeeper consequences in the release notes; users verify checksums. See
+Windows Authenticode signing is optional and driven by the release secrets:
+
+| Secret | Meaning |
+| --- | --- |
+| `XGRID_SIGN_PFX_BASE64` | Base64-encoded code-signing PFX (preferred for CI). |
+| `XGRID_SIGN_PFX` | Path to a PFX on the packaging host. |
+| `XGRID_SIGN_PASSWORD` | PFX password. |
+| `XGRID_SIGN_THUMBPRINT` | Thumbprint of a certificate in the CurrentUser or LocalMachine store, instead of a PFX. |
+| `XGRID_SIGN_TIMESTAMP` | Optional timestamp URL; defaults to `http://timestamp.digicert.com`. |
+
+When any certificate input is present, `scripts/package.ps1` signs the
+first-party Windows binaries (`XGrid.exe`, `XGrid.Cli.exe`, `XGridCore.exe` and
+`xgrid_core.dll`) before creating each archive, and signs each installer after
+Inno Setup writes it. Signatures are verified with `signtool verify /pa` before
+the archive and installer hashes are recorded, so the checksums cover the
+signed bytes. The package manifest records `signed: true`.
+
+`scripts/sign-windows.ps1` can also sign or verify a release tree directly.
+Pass `-SkipSignatureVerify` only for a self-signed test certificate; a
+production certificate must chain to a trusted root. An EV certificate may be
+needed to avoid SmartScreen warnings immediately; a standard certificate builds
+reputation over time. The release notes must state whether the build is signed.
+
+macOS builds are ad-hoc signed and not notarized, so Gatekeeper still asks for
+confirmation. Users can verify the published SHA-256 checksums. See
 [Installation](../getting-started/installation.md#first-launch-warnings).
 
 ## Related pages

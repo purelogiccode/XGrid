@@ -60,8 +60,9 @@ beside the archive. Do not run archives from a mirror you do not trust.
 
 1. **Windows installer:** run `XGrid-Setup-<arch>.exe`. It installs under
    `%LOCALAPPDATA%\Programs\XGrid`, adds Start Menu and optional desktop
-   shortcuts, and keeps user data when uninstalled. The setup is unsigned, so
-   SmartScreen may warn.
+   shortcuts, and keeps user data when uninstalled. The setup is unsigned by
+   default, so SmartScreen may warn; the release notes state when Windows
+   Authenticode signing is enabled.
 2. **Windows portable:** extract the zip and run `XGrid.exe`.
 3. **Linux:** extract the tar.gz and run `./XGrid`, or run
    `chmod +x XGrid-linux-*.AppImage` and launch the AppImage.
@@ -108,7 +109,8 @@ Logs live separately under the per-user local application-data folder:
 
 ## First launch warnings
 
-The binaries are **not code-signed or notarized**.
+The binaries are **not code-signed or notarized by default**. The release notes
+state when a Windows build carries an Authenticode signature.
 
 - **Windows SmartScreen** may show “Windows protected your PC”. Choose
   **More info → Run anyway** only after verifying the archive checksum.

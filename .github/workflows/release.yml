@@ -177,6 +177,10 @@ jobs:
 
       - name: Package every single bundle, installer and media file
         shell: pwsh
+        env:
+          XGRID_SIGN_PFX_BASE64: ${{ secrets.XGRID_SIGN_PFX_BASE64 }}
+          XGRID_SIGN_PASSWORD: ${{ secrets.XGRID_SIGN_PASSWORD }}
+          XGRID_SIGN_THUMBPRINT: ${{ secrets.XGRID_SIGN_THUMBPRINT }}
         run: |
           $version = "${{ inputs.tag }}".TrimStart('v')
           pwsh -File scripts/package.ps1 `

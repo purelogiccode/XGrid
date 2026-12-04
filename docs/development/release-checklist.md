@@ -105,6 +105,8 @@ pwsh -File scripts/package-verify.ps1
 - [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core.
 - [ ] Two Linux AppImages with the matching ELF machine, and a signed arm64 DMG.
 - [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
+- [ ] If signing secrets are configured, `signed` is true and `signtool verify
+      /pa` passes for every Windows first-party binary and installer.
 - [ ] SHA-256 files match the archives.
 - [ ] License files, notices and source-availability text are present.
 - [ ] No firmware, HDD image, game data, PDB or symbol files are included.

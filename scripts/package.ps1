@@ -77,6 +77,34 @@ bundle without the core cannot emulate anything.
 .PARAMETER NoVerify
 Do not run `scripts/package-verify.ps1` at the end.
 
+.PARAMETER SignCertificate
+PFX file used to Authenticode-sign the first-party Windows binaries and
+installer. Defaults to `XGRID_SIGN_PFX`.
+
+.PARAMETER SignCertificateBase64
+Base64-encoded PFX for CI secrets. Defaults to `XGRID_SIGN_PFX_BASE64`.
+
+.PARAMETER SignPassword
+PFX password. Defaults to `XGRID_SIGN_PASSWORD`.
+
+.PARAMETER SignThumbprint
+Certificate thumbprint in the CurrentUser or LocalMachine store. Defaults to
+`XGRID_SIGN_THUMBPRINT`.
+
+.PARAMETER SignTimestampUrl
+Authenticode timestamp server. Defaults to `XGRID_SIGN_TIMESTAMP` or
+`http://timestamp.digicert.com`.
+
+.PARAMETER SignTool
+Explicit `signtool.exe`. Defaults to `SIGNTOOL`, PATH or the Windows SDK.
+
+.PARAMETER SkipSign
+Leave the Windows binaries unsigned even when a certificate is configured.
+
+.PARAMETER SkipSignatureVerify
+Skip the Authenticode chain verification after signing. Only for a
+self-signed test certificate; release packages keep verification enabled.
+
 .EXAMPLE
 pwsh -File scripts/package.ps1
 pwsh -File scripts/package.ps1 -Version 0.1.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64
@@ -95,6 +123,14 @@ param(
     [string]$MacDmgRoot = '',
     [switch]$Installer,
     [string]$InnoSetup = '',
+    [string]$SignCertificate = $env:XGRID_SIGN_PFX,
+    [string]$SignCertificateBase64 = $env:XGRID_SIGN_PFX_BASE64,
+    [string]$SignPassword = $env:XGRID_SIGN_PASSWORD,
+    [string]$SignThumbprint = $env:XGRID_SIGN_THUMBPRINT,
+    [string]$SignTimestampUrl = $(if ($env:XGRID_SIGN_TIMESTAMP) { $env:XGRID_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }),
+    [string]$SignTool = '',
+    [switch]$SkipSign,
+    [switch]$SkipSignatureVerify,
     [switch]$SkipCore,
     [switch]$NoVerify
 )
@@ -105,6 +141,38 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 Push-Location $repo
 try {
+    $signRequested = -not $SkipSign -and (
+        -not [string]::IsNullOrWhiteSpace($SignCertificate) -or
+        -not [string]::IsNullOrWhiteSpace($SignCertificateBase64) -or
+        -not [string]::IsNullOrWhiteSpace($SignThumbprint))
+    if ($signRequested -and -not [OperatingSystem]::IsWindows()) {
+        throw 'Windows signing must run on a Windows host.'
+    }
+
+    function Invoke-SignWindows([string[]]$SignPaths) {
+        $signArguments = @{
+            Path = $SignPaths
+            TimestampUrl = $SignTimestampUrl
+            SignTool = $SignTool
+        }
+        if (-not [string]::IsNullOrWhiteSpace($SignCertificateBase64)) {
+            $signArguments.CertificateBase64 = $SignCertificateBase64
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($SignCertificate)) {
+            $signArguments.CertificatePath = $SignCertificate
+        }
+        if (-not [string]::IsNullOrWhiteSpace($SignThumbprint)) {
+            $signArguments.Thumbprint = $SignThumbprint
+        }
+        if (-not [string]::IsNullOrWhiteSpace($SignPassword)) {
+            $signArguments.CertificatePassword = $SignPassword
+        }
+        if ($SkipSignatureVerify) {
+            $signArguments.SkipVerify = $true
+        }
+        & (Join-Path $PSScriptRoot 'sign-windows.ps1') @signArguments
+    }
+
     $supportedRids = @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-arm64')
     # `pwsh -File` passes "-Rids win-x64,linux-x64" as one literal string, so
     # split commas here instead of surprising the caller with a bad RID.
@@ -468,6 +536,17 @@ try {
             $executables.Add("core/xgrid/$(Get-CoreExecutable $rid)")
         }
 
+        if ($signRequested -and $isWindowsRid) {
+            $signPaths = @(
+                (Join-Path $publishDirectory $frontendName),
+                (Join-Path $publishDirectory $cliName),
+                (Join-Path $publishDirectory 'core/xgrid/XGridCore.exe'),
+                (Join-Path $publishDirectory 'core/xgrid/xgrid_core.dll')
+            ) | Where-Object { Test-Path $_ }
+            Write-Host ("SIGN {0}" -f $rid)
+            Invoke-SignWindows $signPaths
+        }
+
         $file = "XGrid-$rid$extension"
         $archivePath = Join-Path $outputPath $file
         if ($isWindowsRid) { New-DeterministicZip $publishDirectory $archivePath }
@@ -491,6 +570,10 @@ try {
                 (Join-Path $repo 'installer/xgrid.iss')
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for $rid" }
             if (-not (Test-Path $setupPath)) { throw "Inno Setup did not write $setupName" }
+            if ($signRequested) {
+                Write-Host ("SIGN {0}" -f $setupName)
+                Invoke-SignWindows @($setupPath)
+            }
 
             $hash = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
             $bytes = (Get-Item $setupPath).Length
@@ -570,6 +653,7 @@ try {
         commit = $commit
         dirty = $dirty
         dotnet = $dotnet
+        signed = [bool]$signRequested
         rids = @($Rids)
         core = if ($bundleCore) {
             [ordered]@{

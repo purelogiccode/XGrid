@@ -34,8 +34,9 @@
 Release archives are self-contained; no .NET runtime is needed. Verify the
 published SHA-256 checksum before running.
 
-> The binaries are unsigned. Windows SmartScreen may warn; on macOS, clear
-> quarantine with
+> The binaries are unsigned by default. Windows SmartScreen may warn; the
+> release notes state when a build carries an Authenticode signature. On macOS,
+> clear quarantine with
 > `xattr -dr com.apple.quarantine /path/to/XGrid`.
 
 ## First boot
