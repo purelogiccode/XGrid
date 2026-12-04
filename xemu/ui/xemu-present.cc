@@ -1339,6 +1339,8 @@ static void WriteScreenshotPng(std::vector<uint8_t> &png)
     if (!strlen(output_dir)) {
         output_dir = ".";
     }
+    /* A core-window capture must not depend on the shell creating the folder. */
+    (void)g_mkdir_with_parents(output_dir, 0755);
     // FIXME: Check for existing path
     char *path = g_strdup_printf("%s/%s", output_dir, fname);
     FILE *fd = qemu_fopen(path, "wb");
