@@ -350,6 +350,8 @@ typedef struct PGRAPHVkState {
     VkFence command_buffer_fence;
     unsigned int command_buffer_start_time;
     bool in_command_buffer;
+    bool command_buffer_fence_pending;
+    bool command_buffer_budget_pending;
     uint32_t submit_count;
 
     VkCommandBuffer aux_command_buffer;
@@ -624,6 +626,8 @@ void pgraph_vk_clear_surface(NV2AState *d, uint32_t parameter);
 void pgraph_vk_draw_begin(NV2AState *d);
 void pgraph_vk_draw_end(NV2AState *d);
 void pgraph_vk_finish(PGRAPHState *pg, FinishReason why);
+/* Waits for a deferred PRESENTING submit and finishes its cleanup. */
+void pgraph_vk_wait_command_buffer(PGRAPHState *pg);
 void pgraph_vk_flush_draw(NV2AState *d);
 void pgraph_vk_begin_command_buffer(PGRAPHState *pg);
 void pgraph_vk_ensure_command_buffer(PGRAPHState *pg);

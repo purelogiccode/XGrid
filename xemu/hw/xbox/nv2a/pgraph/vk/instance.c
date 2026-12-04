@@ -820,6 +820,10 @@ void pgraph_vk_finalize_instance(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
+    if (r->device != VK_NULL_HANDLE) {
+        pgraph_vk_wait_command_buffer(pg);
+    }
+
     /* The presenter owns the swapchain, surface and its device objects. */
     xemu_vk_present_cleanup();
 

@@ -206,17 +206,19 @@ Remaining Vulkan work:
       comparison now captures the same guest frame on both backends and passes
       byte-for-byte for a tested title on Windows. Remaining: a dedicated
       deterministic scene and a CI job.
-- [~] **Present handoff.** The Vulkan display pass is fenced, the presenter
+- [x] **Present handoff.** The Vulkan display pass is fenced, the presenter
       returns the display image through a semaphore ring, and the GL path
-      releases one pass later on a GL fence instead of `glFinish()`. Remaining:
-      `pgraph_vk_finish(PRESENTING)` still drains the Vulkan 3D work.
+      releases one pass later on a GL fence instead of `glFinish()`. A
+      PRESENTING submit stays in flight; the display pass queues behind it and
+      the next command-buffer use reaps the fence, so `pgraph_vk_finish` no
+      longer drains the Vulkan 3D work.
 - [~] **Platform surfaces.** X11 and Wayland present through their own
       surfaces and were verified on the LAN Linux host; the MoltenVK Metal
       surface is implemented and needs its macOS run. The `host/window` split
       from F1 remains parked.
-- [ ] **Device-failure fallback.** A Vulkan launch has no GL context, so a
-      device-creation failure must restart with OpenGL instead of switching
-      in-process.
+- [x] **Device-failure fallback.** A Vulkan launch has no GL context, so the
+      shell detects a Vulkan device-initialization failure and relaunches the
+      title with OpenGL instead of switching in-process.
 
 Do not advertise Vulkan as a fully independent backend until the macOS run and
 the Linux parity scene pass. The Windows and Linux X11/Wayland validation runs
@@ -500,14 +502,15 @@ Candidates, ordered by leverage:
       ABI and a `STATS` control-channel command expose the same fields to the
       Activity page and headless reports. Per-thread CPU utilisation remains a
       follow-up. Source: `perf_meter`, `perf_monitor`, `overlay_perf_metrics`.
-- [~] **Present handoff (M)** - the Vulkan display pass submits with a display
+- [x] **Present handoff (M)** - the Vulkan display pass submits with a display
       fence; the presenter and headless readback wait on it, and the VGA staging
       buffer persists until the fence. The GL path releases its frame one pass
       later on a GL fence instead of calling `glFinish()`. The display image
-      stays in the frame mailbox while the host reads it. Remaining: overlap the
-      Vulkan 3D command buffer with the display pass
-      (`pgraph_vk_finish(PRESENTING)` still drains). Source: `RSXThread.cpp`
-      `request_emu_flip`/`handle_emu_flip`. This affects every game.
+      stays in the frame mailbox while the host reads it. A PRESENTING submit
+      stays in flight; the display pass queues behind it and the next
+      command-buffer use reaps the fence, so the 3D flip no longer drains the
+      renderer. Source: `RSXThread.cpp` `request_emu_flip`/`handle_emu_flip`.
+      This affects every game.
 - [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
       region-aware sampling of compatible render targets. Start with
@@ -584,19 +587,19 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       fixes for single-queue submission and the compute-buffer transfer usage.
       The display pass is fenced with a persistent VGA staging buffer, the
       presenter returns the display image through a semaphore ring, and GL
-      presents through its own deferred fence. Remaining: the macOS run,
-      X11/Wayland/macOS packaging checks and the Vulkan 3D flip drain; the
-      fixed-scene GL/Vulkan screenshot comparison passes for a tested title on
-      Windows.
+      presents through its own deferred fence. The PRESENTING submit no longer
+      drains the 3D work, and a Vulkan device-initialization failure restarts
+      the launch with OpenGL. Remaining: the macOS run and the fixed-scene
+      parity scene; the fixed-scene GL/Vulkan screenshot comparison passes for
+      a tested title on Windows.
 - [x] `media.probe` and `media.browse` in the core, covered by
       `test-xgrid-media`; the shell still parses XBE, XDVDFS and FATX through
       `XGrid.Xbe`/`XGrid.XboxFs` until the E3 migration lands.
 
 The remaining core modernization work is therefore: the macOS Vulkan
-verification run and a dedicated deterministic parity scene, the Vulkan 3D flip
-drain, the `host/window` split and the device-failure fallback; F2 host audio;
-the shell media migration and the remaining host abstractions; then fuzzing,
-golden render anchors, signing and CI parity.
+verification run and a dedicated deterministic parity scene, the `host/window`
+split; F2 host audio; the shell media migration and the remaining host
+abstractions; then fuzzing, golden render anchors, signing and CI parity.
 
 ### 3.7 Backlog order
 
@@ -729,13 +732,14 @@ logical change with tests, docs and provenance.
    capture passes for a tested title on Windows. Add the macOS verification run
    and a dedicated deterministic scene. GL-free startup and VGA upload are done;
    the platform swapchains are in the product path.
-2. **Present handoff and renderer performance** - finish the Vulkan 3D present
-   handoff; the GL `glFinish` drain is gone and the presenter returns the
-   display image through a semaphore ring. Then surface-to-texture, deferred
-   ZPASS and state pruning.
+2. **Present handoff and renderer performance** - the Vulkan 3D present handoff
+   is complete: the PRESENTING submit stays in flight, the display pass queues
+   behind it and the GL `glFinish` drain is gone. Then surface-to-texture,
+   deferred ZPASS and state pruning.
 3. **Host audio boundary** - finish F2 and retire the remaining audio globals.
-4. **Separate window on the remaining hosts** - Linux X11 verification, macOS
-   and Wayland, focus/fullscreen and shell pad/rumble/audio device changes.
+4. **Separate window on the remaining hosts** - macOS presentation and
+   verification; Linux X11 and Wayland are verified. Focus/fullscreen and shell
+   pad/rumble/audio device changes remain.
 5. **Input and audio closure** - shell-pad rumble manual test, WASAPI soak and
    physical hot-plug/default-change validation.
 6. **Hardening** - Quick Resume autosave/resume, symbolized POSIX crash

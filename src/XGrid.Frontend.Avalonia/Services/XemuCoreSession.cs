@@ -10,7 +10,10 @@ namespace XGrid.Frontend.Avalonia.Services;
 /// <param name="faulted">True when the core exited with a non-zero code.</param>
 /// <param name="message">Why it ended, for the shell log.</param>
 /// <param name="exitCode">The process exit code.</param>
-public sealed class XemuCoreStoppedEventArgs(bool faulted, string message, int exitCode) : EventArgs
+/// <param name="logTail">The final core log lines, used to classify the exit.</param>
+/// <param name="uptime">How long the core ran.</param>
+public sealed class XemuCoreStoppedEventArgs(bool faulted, string message, int exitCode,
+    string logTail, TimeSpan uptime) : EventArgs
 {
     /// <summary>Gets a value indicating whether the core ended unexpectedly.</summary>
     public bool Faulted { get; } = faulted;
@@ -20,6 +23,12 @@ public sealed class XemuCoreStoppedEventArgs(bool faulted, string message, int e
 
     /// <summary>Gets the core's exit code.</summary>
     public int ExitCode { get; } = exitCode;
+
+    /// <summary>Gets the final core log lines.</summary>
+    public string LogTail { get; } = logTail;
+
+    /// <summary>Gets how long the core ran.</summary>
+    public TimeSpan Uptime { get; } = uptime;
 }
 
 /// <summary>
@@ -918,7 +927,8 @@ public sealed class XemuCoreSession : IDisposable
                 : "The emulator powered off.";
 
         LogTail(tail);
-        Stopped?.Invoke(this, new XemuCoreStoppedEventArgs(faulted, message, exitCode));
+        Stopped?.Invoke(this,
+            new XemuCoreStoppedEventArgs(faulted, message, exitCode, tail, runtime.Uptime));
         runtime.Dispose();
     }
 

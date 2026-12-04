@@ -1266,12 +1266,48 @@ const enum NV2A_PROF_COUNTERS_ENUM finish_reason_to_counter_enum[] = {
     [VK_FINISH_REASON_STALLED] = NV2A_PROF_FINISH_STALLED,
 };
 
-void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
+void pgraph_vk_wait_command_buffer(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
+    if (!r->command_buffer_fence_pending) {
+        return;
+    }
+
+    VK_CHECK(vkWaitForFences(r->device, 1, &r->command_buffer_fence,
+                             VK_TRUE, UINT64_MAX));
+    r->command_buffer_fence_pending = false;
+    r->descriptor_set_index = 0;
+    destroy_framebuffers(pg);
+
+    if (r->command_buffer_budget_pending) {
+        r->command_buffer_budget_pending = false;
+        pgraph_vk_check_memory_budget(pg);
+    }
+
+    NV2AState *d = container_of(pg, NV2AState, pgraph);
+    pgraph_vk_process_pending_reports_internal(d);
+    pgraph_vk_compute_finish_complete(r);
+}
+
+void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    bool deferred_cleanup = false;
+    bool submitted = false;
+
     assert(!r->in_draw);
     assert(r->debug_depth == 0);
+
+    /*
+     * A PRESENTING submit is left in flight so the display pass can queue
+     * behind it without a host wait. Every other finish drains the previous
+     * submit before it reuses the command buffer or its resources.
+     */
+    if (finish_reason != VK_FINISH_REASON_PRESENTING) {
+        deferred_cleanup = r->command_buffer_fence_pending;
+        pgraph_vk_wait_command_buffer(pg);
+    }
 
     if (r->in_command_buffer) {
         nv2a_profile_inc_counter(finish_reason_to_counter_enum[finish_reason]);
@@ -1335,28 +1371,42 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
             check_budget = true;
         }
 
-        VK_CHECK(vkWaitForFences(r->device, 1, &r->command_buffer_fence,
-                                 VK_TRUE, UINT64_MAX));
-
-        r->descriptor_set_index = 0;
         r->in_command_buffer = false;
-        destroy_framebuffers(pg);
+        submitted = true;
 
-        if (check_budget) {
-            pgraph_vk_check_memory_budget(pg);
+        if (finish_reason == VK_FINISH_REASON_PRESENTING) {
+            /*
+             * The display pass is submitted on the same queue immediately
+             * after this call. Defer the host wait and the resource reuse to
+             * the next command-buffer use.
+             */
+            r->command_buffer_fence_pending = true;
+            r->command_buffer_budget_pending = check_budget;
+        } else {
+            VK_CHECK(vkWaitForFences(r->device, 1, &r->command_buffer_fence,
+                                     VK_TRUE, UINT64_MAX));
+            r->descriptor_set_index = 0;
+            destroy_framebuffers(pg);
+
+            if (check_budget) {
+                pgraph_vk_check_memory_budget(pg);
+            }
         }
     }
 
-    NV2AState *d = container_of(pg, NV2AState, pgraph);
-    pgraph_vk_process_pending_reports_internal(d);
-
-    pgraph_vk_compute_finish_complete(r);
+    if (!r->command_buffer_fence_pending && (submitted || !deferred_cleanup)) {
+        NV2AState *d = container_of(pg, NV2AState, pgraph);
+        pgraph_vk_process_pending_reports_internal(d);
+        pgraph_vk_compute_finish_complete(r);
+    }
 }
 
 void pgraph_vk_begin_command_buffer(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
     assert(!r->in_command_buffer);
+
+    pgraph_vk_wait_command_buffer(pg);
 
     VkCommandBufferBeginInfo command_buffer_begin_info = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -1413,6 +1463,13 @@ void pgraph_vk_end_nondraw_commands(PGRAPHState *pg, VkCommandBuffer cmd)
 static void begin_pre_draw(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+
+    /*
+     * A deferred PRESENTING submit owns the framebuffers and descriptor sets
+     * until its fence signals. Reap it before this draw decides whether it
+     * needs a new framebuffer.
+     */
+    pgraph_vk_wait_command_buffer(pg);
 
     assert(r->color_binding || r->zeta_binding);
     assert(!r->color_binding || r->color_binding->initialized);

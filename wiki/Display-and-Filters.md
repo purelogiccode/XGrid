@@ -12,7 +12,9 @@ swapchain; the shell never copies, filters or redraws a frame.
   presents through the backend's swapchain. The Vulkan sink creates an X11,
   Wayland or MoltenVK Metal surface from that window.
 - **Vulkan:** a Vulkan launch creates no OpenGL context. VGA/2D frames are
-  uploaded into the Vulkan display image; the 3D path stays zero-copy.
+  uploaded into the Vulkan display image; the 3D path stays zero-copy. If the
+  Vulkan device cannot be initialized, the shell restarts the title with
+  OpenGL.
 - **Headless:** the core renders off-screen into a shared-memory display sink for
   frame counting. See [Headless](Headless).
 

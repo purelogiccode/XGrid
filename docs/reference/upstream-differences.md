@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 82 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 83 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | --- | --- |
 | Existing upstream source/build files changed | 60 |
 | Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 82 |
+| Patch files in the current record | 83 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
 
@@ -122,8 +122,9 @@ read the current location from the map at the end of this page.
 | `0084-vulkan-validation-handoff.patch` | Enable the SPIR-V 1.6 demote-to-helper-invocation feature and hand the display image back to the renderer through a semaphore ring | `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/display.c`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h`, `ui/xemu-vk-present-stub.c` |
 | `0085-window-fullscreen.patch` | Add the `WINDOW_FULLSCREEN` command and let the core's own window handle F11 | `ui/xemu.c`, `ui/xemu-window.h`, `xgrid-core/abi/xgrid-core.c`, `xgrid-core/abi/xgrid-core-internal.h`, `xgrid-core/command/xgrid-commands.c`, `xgrid-core/control/xgrid-control.c`, `xgrid-core/protocol/xgrid-protocol.h` |
 | `0088-vulkan-platform-surfaces.patch` | Build Vulkan on Linux and macOS and create X11, Wayland and MoltenVK Metal surfaces; serialize the presenter and renderer queue calls on single-queue devices, add the missing transfer-source usage, drop the unused external-memory requirements and the removed ImGui/ImPlot license entries | `meson.build`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/buffer.c`, `hw/xbox/nv2a/pgraph/vk/command.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/gpuprops.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h`, `ui/xemu-vk-present-stub.c`, `scripts/gen-license.py` |
+| `0089-vulkan-present-handoff.patch` | Leave the PRESENTING submit in flight, queue the display pass behind it, and reap the fence and framebuffers on the next command-buffer use instead of draining at present | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
 
-Later patch records 0056-0088 are kept in the same directory; this table is
+Later patch records 0056-0089 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

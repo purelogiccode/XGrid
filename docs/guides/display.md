@@ -52,7 +52,8 @@ VGA/2D frames are converted and uploaded into the Vulkan display image, while
 the 3D path stays zero-copy. With vsync off the swapchain uses `IMMEDIATE`
 (falling back to `MAILBOX`), so the picture is not capped at the display
 refresh. The image is read back only for screenshots; headless runs use the
-shared-section sink.
+shared-section sink. If the Vulkan device cannot be initialized, the shell
+relaunches the title with OpenGL instead of leaving a failed launch.
 
 ## Presentation filters
 

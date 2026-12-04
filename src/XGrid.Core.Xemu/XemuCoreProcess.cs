@@ -167,7 +167,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// <inheritdoc />
     public bool TrySetSpeed(int multiplier)
     {
-        if (!XemuWindowEmbedder.IsSupported || multiplier is < 1 or > 8)
+        if (!OperatingSystem.IsWindows() || !XemuWindowEmbedder.IsSupported
+            || multiplier is < 1 or > 8)
         {
             return false;
         }
@@ -560,9 +561,15 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             return IntPtr.Zero;
         }
 
-        if (_window != IntPtr.Zero && !Win32Window.IsWindow(_window))
+        if (_window != IntPtr.Zero && OperatingSystem.IsWindows()
+            && !Win32Window.IsWindow(_window))
         {
             // The core recreated its window during start-up; look again.
+            _window = IntPtr.Zero;
+        }
+        if (_window != IntPtr.Zero && OperatingSystem.IsLinux()
+            && !X11Window.TryGetSize(_window, out _, out _))
+        {
             _window = IntPtr.Zero;
         }
 
@@ -612,7 +619,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// </summary>
     public void RequestClose()
     {
-        if (XemuWindowEmbedder.IsSupported)
+        if (OperatingSystem.IsWindows() && XemuWindowEmbedder.IsSupported)
         {
             // A headless launch never embeds, so the window may not be cached
             // yet. Find it now: a close request is the core's power-off path,

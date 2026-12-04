@@ -152,6 +152,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private GameEntry? _currentGame;
 
+    /// <summary>The renderer the active launch asked for.</summary>
+    private string _activeRenderer = string.Empty;
+
+    /// <summary>Set before a restart so the next launch uses OpenGL.</summary>
+    private bool _restartWithOpenGl;
+
     [ObservableProperty]
     private string? _toastMessage;
 
@@ -1408,6 +1414,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             effective.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
             effective.Audio.Backend = AudioBackends.None;
         }
+        if (_restartWithOpenGl)
+        {
+            effective.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
+            _restartWithOpenGl = false;
+        }
 
         bool deviceListBackend = string.Equals(
                 effective.Audio.Backend,
@@ -1453,6 +1464,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             gameTitleId: game?.TitleId ?? 0,
             gameXbeTimestamp: game?.XbeTimestamp ?? 0,
             gameXbeImageSize: game?.XbeImageSize ?? 0);
+        _activeRenderer = launch.Renderer;
         FrontendTrace.Write(
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
             + $"diagnostics={launch.DiagnosticOverlay} "
@@ -3904,6 +3916,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AddLog(e.Faulted ? LogLevel.Error : LogLevel.Info, e.Message);
             if (e.Faulted)
             {
+                if (RendererFallback.ShouldRestartWithOpenGl(
+                        _activeRenderer, e.LogTail, e.Uptime))
+                {
+                    /*
+                     * A Vulkan launch has no GL context to fall back to
+                     * in-process. Clear the launch marker, then start the same
+                     * title again with OpenGL. The flag is consumed by
+                     * StartCore.
+                     */
+                    _restartWithOpenGl = true;
+                    _crashGuard.AbortLaunch();
+                    AddLog(
+                        LogLevel.Warning,
+                        "Vulkan device initialization failed; restarting the console with OpenGL.",
+                        reportBug: false);
+                    GameEntry? restartGame = CurrentGame;
+                    Dispatcher.UIThread.Post(
+                        () => StartGame(restartGame),
+                        DispatcherPriority.Background);
+                    return;
+                }
+
                 _crashGuard.RecordCrash(e.Message);
 
                 // A separate-process core wrote its own report before it died;

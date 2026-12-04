@@ -24,7 +24,7 @@ and renderers.
 | Multi-disc `.m3u` playlists | Supported as one library entry; launch uses the first disc and later discs use the existing disc swap |
 | 64 MB, 128 MB and experimental 256 MB guest RAM | Supported; 256 MB is outside the default compatibility matrix |
 | OpenGL renderer | Supported |
-| Vulkan renderer | Only when the core build includes it |
+| Vulkan renderer | Only when the core build includes it; a device-initialization failure restarts the title with OpenGL |
 | NULL/headless renderer | Supported, no picture |
 | Keyboard input | Supported |
 | Controllers, players 1-4 | Supported on Windows (XInput) and Linux X11 (SDL3) through shell mapping; Wayland and macOS use the core's SDL input |

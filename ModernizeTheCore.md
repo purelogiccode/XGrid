@@ -122,15 +122,15 @@ the remaining gaps:
     skips the GL context and GL filter, and initializes only the selected
     renderer. Verified by the absence of the GL driver log on a Vulkan run and
     by correct VGA and 3D screenshots.
-13. **Present handoff.** In progress: the Vulkan display pass submits with a
-    display fence, the presenter and headless readback wait on it, and the VGA
-    staging buffer is persistent and reused only after the fence. The presenter
-    signals a semaphore ring that the renderer waits on before it overwrites the
-    display image, and the SPIR-V 1.6 discard path enables
-    `shaderDemoteToHelperInvocation`. The GL path releases its frame one pass
-    later on a GL fence instead of calling `glFinish()`. The Vulkan 3D flip
-    still waits in `pgraph_vk_finish(PRESENTING)`. Remaining: overlap the 3D
-    command buffer with the display pass.
+13. **Present handoff.** Done: the Vulkan display pass submits with a display
+    fence, the presenter and headless readback wait on it, and the VGA staging
+    buffer is persistent and reused only after the fence. The presenter signals
+    a semaphore ring that the renderer waits on before it overwrites the display
+    image, and the SPIR-V 1.6 discard path enables
+    `shaderDemoteToHelperInvocation`. `pgraph_vk_finish(PRESENTING)` now leaves
+    the 3D submit in flight; the display pass queues behind it on the same queue
+    and the next command-buffer use reaps the fence. The GL path releases its
+    frame one pass later on a GL fence instead of calling `glFinish()`.
 
 ## What is missing
 
@@ -143,14 +143,17 @@ Ordered by product impact:
       available through `scripts/frame-parity-check.ps1` (headless guest-frame
       limit plus a core-side capture); it passes for a tested title on the
       Windows host. A CI job and a dedicated deterministic test scene remain.
-- [~] Complete the present handoff: the Vulkan display pass and the GL present
-      are fenced, but the Vulkan 3D flip still drains the renderer queue.
+- [x] Complete the present handoff: the Vulkan display pass and the GL present
+      are fenced, and `pgraph_vk_finish(PRESENTING)` no longer drains the 3D
+      submit. The display pass queues behind it and the next command-buffer use
+      reaps the fence.
 - [x] X11 and Wayland surfaces. The Win32 path is in the product; the X11 and
       Wayland paths are verified with a windowed 3D frame under explicit
       synchronization validation. The macOS MoltenVK Metal path is implemented
       and needs its verification run; the `host/window` split stays with F1.
-- [ ] Restart-based fallback when Vulkan device creation fails; a Vulkan
-      launch has no GL context to switch to in-process.
+- [x] Restart-based fallback when Vulkan device creation fails. The shell
+      detects a Vulkan initialization failure and relaunches the title with
+      OpenGL; a Vulkan launch has no GL context to switch in-process.
 
 
 **Media and host isolation (E/F)**
@@ -306,10 +309,12 @@ stats tick setter is the temporary in-process ABI exception noted in A3.
       the Khronos layer with explicit synchronization validation and present a
       windowed 3D frame with no validation errors; that pass found and fixed a
       missing `TRANSFER_SRC` usage and unsynchronized queue use when the device
-      exposes only one queue. Remaining: the macOS verification run, long-run
-      stability, the Vulkan 3D flip drain in `pgraph_vk_finish(PRESENTING)` and
-      a restart-based device-failure fallback. The D3D11 bridge and embedding
-      experiments are withdrawn.
+      exposes only one queue. A PRESENTING submit now stays in flight: the
+      display pass queues behind it on the same queue and the next
+      command-buffer use reaps the fence, so the 3D flip no longer drains the
+      renderer. A Vulkan device-creation failure restarts the launch with
+      OpenGL from the shell. Remaining: the macOS verification run and long-run
+      stability. The D3D11 bridge and embedding experiments are withdrawn.
 - [~] **B5. Presentation filters.** Move the filter/colour/geometry pass
       behind the sink so each backend runs it in its own API; the GL
       implementation keeps `ui/xemu-present.cc` as the reference.
@@ -564,11 +569,12 @@ E1/E2 live in `media/xgrid-media*.c` and are covered by `test-xgrid-media`,
 F4 is enforced by `.github/scripts/host_include_check.py`, and H1/H3 are
 enforced by `scripts/package-verify.ps1` and `release.yml`.
 
-B4/B5/B8 stay in progress until the macOS verification run, the
-Linux/dedicated-scene parity run and the Vulkan 3D flip drain land. The Win32
-and Linux X11/Wayland Vulkan swapchains, GL-free startup, VGA upload, the
-synchronization-valid 3D present path, both present fences and the Windows
-fixed-scene screenshot comparison are already in the product path.
+B4/B5/B8 stay in progress until the macOS verification run and the
+Linux/dedicated-scene parity run land. The Win32 and Linux X11/Wayland Vulkan
+swapchains, GL-free startup, VGA upload, the synchronization-valid 3D present
+path, both present fences, the non-draining PRESENTING submit, the shell's
+OpenGL fallback and the Windows fixed-scene screenshot comparison are already
+in the product path.
 
 ## Order of work
 
@@ -577,8 +583,8 @@ fixed-scene screenshot comparison are already in the product path.
    screenshot check passes for a tested title. Add the macOS run, a CI job and
    a dedicated deterministic scene to finish the functional B4/B5 path.
 2. **Present handoff and renderer performance** - the Vulkan display pass and
-   the GL present are fenced, and the presenter returns the display image
-   through a semaphore ring; remove the remaining Vulkan 3D flip drain, then
+   the GL present are fenced, the presenter returns the display image through a
+   semaphore ring, and the PRESENTING submit no longer drains the 3D work. Next:
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
 3. **F2 host audio** - move the QEMU audio drivers and APU monitor behind one
