@@ -261,11 +261,11 @@ remain until those checks move to the control channel.
    session. Remove the shell's in-process host, the hosting setting and the UI
    choice; keep `xgrid_core.dll` only for the native validation scripts. Record
    the chosen host in the launch plan and logs.
-2. **Feature parity.** Exercise every command over the control channel:
+2. [x] **Feature parity.** Exercise every command over the control channel:
    snapshots, disc load/eject, XMU, recording, replay, input recording, guest
-   memory, presentation, fullscreen, screenshots, statistics, events and crash
-   reporting. Extend `scripts/remote-control-check.ps1` to cover the full set
-   and add a repeated start/stop/start test.
+   memory, presentation, fullscreen, screenshots, statistics, events and CONFIG.
+   `scripts/remote-control-check.ps1 -Relaunch` covers the repeated
+   start/stop/start test; the crash path stays in `crash-report-check.ps1`.
 3. **Supervisor.** One `XemuCoreProcess` owns the child: job-object kill on
    shell exit, startup handshake with timeout, port/token cleanup, log capture,
    graceful `STOP`, crash detection and safe-mode offer. No orphaned core
@@ -919,8 +919,9 @@ one logical change with tests, docs and provenance.
 
 4. [x] Make the separate process the default on Windows and keep the in-process
    path behind a developer setting (§3.1, step 1).
-5. Extend the live control check to every command and add the repeated
-   start/stop/relaunch test (§3.1, step 2).
+5. [x] Extend the live control check to every command and add the repeated
+   start/stop/relaunch test (§3.1, step 2). `-Relaunch` verifies a second
+   session.
 6. Consolidate the process supervisor and crash handling (§3.1, step 3).
 7. Remove the in-process DLL, exports, shims and baseline entries (§3.1,
    step 5).

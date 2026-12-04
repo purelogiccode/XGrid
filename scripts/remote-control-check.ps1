@@ -1,19 +1,25 @@
 # Separate-process control channel acceptance check.
 #
 # Starts XGridCore.exe with a token-authenticated loopback control channel and
-# verifies the operations the shell performs in separate-process mode:
-# recording, instant replay, input recording, guest memory and live presentation
-# settings. The core captures its own picture and input stream; this script only
-# sends paths, options and memory ranges.
+# verifies the operations the shell performs in separate-process mode: pause and
+# frame step, snapshots, disc change, playback, presentation, recording, instant
+# replay, input recording, guest memory, media probe, XMU status, CONFIG and the
+# HTTP transport. The core captures its own picture and input stream; this
+# script only sends paths, options and memory ranges.
+#
+# It uses a private HDD copy. Pass -Relaunch to stop the core and verify a
+# second session with the same configuration and token.
 #
 # Needs the built core, development firmware and a bootable disc.
 #
 # Usage:
 #   pwsh -File scripts/remote-control-check.ps1 -Disc 'D:\Games\Halo.iso'
+#   pwsh -File scripts/remote-control-check.ps1 -Disc 'D:\Games\Halo.iso' -Relaunch
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
     [string]$Firmware = 'data/xemu',
-    [int]$BootSeconds = 10
+    [int]$BootSeconds = 10,
+    [switch]$Relaunch
 )
 $ErrorActionPreference = 'Stop'
 
@@ -36,6 +42,12 @@ foreach ($required in @(
         $discPath)) {
     if (-not (Test-Path $required)) { throw "missing $required" }
 }
+
+# Use a private HDD copy: snapshots and guest writes must not touch the
+# development image.
+$hdd = Join-Path $work 'hdd.qcow2'
+Remove-Item $hdd -Force -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $fw 'xbox_hdd.qcow2') $hdd -Force
 
 @"
 [general]
@@ -63,7 +75,7 @@ avpack = 'hdtv'
 bootrom_path = '$fw\mcpx_1.0.bin'
 flashrom_path = '$fw\Complex_4627.bin'
 eeprom_path = '$fw\eeprom.bin'
-hdd_path = '$fw\xbox_hdd.qcow2'
+hdd_path = '$hdd'
 dvd_path = '$discPath'
 "@ | Set-Content -Path $configPath -NoNewline
 
@@ -107,7 +119,77 @@ try {
         throw "unexpected reply for ${line}: $reply"
     }
 
+    function Wait-Snapshot([int]$timeoutSeconds = 30) {
+        $deadline = (Get-Date).AddSeconds($timeoutSeconds)
+        while ((Get-Date) -lt $deadline) {
+            $status = Send 'SNAPSHOT STATUS'
+            if (-not $status.Ok) { throw "SNAPSHOT STATUS failed: $($status.Payload)" }
+            if ($status.Payload -eq '2') { return }
+            if ($status.Payload -eq '3') {
+                $errorText = Send 'SNAPSHOT ERROR'
+                throw "snapshot failed: $($errorText.Payload)"
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        throw 'snapshot did not complete in time'
+    }
+
     Start-Sleep -Seconds $BootSeconds
+
+    if (-not (Send 'PING').Ok) { throw 'PING failed' }
+
+    if (-not (Send 'PAUSE 1').Ok) { throw 'PAUSE 1 failed' }
+    Start-Sleep -Milliseconds 500
+    if (-not (Send 'STEP').Ok) { throw 'STEP failed' }
+    if (-not (Send 'PAUSE 0').Ok) { throw 'PAUSE 0 failed' }
+
+    $snapshotName = 'remote-check'
+    $snapshotEncoded = Encode $snapshotName
+    $null = Send "SNAPSHOT DELETE $snapshotEncoded"
+    if (-not (Send "SNAPSHOT SAVE $snapshotEncoded").Ok) {
+        throw 'SNAPSHOT SAVE failed'
+    }
+    Wait-Snapshot
+    $snapshotCount = Send 'SNAPSHOT COUNT'
+    if (-not $snapshotCount.Ok -or [int]$snapshotCount.Payload -lt 1) {
+        throw "SNAPSHOT COUNT was $($snapshotCount.Payload)"
+    }
+    $snapshotNames = Send 'SNAPSHOT NAME 0'
+    if (-not $snapshotNames.Ok -or [string]::IsNullOrEmpty($snapshotNames.Payload)) {
+        throw 'SNAPSHOT NAME returned no name'
+    }
+    if (-not (Send "SNAPSHOT LOAD $snapshotEncoded").Ok) {
+        throw 'SNAPSHOT LOAD failed'
+    }
+    Wait-Snapshot
+    if (-not (Send "SNAPSHOT DELETE $snapshotEncoded").Ok) {
+        throw 'SNAPSHOT DELETE failed'
+    }
+
+    if (-not (Send 'DISC EJECT').Ok) { throw 'DISC EJECT failed' }
+    Start-Sleep -Seconds 2
+    if (-not (Send 'DISC STATUS').Ok) { throw 'DISC STATUS failed after eject' }
+    if (-not (Send "DISC LOAD $(Encode $discPath)").Ok) {
+        throw 'DISC LOAD failed'
+    }
+    Start-Sleep -Seconds 2
+    if (-not (Send 'DISC STATUS').Ok) { throw 'DISC STATUS failed after load' }
+
+    if (-not (Send 'XMU STATUS').Ok) { throw 'XMU STATUS failed' }
+    if (-not (Send 'XMU ERROR').Ok) { throw 'XMU ERROR failed' }
+    $attached = Send 'XMU ATTACHED 0:0'
+    if (-not $attached.Ok) { throw 'XMU ATTACHED failed' }
+
+    if (-not (Send 'WINDOW FULLSCREEN 0').Ok) { throw 'WINDOW FULLSCREEN failed' }
+    if (-not (Send 'AUDIO').Ok) { throw 'AUDIO failed' }
+    if (-not (Send 'CONFIG SET present.fps-limit=60').Ok) {
+        throw 'CONFIG SET failed'
+    }
+    if (-not (Send 'CONFIG RESET present.fps-limit').Ok) {
+        throw 'CONFIG RESET failed'
+    }
+    if (-not (Send 'STATS_SUBSCRIBE 50').Ok) { throw 'STATS_SUBSCRIBE 50 failed' }
+    if (-not (Send 'STATS_SUBSCRIBE 0').Ok) { throw 'STATS_SUBSCRIBE 0 failed' }
 
     $extension = Send 'RECORD EXTENSION'
     if (-not $extension.Ok) { throw 'RECORD EXTENSION failed' }
@@ -233,6 +315,41 @@ try {
     $speed = Send 'SPEED'
     if (-not $speed.Ok -or $speed.Payload -ne '4') { throw "SPEED was $($speed.Payload)" }
     if (-not (Send 'SPEED 1').Ok) { throw 'SPEED 1 failed' }
+
+    if ($Relaunch) {
+        try { $writer.WriteLine('STOP') } catch { }
+        $writer.Dispose()
+        $reader.Dispose()
+        $client.Dispose()
+        if (-not $process.WaitForExit(15000)) { $process.Kill($true) }
+        Remove-Item $portFile -Force -ErrorAction SilentlyContinue
+        Remove-Item ($portFile + '.http') -Force -ErrorAction SilentlyContinue
+
+        $process = Start-Process -FilePath $core -ArgumentList @('-config_path', $configPath) `
+            -PassThru -WindowStyle Minimized
+        $deadline = (Get-Date).AddSeconds(30)
+        while (-not (Test-Path $portFile) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not (Test-Path $portFile)) { throw 'the relaunched core did not write the control port' }
+
+        $port = [int](Get-Content $portFile -Raw).Trim()
+        $client = [Net.Sockets.TcpClient]::new()
+        $client.Connect('127.0.0.1', $port)
+        $stream = $client.GetStream()
+        $utf8 = [Text.UTF8Encoding]::new($false)
+        $reader = [IO.StreamReader]::new($stream, $utf8)
+        $writer = [IO.StreamWriter]::new($stream, $utf8)
+        $writer.NewLine = "`n"
+        $writer.AutoFlush = $true
+        $writer.WriteLine("HELLO $token")
+        if ($reader.ReadLine() -ne 'OK') { throw 'relaunch authentication failed' }
+        if (-not (Send 'PING').Ok) { throw 'relaunch PING failed' }
+        $writer.WriteLine('STOP')
+        $writer.Flush()
+        if (-not $process.WaitForExit(15000)) { $process.Kill($true) }
+        'RELAUNCH OK'
+    }
 
     "REMOTE CONTROL OK: record=$((Get-Item $recordPath).Length) bytes, " +
         "replay=$($count.Payload) frames, memory=$($memorySize.Payload) bytes"
