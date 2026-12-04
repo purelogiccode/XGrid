@@ -1,0 +1,301 @@
+diff --git a/xemu/audio/audio.c b/xemu/audio/audio.c
+index dd390f64..01f389e6 100644
+--- a/xemu/audio/audio.c
++++ b/xemu/audio/audio.c
+@@ -39,6 +39,7 @@
+ #include "system/system.h"
+ #include "system/replay.h"
+ #include "system/runstate.h"
++#include "xgrid-core/context/xgrid-context.h"
+ #include "trace.h"
+ 
+ #define AUDIO_CAP "audio"
+@@ -99,7 +100,30 @@ static audio_driver *audio_driver_lookup(const char *name)
+     return NULL;
+ }
+ 
+-static AudioBackend *default_audio_be;
++/*
++ * The default backend handle lives in the core context. A fallback covers
++ * QEMU unit tests and tools that initialize audio without an XGrid context.
++ */
++static AudioBackend *default_audio_be_fallback;
++
++static AudioBackend *default_audio_be_get(void)
++{
++    XGridContext *context = xgrid_context_current();
++
++    return context != NULL ? xgrid_context_host_audio(context)
++                           : default_audio_be_fallback;
++}
++
++static void default_audio_be_set(AudioBackend *backend)
++{
++    XGridContext *context = xgrid_context_current();
++
++    if (context != NULL) {
++        xgrid_context_set_host_audio(context, backend);
++    } else {
++        default_audio_be_fallback = backend;
++    }
++}
+ 
+ const struct mixeng_volume nominal_volume = {
+     .mute = 0,
+@@ -1691,7 +1715,7 @@ static Object *get_audiodevs_root(void)
+ 
+ void audio_cleanup(void)
+ {
+-    default_audio_be = NULL;
++    default_audio_be_set(NULL);
+ 
+     object_unparent(get_audiodevs_root());
+ }
+@@ -1765,7 +1789,7 @@ static AudioBackend *audio_init(Audiodev *dev, Error **errp)
+             goto out;
+         }
+     } else {
+-        assert(!default_audio_be);
++        assert(default_audio_be_get() == NULL);
+         for (;;) {
+             AudiodevListEntry *e = QSIMPLEQ_FIRST(&default_audiodevs);
+             if (!e) {
+@@ -1798,17 +1822,20 @@ out:
+ 
+ AudioBackend *audio_get_default_audio_be(Error **errp)
+ {
+-    if (!default_audio_be) {
+-        default_audio_be = audio_init(NULL, errp);
+-        if (!default_audio_be) {
++    AudioBackend *backend = default_audio_be_get();
++    if (!backend) {
++        backend = audio_init(NULL, errp);
++        if (!backend) {
+             if (!QSIMPLEQ_EMPTY(&audiodevs)) {
+                 error_append_hint(errp, "Perhaps you wanted to use -audio or set audiodev=%s?\n",
+                                   QSIMPLEQ_FIRST(&audiodevs)->dev->id);
+             }
++            return NULL;
+         }
++        default_audio_be_set(backend);
+     }
+ 
+-    return default_audio_be;
++    return backend;
+ }
+ 
+ bool AUD_backend_check(AudioBackend **be, Error **errp)
+@@ -2245,8 +2272,10 @@ bool audio_be_set_dbus_server(AudioBackend *be,
+ 
+ const char *audio_get_default_driver_name(void)
+ {
+-    if (default_audio_be != NULL && default_audio_be->drv != NULL) {
+-        return default_audio_be->drv->name;
++    AudioBackend *backend = default_audio_be_get();
++
++    if (backend != NULL && backend->drv != NULL) {
++        return backend->drv->name;
+     }
+     return NULL;
+ }
+diff --git a/xemu/hw/xbox/mcpx/apu/apu_int.h b/xemu/hw/xbox/mcpx/apu/apu_int.h
+index 3d91e39c..2365ba2a 100644
+--- a/xemu/hw/xbox/mcpx/apu/apu_int.h
++++ b/xemu/hw/xbox/mcpx/apu/apu_int.h
+@@ -29,13 +29,13 @@
+ #include "cpu.h"
+ #include "exec/target_page.h"
+ #include "migration/vmstate.h"
+-#include "qemu/audio.h"
+ #include "qemu/main-loop.h"
+ #include "qemu/thread.h"
+ #include "qemu/timer.h"
+ #include "system/runstate.h"
+ #include "ui/xemu-settings.h"
+ #include "xgrid-core/audio/xgrid-host-audio.h"
++#include "xgrid-core/audio/xgrid-host-audio-device.h"
+ 
+ #include "trace.h"
+ #include "apu.h"
+@@ -123,8 +123,7 @@ typedef struct MCPXAPUState {
+         XGridHostAudioStream *stream;
+         int queued_bytes_low, queued_bytes_high;
+         bool muted;
+-        AudioBackend *audio_be;
+-        SWVoiceOut *audio_voice;
++        XGridHostAudioDevice *audio_device;
+         QemuMutex audio_lock;
+         int16_t audio_ring[32][256][2];
+         unsigned int audio_head, audio_tail;
+diff --git a/xemu/hw/xbox/mcpx/apu/monitor.c b/xemu/hw/xbox/mcpx/apu/monitor.c
+index b0750010..5d2bae56 100644
+--- a/xemu/hw/xbox/mcpx/apu/monitor.c
++++ b/xemu/hw/xbox/mcpx/apu/monitor.c
+@@ -50,11 +50,11 @@ static void monitor_audio_callback(void *opaque, int avail)
+     int16_t frame[MONITOR_AUDIO_SAMPLES][2];
+     uint8_t volume = monitor_audio_volume();
+ 
+-    if (d->monitor.audio_voice == NULL) {
++    if (d->monitor.audio_device == NULL) {
+         return;
+     }
+ 
+-    AUD_set_volume_out_lr(d->monitor.audio_voice, false, volume, volume);
++    xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume, volume);
+ 
+     while (avail >= (int)sizeof(frame)) {
+         qemu_mutex_lock(&d->monitor.audio_lock);
+@@ -68,8 +68,8 @@ static void monitor_audio_callback(void *opaque, int avail)
+             (d->monitor.audio_tail + 1) % MONITOR_AUDIO_RING;
+         qemu_mutex_unlock(&d->monitor.audio_lock);
+ 
+-        size_t written = AUD_write(d->monitor.audio_voice, frame,
+-                                   sizeof(frame));
++        size_t written = xgrid_host_audio_device_write(d->monitor.audio_device,
++                                                       frame, sizeof(frame));
+         if (written < sizeof(frame)) {
+             d->monitor.audio_dropped +=
+                 (sizeof(frame) - written) / (sizeof(int16_t) * 2);
+@@ -81,16 +81,8 @@ static void monitor_audio_callback(void *opaque, int avail)
+ 
+ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+ {
+-    struct audsettings settings = {
+-        .freq = 48000,
+-        .nchannels = 2,
+-        .fmt = AUDIO_FORMAT_S16,
+-        .endianness = 0,
+-    };
+-
+     d->monitor.stream = NULL;
+-    d->monitor.audio_be = NULL;
+-    d->monitor.audio_voice = NULL;
++    d->monitor.audio_device = NULL;
+     d->monitor.audio_head = 0;
+     d->monitor.audio_tail = 0;
+     d->monitor.audio_dropped = 0;
+@@ -98,28 +90,16 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+ 
+     /*
+      * Feed the selected QEMU backend from the APU mix. The host stream below
+-     * stays as a pacing clock and, if the QEMU voice cannot open, as the
++     * stays as a pacing clock and, if the host device cannot open, as the
+      * audio fallback.
+      */
+-    Error *audio_err = NULL;
+-    d->monitor.audio_be = audio_get_default_audio_be(&audio_err);
+-    if (d->monitor.audio_be != NULL) {
+-        d->monitor.audio_voice = AUD_open_out(
+-            d->monitor.audio_be, NULL, "mcpx-apu", d,
+-            monitor_audio_callback, &settings);
+-        if (d->monitor.audio_voice != NULL) {
+-            uint8_t volume = monitor_audio_volume();
+-            AUD_set_volume_out_lr(d->monitor.audio_voice, false, volume,
+-                                  volume);
+-            AUD_set_active_out(d->monitor.audio_voice, true);
+-        } else {
+-            warn_report("APU monitor could not open the QEMU audio voice");
+-        }
+-    } else if (audio_err != NULL) {
+-        warn_report_err(audio_err);
++    char error[256];
++    d->monitor.audio_device = xgrid_host_audio_device_open(
++        "mcpx-apu", 48000, 2, monitor_audio_callback, d, error, sizeof(error));
++    if (d->monitor.audio_device == NULL) {
++        warn_report("APU monitor host audio device unavailable: %s", error);
+     }
+ 
+-    char error[256];
+     d->monitor.stream = xgrid_host_audio_open(
+         XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
+     if (d->monitor.stream == NULL) {
+@@ -139,22 +119,27 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+      * When the QEMU voice carries the mix, the host stream is only a clock.
+      * If the voice could not open, keep the old null/WAV silence rule.
+      */
+-    const char *driver = audio_get_default_driver_name();
+-    bool sink_is_silent = driver != NULL &&
++    const char *driver = xgrid_host_audio_device_driver_name();
++    bool sink_is_silent = driver[0] != '\0' &&
+         (strcmp(driver, "none") == 0 || strcmp(driver, "wav") == 0);
+-    d->monitor.muted = d->monitor.audio_voice != NULL || sink_is_silent;
++    d->monitor.muted = d->monitor.audio_device != NULL || sink_is_silent;
++    if (d->monitor.audio_device != NULL) {
++        uint8_t volume = monitor_audio_volume();
++        xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume,
++                                           volume);
++        xgrid_host_audio_device_set_active(d->monitor.audio_device, true);
++    }
+ 
+     xgrid_host_audio_resume(d->monitor.stream);
+ }
+ 
+ void mcpx_apu_monitor_finalize(MCPXAPUState *d)
+ {
+-    if (d->monitor.audio_voice != NULL) {
+-        AUD_set_active_out(d->monitor.audio_voice, false);
+-        AUD_close_out(d->monitor.audio_be, d->monitor.audio_voice);
+-        d->monitor.audio_voice = NULL;
++    if (d->monitor.audio_device != NULL) {
++        xgrid_host_audio_device_set_active(d->monitor.audio_device, false);
++        xgrid_host_audio_device_close(d->monitor.audio_device);
++        d->monitor.audio_device = NULL;
+     }
+-    d->monitor.audio_be = NULL;
+     qemu_mutex_destroy(&d->monitor.audio_lock);
+ 
+     if (d->monitor.stream) {
+@@ -178,7 +163,7 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+                              sizeof(d->monitor.frame_buf) /
+                                  (sizeof(int16_t) * 2));
+ 
+-    if (d->monitor.audio_voice != NULL) {
++    if (d->monitor.audio_device != NULL) {
+         qemu_mutex_lock(&d->monitor.audio_lock);
+         unsigned int next =
+             (d->monitor.audio_head + 1) % MONITOR_AUDIO_RING;
+diff --git a/xemu/tests/unit/test-xgrid-context.c b/xemu/tests/unit/test-xgrid-context.c
+index 40d75ab1..799dd79a 100644
+--- a/xemu/tests/unit/test-xgrid-context.c
++++ b/xemu/tests/unit/test-xgrid-context.c
+@@ -198,6 +198,31 @@ static void test_config_belongs_to_context(void)
+     xgrid_context_destroy(context);
+ }
+ 
++static void test_host_audio_belongs_to_context(void)
++{
++    char error[256];
++    int marker = 1;
++    XGridContext *context;
++
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_null(xgrid_context_host_audio(context));
++
++    xgrid_context_set_host_audio(context, &marker);
++    g_assert_true(xgrid_context_host_audio(context) == &marker);
++    g_assert_true(xgrid_context_host_audio_current() == &marker);
++
++    xgrid_context_set_host_audio(context, NULL);
++    g_assert_null(xgrid_context_host_audio(context));
++
++    xgrid_context_destroy(context);
++
++    context = xgrid_context_create(error, sizeof(error));
++    g_assert_nonnull(context);
++    g_assert_null(xgrid_context_host_audio(context));
++    xgrid_context_destroy(context);
++}
++
+ int main(int argc, char **argv)
+ {
+     g_test_init(&argc, &argv, NULL);
+@@ -210,6 +235,8 @@ int main(int argc, char **argv)
+     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
+     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);
+     g_test_add_func("/xgrid/context/config", test_config_belongs_to_context);
++    g_test_add_func("/xgrid/context/host-audio",
++                    test_host_audio_belongs_to_context);
+ 
+     return g_test_run();
+ }

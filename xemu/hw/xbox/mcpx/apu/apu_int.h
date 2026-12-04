@@ -29,13 +29,13 @@
 #include "cpu.h"
 #include "exec/target_page.h"
 #include "migration/vmstate.h"
-#include "qemu/audio.h"
 #include "qemu/main-loop.h"
 #include "qemu/thread.h"
 #include "qemu/timer.h"
 #include "system/runstate.h"
 #include "ui/xemu-settings.h"
 #include "xgrid-core/audio/xgrid-host-audio.h"
+#include "xgrid-core/audio/xgrid-host-audio-device.h"
 
 #include "trace.h"
 #include "apu.h"
@@ -123,8 +123,7 @@ typedef struct MCPXAPUState {
         XGridHostAudioStream *stream;
         int queued_bytes_low, queued_bytes_high;
         bool muted;
-        AudioBackend *audio_be;
-        SWVoiceOut *audio_voice;
+        XGridHostAudioDevice *audio_device;
         QemuMutex audio_lock;
         int16_t audio_ring[32][256][2];
         unsigned int audio_head, audio_tail;

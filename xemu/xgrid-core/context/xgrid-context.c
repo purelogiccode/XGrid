@@ -24,8 +24,9 @@ struct XGridContext {
 
     /*
      * Subsystems attach here as they are moved out of process globals.
-     * Settings, display, input, machine, configuration, commands and events
-     * are context-owned; audio still lives in its process globals.
+     * Settings, display, input, machine, configuration, commands, events and
+     * the default host audio backend are context-owned; the QEMU audio driver
+     * registry remains in the audio module.
      */
     XGridSettings *settings;
     void *config;
@@ -261,4 +262,21 @@ XGridDisplay *xgrid_context_display(XGridContext *context)
 XGridInput *xgrid_context_input(XGridContext *context)
 {
     return context != NULL ? context->input : NULL;
+}
+
+void xgrid_context_set_host_audio(XGridContext *context, void *backend)
+{
+    if (context != NULL) {
+        context->audio = backend;
+    }
+}
+
+void *xgrid_context_host_audio(XGridContext *context)
+{
+    return context != NULL ? context->audio : NULL;
+}
+
+void *xgrid_context_host_audio_current(void)
+{
+    return xgrid_context_host_audio(xgrid_context_current());
 }

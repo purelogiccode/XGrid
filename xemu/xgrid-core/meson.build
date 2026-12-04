@@ -78,7 +78,10 @@ system_ss.add(files('display/xgrid-display.c'))
 
 # Host audio streams for the APU monitor and USB audio capture. The QEMU mixer
 # and its device backends stay the emulated audio path.
-system_ss.add(files('audio/xgrid-host-audio.c'))
+system_ss.add(files(
+  'audio/xgrid-host-audio.c',
+  'audio/xgrid-host-audio-device.c',
+))
 
 # Renderer-neutral frame surface and the presentation sink contract.
 system_ss.add(files(

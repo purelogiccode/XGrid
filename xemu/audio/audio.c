@@ -39,6 +39,7 @@
 #include "system/system.h"
 #include "system/replay.h"
 #include "system/runstate.h"
+#include "xgrid-core/context/xgrid-context.h"
 #include "trace.h"
 
 #define AUDIO_CAP "audio"
@@ -99,7 +100,30 @@ static audio_driver *audio_driver_lookup(const char *name)
     return NULL;
 }
 
-static AudioBackend *default_audio_be;
+/*
+ * The default backend handle lives in the core context. A fallback covers
+ * QEMU unit tests and tools that initialize audio without an XGrid context.
+ */
+static AudioBackend *default_audio_be_fallback;
+
+static AudioBackend *default_audio_be_get(void)
+{
+    XGridContext *context = xgrid_context_current();
+
+    return context != NULL ? xgrid_context_host_audio(context)
+                           : default_audio_be_fallback;
+}
+
+static void default_audio_be_set(AudioBackend *backend)
+{
+    XGridContext *context = xgrid_context_current();
+
+    if (context != NULL) {
+        xgrid_context_set_host_audio(context, backend);
+    } else {
+        default_audio_be_fallback = backend;
+    }
+}
 
 const struct mixeng_volume nominal_volume = {
     .mute = 0,
@@ -1691,7 +1715,7 @@ static Object *get_audiodevs_root(void)
 
 void audio_cleanup(void)
 {
-    default_audio_be = NULL;
+    default_audio_be_set(NULL);
 
     object_unparent(get_audiodevs_root());
 }
@@ -1765,7 +1789,7 @@ static AudioBackend *audio_init(Audiodev *dev, Error **errp)
             goto out;
         }
     } else {
-        assert(!default_audio_be);
+        assert(default_audio_be_get() == NULL);
         for (;;) {
             AudiodevListEntry *e = QSIMPLEQ_FIRST(&default_audiodevs);
             if (!e) {
@@ -1798,17 +1822,20 @@ out:
 
 AudioBackend *audio_get_default_audio_be(Error **errp)
 {
-    if (!default_audio_be) {
-        default_audio_be = audio_init(NULL, errp);
-        if (!default_audio_be) {
+    AudioBackend *backend = default_audio_be_get();
+    if (!backend) {
+        backend = audio_init(NULL, errp);
+        if (!backend) {
             if (!QSIMPLEQ_EMPTY(&audiodevs)) {
                 error_append_hint(errp, "Perhaps you wanted to use -audio or set audiodev=%s?\n",
                                   QSIMPLEQ_FIRST(&audiodevs)->dev->id);
             }
+            return NULL;
         }
+        default_audio_be_set(backend);
     }
 
-    return default_audio_be;
+    return backend;
 }
 
 bool AUD_backend_check(AudioBackend **be, Error **errp)
@@ -2245,8 +2272,10 @@ bool audio_be_set_dbus_server(AudioBackend *be,
 
 const char *audio_get_default_driver_name(void)
 {
-    if (default_audio_be != NULL && default_audio_be->drv != NULL) {
-        return default_audio_be->drv->name;
+    AudioBackend *backend = default_audio_be_get();
+
+    if (backend != NULL && backend->drv != NULL) {
+        return backend->drv->name;
     }
     return NULL;
 }

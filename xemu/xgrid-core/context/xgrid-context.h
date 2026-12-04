@@ -94,6 +94,15 @@ XGridDisplay *xgrid_context_display(XGridContext *context);
 /** Returns the input sink state owned by the context. */
 XGridInput *xgrid_context_input(XGridContext *context);
 
+/*
+ * The default host audio backend is owned by the context. QEMU's audio mixer
+ * creates and frees it; the context only keeps the handle so a second machine
+ * or a test does not reuse a process-global.
+ */
+void xgrid_context_set_host_audio(XGridContext *context, void *backend);
+void *xgrid_context_host_audio(XGridContext *context);
+void *xgrid_context_host_audio_current(void);
+
 #ifdef __cplusplus
 }
 #endif

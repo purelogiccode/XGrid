@@ -35,7 +35,8 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 - `XGridContext` owns the command registry, the event ring, the settings
   resolver, the display sink, the input sink, the active machine and the
   one-machine-per-process claim. The effective configuration is a process
-  singleton registered with the context. Audio still uses its process globals.
+  singleton registered with the context. The default host audio backend is
+  context-owned; the QEMU audio driver registry remains in `audio/`.
 - Settings resolve launch > command/ABI > environment > TOML > default, and
   the effective values are available as JSON and `config` events.
 - `MEDIA PROBE` reads a disc image through the core's block layer and returns
@@ -370,7 +371,8 @@ match across backends.
       resolver, display sink, input sink and active machine, and registers the
       process-wide effective configuration. Transports, events, settings, both
       sinks, PGRAPH and the settings readers use it. The APU monitor is machine
-      state; the WASAPI/DirectSound backends are host state for F2.
+      state; the WASAPI/DirectSound backends are host state behind the host
+      audio interface for F2.
 - [x] **C2. Lifecycle split.** Split `xemu_run()` into
       `parse → configure → create → run → stop` in `xgrid-core/lifecycle/`.
       `xemu_run()` becomes a thin adapter for the standalone binary and the
@@ -481,15 +483,17 @@ the oracle tests still compare both implementations.
       subsurface behind it.
       *Status:* not started. Both paths live under `ui/`; `xemu/host/` is
       QEMU's CPU host headers, not this abstraction.
-- [~] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one
+- [x] **F2. `host/audio`.** WASAPI, DirectSound, SDL and WAV behind one
       device interface; the QEMU mixer stays.
       *Status:* `xgrid-core/audio/xgrid-host-audio.*` is the host stream
-      interface. The APU monitor's pacing clock and the Xbox Live Communicator
-      headset use it, so `hw/` no longer includes SDL for audio. The QEMU mixer
-      and the WASAPI/DirectSound/SDL/WAV device backends still use their
-      existing QEMU audio driver interface; moving device selection/opening
-      behind the host interface and retiring the remaining audio globals
-      remains.
+      interface and `xgrid-host-audio-device.*` is the output-device interface
+      over the selected QEMU backend. The APU monitor's pacing clock, its QEMU
+      output voice and the Xbox Live Communicator headset use them, so `hw/`
+      no longer includes SDL or QEMU audio types for audio. The default backend
+      handle is owned by the core context. The QEMU mixer and the
+      WASAPI/DirectSound/SDL/WAV drivers stay behind the host interface; their
+      driver registry and priority lists are internal to `audio/` and are not
+      visible to `hw/`.
 - [ ] **F3. `host/input`.** One shared-memory transport on all platforms and
       one pad interface; XInput/SDL are implementations, not branches in the
       sink.
@@ -571,7 +575,7 @@ vice versa; the check fails on a violation.
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | E1, E2 | — | E3–E4 |
-| F. Host isolation | — | F4 (gate with three recorded SDL exceptions) | F1–F3 |
+| F. Host isolation | F2 | F4 (gate with three recorded SDL exceptions) | F1, F3 |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
@@ -594,15 +598,16 @@ fixed-scene screenshot comparison are already in the product path.
 
 1. **Vulkan validation and parity** - explicit synchronization validation is
    clean on Windows and on Linux X11/Wayland; the fixed-scene GL/Vulkan
-   screenshot check passes for a tested title. Add the macOS run, a CI job and
-   a dedicated deterministic scene to finish the functional B4/B5 path.
+   screenshot check passes for a tested title. Add the macOS MoltenVK
+   portability gaps, a CI job and a dedicated deterministic scene to finish the
+   functional B4/B5 path.
 2. **Present handoff and renderer performance** - the Vulkan display pass and
    the GL present are fenced, the presenter returns the display image through a
    semaphore ring, and the PRESENTING submit no longer drains the 3D work. Next:
    surface-to-texture, deferred ZPASS and state pruning. This affects every
    game.
-3. **F2 host audio** - move the QEMU audio drivers and APU monitor behind one
-   host interface; this is the remaining audio work.
+3. **F1 host window** - the next host boundary; audio now lives behind the host
+   interface and the include baseline has only the GL/entry-point exceptions.
 4. **E, F1/F3/F4, G, H** - the shell migration onto core media probing and
    browsing, the remaining host boundaries, safety and release work.
 

@@ -50,11 +50,11 @@ static void monitor_audio_callback(void *opaque, int avail)
     int16_t frame[MONITOR_AUDIO_SAMPLES][2];
     uint8_t volume = monitor_audio_volume();
 
-    if (d->monitor.audio_voice == NULL) {
+    if (d->monitor.audio_device == NULL) {
         return;
     }
 
-    AUD_set_volume_out_lr(d->monitor.audio_voice, false, volume, volume);
+    xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume, volume);
 
     while (avail >= (int)sizeof(frame)) {
         qemu_mutex_lock(&d->monitor.audio_lock);
@@ -68,8 +68,8 @@ static void monitor_audio_callback(void *opaque, int avail)
             (d->monitor.audio_tail + 1) % MONITOR_AUDIO_RING;
         qemu_mutex_unlock(&d->monitor.audio_lock);
 
-        size_t written = AUD_write(d->monitor.audio_voice, frame,
-                                   sizeof(frame));
+        size_t written = xgrid_host_audio_device_write(d->monitor.audio_device,
+                                                       frame, sizeof(frame));
         if (written < sizeof(frame)) {
             d->monitor.audio_dropped +=
                 (sizeof(frame) - written) / (sizeof(int16_t) * 2);
@@ -81,16 +81,8 @@ static void monitor_audio_callback(void *opaque, int avail)
 
 void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
 {
-    struct audsettings settings = {
-        .freq = 48000,
-        .nchannels = 2,
-        .fmt = AUDIO_FORMAT_S16,
-        .endianness = 0,
-    };
-
     d->monitor.stream = NULL;
-    d->monitor.audio_be = NULL;
-    d->monitor.audio_voice = NULL;
+    d->monitor.audio_device = NULL;
     d->monitor.audio_head = 0;
     d->monitor.audio_tail = 0;
     d->monitor.audio_dropped = 0;
@@ -98,28 +90,16 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
 
     /*
      * Feed the selected QEMU backend from the APU mix. The host stream below
-     * stays as a pacing clock and, if the QEMU voice cannot open, as the
+     * stays as a pacing clock and, if the host device cannot open, as the
      * audio fallback.
      */
-    Error *audio_err = NULL;
-    d->monitor.audio_be = audio_get_default_audio_be(&audio_err);
-    if (d->monitor.audio_be != NULL) {
-        d->monitor.audio_voice = AUD_open_out(
-            d->monitor.audio_be, NULL, "mcpx-apu", d,
-            monitor_audio_callback, &settings);
-        if (d->monitor.audio_voice != NULL) {
-            uint8_t volume = monitor_audio_volume();
-            AUD_set_volume_out_lr(d->monitor.audio_voice, false, volume,
-                                  volume);
-            AUD_set_active_out(d->monitor.audio_voice, true);
-        } else {
-            warn_report("APU monitor could not open the QEMU audio voice");
-        }
-    } else if (audio_err != NULL) {
-        warn_report_err(audio_err);
+    char error[256];
+    d->monitor.audio_device = xgrid_host_audio_device_open(
+        "mcpx-apu", 48000, 2, monitor_audio_callback, d, error, sizeof(error));
+    if (d->monitor.audio_device == NULL) {
+        warn_report("APU monitor host audio device unavailable: %s", error);
     }
 
-    char error[256];
     d->monitor.stream = xgrid_host_audio_open(
         XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
     if (d->monitor.stream == NULL) {
@@ -139,22 +119,27 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
      * When the QEMU voice carries the mix, the host stream is only a clock.
      * If the voice could not open, keep the old null/WAV silence rule.
      */
-    const char *driver = audio_get_default_driver_name();
-    bool sink_is_silent = driver != NULL &&
+    const char *driver = xgrid_host_audio_device_driver_name();
+    bool sink_is_silent = driver[0] != '\0' &&
         (strcmp(driver, "none") == 0 || strcmp(driver, "wav") == 0);
-    d->monitor.muted = d->monitor.audio_voice != NULL || sink_is_silent;
+    d->monitor.muted = d->monitor.audio_device != NULL || sink_is_silent;
+    if (d->monitor.audio_device != NULL) {
+        uint8_t volume = monitor_audio_volume();
+        xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume,
+                                           volume);
+        xgrid_host_audio_device_set_active(d->monitor.audio_device, true);
+    }
 
     xgrid_host_audio_resume(d->monitor.stream);
 }
 
 void mcpx_apu_monitor_finalize(MCPXAPUState *d)
 {
-    if (d->monitor.audio_voice != NULL) {
-        AUD_set_active_out(d->monitor.audio_voice, false);
-        AUD_close_out(d->monitor.audio_be, d->monitor.audio_voice);
-        d->monitor.audio_voice = NULL;
+    if (d->monitor.audio_device != NULL) {
+        xgrid_host_audio_device_set_active(d->monitor.audio_device, false);
+        xgrid_host_audio_device_close(d->monitor.audio_device);
+        d->monitor.audio_device = NULL;
     }
-    d->monitor.audio_be = NULL;
     qemu_mutex_destroy(&d->monitor.audio_lock);
 
     if (d->monitor.stream) {
@@ -178,7 +163,7 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
                              sizeof(d->monitor.frame_buf) /
                                  (sizeof(int16_t) * 2));
 
-    if (d->monitor.audio_voice != NULL) {
+    if (d->monitor.audio_device != NULL) {
         qemu_mutex_lock(&d->monitor.audio_lock);
         unsigned int next =
             (d->monitor.audio_head + 1) % MONITOR_AUDIO_RING;

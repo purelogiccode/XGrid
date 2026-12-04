@@ -198,6 +198,31 @@ static void test_config_belongs_to_context(void)
     xgrid_context_destroy(context);
 }
 
+static void test_host_audio_belongs_to_context(void)
+{
+    char error[256];
+    int marker = 1;
+    XGridContext *context;
+
+    context = xgrid_context_create(error, sizeof(error));
+    g_assert_nonnull(context);
+    g_assert_null(xgrid_context_host_audio(context));
+
+    xgrid_context_set_host_audio(context, &marker);
+    g_assert_true(xgrid_context_host_audio(context) == &marker);
+    g_assert_true(xgrid_context_host_audio_current() == &marker);
+
+    xgrid_context_set_host_audio(context, NULL);
+    g_assert_null(xgrid_context_host_audio(context));
+
+    xgrid_context_destroy(context);
+
+    context = xgrid_context_create(error, sizeof(error));
+    g_assert_nonnull(context);
+    g_assert_null(xgrid_context_host_audio(context));
+    xgrid_context_destroy(context);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -210,6 +235,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);
     g_test_add_func("/xgrid/context/config", test_config_belongs_to_context);
+    g_test_add_func("/xgrid/context/host-audio",
+                    test_host_audio_belongs_to_context);
 
     return g_test_run();
 }

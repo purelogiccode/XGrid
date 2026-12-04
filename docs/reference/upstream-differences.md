@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 85 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0055`; 86 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | --- | --- |
 | Existing upstream source/build files changed | 60 |
 | Lines added/removed in those files | about +6,225 / -209 |
-| Patch files in the current record | 85 |
+| Patch files in the current record | 86 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 97 |
 
@@ -125,8 +125,9 @@ read the current location from the map at the end of this page.
 | `0089-vulkan-present-handoff.patch` | Leave the PRESENTING submit in flight, queue the display pass behind it, and reap the fence and framebuffers on the next command-buffer use instead of draining at present | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
 | `0090-macos-moltenvk-portability.patch` | Make the Vulkan path tolerate MoltenVK's portability subset: enable the portability device extension, stop enabling legacy device layers, make geometry and fill-mode features optional, skip geometry stages when unavailable, and enable Metal's mandatory primitive restart | `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/gpuprops.c`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
 | `0091-host-audio-streams.patch` | Move the APU monitor pacing clock and the Xbox Live Communicator headset onto the host audio stream interface, and use GLib for the default voice-worker count, so `hw/` no longer includes SDL for audio | `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/xblc.c` |
+| `0092-host-audio-backend.patch` | Open the APU monitor's output voice through the host audio device interface, remove QEMU audio types from the APU header, store the default QEMU audio backend in the core context, and cover the context round-trip | `audio/audio.c`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/monitor.c`, `tests/unit/test-xgrid-context.c` |
 
-Later patch records 0056-0091 are kept in the same directory; this table is
+Later patch records 0056-0092 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

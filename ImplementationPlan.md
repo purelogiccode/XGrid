@@ -577,8 +577,9 @@ The headless-core work is tracked checkpoint-by-checkpoint in
       boundaries.
 - [x] Context migration for core-owned state: display, input, the active
       machine and the effective configuration are context-backed. The APU
-      monitor is machine state and the WASAPI/DirectSound drivers are host
-      state, tracked under F2.
+      monitor is machine state; the default host audio backend is context-owned
+      and the QEMU drivers sit behind the host audio interface, tracked under
+      F2.
 - [x] Explicit renderer registry: one static table drives selection,
       initialization is selected-only, and the build probes the table to write
       `xgrid-core.json`.
@@ -603,8 +604,8 @@ The headless-core work is tracked checkpoint-by-checkpoint in
 
 The remaining core modernization work is therefore: the macOS MoltenVK
 portability gaps and a dedicated deterministic parity scene, the `host/window`
-split; F2 host audio; the shell media migration and the remaining host
-abstractions; then fuzzing, golden render anchors, signing and CI parity.
+split; the shell media migration and the remaining host abstractions; then
+fuzzing, golden render anchors, signing and CI parity.
 
 ### 3.7 Backlog order
 
@@ -742,7 +743,9 @@ logical change with tests, docs and provenance.
    is complete: the PRESENTING submit stays in flight, the display pass queues
    behind it and the GL `glFinish` drain is gone. Then surface-to-texture,
    deferred ZPASS and state pruning.
-3. **Host audio boundary** - finish F2 and retire the remaining audio globals.
+3. **Host audio boundary** - F2 is complete: host stream/device interfaces,
+   context-owned default backend and no SDL/QEMU audio types in `hw/`. Next is
+   `host/window` and the remaining host abstractions.
 4. **Separate window on the remaining hosts** - macOS presentation and
    verification; Linux X11 and Wayland are verified. Focus/fullscreen and shell
    pad/rumble/audio device changes remain.
