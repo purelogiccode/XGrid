@@ -17,6 +17,13 @@
 # Usage (from the repository root, after a Release build and a native core):
 #   pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
 #   pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 900 -Keep
+#   pwsh -File scripts/frame-parity-check.ps1 -Disc '...' -GuestFrames 600 -UpdateAnchors
+#
+# With -UpdateAnchors the run records the per-backend SHA-256 in
+# scripts/frame-parity-anchors.json for this scene and platform. A later run of
+# the same scene fails if either renderer's picture changed, even when both
+# backends changed together. Use -SkipAnchors on a different GPU/host, then
+# record a new anchor there.
 #
 # Requires firmware, an HDD image and a disc whose picture is still at the
 # chosen guest frame. The dashboard can be used without -Disc when it is static
@@ -31,6 +38,11 @@ param(
     [double]$MaxMeanDifference = 1.0,
     [int]$MaxPeakDifference = 2,
     [double]$MaxChangedPercent = 0.5,
+    [string]$Scene = '',
+    [string]$AnchorFile = 'scripts/frame-parity-anchors.json',
+    [switch]$UpdateAnchors,
+    [switch]$SkipAnchors,
+    [switch]$ReuseExisting,
     [switch]$Keep
 )
 
@@ -66,17 +78,72 @@ if (-not $work.StartsWith($workPrefix, [System.StringComparison]::OrdinalIgnoreC
         [System.IO.Path]::DirectorySeparatorChar).Count -lt 2)) {
     throw "WorkDir must be a dedicated folder inside the repository: $WorkDir"
 }
-if (-not $Keep) {
+$reuse = $ReuseExisting -and
+    (Test-Path (Join-Path $work 'gl.png')) -and
+    (Test-Path (Join-Path $work 'vk.png'))
+if (-not $Keep -and -not $reuse) {
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 New-Item -ItemType Directory -Force $work | Out-Null
-foreach ($dataName in @('data-gl', 'data-vk')) {
-    Remove-Item (Join-Path $work $dataName) -Recurse -Force -ErrorAction SilentlyContinue
+if (-not $reuse) {
+    foreach ($dataName in @('data-gl', 'data-vk')) {
+        Remove-Item (Join-Path $work $dataName) -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 $firmware = (Resolve-Path $FirmwareDir).Path
 $sourceHdd = (Resolve-Path $Hdd).Path
 $discPath = if ($Disc) { (Resolve-Path $Disc).Path } else { '' }
+
+$platform = if ([System.OperatingSystem]::IsWindows()) { 'win' }
+elseif ([System.OperatingSystem]::IsLinux()) { 'linux' }
+elseif ([System.OperatingSystem]::IsMacOS()) { 'osx' }
+else { 'unknown' }
+$platform = $platform + '-' + [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+$sceneId = if ($Scene) {
+    $Scene
+}
+elseif ($discPath) {
+    [System.IO.Path]::GetFileNameWithoutExtension($discPath) + '@' + $GuestFrames
+}
+else {
+    'dashboard@' + $GuestFrames
+}
+$anchorPath = [System.IO.Path]::GetFullPath((Join-Path $root $AnchorFile))
+
+$discName = if ($discPath) { [System.IO.Path]::GetFileName($discPath) } else { '' }
+$discBytes = if ($discPath) { (Get-Item $discPath).Length } else { 0 }
+$discHash = if ($discPath) { (Get-FileHash $discPath -Algorithm SHA256).Hash } else { '' }
+
+function Read-Anchors {
+    if (-not (Test-Path $anchorPath)) {
+        return [pscustomobject]@{ version = 1; scenes = @() }
+    }
+
+    $document = Get-Content $anchorPath -Raw | ConvertFrom-Json
+    if ($null -eq $document.scenes) {
+        $document | Add-Member -NotePropertyName scenes -NotePropertyValue @()
+    }
+    return $document
+}
+
+function Find-Anchor($document, [string]$scene, [string]$targetPlatform) {
+    foreach ($entry in $document.scenes) {
+        if ([string]$entry.scene -eq $scene -and [string]$entry.platform -eq $targetPlatform) {
+            return $entry
+        }
+    }
+    return $null
+}
+
+function Save-Anchors($document) {
+    $parent = Split-Path -Parent $anchorPath
+    if ($parent) {
+        New-Item -ItemType Directory -Force $parent | Out-Null
+    }
+    $document | ConvertTo-Json -Depth 8 | Set-Content -Path $anchorPath -Encoding utf8
+}
+
 
 function Copy-Hdd([string]$name) {
     $target = Join-Path $work $name
@@ -122,15 +189,20 @@ function Invoke-Run([string]$renderer, [string]$hdd, [string]$screenshot,
     }
 }
 
-$glHdd = Copy-Hdd 'hdd-gl.qcow2'
 $glPng = Join-Path $work 'gl.png'
 $glJson = Join-Path $work 'gl.json'
-Invoke-Run 'OPENGL' $glHdd $glPng $glJson (Join-Path $work 'data-gl')
-
-$vkHdd = Copy-Hdd 'hdd-vk.qcow2'
 $vkPng = Join-Path $work 'vk.png'
 $vkJson = Join-Path $work 'vk.json'
-Invoke-Run 'VULKAN' $vkHdd $vkPng $vkJson (Join-Path $work 'data-vk')
+if ($reuse) {
+    Write-Output 'reusing the existing run screenshots'
+}
+else {
+    $glHdd = Copy-Hdd 'hdd-gl.qcow2'
+    Invoke-Run 'OPENGL' $glHdd $glPng $glJson (Join-Path $work 'data-gl')
+
+    $vkHdd = Copy-Hdd 'hdd-vk.qcow2'
+    Invoke-Run 'VULKAN' $vkHdd $vkPng $vkJson (Join-Path $work 'data-vk')
+}
 
 if (-not (Test-Path $glPng) -or -not (Test-Path $vkPng)) {
     Write-Output 'RESULT: FAIL (a run did not capture a screenshot)'
@@ -143,58 +215,127 @@ $glBytes = (Get-Item $glPng).Length
 $vkBytes = (Get-Item $vkPng).Length
 $glGuest = if (Test-Path $glJson) { (Get-Content $glJson -Raw | ConvertFrom-Json).guestFrames } else { $null }
 $vkGuest = if (Test-Path $vkJson) { (Get-Content $vkJson -Raw | ConvertFrom-Json).guestFrames } else { $null }
+Write-Output "scene: $sceneId ($platform)"
 Write-Output "GL  guestFrames=$glGuest sha256=$glHash bytes=$glBytes"
 Write-Output "VK  guestFrames=$vkGuest sha256=$vkHash bytes=$vkBytes"
 
+$parityOk = $false
+$diffSummary = 'identical'
 if ($glHash -eq $vkHash) {
+    $parityOk = $true
+}
+else {
+    if (($null -ne $glGuest) -and ($null -ne $vkGuest) -and
+        ([math]::Abs([long]$glGuest - [long]$vkGuest) -gt 1)) {
+        Write-Output 'note: the guest frame counters differ; choose a still scene or a larger guest-frame limit'
+    }
+
+    Write-Output 'screenshots are not byte-identical; measuring the picture diff:'
+    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+        Write-Output 'RESULT: FAIL (screenshots differ and Python/Pillow is unavailable for the tolerance check)'
+        exit 1
+    }
+
+    $diffLines = & python (Join-Path $root 'scripts/frame-diff.py') $glPng $vkPng 2>&1
+    $diffLines | ForEach-Object { Write-Output $_ }
+    $diffLine = $diffLines | Select-String -Pattern '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%' |
+        Select-Object -Last 1
+    if (-not $diffLine) {
+        Write-Output 'RESULT: FAIL (could not parse the picture diff)'
+        exit 1
+    }
+
+    $match = [regex]::Match(
+        $diffLine.Line,
+        '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%')
+    $mean = @(
+        [double]$match.Groups[1].Value,
+        [double]$match.Groups[2].Value,
+        [double]$match.Groups[3].Value)
+    $peak = [int]$match.Groups[4].Value
+    $changed = [double]$match.Groups[5].Value
+    $maxMean = ($mean | Measure-Object -Maximum).Maximum
+    $diffSummary = [string]::Format(
+        [System.Globalization.CultureInfo]::InvariantCulture,
+        'mean {0:F2}, peak {1}, changed {2:F2}%', $maxMean, $peak, $changed)
+
+    $parityOk = $maxMean -le $MaxMeanDifference -and
+        $peak -le $MaxPeakDifference -and
+        $changed -le $MaxChangedPercent
+}
+
+$anchorMatched = $true
+if (-not $SkipAnchors) {
+    $anchors = Read-Anchors
+    $anchor = Find-Anchor $anchors $sceneId $platform
+    if ($UpdateAnchors) {
+        if (-not $parityOk) {
+            Write-Output 'RESULT: FAIL (not recording an anchor because the backends disagree)'
+            exit 1
+        }
+
+        $entry = [ordered]@{
+            scene = $sceneId
+            platform = $platform
+            guestFrames = $GuestFrames
+            renderers = [ordered]@{ OPENGL = $glHash; VULKAN = $vkHash }
+            discName = $discName
+            discBytes = $discBytes
+            discSha256 = $discHash
+            tolerance = [ordered]@{
+                maxMeanDifference = $MaxMeanDifference
+                maxPeakDifference = $MaxPeakDifference
+                maxChangedPercent = $MaxChangedPercent
+            }
+            recordedUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        }
+        $anchors.scenes = @($anchors.scenes | Where-Object {
+            -not ([string]$_.scene -eq $sceneId -and [string]$_.platform -eq $platform)
+        }) + [pscustomobject]$entry
+        Save-Anchors $anchors
+        Write-Output "anchor: recorded $sceneId on $platform"
+    }
+    elseif ($anchor) {
+        if ($anchor.discSha256 -and $discHash -and
+            ([string]$anchor.discSha256 -ne $discHash)) {
+            Write-Output "anchor: the disc differs from the recorded scene ($($anchor.discName))"
+            $anchorMatched = $false
+        }
+        elseif ([string]$anchor.renderers.OPENGL -ne $glHash) {
+            Write-Output "anchor: OPENGL changed (recorded $($anchor.renderers.OPENGL), got $glHash)"
+            $anchorMatched = $false
+        }
+        elseif ([string]$anchor.renderers.VULKAN -ne $vkHash) {
+            Write-Output "anchor: VULKAN changed (recorded $($anchor.renderers.VULKAN), got $vkHash)"
+            $anchorMatched = $false
+        }
+        else {
+            Write-Output "anchor: matches $($anchor.recordedUtc) on $platform"
+        }
+    }
+    else {
+        Write-Output "anchor: none for $sceneId on $platform (record one with -UpdateAnchors)"
+    }
+}
+
+if (-not $parityOk) {
+    Write-Output "RESULT: FAIL ($diffSummary; mean > $MaxMeanDifference, peak > $MaxPeakDifference or changed > $MaxChangedPercent%)"
+    exit 1
+}
+
+if (-not $anchorMatched) {
+    Write-Output 'RESULT: FAIL (the picture changed from the recorded anchor)'
+    exit 1
+}
+
+if ($diffSummary -eq 'identical') {
     Write-Output "RESULT: PASS (identical picture at guest frame $GuestFrames)"
-    exit 0
 }
-
-if (($null -ne $glGuest) -and ($null -ne $vkGuest) -and
-    ([math]::Abs([long]$glGuest - [long]$vkGuest) -gt 1)) {
-    Write-Output 'note: the guest frame counters differ; choose a still scene or a larger guest-frame limit'
-}
-
-Write-Output 'screenshots are not byte-identical; measuring the picture diff:'
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    Write-Output 'RESULT: FAIL (screenshots differ and Python/Pillow is unavailable for the tolerance check)'
-    exit 1
-}
-
-$diffLines = & python (Join-Path $root 'scripts/frame-diff.py') $glPng $vkPng 2>&1
-$diffLines | ForEach-Object { Write-Output $_ }
-$diffLine = $diffLines | Select-String -Pattern '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%' |
-    Select-Object -Last 1
-if (-not $diffLine) {
-    Write-Output 'RESULT: FAIL (could not parse the picture diff)'
-    exit 1
-}
-
-$match = [regex]::Match(
-    $diffLine.Line,
-    '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%')
-$mean = @(
-    [double]$match.Groups[1].Value,
-    [double]$match.Groups[2].Value,
-    [double]$match.Groups[3].Value)
-$peak = [int]$match.Groups[4].Value
-$changed = [double]$match.Groups[5].Value
-$maxMean = ($mean | Measure-Object -Maximum).Maximum
-
-$invariant = [System.Globalization.CultureInfo]::InvariantCulture
-if ($maxMean -le $MaxMeanDifference -and
-    $peak -le $MaxPeakDifference -and
-    $changed -le $MaxChangedPercent) {
+else {
     Write-Output ([string]::Format(
-        $invariant,
-        'RESULT: PASS (within tolerance at guest frame {0}: mean <= {1}, peak {2}, changed {3}%)',
-        $GuestFrames, $MaxMeanDifference, $MaxPeakDifference, $MaxChangedPercent))
-    exit 0
+        [System.Globalization.CultureInfo]::InvariantCulture,
+        'RESULT: PASS (within tolerance at guest frame {0}: {1})',
+        $GuestFrames, $diffSummary))
 }
+exit 0
 
-Write-Output ([string]::Format(
-    $invariant,
-    'RESULT: FAIL (mean {0} > {1}, peak {2} > {3}, changed {4}% > {5}%)',
-    $maxMean, $MaxMeanDifference, $peak, $MaxPeakDifference, $changed, $MaxChangedPercent))
-exit 1

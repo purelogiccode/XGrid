@@ -391,6 +391,25 @@ It needs firmware, an HDD image and the game media:
 pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
 ```
 
+The recorded deterministic scene is **4x4 Evo 2 (USA)** at guest frame **600**
+(the loading screen): the GL and Vulkan captures are byte-identical. Record a
+new scene with `-UpdateAnchors`; the script writes the per-backend SHA-256 to
+`scripts/frame-parity-anchors.json`. A later run of the same scene and platform
+then fails if either renderer's picture changed, even when both backends change
+together:
+
+```powershell
+pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Samples\XBOXReady\4x4 Evo 2 (USA).iso' -GuestFrames 600 -UpdateAnchors
+pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Samples\XBOXReady\4x4 Evo 2 (USA).iso' -GuestFrames 600
+```
+
+Anchors are keyed by scene and platform (`win-x64`, `linux-x64`, `osx-arm64`)
+and are recorded on the reference GPU. On a different GPU run with
+`-SkipAnchors` or record a host-specific anchor with a `-Scene` suffix. The
+dashboard is not a deterministic scene: it displays the host clock. `-Keep`
+keeps the run folders and screenshots; `-ReuseExisting` re-checks existing
+captures without booting the core again.
+
 The script copies the HDD image twice so the two runs do not share save data.
 Use `-Keep` to inspect the run folders and screenshots, or tighten
 `-MaxMeanDifference`, `-MaxPeakDifference` and `-MaxChangedPercent` for a

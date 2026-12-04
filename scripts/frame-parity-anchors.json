@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "scenes": [
+    {
+      "scene": "4x4 Evo 2 (USA)@600",
+      "platform": "win-x64",
+      "guestFrames": 600,
+      "renderers": {
+        "OPENGL": "34DB7C5249E806531EB86DFF08043B1499603F98B4E9A2471A9880677C258A2B",
+        "VULKAN": "34DB7C5249E806531EB86DFF08043B1499603F98B4E9A2471A9880677C258A2B"
+      },
+      "discName": "4x4 Evo 2 (USA).iso",
+      "discBytes": 1361051648,
+      "discSha256": "A47FEC17D8445FCA5BD049FEA49B9A664A9A0AC39DFA3C823AFDF5B41E3012CF",
+      "tolerance": {
+        "maxMeanDifference": 1.0,
+        "maxPeakDifference": 2,
+        "maxChangedPercent": 0.5
+      },
+      "recordedUtc": "2026-12-04T18:24:35Z"
+    }
+  ]
+}

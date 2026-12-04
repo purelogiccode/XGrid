@@ -605,8 +605,16 @@ environment variable or transport is needed for a new feature.
       Xbox texture component swizzle itself and the image views use the
       identity mapping; the depth-texture format markers are preserved on the
       same path. The descriptor sampler cap still blocks the macOS 3D path.
-- [ ] **B12. Deterministic parity scene and CI (new).** Record one fixed guest
-      scene per backend, compare in CI, and add Linux/macOS anchors.
+- [~] **B12. Deterministic parity scene and CI (new).** The anchor scene is
+      **4x4 Evo 2 (USA)** at guest frame **600** (loading screen): the GL and
+      Vulkan captures are byte-identical. `scripts/frame-parity-check.ps1
+      -UpdateAnchors` records per-backend hashes in
+      `scripts/frame-parity-anchors.json`, and a later run fails if either
+      renderer's picture changed. The dashboard is not deterministic (host
+      clock). The boot-animation frames still differ between the backends: the
+      Vulkan readback is flipped and only part of the frame is present, so
+      screenshots of those frames need a renderer fix before they can be an
+      anchor. CI job and Linux/macOS anchors remain.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
