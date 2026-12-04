@@ -32,7 +32,23 @@ tests=(
     test-xgrid-settings
     test-xgrid-media
     test-xgrid-shaders
+    test-xgrid-record-avi
+    test-xgrid-record-mp4
 )
 
-meson test -C "$build" --print-errorlogs "${tests[@]}"
+# Optional tests, such as the MP4 recorder when x264 is absent, are not in the
+# build. Select only the names Meson knows about instead of failing the gate.
+available=$(meson test -C "$build" --list | sed 's/.*://')
+selected=()
+for test_name in "${tests[@]}"; do
+    if printf '%s\n' "$available" | grep -qx "$test_name"; then
+        selected+=("$test_name")
+    fi
+done
+if [ ${#selected[@]} -eq 0 ]; then
+    echo "none of the XGrid native tests were configured" >&2
+    exit 1
+fi
+
+meson test -C "$build" --print-errorlogs "${selected[@]}"
 meson test -C "$build" --print-errorlogs --suite xbox

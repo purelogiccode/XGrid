@@ -319,6 +319,20 @@ terms with the selected colour sources, that single-sided lighting does not, and
 that the generated light colours use the `rgb` swizzle with material alpha read
 from the lighting context instead of a separate uniform.
 
+Recording has container-level native tests:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-record-avi.exe
+ninja -C xemu/build tests/unit/test-xgrid-record-mp4.exe
+```
+
+They feed synthetic frames and 48 kHz stereo audio through the live recorder
+and the replay ring, then parse the produced container. Each file must contain
+one video and one audio stream, media data and (for MP4) a duration of at least
+one second. The AVI target always builds and covers the MJPEG fallback; the MP4
+target builds when x264 is available. `scripts/native-test.*` selects only the
+targets the build configured.
+
 `scripts/vulkan-validation-check.ps1` runs a windowed Vulkan core with the
 Khronos validation layer and explicit synchronization validation enabled. It
 fails on any `Validation Error`, `VUID-` or `SYNC-` message, or when no frame is

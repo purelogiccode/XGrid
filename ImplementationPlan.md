@@ -706,8 +706,11 @@ vice versa; the check fails on a violation.
       and host-side attach remain.
 - [ ] **G4. Soak.** Snapshots, disc changes and renderer switches over a long
       run with bounded memory.
-- [ ] **G5. Recording/replay integration test (new).** Cover the render hook,
-      muxer and AVI fallback; add the `recording-audio-check.ps1` release gate.
+- [~] **G5. Recording/replay integration test (new).** Native tests now feed
+      live and replay frames plus audio through both the MP4 muxer and the AVI
+      fallback and validate the container tracks and duration. The render hook
+      and the end-to-end PCM timing still come from
+      `scripts/recording-audio-check.ps1`, which remains a release-host gate.
 - [ ] **G6. Shared-memory stress test (new).** Concurrent reader/writer tests
       for the display frame counter, pad seqlock and rumble sequence on an
       ARM64 host.
@@ -744,7 +747,7 @@ vice versa; the check fails on a violation.
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2 | - | E3-E5 |
 | F. Host isolation | F1-F5 | - | - |
-| G. Safety | - | G1-G3 | G4-G6 |
+| G. Safety | - | G1-G3, G5 | G4, G6 |
 | H. Release | H1, H3, H5, H6 | H4 | H2 |
 
 Verified against the tree: A2/A4 dispatch through the context registry

@@ -35,6 +35,8 @@ $tests = @(
     'test-xgrid-settings'
     'test-xgrid-media'
     'test-xgrid-shaders'
+    'test-xgrid-record-avi'
+    'test-xgrid-record-mp4'
 )
 
 if ($IsWindows) {
@@ -69,7 +71,16 @@ if ($IsWindows) {
     $meson = 'meson'
 }
 
-& $meson test -C $Build --print-errorlogs @tests
+# Optional tests, such as the MP4 recorder when x264 is absent, are not in the
+# build. Select only the names Meson knows about instead of failing the gate.
+$available = & $meson test -C $Build --list |
+    ForEach-Object { ($_ -split ':')[-1] }
+$selected = @($tests | Where-Object { $available -contains $_ })
+if ($selected.Count -eq 0) {
+    throw 'None of the XGrid native tests were configured.'
+}
+
+& $meson test -C $Build --print-errorlogs @selected
 if ($LASTEXITCODE -ne 0) {
     throw "The XGrid native unit tests failed with exit code $LASTEXITCODE."
 }
