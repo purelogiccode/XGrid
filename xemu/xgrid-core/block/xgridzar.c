@@ -171,6 +171,8 @@ static bool zar_name_is_disc(const char *name)
     return strcasecmp(name + length - 4, ".iso") == 0;
 }
 
+static void xgridzar_close(BlockDriverState *bs);
+
 static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
                          Error **errp)
 {
@@ -195,13 +197,15 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
 
     if (fseeko(s->file, 0, SEEK_END) != 0) {
         error_setg(errp, "xgridzar: cannot size the archive");
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     file_length = (uint64_t)ftello(s->file);
     if (file_length < XGRIDZAR_FOOTER_SIZE) {
         error_setg(errp, "xgridzar: file is too small to be an archive");
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     s->archive_size = file_length;
@@ -209,7 +213,8 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
     if (!zar_read_at(s, file_length - XGRIDZAR_FOOTER_SIZE,
                      XGRIDZAR_FOOTER_SIZE, footer)) {
         error_setg(errp, "xgridzar: could not read the archive footer");
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     magic = zar_be32(footer + 140);
@@ -217,13 +222,15 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
     total_size = zar_be64(footer + 128);
     if (magic != XGRIDZAR_MAGIC || version != XGRIDZAR_VERSION) {
         error_setg(errp, "xgridzar: not a ZArchive 0.1.2 file");
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     if (total_size != file_length) {
         error_setg(errp, "xgridzar: truncated archive (%" PRIu64 " of %" PRIu64
                    " bytes)", file_length, total_size);
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     s->compressed_offset = zar_be64(footer + 0);
@@ -237,7 +244,8 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
 
     if (name_size > UINT32_MAX || tree_size > UINT32_MAX) {
         error_setg(errp, "xgridzar: archive section is too large");
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     s->name_size = (uint32_t)name_size;
@@ -247,20 +255,23 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
         s->name_size == 0 || s->tree_size < XGRIDZAR_TREE_ENTRY_SIZE ||
         s->tree_size % XGRIDZAR_TREE_ENTRY_SIZE != 0) {
         error_setg(errp, "xgridzar: archive sections are malformed");
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     if (s->compressed_offset > s->archive_size ||
         s->compressed_size > s->archive_size - s->compressed_offset) {
         error_setg(errp, "xgridzar: compressed payload is outside the archive");
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     if (!zar_read_section(s, records_offset, s->records_size,
                           &s->offset_records, errp) ||
         !zar_read_section(s, names_offset, s->name_size, &s->names, errp) ||
         !zar_read_section(s, tree_offset, s->tree_size, &s->file_tree, errp)) {
-        return -EINVAL;
+        ret = -EINVAL;
+        goto fail;
     }
 
     /* Largest .iso entry wins; an archive of loose files has none. */
@@ -298,7 +309,8 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
 
     if (!found) {
         if (!zar_iso_build(s, errp)) {
-            return -EINVAL;
+            ret = -EINVAL;
+            goto fail;
         }
     } else {
         s->game_offset = xgrid_iso_find_game_offset(xgridzar_disc_probe_read,
@@ -315,6 +327,10 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
     bs->bl.request_alignment = 1;
 
     return 0;
+
+fail:
+    xgridzar_close(bs);
+    return ret;
 }
 
 static void xgridzar_close(BlockDriverState *bs)
@@ -327,10 +343,15 @@ static void xgridzar_close(BlockDriverState *bs)
     }
 
     g_free(s->offset_records);
+    s->offset_records = NULL;
     g_free(s->names);
+    s->names = NULL;
     g_free(s->file_tree);
+    s->file_tree = NULL;
     g_free(s->block);
+    s->block = NULL;
     g_free(s->compressed);
+    s->compressed = NULL;
     zar_iso_free(s);
 }
 
@@ -764,7 +785,11 @@ static bool zar_iso_parse(BDRVXgridZarState *s, Error **errp)
         return false;
     }
 
-    s->iso_nodes = g_new0(XGridZarIsoNode, count);
+    s->iso_nodes = g_try_new0(XGridZarIsoNode, count);
+    if (s->iso_nodes == NULL) {
+        error_setg(errp, "xgridzar: the file tree is too large");
+        return false;
+    }
     s->iso_node_count = count;
 
     for (uint32_t i = 0; i < count; i++) {
@@ -866,7 +891,11 @@ static bool zar_iso_build(BDRVXgridZarState *s, Error **errp)
     dir_count = zar_iso_count_dirs(root);
     file_count = zar_iso_count_files(root);
     s->iso_extent_count = 1 + dir_count + file_count;
-    s->iso_extents = g_new0(XGridZarExtent, s->iso_extent_count);
+    s->iso_extents = g_try_new0(XGridZarExtent, s->iso_extent_count);
+    if (s->iso_extents == NULL) {
+        error_setg(errp, "xgridzar: the file tree is too large");
+        return false;
+    }
 
     s->iso_extents[0].offset = 32u * XGRIDZAR_ISO_SECTOR;
     s->iso_extents[0].length = XGRIDZAR_ISO_SECTOR;

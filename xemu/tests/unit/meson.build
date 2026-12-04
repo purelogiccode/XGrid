@@ -48,6 +48,9 @@ tests = {
   'test-qapi-util': [],
   'test-interval-tree': [],
   'test-fifo': [],
+  'test-xgrid-control-parse': [
+    '../../xgrid-core/control/xgrid-control-parse.c',
+  ],
   'test-xgrid-command': [
     '../../xgrid-core/command/xgrid-command.c',
     '../../xgrid-core/context/xgrid-context.c',
@@ -123,6 +126,17 @@ if have_block
       '../../xgrid-core/media/xgrid-media.c',
       '../../xgrid-core/media/xgrid-media-block.c',
       '../../xgrid-core/media/xgrid-media-fatx.c',
+      testblock,
+    ],
+    'test-xgrid-fuzz-block': [
+      '../../xgrid-core/media/xgrid-media.c',
+      '../../xgrid-core/media/xgrid-media-block.c',
+      '../../xgrid-core/media/xgrid-media-fatx.c',
+      '../../xgrid-core/block/xgridzar.c',
+      '../../xgrid-core/block/xgridchd.c',
+      '../../xgrid-core/block/xgridcci.c',
+      '../../xgrid-core/block/xgridiso.c',
+      xgrid_core_dep,
       testblock,
     ],
     'test-crypto-hash': [crypto],
@@ -225,6 +239,7 @@ slow_tests = {
   'test-crypto-tlssession': 90,
   'test-replication': 60,
   'test-xgrid-fuzz': 180,
+  'test-xgrid-fuzz-block': 600,
 }
 
 foreach test_name, extra: tests

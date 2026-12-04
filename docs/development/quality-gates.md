@@ -245,13 +245,15 @@ bash scripts/native-test.sh
 It builds and runs the `test-xgrid-*` unit tests plus the `xbox` Meson suite
 (point size, GLSL point size and point sprites, swizzle, vertex inline, vertex
 shader carryover and PTIMER). Both native CI jobs run it after the warning gate.
-The scripts share the test list, so a new native test only needs to be added in
-one place.
+The two scripts keep the same test list; add a new native test to both.
 
-`test-xgrid-fuzz` is part of that suite. It runs 2000 mutated XBE, XDVDFS and
-FATX inputs by default; `XGRID_FUZZ_ITERATIONS` selects a longer pass and
-`XGRID_FUZZ_REPLAY` replays one saved input. A crash leaves the input in the
-system temp folder for the regression corpus. See [Parser fuzzing](fuzzing.md).
+`test-xgrid-fuzz`, `test-xgrid-fuzz-block` and `test-xgrid-control-parse` are
+part of that suite. They cover mutated XBE/XDVDFS/FATX images, generated
+ZAR/CHD/CCI containers opened through the block graph, and the control-line
+grammar. The unit pass is short; `scripts/native-fuzz.ps1` and
+`scripts/native-fuzz.sh` run the long pass nightly, and the `*-last.txt` /
+`*-current.bin` files in the temp folder make a crash reproducible. See
+[Parser fuzzing](fuzzing.md).
 
 The command dispatcher has a native unit test:
 

@@ -51,7 +51,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. |
-| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing and the long soak are incomplete. |
+| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing and the WASAPI soak are in place. |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). There is no newer
@@ -723,13 +723,13 @@ vice versa; the check fails on a violation.
 
 #### G. Reliability and safety
 
-- [~] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories and
-      XDVDFS tables are covered by the deterministic `test-xgrid-fuzz` pass in
-      the unit suite (short) and by `XGRID_FUZZ_ITERATIONS` (long), with saved
-      crashes replayed from `tests/unit/fuzz-corpus`. Size bounds exist for ZAR
-      name/tree tables, FATX entries, XDVDFS entries and XBE section totals.
-      The block-backed ZAR/CHD/CCI targets and the split control-line parser
-      remain.
+- [x] **G1. Parser fuzzing.** XBE certificate/sections, FATX directories and
+      XDVDFS tables are covered by the deterministic `test-xgrid-fuzz` pass;
+      ZAR/CHD/CCI are covered by `test-xgrid-fuzz-block` through the block
+      graph; the split control-line parser is covered by
+      `test-xgrid-control-parse`. The short pass runs in the unit suite and
+      `scripts/native-fuzz.*` runs a longer pass nightly, with saved crashes
+      replayed from `tests/unit/fuzz-corpus`.
 - [~] **G2. Golden render tests.** The headless `--guest-frames` limit plus
       `--screenshot` feeds `scripts/frame-parity-check.ps1`, which compares the
       GL and Vulkan capture by SHA-256 and picture diff. It passes for a tested
@@ -1379,12 +1379,20 @@ do not.
       `XGRID_FUZZ_SEED` another sequence and `XGRID_FUZZ_REPLAY` one saved
       input. A crash leaves the input in the temp folder and saved inputs live
       under `tests/unit/fuzz-corpus` for replay.
-- [ ] Add block-backed ZAR, CHD and CCI fuzz targets. They need a temporary
-      image and the block graph, so they are separate from the stream pass.
-- [ ] Split the control-line parser out of `xgrid-control.c` and fuzz it.
-- [~] Run a short corpus in CI and a longer pass nightly; keep new crashes as
+- [x] Add block-backed ZAR, CHD and CCI fuzz targets. `test-xgrid-fuzz-block`
+      generates its seeds at run time, opens each mutated image through the
+      block graph, reads it and browses it through the media layer. The first
+      run found a ZAR error-path file-handle leak, now fixed; the CHD adapter
+      also rejects an unbounded hunk size. Replay uses
+      `XGRID_FUZZ_BLOCK_REPLAY` and `XGRID_FUZZ_BLOCK_TARGET`.
+- [x] Split the control-line parser out of `xgrid-control.c` into
+      `xgrid-control-parse.c` and fuzz it. `test-xgrid-control-parse` checks the
+      accepted grammar and 50,000 mutated lines per run, with no socket or
+      command registry.
+- [x] Run a short corpus in CI and a longer pass nightly; keep new crashes as
       regression inputs under `tests/`. The short pass is part of both native
-      CI jobs; the hosted nightly schedule remains.
+      CI jobs; `scripts/native-fuzz.*` runs the long pass on the nightly and
+      manual schedules.
 
 **Acceptance:** the parsers survive malformed and truncated inputs without
 exceptions, hangs or out-of-memory reads. Effort S-M.

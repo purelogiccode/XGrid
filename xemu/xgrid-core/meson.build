@@ -163,4 +163,5 @@ system_ss.add(files('events/xgrid-events.c'))
 # A loopback control channel for the separate-process host. It calls the same
 # ABI as the in-process shell so pause/step, snapshots and disc changes keep
 # one implementation.
-system_ss.add(files('control/xgrid-control.c', 'control/xgrid-http.c'))
+system_ss.add(files('control/xgrid-control.c', 'control/xgrid-control-parse.c',
+                     'control/xgrid-http.c'))

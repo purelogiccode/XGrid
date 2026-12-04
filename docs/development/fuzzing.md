@@ -1,20 +1,23 @@
 # Parser fuzzing
 
-`test-xgrid-fuzz` feeds mutated XBE, XDVDFS and FATX images through the core's
-media parsers. It needs no firmware, disc image, GPU or audio endpoint, so it
-runs in the normal native unit suite.
+XGrid has three deterministic fuzz passes over the core's hostile-input
+surface. They need no firmware, disc image, GPU or audio endpoint, so the short
+pass runs in the normal native unit suite and the long pass runs nightly.
 
-## What it covers
+## Targets
 
-- the XBE header, certificate and section bounds
-  (`xgrid_media_parse_xbe_headers`);
-- XDVDFS volume descriptors, directory tables and the root-executable lookup;
-- the FATX superblock, allocation chains and directory entries.
+| Test | Covers |
+| --- | --- |
+| `test-xgrid-fuzz` | XBE header, certificate and section bounds; XDVDFS descriptors, directory tables and root lookup; FATX superblock, chains and directory entries. |
+| `test-xgrid-fuzz-block` | ZArchive file trees and entry tables; CHD headers and hunk maps; CCI headers, indexes and sectors. Each input is opened through the block graph, read and browsed through the media layer. |
+| `test-xgrid-control-parse` | The shell control-line grammar: token counts, command ids, numeric ranges, base64 paths and names, and 50,000 mutated lines per run. |
 
-The pass uses `xgrid_media_probe_stream()` and `xgrid_media_browse_stream()`
-with an in-memory reader, which is the same interface the block drivers feed.
-The parser therefore sees exactly the bytes a disc image or memory-unit image
-would produce.
+The media pass feeds the parsers through an in-memory reader, which is the same
+interface the block drivers use. The container pass drives the real
+`xgridzar`, `xgridchd` and `xgridcci` drivers with generated seeds, so the
+vendored decoder and the XGrid adapter are exercised together. The control
+parser is separate from the socket transport and the command registry, so the
+grammar is tested without starting a core.
 
 ## Running it
 
@@ -24,46 +27,74 @@ The short pass is part of the unit suite:
 pwsh -File scripts/native-test.ps1
 ```
 
-or, after a native build:
+```bash
+bash scripts/native-test.sh
+```
+
+A long pass runs the same tests with more inputs:
+
+```powershell
+pwsh -File scripts/native-fuzz.ps1
+```
+
+```bash
+bash scripts/native-fuzz.sh
+```
+
+Both scripts default to 20,000 media inputs and 2,000 container inputs per
+target. Override them with `-MediaIterations` / `-ContainerIterations` or
+`XGRID_FUZZ_ITERATIONS` / `XGRID_FUZZ_BLOCK_ITERATIONS`. CI runs the long pass
+on the nightly and manual schedules.
+
+After a native build, one test can also be run directly:
 
 ```powershell
 xemu/build/tests/unit/test-xgrid-fuzz.exe --tap -k
+xemu/build/tests/unit/test-xgrid-fuzz-block.exe --tap -k
+xemu/build/tests/unit/test-xgrid-control-parse.exe --tap -k
 ```
 
-A long pass changes only the iteration count:
-
-```powershell
-$env:XGRID_FUZZ_ITERATIONS = '200000'
-xemu/build/tests/unit/test-xgrid-fuzz.exe --tap -k
-```
-
-Other controls:
+## Controls
 
 | Variable | Meaning |
 | --- | --- |
-| `XGRID_FUZZ_SEED` | Start a different deterministic sequence. |
-| `XGRID_FUZZ_REPLAY` | Run one saved input and nothing else. |
-| `XGRID_FUZZ_ITERATIONS` | Number of mutated inputs (default 2000). |
+| `XGRID_FUZZ_SEED` | Start a different deterministic media sequence. |
+| `XGRID_FUZZ_REPLAY` | Run one saved media input and nothing else. |
+| `XGRID_FUZZ_ITERATIONS` | Number of mutated media inputs (default 2000). |
+| `XGRID_FUZZ_BLOCK_SEED` | Start a different deterministic container sequence. |
+| `XGRID_FUZZ_BLOCK_REPLAY` | Run one saved container input. |
+| `XGRID_FUZZ_BLOCK_TARGET` | Target for a replay: `zar-tree`, `zar-entry`, `chd` or `cci`. Defaults to `zar-tree`. |
+| `XGRID_FUZZ_BLOCK_ITERATIONS` | Mutated inputs per container target (default 120). |
 
 ## When a pass fails
 
-The input that was running is written to
-`%TEMP%\xgrid-fuzz-current.bin` (or `$TMPDIR/xgrid-fuzz-current.bin`), and
-`xgrid-fuzz-last.txt` records the seed, iteration and size. Copy the input to
-`xemu/tests/unit/fuzz-corpus/` with a `.bin` name; the unit pass replays every
-saved input before it mutates, so the crash becomes a regression case.
+The input that was running is written to the system temp folder:
+`xgrid-fuzz-current.bin` for the media pass, `xgrid-fuzz-block-current.bin` for
+the container pass. The matching `*-last.txt` records the seed, iteration,
+size and container target. Copy the input to `xemu/tests/unit/fuzz-corpus/`
+with a `.bin` name; the media pass replays every saved input before it mutates,
+so the crash becomes a regression case.
 
 Replay one file directly:
 
 ```powershell
 $env:XGRID_FUZZ_REPLAY = 'xemu/tests/unit/fuzz-corpus/2026-12-xdvdfs-tree.bin'
 xemu/build/tests/unit/test-xgrid-fuzz.exe --tap -k
+
+$env:XGRID_FUZZ_BLOCK_REPLAY = 'xemu/tests/unit/fuzz-corpus/2026-12-zar-tree.bin'
+$env:XGRID_FUZZ_BLOCK_TARGET = 'zar-tree'
+xemu/build/tests/unit/test-xgrid-fuzz-block.exe --tap -k
 ```
+
+The container pass generates its seeds at run time, so the repository stores no
+image data. A rejected container header must close the driver's file handle;
+the pass rewrites the same path after every open, which catches a leaked handle
+on Windows.
 
 ## Scope
 
-The block-backed ZAR, CHD and CCI parsers are not part of this pass yet: they
-need a temporary image and the block graph. The control-line parser is still
-inside its dispatcher and is not fuzzed in isolation. The pass is
-deterministic, so a failure can always be reproduced from the seed and
-iteration.
+The container pass follows the XGrid adapters and the vendored libchdr/libcci
+decoders they call. The control parser is fuzzed on its own; the socket framing,
+the HTTP transport and the command handlers remain covered by their dedicated
+tests. The passes are deterministic, so a failure can always be reproduced from
+the seed and iteration.

@@ -22,3 +22,8 @@ xemu/build/tests/unit/test-xgrid-fuzz.exe --tap -k
 
 Never store firmware, disc images or other game data here; a fuzz input is a
 small malformed parser sample.
+
+The container pass keeps its generated seeds in memory and writes crash inputs
+to `$TMPDIR/xgrid-fuzz-block-current.bin`. Replay one with
+`XGRID_FUZZ_BLOCK_REPLAY` and `XGRID_FUZZ_BLOCK_TARGET`; only add a container
+sample here when it is small and contains no game data.

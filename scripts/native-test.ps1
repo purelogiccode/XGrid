@@ -26,6 +26,7 @@ if (-not (Test-Path (Join-Path $Build 'build.ninja'))) {
 
 $tests = @(
     'test-xgrid-command'
+    'test-xgrid-control-parse'
     'test-xgrid-context'
     'test-xgrid-events'
     'test-xgrid-mailbox'
@@ -36,6 +37,7 @@ $tests = @(
     'test-xgrid-media'
     'test-xgrid-media-cache'
     'test-xgrid-fuzz'
+    'test-xgrid-fuzz-block'
     'test-xgrid-shaders'
     'test-xgrid-record-avi'
     'test-xgrid-record-mp4'

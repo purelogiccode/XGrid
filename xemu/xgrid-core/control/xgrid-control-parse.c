@@ -1,0 +1,946 @@
+/*
+ * XGrid control-line parser.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * This file validates one line of the shell protocol and maps it to a command
+ * id. It never touches a socket or the command registry, which keeps the
+ * hostile-input surface testable on its own.
+ */
+
+#include "qemu/osdep.h"
+
+#include <glib.h>
+
+#include "../display/xgrid-display.h"
+#include "../media/xgrid-media.h"
+#include "../memory/xgrid-memory.h"
+#include "../protocol/xgrid-protocol.h"
+#include "../record/xgrid-record.h"
+#include "xgrid-control-parse.h"
+
+#define CONTROL_TOKEN_MAX 7
+
+static char *control_decode_arg(const char *text)
+{
+    gsize length = 0;
+    guchar *raw;
+    char *decoded;
+
+    if (text == NULL || text[0] == '\0') {
+        return NULL;
+    }
+
+    raw = g_base64_decode(text, &length);
+    if (raw == NULL) {
+        return NULL;
+    }
+
+    decoded = g_strndup((const char *)raw, length);
+    g_free(raw);
+    return decoded;
+}
+
+static bool control_parse_u32(const char *text, uint32_t maximum,
+                              uint32_t *value)
+{
+    char *end = NULL;
+    guint64 parsed;
+
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+
+    parsed = g_ascii_strtoull(text, &end, 10);
+    if (end == text || *end != '\0' || parsed > maximum) {
+        return false;
+    }
+
+    *value = (uint32_t)parsed;
+    return true;
+}
+
+static bool control_parse_i32(const char *text, int32_t minimum,
+                              int32_t maximum, int32_t *value)
+{
+    char *end = NULL;
+    gint64 parsed;
+
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+
+    parsed = g_ascii_strtoll(text, &end, 10);
+    if (end == text || *end != '\0' || parsed < minimum || parsed > maximum) {
+        return false;
+    }
+
+    *value = (int32_t)parsed;
+    return true;
+}
+
+static char *control_decode_path(const char *text)
+{
+    char *path = control_decode_arg(text);
+
+    if (path == NULL || path[0] == '\0') {
+        g_free(path);
+        return NULL;
+    }
+
+    return path;
+}
+
+static bool control_parse_simple(XGridControlRequest *request, uint32_t id,
+                                 XGridControlResultKind kind)
+{
+    request->id = id;
+    request->argc = 0;
+    request->result = kind;
+    return true;
+}
+
+static bool control_parse_xmu_slot(const char *text, int *player, int *slot,
+                                   const char **rest)
+{
+    char *end = NULL;
+    long player_value;
+    long slot_value;
+
+    if (text == NULL) {
+        return false;
+    }
+
+    player_value = g_ascii_strtoll(text, &end, 10);
+    if (end == text || *end != ':' || player_value < 0 ||
+        player_value > G_MAXINT) {
+        return false;
+    }
+
+    text = end + 1;
+    slot_value = g_ascii_strtoll(text, &end, 10);
+    if (end == text || slot_value < 0 || slot_value > G_MAXINT) {
+        return false;
+    }
+
+    if (rest != NULL) {
+        if (*end != ':') {
+            return false;
+        }
+        *rest = end + 1;
+    } else if (*end != '\0') {
+        return false;
+    }
+
+    *player = (int)player_value;
+    *slot = (int)slot_value;
+    return true;
+}
+
+static bool control_parse_snapshot(char **parts, int count,
+                                   XGridControlRequest *request)
+{
+    const char *action;
+
+    if (count < 2) {
+        return false;
+    }
+
+    action = parts[1];
+    if (strcmp(action, "REFRESH") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_SNAPSHOT_REFRESH,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+
+    if (strcmp(action, "STATUS") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_SNAPSHOT_STATUS,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+
+    if (strcmp(action, "COUNT") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_SNAPSHOT_COUNT,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+
+    if (strcmp(action, "ERROR") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_SNAPSHOT_ERROR,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
+
+    if (strcmp(action, "NAME") == 0 && count == 3) {
+        char *end = NULL;
+        long index = g_ascii_strtoll(parts[2], &end, 10);
+
+        if (end == parts[2] || *end != '\0' || index < 0 || index > G_MAXINT) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_SNAPSHOT_NAME;
+        request->argc = 1;
+        request->args[0] = (int32_t)index;
+        request->result = XGRID_CONTROL_RESULT_STRING;
+        return true;
+    }
+
+    if (count != 3) {
+        return false;
+    }
+
+    {
+        char *name = control_decode_arg(parts[2]);
+        uint32_t id;
+
+        if (name == NULL || name[0] == '\0') {
+            g_free(name);
+            return false;
+        }
+
+        if (strcmp(action, "SAVE") == 0) {
+            id = XGRID_CMD_SNAPSHOT_SAVE;
+        } else if (strcmp(action, "LOAD") == 0) {
+            id = XGRID_CMD_SNAPSHOT_LOAD;
+        } else if (strcmp(action, "DELETE") == 0) {
+            id = XGRID_CMD_SNAPSHOT_DELETE;
+        } else {
+            g_free(name);
+            return false;
+        }
+
+        request->id = id;
+        request->argc = 0;
+        request->text = name;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+}
+
+static bool control_parse_xmu(char **parts, int count,
+                              XGridControlRequest *request)
+{
+    const char *action;
+
+    if (count < 2) {
+        return false;
+    }
+
+    action = parts[1];
+    if (strcmp(action, "STATUS") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_XMU_STATUS,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+
+    if (strcmp(action, "ERROR") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_XMU_ERROR,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
+
+    if (strcmp(action, "ATTACH") == 0 && count == 3) {
+        const char *encoded;
+        char *path;
+        int player;
+        int slot;
+
+        if (!control_parse_xmu_slot(parts[2], &player, &slot, &encoded) ||
+            encoded[0] == '\0') {
+            return false;
+        }
+
+        path = control_decode_arg(encoded);
+        if (path == NULL || path[0] == '\0') {
+            g_free(path);
+            return false;
+        }
+
+        request->id = XGRID_CMD_XMU_ATTACH;
+        request->argc = 2;
+        request->args[0] = player;
+        request->args[1] = slot;
+        request->text = path;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if ((strcmp(action, "DETACH") == 0 ||
+         strcmp(action, "ATTACHED") == 0 ||
+         strcmp(action, "PATH") == 0) &&
+        count == 3) {
+        int player;
+        int slot;
+
+        if (!control_parse_xmu_slot(parts[2], &player, &slot, NULL)) {
+            return false;
+        }
+
+        if (strcmp(action, "DETACH") == 0) {
+            request->id = XGRID_CMD_XMU_DETACH;
+            request->result = XGRID_CONTROL_RESULT_PLAIN;
+        } else if (strcmp(action, "ATTACHED") == 0) {
+            request->id = XGRID_CMD_XMU_ATTACHED;
+            request->result = XGRID_CONTROL_RESULT_INT;
+        } else {
+            request->id = XGRID_CMD_XMU_PATH;
+            request->result = XGRID_CONTROL_RESULT_STRING;
+        }
+
+        request->argc = 2;
+        request->args[0] = player;
+        request->args[1] = slot;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_disc(char **parts, int count,
+                               XGridControlRequest *request)
+{
+    const char *action;
+
+    if (count < 2) {
+        return false;
+    }
+
+    action = parts[1];
+    if (strcmp(action, "EJECT") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_DISC_EJECT,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+
+    if (strcmp(action, "STATUS") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_DISC_STATUS,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+
+    if (strcmp(action, "ERROR") == 0 && count == 2) {
+        return control_parse_simple(request, XGRID_CMD_DISC_ERROR,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
+
+    if (strcmp(action, "LOAD") == 0 && count == 3) {
+        char *path = control_decode_path(parts[2]);
+
+        if (path == NULL) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_DISC_LOAD;
+        request->argc = 0;
+        request->text = path;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_media(char **parts, int count,
+                                XGridControlRequest *request)
+{
+    int32_t indices[XGRID_MEDIA_MAX_BROWSE_DEPTH];
+    uint32_t depth = 0;
+    uint32_t id;
+    char *path;
+
+    if (count < 3) {
+        return false;
+    }
+
+    if (strcmp(parts[1], "PROBE") == 0 && count == 3) {
+        id = XGRID_CMD_MEDIA_PROBE;
+    } else if (strcmp(parts[1], "BROWSE") == 0) {
+        depth = (uint32_t)(count - 3);
+        if (depth > XGRID_MEDIA_MAX_BROWSE_DEPTH) {
+            return false;
+        }
+
+        for (uint32_t i = 0; i < depth; i++) {
+            char *end = NULL;
+            long value = g_ascii_strtoll(parts[3 + i], &end, 10);
+
+            if (end == parts[3 + i] || *end != '\0' || value < 0 ||
+                value > G_MAXINT) {
+                return false;
+            }
+
+            indices[i] = (int32_t)value;
+        }
+        id = XGRID_CMD_MEDIA_BROWSE;
+    } else {
+        return false;
+    }
+
+    path = control_decode_path(parts[2]);
+    if (path == NULL) {
+        return false;
+    }
+
+    request->id = id;
+    request->argc = depth;
+    for (uint32_t i = 0; i < depth; i++) {
+        request->args[i] = indices[i];
+    }
+    request->text = path;
+    request->result = XGRID_CONTROL_RESULT_STRING;
+    return true;
+}
+
+static bool control_parse_record(char **parts, int count,
+                                 XGridControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "STOP") == 0) {
+        return control_parse_simple(request, XGRID_CMD_RECORD_STOP,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return control_parse_simple(request, XGRID_CMD_RECORD_STATUS,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return control_parse_simple(request, XGRID_CMD_RECORD_ERROR,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
+    if (count == 2 && strcmp(parts[1], "EXTENSION") == 0) {
+        return control_parse_simple(request, XGRID_CMD_RECORD_EXTENSION,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
+    if (count == 5 && strcmp(parts[1], "START") == 0) {
+        uint32_t fps;
+        uint32_t quality;
+        char *path = control_decode_path(parts[2]);
+
+        if (!control_parse_u32(parts[3], XGRID_RECORD_MAX_FPS, &fps) ||
+            fps < 1 || !control_parse_u32(parts[4], 100, &quality) ||
+            quality < 1 || path == NULL) {
+            g_free(path);
+            return false;
+        }
+
+        request->id = XGRID_CMD_RECORD_START;
+        request->argc = 2;
+        request->args[0] = (int32_t)fps;
+        request->args[1] = (int32_t)quality;
+        request->text = path;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_replay(char **parts, int count,
+                                 XGridControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "STOP") == 0) {
+        return control_parse_simple(request, XGRID_CMD_REPLAY_STOP,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return control_parse_simple(request, XGRID_CMD_REPLAY_STATUS,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "COUNT") == 0) {
+        return control_parse_simple(request, XGRID_CMD_REPLAY_COUNT,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+    if (count == 5 && strcmp(parts[1], "START") == 0) {
+        uint32_t seconds;
+        uint32_t fps;
+        uint32_t quality;
+
+        if (!control_parse_u32(parts[2], XGRID_REPLAY_MAX_SECONDS, &seconds) ||
+            seconds < 1 ||
+            !control_parse_u32(parts[3], XGRID_RECORD_MAX_FPS, &fps) ||
+            fps < 1 || !control_parse_u32(parts[4], 100, &quality) ||
+            quality < 1) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_REPLAY_START;
+        request->argc = 3;
+        request->args[0] = (int32_t)seconds;
+        request->args[1] = (int32_t)fps;
+        request->args[2] = (int32_t)quality;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+    if (count == 3 && strcmp(parts[1], "SAVE") == 0) {
+        char *path = control_decode_path(parts[2]);
+
+        if (path == NULL) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_REPLAY_SAVE;
+        request->argc = 0;
+        request->text = path;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_input(char **parts, int count,
+                                XGridControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return control_parse_simple(request, XGRID_CMD_INPUT_ERROR,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
+
+    if (count >= 3 && strcmp(parts[1], "RECORD") == 0) {
+        if (count == 3 && strcmp(parts[2], "STOP") == 0) {
+            return control_parse_simple(request, XGRID_CMD_INPUT_RECORD_STOP,
+                                        XGRID_CONTROL_RESULT_PLAIN);
+        }
+        if (count == 3 && strcmp(parts[2], "STATE") == 0) {
+            return control_parse_simple(request, XGRID_CMD_INPUT_RECORD_STATE,
+                                        XGRID_CONTROL_RESULT_INT);
+        }
+        if (count == 4 && strcmp(parts[2], "START") == 0) {
+            char *path = control_decode_path(parts[3]);
+
+            if (path == NULL) {
+                return false;
+            }
+
+            request->id = XGRID_CMD_INPUT_RECORD_START;
+            request->argc = 0;
+            request->text = path;
+            request->result = XGRID_CONTROL_RESULT_PLAIN;
+            return true;
+        }
+    }
+
+    if (count >= 3 && strcmp(parts[1], "PLAY") == 0) {
+        if (count == 3 && strcmp(parts[2], "STOP") == 0) {
+            return control_parse_simple(request, XGRID_CMD_INPUT_PLAY_STOP,
+                                        XGRID_CONTROL_RESULT_PLAIN);
+        }
+        if (count == 3 && strcmp(parts[2], "STATE") == 0) {
+            return control_parse_simple(request, XGRID_CMD_INPUT_PLAY_STATE,
+                                        XGRID_CONTROL_RESULT_INT);
+        }
+        if (count == 4 && strcmp(parts[2], "START") == 0) {
+            char *path = control_decode_path(parts[3]);
+
+            if (path == NULL) {
+                return false;
+            }
+
+            request->id = XGRID_CMD_INPUT_PLAY_START;
+            request->argc = 0;
+            request->text = path;
+            request->result = XGRID_CONTROL_RESULT_PLAIN;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool control_parse_memory(char **parts, int count,
+                                 XGridControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "SIZE") == 0) {
+        return control_parse_simple(request, XGRID_CMD_MEMORY_SIZE,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+
+    if (count == 4 && strcmp(parts[1], "READ") == 0) {
+        uint32_t address;
+        uint32_t size;
+
+        if (!control_parse_u32(parts[2], UINT32_MAX, &address) ||
+            !control_parse_u32(parts[3], XGRID_MEMORY_MAX_TRANSFER, &size) ||
+            size == 0) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_MEMORY_READ;
+        request->argc = 2;
+        request->args[0] = (int32_t)address;
+        request->args[1] = (int32_t)size;
+        request->result = XGRID_CONTROL_RESULT_DATA;
+        return true;
+    }
+
+    if (count == 4 && strcmp(parts[1], "WRITE") == 0) {
+        uint32_t address;
+
+        if (!control_parse_u32(parts[2], UINT32_MAX, &address)) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_MEMORY_WRITE;
+        request->argc = 1;
+        request->args[0] = (int32_t)address;
+        request->text = g_strdup(parts[3]);
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 4 && strcmp(parts[1], "HASH") == 0) {
+        uint32_t address;
+        uint32_t size;
+
+        if (!control_parse_u32(parts[2], UINT32_MAX, &address) ||
+            !control_parse_u32(parts[3], UINT32_MAX, &size) || size == 0) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_MEMORY_HASH;
+        request->argc = 2;
+        request->args[0] = (int32_t)address;
+        request->args[1] = (int32_t)size;
+        request->result = XGRID_CONTROL_RESULT_DATA;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_audio(char **parts, int count,
+                                XGridControlRequest *request)
+{
+    if (count == 1) {
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 0;
+        request->result = XGRID_CONTROL_RESULT_STRING;
+        return true;
+    }
+
+    if (count == 2 && strcmp(parts[1], "REOPEN") == 0) {
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 3;
+        request->result = XGRID_CONTROL_RESULT_INT;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "BACKEND") == 0) {
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 1;
+        request->text = g_strdup(parts[2]);
+        request->result = XGRID_CONTROL_RESULT_INT;
+        return true;
+    }
+
+    if (count >= 3 && strcmp(parts[1], "DEVICE") == 0) {
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 2;
+        request->text = g_strjoinv(" ", parts + 2);
+        request->result = XGRID_CONTROL_RESULT_INT;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_display(char **parts, int count,
+                                  XGridControlRequest *request)
+{
+    int32_t args[XGRID_COMMAND_MAX_ARGS];
+
+    if (count == 3 && strcmp(parts[1], "FILTER") == 0) {
+        if (!control_parse_i32(parts[2], 0, XGRID_FILTER_FSR, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_FILTER;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "FPS") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1000, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_FPS_LIMIT;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "OVERLAY") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_FPS_OVERLAY;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "DIAGNOSTIC") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "FRAMESKIP") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_FRAME_SKIP;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 6 && strcmp(parts[1], "COLOR") == 0) {
+        for (int i = 0; i < 4; i++) {
+            if (!control_parse_i32(parts[2 + i], -1000, 1000, &args[i])) {
+                return false;
+            }
+        }
+        request->id = XGRID_CMD_PRESENT_COLOR;
+        request->argc = 4;
+        for (int i = 0; i < 4; i++) {
+            request->args[i] = args[i];
+        }
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 4 && strcmp(parts[1], "GEOMETRY") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0]) ||
+            !control_parse_i32(parts[3], 0, 100, &args[1])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_GEOMETRY;
+        request->argc = 2;
+        request->args[0] = args[0];
+        request->args[1] = args[1];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_command(char **parts, int count,
+                                  XGridControlRequest *request)
+{
+    if (strcmp(parts[0], "CONFIG") == 0) {
+        if (count == 1) {
+            return control_parse_simple(request, XGRID_CMD_CONFIG_GET,
+                                        XGRID_CONTROL_RESULT_STRING);
+        }
+        if (count == 2 && strcmp(parts[1], "RESET") == 0) {
+            return control_parse_simple(request, XGRID_CMD_CONFIG_RESET,
+                                        XGRID_CONTROL_RESULT_PLAIN);
+        }
+        if (count == 3 && strcmp(parts[1], "SET") == 0) {
+            request->id = XGRID_CMD_CONFIG_SET;
+            request->argc = 0;
+            request->text = g_strdup(parts[2]);
+            request->result = XGRID_CONTROL_RESULT_PLAIN;
+            return true;
+        }
+        if (count == 3 && strcmp(parts[1], "RESET") == 0) {
+            request->id = XGRID_CMD_CONFIG_RESET;
+            request->argc = 0;
+            request->text = g_strdup(parts[2]);
+            request->result = XGRID_CONTROL_RESULT_PLAIN;
+            return true;
+        }
+        return false;
+    }
+
+    if (strcmp(parts[0], "PING") == 0 && count == 1) {
+        return control_parse_simple(request, XGRID_CMD_PING,
+                                    XGRID_CONTROL_RESULT_INT);
+    }
+    if (strcmp(parts[0], "STOP") == 0 && count == 1) {
+        return control_parse_simple(request, XGRID_CMD_STOP,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+    if (strcmp(parts[0], "QUIT") == 0 && count == 1) {
+        request->quit = true;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+    if (strcmp(parts[0], "PAUSE") == 0 && count == 2) {
+        char *end = NULL;
+        long paused = g_ascii_strtoll(parts[1], &end, 10);
+
+        if (end == parts[1] || *end != '\0' ||
+            (paused != 0 && paused != 1)) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_PAUSE;
+        request->argc = 1;
+        request->args[0] = (int32_t)paused;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+    if (strcmp(parts[0], "STEP") == 0 && count == 1) {
+        return control_parse_simple(request, XGRID_CMD_STEP,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+    if (strcmp(parts[0], "SPEED") == 0 && count <= 2) {
+        if (count == 1) {
+            return control_parse_simple(request, XGRID_CMD_SPEED_GET,
+                                        XGRID_CONTROL_RESULT_INT);
+        }
+
+        {
+            char *end = NULL;
+            long speed = g_ascii_strtoll(parts[1], &end, 10);
+
+            if (end == parts[1] || *end != '\0') {
+                return false;
+            }
+
+            request->id = XGRID_CMD_SPEED_SET;
+            request->argc = 1;
+            request->args[0] = (int32_t)speed;
+            request->result = XGRID_CONTROL_RESULT_PLAIN;
+            return true;
+        }
+    }
+    if (strcmp(parts[0], "SNAPSHOT") == 0) {
+        return control_parse_snapshot(parts, count, request);
+    }
+    if (strcmp(parts[0], "DISC") == 0) {
+        return control_parse_disc(parts, count, request);
+    }
+    if (strcmp(parts[0], "MEDIA") == 0) {
+        return control_parse_media(parts, count, request);
+    }
+    if (strcmp(parts[0], "RECORD") == 0) {
+        return control_parse_record(parts, count, request);
+    }
+    if (strcmp(parts[0], "REPLAY") == 0) {
+        return control_parse_replay(parts, count, request);
+    }
+    if (strcmp(parts[0], "INPUT") == 0) {
+        return control_parse_input(parts, count, request);
+    }
+    if (strcmp(parts[0], "MEMORY") == 0) {
+        return control_parse_memory(parts, count, request);
+    }
+    if (strcmp(parts[0], "DISPLAY") == 0) {
+        return control_parse_display(parts, count, request);
+    }
+    if (strcmp(parts[0], "AUDIO") == 0) {
+        return control_parse_audio(parts, count, request);
+    }
+    if (strcmp(parts[0], "XMU") == 0) {
+        return control_parse_xmu(parts, count, request);
+    }
+    if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {
+        return control_parse_simple(request, XGRID_CMD_SCREENSHOT,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+    if (strcmp(parts[0], "EVENTS") == 0 && count <= 2) {
+        if (count == 2) {
+            char *end = NULL;
+            long value = g_ascii_strtoll(parts[1], &end, 10);
+
+            if (end == parts[1] || *end != '\0' || value < 0 ||
+                value > G_MAXINT) {
+                return false;
+            }
+
+            request->args[0] = (int32_t)value;
+            request->argc = 1;
+        }
+        request->id = XGRID_CMD_EVENTS;
+        request->result = XGRID_CONTROL_RESULT_DATA;
+        return true;
+    }
+    if (strcmp(parts[0], "STATS") == 0 && count == 1) {
+        return control_parse_simple(request, XGRID_CMD_STATS,
+                                    XGRID_CONTROL_RESULT_DATA);
+    }
+    if (strcmp(parts[0], "STATS_SUBSCRIBE") == 0 && count == 2) {
+        char *end = NULL;
+        long interval = g_ascii_strtoll(parts[1], &end, 10);
+
+        if (end == parts[1] || *end != '\0' || interval < 0 ||
+            interval > 60000) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_STATS_SUBSCRIBE;
+        request->argc = 1;
+        request->args[0] = (int32_t)interval;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+    if (strcmp(parts[0], "WINDOW") == 0 && count == 3 &&
+        strcmp(parts[1], "FULLSCREEN") == 0) {
+        char *end = NULL;
+        long mode = g_ascii_strtoll(parts[2], &end, 10);
+
+        if (end == parts[2] || *end != '\0' || mode < 0 || mode > 2) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_WINDOW_FULLSCREEN;
+        request->argc = 1;
+        request->args[0] = (int32_t)mode;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    return false;
+}
+
+int xgrid_control_parse_line(const char *line, XGridControlRequest *request)
+{
+    char *copy;
+    char **parts;
+    int count;
+    bool valid;
+
+    if (line == NULL || request == NULL) {
+        return -1;
+    }
+
+    memset(request, 0, sizeof(*request));
+    request->result = XGRID_CONTROL_RESULT_PLAIN;
+
+    copy = g_strdup(line);
+    g_strstrip(copy);
+    parts = g_strsplit(copy, " ", CONTROL_TOKEN_MAX);
+    count = g_strv_length(parts);
+
+    valid = count > 0 && parts[0][0] != '\0' &&
+            control_parse_command(parts, count, request);
+
+    g_strfreev(parts);
+    g_free(copy);
+
+    if (!valid) {
+        xgrid_control_request_clear(request);
+        return -1;
+    }
+
+    return 0;
+}
+
+void xgrid_control_request_clear(XGridControlRequest *request)
+{
+    if (request == NULL) {
+        return;
+    }
+
+    g_free(request->text);
+    memset(request, 0, sizeof(*request));
+}

@@ -194,6 +194,10 @@ jobs:
       - name: Run the XGrid native tests
         run: bash scripts/native-test.sh
 
+      - name: Long parser fuzz (nightly)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        run: bash scripts/native-fuzz.sh
+
       - name: Probe the registered audio drivers
         run: |
           set -euo pipefail
@@ -245,6 +249,10 @@ jobs:
       - name: Run the XGrid native tests
         shell: pwsh
         run: pwsh -File scripts/native-test.ps1
+
+      - name: Long parser fuzz
+        shell: pwsh
+        run: pwsh -File scripts/native-fuzz.ps1
 
       - name: Probe the registered audio drivers
         shell: pwsh

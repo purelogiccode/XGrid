@@ -25,6 +25,8 @@
 
 #define XGRIDCHD_PROBE_SCORE 100
 #define XGRIDCHD_MAGIC "MComprHD"
+/* A corrupted header must not turn into a multi-gigabyte allocation. */
+#define XGRIDCHD_MAX_HUNK (16u * 1024u * 1024u)
 
 typedef struct BDRVXgridChdState {
     chd_file *chd;
@@ -96,6 +98,7 @@ static int xgridchd_open(BlockDriverState *bs, QDict *options, int flags,
 
     s->header = chd_get_header(s->chd);
     if (s->header == NULL || s->header->hunkbytes == 0 ||
+        s->header->hunkbytes > XGRIDCHD_MAX_HUNK ||
         s->header->logicalbytes == 0) {
         error_setg(errp, "xgridchd: '%s' has no readable CHD header", filename);
         chd_close(s->chd);
