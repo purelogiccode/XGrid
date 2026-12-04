@@ -811,13 +811,16 @@ screenshot comparison are already in the product path.
 The baseline is 0.8.139; upstream `master` has 32 commits since `aa54c34c`.
 
 **Status:** ported `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`,
-`49bfab07a5`, `97ef814361` and `04ff7fb4a7` as
-`0101-nv2a-upstream-fixes.patch`, `0104-nv2a-two-sided-lighting.patch` and
-`0106-nv2a-rcp-rounding.patch`; `b2aeafac4b` was already present. Corrupt or
-legacy GL shader-cache entries are now rejected instead of feeding an unchecked
-length to `g_malloc` (`0105`). The dependency pins and the dsp56300 project
-URLs are current (`0108`). The remaining work is the renderer-switch reclaim,
-the point-size consolidation and the upstream guest tests.
+`49bfab07a5`, `97ef814361`, `04ff7fb4a7` and `8593a61ae7` as
+`0101-nv2a-upstream-fixes.patch`, `0104-nv2a-two-sided-lighting.patch`,
+`0106-nv2a-rcp-rounding.patch` and `0110-nv2a-renderer-switch-reclaim.patch`;
+`b2aeafac4b` was already present. Corrupt or legacy GL shader-cache entries are
+now rejected instead of feeding an unchecked length to `g_malloc` (`0105`). The
+dependency pins and the dsp56300 project URLs are current (`0108`). The
+renderer-switch reclaim is adapted to the XGrid frame mailbox: the switch waits
+for the frontend's frame claim and the mailbox before parking the CPU, and drops
+the old backend's published frame. The remaining work is the point-size
+consolidation.
 
 - [x] `04ff7fb4a7` - round RCP/RCC towards zero in generated vertex programs to
   match hardware. Ported in `0106`.
@@ -829,8 +832,11 @@ the point-size consolidation and the upstream guest tests.
 - [x] `b2aeafac4b` - clear `sync_pending` on the GL early return. Already
   present in the display path.
 - [x] `bf45c033b0` - download dirty surfaces before vertex fetch.
-- [ ] `8593a61ae7` - reclaim the framebuffer before parking the CPU for a
-  renderer switch; adapt the `ui/xemu.c` hunk to the XGrid lifecycle.
+- [x] `8593a61ae7` - reclaim the framebuffer before parking the CPU for a
+  renderer switch. Ported in `0110`; the switch request waits until the display
+  loop releases its frame claim and the mailbox, then finalizes the old backend
+  and discards any frame it published. A frame requested during a switch waits
+  for the switch to finish instead of being handed out.
 - [x] `97ef814361` - two-sided lighting, including the back material, ambient,
   diffuse and specular sources and the pixel-shader `gl_FrontFacing` select.
   Ported in `0104`.
@@ -838,9 +844,8 @@ the point-size consolidation and the upstream guest tests.
 - [x] `e0f44c1cb9` - ignore `SET_POINT_SIZE` inside `BEGIN/END`. Already
   implemented by `0051-point-size-begin-end.patch`, including the unit test;
   no separate port is needed.
-- [ ] `4bdad19910` - select the Vulkan device from the GL context. **Not
-  applicable:** XGrid deleted the GL bridge. Record it as skipped, not as a
-  merge conflict.
+- [x] `4bdad19910` - select the Vulkan device from the GL context. **Skipped:**
+  XGrid deleted the GL bridge, so the change is not applicable.
 - [x] Adopt `tests/xbox/point_size` and `tests/xbox/swizzle`, and run the whole
   `xbox` suite from both native CI jobs. A native shader-generation test also
   covers the two-sided back-light terms and the `rgb`/material-alpha swizzles.
@@ -1352,8 +1357,9 @@ Order by dependency and risk, not by the order of the sections. Each step is
 one logical change with tests, docs and provenance.
 
 **Landed:** the gates and build cleanup (step 1), the recording/replay hook
-(step 2), and the dispatcher, shared-memory and ZAR safety fixes (step 4).
-**Next:** the upstream nv2a port (step 3), then protocol closure (step 5).
+(step 2), the upstream nv2a port including the renderer-switch reclaim
+(step 3), and the dispatcher, shared-memory and ZAR safety fixes (step 4).
+**Next:** protocol closure (step 5).
 
 1. **Regressions and gates.** Fix the dependency manifest, record the four
    unprovenanced files, remove the duplicate declaration and dead statics, and

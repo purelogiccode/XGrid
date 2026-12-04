@@ -116,6 +116,17 @@ void xgrid_frame_mailbox_release(XGridFrameMailbox *mailbox)
     qemu_mutex_unlock(&mailbox->lock);
 }
 
+void xgrid_frame_mailbox_discard(XGridFrameMailbox *mailbox)
+{
+    if (mailbox == NULL || !mailbox->initialized) {
+        return;
+    }
+
+    qemu_mutex_lock(&mailbox->lock);
+    mailbox->valid = false;
+    qemu_mutex_unlock(&mailbox->lock);
+}
+
 bool xgrid_frame_mailbox_in_use(XGridFrameMailbox *mailbox)
 {
     bool busy;

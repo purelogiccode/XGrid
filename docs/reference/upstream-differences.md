@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0109`; 103 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0110`; 104 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,7 +31,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 104 |
-| Patch files in the current record | 103 |
+| Patch files in the current record | 104 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 134 |
 
@@ -142,8 +142,9 @@ read the current location from the map at the end of this page.
 | `0107-test-ptimer-windows-stack.patch` | Give the PTIMER test a 16 MiB stack on Windows so its 4.4 MB `NV2AState` fixture does not overflow the default stack | `tests/xbox/ptimer/meson.build` |
 | `0108-dependency-bumps.patch` | Sync the SDL3, toml++ and VMA wrap pins and move the dsp56300 release/license URLs to the xemu-project organization | `subprojects/sdl3.wrap`, `subprojects/tomlplusplus.wrap`, `subprojects/VulkanMemoryAllocator.wrap`, `licenses/dsp56300.license.txt`, `scripts/archive-source.sh`, `scripts/gen-license.py` |
 | `0109-nv2a-vk-fan-topology.patch` | Convert fan and filled-polygon draws to indexed triangle lists in the Vulkan backend, including the GPU winding probe | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/gpuprops.c` |
+| `0110-nv2a-renderer-switch-reclaim.patch` | Claim the framebuffer before a renderer switch, park the CPU only once the surface and mailbox are released, and drop the old backend's published frame | `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/pgraph.h` |
 
-Later patch records 0056-0109 are kept in the same directory; this table is
+Later patch records 0056-0110 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -423,8 +424,8 @@ because they carry more than one feature.
 | `hw/xbox/nv2a/pgraph/glsl/psh.h` | Emit a vertically flipped `gl_PointCoord` for point sprites. |
 | `hw/xbox/nv2a/pgraph/glsl/vsh.c` | Apply the resolution scale at the shared `gl_PointSize` assignment. |
 | `hw/xbox/nv2a/pgraph/glsl/vsh-ff.c` | Leave fixed-function `oPts` at native scale for the shared assignment. |
-| `hw/xbox/nv2a/pgraph/pgraph.c` | Route point-size writes through the begin/end check. |
-| `hw/xbox/nv2a/pgraph/pgraph.h` | Add the `post_load` renderer operation and `pgraph_set_point_size`. |
+| `hw/xbox/nv2a/pgraph/pgraph.c` | Route point-size writes through the begin/end check; claim the framebuffer and wait for the display loop before parking the CPU for a renderer switch. |
+| `hw/xbox/nv2a/pgraph/pgraph.h` | Add the `post_load` renderer operation and `pgraph_set_point_size`; track the framebuffer claim and the `REQUESTED` switch phase. |
 | `hw/xbox/nv2a/pgraph/vertex.c` | Convert inline UB_D3D attributes from BGRA to RGBA. |
 | `hw/xbox/smbus_xbox_smc.c` | Chihiro AV pack, tray state and QuickReboot scratch handling. |
 | `hw/xbox/xbox.c` | Add the `chihiro` machine property, media/base boards, DIMM image load, FS454, QC/SC USB and save flush. |

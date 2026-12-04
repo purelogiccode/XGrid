@@ -66,6 +66,15 @@ bool xgrid_frame_mailbox_acquire(XGridFrameMailbox *mailbox,
 /** Releases the acquired frame. */
 void xgrid_frame_mailbox_release(XGridFrameMailbox *mailbox);
 
+/**
+ * Drops the published frame.
+ *
+ * Used when the renderer that produced it is going away. A frame that is
+ * currently held by a consumer is unaffected; the consumer still releases it
+ * normally.
+ */
+void xgrid_frame_mailbox_discard(XGridFrameMailbox *mailbox);
+
 /** Returns true while a frame is held or a publish is in flight. */
 bool xgrid_frame_mailbox_in_use(XGridFrameMailbox *mailbox);
 

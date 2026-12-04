@@ -108,6 +108,14 @@ it and the display path reads only that contract. OpenGL publishes its display
 texture; Vulkan publishes the `VkImage` directly and presents it through the
 Vulkan sink, so the display path never receives a copied frame.
 
+A renderer switch is a four-phase handoff in PGRAPH. The request waits until
+the display loop has released its framebuffer claim and the frame mailbox is
+clear, then parks the guest CPU, finalizes the old backend, discards any frame
+that backend published, and initializes the new one. The display loop claims
+the framebuffer before checking the phase, so it either gets a live surface or
+waits for `renderer_switch_complete`; the switch never finalizes a backend under
+a surface the display loop is still using.
+
 ## Shell cover art
 
 The shell resolves cover art without touching the emulated picture:

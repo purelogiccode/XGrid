@@ -23,7 +23,10 @@ a queued bottom half.
 2. **The display loop never owns the machine.** It asks for the latest frame
    through `nv2a_get_framebuffer_surface`, which kicks the FIFO and waits for
    the sync; it then hands the surface to the sink. It never walks the surface
-   cache or calls the renderer directly.
+   cache or calls the renderer directly. A renderer switch claims the
+   framebuffer before checking the switch phase, and the switch parks the CPU
+   only after that claim and the frame mailbox are released, so the display
+   loop can finish a present while the old backend is still alive.
 3. **The shell never owns a frame.** The sink and the event callback are
    core-internal. The shell sees commands, events and its own window.
 4. **Events may be emitted from any core thread.** The ring copies the fixed
@@ -42,7 +45,13 @@ a queued bottom half.
 - `xgrid_core_start`: caller thread; creates the QEMU main thread and returns
   once the display is ready.
 - `nv2a_get_framebuffer_surface`: display loop; kicks, waits and copies the
-  published surface, never the machine state.
+  published surface, never the machine state. A renderer switch requested while
+  a surface is held stays in `REQUESTED` until the display loop releases the
+  frame.
+- The renderer switch: pfifo thread; `REQUESTED` waits for the display loop's
+  frame claim and the mailbox, `STARTED` queues the CPU park only after that,
+  and `CPU_WAITING` flushes the old backend, discards its published frame and
+  initializes the new one.
 - `xgrid_event_emit`: any thread; fixed-width copy under the event lock.
 - Snapshot/disc/XMU bottom halves: QEMU main thread; `bql_locked()` is
   asserted.

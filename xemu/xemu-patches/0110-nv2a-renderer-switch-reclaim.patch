@@ -1,0 +1,163 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index 144c3b83..88a6a01c 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -251,7 +251,7 @@ void pgraph_init(NV2AState *d)
+     qemu_event_init(&pg->sync_complete, false);
+     qemu_event_init(&pg->flush_complete, false);
+     xgrid_frame_mailbox_init(&pg->frame_mailbox);
+-    qemu_cond_init(&pg->framebuffer_released);
++    pg->framebuffer_in_use = false;
+     qemu_event_init(&pg->renderer_switch_complete, false);
+     pg->renderer_switch_phase = PGRAPH_RENDERER_SWITCH_PHASE_IDLE;
+ 
+@@ -421,6 +421,23 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+ 
+     xgrid_frame_surface_init(surface);
+ 
++    /*
++     * A renderer switch finalizes the old backend, so do not hand out a
++     * surface while one is in progress. Claim the framebuffer first, then
++     * check the phase: the switch parks the CPU only after the claim is
++     * released, and a release kicks the switch.
++     */
++    assert(!qatomic_read(&pg->framebuffer_in_use));
++    while (true) {
++        qatomic_set_mb(&pg->framebuffer_in_use, true);
++        if (qatomic_read(&pg->renderer_switch_phase) ==
++            PGRAPH_RENDERER_SWITCH_PHASE_IDLE) {
++            break;
++        }
++        nv2a_release_framebuffer_surface();
++        qemu_event_wait(&pg->renderer_switch_complete);
++    }
++
+     /*
+      * The guest publishes a frame on every flip, so the latest one is usually
+      * already waiting. Acquiring it does not kick the FIFO or wait.
+@@ -447,12 +464,13 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+         return true;
+     }
+ 
+-    /* Renderers without a publisher (the NULL backend) fill the surface here. */
+-    qemu_mutex_lock(&pg->renderer_lock);
+-    bool found = pg->renderer->ops.get_framebuffer_surface != NULL &&
+-                 pg->renderer->ops.get_framebuffer_surface(d, surface);
+-    qemu_mutex_unlock(&pg->renderer_lock);
+-    return found;
++    /*
++     * Renderers without a publisher (the NULL backend) fill the surface here.
++     * The framebuffer claim keeps the switch from finalizing the backend until
++     * the caller releases the surface.
++     */
++    return pg->renderer->ops.get_framebuffer_surface != NULL &&
++           pg->renderer->ops.get_framebuffer_surface(d, surface);
+ }
+ 
+ bool nv2a_present_vga_frame(const XGridFrameSurface *source,
+@@ -500,10 +518,20 @@ void nv2a_release_framebuffer_surface(void)
+     }
+ 
+     pg = &d->pgraph;
+-    qemu_mutex_lock(&pg->renderer_lock);
++
+     xgrid_frame_mailbox_release(&pg->frame_mailbox);
+-    qemu_cond_broadcast(&pg->framebuffer_released);
+-    qemu_mutex_unlock(&pg->renderer_lock);
++    qatomic_set_mb(&pg->framebuffer_in_use, false);
++
++    /*
++     * A switch requested while this surface was in use is waiting for the
++     * release; resume it now that the CPU can be parked safely.
++     */
++    if (qatomic_read(&pg->renderer_switch_phase) ==
++        PGRAPH_RENDERER_SWITCH_PHASE_REQUESTED) {
++        qemu_mutex_lock(&d->pfifo.lock);
++        pfifo_kick(d);
++        qemu_mutex_unlock(&d->pfifo.lock);
++    }
+ }
+ 
+ void nv2a_set_surface_scale_factor(unsigned int scale)
+@@ -3243,7 +3271,8 @@ static void do_wait_for_renderer_switch(CPUState *cpu, run_on_cpu_data data)
+     NV2AState *d = (NV2AState *)data.host_ptr;
+ 
+     qemu_mutex_lock(&d->pfifo.lock);
+-    d->pgraph.renderer_switch_phase = PGRAPH_RENDERER_SWITCH_PHASE_CPU_WAITING;
++    qatomic_set(&d->pgraph.renderer_switch_phase,
++                PGRAPH_RENDERER_SWITCH_PHASE_CPU_WAITING);
+     pfifo_kick(d);
+     qemu_mutex_unlock(&d->pfifo.lock);
+     qemu_event_wait(&d->pgraph.renderer_switch_complete);
+@@ -3256,8 +3285,22 @@ void pgraph_process_pending(NV2AState *d)
+ 
+     if (g_config.display.renderer != pg->renderer->type &&
+         pg->renderer_switch_phase == PGRAPH_RENDERER_SWITCH_PHASE_IDLE) {
+-        pg->renderer_switch_phase = PGRAPH_RENDERER_SWITCH_PHASE_STARTED;
+         qemu_event_reset(&pg->renderer_switch_complete);
++        qatomic_set_mb(&pg->renderer_switch_phase,
++                       PGRAPH_RENDERER_SWITCH_PHASE_REQUESTED);
++    }
++
++    /*
++     * Park the CPU only after the display loop has given the old surface
++     * back. Parking first can deadlock the vblank thread (which holds the
++     * BQL while waiting for the parked CPU) against the display loop (which
++     * holds the surface while waiting for the BQL).
++     */
++    if (pg->renderer_switch_phase == PGRAPH_RENDERER_SWITCH_PHASE_REQUESTED &&
++        !qatomic_read(&pg->framebuffer_in_use) &&
++        !xgrid_frame_mailbox_in_use(&pg->frame_mailbox)) {
++        qatomic_set(&pg->renderer_switch_phase,
++                    PGRAPH_RENDERER_SWITCH_PHASE_STARTED);
+         async_safe_run_on_cpu(qemu_get_cpu(0), do_wait_for_renderer_switch,
+                               RUN_ON_CPU_HOST_PTR(d));
+     }
+@@ -3278,14 +3321,16 @@ void pgraph_process_pending(NV2AState *d)
+ 
+             qemu_mutex_unlock(&d->pfifo.lock);
+             qemu_mutex_lock(&d->pgraph.lock);
+-            while (xgrid_frame_mailbox_in_use(&pg->frame_mailbox)) {
+-                qemu_cond_wait(&d->pgraph.framebuffer_released,
+-                               &d->pgraph.renderer_lock);
+-            }
+ 
+             if (pg->renderer->ops.finalize) {
+                 pg->renderer->ops.finalize(d);
+             }
++
++            /*
++             * The new backend owns its own display resources, so drop any
++             * frame the old one published before the frontend can acquire it.
++             */
++            xgrid_frame_mailbox_discard(&pg->frame_mailbox);
+         }
+ 
+         init_renderer(pg);
+@@ -3294,7 +3339,8 @@ void pgraph_process_pending(NV2AState *d)
+         qemu_mutex_unlock(&d->pgraph.lock);
+         qemu_mutex_lock(&d->pfifo.lock);
+ 
+-        pg->renderer_switch_phase = PGRAPH_RENDERER_SWITCH_PHASE_IDLE;
++        qatomic_set(&pg->renderer_switch_phase,
++                    PGRAPH_RENDERER_SWITCH_PHASE_IDLE);
+         qemu_event_set(&pg->renderer_switch_complete);
+     }
+ }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.h b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+index d7187630..7ffc6aeb 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -261,10 +261,11 @@ typedef struct PGRAPHState {
+     QemuEvent sync_complete;
+ 
+     XGridFrameMailbox frame_mailbox;
+-    QemuCond framebuffer_released;
++    bool framebuffer_in_use;
+ 
+     enum {
+         PGRAPH_RENDERER_SWITCH_PHASE_IDLE,
++        PGRAPH_RENDERER_SWITCH_PHASE_REQUESTED,
+         PGRAPH_RENDERER_SWITCH_PHASE_STARTED,
+         PGRAPH_RENDERER_SWITCH_PHASE_CPU_WAITING,
+     } renderer_switch_phase;

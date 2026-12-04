@@ -98,6 +98,57 @@ static void test_abort_publish(void)
     xgrid_frame_mailbox_destroy(&mailbox);
 }
 
+static void test_discard_published_frame(void)
+{
+    XGridFrameMailbox mailbox;
+    XGridFrameSurface surface;
+
+    xgrid_frame_mailbox_init(&mailbox);
+
+    g_assert_true(xgrid_frame_mailbox_begin_publish(&mailbox));
+    surface = make_surface(11);
+    xgrid_frame_mailbox_publish(&mailbox, &surface);
+
+    /* A renderer switch drops the old backend's frame before it is sampled. */
+    xgrid_frame_mailbox_discard(&mailbox);
+    g_assert_false(xgrid_frame_mailbox_acquire(&mailbox, &surface));
+    g_assert_false(xgrid_frame_mailbox_in_use(&mailbox));
+
+    /* The mailbox still accepts the new backend's next frame. */
+    g_assert_true(xgrid_frame_mailbox_begin_publish(&mailbox));
+    surface = make_surface(12);
+    xgrid_frame_mailbox_publish(&mailbox, &surface);
+    g_assert_true(xgrid_frame_mailbox_acquire(&mailbox, &surface));
+    g_assert_true(surface.handle == 12);
+
+    xgrid_frame_mailbox_release(&mailbox);
+    xgrid_frame_mailbox_destroy(&mailbox);
+}
+
+static void test_discard_keeps_acquired_frame(void)
+{
+    XGridFrameMailbox mailbox;
+    XGridFrameSurface surface;
+
+    xgrid_frame_mailbox_init(&mailbox);
+
+    g_assert_true(xgrid_frame_mailbox_begin_publish(&mailbox));
+    surface = make_surface(21);
+    xgrid_frame_mailbox_publish(&mailbox, &surface);
+    g_assert_true(xgrid_frame_mailbox_acquire(&mailbox, &surface));
+
+    /* The consumer still owns the surface; the switch must wait for release. */
+    xgrid_frame_mailbox_discard(&mailbox);
+    g_assert_true(xgrid_frame_mailbox_in_use(&mailbox));
+    g_assert_false(xgrid_frame_mailbox_acquire(&mailbox, &surface));
+
+    xgrid_frame_mailbox_release(&mailbox);
+    g_assert_false(xgrid_frame_mailbox_in_use(&mailbox));
+    g_assert_false(xgrid_frame_mailbox_acquire(&mailbox, &surface));
+
+    xgrid_frame_mailbox_destroy(&mailbox);
+}
+
 static void test_mailboxes_are_independent(void)
 {
     XGridFrameMailbox first;
@@ -129,6 +180,10 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/mailbox/drop",
                     test_publish_dropped_while_in_use);
     g_test_add_func("/xgrid/mailbox/abort", test_abort_publish);
+    g_test_add_func("/xgrid/mailbox/discard",
+                    test_discard_published_frame);
+    g_test_add_func("/xgrid/mailbox/discard-in-use",
+                    test_discard_keeps_acquired_frame);
     g_test_add_func("/xgrid/mailbox/independent",
                     test_mailboxes_are_independent);
 

@@ -261,10 +261,11 @@ typedef struct PGRAPHState {
     QemuEvent sync_complete;
 
     XGridFrameMailbox frame_mailbox;
-    QemuCond framebuffer_released;
+    bool framebuffer_in_use;
 
     enum {
         PGRAPH_RENDERER_SWITCH_PHASE_IDLE,
+        PGRAPH_RENDERER_SWITCH_PHASE_REQUESTED,
         PGRAPH_RENDERER_SWITCH_PHASE_STARTED,
         PGRAPH_RENDERER_SWITCH_PHASE_CPU_WAITING,
     } renderer_switch_phase;
