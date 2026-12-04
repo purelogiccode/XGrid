@@ -79,26 +79,75 @@ public static class RecordingAudioProbe
 {
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern int xgrid_core_start(string config, string display, string input, IntPtr argv, int argc);
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-    private static extern int xgrid_core_record_start(string path, int fps, int quality);
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void xgrid_core_record_stop();
+    private static extern int xgrid_core_command(ref XGridCommand command, out XGridCommandResult result);
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern void xgrid_core_request_stop();
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern int xgrid_core_join();
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr xgrid_core_record_error();
-    [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr xgrid_core_record_extension();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XGridCommand
+    {
+        public uint Version;
+        public uint Id;
+        public uint Argc;
+        public int Arg0;
+        public int Arg1;
+        public int Arg2;
+        public int Arg3;
+        public IntPtr Text;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XGridCommandResult
+    {
+        public int Status;
+        public int Value;
+        public IntPtr Data;
+        public uint Size;
+        public IntPtr Text;
+        public IntPtr Release;
+        public IntPtr ReleaseOpaque;
+    }
+
+    private static int Send(uint id, int argc, int arg0, int arg1, string text, out XGridCommandResult result)
+    {
+        IntPtr nativeText = IntPtr.Zero;
+        try
+        {
+            if (text != null) nativeText = Marshal.StringToCoTaskMemUTF8(text);
+            var command = new XGridCommand
+            {
+                Version = 1, Id = id, Argc = (uint)argc, Arg0 = arg0, Arg1 = arg1,
+                Text = nativeText,
+            };
+            return xgrid_core_command(ref command, out result);
+        }
+        finally
+        {
+            if (nativeText != IntPtr.Zero) Marshal.FreeCoTaskMem(nativeText);
+        }
+    }
 
     public static int Start(string config) { return xgrid_core_start(config, "Local\\XGridRecordingAudioCheck", null, IntPtr.Zero, 0); }
-    public static int RecordStart(string path) { return xgrid_core_record_start(path, 30, 80); }
-    public static void RecordStop() { xgrid_core_record_stop(); }
+    public static int RecordStart(string path) {
+        int status = Send(70, 2, 30, 80, path, out XGridCommandResult result);
+        return status == 0 ? result.Value : -1;
+    }
+    public static void RecordStop() { _ = Send(71, 0, 0, 0, null, out XGridCommandResult _); }
     public static void Stop() { xgrid_core_request_stop(); }
     public static int Join() { return xgrid_core_join(); }
-    public static string Error() { return Marshal.PtrToStringAnsi(xgrid_core_record_error()); }
-    public static string Extension() { return Marshal.PtrToStringAnsi(xgrid_core_record_extension()); }
+    public static string Error() {
+        int status = Send(73, 0, 0, 0, null, out XGridCommandResult result);
+        return status == 0 && result.Text != IntPtr.Zero
+            ? Marshal.PtrToStringUTF8(result.Text) : string.Empty;
+    }
+    public static string Extension() {
+        int status = Send(74, 0, 0, 0, null, out XGridCommandResult result);
+        return status == 0 && result.Text != IntPtr.Zero
+            ? Marshal.PtrToStringUTF8(result.Text) : string.Empty;
+    }
 }
 '@
 Add-Type -TypeDefinition $code

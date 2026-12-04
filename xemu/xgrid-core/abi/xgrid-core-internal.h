@@ -3,9 +3,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Implementations live in abi/xgrid-core.c. The public ABI exports are shims
- * over the dispatcher; command handlers call these directly so the command
- * path never re-enters the dispatcher.
+ * Implementations live in abi/xgrid-core.c. Command handlers call these
+ * directly so the command path never re-enters the dispatcher; the flat ABI
+ * keeps only the lifecycle, the event transport, the crash directory, guest
+ * memory and the statistics tick hook.
  */
 
 #ifndef XGRID_CORE_INTERNAL_H
@@ -23,6 +24,36 @@ int xgrid_internal_get_speed(void);
 int xgrid_internal_set_fullscreen(int mode);
 int xgrid_internal_request_screenshot(void);
 void xgrid_internal_request_stop(void);
+
+int xgrid_internal_set_present_filter(int filter);
+void xgrid_internal_set_fps_overlay(int enabled);
+void xgrid_internal_set_diagnostic_overlay(int enabled);
+int xgrid_internal_set_fps_limit(int fps);
+void xgrid_internal_set_frame_skip(int enabled);
+int xgrid_internal_set_color_adjust(int brightness, int contrast,
+                                    int saturation, int gamma);
+int xgrid_internal_set_geometry(int integer_scale, int overscan);
+
+const char *xgrid_internal_record_extension(void);
+int xgrid_internal_record_start(const char *path, int fps, int quality);
+void xgrid_internal_record_stop(void);
+int xgrid_internal_record_is_active(void);
+int xgrid_internal_replay_start(int seconds, int fps, int quality);
+void xgrid_internal_replay_stop(void);
+int xgrid_internal_replay_is_active(void);
+int xgrid_internal_replay_frame_count(void);
+int xgrid_internal_replay_save(const char *path);
+const char *xgrid_internal_record_error(void);
+
+int xgrid_internal_input_record_start(const char *path);
+void xgrid_internal_input_record_stop(void);
+int xgrid_internal_input_record_state(void);
+int xgrid_internal_input_play_start(const char *path);
+void xgrid_internal_input_play_stop(void);
+int xgrid_internal_input_play_state(void);
+const char *xgrid_internal_input_error(void);
+
+int xgrid_internal_stats_subscribe(int interval_ms);
 
 int xgrid_internal_snapshot_save(const char *name);
 int xgrid_internal_snapshot_load(const char *name);

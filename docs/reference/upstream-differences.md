@@ -157,7 +157,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 
 | Path | What it adds |
 | --- | --- |
-| `abi/xgrid-core.c`, `abi/xgrid-core.h` | In-process start/stop/join/version, playback, screenshot, diagnostics, recording/replay, guest memory, disc and snapshot requests. |
+| `abi/xgrid-core.c`, `abi/xgrid-core.h` | In-process lifecycle, event transport, crash directory and the guest-memory fast path; playback, presentation, screenshots, recording/replay, input recording, save states, discs, memory units and statistics go through the shared command dispatcher. |
 | `abi-baseline.json` | Version, upstream commit and ABI export list checked by `scripts/core-baseline.ps1`. |
 | `block/xgrid-iso.c` | Shared XDVDFS descriptor search and XGD game-partition offset detection. |
 | `block/xgridiso.c` | ISO/XISO block driver that maps the game partition to LBA 0. |
@@ -236,7 +236,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 Upstream runs one `xemu` process with its own SDL window. XGrid builds the same
 objects as `xgrid_core.dll` as well, with a fixed image base and a 16 MB thread
 stack. The shell loads it with `NativeLibrary.Load`; the core starts one machine
-on a background thread and the shell calls the ABI.
+on a background thread and the shell uses the command dispatcher.
 
 The in-process core titles its SDL window `XGridCore` and opens it as a normal
 top-level game window. Library mode suppresses modal dialogs and returns startup
@@ -280,27 +280,27 @@ selection. XGrid keeps the picture in the core and adds:
   Lanczos, Scale2x, CRT slot, CRT shadow, CAS and FSR 1.0 presentation
   filters in the GPU final blit;
 - final-blit brightness, contrast, saturation and gamma adjustments, integer
-  scaling and overscan cropping; the shell selects them through the ABI and the
-  core applies them to its own picture;
+  scaling and overscan cropping; the shell selects them through the `DISPLAY`
+  commands and the core applies them to its own picture;
 - the core has no user interface and draws no overlay; guest and output frame
   rates, frame times, draw calls, VRAM, renderer and audio statistics are
-  published through the statistics ABI for the shell's Activity page;
+  published through the `STATS` command for the shell's Activity page;
 - a core-side presentation pacer with an unlimited or fixed frame-rate limit and
   optional skipping of missed presentation deadlines;
 - a headless `XGDS` sink for frame counting;
 - a core-side screenshot request that writes the PNG without the shell reading
   a frame.
 
-The shell selects the filter/overlays/pacing through the ABI (or
+The shell selects the filter/overlays/pacing through the `DISPLAY` commands (or
 `XGRID_PRESENT_FILTER`/`XGRID_FPS_OVERLAY`/`XGRID_DIAGNOSTIC_OVERLAY`/
 `XGRID_FPS_LIMIT`/`XGRID_FRAME_SKIP` for a separate process). Colour and geometry use
-`xgrid_core_set_color_adjust` and `xgrid_core_set_geometry`, or the
+the same `DISPLAY` commands, or the
 `display.color` and `display.geometry` sections of `xemu.toml`. No shell frame
 canvas or per-frame Avalonia copy exists.
 
 ### Playback
 
-Upstream's run loop has no shell-facing pause/step/speed ABI. XGrid adds:
+Upstream's run loop has no shell-facing pause/step/speed control. XGrid adds:
 
 - pause/resume queued on the core's main loop;
 - single-frame step while paused;

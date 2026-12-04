@@ -135,9 +135,9 @@ palette, so the shell still never receives, copies or filters a frame.
   television that hides the outer frame.
 
 Colour and geometry changes apply live in both hosting modes; the shell sends
-the values over the in-process ABI or the control channel. Screenshots and
-recordings use the same final-blit shader, so they include the colour
-adjustments and overscan crop. Integer scaling affects the windowed
+the values over the in-process `DISPLAY` commands or the control channel.
+Screenshots and recordings use the same final-blit shader, so they include the
+colour adjustments and overscan crop. Integer scaling affects the windowed
 presentation only.
 
 ## Fullscreen

@@ -9,9 +9,9 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus:** both transports (line and HTTP), the context-owned ABI
 > state, media probe caching, recording/container tests, the renderer accuracy
-> ports and the native CI gates are in. The remaining high-leverage work is the
-> last flat ABI exports (A3), media ownership (E3/E5), deterministic renderer
-> parity (B11/B12) and Windows signing (H2).
+> ports and the native CI gates are in. The remaining high-leverage work is
+> media ownership (E3/E5), deterministic renderer parity (B11/B12) and Windows
+> signing (H2).
 
 ## 0. How the product is put together
 
@@ -116,6 +116,9 @@ selective port is tracked in section 3.5.
       audio and DSP settings.
 - [x] Four save-state slots through the in-process ABI and the
       separate-process control channel.
+- [x] One command-only host surface: ABI 3 keeps the lifecycle, event
+      transport, crash directory and guest-memory fast path as flat exports;
+      every feature request runs through `xgrid_core_command`.
 - [x] Renderer capability manifest (`xgrid-core.json`).
 - [x] Core-side `MEDIA PROBE` and `MEDIA BROWSE` over every disc driver,
       including FATX memory-unit listings. The shell still parses media with
@@ -489,16 +492,17 @@ transport is a codec over the same dispatcher.
       *Status:* CALLER and MAIN declarations exist. The queued MAIN path now has
       a product caller (`MEDIA`), so it needs the timeout fix in section 2.5 and
       a queued-path test.
-- [~] **A3. In-process transport.** `xgrid_core_command(request, response)` plus
-      a small lifecycle set (`start`, `stop`, `join`) is the target. Keep the
-      old exports as thin shims for one release.
-      *Status:* **close.** The in-process shell now routes playback,
-      presentation, recording, replay, input recording, snapshots, disc, XMU
-      and statistics through the command dispatcher; the flat exports remain as
-      fallbacks for older cores. The remaining flat-only surface is the crash
-      directory, the event callback, the lifecycle calls and the in-process
-      guest-memory fast path. Delete the shims after one release and update
-      `abi-baseline.json`.
+- [x] **A3. In-process transport.** `xgrid_core_command(request, response)` plus
+      the small lifecycle set (`start`, `stop`, `join`, `version`,
+      `abi_version`) and the event transport is the surface. Playback,
+      presentation, screenshots, recording, replay, input recording, snapshots,
+      disc, XMU and statistics are commands; the per-feature flat exports are
+      deleted and `XGRID_CORE_ABI_VERSION` is 3. The remaining flat calls are
+      the crash directory, the event callback/ring, the lifecycle calls, the
+      in-process guest-memory fast path and the core-side statistics tick hook,
+      none of which is a host feature request.
+      *Status:* done. The managed loader has no flat fallbacks, and
+      `scripts/core-baseline.ps1` pins the reduced export list.
 - [x] **A4. Loopback transport.** `xgrid-control.c` decodes text lines into A2
       requests instead of its own `strcmp` ladder. Token handshake and port
       file preserved. Every command (`PING`, `PAUSE`, `STEP`, `SPEED`,
@@ -761,7 +765,7 @@ vice versa; the check fails on a violation.
 
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
-| A. Protocol | A1, A2, A4-A12 | A3 | - |
+| A. Protocol | A1-A12 | - | - |
 | B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11 | B12 |
 | C. Context/lifecycle | C1-C6 | - | - |
 | D. Events/logs | D1-D5 | - | - |
@@ -770,8 +774,9 @@ vice versa; the check fails on a violation.
 | G. Safety | G6 | G1-G3, G5 | G4 |
 | H. Release | H1, H3, H5, H6 | H2, H4 | - |
 
-Verified against the tree: A2/A4 dispatch through the context registry
-(`control/xgrid-control.c`); A5 events and A9 tests exist under
+Verified against the tree: A2/A3/A4 dispatch through the context registry
+(`command/`, `control/xgrid-control.c`) and `scripts/core-baseline.ps1` pins
+the ABI 3 export list; A5 events and A9 tests exist under
 `xemu/tests/unit/`; C2 phases live in `lifecycle/xgrid-lifecycle.c`; C5 is
 covered by `test-xgrid-context`; D4/G3 live in `diagnostics/xgrid-crash.c`;
 E1/E2 live in `media/xgrid-media*.c` and are covered by `test-xgrid-media`; F4
@@ -788,11 +793,12 @@ screenshot comparison are already in the product path.
 ### 3.4 Current core state
 
 - One native core, two hosts: in-process DLL and separate process, one command
-  registry and one event ring. The in-process shell now routes its feature calls
-  through the dispatcher, and both hosts expose playback, snapshots, disc,
-  memory units, recording, replay, input recording, guest memory and live
-  presentation settings; the separate process chunks memory transfers into
-  8 KiB requests.
+  registry and one event ring. The in-process shell has no per-feature flat
+  exports: ABI 3 keeps the lifecycle, event transport, crash directory and
+  guest-memory fast path, and every feature call is a command. Both hosts
+  expose playback, snapshots, disc, memory units, recording, replay, input
+  recording, guest memory and live presentation settings; the separate process
+  chunks memory transfers into 8 KiB requests.
 - `xemu_run()` is a thin adapter over parse/configure/create/run/stop; the host
   callbacks still live in `ui/xemu.c`.
 - Presentation is renderer-neutral and windowed. A Vulkan launch initializes no
@@ -1238,7 +1244,7 @@ thread without a matching win.
 ### 5.6 Backlog order
 
 Before new features, close the remaining Vulkan gaps (a dedicated deterministic
-parity scene and the macOS portability work) and finish the A3 protocol work. When the goal is frame time rather than a new feature, diagnostics v2 is
+parity scene and the macOS portability work). When the goal is frame time rather than a new feature, diagnostics v2 is
 shipped; run the rest of 5.5 next: surface-to-texture, deferred ZPASS and state
 pruning. Cache hygiene can land in parallel; async pipeline compilation and the
 two research items wait for measurements.
@@ -1358,8 +1364,9 @@ one logical change with tests, docs and provenance.
 
 **Landed:** the gates and build cleanup (step 1), the recording/replay hook
 (step 2), the upstream nv2a port including the renderer-switch reclaim
-(step 3), and the dispatcher, shared-memory and ZAR safety fixes (step 4).
-**Next:** protocol closure (step 5).
+(step 3), the dispatcher, shared-memory and ZAR safety fixes (step 4), and
+protocol closure (step 5).
+**Next:** Vulkan closure (step 6).
 
 1. **Regressions and gates.** Fix the dependency manifest, record the four
    unprovenanced files, remove the duplicate declaration and dead statics, and
@@ -1373,10 +1380,11 @@ one logical change with tests, docs and provenance.
 4. **Core reliability.** Fix the MAIN dispatch timeout, the display/input
    memory ordering, the ZAR bounds and the embed-safe GL context. The command
    payloads are caller-owned and released by each transport.
-5. **Protocol closure.** Finish A3; the ABI handshake (A10) and the remote
-   recording/memory/input commands (A11) are done, so the separate process has
-   the same feature set as the in-process host. The remaining work is folding
-   the last flat exports into the dispatcher and deleting the shims.
+5. **Protocol closure.** Finished A3: the ABI handshake (A10) and the remote
+   recording/memory/input commands (A11) were already in, and the remaining
+   flat feature exports are deleted. ABI 3 keeps the lifecycle, event transport,
+   crash directory and guest-memory fast path; play, presentation, recording,
+   replay, input, snapshots, disc, XMU and statistics use the dispatcher.
 6. **Vulkan closure.** The macOS portability gaps (B11) and the deterministic
    parity scene/CI (B12); re-run explicit synchronization validation on
    Windows, Linux X11/Wayland and macOS.

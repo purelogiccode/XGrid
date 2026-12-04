@@ -46,6 +46,14 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void InProcessCore_TargetsTheCommandOnlyAbi()
+    {
+        // ABI 3 removed the per-feature exports: only the lifecycle, events,
+        // crash directory, guest memory and the command dispatcher remain.
+        Assert.Equal(3u, XemuInProcessCore.SupportedAbiVersion);
+    }
+
+    [Fact]
     public void SeparateProcess_ExposesTheControlChannelServices()
     {
         using var core = new XemuCoreProcess(new XemuLaunchSettings { WorkingDirectory = _root });

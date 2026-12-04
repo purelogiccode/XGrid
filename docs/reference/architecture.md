@@ -48,7 +48,7 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |
-| `abi/xgrid-core.c` | In-process start/stop/join/version, playback and save-state bridge; request state is attached to the core context. |
+| `abi/xgrid-core.c` | In-process lifecycle, event transport, crash directory and guest-memory fast path; every feature request goes through the shared command dispatcher. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
 | `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and the instant-replay ring. |
@@ -86,11 +86,9 @@ a **reference oracle** for validation. They are not the product path.
 - The shell publishes pad records to a named shared section.
 - Presentation filters, the presented frame-rate limit, frame skipping, colour
   adjustments and integer scaling/overscan are core features selected through
-  the ABI (`xgrid_core_set_present_filter`, `xgrid_core_set_fps_limit`,
-  `xgrid_core_set_frame_skip`, `xgrid_core_set_color_adjust`,
-  `xgrid_core_set_geometry`); the shell never touches a pixel. The core has no
-  user interface, so it draws no overlay; the statistics ABI feeds the shell's
-  Activity page.
+  the `DISPLAY` commands; the shell never touches a pixel. The core has no
+  user interface, so it draws no overlay; the statistics command feeds the
+  shell's Activity page.
 - Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
   H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay,
   core-side `.xgin` input recording/replay, and RAM-only guest memory
@@ -239,8 +237,8 @@ receives or rewrites the input stream. See
 
 ## Core statistics
 
-`xgrid_core_get_stats()` returns the original 56-byte snapshot of the running
-machine:
+`STATS` returns a size-negotiated snapshot of the running machine. The leading
+fields match the original 56-byte layout:
 
 ```text
 uint64 frame_count    guest flips since start
@@ -257,31 +255,28 @@ uint32 audio_padding_frames
 uint64 audio_underruns
 ```
 
-`xgrid_core_get_stats_ex()` adds a size-negotiated snapshot with p50/p95/p99
-and maximum guest frame times, a p99-derived 1% low, present-late count and
-worst lateness, and the last completed frame's texture-upload, surface
-download/upload, surface-to-texture fallback, shader-generation, pipeline-bind
-and inline-draw counters.
+The extended tail adds p50/p95/p99 and maximum guest frame times, a
+p99-derived 1% low, present-late count and worst lateness, and the last
+completed frame's texture-upload, surface download/upload, surface-to-texture
+fallback, shader-generation, pipeline-bind and inline-draw counters.
 
 The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it
-never samples the picture. A separate process reaches the same snapshots over
-the control channel's `STATS` command. `STATS_SUBSCRIBE` selects a core-side
-tick interval; the shell refreshes on the resulting `stats tick` event instead
-of polling on a fixed UI timer. An older core returns only the original
-snapshot.
+never samples the picture. Both hosts use the same `STATS` command.
+`STATS_SUBSCRIBE` selects a core-side tick interval; the shell refreshes on the
+resulting `stats tick` event instead of polling on a fixed UI timer.
 
 ## Save states
 
 A save state is xemu's own QEMU snapshot of the machine: RAM, devices and the
 block state. It is stored in the qcow2 HDD image, in a dedicated qcow2 store
 when the HDD is raw or read-only, or in the Chihiro snapshot store. The shell
-queues a request through the in-process ABI or the separate-process control
-channel:
+queues a request through the in-process command dispatcher or the
+separate-process control channel:
 
 ```text
-xgrid_core_snapshot_save/load/delete/refresh
-xgrid_core_snapshot_status/error/count/name
+SNAPSHOT_SAVE / SNAPSHOT_LOAD / SNAPSHOT_DELETE / SNAPSHOT_REFRESH
+SNAPSHOT_STATUS / SNAPSHOT_ERROR / SNAPSHOT_COUNT / SNAPSHOT_NAME
 ```
 
 The request slot accepts one operation at a time. A request made before the main
@@ -293,13 +288,13 @@ shell polls the status and reports completion.
 
 ## Playback control
 
-Pause, resume, frame step and speed use the in-process ABI. A separate process
-receives the same operations over the loopback control channel, with the
+Pause, resume, frame step and speed use the `PAUSE`, `STEP`, `SPEED_GET` and
+`SPEED_SET` commands in both hosting modes. A separate process receives the
+same operations over the loopback control channel, with the
 registered `XGrid.SetSpeed` window message kept as a fallback:
 
 ```text
-xgrid_core_set_paused(bool)   xgrid_core_is_paused()   xgrid_core_frame_step()
-xgrid_core_set_speed(int)     xgrid_core_get_speed()
+PAUSE <0|1>   STEP   SPEED_GET   SPEED_SET <multiplier>
 ```
 
 A request is queued and applied as a bottom half on the core's main loop. A pause
@@ -338,8 +333,7 @@ environment and is not written to disk.
 The running console can change its disc without a power cycle:
 
 ```text
-xgrid_core_disc_load(path)   xgrid_core_disc_eject()
-xgrid_core_disc_status()     xgrid_core_disc_error()
+DISC_LOAD <path>   DISC_EJECT   DISC_STATUS   DISC_ERROR
 ```
 
 The request runs as a bottom half on the core's main loop, where the block layer
@@ -378,12 +372,12 @@ picture or the running machine.
 A memory unit (XMU) is an 8 MiB FATX image in one of two expansion slots on a
 bound controller. The shell writes the chosen images into the generated
 `[input.peripherals.*]` sections, so the core restores them at controller bind
-time. A running console changes cards through the ABI:
+time. A running console changes cards through the `XMU` commands:
 
 ```text
-xgrid_core_xmu_attach(player, slot, path)   xgrid_core_xmu_detach(player, slot)
-xgrid_core_xmu_status()                     xgrid_core_xmu_error()
-xgrid_core_xmu_attached(player, slot)       xgrid_core_xmu_path(...)
+XMU_ATTACH <player> <slot> <path>   XMU_DETACH <player> <slot>
+XMU_STATUS                          XMU_ERROR
+XMU_ATTACHED <player> <slot>        XMU_PATH <player> <slot>
 ```
 
 The USB device must be created or removed on the core's main loop, so the

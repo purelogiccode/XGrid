@@ -31,13 +31,11 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
         _core = core;
         _configPath = XemuCoreProcess.WriteConfiguration(settings);
         SaveStates = new InProcessSaveStateService(core);
-        Playback = core.SupportsPlayback ? new InProcessPlayback(core) : null;
-        Discs = core.SupportsDiscChange ? new InProcessDiscs(core) : null;
-        MemoryCards = core.SupportsMemoryCards ? new InProcessMemoryCards(core) : null;
-        Recorder = core.SupportsRecording ? new InProcessRecorder(core) : null;
-        InputRecording = core.SupportsInputRecording
-            ? new InProcessInputRecording(core)
-            : null;
+        Playback = new InProcessPlayback(core);
+        Discs = new InProcessDiscs(core);
+        MemoryCards = new InProcessMemoryCards(core);
+        Recorder = new InProcessRecorder(core);
+        InputRecording = new InProcessInputRecording(core);
     }
 
     /// <summary>
@@ -248,7 +246,7 @@ public sealed class XemuInProcessRuntime : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
-    public ICoreMemory? Memory => _core.SupportsMemory ? _core : null;
+    public ICoreMemory? Memory => _core;
 
     /// <inheritdoc />
     public bool TryRequestScreenshot()

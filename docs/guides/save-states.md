@@ -12,7 +12,8 @@ dedicated qcow2 file.
 
 ## Requirements
 
-- **A core with save-state control.** In-process hosting uses the ABI directly.
+- **A core with save-state control.** In-process hosting queues the request
+  through the core's command dispatcher.
   A separate process uses the local control channel, so the same menu entries
   work on Windows, Linux and macOS. If the channel cannot start (an older core
   or a blocked port), the menu reports that save states are unavailable.

@@ -10,7 +10,7 @@ resolution, presentation pacing and host storage.
 Open **Activity** while the console runs. The core publishes the present rate,
 average frame time, guest flip rate, guest frame-time p95/p99 and 1% low,
 present lateness, draw calls, cache counters, VRAM, the renderer and audio
-counters through the statistics ABI; the shell displays them there. The core no
+counters through the `STATS` command; the shell displays them there. The core no
 longer draws an overlay over the picture.
 
 - A steady guest rate with low frame time means the host is keeping up.

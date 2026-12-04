@@ -29,8 +29,8 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Native additions
 
-- `xemu/xgrid-core/abi/` - start/stop/join, playback, disc, screenshot,
-  recording/replay and snapshot ABI.
+- `xemu/xgrid-core/abi/` - start/stop/join, event transport, crash directory,
+  guest-memory fast path and the one command dispatcher every feature uses.
 - `xemu/xgrid-core/block/` — `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar` and
   shared XDVDFS/XGD detection.
 - `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments and the headless `XGDS` frame sink.

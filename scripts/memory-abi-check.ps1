@@ -61,7 +61,7 @@ public static class MemoryProbe
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern int xgrid_core_start(string config, string display, string input, IntPtr argv, int argc);
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int xgrid_core_set_paused(int paused);
+    private static extern int xgrid_core_command(ref XGridCommand command, out XGridCommandResult result);
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern uint xgrid_core_memory_size();
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -77,11 +77,40 @@ public static class MemoryProbe
     [DllImport("xgrid_core.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern int xgrid_core_is_running();
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XGridCommand
+    {
+        public uint Version;
+        public uint Id;
+        public uint Argc;
+        public int Arg0;
+        public int Arg1;
+        public int Arg2;
+        public int Arg3;
+        public IntPtr Text;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XGridCommandResult
+    {
+        public int Status;
+        public int Value;
+        public IntPtr Data;
+        public uint Size;
+        public IntPtr Text;
+        public IntPtr Release;
+        public IntPtr ReleaseOpaque;
+    }
+
     public static string Start(string config, string sink) {
         int status = xgrid_core_start(config, sink, null, IntPtr.Zero, 0);
         return status == 0 ? string.Empty : "start=" + status;
     }
-    public static int Pause(int paused) { return xgrid_core_set_paused(paused); }
+    public static int Pause(int paused) {
+        var command = new XGridCommand { Version = 1, Id = 1, Argc = 1, Arg0 = paused };
+        int status = xgrid_core_command(ref command, out XGridCommandResult result);
+        return status == 0 ? result.Value : -1;
+    }
     public static uint Size() { return xgrid_core_memory_size(); }
     public static int Read(uint address, byte[] data) {
         IntPtr buffer = Marshal.AllocHGlobal(data.Length);

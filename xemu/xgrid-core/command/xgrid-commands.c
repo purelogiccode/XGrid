@@ -312,7 +312,7 @@ static int xgrid_cmd_stats_subscribe(void *opaque,
 {
     (void)opaque;
 
-    result->value = xgrid_core_stats_subscribe(command->args[0]);
+    result->value = xgrid_internal_stats_subscribe(command->args[0]);
     return result->value == 0 ? XGRID_STATUS_OK : XGRID_STATUS_BAD_ARGUMENT;
 }
 
@@ -481,8 +481,8 @@ static int xgrid_cmd_record_start(void *opaque, const XGridCommand *command,
     if (command->text == NULL || command->text[0] == '\0') {
         result->value = -2;
     } else {
-        result->value = xgrid_core_record_start(command->text, command->args[0],
-                                                command->args[1]);
+        result->value = xgrid_internal_record_start(
+            command->text, command->args[0], command->args[1]);
     }
     return XGRID_STATUS_OK;
 }
@@ -492,7 +492,7 @@ static int xgrid_cmd_record_stop(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    xgrid_core_record_stop();
+    xgrid_internal_record_stop();
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -502,7 +502,7 @@ static int xgrid_cmd_record_status(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_record_is_active();
+    result->value = xgrid_internal_record_is_active();
     return XGRID_STATUS_OK;
 }
 
@@ -511,7 +511,7 @@ static int xgrid_cmd_record_error(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->text = xgrid_core_record_error();
+    result->text = xgrid_internal_record_error();
     return XGRID_STATUS_OK;
 }
 
@@ -521,7 +521,7 @@ static int xgrid_cmd_record_extension(void *opaque,
 {
     (void)opaque;
     (void)command;
-    result->text = xgrid_core_record_extension();
+    result->text = xgrid_internal_record_extension();
     return XGRID_STATUS_OK;
 }
 
@@ -529,8 +529,8 @@ static int xgrid_cmd_replay_start(void *opaque, const XGridCommand *command,
                                   XGridCommandResult *result)
 {
     (void)opaque;
-    result->value = xgrid_core_replay_start(command->args[0], command->args[1],
-                                            command->args[2]);
+    result->value = xgrid_internal_replay_start(
+        command->args[0], command->args[1], command->args[2]);
     return XGRID_STATUS_OK;
 }
 
@@ -539,7 +539,7 @@ static int xgrid_cmd_replay_stop(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    xgrid_core_replay_stop();
+    xgrid_internal_replay_stop();
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -549,7 +549,7 @@ static int xgrid_cmd_replay_status(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_replay_is_active();
+    result->value = xgrid_internal_replay_is_active();
     return XGRID_STATUS_OK;
 }
 
@@ -558,7 +558,7 @@ static int xgrid_cmd_replay_count(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_replay_frame_count();
+    result->value = xgrid_internal_replay_frame_count();
     return XGRID_STATUS_OK;
 }
 
@@ -570,7 +570,7 @@ static int xgrid_cmd_replay_save(void *opaque, const XGridCommand *command,
     if (command->text == NULL || command->text[0] == '\0') {
         result->value = -2;
     } else {
-        result->value = xgrid_core_replay_save(command->text);
+        result->value = xgrid_internal_replay_save(command->text);
     }
     return XGRID_STATUS_OK;
 }
@@ -584,7 +584,7 @@ static int xgrid_cmd_input_record_start(void *opaque,
     if (command->text == NULL || command->text[0] == '\0') {
         result->value = -2;
     } else {
-        result->value = xgrid_core_input_record_start(command->text);
+        result->value = xgrid_internal_input_record_start(command->text);
     }
     return XGRID_STATUS_OK;
 }
@@ -595,7 +595,7 @@ static int xgrid_cmd_input_record_stop(void *opaque,
 {
     (void)opaque;
     (void)command;
-    xgrid_core_input_record_stop();
+    xgrid_internal_input_record_stop();
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -606,7 +606,7 @@ static int xgrid_cmd_input_record_state(void *opaque,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_input_record_state();
+    result->value = xgrid_internal_input_record_state();
     return XGRID_STATUS_OK;
 }
 
@@ -619,7 +619,7 @@ static int xgrid_cmd_input_play_start(void *opaque,
     if (command->text == NULL || command->text[0] == '\0') {
         result->value = -2;
     } else {
-        result->value = xgrid_core_input_play_start(command->text);
+        result->value = xgrid_internal_input_play_start(command->text);
     }
     return XGRID_STATUS_OK;
 }
@@ -630,7 +630,7 @@ static int xgrid_cmd_input_play_stop(void *opaque,
 {
     (void)opaque;
     (void)command;
-    xgrid_core_input_play_stop();
+    xgrid_internal_input_play_stop();
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -641,7 +641,7 @@ static int xgrid_cmd_input_play_state(void *opaque,
 {
     (void)opaque;
     (void)command;
-    result->value = xgrid_core_input_play_state();
+    result->value = xgrid_internal_input_play_state();
     return XGRID_STATUS_OK;
 }
 
@@ -650,7 +650,7 @@ static int xgrid_cmd_input_error(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->text = xgrid_core_input_error();
+    result->text = xgrid_internal_input_error();
     return XGRID_STATUS_OK;
 }
 
@@ -742,7 +742,7 @@ static int xgrid_cmd_present_filter(void *opaque,
                                     XGridCommandResult *result)
 {
     (void)opaque;
-    result->value = xgrid_core_set_present_filter(command->args[0]);
+    result->value = xgrid_internal_set_present_filter(command->args[0]);
     return XGRID_STATUS_OK;
 }
 
@@ -751,7 +751,7 @@ static int xgrid_cmd_present_fps_limit(void *opaque,
                                        XGridCommandResult *result)
 {
     (void)opaque;
-    result->value = xgrid_core_set_fps_limit(command->args[0]);
+    result->value = xgrid_internal_set_fps_limit(command->args[0]);
     return XGRID_STATUS_OK;
 }
 
@@ -760,7 +760,7 @@ static int xgrid_cmd_present_fps_overlay(void *opaque,
                                          XGridCommandResult *result)
 {
     (void)opaque;
-    xgrid_core_set_fps_overlay(command->args[0]);
+    xgrid_internal_set_fps_overlay(command->args[0]);
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -769,7 +769,7 @@ static int xgrid_cmd_present_diagnostic_overlay(
     void *opaque, const XGridCommand *command, XGridCommandResult *result)
 {
     (void)opaque;
-    xgrid_core_set_diagnostic_overlay(command->args[0]);
+    xgrid_internal_set_diagnostic_overlay(command->args[0]);
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -779,7 +779,7 @@ static int xgrid_cmd_present_frame_skip(void *opaque,
                                         XGridCommandResult *result)
 {
     (void)opaque;
-    xgrid_core_set_frame_skip(command->args[0]);
+    xgrid_internal_set_frame_skip(command->args[0]);
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -789,8 +789,8 @@ static int xgrid_cmd_present_color(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     result->value =
-        xgrid_core_set_color_adjust(command->args[0], command->args[1],
-                                    command->args[2], command->args[3]);
+        xgrid_internal_set_color_adjust(command->args[0], command->args[1],
+                                        command->args[2], command->args[3]);
     return XGRID_STATUS_OK;
 }
 
@@ -800,7 +800,7 @@ static int xgrid_cmd_present_geometry(void *opaque,
 {
     (void)opaque;
     result->value =
-        xgrid_core_set_geometry(command->args[0], command->args[1]);
+        xgrid_internal_set_geometry(command->args[0], command->args[1]);
     return XGRID_STATUS_OK;
 }
 

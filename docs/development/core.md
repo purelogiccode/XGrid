@@ -40,7 +40,7 @@ xemu/
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and the in-memory instant-replay ring. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the replay ring used when x264 is not available. |
-| `abi/xgrid-core.c` | In-process host ABI, playback, recording/replay and save-state request bridge. |
+| `abi/xgrid-core.c` | In-process host ABI: lifecycle, events, crash directory, guest memory and the shared command dispatcher. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 (public domain or MIT) for the AVI fallback encoder. |
@@ -162,8 +162,8 @@ main loop when the caller is another thread. A MAIN command called after the
 machine has stopped returns `not running` instead of queueing work with no loop
 to run it. The in-process shell and the loopback channel use the dispatcher for
 playback, snapshot, disc, memory-card, media, statistics, recording, replay,
-input-recording and presentation operations; their flat exports remain as shims
-for older shells. The paused-state query remains direct. Fullscreen is a command-only operation: it sets an atomic
+input-recording and presentation operations; there are no per-feature flat
+exports left. Fullscreen is a command-only operation: it sets an atomic
 request that the window loop applies on the window thread, so SDL is never
 called off-thread.
 
@@ -186,7 +186,7 @@ because they own the SDL window and the display loop.
 Runtime settings resolve through five layers, highest first:
 
 1. launch arguments (`-xgrid-config key=value`);
-2. the command layer (`CONFIG SET` or the `xgrid_core_set_*` ABI setters);
+2. the command layer (`CONFIG SET` or the `DISPLAY` commands);
 3. the environment (`XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`, ...);
 4. the TOML feed from `xemu-settings` (filtering, colour, geometry);
 5. built-in defaults.
@@ -251,18 +251,13 @@ int  xgrid_core_exit_code(void);
 const char *xgrid_core_version(void);
 ```
 
-Save-state functions:
-
-```c
-int  xgrid_core_snapshot_save(const char *name);
-int  xgrid_core_snapshot_load(const char *name);
-int  xgrid_core_snapshot_delete(const char *name);
-int  xgrid_core_snapshot_refresh(void);
-int  xgrid_core_snapshot_status(void);
-const char *xgrid_core_snapshot_error(void);
-int  xgrid_core_snapshot_count(void);
-const char *xgrid_core_snapshot_name(int index);
-```
+Save states use the `SNAPSHOT` command family. `SNAPSHOT_SAVE`,
+`SNAPSHOT_LOAD` and `SNAPSHOT_DELETE` carry the snapshot name in the text
+argument, `SNAPSHOT_REFRESH` rescans the list, and `SNAPSHOT_STATUS`,
+`SNAPSHOT_ERROR`, `SNAPSHOT_COUNT` and `SNAPSHOT_NAME` return the request
+state, the last error, the count and one name. Status values are idle (0),
+pending (1), completed (2) and failed (3). The control channel spells them
+`SNAPSHOT SAVE|LOAD|DELETE|REFRESH|STATUS|ERROR|COUNT|NAME`.
 
 Guest memory functions:
 
@@ -282,31 +277,24 @@ watchpoint. Status values are `0` success, `-1` machine not ready, `-2` bad
 range, `-3` bad argument, `-4` transaction fault and `-5` timeout.
 
 `scripts/memory-abi-check.ps1` round-trips a pattern through high RAM, verifies
-the hash changes and restores the original bytes.
+the hash changes and restores the original bytes. Guest memory is the one
+in-process feature that deliberately keeps a flat call: it is the tools fast
+path, not a host operation, and the command variant exists for the loopback and
+HTTP transports.
 
-Playback and speed functions:
+Playback uses `PAUSE` (one argument, non-zero pauses), `STEP`, `SPEED_GET` and
+`SPEED_SET` (multiplier 1..8). A request is queued and applied as a bottom half
+on the core's main loop. A pause stops the machine on the next published frame;
+a frame step resumes from that frame boundary and stops the same way after the
+next one. When no frame is published (the display sink is off), a short timer
+stops the machine instead. The shell keeps the paused state it asked for and
+reports it in the status bar, the toolbar and a badge over the picture.
 
-```c
-int xgrid_core_set_paused(int paused);
-int xgrid_core_is_paused(void);
-int xgrid_core_frame_step(void);
-int xgrid_core_set_speed(int multiplier);
-int xgrid_core_get_speed(void);
-```
-
-Disc functions:
-
-```c
-int xgrid_core_disc_load(const char *path);
-int xgrid_core_disc_eject(void);
-int xgrid_core_disc_status(void);
-const char *xgrid_core_disc_error(void);
-```
-
-A disc load opens the medium through the block layer with the format the file
-extension names: `.chd` uses `xgridchd`, `.cci` uses `xgridcci`, `.zar` uses
-`xgridzar`, and `.iso`/`.xiso` use `xgridiso`. The tray is cycled so Xbox
-software notices the change; no power cycle is involved.
+Disc change uses `DISC_LOAD` (path in the text argument), `DISC_EJECT`,
+`DISC_STATUS` and `DISC_ERROR`. A disc load opens the medium through the block
+layer with the format the file extension names: `.chd` uses `xgridchd`, `.cci`
+uses `xgridcci`, `.zar` uses `xgridzar`, and `.iso`/`.xiso` use `xgridiso`. The
+tray is cycled so Xbox software notices the change; no power cycle is involved.
 
 ### Media probe
 
@@ -370,41 +358,23 @@ a directory's `size` is its table size. At most 4096 entries are returned and
 corrupt table still return JSON with `"ok":false` and an `error` string. The
 control channel spells it `MEDIA BROWSE <base64 path> [index...]`.
 
-Presentation functions:
-
-```c
-int  xgrid_core_set_present_filter(int filter);
-void xgrid_core_set_fps_overlay(int enabled);
-void xgrid_core_set_diagnostic_overlay(int enabled);
-int  xgrid_core_set_fps_limit(int fps);
-void xgrid_core_set_frame_skip(int enabled);
-int  xgrid_core_set_color_adjust(int brightness, int contrast,
-                                 int saturation, int gamma);
-int  xgrid_core_set_geometry(int integer_scale, int overscan);
-```
-
-`xgrid_core_set_fps_limit` accepts 0 for the historical unlimited pace or a
-1..1000 frames-per-second cap. Frame skipping drops missed presentation
-deadlines instead of presenting a catch-up burst and only applies with a limit.
-The core draws no overlay: it has no user interface. The shell reads the guest
-flip rate, the presentation-loop rate, frame times, draw calls, VRAM, the
-renderer and the audio pipeline counters from `XGridCoreStats` and renders them
-in its own Activity page. `xgrid_core_set_fps_overlay` and
-`xgrid_core_set_diagnostic_overlay` remain in the ABI for older shells and are
-accepted without drawing anything.
+Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
+`PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
+`PRESENT_COLOR` and `PRESENT_GEOMETRY`. `PRESENT_FPS_LIMIT` accepts 0 for the
+historical unlimited pace or a 1..1000 frames-per-second cap. Frame skipping
+drops missed presentation deadlines instead of presenting a catch-up burst and
+only applies with a limit. The core draws no overlay: it has no user interface.
+The shell reads the guest flip rate, the presentation-loop rate, frame times,
+draw calls, VRAM, the renderer and the audio pipeline counters from the `STATS`
+command and renders them in its own Activity page. The overlay commands remain
+for compatibility and are accepted without drawing anything.
 Colour values are percentages: brightness/contrast/saturation in -100..100 and
 gamma in 50..300. Geometry selects whole-multiple scaling and an overscan crop
 of 0..20% per edge. All of these live in the core's final blit; the guest clock
 and the emulated picture are unchanged.
 
-Screenshot requests are queued on the core's render loop:
-
-```c
-int xgrid_core_request_screenshot(void);
-```
-
-The core writes the PNG into `general.screenshot_dir`; the shell never receives
-the pixels.
+`SCREENSHOT` queues a capture on the core's render loop. The core writes the
+PNG into `general.screenshot_dir`; the shell never receives the pixels.
 
 Crash reports are written by the core itself, because only the crashing process
 can describe its own exit:
@@ -422,13 +392,9 @@ applies. The shell only names the folder and logs the newest file. Setting
 `XGRID_CRASH_TEST=1` faults before the machine starts, which is what
 `scripts/crash-report-check.ps1` uses.
 
-The diagnostics ABI returns the running machine's counters without touching the
-picture or the renderer:
-
-```c
-int xgrid_core_get_stats(XGridCoreStats *stats);
-int xgrid_core_get_stats_ex(XGridCoreStatsEx *stats, uint32_t size);
-```
+`STATS` returns the running machine's counters without touching the picture or
+the renderer. `STATS_SUBSCRIBE` selects the tick interval in milliseconds;
+`xgrid_core_stats_tick()` is the core-side display hook that emits the tick.
 
 The original 56-byte snapshot carries guest flips, flip rate, last frame time,
 draw calls, VRAM size, the running XBE title ID and the WASAPI mode, buffer
@@ -438,8 +404,7 @@ present-late count and worst lateness, texture uploads, surface
 downloads/uploads, surface-to-texture fallbacks, shader generations, pipeline
 binds and inline draws. The caller passes its buffer size; the core writes the
 filled size and layout version. The endpoint is written to the core log. The
-Activity page uses the original snapshot; the headless
-reports use the extended one. Older cores expose only the original snapshot.
+Activity page and the headless reports read the same snapshot.
 
 Recording and instant replay use the same core-owned picture. After
 presentation, when `xgrid_record_wants_frame()` is due, the render loop asks the
@@ -451,18 +416,18 @@ x264 converts the frame to I420, encodes H.264 and appends the sample to an
 MP4; a build without x264 encodes JPEG with stb_image_write and appends it to an
 MJPEG AVI. The replay ring stores encoded samples from the same encoder:
 
-```c
-const char *xgrid_core_record_extension(void);
-int  xgrid_core_record_start(const char *path, int fps, int quality);
-void xgrid_core_record_stop(void);
-int  xgrid_core_record_is_active(void);
-int  xgrid_core_replay_start(int seconds, int fps, int quality);
-void xgrid_core_replay_stop(void);
-int  xgrid_core_replay_is_active(void);
-int  xgrid_core_replay_frame_count(void);
-int  xgrid_core_replay_save(const char *path);
-const char *xgrid_core_record_error(void);
-```
+| Command | Arguments / text | Result |
+| --- | --- | --- |
+| `RECORD_START` | text path, fps, quality | 0 started |
+| `RECORD_STOP` | - | finalizes the file |
+| `RECORD_STATUS` | - | 1 while recording |
+| `RECORD_ERROR` | - | last error text |
+| `RECORD_EXTENSION` | - | `mp4` or `avi` |
+| `REPLAY_START` | seconds, fps, quality | 0 started |
+| `REPLAY_STOP` | - | drops the ring |
+| `REPLAY_STATUS` | - | 1 while collecting |
+| `REPLAY_COUNT` | - | buffered frames |
+| `REPLAY_SAVE` | text path | 0 written |
 
 MP4 stores 64-bit chunk offsets, so the container is not limited by the AVI
 1.0 4 GiB boundary. The AVI fallback keeps its 32-bit size limit and stops a
@@ -476,17 +441,10 @@ alongside the encoded frames. MP4 writes a QuickTime `sowt` PCM track; AVI
 writes an `auds` PCM stream. `scripts/recording-audio-check.ps1` verifies the
 track and A/V duration against a booted core.
 
-Input recording and replay are separate from the picture:
-
-```c
-int  xgrid_core_input_record_start(const char *path);
-void xgrid_core_input_record_stop(void);
-int  xgrid_core_input_record_state(void);
-int  xgrid_core_input_play_start(const char *path);
-void xgrid_core_input_play_stop(void);
-int  xgrid_core_input_play_state(void);
-const char *xgrid_core_input_error(void);
-```
+Input recording and replay are separate from the picture and use the `INPUT`
+command family: `INPUT_RECORD_START` (text path), `INPUT_RECORD_STOP`,
+`INPUT_RECORD_STATE`, `INPUT_PLAY_START` (text path), `INPUT_PLAY_STOP`,
+`INPUT_PLAY_STATE` (0 idle, 1 applying, 2 finished) and `INPUT_ERROR`.
 
 `xgrid-input-record.c` samples the four `XGDI` pad records the core actually
 reads. It writes a sample only when a pad changes, with a QEMU virtual-time

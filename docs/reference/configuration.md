@@ -248,10 +248,11 @@ channel returns the effective values as JSON with the winning source, and the
 core emits one `config` event per setting.
 
 The presentation filter, frame-rate limit and frame-skip choice can also be
-selected through the in-process ABI, or through the `XGRID_PRESENT_FILTER`,
-`XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` environment variables for a separate
-core process. `XGRID_FPS_OVERLAY` and `XGRID_DIAGNOSTIC_OVERLAY` are still
-accepted from older launchers but have no UI and draw nothing.
+selected through the in-process `DISPLAY` commands, or through the
+`XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP` environment
+variables for a separate core process. `XGRID_FPS_OVERLAY` and
+`XGRID_DIAGNOSTIC_OVERLAY` are still accepted from older launchers but have no
+UI and draw nothing.
 
 ### Core capability manifest
 
