@@ -1091,11 +1091,13 @@ mixer and the null and WAV sinks unchanged.
       silence. The old 20 ms buffer drained when a TCG guest held the main loop,
       and an empty APU ring left the voice dry between frames.
 - [ ] Verify the routed APU mix against the AC'97 path on a host with audio.
-- [~] Add the instrumented soak: `scripts/wasapi-soak.ps1` samples the voice for
+- [x] Add the instrumented soak: `scripts/wasapi-soak.ps1` samples the voice for
       the requested duration, fails on a lost voice or a new underrun, and
       `-StallSeconds` checks that the underrun counter moves after a forced
-      drain. A ten-minute zero-underrun run on the release host is the remaining
-      acceptance.
+      drain. Ten minutes with 4x4 Evo 2 on Windows x64: shared 44.1 kHz,
+      2205-frame buffer, zero underruns; a forced 4 s stall adds exactly one.
+      A two-minute OpenGL run is also clean. ARM64 hardware remains under the
+      validation item.
 - [x] Verify null, WAV capture and DirectSound remain selectable; update
       `docs/guides/audio.md`, `docs/reference/configuration.md`,
       `docs/reference/architecture.md`, `docs/reference/compatibility.md`,
