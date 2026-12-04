@@ -95,6 +95,7 @@ system_ss.add(files(
   'input/xgrid-input-state.c',
   'input/xgrid-input.c',
   'input/xgrid-input-record.c',
+  'input/xgrid-host-input.c',
 ))
 
 # Guest physical RAM access for trainers, achievements and save editors.

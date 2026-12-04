@@ -32,6 +32,7 @@ xemu/
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
 | `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL and the presenters consume it. |
+| `input/xgrid-host-input.c` | One pad record and source interface: the XGD shared sink is built in, SDL registers as a fallback, and controller/rumble dispatch no longer branches in the sink. |
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |

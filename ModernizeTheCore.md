@@ -499,12 +499,16 @@ the oracle tests still compare both implementations.
       WASAPI/DirectSound/SDL/WAV drivers stay behind the host interface; their
       driver registry and priority lists are internal to `audio/` and are not
       visible to `hw/`.
-- [ ] **F3. `host/input`.** One shared-memory transport on all platforms and
+- [x] **F3. `host/input`.** One shared-memory transport on all platforms and
       one pad interface; XInput/SDL are implementations, not branches in the
       sink.
-      *Status:* the XGD shared section is portable
-      (`xgrid-core/input/xgrid-input.c`), but the shell and core pad backends
-      are not behind one host interface.
+      *Status:* the shell publishes `HostPad` records through `IHostPadReader`
+      (XInput or SDL) and the portable XGD section. The core reads the same
+      `XGridHostPad` record through `xgrid-host-input.*`: the shared sink is
+      built in and the SDL backend registers as a fallback source. Controller
+      updates and rumble dispatch no longer branch on XInput/SDL in the sink;
+      the source choice lives in the host input module. `test-xgrid-host-input`
+      covers the source dispatch.
 - [~] **F4. Include check.** A CI rule that `hw/` and `system/` do not include
       `<windows.h>`, `<X11/*>`, `<Cocoa/*>` or `<SDL3/*>` outside `host/`.
       *Status:* `.github/scripts/host_include_check.py` scans `hw/` and
@@ -580,7 +584,7 @@ vice versa; the check fails on a violation.
 | C. Context/lifecycle | C1, C2, C3, C4, C5 | - | - |
 | D. Events/logs | D1–D5 | — | — |
 | E. Media | E1, E2 | — | E3–E4 |
-| F. Host isolation | F2 | F1, F4 (gate with three recorded SDL exceptions) | F3 |
+| F. Host isolation | F2, F3 | F1, F4 (gate with three recorded SDL exceptions) | — |
 | G. Safety | — | G1 (size bounds), G2 (Windows fixed-scene capture), G3 (Windows/POSIX reports exist) | G4 |
 | H. Release | H1, H3 | — | H2, H4 |
 
@@ -615,7 +619,7 @@ fixed-scene screenshot comparison are already in the product path.
    move the legacy shell embedder and Wayland subsurface behind it and relocate
    the platform presenter sources. The include baseline has only the GL/entry
    exceptions.
-4. **E, F1/F3/F4, G, H** - the shell migration onto core media probing and
+4. **E, F1/F4, G, H** - the shell migration onto core media probing and
    browsing, the remaining host boundaries, safety and release work.
 
 ## Definition of done

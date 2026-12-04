@@ -218,6 +218,12 @@ macOS keep the core's own SDL input because the shell does not host that window.
 A Chihiro launch leaves the sink empty because the cabinet reads its controls
 through the core's SDL path.
 
+The core and the shell share one pad record. `xgrid-core/input/xgrid-host-input.*`
+reads the XGD sink when it is active and otherwise dispatches to a registered
+SDL source, so controller updates and rumble do not branch on XInput/SDL in the
+sink. The shell's `IHostPadReader` is the matching host-side interface for
+XInput and SDL.
+
 When input recording is enabled, the core samples the four records it reads and
 writes a changed sample with a QEMU virtual-time offset and guest frame number.
 Replay sits in front of the live section and returns recorded samples at the

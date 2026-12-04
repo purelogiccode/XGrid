@@ -30,6 +30,7 @@
 
 #include "xemu-input.h"
 #include "../xgrid-core/input/xgrid-input.h"
+#include "../xgrid-core/input/xgrid-host-input.h"
 #include "../xgrid-core/xmu/xgrid-xmu.h"
 #include "xemu-notifications.h"
 #include "xemu-run.h"
@@ -38,6 +39,8 @@
 #include <stdlib.h>
 #include <math.h>
 #include <SDL3/SDL_haptic.h>
+
+static const XGridHostInputSource xgrid_sdl_input_source;
 #ifdef _WIN32
 #include <windows.h>
 #include <SDL3/SDL_system.h>
@@ -303,6 +306,7 @@ static void init_settings_maps(void)
 void xemu_input_init(void)
 {
     init_settings_maps();
+    xgrid_host_input_set_source(&xgrid_sdl_input_source);
 
     if (g_config.input.background_input_capture) {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
@@ -571,6 +575,51 @@ void xemu_input_process_sdl_events(const SDL_Event *event)
     }
 }
 
+static bool xgrid_sdl_pad_read(void *opaque, int pad, XGridHostPad *out)
+{
+    ControllerState *state = opaque;
+
+    (void)pad;
+    if (state == NULL) {
+        return false;
+    }
+
+    if (state->type == INPUT_DEVICE_SDL_KEYBOARD) {
+        xemu_input_update_sdl_kbd_controller_state(state);
+    } else if (state->type == INPUT_DEVICE_SDL_GAMEPAD) {
+        xemu_input_update_sdl_controller_state(state);
+    } else {
+        return false;
+    }
+
+    out->buttons = state->buttons;
+    out->lstick_x = state->axis[CONTROLLER_AXIS_LSTICK_X];
+    out->lstick_y = state->axis[CONTROLLER_AXIS_LSTICK_Y];
+    out->rstick_x = state->axis[CONTROLLER_AXIS_RSTICK_X];
+    out->rstick_y = state->axis[CONTROLLER_AXIS_RSTICK_Y];
+    out->left_trigger = state->axis[CONTROLLER_AXIS_LTRIG];
+    out->right_trigger = state->axis[CONTROLLER_AXIS_RTRIG];
+    return true;
+}
+
+static void xgrid_sdl_pad_rumble(void *opaque, int pad, uint16_t left,
+                                 uint16_t right)
+{
+    ControllerState *state = opaque;
+
+    (void)pad;
+    if (state != NULL && state->type == INPUT_DEVICE_SDL_GAMEPAD &&
+        state->controller_map->enable_rumble) {
+        SDL_RumbleGamepad(state->sdl_gamepad, left, right, 250);
+    }
+}
+
+static const XGridHostInputSource xgrid_sdl_input_source = {
+    .name = "sdl",
+    .read = xgrid_sdl_pad_read,
+    .rumble = xgrid_sdl_pad_rumble,
+};
+
 void xemu_input_update_controller(ControllerState *state)
 {
     int64_t now = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
@@ -580,19 +629,17 @@ void xemu_input_update_controller(ControllerState *state)
     }
 
     /* XGrid: the shell supplies every bound pad when the input sink is on. */
-    if (xgrid_input_enabled() && state->bound >= 0) {
-        uint32_t xg_buttons = 0;
-        int32_t xg_lx = 0, xg_ly = 0, xg_rx = 0, xg_ry = 0, xg_lt = 0, xg_rt = 0;
-        if (xgrid_input_read(state->bound, &xg_buttons, &xg_lx, &xg_ly, &xg_rx,
-                             &xg_ry, &xg_lt, &xg_rt)) {
-            state->buttons = xg_buttons;
+    if (state->bound >= 0) {
+        XGridHostPad pad;
+        if (xgrid_host_input_read(state, state->bound, &pad)) {
+            state->buttons = pad.buttons;
             memset(state->axis, 0, sizeof(state->axis));
-            state->axis[CONTROLLER_AXIS_LSTICK_X] = xg_lx;
-            state->axis[CONTROLLER_AXIS_LSTICK_Y] = xg_ly;
-            state->axis[CONTROLLER_AXIS_RSTICK_X] = xg_rx;
-            state->axis[CONTROLLER_AXIS_RSTICK_Y] = xg_ry;
-            state->axis[CONTROLLER_AXIS_LTRIG] = xg_lt;
-            state->axis[CONTROLLER_AXIS_RTRIG] = xg_rt;
+            state->axis[CONTROLLER_AXIS_LSTICK_X] = pad.lstick_x;
+            state->axis[CONTROLLER_AXIS_LSTICK_Y] = pad.lstick_y;
+            state->axis[CONTROLLER_AXIS_RSTICK_X] = pad.rstick_x;
+            state->axis[CONTROLLER_AXIS_RSTICK_Y] = pad.rstick_y;
+            state->axis[CONTROLLER_AXIS_LTRIG] = pad.left_trigger;
+            state->axis[CONTROLLER_AXIS_RTRIG] = pad.right_trigger;
             state->last_input_updated_ts = now;
             return;
         }
@@ -3395,13 +3442,7 @@ void xemu_input_update_sdl_controller_state(ControllerState *state)
 
 void xemu_input_update_rumble(ControllerState *state)
 {
-    if (state->type != INPUT_DEVICE_SDL_GAMEPAD &&
-        state->type != INPUT_DEVICE_XGRID) {
-        return;
-    }
-
-    if (state->type == INPUT_DEVICE_SDL_GAMEPAD &&
-        !state->controller_map->enable_rumble) {
+    if (state->bound < 0) {
         return;
     }
 
@@ -3411,15 +3452,8 @@ void xemu_input_update_rumble(ControllerState *state)
         return;
     }
 
-    if (state->type == INPUT_DEVICE_XGRID) {
-        if (state->bound >= 0) {
-            xgrid_input_write_rumble(state->bound, state->rumble_l,
-                                     state->rumble_r);
-        }
-    } else {
-        SDL_RumbleGamepad(state->sdl_gamepad, state->rumble_l, state->rumble_r,
-                          250);
-    }
+    xgrid_host_input_rumble(state, state->bound, state->rumble_l,
+                            state->rumble_r);
     state->last_rumble_updated_ts = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
 }
 
@@ -3436,7 +3470,7 @@ void xemu_input_bind(int index, ControllerState *state, int save)
     // Unbind existing controller
     if (bound_controllers[index]) {
         if (bound_controllers[index]->type == INPUT_DEVICE_XGRID) {
-            xgrid_input_write_rumble(index, 0, 0);
+            xgrid_host_input_rumble(NULL, index, 0, 0);
         }
 
         assert(bound_controllers[index]->device != NULL);
