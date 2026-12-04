@@ -277,6 +277,17 @@ The browse cases add XDVDFS root and subdirectory listings, index selection,
 truncation, a synthetic FATX memory-unit image, FAT-chain and superblock
 rejection, and both filesystems opened by path.
 
+The probe cache has its own native test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-media-cache.exe
+xemu/build/tests/unit/test-xgrid-media-cache.exe
+```
+
+It checks a hit, invalidation after a same-size header change, invalidation
+after a size change, rejection of a non-JSON result and the default per-user
+cache directory.
+
 The event ring has a native test:
 
 ```powershell

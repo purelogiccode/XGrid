@@ -357,7 +357,9 @@ disc number. ISO/XISO open as raw streams so the retail XGD lead-in is visible;
 CHD, CCI and ZArchive open through their drivers and already start at the game
 partition. A loose `.xbe` is read directly. The probe is a MAIN command: it runs
 on the core main loop because it opens a block backend, and it never changes the
-inserted disc or the machine.
+inserted disc or the machine. Successful results are cached under the per-user
+cache directory by file size, modification time and a 64 KiB header hash, so a
+repeated probe skips the block open; failed probes are not cached.
 
 `MEDIA BROWSE <path> [index...]` lists one directory of the same media. It
 detects the FATX superblock used by memory-unit images and otherwise searches

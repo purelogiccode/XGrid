@@ -27,7 +27,7 @@ xemu/
 | `block/xgridcci.c` | CCI block driver; LZ4 sectors through vendored libCCI, with split-part discovery and game-partition mapping. |
 | `block/xgridchd.c` | CHD block driver; decodes hunks on demand through libchdr and maps the detected game partition. |
 | `block/xgridzar.c` | ZArchive block driver; decodes zstd blocks, exposes an entry-form `.iso`, and synthesizes XDVDFS for file-tree archives. |
-| `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE certificate identity over any disc driver plus FATX directory listings, returned as JSON. |
+| `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE certificate identity over any disc driver plus FATX directory listings, returned as JSON. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
@@ -325,6 +325,12 @@ A loose `.xbe` reports `format` `xbe`, and an unreadable image reports
 `{"version":1,"ok":false,"error":"..."}`. The command runs on the core main
 loop because it opens a block backend; the main loop and block layer must
 already exist. The control channel spells it `MEDIA PROBE <base64 path>`.
+
+A successful result is cached in the per-user cache directory under
+`xgrid/media`, keyed by the file size, modification time and a SHA-256 of the
+first 64 KiB. A repeated probe returns the stored JSON without reopening the
+block backend; a size, timestamp or header change invalidates the entry. Failed
+probes are not cached.
 
 ### Media browse
 

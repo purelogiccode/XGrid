@@ -12,6 +12,7 @@
 
 #include "../abi/xgrid-core.h"
 #include "../abi/xgrid-core-internal.h"
+#include "../media/xgrid-media-cache.h"
 #include "../media/xgrid-media.h"
 #include "../settings/xgrid-settings.h"
 #include "xgrid-command.h"
@@ -367,6 +368,8 @@ static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
     XGridMediaInfo info;
     char error[512];
     char *json;
+    char *cache_directory;
+    bool hit = false;
 
     (void)opaque;
 
@@ -375,10 +378,28 @@ static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
         return XGRID_STATUS_OK;
     }
 
+    cache_directory = xgrid_media_cache_default_directory();
+    if (cache_directory != NULL) {
+        json = xgrid_media_cache_lookup(cache_directory, command->text);
+        hit = json != NULL;
+        g_free(cache_directory);
+        if (hit) {
+            result->text = json;
+            result->release = g_free;
+            result->release_opaque = json;
+            return XGRID_STATUS_OK;
+        }
+    }
+
     if (!xgrid_media_probe_path(command->text, &info, error, sizeof(error))) {
         json = xgrid_media_error_to_json(error, NULL);
     } else {
         json = xgrid_media_info_to_json(&info, NULL);
+        cache_directory = xgrid_media_cache_default_directory();
+        if (cache_directory != NULL) {
+            (void)xgrid_media_cache_store(cache_directory, command->text, json);
+            g_free(cache_directory);
+        }
     }
 
     result->text = json;

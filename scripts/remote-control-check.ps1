@@ -171,6 +171,18 @@ try {
         }
     }
 
+    $media = Send "MEDIA PROBE $(Encode $discPath)"
+    if (-not $media.Ok) { throw "MEDIA PROBE failed: $($media.Payload)" }
+    $mediaJson = [Text.Encoding]::UTF8.GetString(
+        [Convert]::FromBase64String($media.Payload))
+    if (-not $mediaJson.Contains('"format"')) {
+        throw "MEDIA PROBE returned no format: $mediaJson"
+    }
+    $mediaAgain = Send "MEDIA PROBE $(Encode $discPath)"
+    if (-not $mediaAgain.Ok -or $mediaAgain.Payload -ne $media.Payload) {
+        throw 'the cached MEDIA PROBE result changed'
+    }
+
     foreach ($display in @(
             'DISPLAY FILTER 3',
             'DISPLAY FPS 60',

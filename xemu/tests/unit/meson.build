@@ -74,6 +74,9 @@ tests = {
     '../../xgrid-core/lifecycle/xgrid-lifecycle.c',
     '../../xgrid-core/events/xgrid-events.c',
   ],
+  'test-xgrid-media-cache': [
+    '../../xgrid-core/media/xgrid-media-cache.c',
+  ],
   'test-xgrid-settings': [
     '../../xgrid-core/settings/xgrid-settings.c',
     '../../xgrid-core/events/xgrid-events.c',

@@ -106,6 +106,7 @@ system_ss.add(files('memory/xgrid-memory.c'))
 system_ss.add(files(
   'media/xgrid-media.c',
   'media/xgrid-media-block.c',
+  'media/xgrid-media-cache.c',
   'media/xgrid-media-fatx.c',
 ))
 

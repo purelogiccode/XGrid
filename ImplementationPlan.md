@@ -655,12 +655,17 @@ fallback and a crash, without scraping stderr.
       `MemoryCardsViewModel`, `HeadlessRunner`, `SettingsViewModel` and the CLI
       onto E1/E2. The managed `XGrid.Xbe`/`XGrid.XboxFs` readers remain the test
       oracle.
-- [ ] **E4. Cache.** One content-addressed cache for probe results, keyed by
-      file size, timestamp and a header hash.
+- [x] **E4. Cache.** `media/xgrid-media-cache.c` stores successful probe JSON
+      under `<user cache>/xgrid/media`, keyed by file size, modification time
+      and a SHA-256 of the first 64 KiB. A hit returns before the block backend
+      opens; size, timestamp or header changes invalidate the entry, and failed
+      probes are not cached. A native test covers hits, both invalidation paths
+      and bad payloads.
 - [ ] **E5. Move media probing off the main loop (new).** `MEDIA PROBE` and
-      `MEDIA BROWSE` are MAIN commands, so a large CHD/ZAR probe stalls the
-      guest. Use the E4 cache and/or a worker with its own block graph; add a
-      timeout and a progress event. At minimum, document the stall.
+      `MEDIA BROWSE` are MAIN commands, so a first probe of a large CHD/ZAR
+      stalls the guest. The E4 cache makes repeats cheap, but a miss still
+      needs a worker with its own block graph, a timeout and a progress event.
+      At minimum, document the first-probe stall.
 
 **Acceptance:** no shell code path parses an ISO/XBE for product behavior; the
 oracle tests still compare both implementations.
@@ -747,7 +752,7 @@ vice versa; the check fails on a violation.
 | B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8 | B11, B12 |
 | C. Context/lifecycle | C1-C6 | - | - |
 | D. Events/logs | D1-D5 | - | - |
-| E. Media | E1, E2 | - | E3-E5 |
+| E. Media | E1, E2, E4 | - | E3, E5 |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | - | G1-G3, G5 | G4, G6 |
 | H. Release | H1, H3, H5, H6 | H4 | H2 |

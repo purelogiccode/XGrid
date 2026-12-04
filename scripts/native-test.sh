@@ -31,6 +31,7 @@ tests=(
     test-xgrid-lifecycle
     test-xgrid-settings
     test-xgrid-media
+    test-xgrid-media-cache
     test-xgrid-shaders
     test-xgrid-record-avi
     test-xgrid-record-mp4
