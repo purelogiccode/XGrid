@@ -322,8 +322,8 @@ trainers, achievement watchers, save editors and TAS tooling:
 
 Addresses are validated against RAM, so MMIO and device windows cannot be
 reached. The managed shell exposes the same calls through `ICoreMemory`; the
-control channel does not carry guest memory, so this remains an in-process
-feature.
+control channel carries chunked reads and writes, so guest memory works in both
+hosting modes.
 
 `sys.mem_limit` also gains an experimental `256` value. The core maps the enum
 explicitly to 64, 128 or 256 MB, so all three use the same machine path; 256 MB

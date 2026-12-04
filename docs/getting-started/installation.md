@@ -33,9 +33,8 @@ Every release tree also contains the license set, a `VERSION` file,
 > **Platform note.** Windows x64 and ARM64 have the full shell integration. The
 > Linux archives/AppImages and the macOS app bundle the standalone core, which
 > presents and reads input through SDL in its own window. Save states,
-> pause/step, speed and live disc swap work through the local control channel in
-> both hosting modes. Video/input recording, instant replay and guest memory
-> still need the Windows in-process core.
+> pause/step, speed, live disc swap, video/input recording, instant replay and
+> guest memory work through the local control channel in both hosting modes.
 
 ## Verify the download
 

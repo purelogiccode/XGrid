@@ -268,10 +268,12 @@ When `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` are set, `xemu_run()` calls
 `xgrid_core_standalone_started()` and `xgrid_control_start()`. The channel binds
 `127.0.0.1` on a random port, writes the port to the named file and accepts one
 token-authenticated client. It reuses the in-process ABI for pause/step, speed,
-fullscreen, snapshots, disc changes and memory units, so both hosting modes
-share one implementation. The shell deletes stale port files at launch and the core
-removes the file when it stops. Video/input recording and guest memory still use
-the in-process ABI.
+fullscreen, snapshots, disc changes, memory units, recording, instant replay,
+input recording and guest memory, so both hosting modes share one
+implementation. The shell deletes stale port files at launch and the core
+removes the file when it stops. The channel carries no picture: recording and
+screenshots sample the core's own frame, and guest-memory transfers are chunked
+and range-checked by the core.
 
 ### Save states
 

@@ -40,11 +40,10 @@ Windows in-process core.
 
 ## Can I record video or save an instant replay?
 
-Yes, with in-process core hosting on Windows. Press `F9` to start or stop an
-MP4 video recording (MJPEG AVI without x264) and `Ctrl+F9` to save the last
-moments from the core's replay buffer. Files go to `<data>/recordings/`.
-Recording includes the core's audio and needs the in-process core because
-the shell never receives the picture. See
+Yes, in both hosting modes. Press `F9` to start or stop an MP4 video recording
+(MJPEG AVI without x264) and `Ctrl+F9` to save the last moments from the core's
+replay buffer. Files go to `<data>/recordings/`. Recording includes the core's
+audio; the core samples its own picture and the shell never receives it. See
 [Video recording and instant replay](../guides/recording.md).
 
 Input recording is separate: **Emulation > Record Input...** captures the pad
@@ -157,8 +156,8 @@ default with a warning in **Activity**.
 ## Do save states work in the separate process?
 
 Yes. The shell reaches the same snapshot store through the core's local control
-channel on Windows, Linux and macOS. Video/input recording, instant replay and
-guest memory access still need in-process hosting.
+channel on Windows, Linux and macOS. Recording, instant replay, input recording
+and guest memory also travel over the same channel.
 
 ## Where are save states stored?
 

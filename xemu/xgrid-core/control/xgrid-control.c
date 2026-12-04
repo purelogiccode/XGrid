@@ -31,6 +31,7 @@
 #include "../context/xgrid-context.h"
 #include "../events/xgrid-events.h"
 #include "../media/xgrid-media.h"
+#include "../record/xgrid-record.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -604,6 +605,247 @@ static bool control_media_command(ControlClient *client, char **parts,
     return ok;
 }
 
+static bool control_parse_u32(const char *text, uint32_t maximum,
+                              uint32_t *value)
+{
+    char *end = NULL;
+    guint64 parsed;
+
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+
+    parsed = g_ascii_strtoull(text, &end, 10);
+    if (end == text || *end != '\0' || parsed > maximum) {
+        return false;
+    }
+
+    *value = (uint32_t)parsed;
+    return true;
+}
+
+static char *control_decode_path(const char *text)
+{
+    char *path = control_decode_arg(text);
+
+    if (path == NULL || path[0] == '\0') {
+        g_free(path);
+        return NULL;
+    }
+
+    return path;
+}
+
+static bool control_record_command(ControlClient *client, char **parts,
+                                   int count)
+{
+    if (count == 2 && strcmp(parts[1], "STOP") == 0) {
+        return control_run(client, XGRID_CMD_RECORD_STOP, 0, NULL, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return control_run(client, XGRID_CMD_RECORD_STATUS, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return control_run(client, XGRID_CMD_RECORD_ERROR, 0, NULL, NULL,
+                           CONTROL_RESULT_STRING);
+    }
+    if (count == 2 && strcmp(parts[1], "EXTENSION") == 0) {
+        return control_run(client, XGRID_CMD_RECORD_EXTENSION, 0, NULL, NULL,
+                           CONTROL_RESULT_STRING);
+    }
+    if (count == 5 && strcmp(parts[1], "START") == 0) {
+        uint32_t fps;
+        uint32_t quality;
+        int32_t args[2];
+        char *path = control_decode_path(parts[2]);
+        bool ok;
+
+        if (!control_parse_u32(parts[3], XGRID_RECORD_MAX_FPS, &fps) ||
+            fps < 1 || !control_parse_u32(parts[4], 100, &quality) ||
+            quality < 1 || path == NULL) {
+            g_free(path);
+            return control_write_error(client, -2);
+        }
+
+        args[0] = (int32_t)fps;
+        args[1] = (int32_t)quality;
+        ok = control_run(client, XGRID_CMD_RECORD_START, 2, args, path,
+                         CONTROL_RESULT_PLAIN);
+        g_free(path);
+        return ok;
+    }
+
+    return control_write_error(client, -2);
+}
+
+static bool control_replay_command(ControlClient *client, char **parts,
+                                   int count)
+{
+    if (count == 2 && strcmp(parts[1], "STOP") == 0) {
+        return control_run(client, XGRID_CMD_REPLAY_STOP, 0, NULL, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return control_run(client, XGRID_CMD_REPLAY_STATUS, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "COUNT") == 0) {
+        return control_run(client, XGRID_CMD_REPLAY_COUNT, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
+    }
+    if (count == 5 && strcmp(parts[1], "START") == 0) {
+        uint32_t seconds;
+        uint32_t fps;
+        uint32_t quality;
+        int32_t args[3];
+
+        if (!control_parse_u32(parts[2], XGRID_REPLAY_MAX_SECONDS, &seconds) ||
+            seconds < 1 ||
+            !control_parse_u32(parts[3], XGRID_RECORD_MAX_FPS, &fps) ||
+            fps < 1 || !control_parse_u32(parts[4], 100, &quality) ||
+            quality < 1) {
+            return control_write_error(client, -2);
+        }
+
+        args[0] = (int32_t)seconds;
+        args[1] = (int32_t)fps;
+        args[2] = (int32_t)quality;
+        return control_run(client, XGRID_CMD_REPLAY_START, 3, args, NULL,
+                           CONTROL_RESULT_PLAIN);
+    }
+    if (count == 3 && strcmp(parts[1], "SAVE") == 0) {
+        char *path = control_decode_path(parts[2]);
+        bool ok;
+
+        if (path == NULL) {
+            return control_write_error(client, -2);
+        }
+
+        ok = control_run(client, XGRID_CMD_REPLAY_SAVE, 0, NULL, path,
+                         CONTROL_RESULT_PLAIN);
+        g_free(path);
+        return ok;
+    }
+
+    return control_write_error(client, -2);
+}
+
+static bool control_input_command(ControlClient *client, char **parts,
+                                  int count)
+{
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return control_run(client, XGRID_CMD_INPUT_ERROR, 0, NULL, NULL,
+                           CONTROL_RESULT_STRING);
+    }
+
+    if (count >= 3 && strcmp(parts[1], "RECORD") == 0) {
+        if (count == 3 && strcmp(parts[2], "STOP") == 0) {
+            return control_run(client, XGRID_CMD_INPUT_RECORD_STOP, 0, NULL,
+                               NULL, CONTROL_RESULT_PLAIN);
+        }
+        if (count == 3 && strcmp(parts[2], "STATE") == 0) {
+            return control_run(client, XGRID_CMD_INPUT_RECORD_STATE, 0, NULL,
+                               NULL, CONTROL_RESULT_INT);
+        }
+        if (count == 4 && strcmp(parts[2], "START") == 0) {
+            char *path = control_decode_path(parts[3]);
+            bool ok;
+
+            if (path == NULL) {
+                return control_write_error(client, -2);
+            }
+            ok = control_run(client, XGRID_CMD_INPUT_RECORD_START, 0, NULL,
+                             path, CONTROL_RESULT_PLAIN);
+            g_free(path);
+            return ok;
+        }
+    }
+
+    if (count >= 3 && strcmp(parts[1], "PLAY") == 0) {
+        if (count == 3 && strcmp(parts[2], "STOP") == 0) {
+            return control_run(client, XGRID_CMD_INPUT_PLAY_STOP, 0, NULL,
+                               NULL, CONTROL_RESULT_PLAIN);
+        }
+        if (count == 3 && strcmp(parts[2], "STATE") == 0) {
+            return control_run(client, XGRID_CMD_INPUT_PLAY_STATE, 0, NULL,
+                               NULL, CONTROL_RESULT_INT);
+        }
+        if (count == 4 && strcmp(parts[2], "START") == 0) {
+            char *path = control_decode_path(parts[3]);
+            bool ok;
+
+            if (path == NULL) {
+                return control_write_error(client, -2);
+            }
+            ok = control_run(client, XGRID_CMD_INPUT_PLAY_START, 0, NULL, path,
+                             CONTROL_RESULT_PLAIN);
+            g_free(path);
+            return ok;
+        }
+    }
+
+    return control_write_error(client, -2);
+}
+
+static bool control_memory_command(ControlClient *client, char **parts,
+                                   int count)
+{
+    if (count == 2 && strcmp(parts[1], "SIZE") == 0) {
+        return control_run(client, XGRID_CMD_MEMORY_SIZE, 0, NULL, NULL,
+                           CONTROL_RESULT_INT);
+    }
+
+    if (count == 4 && strcmp(parts[1], "READ") == 0) {
+        uint32_t address;
+        uint32_t size;
+        int32_t args[2];
+
+        if (!control_parse_u32(parts[2], UINT32_MAX, &address) ||
+            !control_parse_u32(parts[3], XGRID_MEMORY_MAX_TRANSFER, &size) ||
+            size == 0) {
+            return control_write_error(client, -2);
+        }
+
+        args[0] = (int32_t)address;
+        args[1] = (int32_t)size;
+        return control_run(client, XGRID_CMD_MEMORY_READ, 2, args, NULL,
+                           CONTROL_RESULT_DATA);
+    }
+
+    if (count == 4 && strcmp(parts[1], "WRITE") == 0) {
+        uint32_t address;
+        int32_t args[1];
+
+        if (!control_parse_u32(parts[2], UINT32_MAX, &address)) {
+            return control_write_error(client, -2);
+        }
+
+        args[0] = (int32_t)address;
+        return control_run(client, XGRID_CMD_MEMORY_WRITE, 1, args, parts[3],
+                           CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 4 && strcmp(parts[1], "HASH") == 0) {
+        uint32_t address;
+        uint32_t size;
+        int32_t args[2];
+
+        if (!control_parse_u32(parts[2], UINT32_MAX, &address) ||
+            !control_parse_u32(parts[3], UINT32_MAX, &size) || size == 0) {
+            return control_write_error(client, -2);
+        }
+
+        args[0] = (int32_t)address;
+        args[1] = (int32_t)size;
+        return control_run(client, XGRID_CMD_MEMORY_HASH, 2, args, NULL,
+                           CONTROL_RESULT_DATA);
+    }
+
+    return control_write_error(client, -2);
+}
+
 static bool control_command(ControlClient *client, char *line)
 {
     char **parts = g_strsplit(line, " ", 7);
@@ -678,6 +920,14 @@ static bool control_command(ControlClient *client, char *line)
         keep_going = control_disc_command(client, parts, count);
     } else if (strcmp(parts[0], "MEDIA") == 0) {
         keep_going = control_media_command(client, parts, count);
+    } else if (strcmp(parts[0], "RECORD") == 0) {
+        keep_going = control_record_command(client, parts, count);
+    } else if (strcmp(parts[0], "REPLAY") == 0) {
+        keep_going = control_replay_command(client, parts, count);
+    } else if (strcmp(parts[0], "INPUT") == 0) {
+        keep_going = control_input_command(client, parts, count);
+    } else if (strcmp(parts[0], "MEMORY") == 0) {
+        keep_going = control_memory_command(client, parts, count);
     } else if (strcmp(parts[0], "XMU") == 0) {
         keep_going = control_xmu_command(client, parts, count);
     } else if (strcmp(parts[0], "SCREENSHOT") == 0 && count == 1) {

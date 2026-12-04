@@ -128,8 +128,9 @@ recording (MJPEG AVI without x264); the same command stops it. Press `Ctrl+F9`
 or use **View → Save Instant Replay** to write the last 30 seconds from the
 core's replay buffer. Files go to `<data>/recordings/`.
 
-Recording and instant replay need in-process hosting because the shell never
-receives the picture. The recording includes the core's mixed audio. See
+Recording and instant replay work in both hosting modes because the core
+samples its own picture; the shell never receives it. The recording includes
+the core's mixed audio. See
 [Video recording and instant replay](recording.md).
 
 Use **Emulation > Record Input...** to capture the pad stream for replay over a

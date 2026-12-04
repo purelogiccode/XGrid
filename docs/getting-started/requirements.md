@@ -8,7 +8,7 @@ This page lists what XGrid needs to run. For building XGrid itself, see
 | Item | Requirement |
 | --- | --- |
 | **Windows** | Windows 10 or 11, x64 or ARM64. Use the per-user installer or the portable archive. This is the fully integrated target; ARM64 is tested on Windows 11. |
-| **Linux** | Linux x64 or ARM64. The portable bundle and AppImage carry the standalone core, which presents in its own SDL window. Pause/step, speed, save states and live disc swap reach the core through the local control channel; video/input recording, instant replay, guest memory and core-side screenshots still need the Windows in-process core. |
+| **Linux** | Linux x64 or ARM64. The portable bundle and AppImage carry the standalone core, which presents in its own SDL window. Pause/step, speed, save states, live disc swap, video/input recording, instant replay, guest memory and core-side screenshots reach the core through the local control channel. |
 | **macOS** | macOS 12 or newer on Apple Silicon. Use the DMG. The core runs in its own SDL window; macOS Intel is not supported. |
 | **CPU** | A modern x64 or ARM64 processor. QEMU TCG is CPU-intensive; faster single-core performance matters most. |
 | **GPU** | An OpenGL-capable GPU with current drivers. Vulkan is offered only when the core build includes it. |

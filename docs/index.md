@@ -30,7 +30,7 @@ change next.
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 application with Library, automatic game view, Settings, Activity and About pages; localizable in nine languages |
-| **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states, disc changes and memory units |
+| **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states, disc changes, memory units, recording, instant replay, input recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
@@ -38,7 +38,7 @@ change next.
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
-| **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the in-process ABI, plus core-side input recording and replay |
+| **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the in-process ABI or the control channel, plus core-side input recording and replay in both hosting modes |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
@@ -153,8 +153,9 @@ promise that every Xbox disc will boot.
 
 Known limitations:
 
-- Save states, pause/step, speed, live disc swap and memory-unit attach/eject use the control channel in both hosting modes. Video/input recording, instant replay and guest memory still need the in-process core.
-  Fast-forward works in both hosting modes on Windows.
+- Save states, pause/step, speed, live disc swap, memory units, video/input
+  recording, instant replay and guest memory use the control channel in both
+  hosting modes. Fast-forward works in both hosting modes on Windows.
 - Network play is for two-player Xbox System Link or a two-cabinet Chihiro link;
   it is not Xbox Live. Three- or four-cabinet Chihiro links remain LAN/direct
   only.

@@ -96,6 +96,48 @@ typedef enum XGridCommandId {
      * entry indices from the previous listing; returns the browse JSON.
      */
     XGRID_CMD_MEDIA_BROWSE = 61,
+    /** text: destination path; args: fps, quality. */
+    XGRID_CMD_RECORD_START = 70,
+    /** Stops and finalizes the live recording. */
+    XGRID_CMD_RECORD_STOP = 71,
+    /** value is 1 while a live recording is active. */
+    XGRID_CMD_RECORD_STATUS = 72,
+    /** Returns the last recording/replay error in the result text. */
+    XGRID_CMD_RECORD_ERROR = 73,
+    /** Returns the container extension ("mp4" or "avi") in the result text. */
+    XGRID_CMD_RECORD_EXTENSION = 74,
+    /** args: seconds, fps, quality. */
+    XGRID_CMD_REPLAY_START = 75,
+    /** Drops the replay ring. */
+    XGRID_CMD_REPLAY_STOP = 76,
+    /** value is 1 while the replay ring is collecting frames. */
+    XGRID_CMD_REPLAY_STATUS = 77,
+    /** Returns the number of encoded frames in the ring. */
+    XGRID_CMD_REPLAY_COUNT = 78,
+    /** text: destination path. */
+    XGRID_CMD_REPLAY_SAVE = 79,
+    /** text: destination `.xgin` path. */
+    XGRID_CMD_INPUT_RECORD_START = 80,
+    /** Stops and finalizes input recording. */
+    XGRID_CMD_INPUT_RECORD_STOP = 81,
+    /** value is 1 while input recording is active. */
+    XGRID_CMD_INPUT_RECORD_STATE = 82,
+    /** text: `.xgin` path. */
+    XGRID_CMD_INPUT_PLAY_START = 83,
+    /** Stops input replay. */
+    XGRID_CMD_INPUT_PLAY_STOP = 84,
+    /** Returns XGridInputPlayState (0 idle, 1 playing, 2 finished). */
+    XGRID_CMD_INPUT_PLAY_STATE = 85,
+    /** Returns the last input recording/replay error in the result text. */
+    XGRID_CMD_INPUT_ERROR = 86,
+    /** Returns the guest RAM size in the result value. */
+    XGRID_CMD_MEMORY_SIZE = 90,
+    /** args: address, size; returns the bytes in the result data. */
+    XGRID_CMD_MEMORY_READ = 91,
+    /** args: address; text: base64 bytes. */
+    XGRID_CMD_MEMORY_WRITE = 92,
+    /** args: address, size; returns the FNV hash in the result value. */
+    XGRID_CMD_MEMORY_HASH = 93,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

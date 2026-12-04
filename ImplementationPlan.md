@@ -7,10 +7,11 @@ core modernization checkpoints. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** the recording hook, dependency gate, provenance records,
-> shared-memory ordering and build cleanup are in. The remaining high-leverage
-> work is the command-scratch refactor (2.7), the dead thumbnail/overlay paths
-> (2.10), protocol closure (A3/A10/A11) and the upstream nv2a port (3.5).
+> **Current focus:** recording, the remote recording/memory commands, the
+> dependency and provenance gates, shared-memory ordering, the ABI handshake and
+> the first NV2A upstream port are in. The remaining high-leverage work is the
+> command-scratch refactor (2.7), the dead overlay/test-reader paths (2.10), the
+> last flat ABI exports (A3) and the larger renderer ports (3.5).
 
 ## 0. How the product is put together
 
@@ -129,9 +130,11 @@ selective port is tracked in section 3.5.
 - [x] Vulkan and GL caches on disk, per title, with atomic writes and a global
       budget.
 - [x] Guest memory access: RAM-only physical read/write and a polling FNV hash
-      through the in-process ABI, a 1 MiB transfer limit and range validation.
+      through the in-process ABI or the control channel, a 1 MiB transfer limit
+      and range validation.
 - [x] Per-title patch engine: user JSON patch files keyed by XBE title ID and
-      certificate version, applied once through the guest memory ABI.
+      certificate version, applied once through the guest memory API in either
+      hosting mode.
 - [x] Core-side recording, recording audio muxing and instant replay were
       implemented; the render hook was lost with the ImGui removal and is
       section 2.1. Do not mark recording end-to-end until 2.1 lands.
@@ -492,10 +495,11 @@ transport is a codec over the same dispatcher.
 - [~] **A3. In-process transport.** `xgrid_core_command(request, response)` plus
       a small lifecycle set (`start`, `stop`, `join`) is the target. Keep the
       old exports as thin shims for one release.
-      *Status:* **not complete.** The header exports 67 functions while the
-      protocol has 34 commands. Recording, replay, input recording, guest
-      memory, presentation filters, crash directory, event callback and
-      `get_stats_ex` are still flat exports. Finish the migration, update
+      *Status:* **not complete.** The header exports 68 functions. Recording,
+      replay, input recording, guest memory, snapshots, disc, XMU and media now
+      have command IDs; the remaining flat-only surface is presentation
+      filters, crash directory, event callback, `get_stats_ex` and the
+      in-process memory fast path. Finish the migration, update
       `abi-baseline.json`, and then delete the shims.
 - [x] **A4. Loopback transport.** `xgrid-control.c` decodes text lines into A2
       requests instead of its own `strcmp` ladder. Token handshake and port
@@ -524,18 +528,18 @@ transport is a codec over the same dispatcher.
       whose layout is newer than the shell understands and treats a missing
       export as an older core. `xgrid_core_version()` remains the release
       string, not the ABI contract.
-- [ ] **A11. Remote recording, replay, input recording and guest memory (new).**
-      Add command IDs and a binary request/response field so the separate-
-      process host can implement `ICoreRecorder`, `ICoreInputRecording` and
-      `ICoreMemory`. Today `XemuCoreProcess.Recorder` and `InputRecording`
-      return `null`, so those features only exist in the single-use in-process
-      host. Chunk memory transfers to fit the 16 KiB control line or add a
-      length-prefixed binary frame.
+- [x] **A11. Remote recording, replay, input recording and guest memory (new).**
+      Added `RECORD`, `REPLAY`, `INPUT` and `MEMORY` commands. The separate-
+      process host now implements `ICoreRecorder`, `ICoreInputRecording` and
+      `ICoreMemory`; memory transfers are chunked into 8 KiB requests so they
+      fit the 16 KiB control line, and the core validates every range. The
+      remote path is covered by `CoreControlClientTests` and a live
+      `XGridCore.exe` probe.
 
 **Acceptance:** pause/step/speed, snapshots, disc change, memory units,
-screenshots and stats work over the in-process and TCP transports with one
-implementation; no new environment variable or transport is needed for a new
-feature.
+screenshots, stats, recording, instant replay, input recording and guest memory
+work over the in-process and TCP transports with one implementation; no new
+environment variable or transport is needed for a new feature.
 
 #### B. Renderer-neutral frame sink
 
@@ -729,7 +733,7 @@ vice versa; the check fails on a violation.
 
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
-| A. Protocol | A1, A2, A4, A5, A7-A10 | A3 | A6 (optional HTTP), A11 |
+| A. Protocol | A1, A2, A4, A5, A7-A11 | A3 | A6 (optional HTTP) |
 | B. Frame sink | B1-B3, B6, B7, B9 | B4, B5, B8, B10 | B11, B12 |
 | C. Context/lifecycle | C1-C5 | C6 | - |
 | D. Events/logs | D1-D5 | - | - |
@@ -756,7 +760,9 @@ screenshot comparison are already in the product path.
 ### 3.4 Current core state
 
 - One native core, two hosts: in-process DLL and separate process, one command
-  registry and one event ring.
+  registry and one event ring. Both expose playback, snapshots, disc, memory
+  units, recording, replay, input recording and guest memory; the separate
+  process chunks memory transfers into 8 KiB requests.
 - `xemu_run()` is a thin adapter over parse/configure/create/run/stop; the host
   callbacks still live in `ui/xemu.c`.
 - Presentation is renderer-neutral and windowed. A Vulkan launch initializes no
@@ -1066,15 +1072,18 @@ than by release. Effort is S (days), M (weeks) or L (months).
 ### 5.2 Foundation
 
 - [x] **Guest memory access (M)** - RAM-only physical read/write and a polling
-      FNV hash through the in-process ABI; 1 MiB transfer limit and range
-      validation. The shell exposes `ICoreMemory`.
+      FNV hash; 1 MiB transfer limit and range validation. The shell exposes
+      `ICoreMemory` in both hosting modes; the control channel chunks transfers
+      into 8 KiB requests.
 - [x] **Per-title patch engine (M)** - user JSON patch files keyed by XBE title
-      ID and optional certificate version, applied once through the memory ABI.
+      ID and optional certificate version, applied once through the memory API
+      in either hosting mode.
 - [x] **Cross-platform control channel (M)** - token-authenticated loopback TCP
-      for pause/step, speed, snapshots, disc swap and memory units on Windows,
-      Linux and macOS. The core writes its bound port; the shell maps the
-      channel onto `ICorePlayback`, `ISaveStateService`, `ICoreDiscs` and
-      `ICoreMemoryCards`.
+      for pause/step, speed, snapshots, disc swap, memory units, recording,
+      instant replay, input recording and guest memory on Windows, Linux and
+      macOS. The core writes its bound port; the shell maps the channel onto
+      `ICorePlayback`, `ISaveStateService`, `ICoreDiscs`, `ICoreMemoryCards`,
+      `ICoreRecorder`, `ICoreInputRecording` and `ICoreMemory`.
 - [x] **XMU save manager (M)** - attach/detach/list through a queued ABI, live
       in both hosting modes and persisted through `[input.peripherals.*]`. The
       Memory cards page creates blank 8 MB FATX cards, lists them per slot, and
@@ -1182,8 +1191,7 @@ thread without a matching win.
 ### 5.6 Backlog order
 
 Before new features, close the remaining Vulkan gaps (a dedicated deterministic
-parity scene and the macOS portability work) and finish the A3/A10/A11 protocol
-work. When the goal is frame time rather than a new feature, diagnostics v2 is
+parity scene and the macOS portability work) and finish the A3 protocol work. When the goal is frame time rather than a new feature, diagnostics v2 is
 shipped; run the rest of 5.5 next: surface-to-texture, deferred ZPASS and state
 pruning. Cache hygiene can land in parallel; async pipeline compilation and the
 two research items wait for measurements.
@@ -1317,9 +1325,10 @@ one logical change with tests, docs and provenance.
 4. **Core reliability.** Fix the MAIN dispatch timeout, the display/input
    memory ordering, the command scratch, the ZAR bounds and the embed-safe GL
    context.
-5. **Protocol closure.** Finish A3 and add the remote recording/memory/input
-   commands (A11); the ABI handshake (A10) is done, so the separate process
-   then has the same feature set as the in-process host.
+5. **Protocol closure.** Finish A3; the ABI handshake (A10) and the remote
+   recording/memory/input commands (A11) are done, so the separate process has
+   the same feature set as the in-process host. The remaining work is folding
+   the last flat exports into the dispatcher and deleting the shims.
 6. **Vulkan closure.** The macOS portability gaps (B11) and the deterministic
    parity scene/CI (B12); re-run explicit synchronization validation on
    Windows, Linux X11/Wayland and macOS.

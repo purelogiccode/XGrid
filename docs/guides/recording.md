@@ -5,9 +5,10 @@ the core encodes H.264 and writes a standard MP4 file; a build without x264
 falls back to MJPEG AVI 1.0. The shell only chooses the file name and settings;
 it never receives, copies or re-encodes the picture.
 
-Recording and instant replay need **in-process core hosting**. A separate core
-process does not expose the live ABI, so the commands report that the feature is
-unavailable rather than falling back to a shell-side capture.
+Recording and instant replay work in **both hosting modes**. The core always
+captures its own picture; a separate core process receives only the destination
+path and settings over the local control channel. There is no shell-side
+capture.
 
 ## Record a video
 
@@ -96,7 +97,7 @@ over the sampled picture.
 
 | Symptom | Check |
 | --- | --- |
-| **Record** does nothing | Recording needs in-process hosting. Check **Settings > System > Core hosting**. |
+| **Record** does nothing | Check the Activity log for a recorder error; the core must be running and the destination folder writable. |
 | The button is disabled | No console is running, or the core build does not export the recording ABI. |
 | A recording stops by itself | The game changed resolution, the disk is full, or an AVI fallback build reached its 4 GiB limit. The Activity log names the reason. |
 | `Ctrl+F9` reports an empty replay | Instant replay is off, the console just started (the ring has no frames yet), or the core is paused. |

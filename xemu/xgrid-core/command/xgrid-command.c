@@ -21,7 +21,7 @@
 
 #include <string.h>
 
-#define XGRID_COMMAND_MAX (64u)
+#define XGRID_COMMAND_MAX (128u)
 /* A queued MAIN command must not outlive the loop that runs it. */
 #define XGRID_COMMAND_TIMEOUT_MS 5000
 

@@ -63,9 +63,10 @@ The shell waits until the running core reports the matching title and has
 presented about 60 frames, then applies the writes once. If the library cannot
 inspect an image (for example a format without an XBE reader), the core's
 reported title id is used for matching; version-specific files then need an
-inspectable image. Patches need in-process core hosting; separate-process runs
-have no memory control channel yet. A title that rewrites the patched area later
-can be restarted to apply the patch again.
+inspectable image. Patches work in both hosting modes: the shell writes through
+the core's memory API, which is local in-process and chunked over the control
+channel in a separate process. A title that rewrites the patched area later can
+be restarted to apply the patch again.
 
 ## Safety
 

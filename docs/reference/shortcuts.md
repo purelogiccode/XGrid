@@ -19,12 +19,11 @@
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page only) |
 
-`P`, `F10`, `F6`, `F7`, `Space`, fullscreen and live disc swap work in both
-hosting modes; the separate process reaches them through the local control
-channel. Video/input recording and instant replay need in-process core hosting.
-Screenshots work in both modes, but only the in-process core writes them from its
-own picture. `Space` is ignored while a text field has focus, so it can still
-type a space.
+`P`, `F10`, `F6`, `F7`, `Space`, fullscreen, live disc swap, recording,
+instant replay, input recording and guest memory work in both hosting modes; the
+separate process reaches them through the local control channel. Screenshots
+work in both modes, and the core always writes them from its own picture.
+`Space` is ignored while a text field has focus, so it can still type a space.
 
 The core's game window also handles `F11` itself when it has focus, so the
 shortcut leaves fullscreen without returning to the shell first.

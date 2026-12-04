@@ -485,17 +485,20 @@ Commands are LF-terminated text lines; string arguments and error text use
 base64 so paths and names need no escaping. The channel decodes each line into
 the same command dispatcher as the in-process shell for pause/resume, frame
 step, speed, snapshot save/load/delete/refresh/status/list, disc
-load/eject/status, `MEDIA PROBE`/`MEDIA BROWSE`, `CONFIG` and `EVENTS`. It is
-not a second emulation path and carries no picture or guest memory. `CONFIG`
-returns the effective settings JSON; `CONFIG SET key=value` selects the command
-layer and `CONFIG RESET [key]` clears it, falling back to the environment,
-TOML or default.
+load/eject/status, `MEDIA PROBE`/`MEDIA BROWSE`, `RECORD`, `REPLAY`, `INPUT`,
+`MEMORY`, `CONFIG` and `EVENTS`. It is not a second emulation path and never
+carries the picture; recording and screenshots sample the core's own frame, and
+guest-memory reads and writes are chunked into 8 KiB requests. `CONFIG` returns
+the effective settings JSON; `CONFIG SET key=value` selects the command layer
+and `CONFIG RESET [key]` clears it, falling back to the environment, TOML or
+default.
 
 The core's `xgrid_core_standalone_started()` marks a standalone run as live for
 those ABI calls; `xgrid_core_standalone_stopped()` clears it at shutdown. The
 shell's `XemuCoreProcess` maps the channel onto `ICorePlayback`,
-`ISaveStateService` and `ICoreDiscs`, so `MainWindowViewModel` does not branch on
-hosting mode. Video/input recording and guest memory remain in-process-only.
+`ISaveStateService`, `ICoreDiscs`, `ICoreMemoryCards`, `ICoreRecorder`,
+`ICoreInputRecording` and `ICoreMemory`, so `MainWindowViewModel` does not
+branch on hosting mode.
 
 `system/vl.c` builds an `XboxEEPROMProfile` from `sys.eeprom.region`,
 `sys.eeprom.language` and `sys.eeprom.video_standard`. A new EEPROM is generated

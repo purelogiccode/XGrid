@@ -86,11 +86,12 @@ saving.
 | --- | --- |
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
-| **Core hosting** | **In-process (recommended)** loads the core library into the shell and enables save states, pause/step, speed, disc swap, core-side screenshots, video/input recording and guest memory. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches pause/step, speed, save states and disc changes through a local control channel. The in-process library is Windows-only; the control channel works on every host. |
+| **Core hosting** | **In-process (recommended)** loads the core library into the shell with lower overhead and enables live presentation-filter and colour changes. It hosts one machine per shell; later launches fall back to a separate process until XGrid restarts. **Separate process** can start a new machine every time, isolates a core crash, and reaches playback, save states, disc changes, memory units, recording, instant replay, input recording and guest memory through the local control channel. The in-process library is Windows-only; the control channel works on every host. |
 
-> In-process hosting is still needed for video/input recording, instant replay,
-> guest memory access and live presentation-filter/colour changes. On Linux and
-> macOS the core always runs as a separate process with its own window.
+> In-process hosting is still needed for live presentation-filter, colour and
+> pacing changes. Recording, replay, input recording and guest memory work in
+> both modes. On Linux and macOS the core always runs as a separate process with
+> its own window.
 
 ## Graphics
 
@@ -192,7 +193,7 @@ Per-title patches:
   `patches` folder and opens from **Patches folder**.
 - Files match by XBE title ID and an optional certificate version; see
   [Per-title patches](patches.md).
-- Patches need in-process core hosting.
+- Patches work in both hosting modes.
 
 ## Library
 

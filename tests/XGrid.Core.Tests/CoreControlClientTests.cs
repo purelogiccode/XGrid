@@ -138,6 +138,194 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
+    public void RemoteRecorder_UsesRecordAndReplayCommands()
+    {
+        const string token = "0123456789abcdef";
+        const string recordPath = @"C:\captures\game.mp4";
+        const string replayPath = @"C:\captures\replay.mp4";
+        string portFile = Path.Combine(_root, "control.port");
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                if (string.Equals(line, "RECORD EXTENSION", StringComparison.Ordinal))
+                {
+                    return "OK " + CoreControlClient.Encode("mp4");
+                }
+
+                if (string.Equals(line, "RECORD STATUS", StringComparison.Ordinal)
+                    || string.Equals(line, "REPLAY STATUS", StringComparison.Ordinal))
+                {
+                    return "OK 1";
+                }
+
+                if (string.Equals(line, "REPLAY COUNT", StringComparison.Ordinal))
+                {
+                    return "OK 42";
+                }
+
+                if (string.Equals(line, "RECORD ERROR", StringComparison.Ordinal))
+                {
+                    return "OK " + CoreControlClient.Encode(string.Empty);
+                }
+
+                if (string.Equals(
+                        line,
+                        "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80",
+                        StringComparison.Ordinal)
+                    || string.Equals(line, "RECORD STOP", StringComparison.Ordinal)
+                    || string.Equals(line, "REPLAY START 30 60 90", StringComparison.Ordinal)
+                    || string.Equals(
+                        line,
+                        "REPLAY SAVE " + CoreControlClient.Encode(replayPath),
+                        StringComparison.Ordinal)
+                    || string.Equals(line, "REPLAY STOP", StringComparison.Ordinal))
+                {
+                    return "OK";
+                }
+
+                return "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var recorder = new RemoteRecorder(client);
+
+        Assert.Equal("mp4", recorder.FileExtension);
+        Assert.True(recorder.IsRecording);
+        Assert.True(recorder.IsReplayActive);
+        Assert.Equal(42, recorder.ReplayFrameCount);
+        Assert.True(recorder.TryStart(recordPath, 30, 80, out string startProblem), startProblem);
+        recorder.Stop();
+        Assert.True(recorder.TryStartReplay(30, 60, 90, out string replayProblem), replayProblem);
+        Assert.True(recorder.TrySaveReplay(replayPath, out string saveProblem), saveProblem);
+        recorder.StopReplay();
+        Assert.Contains(
+            "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80",
+            received,
+            StringComparer.Ordinal);
+        Assert.Contains("REPLAY START 30 60 90", received, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void RemoteInputRecording_UsesInputCommands()
+    {
+        const string token = "0123456789abcdef";
+        const string inputPath = @"C:\captures\input.xgin";
+        string portFile = Path.Combine(_root, "control.port");
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                if (string.Equals(line, "INPUT RECORD STATE", StringComparison.Ordinal))
+                {
+                    return "OK 1";
+                }
+
+                if (string.Equals(line, "INPUT ERROR", StringComparison.Ordinal))
+                {
+                    return "OK " + CoreControlClient.Encode(string.Empty);
+                }
+
+                if (string.Equals(line, "INPUT PLAY STATE", StringComparison.Ordinal))
+                {
+                    return "OK 2";
+                }
+
+                if (string.Equals(
+                        line,
+                        "INPUT RECORD START " + CoreControlClient.Encode(inputPath),
+                        StringComparison.Ordinal)
+                    || string.Equals(line, "INPUT RECORD STOP", StringComparison.Ordinal)
+                    || string.Equals(
+                        line,
+                        "INPUT PLAY START " + CoreControlClient.Encode(inputPath),
+                        StringComparison.Ordinal)
+                    || string.Equals(line, "INPUT PLAY STOP", StringComparison.Ordinal))
+                {
+                    return "OK";
+                }
+
+                return "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var input = new RemoteInputRecording(client);
+
+        Assert.True(input.IsRecording);
+        Assert.True(input.IsPlaying);
+        Assert.True(input.IsFinished);
+        Assert.True(
+            input.TryStartRecording(inputPath, out string recordProblem),
+            recordProblem);
+        input.StopRecording();
+        Assert.True(
+            input.TryStartPlayback(inputPath, out string playProblem),
+            playProblem);
+        input.StopPlayback();
+        Assert.Contains(
+            "INPUT RECORD START " + CoreControlClient.Encode(inputPath),
+            received,
+            StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void RemoteMemory_UsesChunkedReadWriteAndHashCommands()
+    {
+        const string token = "0123456789abcdef";
+        const uint address = 0x00100000;
+        string portFile = Path.Combine(_root, "control.port");
+        byte[] payload = [1, 2, 3, 4, 5, 6, 7, 8];
+        byte[] hash = BitConverter.GetBytes(0x12345678u);
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                if (string.Equals(line, "MEMORY SIZE", StringComparison.Ordinal))
+                {
+                    return "OK 67108864";
+                }
+
+                if (string.Equals(
+                        line,
+                        "MEMORY READ " + address + " " + payload.Length,
+                        StringComparison.Ordinal))
+                {
+                    return "OK " + Convert.ToBase64String(payload);
+                }
+
+                if (string.Equals(
+                        line,
+                        "MEMORY WRITE " + address + " " + Convert.ToBase64String(payload),
+                        StringComparison.Ordinal)
+                    || string.Equals(line, "MEMORY HASH " + address + " 8", StringComparison.Ordinal))
+                {
+                    return string.Equals(line, "MEMORY HASH " + address + " 8", StringComparison.Ordinal)
+                        ? "OK " + Convert.ToBase64String(hash)
+                        : "OK";
+                }
+
+                return "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var memory = new RemoteMemory(client);
+
+        Assert.Equal(67108864u, memory.RamSize);
+        byte[] destination = new byte[payload.Length];
+        Assert.True(memory.TryRead(address, destination, out string readProblem), readProblem);
+        Assert.Equal(payload, destination);
+        Assert.True(memory.TryWrite(address, payload, out string writeProblem), writeProblem);
+        Assert.True(memory.TryHash(address, 8, out uint value, out string hashProblem), hashProblem);
+        Assert.Equal(0x12345678u, value);
+    }
+
+    [Fact]
     public void ClientExposesAnErrorStatusFromTheCore()
     {
         const string token = "0123456789abcdef";

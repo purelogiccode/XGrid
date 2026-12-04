@@ -50,7 +50,7 @@ and renderers.
 | Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
 | Console screenshots | Core-side on every host (ABI or control channel); the shell captures its whole window only when no console is running |
-| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture with in-process hosting; video recordings include the core's mixed audio |
+| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture in both hosting modes; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
 | macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, but the 3D path is blocked by MoltenVK portability features |
@@ -77,8 +77,8 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the fully integrated host** | In-process hosting, core-side video/input recording and guest memory are Windows-only. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
-| **Control-channel features** | Pause/step, speed, save states, disc changes and screenshots work in-process and in the separate process through the local control channel. Video/input recording, instant replay and guest memory access still require in-process hosting. |
+| **Windows is the fully integrated host** | In-process hosting is Windows-only. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
+| **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, instant replay, input recording and guest memory work in-process and in the separate process through the local control channel. |
 | **Separate-process presentation settings** | Presentation filters, colour/geometry and pacing are selected at launch through the generated configuration. Changing them live needs in-process hosting; pause/step, speed, snapshots and disc changes are live in both modes. |
 | **QEMU state is single-use in-process** | One machine per shell. A later launch falls back to a separate process until XGrid restarts. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |

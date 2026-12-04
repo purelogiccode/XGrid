@@ -94,10 +94,13 @@ a **reference oracle** for validation. They are not the product path.
 - Save states, pause/resume, frame step, fast-forward, disc swap, screenshots,
   H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay,
   core-side `.xgin` input recording/replay, and RAM-only guest memory
-  read/write/hash for tools use the same ABI.
+  read/write/hash for tools work through the in-process ABI or the control
+  channel.
 - QEMU's global state is single-use: the in-process core hosts one machine per
   shell. A later power-on falls back to the separate process with a log message
-  and a toast; restart XGrid to use in-process features again.
+  and a toast; restart XGrid to host in-process again. The separate process now
+  carries the same playback, snapshot, disc, memory-unit, recording, input and
+  guest-memory operations over the control channel.
 - A missing or unusable library falls back to the separate process with a log
   message.
 
@@ -124,11 +127,11 @@ a **reference oracle** for validation. They are not the product path.
 - The shell assigns the core process to a Windows job that kills it when the
   shell exits, so closing or crashing XGrid also closes the game window.
 - The core writes `xgrid.log` in its working directory.
-- Video/input recording and guest memory access still need the in-process core;
-  the control channel currently carries pause/step, speed, fullscreen,
-  snapshots, disc changes, memory units and screenshot requests. The window
-  command only queues a request; the core's window loop applies it on the
-  window thread.
+- Video/input recording, instant replay and guest memory also work over the
+  control channel: the core captures its own picture and pad stream, and memory
+  reads/writes are chunked and validated by the core. The channel carries no
+  picture. The window command only queues a request; the core's window loop
+  applies it on the window thread.
 
 ### Linux
 
@@ -142,10 +145,10 @@ core. The shell keeps the library, settings, logs, screenshots and recordings.
 
 Separate-window presentation covers Windows, Linux X11, Wayland and macOS. The
 Vulkan sink creates its surface from the SDL window for each host: Win32, X11,
-Wayland or a MoltenVK Metal layer. Pause/step, save states, speed, fullscreen
-and disc changes work through the control channel on Linux and macOS too;
-video/input recording and guest memory access remain in-process features. The
-macOS app uses the same separate-process path.
+Wayland or a MoltenVK Metal layer. Pause/step, save states, speed, fullscreen,
+disc changes, recording, instant replay, input recording and guest memory work
+through the control channel on Linux and macOS too. The macOS app uses the same
+separate-process path.
 
 On Unix, `RequestStop` sends `SIGTERM` when the control channel is unavailable,
 which QEMU handles as a shutdown request, so the core flushes storage instead of
@@ -320,10 +323,11 @@ random port, writes the port to the file and accepts one token-authenticated
 connection. Commands are LF-terminated lines; snapshot names, disc paths and
 error text use base64 so any path can be carried without escaping. The channel
 covers pause/resume, frame step, speed, snapshot save/load/delete/refresh/list,
-disc load/eject/status, media probe/browse, memory-unit attach/detach/status/path
-and screenshot requests. It never carries the picture or guest memory; a
-screenshot
-request only asks the core to write its own frame to its screenshot folder. The
+disc load/eject/status, media probe/browse, memory-unit attach/detach/status/path,
+recording, instant replay, input recording and guest memory, and screenshot
+requests. It never carries the picture; recording and screenshots ask the core
+to sample its own frame, and memory transfers are chunked and range-checked by
+the core. The
 port file is removed when the core stops; the token stays in the process
 environment and is not written to disk.
 

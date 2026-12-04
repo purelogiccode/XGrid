@@ -46,13 +46,6 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
-    public void SeparateProcess_HasNoGuestMemoryChannel()
-    {
-        using var core = new XemuCoreProcess(new XemuLaunchSettings { WorkingDirectory = _root });
-        Assert.Null(core.Memory);
-    }
-
-    [Fact]
     public void SeparateProcess_ExposesTheControlChannelServices()
     {
         using var core = new XemuCoreProcess(new XemuLaunchSettings { WorkingDirectory = _root });
@@ -60,8 +53,10 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.NotNull(core.SaveStates);
         Assert.NotNull(core.Playback);
         Assert.NotNull(core.Discs);
-        Assert.Null(core.Recorder);
-        Assert.Null(core.InputRecording);
+        Assert.NotNull(core.MemoryCards);
+        Assert.NotNull(core.Memory);
+        Assert.NotNull(core.Recorder);
+        Assert.NotNull(core.InputRecording);
     }
 
     [Fact]

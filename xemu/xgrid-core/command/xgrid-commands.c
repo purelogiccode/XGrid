@@ -450,6 +450,270 @@ static int xgrid_cmd_config_reset(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_record_start(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    (void)opaque;
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_record_start(command->text, command->args[0],
+                                                command->args[1]);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_record_stop(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    xgrid_core_record_stop();
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_record_status(void *opaque, const XGridCommand *command,
+                                   XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_record_is_active();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_record_error(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->text = xgrid_core_record_error();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_record_extension(void *opaque,
+                                      const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->text = xgrid_core_record_extension();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_replay_start(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_core_replay_start(command->args[0], command->args[1],
+                                            command->args[2]);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_replay_stop(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    xgrid_core_replay_stop();
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_replay_status(void *opaque, const XGridCommand *command,
+                                   XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_replay_is_active();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_replay_count(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_replay_frame_count();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_replay_save(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_replay_save(command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_record_start(void *opaque,
+                                        const XGridCommand *command,
+                                        XGridCommandResult *result)
+{
+    (void)opaque;
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_input_record_start(command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_record_stop(void *opaque,
+                                       const XGridCommand *command,
+                                       XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    xgrid_core_input_record_stop();
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_record_state(void *opaque,
+                                        const XGridCommand *command,
+                                        XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_input_record_state();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_play_start(void *opaque,
+                                      const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_core_input_play_start(command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_play_stop(void *opaque,
+                                     const XGridCommand *command,
+                                     XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    xgrid_core_input_play_stop();
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_play_state(void *opaque,
+                                      const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_core_input_play_state();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_error(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->text = xgrid_core_input_error();
+    return XGRID_STATUS_OK;
+}
+
+/*
+ * The control transport consumes result.data before the next command, so one
+ * reusable read buffer is enough. The in-process host uses the flat memory ABI
+ * with a caller buffer instead of this path.
+ */
+static uint8_t *g_memory_read_buffer;
+static uint32_t g_memory_hash;
+
+static int xgrid_cmd_memory_size(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = (int32_t)xgrid_core_memory_size();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_memory_read(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    uint32_t address = (uint32_t)command->args[0];
+    uint32_t size = (uint32_t)command->args[1];
+
+    (void)opaque;
+
+    if (size == 0 || size > XGRID_MEMORY_MAX_TRANSFER) {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    g_free(g_memory_read_buffer);
+    g_memory_read_buffer = g_malloc(size);
+    result->value = xgrid_core_memory_read(address, g_memory_read_buffer, size);
+    if (result->value == 0) {
+        result->data = g_memory_read_buffer;
+        result->size = size;
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_memory_write(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    gsize length = 0;
+    guchar *data;
+
+    (void)opaque;
+
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    data = g_base64_decode(command->text, &length);
+    if (data == NULL || length == 0 ||
+        length > XGRID_MEMORY_MAX_TRANSFER) {
+        g_free(data);
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    result->value = xgrid_core_memory_write((uint32_t)command->args[0], data,
+                                            (uint32_t)length);
+    g_free(data);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_memory_hash(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    uint32_t address = (uint32_t)command->args[0];
+    uint32_t size = (uint32_t)command->args[1];
+
+    (void)opaque;
+
+    result->value = xgrid_core_memory_hash(address, size, &g_memory_hash);
+    if (result->value == 0) {
+        result->data = &g_memory_hash;
+        result->size = sizeof(g_memory_hash);
+    }
+    return XGRID_STATUS_OK;
+}
+
 void xgrid_commands_register(XGridCommandRegistry *registry)
 {
     xgrid_command_registry_init(registry);
@@ -524,4 +788,74 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
         registry, XGRID_CMD_MEDIA_BROWSE, "MEDIA", 0,
         XGRID_MEDIA_MAX_BROWSE_DEPTH, XGRID_THREAD_MAIN,
         xgrid_cmd_media_browse);
+
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_START,
+                                          "RECORD", 2, 2,
+                                          xgrid_cmd_record_start);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_STOP,
+                                          "RECORD", 0, 0,
+                                          xgrid_cmd_record_stop);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_STATUS,
+                                          "RECORD", 0, 0,
+                                          xgrid_cmd_record_status);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_ERROR,
+                                          "RECORD", 0, 0,
+                                          xgrid_cmd_record_error);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_EXTENSION,
+                                          "RECORD", 0, 0,
+                                          xgrid_cmd_record_extension);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_START,
+                                          "REPLAY", 3, 3,
+                                          xgrid_cmd_replay_start);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_STOP,
+                                          "REPLAY", 0, 0,
+                                          xgrid_cmd_replay_stop);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_STATUS,
+                                          "REPLAY", 0, 0,
+                                          xgrid_cmd_replay_status);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_COUNT,
+                                          "REPLAY", 0, 0,
+                                          xgrid_cmd_replay_count);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_SAVE,
+                                          "REPLAY", 0, 0,
+                                          xgrid_cmd_replay_save);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_RECORD_START, "INPUT",
+                                          0, 0,
+                                          xgrid_cmd_input_record_start);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_RECORD_STOP, "INPUT",
+                                          0, 0,
+                                          xgrid_cmd_input_record_stop);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_RECORD_STATE,
+                                          "INPUT", 0, 0,
+                                          xgrid_cmd_input_record_state);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_PLAY_START, "INPUT",
+                                          0, 0,
+                                          xgrid_cmd_input_play_start);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_PLAY_STOP, "INPUT",
+                                          0, 0,
+                                          xgrid_cmd_input_play_stop);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_PLAY_STATE, "INPUT",
+                                          0, 0,
+                                          xgrid_cmd_input_play_state);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_INPUT_ERROR,
+                                          "INPUT", 0, 0,
+                                          xgrid_cmd_input_error);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEMORY_SIZE,
+                                          "MEMORY", 0, 0,
+                                          xgrid_cmd_memory_size);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEMORY_READ,
+                                          "MEMORY", 2, 2,
+                                          xgrid_cmd_memory_read);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEMORY_WRITE,
+                                          "MEMORY", 1, 1,
+                                          xgrid_cmd_memory_write);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEMORY_HASH,
+                                          "MEMORY", 2, 2,
+                                          xgrid_cmd_memory_hash);
 }

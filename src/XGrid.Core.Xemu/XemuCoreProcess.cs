@@ -49,6 +49,9 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         Playback = new RemotePlayback(_control);
         Discs = new RemoteDiscs(_control);
         MemoryCards = new RemoteMemoryCards(_control);
+        Recorder = new RemoteRecorder(_control);
+        InputRecording = new RemoteInputRecording(_control);
+        Memory = new RemoteMemory(_control);
     }
 
     /// <summary>Gets the generated core configuration path.</summary>
@@ -232,7 +235,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
-    public ICoreMemory? Memory => null;
+    public ICoreMemory? Memory { get; }
 
     /// <summary>Reads the events newer than a sequence from the core ring.</summary>
     /// <param name="after">Last sequence the shell consumed.</param>
@@ -343,16 +346,16 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     public ICoreMemoryCards? MemoryCards { get; }
 
     /// <summary>
-    /// Gets the core's recording controls. The control channel does not carry
-    /// picture frames, so recording and instant replay need the in-process core.
+    /// Gets the core's recording controls. The core captures its own picture;
+    /// only paths and options travel over the control channel.
     /// </summary>
-    public ICoreRecorder? Recorder => null;
+    public ICoreRecorder? Recorder { get; }
 
     /// <summary>
-    /// Gets the core's input recording controls. The control channel does not
-    /// carry the input stream, so input recording needs the in-process core.
+    /// Gets the core's input recording controls. The core reads the pad stream
+    /// and replays it at the original virtual times over the control channel.
     /// </summary>
-    public ICoreInputRecording? InputRecording => null;
+    public ICoreInputRecording? InputRecording { get; }
 
     /// <inheritdoc />
     public bool TryGetCoreStatistics(out CoreStatistics stats)

@@ -5,13 +5,13 @@ Recording and replay run in the core, which samples the same `XGDI` records the
 guest reads and applies the recorded samples at the same emulated times. The
 shell only chooses the file and asks the core to start or stop.
 
-Input recording needs **in-process core hosting**, like video recording and the
-other live recording tools. A separate core process does not expose its input
-stream over the control channel.
+Input recording works in **both hosting modes**. The core samples the pad
+stream it already reads; a separate core process receives only the destination
+path over the local control channel.
 
 ## Record input
 
-1. Power on the game in in-process mode.
+1. Power on the game.
 2. Save a state with `F6` or **Emulation > Save State**. This is the state you
    will load before replaying.
 3. Choose **Emulation > Record Input...**.
