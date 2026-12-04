@@ -429,9 +429,10 @@ variables `XGRID_FRAME_PARITY_FIRMWARE` (the directory with the BIOS, MCPX and
 EEPROM), `XGRID_FRAME_PARITY_HDD` and `XGRID_FRAME_PARITY_DISC`; the job is
 skipped while any of them is unset. It builds the frontend, downloads the x64
 core artifact, and runs the check with `-Scene '4x4 Evo 2 (USA)@600'
--GuestFrames 600`. Hosted CI runners have no media or GPU; anchors for
-`linux-x64` and `osx-arm64` are recorded on those reference hosts with
-`-UpdateAnchors`.
+-GuestFrames 600`. The job also needs a registered Windows x64 GPU runner;
+without one it is skipped like the other self-hosted Windows jobs. Hosted CI
+runners have no media or GPU; anchors for `linux-x64` and `osx-arm64` are
+recorded on those reference hosts with `-UpdateAnchors`.
 
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and

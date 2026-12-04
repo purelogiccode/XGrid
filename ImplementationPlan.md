@@ -614,9 +614,9 @@ environment variable or transport is needed for a new feature.
       clock). The Vulkan readback now follows the surface flip flag, so VGA/2D
       frames are no longer upside down in screenshots, the display sink and
       recordings; animated boot frames remain timing-dependent and are not an
-      anchor. The nightly `native-frame-parity` job runs the scene on the
-      self-hosted Windows GPU host and enforces both hashes; Linux/macOS
-      anchors remain.
+      anchor. The nightly `native-frame-parity` job is defined for the
+      self-hosted Windows GPU host and runs once that runner is registered and
+      the three asset variables are set; Linux/macOS anchors remain.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the
 same frame hash and filter output as OpenGL for a fixed scene; screenshots
@@ -736,8 +736,9 @@ vice versa; the check fails on a violation.
       `--screenshot` feeds `scripts/frame-parity-check.ps1`, which compares the
       GL and Vulkan capture by SHA-256 and picture diff. The recorded 4x4 Evo 2
       scene, per-backend anchors and the nightly `native-frame-parity` CI job
-      enforce it on the Windows reference GPU; other platforms record their
-      anchors with `-UpdateAnchors` (B12).
+      enforce it on the Windows reference GPU once the runner and asset
+      variables are configured; other platforms record their anchors with
+      `-UpdateAnchors` (B12).
 - [~] **G3. Crash dumps everywhere.** Windows writes a minidump, summary and
       JSON event; POSIX writes a backtrace summary and JSON event. Symbolization
       and host-side attach remain.
@@ -767,11 +768,14 @@ vice versa; the check fails on a violation.
       certificate and a real signed release still need to be configured and
       checked.
 - [x] **H3. SBOM.** CycloneDX per RID and the `osv-scanner` pass are green.
-- [~] **H4. CI parity.** The Linux and Windows native jobs run the full XGrid
-      unit and Xbox suite through `scripts/native-test.*`. A hosted Apple
-      Silicon job builds the native core and runs the managed suite on manual
-      and nightly dispatch, and uploads the core. The Windows and macOS native
-      jobs remain manual/nightly; Linux ARM64 still has no native CI runner.
+- [~] **H4. CI parity.** The Linux native job runs the full XGrid unit and Xbox
+      suite through `scripts/native-test.*`. A hosted Apple Silicon job builds
+      the native core and runs the managed suite on manual and nightly dispatch,
+      and uploads the core. The Windows native, null-run and frame-parity jobs
+      need a registered Windows x64 GPU runner; none is currently listed, so
+      they remain manual/release-host checks until one is online. The macOS
+      native job remains manual/nightly; Linux ARM64 still has no native CI
+      runner.
 - [x] **H5. Tree-level provenance gate (new).**
       `.github/scripts/tree_provenance_check.py` fails on an unrecorded edit and
       runs in the native-core CI job.
