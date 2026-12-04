@@ -95,6 +95,9 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private delegate IntPtr IndexedStringDelegate(int index);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate uint AbiVersionDelegate();
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void StringValueDelegate([MarshalAs(UnmanagedType.LPUTF8Str)] string value);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -172,6 +175,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
     private readonly IntDelegate _exitCode;
     private readonly IntDelegate _join;
     private readonly VersionDelegate _version;
+    private readonly AbiVersionDelegate? _abiVersion;
     private readonly NameRequestDelegate? _snapshotSave;
     private readonly NameRequestDelegate? _snapshotLoad;
     private readonly NameRequestDelegate? _snapshotDelete;
@@ -253,6 +257,7 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
             _exitCode = Get<IntDelegate>("xgrid_core_exit_code");
             _join = Get<IntDelegate>("xgrid_core_join");
             _version = Get<VersionDelegate>("xgrid_core_version");
+            _abiVersion = TryGet<AbiVersionDelegate>("xgrid_core_abi_version");
 
             // Save states are optional: a core built before the ABI existed
             // still runs, and the shell reports that it cannot save.
@@ -347,6 +352,12 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
 
     /// <summary>Gets the core version string (for example <c>0.8.139</c>).</summary>
     public string Version { get; private set; } = string.Empty;
+
+    /// <summary>Gets the ABI layout version the core reports, or 0 for an older core.</summary>
+    public uint AbiVersion => _abiVersion?.Invoke() ?? 0;
+
+    /// <summary>Gets the newest ABI layout this shell understands.</summary>
+    public const uint SupportedAbiVersion = 1;
 
     /// <summary>Gets a value indicating whether the machine is running.</summary>
     public bool IsRunning => !_disposed && _isRunning() != 0;
@@ -891,6 +902,17 @@ public sealed class XemuInProcessCore : IDisposable, ICoreMemory
                 LibraryPath = candidate,
             };
             core.Version = Marshal.PtrToStringUTF8(core._version()) ?? string.Empty;
+            uint abi = core.AbiVersion;
+            if (abi > SupportedAbiVersion)
+            {
+                core.Dispose();
+                Log.Warning(
+                    "Core ABI {CoreAbi} is newer than this shell supports ({ShellAbi}); the in-process core will not be used.",
+                    abi,
+                    SupportedAbiVersion);
+                return null;
+            }
+
             libraryPath = candidate;
             return core;
         }

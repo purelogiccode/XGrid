@@ -24,6 +24,13 @@
 #define XGRID_CORE_EXPORT __attribute__((visibility("default")))
 #endif
 
+/*
+ * ABI layout version. Bump it for an incompatible change to an exported
+ * struct or calling convention; the shell refuses a newer core instead of
+ * interpreting its memory with an older layout.
+ */
+#define XGRID_CORE_ABI_VERSION 1u
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -64,6 +71,9 @@ XGRID_CORE_EXPORT int xgrid_core_join(void);
 
 /** Returns the core version string (for example "0.8.139"). */
 XGRID_CORE_EXPORT const char *xgrid_core_version(void);
+
+/** Returns XGRID_CORE_ABI_VERSION for this build. */
+XGRID_CORE_EXPORT uint32_t xgrid_core_abi_version(void);
 
 /**
  * Runs one host command through the shared dispatcher.

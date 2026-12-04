@@ -1306,6 +1306,12 @@ XGRID_CORE_EXPORT const char *xgrid_core_version(void)
     return xemu_version;
 }
 
+/** Returns the ABI layout version the shell must match. */
+XGRID_CORE_EXPORT uint32_t xgrid_core_abi_version(void)
+{
+    return XGRID_CORE_ABI_VERSION;
+}
+
 /** Runs one host command through the shared dispatcher. */
 XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
                                          XGridCommandResult *result)
