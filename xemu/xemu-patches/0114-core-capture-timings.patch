@@ -1,0 +1,70 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index f65e64f4..c3dfbb44 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -1563,17 +1563,25 @@ static bool gl_render_frame(struct xemu_console *scon)
+      * The recorder rate-limits the sample, so the readback only happens when a
+      * frame will actually be encoded.
+      */
++    bool capture_noted = false;
+     if (xgrid_record_wants_frame()) {
++        int64_t capture_start = g_get_monotonic_time();
+         int record_width = 0;
+         int record_height = 0;
+         uint8_t *record_rgb =
+             xgrid_frame_sink_read_rgb(&frame_surface, flip_required,
+                                       &record_width, &record_height);
++        int64_t readback_done = g_get_monotonic_time();
+         if (record_rgb != NULL) {
+             (void)xgrid_record_add_frame(record_rgb, record_width,
+                                          record_height, 0);
+             g_free(record_rgb);
+         }
++        int64_t encode_done = g_get_monotonic_time();
++        xgrid_present_note_capture((uint32_t)(encode_done - capture_start),
++                                   (uint32_t)(readback_done - capture_start),
++                                   (uint32_t)(encode_done - readback_done));
++        capture_noted = true;
+     }
+ 
+     if (release_surface_texture) {
+@@ -1593,6 +1601,7 @@ static bool gl_render_frame(struct xemu_console *scon)
+                                                (uint32_t)present_w * 4);
+             }
+         } else if (vulkan_frame) {
++            int64_t capture_start = g_get_monotonic_time();
+             uint32_t sink_w = 0, sink_h = 0;
+             uint8_t *sink_pixels = xemu_vk_present_read_pixels(
+                 &frame_surface, flip_required, &sink_w, &sink_h);
+@@ -1601,7 +1610,16 @@ static bool gl_render_frame(struct xemu_console *scon)
+                                            sink_w * 4);
+                 g_free(sink_pixels);
+             }
++            if (!capture_noted) {
++                int64_t capture_done = g_get_monotonic_time();
++                xgrid_present_note_capture((uint32_t)(capture_done -
++                                                       capture_start),
++                                           (uint32_t)(capture_done -
++                                                      capture_start),
++                                           0);
++            }
+         } else {
++            int64_t capture_start = g_get_monotonic_time();
+             int sink_w = 0, sink_h = 0;
+             SDL_GetWindowSizeInPixels(m_window, &sink_w, &sink_h);
+             if (sink_w > 0 && sink_h > 0) {
+@@ -1613,6 +1631,14 @@ static bool gl_render_frame(struct xemu_console *scon)
+                                       (uint32_t)sink_h, (uint32_t)sink_w * 4);
+                 g_free(sink_pixels);
+             }
++            if (!capture_noted) {
++                int64_t capture_done = g_get_monotonic_time();
++                xgrid_present_note_capture((uint32_t)(capture_done -
++                                                       capture_start),
++                                           (uint32_t)(capture_done -
++                                                      capture_start),
++                                           0);
++            }
+         }
+     }
+ 

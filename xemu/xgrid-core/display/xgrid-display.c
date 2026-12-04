@@ -49,6 +49,11 @@ struct XGridDisplay {
     atomic_uint_fast64_t present_late_count;
     atomic_uint present_late_max_us;
 
+    /* Last capture path cost: total, readback and encode, in microseconds. */
+    atomic_uint capture_us;
+    atomic_uint readback_us;
+    atomic_uint encode_us;
+
 #ifdef _WIN32
     HANDLE mapping;
 #else
@@ -71,6 +76,9 @@ XGridDisplay *xgrid_display_create(void)
 
     atomic_init(&display->present_late_count, 0);
     atomic_init(&display->present_late_max_us, 0);
+    atomic_init(&display->capture_us, 0);
+    atomic_init(&display->readback_us, 0);
+    atomic_init(&display->encode_us, 0);
 #ifndef _WIN32
     display->fd = -1;
 #endif
@@ -189,6 +197,47 @@ void xgrid_present_get_late(uint64_t *count, uint32_t *max_us)
         *max_us = atomic_load_explicit(&display->present_late_max_us,
                                        memory_order_relaxed);
     }
+}
+
+void xgrid_present_note_capture(uint32_t capture_us, uint32_t readback_us,
+                                uint32_t encode_us)
+{
+    XGridDisplay *display = display_current();
+
+    if (display == NULL) {
+        return;
+    }
+
+    atomic_store_explicit(&display->capture_us, capture_us,
+                          memory_order_relaxed);
+    atomic_store_explicit(&display->readback_us, readback_us,
+                          memory_order_relaxed);
+    atomic_store_explicit(&display->encode_us, encode_us,
+                          memory_order_relaxed);
+}
+
+bool xgrid_present_get_capture(uint32_t *capture_us, uint32_t *readback_us,
+                               uint32_t *encode_us)
+{
+    XGridDisplay *display = display_current();
+
+    if (display == NULL) {
+        return false;
+    }
+
+    if (capture_us != NULL) {
+        *capture_us = atomic_load_explicit(&display->capture_us,
+                                           memory_order_relaxed);
+    }
+    if (readback_us != NULL) {
+        *readback_us = atomic_load_explicit(&display->readback_us,
+                                            memory_order_relaxed);
+    }
+    if (encode_us != NULL) {
+        *encode_us = atomic_load_explicit(&display->encode_us,
+                                          memory_order_relaxed);
+    }
+    return true;
 }
 
 int xgrid_present_set_color(int brightness, int contrast, int saturation,

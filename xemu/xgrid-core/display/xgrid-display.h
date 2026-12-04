@@ -86,6 +86,19 @@ void xgrid_present_note_late(uint32_t late_us);
 /** Reads the accumulated late-presentation count and worst lateness. */
 void xgrid_present_get_late(uint64_t *count, uint32_t *max_us);
 
+/**
+ * Records the last capture path cost in microseconds: the whole path, the
+ * GPU-to-CPU readback and the encoder call. A capture is a screenshot, a
+ * recording frame or a headless pixel publication; counters-only publication
+ * has no capture cost.
+ */
+void xgrid_present_note_capture(uint32_t capture_us, uint32_t readback_us,
+                                uint32_t encode_us);
+
+/** Reads the last capture path cost; returns false when no display exists. */
+bool xgrid_present_get_capture(uint32_t *capture_us, uint32_t *readback_us,
+                               uint32_t *encode_us);
+
 /** Brightness, contrast and saturation use a -100..100 percentage range. */
 #define XGRID_COLOR_MIN (-100)
 #define XGRID_COLOR_MAX 100

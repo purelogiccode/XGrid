@@ -52,7 +52,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
 | Core hosting | In-process DLL first, separate process fallback. The target is separate process only; the in-process removal is §3.1. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
-| Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink and the persistent Vulkan readback buffer are in; the GL/multi-slot ring and capture timings are §3.2. |
+| Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings and the benchmark script are in; the GL/multi-slot ring and the reference baseline remain. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. x264 currently runs on the render thread; the encode worker and hardware path are §3.7. |
@@ -287,9 +287,9 @@ and `docs/development/threading.md` describe one host. Effort **L**; risk
 counts frames; no per-capture allocation or full fence wait when a capture is
 needed.
 
-**Status:** `[~]` counters-only sink, `present.sink-mode` and the persistent
-Vulkan readback buffer are in; the GL PBO ring, the multi-slot capture ring and
-the capture timings remain.
+**Status:** `[~]` counters-only sink, `present.sink-mode`, the persistent
+Vulkan readback buffer, the capture timings and the benchmark script are in; the
+GL PBO ring, the multi-slot capture ring and the reference-host baseline remain.
 
 **Current state.**
 
@@ -317,10 +317,11 @@ the capture timings remain.
    multi-slot ring and the GL PBO path remain. Drop the per-capture
    `vkAllocateMemory` and the synchronous wait when a ring slot is still in
    flight.
-4. Add `capture_us`, `readback_us` and `encode_us` to the extended `STATS` tail
+4. [x] Add `capture_us`, `readback_us` and `encode_us` to the extended `STATS` tail
    and bump the layout version.
-5. Add a fixed-scene benchmark script that runs counters-only, records median
-   frame time and 1% low, and compares against the previous release.
+5. [x] Add a fixed-scene benchmark script that runs counters-only, records median
+   frame time and 1% low, and compares against the previous release. The
+   reference-host baseline still needs to be recorded.
 
 **Acceptance.** A counters-only headless run performs no `glReadPixels`, no
 Vulkan readback and no pixel copy; the published frame count matches the guest

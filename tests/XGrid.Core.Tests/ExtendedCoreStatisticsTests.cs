@@ -10,12 +10,15 @@ public sealed class ExtendedCoreStatisticsTests
     [Fact]
     public void LayoutMatchesTheNativeSnapshot()
     {
-        Assert.Equal(128, Marshal.SizeOf<ExtendedCoreStatistics>());
+        Assert.Equal(144, Marshal.SizeOf<ExtendedCoreStatistics>());
         Assert.Equal(0, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.StructSize)).ToInt32());
         Assert.Equal(8, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameCount)).ToInt32());
         Assert.Equal(56, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioUnderruns)).ToInt32());
         Assert.Equal(64, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameTimeP50Microseconds)).ToInt32());
         Assert.Equal(120, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InlineDraws)).ToInt32());
+        Assert.Equal(124, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.CaptureMicroseconds)).ToInt32());
+        Assert.Equal(132, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.EncodeMicroseconds)).ToInt32());
+        Assert.Equal(136, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.Reserved)).ToInt32());
     }
 
     [Fact]

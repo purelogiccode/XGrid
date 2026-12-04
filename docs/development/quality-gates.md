@@ -193,6 +193,20 @@ pwsh -File scripts/headless-check.ps1 -Seconds 20 -Disc 'D:\Games\Halo.iso'
 The script renders off-screen, writes a JSON report and fails when no frames were
 published.
 
+The fixed-workload benchmark uses the same headless path and the core's
+counters-only display sink. It runs a set number of presented frames, records
+the median presented rate, 1% low and frame times, and compares them with a
+saved baseline:
+
+```powershell
+pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso'
+pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso' -UpdateBaseline
+```
+
+It needs the built core, the Release frontend and the development firmware/HDD.
+Run it on the stable self-hosted runner; a large frame-rate or 1% low drop fails
+the check.
+
 The guest memory ABI has a round-trip check against a booted core:
 
 ```powershell

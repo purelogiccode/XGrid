@@ -256,9 +256,10 @@ uint64 audio_underruns
 ```
 
 The extended tail adds p50/p95/p99 and maximum guest frame times, a
-p99-derived 1% low, present-late count and worst lateness, and the last
-completed frame's texture-upload, surface download/upload, surface-to-texture
-fallback, shader-generation, pipeline-bind and inline-draw counters.
+p99-derived 1% low, present-late count and worst lateness, the last capture
+path's total/readback/encode time, and the last completed frame's
+texture-upload, surface download/upload, surface-to-texture fallback,
+shader-generation, pipeline-bind and inline-draw counters.
 
 The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it

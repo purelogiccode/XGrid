@@ -1303,6 +1303,9 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     unsigned int filled;
     uint64_t late_count = 0;
     uint32_t late_max_us = 0;
+    uint32_t capture_us = 0;
+    uint32_t readback_us = 0;
+    uint32_t encode_us = 0;
 
     if (stats == NULL) {
         return -3;
@@ -1353,6 +1356,11 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
         0, nv2a_profile_get_counter_value(NV2A_PROF_INLINE_BUFFERS) +
                nv2a_profile_get_counter_value(NV2A_PROF_INLINE_ARRAYS) +
                nv2a_profile_get_counter_value(NV2A_PROF_INLINE_ELEMENTS));
+
+    xgrid_present_get_capture(&capture_us, &readback_us, &encode_us);
+    stats->capture_us = capture_us;
+    stats->readback_us = readback_us;
+    stats->encode_us = encode_us;
 
     return 0;
 }

@@ -85,6 +85,15 @@ public sealed record HeadlessReport
     /// <summary>Gets the worst presentation lateness in milliseconds.</summary>
     public double? PresentLateMaxMs { get; init; }
 
+    /// <summary>Gets the last capture path total in milliseconds.</summary>
+    public double? CaptureMs { get; init; }
+
+    /// <summary>Gets the last GPU-to-CPU readback in milliseconds.</summary>
+    public double? ReadbackMs { get; init; }
+
+    /// <summary>Gets the last encoder call in milliseconds.</summary>
+    public double? EncodeMs { get; init; }
+
     /// <summary>Gets texture uploads in the last completed guest frame.</summary>
     public uint? TextureUploads { get; init; }
 
@@ -154,6 +163,15 @@ public sealed record HeadlessReport
                 + "ms onePercentLow=" + (OnePercentLowFps ?? 0).ToString(CultureInfo.InvariantCulture)
                 + "fps late=" + (PresentLateCount ?? 0).ToString(CultureInfo.InvariantCulture)
                 + " maxLate=" + (PresentLateMaxMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture) + "ms");
+        }
+
+        if (CaptureMs is { } capture)
+        {
+            lines.Add(
+                "xgrid: capture total=" + capture.ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms readback=" + (ReadbackMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms encode=" + (EncodeMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms");
         }
 
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;

@@ -638,6 +638,32 @@ static void test_display_counters_only(void)
     g_free(name);
 }
 
+static void test_display_capture_stats(void)
+{
+    char error[256];
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+    uint32_t capture_us = 0;
+    uint32_t readback_us = 0;
+    uint32_t encode_us = 0;
+
+    g_assert_nonnull(context);
+    xgrid_present_note_capture(120, 100, 20);
+    g_assert_true(xgrid_present_get_capture(&capture_us, &readback_us,
+                                            &encode_us));
+    g_assert_cmpuint(capture_us, ==, 120);
+    g_assert_cmpuint(readback_us, ==, 100);
+    g_assert_cmpuint(encode_us, ==, 20);
+
+    xgrid_present_note_capture(0, 0, 0);
+    g_assert_true(xgrid_present_get_capture(&capture_us, &readback_us,
+                                            &encode_us));
+    g_assert_cmpuint(capture_us, ==, 0);
+    g_assert_cmpuint(readback_us, ==, 0);
+    g_assert_cmpuint(encode_us, ==, 0);
+
+    xgrid_context_destroy(context);
+}
+
 static void test_input_seqlock_stress(void)
 {
     char error[256];
@@ -743,6 +769,8 @@ int main(int argc, char **argv)
                     test_display_counter_stress);
     g_test_add_func("/xgrid/context/display-counters",
                     test_display_counters_only);
+    g_test_add_func("/xgrid/context/display-capture",
+                    test_display_capture_stats);
     g_test_add_func("/xgrid/context/private-state",
                     test_private_state_belongs_to_context);
     g_test_add_func("/xgrid/context/machine", test_machine_belongs_to_context);

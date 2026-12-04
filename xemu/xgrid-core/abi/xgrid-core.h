@@ -206,7 +206,7 @@ static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats ABI");
 _Static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats ABI");
 #endif
 
-#define XGRID_CORE_STATS_EX_VERSION 2u
+#define XGRID_CORE_STATS_EX_VERSION 3u
 
 /**
  * Extended statistics snapshot. The first two fields are negotiated in the
@@ -248,13 +248,16 @@ typedef struct XGridCoreStatsEx {
     uint32_t shader_generations;
     uint32_t pipeline_binds;
     uint32_t inline_draws;
-    uint32_t reserved;
+    uint32_t capture_us;     /* last capture path total */
+    uint32_t readback_us;    /* last GPU-to-CPU readback */
+    uint32_t encode_us;      /* last encoder call */
+    uint32_t reserved;       /* zero */
 } XGridCoreStatsEx;
 
 #if defined(__cplusplus)
-static_assert(sizeof(XGridCoreStatsEx) == 128, "XGridCoreStatsEx ABI");
+static_assert(sizeof(XGridCoreStatsEx) == 144, "XGridCoreStatsEx ABI");
 #else
-_Static_assert(sizeof(XGridCoreStatsEx) == 128, "XGridCoreStatsEx ABI");
+_Static_assert(sizeof(XGridCoreStatsEx) == 144, "XGridCoreStatsEx ABI");
 #endif
 
 /**

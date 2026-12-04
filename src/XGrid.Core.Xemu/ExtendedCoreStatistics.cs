@@ -95,6 +95,15 @@ public struct ExtendedCoreStatistics
     /// <summary>Inline vertex draws in the last completed guest frame.</summary>
     public uint InlineDraws;
 
+    /// <summary>Last capture path total in microseconds.</summary>
+    public uint CaptureMicroseconds;
+
+    /// <summary>Last GPU-to-CPU readback in microseconds.</summary>
+    public uint ReadbackMicroseconds;
+
+    /// <summary>Last encoder call in microseconds.</summary>
+    public uint EncodeMicroseconds;
+
     /// <summary>Reserved for a later revision; always zero.</summary>
     public uint Reserved;
 
