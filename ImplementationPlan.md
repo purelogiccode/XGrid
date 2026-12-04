@@ -564,8 +564,8 @@ environment variable or transport is needed for a new feature.
       back for screenshots and headless runs. The external-memory/GL bridge is
       deleted. Win32, X11, Wayland and MoltenVK Metal surfaces exist; X11 and
       Wayland pass explicit synchronization validation. macOS presents the
-      VGA/2D frame but the 3D path is blocked by the MoltenVK portability
-      subset (triangle fans, image-view swizzle and the 96-sampler cap).
+      VGA/2D frame, and fan draws are converted to indexed triangle lists; the
+      3D path is still limited by image-view swizzle and the 96-sampler cap.
 - [~] **B5. Presentation filters.** One GLSL filter body is shared; the Vulkan
       sink compiles it with a Vulkan prologue, a uniform block for the DAC
       palette and its own render pass, including FSR. GL keeps the reference
@@ -588,9 +588,11 @@ environment variable or transport is needed for a new feature.
 - [x] **B10. Remove the dead picture paths (new).** The GL-only thumbnail path
       is removed, the test-only pixel reader is internal and the no-op overlay
       controls are gone from the UI. See 2.10.
-- [ ] **B11. MoltenVK portability (new).** Convert triangle fans to a triangle
-      list, emulate image-view swizzle in the shader, and reduce the sampler
-      count below the Metal limit. This is what closes the macOS 3D path.
+- [~] **B11. MoltenVK portability (new).** Fan and filled-polygon draws are
+      converted to indexed triangle lists in the Vulkan backend, including the
+      GPU winding probe, and the static `xgu-distance_fog_ffp` screenshot is
+      byte-identical between GL and Vulkan. Image-view swizzle and the sampler
+      cap still block the macOS 3D path.
 - [ ] **B12. Deterministic parity scene and CI (new).** Record one fixed guest
       scene per backend, compare in CI, and add Linux/macOS anchors.
 
@@ -760,7 +762,7 @@ vice versa; the check fails on a violation.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1, A2, A4-A12 | A3 | - |
-| B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8 | B11, B12 |
+| B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11 | B12 |
 | C. Context/lifecycle | C1-C6 | - | - |
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2, E4 | - | E3, E5 |
@@ -922,9 +924,9 @@ shell does not reparent or embed the picture. See
 - [x] Linux X11 and Wayland: the core opens the separate window, presents
       Vulkan through its own swapchain and reaches a 3D frame.
 - [~] macOS uses the same separate window. The MoltenVK Metal surface presents
-      the VGA/2D boot frame; the 3D path is blocked by the portability subset
-      (triangle fans, image-view swizzle, 96-sampler cap), so the macOS product
-      stays on OpenGL. B11 closes this.
+      the VGA/2D boot frame and fan draws are converted to triangle lists; the
+      3D path is still limited by image-view swizzle and the 96-sampler cap, so
+      the macOS product stays on OpenGL. B11 closes this.
 - [x] Fullscreen and focus shortcuts target the game window. The shell sends
       `WINDOW_FULLSCREEN` through the dispatcher (or the control channel); the
       core changes its own window and swapchain, and the game window handles F11

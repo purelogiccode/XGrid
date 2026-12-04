@@ -306,6 +306,41 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
                               &cpu_buffer_memory));
     VK_CHECK(vkBindBufferMemory(r->device, cpu_buffer, cpu_buffer_memory, 0));
 
+    /*
+     * Metal and MoltenVK do not support triangle fans. The winding probe
+     * submits the same two fan triangles as an indexed triangle list.
+     */
+    VkBufferCreateInfo fan_index_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = 6 * sizeof(uint32_t),
+        .usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
+    VkBuffer fan_index_buffer;
+    VK_CHECK(vkCreateBuffer(r->device, &fan_index_info, NULL,
+                            &fan_index_buffer));
+    VkMemoryRequirements fan_index_requirements;
+    vkGetBufferMemoryRequirements(r->device, fan_index_buffer,
+                                  &fan_index_requirements);
+    VkMemoryAllocateInfo fan_index_alloc_info = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = fan_index_requirements.size,
+        .memoryTypeIndex = pgraph_vk_get_memory_type(
+            pg, fan_index_requirements.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
+    };
+    VkDeviceMemory fan_index_memory;
+    VK_CHECK(vkAllocateMemory(r->device, &fan_index_alloc_info, NULL,
+                              &fan_index_memory));
+    VK_CHECK(vkBindBufferMemory(r->device, fan_index_buffer, fan_index_memory,
+                                0));
+    void *fan_index_data;
+    const uint32_t fan_indices[6] = { 7, 8, 9, 7, 9, 10 };
+    VK_CHECK(vkMapMemory(r->device, fan_index_memory, 0, sizeof(fan_indices),
+                         0, &fan_index_data));
+    memcpy(fan_index_data, fan_indices, sizeof(fan_indices));
+    vkUnmapMemory(r->device, fan_index_memory);
 
     VkAttachmentDescription color_attachment = {
         .format = VK_FORMAT_R8G8B8A8_UNORM,
@@ -387,7 +422,7 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
         width, height);
 
     VkPipeline fan_pipeline = create_test_pipeline(
-        d, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN, vert_shader_module,
+        d, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, vert_shader_module,
         geom_shader_module, frag_shader_module, pipeline_layout, render_pass,
         width, height);
 
@@ -427,7 +462,9 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
     vkCmdDraw(r->command_buffer, 4, 1, 3, 0);
     vkCmdBindPipeline(r->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                       fan_pipeline);
-    vkCmdDraw(r->command_buffer, 4, 1, 7, 0);
+    vkCmdBindIndexBuffer(r->command_buffer, fan_index_buffer, 0,
+                         VK_INDEX_TYPE_UINT32);
+    vkCmdDrawIndexed(r->command_buffer, 6, 1, 0, 0, 0);
 
     vkCmdEndRenderPass(r->command_buffer);
 
@@ -486,6 +523,8 @@ static uint8_t *render_geom_shader_triangles(NV2AState *d, int width,
     vkDestroyImageView(r->device, offscreen_image_view, NULL);
     vkDestroyBuffer(r->device, cpu_buffer, NULL);
     vkFreeMemory(r->device, cpu_buffer_memory, NULL);
+    vkDestroyBuffer(r->device, fan_index_buffer, NULL);
+    vkFreeMemory(r->device, fan_index_memory, NULL);
     vkDestroyImage(r->device, offscreen_image, NULL);
     vkFreeMemory(r->device, image_memory, NULL);
 

@@ -53,7 +53,7 @@ and renderers.
 | Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture in both hosting modes; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
-| macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, but the 3D path is blocked by MoltenVK portability features |
+| macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, and fan draws are converted to triangle lists. Image-view swizzle and the sampler cap still limit the 3D path |
 
 ## Sega Chihiro
 

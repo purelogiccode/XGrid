@@ -294,9 +294,9 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 
   Add `molten-vk vulkan-loader` to the Homebrew list and pass `--vulkan` to
   build the Vulkan renderer on macOS. It is experimental: the Metal surface and
-  VGA/2D frame present, but MoltenVK's portability subset blocks the 3D path
-  (triangle fans, image-view swizzle and the sampler cap). The default OpenGL
-  build is the supported macOS path.
+  VGA/2D frame present, and fan draws are converted to indexed triangle lists.
+  The 3D path is still limited by image-view swizzle and the sampler cap. The
+  default OpenGL build is the supported macOS path.
 
   The script writes `xemu/dist/XGridCore`, `xgrid-core.json` and `LICENSE.txt`.
   `scripts/build-macos-dmg.sh` then bundles the Homebrew dylibs, assembles
