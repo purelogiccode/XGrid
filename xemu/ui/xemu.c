@@ -1583,8 +1583,8 @@ static bool gl_render_frame(struct xemu_console *scon)
     if (xgrid_display_enabled()) {
         if (vulkan_frame) {
             uint32_t sink_w = 0, sink_h = 0;
-            uint8_t *sink_pixels =
-                xemu_vk_present_read_pixels(&frame_surface, &sink_w, &sink_h);
+            uint8_t *sink_pixels = xemu_vk_present_read_pixels(
+                &frame_surface, flip_required, &sink_w, &sink_h);
             if (sink_pixels != NULL) {
                 xgrid_display_publish_rgba(sink_pixels, sink_w, sink_h,
                                            sink_w * 4);

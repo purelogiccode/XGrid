@@ -1944,8 +1944,9 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
     vkEndCommandBuffer(cmd);
 }
 
-bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
-                             &pixels, uint32_t *width, uint32_t *height)
+bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
+                         std::vector<uint8_t> &pixels, uint32_t *width,
+                         uint32_t *height)
 {
     Presenter &p = g_presenter;
 
@@ -2057,19 +2058,22 @@ bool read_display_pixels(const XGridFrameSurface *frame, std::vector<uint8_t>
         vkUnmapMemory(p.device, memory);
 
         /*
-         * The NV2A display image is stored bottom-up (the GL present path
-         * samples it as a GL texture). Flip it once here so screenshots and
-         * the shared-section sink both receive a top-down image.
+         * Native 3D display images are stored bottom-up; the VGA upload and
+         * the GL fallback mark the frame as already flipped. Mirror the
+         * presenter's rule: flip the readback exactly when the presenter
+         * would flip the picture (flip == false).
          */
-        size_t stride = (size_t)frame->width * 4;
-        std::vector<uint8_t> row(stride);
-        for (uint32_t y = 0; y < frame->height / 2; y++) {
-            uint8_t *top = pixels.data() + (size_t)y * stride;
-            uint8_t *bottom =
-                pixels.data() + (size_t)(frame->height - 1 - y) * stride;
-            memcpy(row.data(), top, stride);
-            memcpy(top, bottom, stride);
-            memcpy(bottom, row.data(), stride);
+        if (!flip) {
+            size_t stride = (size_t)frame->width * 4;
+            std::vector<uint8_t> row(stride);
+            for (uint32_t y = 0; y < frame->height / 2; y++) {
+                uint8_t *top = pixels.data() + (size_t)y * stride;
+                uint8_t *bottom =
+                    pixels.data() + (size_t)(frame->height - 1 - y) * stride;
+                memcpy(row.data(), top, stride);
+                memcpy(top, bottom, stride);
+                memcpy(bottom, row.data(), stride);
+            }
         }
 
         if (width != nullptr) {
@@ -2450,7 +2454,8 @@ extern "C" bool xemu_vk_present_take_present_done(uint64_t *semaphore)
 }
 
 extern "C" uint8_t *xemu_vk_present_read_pixels(
-    const XGridFrameSurface *frame, uint32_t *width, uint32_t *height)
+    const XGridFrameSurface *frame, bool flip, uint32_t *width,
+    uint32_t *height)
 {
     std::vector<uint8_t> pixels;
     uint32_t w = 0;
@@ -2458,7 +2463,7 @@ extern "C" uint8_t *xemu_vk_present_read_pixels(
 
     if (frame == nullptr || frame->vulkan == nullptr ||
         !create_device_state(frame->vulkan) ||
-        !read_display_pixels(frame, pixels, &w, &h)) {
+        !read_display_pixels(frame, flip, pixels, &w, &h)) {
         return NULL;
     }
 
@@ -2482,9 +2487,8 @@ extern "C" uint8_t *xemu_vk_present_read_rgb(
 {
     uint32_t w = 0;
     uint32_t h = 0;
-    uint8_t *rgba = xemu_vk_present_read_pixels(frame, &w, &h);
+    uint8_t *rgba = xemu_vk_present_read_pixels(frame, flip, &w, &h);
 
-    (void)flip; /* read_display_pixels returns the picture top-down. */
     if (width != nullptr) {
         *width = 0;
     }
@@ -2523,12 +2527,10 @@ extern "C" bool xemu_vk_present_screenshot(const XGridFrameSurface *frame,
 
     if (frame == nullptr || frame->vulkan == nullptr ||
         !create_device_state(frame->vulkan) ||
-        !read_display_pixels(frame, pixels, &width, &height)) {
+        !read_display_pixels(frame, flip, pixels, &width, &height)) {
         return false;
     }
 
-    /* read_display_pixels returns the picture top-down; it needs no flip. */
-    (void)flip;
     xemu_present_save_rgb(pixels.data(), (int)width, (int)height);
     return true;
 }

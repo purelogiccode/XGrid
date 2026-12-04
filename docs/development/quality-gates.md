@@ -406,9 +406,10 @@ pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Samples\XBOXReady\4x4 Evo 2 
 Anchors are keyed by scene and platform (`win-x64`, `linux-x64`, `osx-arm64`)
 and are recorded on the reference GPU. On a different GPU run with
 `-SkipAnchors` or record a host-specific anchor with a `-Scene` suffix. The
-dashboard is not a deterministic scene: it displays the host clock. `-Keep`
-keeps the run folders and screenshots; `-ReuseExisting` re-checks existing
-captures without booting the core again.
+dashboard is not a deterministic scene: it displays the host clock. Animated
+boot frames are timing-dependent, so use a still point; the recorded scene is
+the 4x4 Evo 2 loading screen. `-Keep` keeps the run folders and screenshots;
+`-ReuseExisting` re-checks existing captures without booting the core again.
 
 The script copies the HDD image twice so the two runs do not share save data.
 Use `-Keep` to inspect the run folders and screenshots, or tighten

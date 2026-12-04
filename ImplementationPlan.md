@@ -611,9 +611,9 @@ environment variable or transport is needed for a new feature.
       -UpdateAnchors` records per-backend hashes in
       `scripts/frame-parity-anchors.json`, and a later run fails if either
       renderer's picture changed. The dashboard is not deterministic (host
-      clock). The boot-animation frames still differ between the backends: the
-      Vulkan readback is flipped and only part of the frame is present, so
-      screenshots of those frames need a renderer fix before they can be an
+      clock). The Vulkan readback now follows the surface flip flag, so VGA/2D
+      frames are no longer upside down in screenshots, the display sink and
+      recordings; animated boot frames remain timing-dependent and are not an
       anchor. CI job and Linux/macOS anchors remain.
 
 **Acceptance:** Vulkan presents without initializing a GL display path; the

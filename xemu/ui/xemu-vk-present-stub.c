@@ -55,9 +55,11 @@ bool xemu_vk_present_screenshot(const XGridFrameSurface *frame, bool flip)
 }
 
 uint8_t *xemu_vk_present_read_pixels(const XGridFrameSurface *frame,
-                                     uint32_t *width, uint32_t *height)
+                                     bool flip, uint32_t *width,
+                                     uint32_t *height)
 {
     (void)frame;
+    (void)flip;
     (void)width;
     (void)height;
     return NULL;

@@ -69,7 +69,8 @@ bool xemu_vk_present_screenshot(const struct XGridFrameSurface *frame,
  * owns the buffer with g_free(). Returns NULL on failure.
  */
 uint8_t *xemu_vk_present_read_pixels(const struct XGridFrameSurface *frame,
-                                     uint32_t *width, uint32_t *height);
+                                     bool flip, uint32_t *width,
+                                     uint32_t *height);
 
 /**
  * Copies one Vulkan frame into a newly allocated top-down RGB8 buffer.
