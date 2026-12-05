@@ -418,6 +418,12 @@ public static class HeadlessRunner
                 RecordQueueDepth = coreStats?.RecordQueueDepth,
                 RecordDroppedFrames = coreStats?.RecordDroppedFrames,
                 DisplayHz = coreStats?.DisplayHz,
+                PresentationMode = string.IsNullOrEmpty(coreStats?.PresentModeText)
+                    ? null
+                    : coreStats.Value.PresentModeText,
+                HdrMode = string.IsNullOrEmpty(coreStats?.PresentModeText)
+                    ? null
+                    : coreStats.Value.HdrModeText,
                 TextureUploads = coreStats?.TextureUploads,
                 SurfaceDownloads = coreStats?.SurfaceDownloads,
                 SurfaceUploads = coreStats?.SurfaceUploads,

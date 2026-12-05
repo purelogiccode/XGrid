@@ -67,7 +67,7 @@ static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 _Static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 #endif
 
-#define XGRID_CORE_STATS_EX_VERSION 7u
+#define XGRID_CORE_STATS_EX_VERSION 8u
 
 /**
  * Extended statistics snapshot. The first two fields are negotiated in the
@@ -120,12 +120,14 @@ typedef struct XGridCoreStatsEx {
     uint32_t audio_period_frames;   /* negotiated WASAPI engine period */
     uint32_t display_hz;            /* current monitor refresh, 0 when unknown */
     uint32_t reserved2;             /* zero */
+    uint32_t present_mode;          /* 1 vsync, 2 mailbox, 3 immediate, 4 vrr */
+    uint32_t hdr_mode;              /* 0 SDR, 1 HDR10, 2 scRGB */
 } XGridCoreStatsEx;
 
 #if defined(__cplusplus)
-static_assert(sizeof(XGridCoreStatsEx) == 168, "XGridCoreStatsEx wire layout");
+static_assert(sizeof(XGridCoreStatsEx) == 176, "XGridCoreStatsEx wire layout");
 #else
-_Static_assert(sizeof(XGridCoreStatsEx) == 168, "XGridCoreStatsEx wire layout");
+_Static_assert(sizeof(XGridCoreStatsEx) == 176, "XGridCoreStatsEx wire layout");
 #endif
 
 /*

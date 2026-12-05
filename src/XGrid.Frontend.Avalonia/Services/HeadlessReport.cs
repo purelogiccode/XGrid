@@ -109,6 +109,12 @@ public sealed record HeadlessReport
     /// <summary>Gets the current monitor refresh rate in Hz, or null on an older core.</summary>
     public uint? DisplayHz { get; init; }
 
+    /// <summary>Gets the effective Vulkan presentation mode, or null when presentation is not Vulkan.</summary>
+    public string? PresentationMode { get; init; }
+
+    /// <summary>Gets the active HDR mode, or null when presentation is not Vulkan.</summary>
+    public string? HdrMode { get; init; }
+
     /// <summary>Gets texture uploads in the last completed guest frame.</summary>
     public uint? TextureUploads { get; init; }
 
@@ -192,6 +198,11 @@ public sealed record HeadlessReport
         if (DisplayHz is { } displayHz)
         {
             lines.Add("xgrid: display=" + displayHz.ToString(CultureInfo.InvariantCulture) + " Hz");
+        }
+
+        if (!string.IsNullOrEmpty(PresentationMode))
+        {
+            lines.Add("xgrid: present=" + PresentationMode + " hdr=" + (HdrMode ?? "SDR"));
         }
 
         if (ShaderCompileMs is { } shaderCompile)

@@ -418,8 +418,8 @@ toggle. HDR output is selectable as 10-bit HDR10 (BT.2020 PQ) or 16-bit scRGB
 (linear, 80-nit reference) with paper/peak nits. The presenter requires the
 display's advanced-colour state on Windows and falls back to the other HDR
 format or to SDR. The monitor refresh rate comes from SDL's current display mode
-and is reported in `STATS`. Explicit `VK_KHR_present_wait` pacing and the HDR
-title matrix remain.
+and is reported in `STATS` together with the active presentation and HDR modes.
+Explicit `VK_KHR_present_wait` pacing and the HDR title matrix remain.
 
 **Status:** `[~]` explicit presentation modes, HDR10/scRGB output with a safe SDR
 fallback and the refresh-rate readout are in; present-wait pacing and the HDR

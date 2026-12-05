@@ -8,8 +8,9 @@ service. The **Activity** page shows the same events in the app.
 
 **Activity** records the launch plan, renderer, scale, RAM, disc, audio backend,
 core start/stop and failures. While a machine runs, the header also shows the
-guest title ID, flip rate, frame time, flips, draw calls, emulated VRAM and the
-monitor refresh rate from the core's profiling state. The log is selectable: drag
+guest title ID, flip rate, frame time, flips, draw calls, emulated VRAM, the
+monitor refresh rate and the active Vulkan presentation/HDR mode from the core's
+profiling state. The log is selectable: drag
 over lines and press `Ctrl+C`, or use **Copy** for every visible line and
 **Select all**. The view follows the newest line while **Auto-scroll** is on.
 The log dock shows the newest lines while you play and is selectable in the same

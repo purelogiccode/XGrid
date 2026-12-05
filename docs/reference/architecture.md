@@ -243,9 +243,9 @@ p99-derived 1% low, present-late count and worst lateness, the last capture
 path's total/readback/encode time, the last GL shader/program compile and
 Vulkan pipeline creation time, the recording encode queue depth and dropped
 frames, the negotiated WASAPI shared-mode engine period, the monitor refresh
-rate, and the last completed frame's texture-upload, surface download/upload,
-surface-to-texture fallback, shader-generation, pipeline-bind and inline-draw
-counters.
+rate, the Vulkan presentation and HDR modes, and the last completed frame's
+texture-upload, surface download/upload, surface-to-texture fallback,
+shader-generation, pipeline-bind and inline-draw counters.
 
 The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it

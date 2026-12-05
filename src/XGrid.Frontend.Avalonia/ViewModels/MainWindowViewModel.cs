@@ -2410,6 +2410,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     CultureInfo.InvariantCulture,
                     $" · display {stats.DisplayHz} Hz");
             }
+            if (stats.PresentModeText.Length != 0)
+            {
+                text += " · present " + stats.PresentModeText
+                    + " · " + stats.HdrModeText;
+            }
             if (stats.AudioModeText.Length != 0)
             {
                 double bufferMs = stats.AudioFrequency > 0

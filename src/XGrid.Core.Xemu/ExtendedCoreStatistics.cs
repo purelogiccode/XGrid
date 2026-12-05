@@ -128,6 +128,12 @@ public struct ExtendedCoreStatistics
     /// <summary>Reserved for a later revision; always zero.</summary>
     public uint Reserved2;
 
+    /// <summary>Resolved Vulkan presentation mode: 1 vsync, 2 mailbox, 3 immediate, 4 VRR.</summary>
+    public uint PresentMode;
+
+    /// <summary>Active HDR mode: 0 SDR, 1 HDR10, 2 scRGB.</summary>
+    public uint HdrMode;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"
@@ -140,6 +146,24 @@ public struct ExtendedCoreStatistics
         2 => "exclusive",
         3 => "silent",
         _ => string.Empty,
+    };
+
+    /// <summary>Gets the Vulkan presentation mode label, or an empty string when presentation is not Vulkan.</summary>
+    public readonly string PresentModeText => PresentMode switch
+    {
+        1 => "vsync",
+        2 => "mailbox",
+        3 => "immediate",
+        4 => "vrr",
+        _ => string.Empty,
+    };
+
+    /// <summary>Gets the active HDR mode label.</summary>
+    public readonly string HdrModeText => HdrMode switch
+    {
+        1 => "HDR10",
+        2 => "scRGB",
+        _ => "SDR",
     };
 
     /// <summary>Gets the emulated VRAM size in MiB.</summary>

@@ -10,7 +10,7 @@ public sealed class ExtendedCoreStatisticsTests
     [Fact]
     public void LayoutMatchesTheNativeSnapshot()
     {
-        Assert.Equal(168, Marshal.SizeOf<ExtendedCoreStatistics>());
+        Assert.Equal(176, Marshal.SizeOf<ExtendedCoreStatistics>());
         Assert.Equal(0, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.StructSize)).ToInt32());
         Assert.Equal(8, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameCount)).ToInt32());
         Assert.Equal(56, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioUnderruns)).ToInt32());
@@ -26,6 +26,21 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal(156, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioPeriodFrames)).ToInt32());
         Assert.Equal(160, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.DisplayHz)).ToInt32());
         Assert.Equal(164, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.Reserved2)).ToInt32());
+        Assert.Equal(168, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentMode)).ToInt32());
+        Assert.Equal(172, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.HdrMode)).ToInt32());
+    }
+
+    [Fact]
+    public void PresentationModeLabelsCoverTheWireValues()
+    {
+        Assert.Equal("vsync", new ExtendedCoreStatistics { PresentMode = 1 }.PresentModeText);
+        Assert.Equal("mailbox", new ExtendedCoreStatistics { PresentMode = 2 }.PresentModeText);
+        Assert.Equal("immediate", new ExtendedCoreStatistics { PresentMode = 3 }.PresentModeText);
+        Assert.Equal("vrr", new ExtendedCoreStatistics { PresentMode = 4 }.PresentModeText);
+        Assert.Equal(string.Empty, new ExtendedCoreStatistics().PresentModeText);
+        Assert.Equal("SDR", new ExtendedCoreStatistics().HdrModeText);
+        Assert.Equal("HDR10", new ExtendedCoreStatistics { HdrMode = 1 }.HdrModeText);
+        Assert.Equal("scRGB", new ExtendedCoreStatistics { HdrMode = 2 }.HdrModeText);
     }
 
     [Fact]

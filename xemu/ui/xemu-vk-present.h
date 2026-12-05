@@ -82,6 +82,15 @@ uint8_t *xemu_vk_present_read_rgb(const struct XGridFrameSurface *frame,
 /** Releases the swapchain, surface and presenter device objects. */
 void xemu_vk_present_cleanup(void);
 
+/**
+ * Returns the effective Vulkan presentation mode and HDR mode.
+ *
+ * @param present_mode Receives 1 vsync, 2 mailbox, 3 immediate or 4 VRR.
+ * @param hdr_mode Receives 0 SDR, 1 HDR10 or 2 scRGB.
+ * @return False before the presenter has created a swapchain.
+ */
+bool xemu_vk_present_get_modes(uint32_t *present_mode, uint32_t *hdr_mode);
+
 /*
  * Serializes host queue submissions. The presenter and the renderer share one
  * queue when the device exposes a single present-capable queue family queue;

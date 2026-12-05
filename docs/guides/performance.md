@@ -9,9 +9,10 @@ resolution, presentation pacing and host storage.
 
 Open **Activity** while the console runs. The core publishes the present rate,
 average frame time, guest flip rate, guest frame-time p95/p99 and 1% low,
-present lateness, the monitor refresh rate, draw calls, cache counters, VRAM,
-the renderer and audio counters through the `STATS` command; the shell displays
-them there. The core no longer draws an overlay over the picture.
+present lateness, the monitor refresh rate, the active Vulkan presentation and
+HDR modes, draw calls, cache counters, VRAM, the renderer and audio counters
+through the `STATS` command; the shell displays them there. The core no longer
+draws an overlay over the picture.
 
 - A steady guest rate with low frame time means the host is keeping up.
 - A guest rate below the title's target with high frame time means the renderer

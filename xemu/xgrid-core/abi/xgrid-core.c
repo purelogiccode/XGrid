@@ -26,6 +26,7 @@
 #include "ui/xemu-run.h"
 #include "ui/xemu-settings.h"
 #include "ui/xemu-snapshots.h"
+#include "ui/xemu-vk-present.h"
 #include "ui/xemu-window.h"
 #include "hw/xbox/smbus.h"
 #include "hw/xbox/nv2a/nv2a.h"
@@ -1168,6 +1169,8 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     uint32_t capture_us = 0;
     uint32_t readback_us = 0;
     uint32_t encode_us = 0;
+    uint32_t present_mode = 0;
+    uint32_t hdr_mode = 0;
     double refresh_hz;
 
     if (stats == NULL) {
@@ -1199,6 +1202,10 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     refresh_hz = xemu_get_window_refresh_hz();
     if (refresh_hz > 0.0) {
         stats->display_hz = (uint32_t)(refresh_hz + 0.5);
+    }
+    if (xemu_vk_present_get_modes(&present_mode, &hdr_mode)) {
+        stats->present_mode = present_mode;
+        stats->hdr_mode = hdr_mode;
     }
 
     xgrid_stats_frame_percentiles(stats);

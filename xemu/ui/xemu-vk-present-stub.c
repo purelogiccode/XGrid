@@ -75,6 +75,13 @@ uint8_t *xemu_vk_present_read_rgb(const XGridFrameSurface *frame,
     return NULL;
 }
 
+bool xemu_vk_present_get_modes(uint32_t *present_mode, uint32_t *hdr_mode)
+{
+    (void)present_mode;
+    (void)hdr_mode;
+    return false;
+}
+
 void xemu_vk_present_cleanup(void)
 {
 }

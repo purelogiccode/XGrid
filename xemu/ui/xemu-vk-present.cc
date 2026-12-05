@@ -36,6 +36,7 @@ extern "C" {
 #include <volk.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -713,7 +714,9 @@ struct Presenter {
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
     /* 0 = SDR, 1 = HDR10 PQ, 2 = scRGB. */
-    int hdr_mode = 0;
+    std::atomic<int> hdr_mode{0};
+    /* Resolved present.mode: 1 vsync, 2 mailbox, 3 immediate, 4 VRR. */
+    std::atomic<uint32_t> requested_mode{0};
     VkExtent2D extent = { 0, 0 };
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     std::vector<VkImage> images;
@@ -1918,6 +1921,7 @@ bool ensure_swapchain(int width, int height)
     if (requested_mode <= 0) {
         requested_mode = g_config.display.window.vsync ? 1 : 3;
     }
+    p.requested_mode = (uint32_t)requested_mode;
 
     VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
     if (requested_mode == 2) {
@@ -2070,7 +2074,7 @@ bool ensure_swapchain(int width, int height)
         fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
                         "mode=%s requested=%s hdr=%d\n",
                 extent.width, extent.height, (int)p.swapchain_format, count,
-                mode_name, requested_names[requested_mode], p.hdr_mode);
+                mode_name, requested_names[requested_mode], p.hdr_mode.load());
     }
 
     return true;
@@ -2917,6 +2921,23 @@ extern "C" bool xemu_vk_present_screenshot(const XGridFrameSurface *frame,
     }
 
     xemu_present_save_rgb(pixels.data(), (int)width, (int)height);
+    return true;
+}
+
+extern "C" bool xemu_vk_present_get_modes(uint32_t *present_mode,
+                                          uint32_t *hdr_mode)
+{
+    Presenter &p = g_presenter;
+
+    if (p.swapchain == VK_NULL_HANDLE) {
+        return false;
+    }
+    if (present_mode != nullptr) {
+        *present_mode = p.requested_mode.load();
+    }
+    if (hdr_mode != nullptr) {
+        *hdr_mode = (uint32_t)p.hdr_mode.load();
+    }
     return true;
 }
 
