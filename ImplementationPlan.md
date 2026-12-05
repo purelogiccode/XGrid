@@ -8,10 +8,11 @@ Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus:** the in-process cleanup, win-x64 capture benchmark
-> baseline, native hardening gates and compile-time measurement are done.
-> Next: the async Vulkan pipeline queue and GL fallback program, Vulkan-first
-> (blocked on B11/B12), low-latency WASAPI, encode offload and HDR/VRR. E3/E5,
-> B11/B12 and H2/H4 remain open.
+> baseline, native hardening gates, compile-time measurement and the automatic
+> renderer choice are done. The async compile queue is deferred by the
+> sub-millisecond measurements. Next: low-latency WASAPI, encode offload and
+> HDR/VRR; Vulkan-default stays blocked on B11/B12. E3/E5, B11/B12 and H2/H4
+> remain open.
 
 ## 0. How the product is put together
 
@@ -381,8 +382,14 @@ but a new effect or a new title still pays the first compile. `STATS` now
 reports the last GL shader/program compile and Vulkan pipeline creation time,
 and logs a warning above 16 ms.
 
-**Status:** `[~]` the measurement is in; the compile queue, fallback program and
-worker remain.
+Reference measurements on the win-x64 host with a cold shader cache:
+**0.35 ms** for the last GL program compile and **0.016 ms** for the last
+Vulkan pipeline creation. No compile reached the 16 ms warning. The async queue
+is therefore deferred: the disk caches and the synchronous path stay until a
+title or driver reports a material compile.
+
+**Status:** `[~]` measured; the queue and GL fallback are deferred by the
+measurement.
 
 **Work.**
 
@@ -392,7 +399,8 @@ worker remain.
    first; on a miss, enqueue a compile and draw with a fallback pipeline (or
    skip that draw) until the completion callback installs the real pipeline.
    Synchronize `VkPipelineCache` and cancel queued work on renderer switch and
-   shutdown.
+   shutdown. **Deferred by measurement:** the reference pipeline compile is
+   0.016 ms; revisit when a title or driver exceeds the 16 ms budget.
 3. GL: load program binaries from the disk cache, add a fallback program, and
    only add a shared-context worker if the measurements show GL compile time is
    material.
@@ -972,7 +980,9 @@ one logical change with tests, docs and provenance.
 
 16. Close B11/B12 and switch the default to Vulkan with auto-fallback (§3.3).
 17. [~] Add the compile timings, then the Vulkan pipeline queue and GL program
-    binary fallback (§3.4). The timings are in; the queue and fallback remain.
+    binary fallback (§3.4). The timings are in and show sub-millisecond
+    compiles; the queue and fallback are deferred until a title exceeds the
+    budget.
 18. Re-run the ten-title matrix and the parity/validation checks.
 
 ### Phase 5 - Audio and recording
