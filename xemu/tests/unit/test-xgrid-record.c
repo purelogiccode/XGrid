@@ -363,6 +363,7 @@ static void test_replay_recording(void)
     path = g_strdup_printf("%s/replay.%s", directory, extension);
 
     g_assert_true(xgrid_replay_start(5, 30, 80));
+    g_assert_false(xgrid_record_is_active());
     feed_frames(64, 48, 60);
     feed_audio(2);
     g_assert_true(xgrid_replay_is_active());

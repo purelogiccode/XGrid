@@ -1018,6 +1018,22 @@ bool xgrid_record_start(const char *path, int fps, int quality)
     live.height = 0;
     live.last_pts = 0;
     snprintf(live.path, sizeof(live.path), "%s", path);
+
+    /*
+     * Open the audio spool at start, not on the first encoded frame: the
+     * caller may write audio before the worker has opened the AVI file.
+     */
+    G_LOCK(xgrid_audio_lock);
+    snprintf(live.audio_path, sizeof(live.audio_path), "%s.audio.tmp",
+             live.path);
+    live.audio_file = qemu_fopen(live.audio_path, "w+b");
+    if (live.audio_file == NULL) {
+        live.audio_path[0] = '\0';
+    } else {
+        live.audio_stop = false;
+    }
+    G_UNLOCK(xgrid_audio_lock);
+
     record_clear_error();
     G_UNLOCK(xgrid_record_lock);
 
@@ -1055,14 +1071,11 @@ void xgrid_record_stop(void)
 bool xgrid_record_is_active(void)
 {
     bool active;
-    uint32_t depth = 0;
 
     G_LOCK(xgrid_record_lock);
-    active = live.active || replay.active;
+    active = live.active;
     G_UNLOCK(xgrid_record_lock);
-
-    xgrid_record_queue_stats(xgrid_record_queue_peek(), &depth, NULL);
-    return active || depth > 0;
+    return active;
 }
 
 bool xgrid_record_wants_frame(void)
@@ -1116,17 +1129,6 @@ static bool record_queue_encode(void *opaque, const uint8_t *rgb,
         }
         live.width = width;
         live.height = height;
-
-        G_LOCK(xgrid_audio_lock);
-        snprintf(live.audio_path, sizeof(live.audio_path), "%s.audio.tmp",
-                 live.path);
-        live.audio_file = qemu_fopen(live.audio_path, "w+b");
-        if (live.audio_file == NULL) {
-            live.audio_path[0] = '\0';
-        } else {
-            live.audio_stop = false;
-        }
-        G_UNLOCK(xgrid_audio_lock);
     }
 
     /*
