@@ -21,6 +21,9 @@ param(
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$Disc = '',
     [string]$Audio = 'wasapi',
+    [ValidateSet(10, 20, 50)]
+    [int]$LatencyMs = 50,
+    [switch]$RequireLowLatency,
     [ValidateSet('NULL', 'OPENGL', 'VULKAN')]
     [string]$Renderer = 'NULL',
     [int]$Minutes = 10,
@@ -147,6 +150,11 @@ function Read-Stats([System.IO.StreamReader]$reader, [System.IO.StreamWriter]$wr
         Frequency = [BitConverter]::ToUInt32($bytes, 44)
         PaddingFrames = [BitConverter]::ToUInt32($bytes, 48)
         Underruns = [BitConverter]::ToUInt64($bytes, 56)
+        PeriodFrames = if ($bytes.Length -ge 160) {
+            [BitConverter]::ToUInt32($bytes, 156)
+        } else {
+            0
+        }
     }
 }
 
@@ -159,12 +167,23 @@ function Mode-Name([uint32]$mode) {
     }
 }
 
+$audioArg = $Audio
+if ($LatencyMs -lt 50) {
+    if (-not [string]::Equals($Audio, 'wasapi', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'LatencyMs requires the wasapi backend.'
+    }
+    $audioArg += ",latency=$($LatencyMs * 1000)"
+    if ($LatencyMs -eq 10) {
+        $audioArg += ',timer-period=5000'
+    }
+}
+
 Write-Host "core: $Exe"
-Write-Host "audio: $Audio, guest: $(if ($discPath) { [System.IO.Path]::GetFileName($discPath) } else { 'dashboard' })"
+Write-Host "audio: $audioArg, guest: $(if ($discPath) { [System.IO.Path]::GetFileName($discPath) } else { 'dashboard' })"
 Write-Host "soak: $Minutes minute(s), sample every $SampleSeconds s"
 
 $process = Start-Process -FilePath $Exe `
-    -ArgumentList @('-config_path', $config, '-audio', $Audio) `
+    -ArgumentList @('-config_path', $config, '-audio', $audioArg) `
     -WorkingDirectory $work -PassThru `
     -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 $client = $null
@@ -205,10 +224,10 @@ try {
             At = (Get-Date) - $started
             Stats = $stats
         }
-        Write-Output ("[{0,5:N0}s] {1,-9} {2,5} Hz  buffer {3,4}  padding {4,4}  underruns {5}" -f `
+        Write-Output ("[{0,5:N0}s] {1,-9} {2,5} Hz  buffer {3,4}  period {4,4}  padding {5,4}  underruns {6}" -f `
             ((Get-Date) - $started).TotalSeconds, (Mode-Name $stats.AudioMode),
-            $stats.Frequency, $stats.BufferFrames, $stats.PaddingFrames,
-            $stats.Underruns)
+            $stats.Frequency, $stats.BufferFrames, $stats.PeriodFrames,
+            $stats.PaddingFrames, $stats.Underruns)
         $remaining = ($end - (Get-Date)).TotalSeconds
         if ($remaining -le 0) { break }
         Start-Sleep -Seconds ([Math]::Min($SampleSeconds, [Math]::Ceiling($remaining)))
@@ -232,6 +251,27 @@ try {
         ($modeNames -join ', '), ($frequencies -join ', '), ($buffers -join ', '))
     Write-Output ("padding: {0}..{1} frames; underruns: {2}; guest frames: {3}" -f `
         $minPadding, $maxPadding, $underruns, $last.GuestFrames)
+
+    $periodFrames = 0
+    $periodValues = @($samples | ForEach-Object { $_.Stats.PeriodFrames } |
+        Where-Object { $_ -gt 0 })
+    if ($periodValues.Count -gt 0) {
+        $periodFrames = ($periodValues | Measure-Object -Maximum).Maximum
+    }
+    $periodMs = if ($last.Frequency -gt 0) {
+        $periodFrames * 1000.0 / $last.Frequency
+    }
+    else {
+        0
+    }
+    if ($LatencyMs -lt 50) {
+        Write-Output ("low latency: requested {0} ms, negotiated {1} frames ({2:0.0} ms)" -f `
+            $LatencyMs, $periodFrames, $periodMs)
+    }
+    $latencyOk = $true
+    if ($RequireLowLatency -and ($periodFrames -eq 0 -or $periodMs -gt ($LatencyMs + 1))) {
+        $latencyOk = $false
+    }
 
     $stallUnderruns = $null
     $stallOk = $true
@@ -262,8 +302,13 @@ try {
         Write-Output 'WASAPI STALL CHECK FAILED: the underrun counter did not move.'
     }
 
+    if (-not $latencyOk) {
+        Write-Output 'WASAPI LOW-LATENCY CHECK FAILED: the endpoint did not negotiate the requested period.'
+    }
+
     if (-not $clean) { exit 1 }
     if ($StallSeconds -gt 0 -and -not $stallOk) { exit 1 }
+    if (-not $latencyOk) { exit 1 }
     exit 0
 }
 finally {

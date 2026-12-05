@@ -48,6 +48,13 @@ public sealed class AudioSettings
     /// </summary>
     public string Device { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the WASAPI shared-mode latency in milliseconds. Ten and
+    /// twenty use the Windows low-latency engine when the endpoint supports
+    /// it; fifty keeps the stable default buffer.
+    /// </summary>
+    public int LatencyMs { get; set; } = 50;
+
     /// <summary>Creates an independent copy of these settings.</summary>
     public AudioSettings Clone()
     {
@@ -60,6 +67,7 @@ public sealed class AudioSettings
             VoiceWorkers = VoiceWorkers,
             Backend = Backend,
             Device = Device,
+            LatencyMs = LatencyMs,
         };
     }
 
@@ -75,6 +83,7 @@ public sealed class AudioSettings
         // A comma starts the next QEMU audio option and a newline would split
         // the argument; neither can appear in a device id.
         Device = device.AsSpan().IndexOfAny(",\r\n") >= 0 ? string.Empty : device;
+        LatencyMs = LatencyMs is 10 or 20 ? LatencyMs : 50;
         VolumeLimit = Math.Clamp(VolumeLimit, 0.0, 1.0);
         VoiceWorkers = Math.Clamp(VoiceWorkers, 0, 16);
     }

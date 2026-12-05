@@ -220,6 +220,11 @@
 # @exclusive: request exclusive mode; shared mode is used when the
 #     endpoint rejects the format (default false)
 #
+# @latency: requested shared-mode period in microseconds.  Uses
+#     the Windows low-latency engine (IAudioClient3) when the
+#     endpoint supports it and falls back to the default 50 ms
+#     buffer otherwise.  Zero keeps the default.
+#
 # Since: 11.0
 ##
 { 'struct': 'AudiodevWasapiOptions',
@@ -227,7 +232,8 @@
     '*in':        'AudiodevPerDirectionOptions',
     '*out':       'AudiodevPerDirectionOptions',
     '*device':    'str',
-    '*exclusive': 'bool' } }
+    '*exclusive': 'bool',
+    '*latency':   'uint32' } }
 
 ##
 # @AudiodevJackPerDirectionOptions:

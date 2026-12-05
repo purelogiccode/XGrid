@@ -59,6 +59,10 @@ typedef struct Wasapi {
     bool exclusive;
     bool com_initialized;
     int device_changed;
+    uint32_t latency_us;
+    uint32_t period_frames;
+    bool low_latency;
+    HANDLE event;
     AudioFormat format;
     int freq;
     int channels;
@@ -231,6 +235,125 @@ static WAVEFORMATEXTENSIBLE *wasapi_create_format(Wasapi *s,
     return wfx;
 }
 
+static void wasapi_close_event(Wasapi *s)
+{
+    if (s->event != NULL) {
+        CloseHandle(s->event);
+        s->event = NULL;
+    }
+    s->low_latency = false;
+    s->period_frames = 0;
+}
+
+static bool wasapi_reactivate_client(Wasapi *s)
+{
+    HRESULT hr;
+
+    if (s->client != NULL) {
+        IAudioClient_Release(s->client);
+        s->client = NULL;
+    }
+
+    hr = IMMDevice_Activate(s->device, &IID_IAudioClient, CLSCTX_ALL, NULL,
+                            (void **)&s->client);
+    if (FAILED(hr)) {
+        wasapi_logerr(hr, "could not reactivate the audio client");
+        return false;
+    }
+    return true;
+}
+
+/*
+ * Tries the Windows 10 shared-mode low-latency engine. Returns 1 when the
+ * stream is initialized with the event callback, 0 when the endpoint does not
+ * support the path (the client is still uninitialized), and -1 when the attempt
+ * touched the client and the caller must reactivate it before the fallback.
+ */
+static int wasapi_try_low_latency(Wasapi *s, WAVEFORMATEXTENSIBLE *wfx,
+                                  bool exclusive)
+{
+    IAudioClient3 *client3 = NULL;
+    UINT32 default_period = 0;
+    UINT32 fundamental = 0;
+    UINT32 min_period = 0;
+    UINT32 max_period = 0;
+    UINT32 requested;
+    uint64_t wanted;
+    HANDLE event;
+    HRESULT hr;
+
+    if (s->latency_us == 0 || exclusive || s->client == NULL) {
+        return 0;
+    }
+
+    hr = IAudioClient_QueryInterface(s->client, &IID_IAudioClient3,
+                                     (void **)&client3);
+    if (FAILED(hr) || client3 == NULL) {
+        return 0;
+    }
+
+    hr = IAudioClient3_GetSharedModeEnginePeriod(
+        client3, &wfx->Format, &default_period, &fundamental, &min_period,
+        &max_period);
+    if (FAILED(hr)) {
+        IAudioClient3_Release(client3);
+        return 0;
+    }
+
+    wanted = ((uint64_t)s->latency_us * (uint64_t)s->freq + 500000u) / 1000000u;
+    requested = wanted > UINT32_MAX ? UINT32_MAX : (UINT32)wanted;
+    if (requested < min_period) {
+        requested = min_period;
+    }
+    if (requested > max_period) {
+        requested = max_period;
+    }
+    if (fundamental > 1) {
+        UINT32 rounded =
+            ((requested + fundamental - 1) / fundamental) * fundamental;
+
+        if (rounded <= max_period) {
+            requested = rounded;
+        }
+    }
+
+    event = CreateEventW(NULL, FALSE, FALSE, NULL);
+    if (event == NULL) {
+        IAudioClient3_Release(client3);
+        return 0;
+    }
+
+    hr = IAudioClient3_InitializeSharedAudioStream(
+        client3,
+        AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
+            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+            AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+        requested, &wfx->Format, NULL);
+    IAudioClient3_Release(client3);
+    if (FAILED(hr)) {
+        wasapi_logerr(
+            hr, "shared-mode low latency unavailable; using the default buffer");
+        CloseHandle(event);
+        /* Initialization may have touched the client; reactivate it. */
+        return -1;
+    }
+
+    hr = IAudioClient_SetEventHandle(s->client, event);
+    if (FAILED(hr)) {
+        wasapi_logerr(hr, "could not attach the low-latency event");
+        CloseHandle(event);
+        return -1;
+    }
+
+    s->event = event;
+    s->low_latency = true;
+    s->period_frames = requested;
+    (void)default_period;
+    dolog("wasapi: low-latency shared stream, %u frames (%.1f ms, default %u)\n",
+          requested, requested * 1000.0 / (double)s->freq, default_period);
+    return 1;
+}
+
 static int wasapi_initialize_client(Wasapi *s, struct audsettings *as,
                                     bool exclusive, Error **errp)
 {
@@ -251,6 +374,21 @@ static int wasapi_initialize_client(Wasapi *s, struct audsettings *as,
         : AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
           | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
     period = exclusive ? WASAPI_BUFFER_DURATION : 0;
+
+    if (!exclusive) {
+        int low = wasapi_try_low_latency(s, wfx, exclusive);
+
+        if (low > 0) {
+            g_free(wfx);
+            s->exclusive = false;
+            return 0;
+        }
+        if (low < 0 && !wasapi_reactivate_client(s)) {
+            g_free(wfx);
+            error_setg(errp, "WASAPI could not reactivate the audio client");
+            return -1;
+        }
+    }
 
     hr = IAudioClient_Initialize(s->client, share_mode, flags,
                                  WASAPI_BUFFER_DURATION, period,
@@ -384,6 +522,13 @@ static void *wasapi_audio_init(Audiodev *dev, Error **errp)
     }
 
     s->device_id = g_strdup(wo->device);
+    s->latency_us = wo->has_latency ? wo->latency : 0;
+    if (s->latency_us != 0 &&
+        (s->latency_us < 5000 || s->latency_us > 200000)) {
+        warn_report("WASAPI latency %u us is out of range; using the default",
+                    s->latency_us);
+        s->latency_us = 0;
+    }
     opened = wasapi_open_device(s, errp);
     if (opened < 0) {
         goto fail;
@@ -415,6 +560,7 @@ static void wasapi_audio_fini(void *opaque)
         IAudioClient_Release(s->client);
         s->client = NULL;
     }
+    wasapi_close_event(s);
     if (s->device != NULL) {
         IMMDevice_Release(s->device);
         s->device = NULL;
@@ -446,6 +592,7 @@ static void wasapi_close_client(WasapiVoiceOut *w)
         IAudioClient_Release(s->client);
         s->client = NULL;
     }
+    wasapi_close_event(s);
     if (s->device != NULL) {
         IMMDevice_Release(s->device);
         s->device = NULL;
@@ -798,6 +945,7 @@ bool wasapi_audio_get_stats(WasapiAudioStats *stats)
     stats->active = true;
     stats->buffer_frames = w->buffer_frames;
     stats->frequency = (uint32_t)MAX(0, w->settings.freq);
+    stats->period_frames = w->s->period_frames;
     stats->underruns = qatomic_read(&w->underruns);
 
     if (w->s->client == NULL) {

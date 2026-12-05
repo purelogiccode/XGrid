@@ -1234,6 +1234,13 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     stats->record_dropped_frames =
         (uint32_t)MIN(record_dropped, UINT32_MAX);
 
+#ifdef CONFIG_AUDIO_WASAPI
+    WasapiAudioStats audio;
+    if (wasapi_audio_get_stats(&audio) && audio.active) {
+        stats->audio_period_frames = audio.period_frames;
+    }
+#endif
+
     return 0;
 }
 

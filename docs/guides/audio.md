@@ -63,12 +63,22 @@ core to reopen the current endpoint, so a device that moved or reappeared is
 picked up without restarting the console. The shell log states that the new
 backend applies on the next launch.
 
-The shared WASAPI endpoint requests a 50 ms buffer. A TCG guest can briefly hold
-the main loop, and the previous 20 ms buffer drained before the next mix tick;
-50 ms absorbs those stalls without menu sounds feeling late. Quiet passages are
-filled with silence so the endpoint never runs dry between APU frames. The core
-log counts a real underrun (buffer empty after the first fill) and reports it in
-the statistics; the soak below requires zero over ten minutes.
+The shared WASAPI endpoint defaults to a 50 ms buffer. A TCG guest can briefly
+hold the main loop, and the previous 20 ms buffer drained before the next mix
+tick; 50 ms absorbs those stalls without menu sounds feeling late. Quiet
+passages are filled with silence so the endpoint never runs dry between APU
+frames. The core log counts a real underrun (buffer empty after the first fill)
+and reports it in the statistics; the soak below requires zero over ten minutes.
+
+**Settings → Audio → Shared-mode latency** offers 10, 20 and 50 ms. The 10 and
+20 ms choices ask the endpoint for that engine period through
+`IAudioClient3::InitializeSharedAudioStream` with the event callback. At 10 ms
+the shell also asks the core for a 5 ms mixer timer, so each period gets two
+refills. When the endpoint or Windows version does not support the low-latency
+stream, the core logs the reason once and falls back to the 50 ms
+`IAudioClient` buffer, so the setting cannot make audio fail. The Activity page
+shows the negotiated engine period next to the buffer. Exclusive mode,
+DirectSound, Null, WAV and the non-Windows backends keep their existing buffers.
 
 **Null (no output)** and **WAV capture** keep the APU mix out of the host
 speakers; WAV capture writes it to `audio.wav`. Neither leaks through the APU

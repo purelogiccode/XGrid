@@ -365,6 +365,23 @@ public sealed class AudioSettingsTests
         Assert.True(settings.Hrtf);
         Assert.Equal(1.0, settings.VolumeLimit);
         Assert.Equal(0, settings.VoiceWorkers);
+        Assert.Equal(50, settings.LatencyMs);
+    }
+
+    [Theory]
+    [InlineData(10, 10)]
+    [InlineData(20, 20)]
+    [InlineData(50, 50)]
+    [InlineData(0, 50)]
+    [InlineData(15, 50)]
+    [InlineData(100, 50)]
+    public void Normalize_KeepsOnlySupportedLatencies(int value, int expected)
+    {
+        var settings = new AudioSettings { LatencyMs = value };
+
+        settings.Normalize();
+
+        Assert.Equal(expected, settings.LatencyMs);
     }
 
     [Theory]

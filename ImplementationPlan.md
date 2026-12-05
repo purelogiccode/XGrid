@@ -9,10 +9,10 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus:** the in-process cleanup, win-x64 capture benchmark
 > baseline, native hardening gates, compile-time measurement, automatic
-> renderer choice and encode worker are done. The async compile queue is
-> deferred by the sub-millisecond measurements. Next: low-latency WASAPI,
-> capture ring and HDR/VRR; Vulkan-default stays blocked on B11/B12. E3/E5,
-> B11/B12 and H2/H4 remain open.
+> renderer choice, encode worker and WASAPI low-latency path are in. The async
+> compile queue is deferred by the sub-millisecond measurements. Next: the
+> capture ring, the event-driven WASAPI refill and HDR/VRR; Vulkan-default stays
+> blocked on B11/B12. E3/E5, B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -444,21 +444,30 @@ back cleanly; validation and the matrix pass. Effort **L**; risk
 **Goal:** an optional low-latency shared-mode path without losing the stable
 50 ms default.
 
-**Current state.** `audio/wasapiaudio.c` uses a 50 ms shared buffer and polls
-`GetCurrentPadding`; exclusive mode exists; `scripts/wasapi-soak.ps1` proves the
-stable path.
+**Current state.** `audio/wasapiaudio.c` defaults to a 50 ms shared buffer and
+polls `GetCurrentPadding`; exclusive mode exists. The WASAPI `latency` audiodev
+option now asks `IAudioClient3` for a 10 or 20 ms period with the event callback
+and falls back to the 50 ms `IAudioClient` path. The negotiated period is in
+`STATS` and the Activity page; the soak takes `-LatencyMs` and
+`-RequireLowLatency`.
+
+**Status:** `[~]` the setting, low-latency path, fallback, statistics and soak
+are in; the refill still runs on the APU audio timer rather than the endpoint
+event.
 
 **Work.**
 
-1. Add `audio.latency_ms` (10, 20, 50) and keep `audio.exclusive`.
-2. Use `IAudioClient3::InitializeSharedAudioStream` with
+1. [x] Add the shared-mode latency choice (10, 20, 50 ms) to Settings and the
+   WASAPI `latency` audiodev option; `audio.exclusive` is unchanged.
+2. [x] Use `IAudioClient3::InitializeSharedAudioStream` with
    `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` and `SetEventHandle` when the endpoint
    supports it; fall back to the current `IAudioClient` path on any failure.
-3. Add an event-driven refill path while keeping the APU monitor ring and the
-   silence fill.
-4. Report the negotiated period, padding and underruns in `STATS` and the
+3. [~] Add an event-driven refill path while keeping the APU monitor ring and the
+   silence fill. The endpoint event is attached; the APU audio timer remains the
+   refill clock.
+4. [x] Report the negotiated period, padding and underruns in `STATS` and the
    Activity page.
-5. Extend the soak with `-LatencyMs` and a forced-stall case at the lowest
+5. [x] Extend the soak with `-LatencyMs` and a forced-stall case at the lowest
    supported period.
 
 **Acceptance.** 10 ms shared mode is stable for ten minutes on Windows x64 and
@@ -989,7 +998,9 @@ one logical change with tests, docs and provenance.
 
 ### Phase 5 - Audio and recording
 
-19. Add low-latency WASAPI and extend the soak (§3.6).
+19. [~] Add low-latency WASAPI and extend the soak (§3.6). The setting,
+    IAudioClient3 path, fallback and period statistics are in; the event-driven
+    refill remains.
 20. [~] Add the encode worker and use the capture ring (§3.7, steps 1-2). The
     worker and stats are in; the capture ring remains.
 21. Add hardware H.264/AV1 behind a runtime probe (§3.7, step 3).

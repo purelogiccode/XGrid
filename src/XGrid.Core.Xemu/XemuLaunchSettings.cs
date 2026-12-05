@@ -261,6 +261,13 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string AudioDevice { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets the WASAPI shared-mode latency in milliseconds. Ten and twenty use
+    /// the Windows low-latency engine when the endpoint supports it; fifty
+    /// keeps the stable default buffer.
+    /// </summary>
+    public int AudioLatencyMilliseconds { get; init; } = 50;
+
     /// <summary>Gets the WAV capture path when <see cref="AudioBackend"/> is <c>wav</c>.</summary>
     public string AudioWavPath { get; init; } = string.Empty;
 
@@ -605,6 +612,11 @@ public sealed record XemuLaunchSettings
             && AudioDevice.AsSpan().IndexOfAny(",\r\n") >= 0)
         {
             errors.Add("The audio device name cannot contain a comma or a line break.");
+        }
+
+        if (AudioLatencyMilliseconds is not (10 or 20 or 50))
+        {
+            errors.Add($"WASAPI latency must be 10, 20 or 50 ms, not {AudioLatencyMilliseconds}.");
         }
 
         if (XemuPresentationFilter.ToCoreValue(PresentationFilter) < 0)

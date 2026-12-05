@@ -582,11 +582,14 @@ pwsh -File scripts/event-check.ps1 -Disc 'D:\Games\Halo.iso'
 runs and fails on a lost voice or a new underrun. It uses a working copy of the
 HDD image, so the development image is untouched. The ten-minute run is the
 release-host acceptance; `-StallSeconds` suspends the core long enough to drain
-the endpoint and verifies that the underrun counter moves:
+the endpoint and verifies that the underrun counter moves. `-LatencyMs 10` or
+`20` requests the shared-mode low-latency engine and reports the negotiated
+period; `-RequireLowLatency` fails when the endpoint falls back to 50 ms:
 
 ```powershell
 pwsh -File scripts/wasapi-soak.ps1 -Minutes 10 -Disc 'D:\Games\Halo.iso'
 pwsh -File scripts/wasapi-soak.ps1 -Minutes 1 -StallSeconds 4
+pwsh -File scripts/wasapi-soak.ps1 -Minutes 10 -LatencyMs 10 -RequireLowLatency
 ```
 
 The soak needs a real Windows audio endpoint and firmware/HDD media, so it is a

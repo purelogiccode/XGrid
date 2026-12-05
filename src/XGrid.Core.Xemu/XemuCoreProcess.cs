@@ -108,6 +108,17 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                     audio += "," + deviceOption + "=" + settings.AudioDevice;
                 }
 
+                if (string.Equals(settings.AudioBackend, AudioBackends.Wasapi, StringComparison.Ordinal)
+                    && settings.AudioLatencyMilliseconds < 50)
+                {
+                    audio += ",latency=" + (settings.AudioLatencyMilliseconds * 1000)
+                        .ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (settings.AudioLatencyMilliseconds == 10)
+                    {
+                        audio += ",timer-period=5000";
+                    }
+                }
+
                 arguments.Add("-audio");
                 arguments.Add(audio);
                 break;

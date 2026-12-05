@@ -1046,6 +1046,21 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private string _audioDevice = string.Empty;
 
+    /// <summary>Gets the WASAPI shared-mode latency choices in milliseconds.</summary>
+    public IReadOnlyList<KeyedOption> AudioLatencyOptions { get; } =
+    [
+        new KeyedOption("10", "10 ms (low latency)"),
+        new KeyedOption("20", "20 ms"),
+        new KeyedOption("50", "50 ms (default)"),
+    ];
+
+    [ObservableProperty]
+    private KeyedOption? _selectedAudioLatency;
+
+    /// <summary>Gets a value indicating whether the latency row applies.</summary>
+    public bool ShowAudioLatency =>
+        string.Equals(SelectedAudioBackend?.Key, AudioBackends.Wasapi, StringComparison.Ordinal);
+
     /// <summary>Gets a value indicating whether the device is a DirectSound selector.</summary>
     public bool ShowAudioDeviceList =>
         OperatingSystem.IsWindows()
@@ -1418,6 +1433,12 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedAudioBackend = AudioBackendOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Audio.Backend, StringComparison.Ordinal))
             ?? AudioBackendOptions[0];
+        SelectedAudioLatency = AudioLatencyOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Audio.LatencyMs.ToString(CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? AudioLatencyOptions[2];
         _loadingAudioSettings = false;
         AudioDevice = settings.Audio.Device;
         RefreshAudioDevices();
@@ -1840,6 +1861,13 @@ public sealed partial class SettingsViewModel : PageViewModel
             VoiceWorkers = VoiceWorkers,
             Backend = backend,
             Device = device,
+            LatencyMs = int.TryParse(
+                SelectedAudioLatency?.Key,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int latency)
+                ? latency
+                : 50,
         };
         audio.Normalize();
         return audio;
@@ -2684,6 +2712,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowAudioDeviceList));
         OnPropertyChanged(nameof(ShowAudioDeviceText));
         OnPropertyChanged(nameof(ShowAudioDeviceHint));
+        OnPropertyChanged(nameof(ShowAudioLatency));
     }
 
     /// <summary>Public command: re-reads the output devices of the selected backend.</summary>
@@ -2796,6 +2825,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowAudioDeviceList));
         OnPropertyChanged(nameof(ShowAudioDeviceText));
         OnPropertyChanged(nameof(ShowAudioDeviceHint));
+        OnPropertyChanged(nameof(ShowAudioLatency));
     }
 
     partial void OnSelectedAudioDeviceChanged(KeyedOption? value)

@@ -1284,6 +1284,25 @@
 
                 <TextBlock Text="{Binding AudioDeviceHint}" Classes="hint" TextWrapping="Wrap" />
 
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowAudioLatency}">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Shared-mode latency" Classes="label" />
+                    <TextBlock Text="10 ms and 20 ms use the Windows low-latency engine when the endpoint supports it; 50 ms keeps the stable default buffer."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding AudioLatencyOptions}"
+                            SelectedItem="{Binding SelectedAudioLatency, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the WASAPI shared-mode period">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Guest DSP" Classes="label" />

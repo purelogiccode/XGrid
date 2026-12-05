@@ -2362,9 +2362,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Mirrors the running core's diagnostic counters into the shell.</summary>
     private void PollCoreStatistics()
     {
-        if (IsRunning && _core.TryGetCoreStatistics(out CoreStatistics stats))
+        if (IsRunning && _core.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats))
         {
-            PollTitlePatches(stats);
+            PollTitlePatches(stats.ToCoreStatistics());
             string text = string.Create(
                 CultureInfo.InvariantCulture,
                 $"Title {stats.TitleIdText} · {stats.FrameRate} fps · {stats.FrameTimeMicroseconds / 1000.0:0.0} ms · {stats.FrameCount:N0} frames · {stats.DrawCalls:N0} draws · {stats.VramMegabytes} MB VRAM");
@@ -2373,9 +2373,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 double bufferMs = stats.AudioFrequency > 0
                     ? stats.AudioBufferFrames * 1000.0 / stats.AudioFrequency
                     : 0;
+                string period = stats.AudioPeriodFrames > 0 && stats.AudioFrequency > 0
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $" | period {stats.AudioPeriodFrames * 1000.0 / stats.AudioFrequency:0.0} ms")
+                    : string.Empty;
                 text += string.Create(
                     CultureInfo.InvariantCulture,
-                    $" | WASAPI {stats.AudioModeText} {stats.AudioFrequency / 1000.0:0.#} kHz | {stats.AudioBufferFrames} frames ({bufferMs:0.0} ms) | {stats.AudioPaddingFrames}/{stats.AudioBufferFrames} queued | {stats.AudioUnderruns} underruns");
+                    $" | WASAPI {stats.AudioModeText} {stats.AudioFrequency / 1000.0:0.#} kHz | {stats.AudioBufferFrames} frames ({bufferMs:0.0} ms){period} | {stats.AudioPaddingFrames}/{stats.AudioBufferFrames} queued | {stats.AudioUnderruns} underruns");
             }
 
             if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))

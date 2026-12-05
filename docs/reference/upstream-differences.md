@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0119`; 113 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0120`; 114 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,7 +31,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 113 |
+| Patch files in the current record | 114 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -152,8 +152,9 @@ read the current location from the map at the end of this page.
 | `0117-native-sanitize-warnings.patch` | Size the Chihiro `/dev/input` path buffer for a full dirent name so the ASan/UBSan build is warning-free | `ui/xemu-input.c` |
 | `0118-nv2a-compile-timings.patch` | Measure the last GL shader/program compile and Vulkan pipeline creation, expose them through `STATS`, and warn above a 16 ms budget | `hw/xbox/nv2a/debug.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/profile.c`, `hw/xbox/nv2a/pgraph/vk/draw.c` |
 | `0119-record-encode-queue.patch` | Add the shared encode queue to the recording container test targets | `tests/unit/meson.build` |
+| `0120-wasapi-low-latency.patch` | Add the WASAPI shared-mode `latency` option and the `IAudioClient3` low-latency path with its 50 ms fallback | `qapi/audio.json`, `audio/wasapiaudio.c` |
 
-Later patch records 0056-0119 are kept in the same directory; this table is
+Later patch records 0056-0120 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -229,7 +230,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | File | Purpose |
 | --- | --- |
 | `block/blkmemory.c`, `include/block/blkmemory.h` | Memory-region-backed block driver used by the Chihiro DIMM. |
-| `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection, device-loss recovery, an underrun counter and core statistics. |
+| `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection, device-loss recovery, an underrun counter and core statistics. Shared mode offers a 10/20 ms `IAudioClient3` low-latency period with a 50 ms fallback. |
 | `ui/xemu-run.h` | Fast-forward/shutdown entry points for the embedded core. |
 | `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
@@ -440,7 +441,7 @@ because they carry more than one feature.
 | `Makefile` | Read Meson build options from the configured build directory. |
 | `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, and WASAPI detection and priority. |
 | `meson_options.txt` | Add `xgrid_vulkan` (off by default) and the `wasapi` feature. |
-| `qapi/audio.json` | Add the DirectSound `device` string option and the WASAPI device/exclusive options. |
+| `qapi/audio.json` | Add the DirectSound `device` string option and the WASAPI device/exclusive/latency options. |
 | `scripts/xemu-version.sh` | Use a POSIX shell and a POSIX version test so a Windows host cannot resolve `bash` to the WSL stub. |
 | `system/cpus.c` | Apply the virtual-clock scale. |
 | `system/vl.c` | Select Xbox/Chihiro, choose Chihiro firmware/EEPROM, skip the HDD/DVD for Chihiro and select XGrid disc drivers. |

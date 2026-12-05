@@ -51,6 +51,23 @@ public sealed class XemuCoreHostingTests : IDisposable
             XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings { AudioBackend = "wasapi" }));
 
         Assert.Equal(
+            ["-audio", "wasapi,latency=10000,timer-period=5000"],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                AudioBackend = "wasapi",
+                AudioLatencyMilliseconds = 10,
+            }));
+
+        Assert.Equal(
+            ["-audio", "wasapi,device={c847f520-6c79-4ae1-ab1e-b9cc32469df8},latency=20000"],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                AudioBackend = "wasapi",
+                AudioDevice = "{c847f520-6c79-4ae1-ab1e-b9cc32469df8}",
+                AudioLatencyMilliseconds = 20,
+            }));
+
+        Assert.Equal(
             ["-audio", "wav,path=C:\\capture.wav"],
             XemuCoreProcess.BuildExtraArguments(
                 new XemuLaunchSettings { AudioBackend = "wav", AudioWavPath = "C:\\capture.wav" }));

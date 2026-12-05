@@ -32,9 +32,11 @@ which is a muted pacing clock while the QEMU voice is active.
   falls back to the system default; with no endpoint at all, audio is discarded
   with one warning and the console still runs. Endpoint removal and default
   changes reopen the device automatically; the Activity page shows the mode,
-  frequency, buffer duration, queued frames and underrun count. The shared
-  endpoint holds a 50 ms buffer and quiet passages are filled with silence, so a
-  guest that briefly stalls does not drain the output.
+  frequency, buffer duration, negotiated engine period, queued frames and
+  underrun count. The shared endpoint defaults to 50 ms and quiet passages are
+  filled with silence, so a guest that briefly stalls does not drain the output.
+  A 10 or 20 ms shared-mode latency uses the Windows low-latency engine when the
+  endpoint supports it and otherwise falls back to 50 ms.
 - PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or
   server name.
 - Auto, Core Audio, SDL, Null and WAV use the system default.
@@ -50,6 +52,7 @@ The device name cannot contain a comma.
 | HRTF | on | Head-related filtering for 3D voices. |
 | Volume limit | 1.0 | Caps mixed output. |
 | Voice workers | 0 | Voice-processor workers; 0 = auto. |
+| Shared-mode latency | 50 ms | WASAPI period: 10 or 20 ms uses the low-latency engine when supported; 50 ms is the stable default. |
 
 ## Troubleshooting
 
