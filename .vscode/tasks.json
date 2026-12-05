@@ -1,0 +1,181 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "XGrid.sln",
+        "-c",
+        "Release",
+        "--nologo"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "rebuild",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "XGrid.sln",
+        "-c",
+        "Release",
+        "--nologo",
+        "-t:Rebuild"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "clean",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "clean",
+        "XGrid.sln",
+        "-c",
+        "Release",
+        "--nologo"
+      ],
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "test",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "XGrid.sln",
+        "-c",
+        "Release",
+        "--nologo",
+        "--no-build"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "format check",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "format",
+        "XGrid.sln",
+        "--no-restore",
+        "--verify-no-changes"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "build native core",
+      "type": "process",
+      "command": "pwsh",
+      "args": [
+        "-File",
+        "scripts/build-native-xemu.ps1"
+      ],
+      "windows": {
+        "command": "pwsh",
+        "args": [
+          "-File",
+          "scripts/build-native-xemu.ps1",
+          "-Jobs",
+          "12"
+        ]
+      },
+      "linux": {
+        "command": "bash",
+        "args": [
+          "scripts/build-native-xemu.sh",
+          "-j8"
+        ]
+      },
+      "osx": {
+        "command": "bash",
+        "args": [
+          "scripts/build-native-xemu-macos.sh"
+        ]
+      },
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "clean native core",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "-c",
+        "rm -rf xemu/build"
+      ],
+      "windows": {
+        "command": "pwsh",
+        "args": [
+          "-File",
+          "scripts/build-native-xemu.ps1",
+          "-Clean"
+        ]
+      },
+      "linux": {
+        "command": "bash",
+        "args": [
+          "scripts/build-native-xemu.sh",
+          "--clean"
+        ]
+      },
+      "osx": {
+        "command": "bash",
+        "args": [
+          "-c",
+          "rm -rf xemu/build"
+        ]
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    }
+  ]
+}
