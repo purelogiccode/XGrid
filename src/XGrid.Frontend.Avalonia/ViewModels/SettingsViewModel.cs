@@ -191,6 +191,7 @@ public sealed class TitleOverrideItem : ObservableObject
     {
         return key switch
         {
+            GraphicsSettings.RendererAuto => "Auto",
             GraphicsSettings.RendererOpenGl => "OpenGL",
             GraphicsSettings.RendererVulkan => "Vulkan",
             GraphicsSettings.RendererNull => "Null",

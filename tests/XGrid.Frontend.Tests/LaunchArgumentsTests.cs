@@ -217,6 +217,17 @@ public sealed class LaunchArgumentsTests
     }
 
     [Theory]
+    [InlineData("auto")]
+    [InlineData("AUTO")]
+    public void Parse_AcceptsTheAutoRenderer(string value)
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--renderer", value]);
+
+        Assert.False(options.HasErrors);
+        Assert.Equal(GraphicsSettings.RendererAuto, options.Renderer);
+    }
+
+    [Theory]
     [InlineData("d3d11")]
     [InlineData("direct3d11")]
     [InlineData("directx")]

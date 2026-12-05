@@ -343,16 +343,22 @@ reused ring and reports its cost. Effort **M**; risk **low**.
 it; OpenGL is the compatibility fallback.
 
 **Current state.** `config_spec.yml` defaults to `OPENGL` and
-`GraphicsSettings.Renderer` defaults to `OpenGL`. The shell has a manifest and
-`RendererFallback` that restarts with OpenGL after a Vulkan device failure.
-B11 (MoltenVK sampler cap) and B12 (Linux/macOS anchors) are still open.
+`GraphicsSettings.Renderer` defaults to `OpenGL`. `AUTO` is now offered and
+resolves to Vulkan when the core manifest lists it, otherwise OpenGL; a failed
+Vulkan device still restarts with OpenGL. The choice and reason are not
+persisted yet. B11 (MoltenVK sampler cap) and B12 (Linux/macOS anchors) are
+still open.
+
+**Status:** `[~]` auto selection is in; persistence, the default switch and the
+matrix remain.
 
 **Work.**
 
 1. Close B11 and B12.
-2. Add `renderer = auto`: select Vulkan when the manifest lists it and the last
-   Vulkan launch for that host succeeded; otherwise OpenGL. Persist the
-   decision and the reason.
+2. [~] Add `renderer = auto`: select Vulkan when the manifest lists it and the
+   last Vulkan launch for that host succeeded; otherwise OpenGL. Persist the
+   decision and the reason. The manifest-based selection is in; the persisted
+   success marker and reason event remain.
 3. Record a ten-title matrix on Windows x64, Linux x64 and macOS arm64:
    boot/2D, 3D, screenshots, save state, recording, disc swap and exit.
 4. Change the defaults in the core config, the shell settings and the settings

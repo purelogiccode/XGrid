@@ -19,10 +19,10 @@ public static class RendererChoices
         {
             // No manifest: the shell cannot prove anything is missing, so it
             // keeps offering what an older configuration may have selected.
-            return [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull];
+            return [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull];
         }
 
-        var keys = new List<string> { CoreCapabilities.RendererOpenGl };
+        var keys = new List<string> { CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl };
         if (capabilities.SupportsVulkan)
         {
             keys.Add(CoreCapabilities.RendererVulkan);
@@ -39,6 +39,7 @@ public static class RendererChoices
     {
         return key switch
         {
+            CoreCapabilities.RendererAuto => "Auto (Vulkan when available)",
             CoreCapabilities.RendererOpenGl => "OpenGL",
             CoreCapabilities.RendererVulkan => "Vulkan",
             CoreCapabilities.RendererNull => "Null (headless, no picture)",
@@ -53,14 +54,14 @@ public static class RendererChoices
     {
         if (capabilities is null)
         {
-            return "This emulator does not report which renderers it has, so Vulkan is offered but may fall back to OpenGL.";
+            return "This emulator does not report which renderers it has. Auto uses Vulkan when it starts; a failed device falls back to OpenGL.";
         }
 
         if (capabilities.SupportsVulkan)
         {
-            return "OpenGL and Vulkan are built into this emulator.";
+            return "Auto uses Vulkan when this build has it. OpenGL and Vulkan are both built into this emulator.";
         }
 
-        return "This emulator build has no Vulkan renderer, so Vulkan is not offered.";
+        return "Auto uses OpenGL because this emulator build has no Vulkan renderer.";
     }
 }

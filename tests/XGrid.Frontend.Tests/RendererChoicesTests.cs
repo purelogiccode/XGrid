@@ -28,10 +28,10 @@ public sealed class RendererChoicesTests : IDisposable
         CoreCapabilities with = Read("""{"renderers":["OPENGL","VULKAN","NULL"]}""");
 
         Assert.Equal(
-            [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererNull],
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererNull],
             RendererChoices.Keys(without));
         Assert.Equal(
-            [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull],
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull],
             RendererChoices.Keys(with));
     }
 
@@ -42,10 +42,10 @@ public sealed class RendererChoicesTests : IDisposable
         CoreCapabilities without = Read("""{"renderers":["OPENGL","NULL"]}""");
 
         Assert.Equal(
-            [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull],
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull],
             RendererChoices.Keys(with));
         Assert.Equal(
-            [CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererNull],
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererNull],
             RendererChoices.Keys(without));
     }
 
@@ -68,12 +68,13 @@ public sealed class RendererChoicesTests : IDisposable
 
         Assert.Contains("no Vulkan", RendererChoices.Hint(without), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("no Vulkan", RendererChoices.Hint(with), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("may fall back", RendererChoices.Hint(null), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("falls back", RendererChoices.Hint(null), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void Label_NamesEveryKey()
     {
+        Assert.Equal("Auto (Vulkan when available)", RendererChoices.Label(CoreCapabilities.RendererAuto));
         Assert.Equal("OpenGL", RendererChoices.Label(CoreCapabilities.RendererOpenGl));
         Assert.Equal("Vulkan", RendererChoices.Label(CoreCapabilities.RendererVulkan));
         Assert.Contains("headless", RendererChoices.Label(CoreCapabilities.RendererNull), StringComparison.OrdinalIgnoreCase);

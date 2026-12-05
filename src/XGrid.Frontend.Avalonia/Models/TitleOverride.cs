@@ -48,7 +48,8 @@ public sealed class TitleOverride
         RamMb = RamMb is 64 or 128 or 256 ? RamMb : null;
 
         string? renderer = Renderer?.Trim().ToUpperInvariant();
-        Renderer = renderer is GraphicsSettings.RendererOpenGl
+        Renderer = renderer is GraphicsSettings.RendererAuto
+            or GraphicsSettings.RendererOpenGl
             or GraphicsSettings.RendererVulkan
             or GraphicsSettings.RendererNull
             ? renderer
@@ -83,6 +84,7 @@ public sealed class TitleOverride
         {
             parts.Add(Renderer switch
             {
+                GraphicsSettings.RendererAuto => "Auto renderer",
                 GraphicsSettings.RendererOpenGl => "OpenGL",
                 GraphicsSettings.RendererVulkan => "Vulkan",
                 _ => "Null renderer",

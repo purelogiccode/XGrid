@@ -28,6 +28,9 @@ public sealed class CoreCapabilities
     /// <summary>Renderer key for the headless null backend.</summary>
     public const string RendererNull = "NULL";
 
+    /// <summary>Renderer key that selects Vulkan when the build has it.</summary>
+    public const string RendererAuto = "AUTO";
+
     private CoreCapabilities(string version, IReadOnlyList<string> renderers, IReadOnlyList<string> audioDrivers)
     {
         Version = version;

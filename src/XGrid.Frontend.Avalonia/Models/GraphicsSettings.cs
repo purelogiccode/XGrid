@@ -21,13 +21,16 @@ public sealed class GraphicsSettings
     /// <summary>Renderer key for the headless null backend.</summary>
     public const string RendererNull = "NULL";
 
+    /// <summary>Renderer key that selects Vulkan when the build has it.</summary>
+    public const string RendererAuto = "AUTO";
+
     /// <summary>Texture filtering key for linear sampling.</summary>
     public const string FilterLinear = "linear";
 
     /// <summary>Texture filtering key for nearest sampling.</summary>
     public const string FilterNearest = "nearest";
 
-    /// <summary>Gets or sets the core renderer (<c>OPENGL</c>, <c>VULKAN</c> or <c>NULL</c>).</summary>
+    /// <summary>Gets or sets the core renderer (<c>AUTO</c>, <c>OPENGL</c>, <c>VULKAN</c> or <c>NULL</c>).</summary>
     public string Renderer { get; set; } = RendererOpenGl;
 
     /// <summary>Gets or sets the internal surface scale (1-8).</summary>

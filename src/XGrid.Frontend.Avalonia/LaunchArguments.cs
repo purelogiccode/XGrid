@@ -826,6 +826,9 @@ public sealed record LaunchArguments
         {
             switch (value.ToUpperInvariant())
             {
+                case "AUTO":
+                    _renderer = GraphicsSettings.RendererAuto;
+                    break;
                 case "OPENGL":
                 case "GL":
                     _renderer = GraphicsSettings.RendererOpenGl;
@@ -838,7 +841,7 @@ public sealed record LaunchArguments
                     _renderer = GraphicsSettings.RendererNull;
                     break;
                 default:
-                    Errors.Add($"Unknown renderer '{value}'. Use OPENGL, VULKAN or NULL.");
+                    Errors.Add($"Unknown renderer '{value}'. Use AUTO, OPENGL, VULKAN or NULL.");
                     break;
             }
         }

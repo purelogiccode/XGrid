@@ -819,6 +819,36 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Null(problem);
     }
 
+    [Fact]
+    public void ResolveRenderer_AutoUsesVulkanWhenTheBuildListsIt()
+    {
+        string withDir = Path.Combine(_root, "manifest-with");
+        string withoutDir = Path.Combine(_root, "manifest-without");
+        _ = Directory.CreateDirectory(withDir);
+        _ = Directory.CreateDirectory(withoutDir);
+        File.WriteAllText(
+            Path.Combine(withDir, CoreCapabilities.FileName),
+            """{"renderers":["OPENGL","VULKAN","NULL"]}""");
+        File.WriteAllText(
+            Path.Combine(withoutDir, CoreCapabilities.FileName),
+            """{"renderers":["OPENGL","NULL"]}""");
+
+        CoreCapabilities with = CoreCapabilities.ReadFromDirectory(withDir)
+            ?? throw new InvalidOperationException("manifest did not parse");
+        CoreCapabilities without = CoreCapabilities.ReadFromDirectory(withoutDir)
+            ?? throw new InvalidOperationException("manifest did not parse");
+
+        Assert.Equal(
+            GraphicsSettings.RendererVulkan,
+            XemuLaunchPlan.ResolveRenderer(GraphicsSettings.RendererAuto, with));
+        Assert.Equal(
+            GraphicsSettings.RendererOpenGl,
+            XemuLaunchPlan.ResolveRenderer(GraphicsSettings.RendererAuto, without));
+        Assert.Equal(
+            GraphicsSettings.RendererOpenGl,
+            XemuLaunchPlan.ResolveRenderer(GraphicsSettings.RendererAuto, null));
+    }
+
     public void Dispose()
     {
         Directory.Delete(_root, recursive: true);

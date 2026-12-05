@@ -256,6 +256,17 @@ public static class XemuLaunchPlan
     /// <returns>The renderer key to write into the core configuration.</returns>
     public static string ResolveRenderer(string renderer, CoreCapabilities? capabilities)
     {
+        if (string.Equals(renderer, GraphicsSettings.RendererAuto,
+                          StringComparison.OrdinalIgnoreCase))
+        {
+            // The manifest is the only positive signal that this build has
+            // Vulkan. A failed device launch is still caught by the renderer
+            // fallback restart; a persisted success marker can tighten this.
+            return capabilities?.SupportsVulkan == true
+                ? GraphicsSettings.RendererVulkan
+                : GraphicsSettings.RendererOpenGl;
+        }
+
         if (capabilities is null || capabilities.Has(renderer))
         {
             return renderer;

@@ -96,7 +96,7 @@ saving.
 
 | Setting | Options | Meaning |
 | --- | --- | --- |
-| **Renderer** | OpenGL, Vulkan (when compiled), Null | The core renderer. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. |
+| **Renderer** | Auto, OpenGL, Vulkan (when compiled), Null | The core renderer. Auto uses Vulkan when the selected core reports it and otherwise OpenGL. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. |
 | **Internal resolution scale** | 1, 2, 3, 4, 5, 6, 8 | Renders the guest at a multiple of its native resolution. Higher values cost GPU time and memory. |
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
 | **Window startup size** | various | Used when the core opens its game window. |

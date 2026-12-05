@@ -97,7 +97,8 @@ filtering** setting is separate.
 
 These belong to the emulator and affect the picture before the final blit:
 
-- **Renderer** - OpenGL, Vulkan (when compiled) or Null.
+- **Renderer** - Auto, OpenGL, Vulkan (when compiled) or Null. Auto picks
+  Vulkan when the selected core reports it and otherwise uses OpenGL.
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** — linear or nearest.
