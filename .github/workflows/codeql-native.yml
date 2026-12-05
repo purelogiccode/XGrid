@@ -1,0 +1,54 @@
+name: CodeQL Native
+
+# C/C++ analysis for the first-party native paths. Build-free extraction keeps
+# the job independent of the MSYS2/GLib toolchain; the native-core and
+# native-sanitize jobs still compile and test the same tree. Runs weekly and on
+# changes under xemu/.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "xemu/**"
+      - ".github/codeql/cpp-config.yml"
+      - ".github/workflows/codeql-native.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "xemu/**"
+      - ".github/codeql/cpp-config.yml"
+      - ".github/workflows/codeql-native.yml"
+  schedule:
+    # Weekly deep scan (Mondays, 04:42 UTC) alongside the managed scan.
+    - cron: "42 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  packages: read
+  security-events: write
+
+concurrency:
+  group: codeql-native-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analyze-cpp:
+    name: Analyze C/C++
+    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: c-cpp
+          build-mode: none
+          queries: security-extended
+          config-file: ./.github/codeql/cpp-config.yml
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:c-cpp"

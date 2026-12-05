@@ -1,8 +1,8 @@
 name: CodeQL
 
 # Public repository: code scanning is free. Analyze the managed shell on every
-# push/PR and run a weekly deep scan. The C core is covered by the native core
-# build, not by CodeQL's C/C++ autobuild.
+# push/PR and run a weekly deep scan. The native C/C++ paths are analyzed by
+# codeql-native.yml with a build-free extraction.
 on:
   push:
     branches: [master]

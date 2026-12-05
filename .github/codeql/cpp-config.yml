@@ -1,0 +1,20 @@
+name: "XGrid native C/C++"
+# Analyze the XGrid-owned and XGrid-modified native paths. The pristine QEMU
+# core and the vendored subprojects are covered by the native build and unit
+# tests, not by a C/C++ CodeQL database.
+
+paths:
+  - xemu/xgrid-core
+  - xemu/hw/xbox
+  - xemu/ui
+  - xemu/block
+  - xemu/audio
+  - xemu/system
+  - xemu/include/block
+
+paths-ignore:
+  - xemu/xgrid-core/thirdparty
+  - xemu/hw/xbox/nv2a/thirdparty
+  - xemu/ui/thirdparty
+  - xemu/subprojects
+  - xemu/tests

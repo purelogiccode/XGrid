@@ -83,6 +83,7 @@ Other workflows:
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `codeql.yml` | push, pull request, weekly, manual | CodeQL C# security analysis (`security-extended`). |
+| `codeql-native.yml` | native changes, weekly, manual | Build-free CodeQL C/C++ analysis of the first-party native paths. |
 | `dependency-review.yml` | pull request, manual | Dependency review on pull requests. |
 | `native-media.yml` | manual | Build the five cores, both AppImages and the DMG the release workflow consumes. |
 | `release.yml` | manual | Release publish/attestation pipeline. |
