@@ -42,7 +42,9 @@ tests=(
 
 # Optional tests, such as the MP4 recorder when x264 is absent, are not in the
 # build. Select only the names Meson knows about instead of failing the gate.
-available=$(meson test -C "$build" --list | sed 's/.*://')
+# Linux Meson prints "project:suite / test-name"; Windows prints
+# "suite - project:test-name". Keep only the test name in both cases.
+available=$(meson test -C "$build" --list | sed -e 's/^.* \/ //' -e 's/^.*://')
 selected=()
 for test_name in "${tests[@]}"; do
     if printf '%s\n' "$available" | grep -qx "$test_name"; then
