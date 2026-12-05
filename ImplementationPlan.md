@@ -423,12 +423,13 @@ format or to SDR. The monitor refresh rate comes from SDL's current display mode
 and is reported in `STATS` together with the active presentation and HDR modes.
 VRR uses `VK_KHR_present_wait`/`present_id` when available to keep two frames in
 flight, with a bounded timeout and driver-paced fallback. HDR10 and scRGB
-swapchains have passed validation and recording checks on four titles; the full
-ten-title HDR matrix remains.
+swapchains reached the display and passed recording checks on ten titles each;
+Vulkan validation is clean. Visual colour calibration on an HDR display remains
+a hardware review.
 
 **Status:** `[~]` explicit presentation modes, HDR10/scRGB output with a safe SDR
-fallback, the refresh-rate readout and present-wait VRR pacing are in; the HDR
-matrix remains.
+fallback, the refresh-rate readout, present-wait VRR pacing and the ten-title
+format matrix are in; visual colour calibration and a soft tone-map remain.
 
 **Work.**
 
@@ -624,8 +625,8 @@ per-user Windows installers and the Apple Silicon DMG.
       time, 1% low, startup) and fail only on large regressions. The win-x64
       guest-frame baseline and CI gate are in; the other runners remain.
 - [~] Add the Vulkan-default matrix from §3.3 and the HDR/VRR checks from §3.5.
-      HDR10, scRGB and VRR have passed validation and recording checks on four
-      titles; the full ten-title HDR matrix remains.
+      HDR10 and scRGB swapchains reached the display on ten titles each; VRR and
+      Vulkan validation are clean. Visual HDR colour calibration remains.
 
 ### 4.3 Separate game window
 
@@ -680,8 +681,8 @@ Remaining work:
 - [ ] **Vulkan default** (§3.3).
 - [ ] **Async pipeline compilation** (§3.4).
 - [~] **HDR and VRR** (§3.5): explicit presentation modes, HDR10/scRGB output
-  with paper/peak controls, the refresh-rate readout and present-wait VRR
-  pacing are in; the HDR matrix remains.
+  with paper/peak controls, the refresh-rate readout, present-wait VRR pacing
+  and the ten-title format matrix are in; visual colour calibration remains.
 
 Do not advertise Vulkan as a fully independent backend until the macOS
 portability gaps and the deterministic parity scene pass.

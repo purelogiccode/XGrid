@@ -529,6 +529,31 @@ log `VK_KHR_xlib_surface`; a Wayland run (start a compositor and set
 runners have no Vulkan surface; set `VK_ICD_FILENAMES` to the real GPU ICD or to
 lavapipe for a code-path check.
 
+### HDR and VRR matrix
+
+The Windows x64 HDR host (RTX 4070, HDR display, 960x540 window, native aspect
+and scale fit) ran the recording check with `-HdrMode hdr10` and `-HdrMode
+scrg` on ten titles each:
+
+| Title | HDR10 | scRGB |
+| --- | --- | --- |
+| 4x4 Evo 2 (USA) | pass | pass |
+| 007 - Agent Under Fire (USA) | pass | pass |
+| 007 - Everything or Nothing (USA) | pass | pass |
+| 007 - From Russia with Love (USA) | pass | pass |
+| 007 - Nightfire (USA) | pass | pass |
+| 50 Cent - Bulletproof (France) | pass | pass |
+| Bad Boys II (Germany) | pass | pass |
+| Destroy All Humans! (Germany) | pass | pass |
+| Halo - Combat Evolved (USA) | pass | pass |
+| Ninja Gaiden Black (USA) | pass | pass |
+
+Both formats reached the expected swapchain (`hdr=1` on
+`A2B10G10R10_UNORM_PACK32`, `hdr=2` on `R16G16B16A16_SFLOAT`) and produced a
+video, audio and screenshot. `scripts/vulkan-validation-check.ps1 -HdrMode
+hdr10|scrg` and `-PresentMode vrr` are clean. Pixel-level colour calibration on
+the HDR display is still a manual review.
+
 `scripts/frame-parity-check.ps1` compares a fixed scene between OpenGL and
 Vulkan. It runs both renderers with `--guest-frames`, captures the core's final
 picture with `--screenshot`, and passes on byte-identical PNGs or within the
