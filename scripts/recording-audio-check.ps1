@@ -121,8 +121,10 @@ if ($DiagnosticsOverlay) {
 $coreOut = Join-Path $dir 'core-out.txt'
 $coreErr = Join-Path $dir 'core-err.txt'
 Remove-Item $coreOut, $coreErr -Force -ErrorAction SilentlyContinue
+# Keep the core window visible. A minimized window reports a zero surface extent
+# and cannot exercise the Vulkan swapchain mode or HDR selection assertions.
 $process = Start-Process -FilePath $core -ArgumentList $coreArgs `
-    -PassThru -WindowStyle Minimized `
+    -PassThru `
     -RedirectStandardOutput $coreOut -RedirectStandardError $coreErr
 $client = $null
 $reader = $null
