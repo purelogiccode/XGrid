@@ -7,10 +7,11 @@ modernization program. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** the in-process cleanup and the win-x64 capture benchmark
-> baseline are finished. Land the native hardening gates, then Vulkan-first,
-> async pipeline compilation, low-latency WASAPI, encode offload and HDR/VRR.
-> E3/E5, B11/B12 and H2/H4 remain open.
+> **Current focus:** the in-process cleanup, win-x64 capture benchmark
+> baseline, native hardening gates and compile-time measurement are done.
+> Next: the async Vulkan pipeline queue and GL fallback program, Vulkan-first
+> (blocked on B11/B12), low-latency WASAPI, encode offload and HDR/VRR. E3/E5,
+> B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -56,7 +57,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. x264 currently runs on the render thread; the encode worker and hardware path are §3.7. |
-| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak and the Linux ASan/UBSan job are in place. TSan and C/C++ CodeQL are §3.8. |
+| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). There is no newer
