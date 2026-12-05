@@ -29,6 +29,7 @@
 
 #include "qemu/osdep.h"
 #include "qemu/module.h"
+#include "qemu/atomic.h"
 #include "qemu/audio.h"
 #include "qemu/thread.h"
 #include "qemu/main-loop.h"
@@ -249,6 +250,7 @@ static int guest_x, guest_y;
 static SDL_Cursor *guest_sprite;
 static Notifier mouse_mode_notifier;
 static SDL_Window *m_window;
+static int m_window_refresh_hz;
 #if defined(__APPLE__)
 static SDL_MetalView m_metal_view;
 #endif
@@ -256,6 +258,26 @@ static SDL_MetalView m_metal_view;
 SDL_Window *xemu_get_main_window(void)
 {
     return m_window;
+}
+
+static void update_window_refresh_hz(void)
+{
+    int hz = 0;
+
+    if (m_window != NULL) {
+        SDL_DisplayID display = SDL_GetDisplayForWindow(m_window);
+        const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(display);
+        if (mode != NULL && mode->refresh_rate > 0.0f) {
+            hz = (int)(mode->refresh_rate + 0.5f);
+        }
+    }
+
+    qatomic_set(&m_window_refresh_hz, hz);
+}
+
+double xemu_get_window_refresh_hz(void)
+{
+    return qatomic_read(&m_window_refresh_hz);
 }
 
 XGridHostWindow *xemu_get_host_window(void)
@@ -894,6 +916,9 @@ static void handle_windowevent(SDL_Event *ev)
     }
 
     switch (ev->type) {
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        update_window_refresh_hz();
+        break;
     case SDL_EVENT_WINDOW_RESIZED:
         {
             QemuUIInfo info;
@@ -1741,6 +1766,9 @@ static void poll_events(struct xemu_console *scon)
         case SDL_EVENT_MOUSE_WHEEL:
             handle_mousewheel(ev);
             break;
+        case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+            update_window_refresh_hz();
+            break;
         case SDL_EVENT_WINDOW_FIRST ... SDL_EVENT_WINDOW_LAST:
             handle_windowevent(ev);
             break;
@@ -1876,6 +1904,7 @@ static bool display_very_early_init(DisplayOptions *o)
     /* The shell locates the separate game window by this exact title. */
     SDL_SetWindowTitle(m_window, "XGridCore");
     SDL_SetWindowMinimumSize(m_window, min_window_width, min_window_height);
+    update_window_refresh_hz();
     if (xgrid_display_enabled()) {
         /* The shell presents the picture; keep the context but hide the window. */
         SDL_HideWindow(m_window);

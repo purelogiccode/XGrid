@@ -20,6 +20,12 @@ extern "C" {
 /** Returns the core's main window, or NULL before it is created. */
 SDL_Window *xemu_get_main_window(void);
 
+/**
+ * Returns the current display refresh rate in Hz for the monitor that owns the
+ * core window, or 0 when the platform or display mode does not report one.
+ */
+double xemu_get_window_refresh_hz(void);
+
 /** Requests the core window toggles its fullscreen state. */
 #define XEMU_FULLSCREEN_TOGGLE 0
 

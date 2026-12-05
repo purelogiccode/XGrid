@@ -417,6 +417,7 @@ public static class HeadlessRunner
                 PipelineCompileMs = coreStats?.PipelineCompileMilliseconds,
                 RecordQueueDepth = coreStats?.RecordQueueDepth,
                 RecordDroppedFrames = coreStats?.RecordDroppedFrames,
+                DisplayHz = coreStats?.DisplayHz,
                 TextureUploads = coreStats?.TextureUploads,
                 SurfaceDownloads = coreStats?.SurfaceDownloads,
                 SurfaceUploads = coreStats?.SurfaceUploads,

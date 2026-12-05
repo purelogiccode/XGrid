@@ -106,6 +106,9 @@ public sealed record HeadlessReport
     /// <summary>Gets the frames dropped because the recording queue was full.</summary>
     public uint? RecordDroppedFrames { get; init; }
 
+    /// <summary>Gets the current monitor refresh rate in Hz, or null on an older core.</summary>
+    public uint? DisplayHz { get; init; }
+
     /// <summary>Gets texture uploads in the last completed guest frame.</summary>
     public uint? TextureUploads { get; init; }
 
@@ -184,6 +187,11 @@ public sealed record HeadlessReport
                 + "ms readback=" + (ReadbackMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
                 + "ms encode=" + (EncodeMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
                 + "ms");
+        }
+
+        if (DisplayHz is { } displayHz)
+        {
+            lines.Add("xgrid: display=" + displayHz.ToString(CultureInfo.InvariantCulture) + " Hz");
         }
 
         if (ShaderCompileMs is { } shaderCompile)

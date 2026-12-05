@@ -20,7 +20,8 @@ slider or toggle to read what it does before changing it.
 
 While a machine runs, the Activity header also shows the core's live
 diagnostics: XBE title ID, guest flip rate, last frame time, total flips, draw
-calls and emulated VRAM. The counters come from the core's own profiling state;
+calls, emulated VRAM and the monitor refresh rate. The counters come from the
+core's own profiling state;
 the shell does not sample the picture. The separate process serves them over the
 control channel, and older core builds leave the line hidden.
 

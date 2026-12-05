@@ -399,10 +399,10 @@ those fields and adds p50/p95/p99/max guest frame times, a p99-derived 1% low,
 present-late count and worst lateness, the last capture path's total, readback
 and encode time, the last GL shader/program compile and Vulkan pipeline
 creation time, the recording queue depth and dropped frames, the negotiated
-WASAPI shared-mode engine period, texture uploads, surface downloads/uploads,
-surface-to-texture fallbacks, shader generations, pipeline binds and inline
-draws. The caller passes its buffer size; the core writes the filled size and
-layout version. The
+WASAPI shared-mode engine period, the monitor refresh rate, texture uploads,
+surface downloads/uploads, surface-to-texture fallbacks, shader generations,
+pipeline binds and inline draws. The caller passes its buffer size; the core
+writes the filled size and layout version. The
 endpoint is written to the core log. The Activity page and the headless reports
 read the same snapshot. Compiles over 16 ms also emit a core warning.
 

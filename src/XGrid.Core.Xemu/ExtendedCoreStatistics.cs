@@ -122,6 +122,12 @@ public struct ExtendedCoreStatistics
     /// <summary>Negotiated WASAPI shared-mode engine period in frames (0 when not negotiated).</summary>
     public uint AudioPeriodFrames;
 
+    /// <summary>Current monitor refresh rate in Hz, or zero when the platform does not report one.</summary>
+    public uint DisplayHz;
+
+    /// <summary>Reserved for a later revision; always zero.</summary>
+    public uint Reserved2;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"

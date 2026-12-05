@@ -1168,6 +1168,7 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     uint32_t capture_us = 0;
     uint32_t readback_us = 0;
     uint32_t encode_us = 0;
+    double refresh_hz;
 
     if (stats == NULL) {
         return -3;
@@ -1194,6 +1195,11 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     stats->audio_frequency = base.audio_frequency;
     stats->audio_padding_frames = base.audio_padding_frames;
     stats->audio_underruns = base.audio_underruns;
+
+    refresh_hz = xemu_get_window_refresh_hz();
+    if (refresh_hz > 0.0) {
+        stats->display_hz = (uint32_t)(refresh_hz + 0.5);
+    }
 
     xgrid_stats_frame_percentiles(stats);
     xgrid_present_get_late(&late_count, &late_max_us);
