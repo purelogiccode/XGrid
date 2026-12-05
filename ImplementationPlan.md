@@ -7,17 +7,18 @@ modernization program. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** finish the in-process cleanup (flat exports and dormant
-> shims), record the capture benchmark baseline, land the native hardening
-> gates, then Vulkan-first, async pipeline compilation, low-latency WASAPI,
-> encode offload and HDR/VRR. E3/E5, B11/B12 and H2/H4 remain open.
+> **Current focus:** the in-process cleanup is finished — no native host ABI,
+> exports or dormant shims remain. Record the capture benchmark baseline, land
+> the native hardening gates, then Vulkan-first, async pipeline compilation,
+> low-latency WASAPI, encode offload and HDR/VRR. E3/E5, B11/B12 and H2/H4
+> remain open.
 
 ## 0. How the product is put together
 
 - **One native core, one host.** The shell launches a separate core process and
   talks to it over the token-authenticated loopback control channel. The
-  in-process DLL is removed; only the dormant flat symbols and Windows shims
-  remain for the final internal cleanup (§3.1).
+  in-process DLL, its flat exports and the Windows shims are removed; the core
+  has no native host ABI (§3.1).
 - **One machine per core process.** Each session starts a fresh core process;
   stopping the session stops the process. This is what removes the single-use
   QEMU global-state limitation instead of trying to reset QEMU in place.
@@ -50,7 +51,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Area | State |
 | --- | --- |
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
-| Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, and the DLL build/packaging is gone. Only the flat symbols and shims remain for cleanup. |
+| Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, the DLL build/packaging and the flat exports are gone, and the core has no native host ABI. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings and the benchmark script are in; the GL/multi-slot ring and the reference baseline remain. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
@@ -104,9 +105,9 @@ selective port is tracked in §3.9.
       audio and DSP settings.
 - [x] Four save-state slots through the command dispatcher and the
       separate-process control channel.
-- [x] ABI 3 command-only host surface: lifecycle, event transport, crash
-      directory and guest-memory fast path remain flat exports; every feature
-      request runs through `xgrid_core_command`.
+- [x] A command-only host surface: lifecycle, event transport and guest-memory
+      access run through the command dispatcher and the separate-process control
+      channel; no native exports remain.
 - [x] Renderer capability manifest (`xgrid-core.json`).
 - [x] Core-side `MEDIA PROBE` and `MEDIA BROWSE` over every disc driver,
       including FATX memory-unit listings. The shell still parses media with
@@ -231,8 +232,8 @@ ordered by dependency and risk in §7, not by this numbering.
 ### 3.1 Retire in-process hosting (architecture decision)
 
 **Decision:** the separate process is the only product host. The in-process
-DLL is removed, and its flat exports and Windows shims are being deleted. The
-shell never loads a core library.
+DLL and its flat exports and Windows shims are removed. The shell never loads a
+core library.
 
 **Why.**
 
@@ -249,10 +250,11 @@ shell never loads a core library.
   has feature parity.
 - Linux and macOS already use the separate process; Windows should match.
 
-**Status:** `[~]` the separate process is the only product host, the managed
+**Status:** `[x]` the separate process is the only product host, the managed
 in-process code is gone, and `xgrid_core.dll` is no longer built or packaged.
-The validation checks use the control channel. The flat exports and the Windows
-`sigsetjmp`/fixed-base shims remain internal until the final cleanup.
+The validation checks use the control channel. The flat exports, the ABI
+baseline export list and the Windows `sigsetjmp`/thread-stack shims are removed;
+the core has no native host ABI.
 
 **Work.**
 
@@ -272,11 +274,10 @@ The validation checks use the control channel. The flat exports and the Windows
 4. **Guest memory.** Keep the chunked `MEMORY` command as the contract. If the
    per-title patch engine or tools need lower latency, add a validated
    shared-memory window with the same range checks, not a DLL.
-5. [~] **Removal.** The managed in-process host, the DLL build/packaging and
-   the direct-load checks are done. Remaining: the flat `xgrid_core_*` exports,
-   the ABI baseline export list, and the dormant thread-stack and `sigsetjmp`
-   shims. Update `xgrid-core/abi`, `abi-baseline.json` and the Windows OS header
-   in the final cleanup.
+5. [x] **Removal.** The managed in-process host, the DLL build/packaging, the
+   direct-load checks, the flat `xgrid_core_*` exports, the ABI baseline export
+   list and the dormant thread-stack and `sigsetjmp` shims are gone. The core is
+   a standalone service with no native host ABI.
 
 **Acceptance.** No product path loads a core DLL. The live check's `-Relaunch`
 verifies a second session; a ten-cycle launch/stop/relaunch run remains a
@@ -923,9 +924,9 @@ one logical change with tests, docs and provenance.
    start/stop/relaunch test (§3.1, step 2). `-Relaunch` verifies a second
    session.
 6. Consolidate the process supervisor and crash handling (§3.1, step 3).
-7. [~] Remove the in-process DLL, exports, shims and baseline entries (§3.1,
-   step 5). The DLL build and packaging are gone; the flat symbols and the
-   Windows shims remain for the final cleanup.
+7. [x] Remove the in-process DLL, exports, shims and baseline entries (§3.1,
+   step 5). The DLL build and packaging are gone, and the flat symbols and the
+   Windows shims are removed.
 
 ### Phase 2 - Honest capture
 

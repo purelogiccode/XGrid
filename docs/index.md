@@ -38,7 +38,7 @@ change next.
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
-| **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the in-process ABI or the control channel, plus core-side input recording and replay through the control channel |
+| **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, plus core-side input recording and replay |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
@@ -121,7 +121,7 @@ The **Memory cards** page manages Xbox memory units in the two expansion slots
 on each controller. Create a blank 8 MB FATX card or attach an existing image,
 then browse, organize, import or export save files. Cards configured while the
 console is off are restored at the next power-on; a running console attaches and
-ejects them through the ABI or the local control channel.
+ejects them over the local control channel.
 
 Read [Memory cards and save data](guides/memory-cards.md).
 

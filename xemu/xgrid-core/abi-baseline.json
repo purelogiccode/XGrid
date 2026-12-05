@@ -1,23 +1,4 @@
 {
   "version": "0.8.139",
-  "commit": "aa54c34cae1c09410d74c69a44210a9867fe2d16",
-  "abi": [
-    "xgrid_core_abi_version",
-    "xgrid_core_command",
-    "xgrid_core_event_get",
-    "xgrid_core_event_sequence",
-    "xgrid_core_exit_code",
-    "xgrid_core_is_running",
-    "xgrid_core_join",
-    "xgrid_core_memory_hash",
-    "xgrid_core_memory_read",
-    "xgrid_core_memory_size",
-    "xgrid_core_memory_write",
-    "xgrid_core_request_stop",
-    "xgrid_core_set_crash_directory",
-    "xgrid_core_set_event_callback",
-    "xgrid_core_start",
-    "xgrid_core_stats_tick",
-    "xgrid_core_version"
-  ]
+  "commit": "aa54c34cae1c09410d74c69a44210a9867fe2d16"
 }

@@ -233,7 +233,7 @@ public sealed class XemuCoreSession : IDisposable
         _separateWindowShown = false;
 
         // The core owns the picture. The shell never creates a frame reader;
-        // filters and the overlay are selected through the core ABI/env.
+        // filters and the overlay are selected through the core command channel/env.
         if (XemuInputSink.IsSupported && !string.IsNullOrWhiteSpace(launch.InputSinkName))
         {
             _input = new XemuInputSink(launch.InputSinkName);
@@ -519,7 +519,7 @@ public sealed class XemuCoreSession : IDisposable
             {
                 // Never tear down a live GL/Vulkan swapchain: the driver can
                 // fault while it is still in use. The process is exiting.
-                Serilog.Log.Warning("The in-process core did not stop; leaving its game window open until process exit");
+                Serilog.Log.Warning("The core did not stop; leaving its game window open until process exit");
                 _monitor?.Dispose();
                 _monitor = null;
                 _input?.Dispose();

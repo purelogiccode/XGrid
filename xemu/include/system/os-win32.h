@@ -85,39 +85,9 @@ void __attribute__((noreturn)) __mingw_longjmp(jmp_buf, int);
  * savemask parameter will always be zero we can safely define these
  * in terms of setjmp/longjmp on Win32.
  */
-/*
- * XGrid: sigsetjmp()/siglongjmp() without the C runtime.
- *
- * msvcrt's longjmp validates its buffer against CRT-internal expectations and
- * raises STATUS_STACK_BUFFER_OVERRUN when QEMU runs inside a host process,
- * even though the buffer and the target stack are valid. QEMU only ever jumps
- * back to its own cpu_exec frame and never needs an SEH unwind, so capturing
- * and restoring the register context is enough and has no such validation.
- */
-#if defined(_M_ARM64) || defined(__aarch64__)
-/*
- * The MinGW-w64 AArch64 setjmp/longjmp pair uses the caller's actual stack
- * pointer. The context shim below assumes a fixed frame size and cannot
- * recover it reliably on AArch64, so use the CRT pair there.
- */
-typedef jmp_buf XGridSigJmpBuf;
-
-#define sigjmp_buf XGridSigJmpBuf
+#define sigjmp_buf jmp_buf
 #define sigsetjmp(env, savemask) setjmp(env)
 #define siglongjmp(env, val) longjmp(env, val)
-#else
-typedef struct XGridSigJmpBuf {
-    CONTEXT context;
-} XGridSigJmpBuf;
-
-int xgrid_sigsetjmp(XGridSigJmpBuf *buf);
-void xgrid_siglongjmp(XGridSigJmpBuf *buf, int value)
-    __attribute__((noreturn));
-
-#define sigjmp_buf XGridSigJmpBuf
-#define sigsetjmp(env, savemask) xgrid_sigsetjmp(&(env))
-#define siglongjmp(env, val) xgrid_siglongjmp(&(env), (val))
-#endif
 
 /* Missing POSIX functions. Don't use MinGW-w64 macros. */
 #ifndef _POSIX_THREAD_SAFE_FUNCTIONS

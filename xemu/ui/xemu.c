@@ -63,7 +63,7 @@
 #include "xemu-version.h"
 #include "xemu-os-utils.h"
 #include "xemu-run.h"
-#include "../xgrid-core/abi/xgrid-core.h"
+#include "../xgrid-core/abi/xgrid-core-internal.h"
 #include "../xgrid-core/control/xgrid-control.h"
 #include "../xgrid-core/input/xgrid-input.h"
 
@@ -377,19 +377,7 @@ static QEMUTimer *vblank_timer;
 static QemuThread vblank_thread;
 static bool qemu_exiting;
 static int exit_status;
-
-/*
- * Set by xgrid_core_start(): the process owns the UI, so this run must not
- * show modal dialogs and must report a startup failure to its caller instead
- * of terminating the host.
- */
-static bool xemu_library_mode;
 static bool xemu_stop_requested;
-
-bool xemu_is_library_mode(void)
-{
-    return xemu_library_mode;
-}
 
 void tcg_register_init_ctx(void); // tcg.c
 
@@ -1682,7 +1670,7 @@ static bool gl_render_frame(struct xemu_console *scon)
         ASSERT_NO_GL_ERROR();
     }
 
-    xgrid_core_stats_tick();
+    xgrid_internal_stats_tick();
     qatomic_set(&rendering, false);
 
 #if DEBUG_XEMU_C
@@ -1909,15 +1897,13 @@ static bool display_very_early_init(DisplayOptions *o)
         }
 
         if (m_context == NULL) {
-            if (!xemu_library_mode) {
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                    "Unable to create OpenGL context",
-                    "Unable to create OpenGL context. This usually means the\r\n"
-                    "graphics device on this system does not support OpenGL 4.0.\r\n"
-                    "\r\n"
-                    "xemu cannot continue and will now exit.",
-                    m_window);
-            }
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                "Unable to create OpenGL context",
+                "Unable to create OpenGL context. This usually means the\r\n"
+                "graphics device on this system does not support OpenGL 4.0.\r\n"
+                "\r\n"
+                "xemu cannot continue and will now exit.",
+                m_window);
             SDL_DestroyWindow(m_window);
             SDL_Quit();
             return false;
@@ -2208,7 +2194,7 @@ int main(int argc, char **argv)
     _set_error_mode(_OUT_TO_STDERR);
 #endif
 
-    return xemu_run(argc, argv, false);
+    return xemu_run(argc, argv);
 }
 
 static int xgrid_settings_clamp(int value, int minimum, int maximum)
@@ -2290,14 +2276,12 @@ static void xgrid_settings_parse_arguments(int argc, char **argv)
 }
 
 /*
- * Runs one machine to completion. `main` calls it for the standalone binary;
- * xgrid_core_start() calls it from the shell's process. QEMU's global state is
- * single-use, so a process may call this exactly once.
+ * Runs one machine to completion. `main` calls it for the standalone binary.
+ * QEMU's global state is single-use, so a process may call this exactly once.
  */
 typedef struct XemuRunState {
     int argc;
     char **argv;
-    bool library_mode;
     bool display_initialized;
     bool thread_created;
     bool standalone_live;
@@ -2313,8 +2297,6 @@ static bool xemu_lifecycle_parse(void *opaque, char *error, size_t size)
     XemuRunState *state = opaque;
     char policy_error[256];
     XGridContext *context;
-
-    xemu_library_mode = state->library_mode;
 
     context = xgrid_context_ensure(policy_error, sizeof(policy_error));
     if (context == NULL) {
@@ -2334,8 +2316,8 @@ static bool xemu_lifecycle_parse(void *opaque, char *error, size_t size)
     xgrid_context_set_machine_running(context, true);
 
     xgrid_event_init();
-    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core",
-                     state->library_mode ? 1 : 0, "starting");
+    xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", 0,
+                     "starting");
 
     fprintf(stderr, "xemu_version: %s\n", xemu_version);
     fprintf(stderr, "xemu_commit: %s\n", xemu_commit);
@@ -2362,11 +2344,9 @@ static bool xemu_lifecycle_parse(void *opaque, char *error, size_t size)
         const char *err_msg = xemu_settings_get_error_message();
 
         fprintf(stderr, "%s", err_msg);
-        if (!state->library_mode) {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                "Failed to load xemu config file", err_msg,
-                m_window);
-        }
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+            "Failed to load xemu config file", err_msg,
+            m_window);
         SDL_Quit();
         snprintf(error, size, "%s", err_msg);
         return false;
@@ -2416,16 +2396,15 @@ static bool xemu_lifecycle_create(void *opaque, char *error, size_t size)
     fprintf(stderr, "xgrid-core: machine ready\n");
 
     /*
-     * The separate-process host opens a loopback control channel. The
-     * in-process path already calls the ABI directly and never starts this.
-     * A standalone run is also live for the core's own diagnostics overlay,
-     * which reads the same statistics without a host.
+     * The standalone run opens a loopback control channel when the shell
+     * provides one. The machine is also live for the core's own diagnostics
+     * overlay, which reads the same statistics without a host.
      */
-    if (!state->library_mode) {
+    {
         const char *control_file = getenv("XGRID_CONTROL_FILE");
         const char *control_token = getenv("XGRID_CONTROL_TOKEN");
 
-        xgrid_core_standalone_started();
+        xgrid_internal_machine_started();
         state->standalone_live = true;
         if (control_file != NULL && control_file[0] != '\0' &&
             control_token != NULL && control_token[0] != '\0') {
@@ -2513,7 +2492,7 @@ static bool xemu_lifecycle_stop(void *opaque, char *error, size_t size)
         xgrid_control_stop();
     }
     if (state->standalone_live) {
-        xgrid_core_standalone_stopped();
+        xgrid_internal_machine_stopped();
     }
 
     xgrid_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO, "core", exit_status,
@@ -2530,12 +2509,11 @@ static bool xemu_lifecycle_stop(void *opaque, char *error, size_t size)
     return true;
 }
 
-int xemu_run(int argc, char **argv, bool library_mode)
+int xemu_run(int argc, char **argv)
 {
     XemuRunState state = {
         .argc = argc,
         .argv = argv,
-        .library_mode = library_mode,
         .exit_status = 1,
     };
     XGridLifecycleOps ops = {
@@ -2549,12 +2527,11 @@ int xemu_run(int argc, char **argv, bool library_mode)
     char error[256];
 
     setlocale(LC_NUMERIC, "C");
-    xemu_library_mode = library_mode;
 
     /*
-     * One handler covers both hosts: an in-process core dies with the shell,
-     * and a separate-process core is gone before the shell can ask. The
-     * report goes to $XGRID_CRASH_DIR, or "dumps" in the working directory.
+     * One handler covers the standalone core: it is gone before the shell can
+     * ask. The report goes to $XGRID_CRASH_DIR, or "dumps" in the working
+     * directory.
      */
     xgrid_crash_handler_install();
 
@@ -2564,17 +2541,15 @@ int xemu_run(int argc, char **argv, bool library_mode)
      * display path. module_call_init registers the QOM type init functions
      * that audio_driver_register() lives in.
      */
-    if (!library_mode) {
-        for (int i = 1; i < argc; i++) {
-            if (argv[i] != NULL && strcmp(argv[i], "-audio-drivers") == 0) {
-                module_call_init(MODULE_INIT_QOM);
-                audio_help();
-                return 0;
-            }
-            if (argv[i] != NULL && strcmp(argv[i], "-renderers") == 0) {
-                pgraph_renderers_print();
-                return 0;
-            }
+    for (int i = 1; i < argc; i++) {
+        if (argv[i] != NULL && strcmp(argv[i], "-audio-drivers") == 0) {
+            module_call_init(MODULE_INIT_QOM);
+            audio_help();
+            return 0;
+        }
+        if (argv[i] != NULL && strcmp(argv[i], "-renderers") == 0) {
+            pgraph_renderers_print();
+            return 0;
         }
     }
 

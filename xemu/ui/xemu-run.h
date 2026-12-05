@@ -1,11 +1,10 @@
 /*
- * XGrid in-process core entry points.
+ * XGrid core run entry point.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The standalone binary and the shell-hosted core share one run loop. QEMU's
- * global state is single-use, so xemu_run() may be called at most once per
- * process; xgrid_core_start() (xgrid-core/abi) is the supported wrapper.
+ * The standalone binary owns one run loop. QEMU's global state is single-use,
+ * so xemu_run() may be called at most once per process.
  */
 
 #ifndef XEMU_RUN_H
@@ -18,12 +17,9 @@
  *
  * @param argc Argument count, including the program name.
  * @param argv Arguments; "-config_path <file>" selects the settings file.
- * @param library_mode True when the caller owns the process: modal error
- *                     dialogs are suppressed and startup failures are
- *                     returned instead of terminating the process.
  * @return The QEMU exit status.
  */
-int xemu_run(int argc, char **argv, bool library_mode);
+int xemu_run(int argc, char **argv);
 
 /**
  * Asks the run loop to power the machine off at its next iteration. Safe to

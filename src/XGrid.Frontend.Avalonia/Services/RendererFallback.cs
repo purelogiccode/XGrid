@@ -5,8 +5,8 @@ namespace XGrid.Frontend.Avalonia.Services;
 
 /// <summary>
 /// Detects a Vulkan device-initialization failure so the shell can restart the
-/// launch with OpenGL. A Vulkan launch has no GL context, so an in-process
-/// switch is not possible.
+/// launch with OpenGL. A Vulkan launch has no GL context, so the fallback is a
+/// new process launch.
 /// </summary>
 internal static class RendererFallback
 {

@@ -29,16 +29,6 @@ static int g_installed;
 /* Set while a report is being written, so a fault inside the handler stops. */
 static volatile int g_writing;
 
-void xgrid_crash_set_directory(const char *directory)
-{
-    if (directory == NULL || directory[0] == '\0') {
-        g_crash_dir[0] = '\0';
-        return;
-    }
-
-    snprintf(g_crash_dir, sizeof(g_crash_dir), "%s", directory);
-}
-
 static void xgrid_crash_resolve_dir(void)
 {
     if (g_crash_dir[0] != '\0') {

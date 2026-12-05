@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The standalone core opens a loopback TCP listener when the shell provides a
- * port file and token. The shell uses the same ABI operations it calls
- * in-process (pause/step, snapshots and disc changes) over a small line
- * protocol. No picture or guest memory travels over the channel.
+ * port file and token. The shell drives pause/step, snapshots,
+ * disc changes and the other commands over a small line protocol. No picture
+ * or guest memory travels over the channel.
  */
 
 #ifndef XGRID_CONTROL_H

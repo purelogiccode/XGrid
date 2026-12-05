@@ -42,8 +42,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// How many refresh ticks to wait for the core to open its HDD and report
-    /// the session snapshot. The in-process machine is still initialising when
-    /// the first refresh is accepted.
+    /// the session snapshot. The core is still initialising when the first
+    /// refresh is accepted.
     /// </summary>
     private const int MaxSessionLoadAttempts = 50;
 
@@ -3511,7 +3511,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         AddLog(LogLevel.Info, "Inserting " + PlaylistDiscText + " of " + playlist.Title + ".");
     }
 
-    /// <summary>Inserts a disc into the running console through the core ABI.</summary>
+    /// <summary>Inserts a disc into the running console through the control channel.</summary>
     /// <param name="path">ISO/XISO, CHD or ZArchive image.</param>
     /// <returns>True when the core accepted the request.</returns>
     private bool InsertDisc(string path)

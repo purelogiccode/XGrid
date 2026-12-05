@@ -3,10 +3,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * One request type for every host operation. Transports (the in-process ABI,
- * the loopback control channel and a future HTTP/JSON front end) decode their
- * own framing into these structs and call the dispatcher; no transport owns a
- * command implementation.
+ * One request type for every host operation. Transports (the loopback control
+ * channel and the optional HTTP listener) decode their own framing into these
+ * structs and call the dispatcher; no transport owns a command implementation.
  *
  * The numeric values are wire values. Add new commands at the end and never
  * renumber an existing one; a removed command keeps its number reserved.

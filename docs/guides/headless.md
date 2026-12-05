@@ -51,7 +51,7 @@ Keep the renderer, scale, filtering and host identical between runs, and use a
 copy of the hard-disk image so save data cannot change the result. The report
 adds `frameTime`, the average interval between presented frames, next to `fps`.
 Both are measured between the first and last frame, so boot time does not dilute
-the result. When the core supports the extended statistics ABI, the report also
+the result. When the core supports the extended statistics layout, the report also
 carries guest frame-time percentiles, a p99-derived 1% low, present-late
 counters and the last frame's NV2A cache/shader counters.
 
@@ -117,7 +117,7 @@ When `--screenshot` is set, the report also prints `xgrid: screenshot=<path>`.
 | Field | Meaning |
 | --- | --- |
 | `frames` | Frames the core published from its rendering loop. |
-| `guestFrames` | Guest flips completed in the run, when the extended statistics ABI is available. |
+| `guestFrames` | Guest flips completed in the run, when the extended statistics layout is available. |
 | `seconds` | Wall-clock run length, including start-up and shutdown. |
 | `firstFrame` | Seconds from process start to the first published frame. |
 | `fps` | Frames per second between the first and last frame, so boot time does not dilute a benchmark. |
@@ -132,7 +132,7 @@ When `--screenshot` is set, the report also prints `xgrid: screenshot=<path>`.
 | `stop` | `duration`, `frames`, `guest-frames`, `core` (the guest powered off) or `cancel` (Ctrl+C). |
 | `exit` | The core's exit code. |
 
-An older core without the extended statistics ABI cannot honour
+An older core without the extended statistics layout cannot honour
 `--guest-frames`; the run stops with `stop=guest-frames-unavailable` and exit
 code `1`.
 

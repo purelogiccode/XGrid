@@ -652,7 +652,7 @@
     "ui.window_startup_size": "창 시작 크기",
     "ui.write_the_automatic_session_snapshot_periodically_while_the_console_runs_off": "콘솔이 실행되는 동안 자동 세션 스냅샷을 주기적으로 저장합니다. 끄면 타이머가 비활성화됩니다. 1~120분.",
     "ui.write_the_automatic_session_snapshot_when_you_pause_so_an_unexpected_exit": "일시정지할 때 자동 세션 스냅샷을 저장하여 예기치 않게 종료되어도 마지막 플레이 세션을 잃지 않습니다.",
-    "ui.write_the_automatic_session_snapshot_when_you_power_off_or_close_xgrid_n": "XGrid의 전원을 끄거나 닫을 때 자동 세션 스냅샷을 작성합니다. 프로세스 내 코어 호스팅이 필요합니다.",
+    "ui.write_the_automatic_session_snapshot_when_you_power_off_or_close_xgrid_n": "XGrid의 전원을 끄거나 닫을 때 자동 세션 스냅샷을 저장합니다. 실행 중인 코어가 필요합니다.",
     "ui.write_the_current_frame_to_the_screenshots_folder_as_a_png": "현재 프레임을 스크린샷 폴더에 PNG로 씁니다.",
     "ui.write_the_running_machine_to_a_snapshot_slot": "실행 중인 머신을 스냅샷 슬롯에 씁니다.",
     "ui.write_these_settings_to_disk_ctrl_s": "이 설정을 디스크에 쓰기(Ctrl+S)",

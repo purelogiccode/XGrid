@@ -20,7 +20,7 @@
 
 /** Response shape a parsed command writes. */
 typedef enum XGridControlResultKind {
-    /** "OK" when the ABI status is zero, otherwise "ERR <status>". */
+    /** "OK" when the dispatcher status is zero, otherwise "ERR <status>". */
     XGRID_CONTROL_RESULT_PLAIN = 0,
     /** "OK <value>" for a query. */
     XGRID_CONTROL_RESULT_INT,

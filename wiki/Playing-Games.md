@@ -43,10 +43,10 @@ Both go through the core's local control channel.
 ## Fast-forward
 
 Press **Space** or **Emulation → Fast-Forward** to toggle 4× speed. Press again to return to 1×.
-The core scales the guest clock and vblank together. Works in both hosting
-modes (ABI or the control channel, with the core window's speed message as a
-fallback). The game window handles Space and mirrors the reported pace to the
-shell. Space is reserved for this shortcut.
+The core scales the guest clock and vblank together. Uses the control channel,
+with the core window's speed message as a fallback. The game window handles
+Space and mirrors the reported pace to the shell. Space is reserved for this
+shortcut.
 
 ## Discs
 
@@ -61,7 +61,7 @@ shell. Space is reserved for this shortcut.
 ## Save states and screenshots
 
 - **F6** / **F7** quick save / quick load the selected slot.
-- **F8** saves a PNG. The core captures its own picture in both hosting modes.
+- **F8** saves a PNG. The core captures its own picture.
   With no console running, or if the core does not answer, the shell captures
   its own window.
 - Screenshots go to `<data>/screenshots/`.
@@ -93,7 +93,7 @@ library and closes XGrid from the library.
 **View → FPS Overlay** draws the core's present rate and average frame time over
 the picture. **View → Diagnostics Overlay** adds guest and output frame rates,
 frame times, draw calls, VRAM, renderer and audio statistics in a core-drawn
-panel. Both toggles apply live in both hosting modes, and neither appears in
+panel. Both toggles apply live, and neither appears in
 screenshots or recordings.
 
 Full guide: [Playing games](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/playing-games.md).

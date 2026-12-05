@@ -57,7 +57,7 @@ Linux ARM64 **3/3**, macOS arm64 **3/3**.
 - **Save states:** slot 1 save and load passed on Windows x64 and Windows ARM64
   with Smashing Drive, Ultra Bust-A-Move and Ford Racing 2. The shell reported
   the core's `save state Save slot 1: ok` and `Load slot 1: ok` messages.
-- Linux and macOS use the separate-process core; the snapshot ABI is
+- Linux and macOS use the separate-process core; the snapshot commands are
   Windows-only, so save states were not tested there. This is the documented
   [platform limitation](compatibility.md#known-limitations), not a regression.
 

@@ -226,8 +226,8 @@ stopping at 80%.
 
 The `[input.peripherals.*]` sections are written only when at least one memory
 card is configured. The core attaches those cards when it binds the controller
-for each port; a running console changes cards through the ABI or the local
-control channel. See [Memory cards and save data](../guides/memory-cards.md).
+for each port; a running console changes cards through the local control
+channel. See [Memory cards and save data](../guides/memory-cards.md).
 
 `mem_limit` is the core's string enum (`'64'`, `'128'` or experimental
 `'256'`). `default_machine` is
@@ -237,7 +237,7 @@ Ethernet tunnel; the shell's bridge supplies DHCP (`10.77.0.100` or
 `10.77.0.101`), ARP and the gateway, and relays frames through the lobby.
 
 Runtime selections resolve in a fixed order: launch arguments
-(`-xgrid-config key=value`, repeatable), the command/ABI layer, the
+(`-xgrid-config key=value`, repeatable), the command layer, the
 environment, the generated TOML and then built-in defaults. The presentation
 filter, colour adjustments and integer scaling/overscan read
 `display.filtering`, `display.color.*` and `display.geometry.*` from the TOML;

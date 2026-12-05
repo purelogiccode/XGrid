@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0115`; 109 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0116`; 110 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -30,10 +30,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 104 |
-| Patch files in the current record | 105 |
+| Existing upstream source/build files changed | 100 |
+| Patch files in the current record | 110 |
 | New Sega Chihiro files | 34 |
-| Files under `xemu/xgrid-core/` (including vendored libraries) | 134 |
+| Files under `xemu/xgrid-core/` (including vendored libraries) | 140 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -43,20 +43,20 @@ hooks.
 
 | Capability | Upstream xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
-| **Process model** | Standalone `XGridCore.exe` / `xemu` | Standalone binary **plus** `xgrid_core.dll` for in-process hosting |
+| **Process model** | Standalone `XGridCore.exe` / `xemu` | Standalone `XGridCore.exe` / `xemu`; the shell launches one process per session |
 | **Shell integration** | None | Separate game-window focus, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, integer scaling and overscan cropping selected by the shell |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
-| **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace and guest virtual-clock scale; the shell uses 4× and can reach both hosting modes |
-| **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the in-process ABI or the separate-process control channel |
-| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the ABI and control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports, exports, organizes and deletes 8 MB FATX card entries |
+| **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace and guest virtual-clock scale; the shell uses 4× or selects it over the control channel |
+| **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the control channel |
+| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports, exports, organizes and deletes 8 MB FATX card entries |
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to an existing EEPROM, preserving its keys and identity; the shell resolves the region from the disc's XBE certificate |
 | **Audio** | QEMU audio backends | Backends **plus** DirectSound device GUIDs and the `-audio-drivers` probe |
-| **Build** | Upstream Meson options | `xgrid_vulkan`, the `xgrid-core` subdir, the Windows DLL and Windows ARM64 build fixes |
+| **Build** | Upstream Meson options | `xgrid_vulkan`, the `xgrid-core` subdir and Windows ARM64 build fixes |
 
 ## Current patch record
 
@@ -69,7 +69,7 @@ read the current location from the map at the end of this page.
 
 | Patch | Area | Existing upstream files touched |
 | --- | --- | --- |
-| `0007-ui-in-process-core.patch` | In-process host, thread stack, `sigsetjmp` shim, library mode, `xgrid_core.dll` | `include/qemu/thread.h`, `include/system/os-win32.h`, `meson.build`, `ui/xemu.c`, `util/oslib-win32.c`, `util/qemu-thread-win32.c` |
+| `0007-ui-in-process-core.patch` | Historical in-process host, thread stack, `sigsetjmp` shim, library mode, `xgrid_core.dll`; the shims were reverted by `0116` | `include/qemu/thread.h`, `include/system/os-win32.h`, `meson.build`, `ui/xemu.c`, `util/oslib-win32.c`, `util/qemu-thread-win32.c` |
 | `0008-ui-shell-pads.patch` | Bind a controller to every port the keyboard did not take and return XID rumble to the shell pads | `ui/xemu-input.c`, `ui/xemu-input.h` |
 | `0009-ui-fast-forward.patch` | Vblank pace multiplier | `ui/xemu.c`, `ui/xemu-run.h` |
 | `0010-ui-presentation-filter-overlay.patch` | Core-side presentation filter and FPS overlay | `ui/xui/gl-helpers.cc`, `ui/xui/main.cc` |
@@ -148,8 +148,9 @@ read the current location from the map at the end of this page.
 | `0113-core-capture-staging-buffer.patch` | Reuse one host-visible Vulkan staging buffer for screenshots, recording and headless readbacks instead of allocating a buffer and device memory per capture | `ui/xemu-vk-present.cc` |
 | `0114-core-capture-timings.patch` | Measure the last capture path's total, readback and encode time and expose it through the extended statistics snapshot | `ui/xemu.c` |
 | `0115-build-remove-inprocess-dll.patch` | Remove the `xgrid_core` shared-library target now that the shell always hosts the core in a separate process | `meson.build` |
+| `0116-core-remove-inprocess-shims.patch` | Remove the library-mode run parameter and the dormant configurable thread stack and `sigsetjmp` shims; the standalone core has no native host ABI | `include/qemu/thread.h`, `include/system/os-win32.h`, `ui/xemu.c`, `util/oslib-win32.c`, `util/qemu-thread-win32.c` |
 
-Later patch records 0056-0115 are kept in the same directory; this table is
+Later patch records 0056-0116 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -162,8 +163,8 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 
 | Path | What it adds |
 | --- | --- |
-| `abi/xgrid-core.c`, `abi/xgrid-core.h` | In-process lifecycle, event transport, crash directory and the guest-memory fast path; playback, presentation, screenshots, recording/replay, input recording, save states, discs, memory units and statistics go through the shared command dispatcher. |
-| `abi-baseline.json` | Version, upstream commit and ABI export list checked by `scripts/core-baseline.ps1`. |
+| `abi/xgrid-core.c`, `abi/xgrid-core.h` | Core operations behind the command handlers (playback, save states, discs, memory units, host audio, guest memory and statistics) plus the statistics/status wire types. There is no exported C entry point. |
+| `abi-baseline.json` | Version and upstream commit checked by `scripts/core-baseline.ps1`. |
 | `block/xgrid-iso.c` | Shared XDVDFS descriptor search and XGD game-partition offset detection. |
 | `block/xgridiso.c` | ISO/XISO block driver that maps the game partition to LBA 0. |
 | `block/xgridchd.c` | CHD block driver, decoding hunks on demand through libchdr. |
@@ -178,7 +179,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 and its LZMA decoder (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI 0.1, built against the host LZ4 (GPL-2.0-or-later). |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 baseline JPEG encoder (public domain or MIT). |
-| `meson.build` | Wires the drivers, display, input, recording and ABI into the same object set as the emulator. |
+| `meson.build` | Wires the drivers, display, input, recording and command channel into the same object set as the emulator. |
 
 The block drivers share one game-partition detector. It probes offset `0` first
 (optimized XISO) and then the retail XGD offsets `0x0FD90000`, `0x02080000`,
@@ -238,21 +239,17 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 
 ### Process and window model
 
-Upstream runs one `xemu` process with its own SDL window. XGrid builds the same
-objects as `xgrid_core.dll` as well, with a fixed image base and a 16 MB thread
-stack. The shell loads it with `NativeLibrary.Load`; the core starts one machine
-on a background thread and the shell uses the command dispatcher.
+Upstream runs one `xemu` process with its own SDL window. XGrid keeps that
+model: the Avalonia shell launches one `XGridCore.exe` (or `xemu` on Linux and
+macOS) per session and talks to it over a token-authenticated loopback control
+channel. The core owns the game window, the swapchain, the presentation filter
+and every emulated pixel; the shell only locates and focuses the window.
 
-The in-process core titles its SDL window `XGridCore` and opens it as a normal
-top-level game window. Library mode suppresses modal dialogs and returns startup
-errors to the shell instead of terminating the host. QEMU's global state remains
-single-use: one machine per process. A second in-process start is refused and the
-shell falls back to the separate process.
-
-The Windows `sigsetjmp`/`siglongjmp` pair is replaced by a
-`RtlCaptureContext`/`RtlRestoreContext` shim because msvcrt rejects QEMU's jump
-buffer inside a managed host. This affects the CPU loop only and does not change
-emulation behavior.
+The core has no library build and exports no C entry points. The historical
+in-process DLL (patch `0007`), its loader workaround, fixed image base,
+configurable thread stack and `sigsetjmp` shim have been removed. QEMU's global
+state is single-use, so a fresh process is the isolation boundary: stopping the
+session stops the process.
 
 ### Input
 
@@ -328,16 +325,15 @@ toggle, pause or session end.
 Upstream has no host-facing memory API. XGrid adds RAM-only physical access for
 trainers, achievement watchers, save editors and TAS tooling:
 
-- `xgrid_core_memory_read` and `xgrid_core_memory_write` move at most 1 MiB per
-  request through the core's main loop;
-- `xgrid_core_memory_size` reports the guest RAM size;
-- `xgrid_core_memory_hash` returns a 32-bit FNV-1a hash for polling change
-  detection. It is not a CPU watchpoint.
+- `MEMORY_READ` and `MEMORY_WRITE` move at most 1 MiB per request through the
+  core's main loop;
+- `MEMORY_SIZE` reports the guest RAM size;
+- `MEMORY_HASH` returns a 32-bit FNV-1a hash for polling change detection. It is
+  not a CPU watchpoint.
 
 Addresses are validated against RAM, so MMIO and device windows cannot be
-reached. The managed shell exposes the same calls through `ICoreMemory`; the
-control channel carries chunked reads and writes, so guest memory works in both
-hosting modes.
+reached. The shell exposes the same calls through `ICoreMemory`; the control
+channel carries chunked reads and writes.
 
 `sys.mem_limit` also gains an experimental `256` value. The core maps the enum
 explicitly to 64, 128 or 256 MB, so all three use the same machine path; 256 MB
@@ -437,11 +433,9 @@ because they carry more than one feature.
 | `hw/xbox/smbus_xbox_smc.c` | Chihiro AV pack, tray state and QuickReboot scratch handling. |
 | `hw/xbox/xbox.c` | Add the `chihiro` machine property, media/base boards, DIMM image load, FS454, QC/SC USB and save flush. |
 | `hw/xbox/xbox.h` | Add the Chihiro machine flag. |
-| `include/qemu/thread.h` | Add the host-controlled QEMU thread stack size. |
 | `include/system/cpu-timers.h` | Declare the virtual-clock scale. |
-| `include/system/os-win32.h` | Replace the Win32 `sigsetjmp` pair with the XGrid context shim; use the CRT pair on AArch64. |
 | `Makefile` | Read Meson build options from the configured build directory. |
-| `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, `xgrid_core.dll`, and WASAPI detection and priority. |
+| `meson.build` | Add `xgrid-core`, `xgrid_vulkan`, and WASAPI detection and priority. |
 | `meson_options.txt` | Add `xgrid_vulkan` (off by default) and the `wasapi` feature. |
 | `qapi/audio.json` | Add the DirectSound `device` string option and the WASAPI device/exclusive options. |
 | `scripts/xemu-version.sh` | Use a POSIX shell and a POSIX version test so a Windows host cannot resolve `bash` to the WSL stub. |
@@ -455,11 +449,9 @@ because they carry more than one feature.
 | `ui/xemu-settings.h` | Declare the Chihiro helpers. |
 | `ui/xemu-snapshots.c` | Open the dedicated snapshot store and read its metadata instead of the HDD. |
 | `ui/xemu-snapshots.h` | Declare the core-side screenshot request. |
-| `ui/xemu.c` | Add library mode, the audio probe, fast-forward, the display sink and the standalone run split. |
+| `ui/xemu.c` | Add the audio probe, fast-forward, the display sink and the standalone run split. |
 | `ui/xemu-present.cc` | The presentation filter shader, colour/geometry uniforms and the screenshot/thumbnail readback, extracted from the removed UI subtree. |
 | `ui/win32-dxgi-present.cc` | Exit cleanup and WGL/DXGI interop presentation fixes. |
-| `util/oslib-win32.c` | Implement the context capture/restore shim. |
-| `util/qemu-thread-win32.c` | Use the configurable thread stack size. |
 
 ### Build and dependency changes
 
@@ -471,13 +463,10 @@ because they carry more than one feature.
   the build passes `-Dxgrid_vulkan=true` and the dependencies are present.
 - The `dsp56300` downloader verifies the release archive SHA-256 for the host
   target before unpacking it.
-- The Windows DLL keeps SEH unwind data, uses image base `0x150000000` and a
-  16 MB stack, because QEMU TCG needs both in a host process.
-- Windows ARM64 uses the MinGW-w64 CRT `setjmp`/`longjmp` pair because the
-  fixed-frame `RtlCaptureContext` shim cannot recover the caller stack there;
-  the compatibility reporter is omitted from that build. `0028` also keeps the
-  MinGW system libraries on the link line so clang does not reject them as
-  unused compile arguments.
+- Windows ARM64 keeps the compatibility reporter out of that build. `0028` also
+  keeps the MinGW system libraries on the link line so clang does not reject
+  them as unused compile arguments. The `0029` CRT `setjmp` workaround is now
+  the plain upstream definition because the in-process shim is gone.
 - `.gitignore` keeps `xemu-patches/*.patch` tracked and ignores Meson wrap-hash
   sidecars.
 - The Rust dependency wraps present in the pristine 0.8.139 subproject set are
@@ -493,7 +482,7 @@ because they carry more than one feature.
 - The XBE, XDVDFS and FATX readers and the upstream snapshot format are
   unchanged.
 - The standalone `XGridCore.exe` still exists and still uses the upstream UI. The
-  XGrid shell uses the ABI or the separate process; it does not reimplement the
+  XGrid shell launches it as a separate process; it does not reimplement the
   Xbox.
 - Game compatibility is inherited from xemu 0.8.139, plus the media drivers and
   Chihiro support documented in [Compatibility](compatibility.md).
@@ -506,7 +495,7 @@ Build the tracked core:
 pwsh -File scripts/build-native-xemu.ps1
 ```
 
-Check the ABI baseline:
+Check the core baseline:
 
 ```powershell
 pwsh -File scripts/core-baseline.ps1
@@ -524,7 +513,7 @@ revision, dependency locks and weekly report are described in
 
 ## Related pages
 
-- [Architecture](architecture.md) — shell/core split and the ABI.
+- [Architecture](architecture.md) — shell/core split and the command contract.
 - [The native core](../development/core.md) — build and extension rules.
 - [Compatibility](compatibility.md) — supported surface and limitations.
 - [Licensing](../legal/licensing.md) — GPL, LGPL and BSD notices.

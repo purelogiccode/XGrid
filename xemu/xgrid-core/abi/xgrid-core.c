@@ -1,18 +1,17 @@
 /*
- * XGrid in-process core ABI.
+ * XGrid core operations.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The shell loads xgrid_core.dll and calls these functions. The machine runs
- * on its own thread, exactly like the standalone binary's QEMU thread plus UI
- * loop; frames and pad state keep using the shared sections in
- * xgrid-core/display and xgrid-core/input.
+ * The core is a standalone process. This file owns the state behind the
+ * command handlers: playback queued on the main loop, save states, disc
+ * changes, memory units, host audio, statistics and the guest-memory fast
+ * path. Command handlers call the xgrid_internal_* functions directly; the
+ * only host entry point is the command dispatcher used by the loopback and
+ * HTTP transports.
  *
- * A process hosts one machine. QEMU keeps global state that is initialised
- * once, so start() is accepted once and join() releases the thread handle
- * after the run loop has stopped. A DLL (not the EXE) is the load target: the
- * Windows loader initialises the CRT of a DLL, which an EXE loaded with
- * LoadLibrary does not do.
+ * One process hosts one machine; the standalone run marks it live with
+ * xgrid_internal_machine_started() and clears it on shutdown.
  */
 
 #include "qemu/osdep.h"
@@ -31,15 +30,11 @@
 #include "hw/xbox/smbus.h"
 #include "hw/xbox/nv2a/nv2a.h"
 #include "hw/xbox/nv2a/debug.h"
-#include "xemu-version.h"
 #include "xemu-xbe.h"
 #include "xgrid-core.h"
 #include "../display/xgrid-display.h"
-#include "../diagnostics/xgrid-crash.h"
 #include "../context/xgrid-context.h"
-#include "../command/xgrid-command.h"
 #include "xgrid-core-internal.h"
-#include "../command/xgrid-commands.h"
 #include "../events/xgrid-events.h"
 #include "../input/xgrid-input.h"
 #include "../input/xgrid-input-record.h"
@@ -50,8 +45,6 @@
 #endif
 #include "audio/audio_int.h"
 
-/* The shell's default stack is smaller than a TCG thread wants. */
-#define XGRID_CORE_THREAD_STACK (8u * 1024u * 1024u)
 
 typedef enum XGridSnapshotRequest {
     XGRID_SNAPSHOT_REQUEST_NONE = 0,
@@ -74,21 +67,15 @@ typedef enum XGridDiscRequest {
 } XGridDiscRequest;
 
 /*
- * The in-process host's mutable state. It belongs to the core context, not to
- * this translation unit; the macros below give the existing code a short name
- * while every value is still owned and destroyed by the context.
+ * State owned by the core context, not by this translation unit; the macros
+ * below give the existing code a short name while every value is still owned
+ * and destroyed by the context.
  */
 typedef struct XGridCoreAbiState {
-    QemuThread thread;
-    bool thread_created;
-    bool started;
     bool running;
     int stats_interval_ms;
     gint64 stats_next_us;
-    int exit_code;
     int requested_speed;
-    char **argv;
-    int argc;
 
     QemuMutex snapshot_mutex;
     bool snapshot_mutex_ready;
@@ -125,6 +112,8 @@ typedef struct XGridCoreAbiState {
 
 static XGridContext *xgrid_core_ensure_context_ex(char *error, size_t size);
 static void xgrid_core_abi_destroy(void *opaque);
+static void xgrid_core_display_frame(void *opaque);
+static void xgrid_core_xmu_reset(void);
 static XGridCoreAbiState *g_abi_state;
 
 static XGridCoreAbiState *xgrid_core_abi_state(void)
@@ -132,22 +121,16 @@ static XGridCoreAbiState *xgrid_core_abi_state(void)
     if (g_abi_state == NULL) {
         XGridContext *context = xgrid_core_ensure_context_ex(NULL, 0);
         if (context == NULL) {
-            g_error("xgrid-core: the ABI context is unavailable");
+            g_error("xgrid-core: the core context is unavailable");
         }
     }
     return g_abi_state;
 }
 
-#define g_thread (xgrid_core_abi_state()->thread)
-#define g_thread_created (xgrid_core_abi_state()->thread_created)
-#define g_started (xgrid_core_abi_state()->started)
 #define g_running (xgrid_core_abi_state()->running)
 #define g_stats_interval_ms (xgrid_core_abi_state()->stats_interval_ms)
 #define g_stats_next_us (xgrid_core_abi_state()->stats_next_us)
-#define g_exit_code (xgrid_core_abi_state()->exit_code)
 #define g_requested_speed (xgrid_core_abi_state()->requested_speed)
-#define g_argv (xgrid_core_abi_state()->argv)
-#define g_argc (xgrid_core_abi_state()->argc)
 
 #define g_snapshot_mutex (xgrid_core_abi_state()->snapshot_mutex)
 #define g_snapshot_mutex_ready (xgrid_core_abi_state()->snapshot_mutex_ready)
@@ -180,11 +163,6 @@ static XGridCoreAbiState *xgrid_core_abi_state(void)
 #define g_disc_request_path (xgrid_core_abi_state()->disc_request_path)
 #define g_disc_status (xgrid_core_abi_state()->disc_status)
 #define g_disc_error (xgrid_core_abi_state()->disc_error)
-
-static XGridContext *xgrid_core_ensure_context(void)
-{
-    return xgrid_core_ensure_context_ex(NULL, 0);
-}
 
 static XGridContext *xgrid_core_ensure_context_ex(char *error, size_t size)
 {
@@ -234,37 +212,28 @@ static void xgrid_core_abi_destroy(void *opaque)
     g_free(state->xmu_request_path);
     g_free(state->disc_request_path);
 
-    if (state->argv != NULL) {
-        for (int i = 0; i < state->argc; i++) {
-            g_free(state->argv[i]);
-        }
-        g_free(state->argv);
-    }
-
     if (g_abi_state == state) {
         g_abi_state = NULL;
     }
     g_free(state);
 }
 
-static void *xgrid_core_thread(void *opaque)
+void xgrid_internal_machine_started(void)
 {
-    int status = xemu_run(g_argc, g_argv, true);
-
-    qatomic_set(&g_exit_code, status);
-    qatomic_set(&g_running, false);
-    xgrid_context_set_machine_running(xgrid_context_current(), false);
-    return NULL;
-}
-
-void xgrid_core_standalone_started(void)
-{
+    /*
+     * The standalone run owns the display loop, so this is the point where
+     * the pause/step frame hook becomes live. The display and input sinks
+     * themselves come from XGRID_DISPLAY_SHM and XGRID_INPUT_SHM.
+     */
+    xgrid_display_set_frame_callback(xgrid_core_display_frame, NULL);
     qatomic_set(&g_running, true);
 }
 
-void xgrid_core_standalone_stopped(void)
+void xgrid_internal_machine_stopped(void)
 {
     qatomic_set(&g_running, false);
+    xgrid_display_set_frame_callback(NULL, NULL);
+    xgrid_core_xmu_reset();
 }
 
 /*
@@ -884,107 +853,6 @@ static int xgrid_core_disc_request_start(XGridDiscRequest request,
     return 0;
 }
 
-/**
- * Starts the machine on a background thread.
- *
- * @param config_path The xemu settings file (the shell writes it).
- * @param display_sink Shared-section name for presented frames, or NULL.
- * @param input_sink Shared-section name for port 1, or NULL.
- * @param extra_argv Additional command-line arguments, or NULL.
- * @param extra_argc Count of extra_argv entries.
- * @return 0 on success, -1 when a machine already ran, -2 for a bad path,
- *         -3 for a bad argument count.
- */
-XGRID_CORE_EXPORT int xgrid_core_start(const char *config_path,
-                                       const char *display_sink,
-                                       const char *input_sink,
-                                       const char *const *extra_argv,
-                                       int extra_argc)
-{
-    if (g_started) {
-        return -1;
-    }
-    if (config_path == NULL || config_path[0] == '\0') {
-        return -2;
-    }
-    if (extra_argc < 0 || (extra_argc > 0 && extra_argv == NULL)) {
-        return -3;
-    }
-
-    {
-        char policy_error[256];
-        XGridContext *context = xgrid_core_ensure_context_ex(
-            policy_error, sizeof(policy_error));
-
-        if (context == NULL) {
-            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
-                                  XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
-                                  policy_error);
-            return -1;
-        }
-
-        if (!xgrid_context_claim_machine(context, policy_error,
-                                         sizeof(policy_error))) {
-            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_ERROR,
-                                  XGRID_EVENT_CODE_MACHINE_CLAIMED, "core", -1,
-                                  policy_error);
-            return -1;
-        }
-
-        xgrid_context_set_machine_running(context, true);
-    }
-
-    xgrid_core_snapshot_lock();
-    g_snapshot_status = XGRID_SNAPSHOT_IDLE;
-    g_snapshot_error[0] = '\0';
-    g_snapshot_request = XGRID_SNAPSHOT_REQUEST_NONE;
-    xgrid_core_snapshot_unlock();
-
-    xgrid_core_disc_lock();
-    g_disc_status = XGRID_DISC_IDLE;
-    g_disc_error[0] = '\0';
-    g_disc_request = XGRID_DISC_REQUEST_NONE;
-    xgrid_core_disc_unlock();
-
-    xgrid_core_xmu_reset();
-
-    /*
-     * The host owns the process streams: redirecting them here would capture
-     * the shell's own output as well, because a loaded library shares them.
-     */
-    qatomic_set(&g_paused, 0);
-    qatomic_set(&g_vm_paused, 0);
-    qatomic_set(&g_pause_pending, 0);
-    qatomic_set(&g_step_pending, 0);
-    qatomic_set(&g_step_armed, 0);
-    qatomic_set(&g_requested_speed, 1);
-    xemu_set_speed_multiplier(1);
-    xgrid_display_set_frame_callback(xgrid_core_display_frame, NULL);
-    xgrid_display_set_sink(display_sink);
-    xgrid_input_set_sink(input_sink);
-
-    g_argc = 3 + extra_argc;
-    g_argv = g_new0(char *, g_argc + 1);
-    g_argv[0] = g_strdup("xemu");
-    g_argv[1] = g_strdup("-config_path");
-    g_argv[2] = g_strdup(config_path);
-    for (int i = 0; i < extra_argc; i++) {
-        g_argv[3 + i] = g_strdup(extra_argv[i] != NULL ? extra_argv[i] : "");
-    }
-    g_argv[g_argc] = NULL;
-
-    g_started = true;
-    qatomic_set(&g_exit_code, 0);
-    qatomic_set(&g_running, true);
-#ifdef _WIN32
-    qemu_thread_stack_size = XGRID_CORE_THREAD_STACK;
-#endif
-    qemu_thread_create(&g_thread, "xgrid-core", xgrid_core_thread, NULL,
-                       QEMU_THREAD_JOINABLE);
-    g_thread_created = true;
-    return 0;
-}
-
 /** Selects the core-side presentation filter (see XGridPresentFilter). */
 int xgrid_internal_set_present_filter(int filter)
 {
@@ -1026,12 +894,6 @@ int xgrid_internal_set_color_adjust(int brightness, int contrast,
 int xgrid_internal_set_geometry(int integer_scale, int overscan)
 {
     return xgrid_present_set_geometry(integer_scale, overscan);
-}
-
-/** Sets the crash report directory before start(). */
-XGRID_CORE_EXPORT void xgrid_core_set_crash_directory(const char *directory)
-{
-    xgrid_crash_set_directory(directory);
 }
 
 /** Queues a screenshot of the running picture. */
@@ -1181,7 +1043,7 @@ int xgrid_internal_stats_subscribe(int interval_ms)
     return 0;
 }
 
-XGRID_CORE_EXPORT void xgrid_core_stats_tick(void)
+void xgrid_internal_stats_tick(void)
 {
     int interval = qatomic_read(&g_stats_interval_ms);
     gint64 now;
@@ -1434,144 +1296,7 @@ void xgrid_internal_request_stop(void)
     xemu_request_shutdown();
 }
 
-/** Returns 1 while the machine is running, 0 otherwise. */
-XGRID_CORE_EXPORT int xgrid_core_is_running(void)
-{
-    return qatomic_read(&g_running) ? 1 : 0;
-}
-
-/** Returns the last run's exit status (0 before it finishes). */
-XGRID_CORE_EXPORT int xgrid_core_exit_code(void)
-{
-    return qatomic_read(&g_exit_code);
-}
-
-/**
- * Joins the run thread once it has stopped and returns its exit status.
- *
- * @return The exit status, or -1 when no machine was started, -2 while the
- *         machine is still running.
- */
-XGRID_CORE_EXPORT int xgrid_core_join(void)
-{
-    if (!g_thread_created) {
-        return -1;
-    }
-    if (qatomic_read(&g_running)) {
-        return -2;
-    }
-
-    qemu_thread_join(&g_thread);
-    g_thread_created = false;
-    xgrid_core_xmu_reset();
-    return qatomic_read(&g_exit_code);
-}
-
-/** Returns the core version string (for example "0.8.139"). */
-XGRID_CORE_EXPORT const char *xgrid_core_version(void)
-{
-    return xemu_version;
-}
-
-/** Returns the ABI layout version the shell must match. */
-XGRID_CORE_EXPORT uint32_t xgrid_core_abi_version(void)
-{
-    return XGRID_CORE_ABI_VERSION;
-}
-
-typedef struct XGridCommandResultCopy {
-    char *text;
-    void *data;
-} XGridCommandResultCopy;
-
-static void xgrid_command_result_copy_free(gpointer opaque)
-{
-    XGridCommandResultCopy *copy = opaque;
-
-    g_free(copy->text);
-    g_free(copy->data);
-    g_free(copy);
-}
-
-/*
- * The in-process caller reads the result after xgrid_core_command returns, so
- * an owned payload is copied into thread-local storage and released from the
- * handler. The copy stays valid until the next command on the same thread,
- * matching the documented "copy before the next request" rule.
- */
-static GPrivate g_command_result_copy =
-    G_PRIVATE_INIT(xgrid_command_result_copy_free);
-
-/** Runs one host command through the shared dispatcher. */
-XGRID_CORE_EXPORT int xgrid_core_command(const XGridCommand *request,
-                                         XGridCommandResult *result)
-{
-    XGridContext *context = xgrid_core_ensure_context();
-    XGridCommandRegistry *registry;
-    int status;
-
-    if (context == NULL) {
-        return XGRID_STATUS_UNSUPPORTED;
-    }
-
-    /* Registration is idempotent; this also makes PING work before start. */
-    registry = xgrid_context_commands(context);
-    xgrid_commands_register(registry);
-    status = xgrid_command_registry_dispatch(registry, NULL, request, result);
-
-    if (result != NULL && result->release != NULL) {
-        XGridCommandResultCopy *copy = g_private_get(&g_command_result_copy);
-
-        if (copy == NULL) {
-            copy = g_new0(XGridCommandResultCopy, 1);
-            g_private_set(&g_command_result_copy, copy);
-        }
-
-        g_free(copy->text);
-        g_free(copy->data);
-        copy->text = result->text != NULL ? g_strdup(result->text) : NULL;
-        copy->data = result->data != NULL && result->size > 0
-                         ? g_memdup2(result->data, result->size)
-                         : NULL;
-
-        xgrid_command_result_release(result);
-        result->text = copy->text;
-        result->data = copy->data;
-        if (copy->data == NULL) {
-            result->size = 0;
-        }
-    }
-
-    return status;
-}
-
-static XGridEventRing *xgrid_core_event_ring(void)
-{
-    return xgrid_context_events(xgrid_core_ensure_context());
-}
-
-/** Subscribes to the core event ring. */
-XGRID_CORE_EXPORT void xgrid_core_set_event_callback(
-    XGridEventCallback callback, void *opaque)
-{
-    xgrid_event_ring_set_callback(xgrid_core_event_ring(), callback, opaque);
-}
-
-/** Returns the most recent event sequence. */
-XGRID_CORE_EXPORT uint32_t xgrid_core_event_sequence(void)
-{
-    return xgrid_event_ring_sequence(xgrid_core_event_ring());
-}
-
-/** Copies one event by sequence. */
-XGRID_CORE_EXPORT int xgrid_core_event_get(uint32_t sequence,
-                                           XGridEvent *event)
-{
-    return xgrid_event_ring_get(xgrid_core_event_ring(), sequence, event) ? 0
-                                                                         : -1;
-}
-
-XGRID_CORE_EXPORT uint32_t xgrid_core_memory_size(void)
+uint32_t xgrid_internal_memory_size(void)
 {
     if (!qatomic_read(&g_running)) {
         return 0;
@@ -1579,8 +1304,7 @@ XGRID_CORE_EXPORT uint32_t xgrid_core_memory_size(void)
     return xgrid_memory_size();
 }
 
-XGRID_CORE_EXPORT int xgrid_core_memory_read(uint32_t address, void *buffer,
-                                             uint32_t size)
+int xgrid_internal_memory_read(uint32_t address, void *buffer, uint32_t size)
 {
     if (!qatomic_read(&g_running)) {
         return XGRID_MEMORY_NOT_READY;
@@ -1588,9 +1312,8 @@ XGRID_CORE_EXPORT int xgrid_core_memory_read(uint32_t address, void *buffer,
     return xgrid_memory_read(address, buffer, size);
 }
 
-XGRID_CORE_EXPORT int xgrid_core_memory_write(uint32_t address,
-                                              const void *buffer,
-                                              uint32_t size)
+int xgrid_internal_memory_write(uint32_t address, const void *buffer,
+                                uint32_t size)
 {
     if (!qatomic_read(&g_running)) {
         return XGRID_MEMORY_NOT_READY;
@@ -1598,8 +1321,7 @@ XGRID_CORE_EXPORT int xgrid_core_memory_write(uint32_t address,
     return xgrid_memory_write(address, buffer, size);
 }
 
-XGRID_CORE_EXPORT int xgrid_core_memory_hash(uint32_t address, uint32_t size,
-                                             uint32_t *hash)
+int xgrid_internal_memory_hash(uint32_t address, uint32_t size, uint32_t *hash)
 {
     if (!qatomic_read(&g_running)) {
         return XGRID_MEMORY_NOT_READY;
@@ -1701,12 +1423,6 @@ int xgrid_internal_set_fullscreen(int mode)
     }
 
     return xemu_request_fullscreen(mode) ? 0 : -1;
-}
-
-/** Asks the machine to power off. */
-XGRID_CORE_EXPORT void xgrid_core_request_stop(void)
-{
-    xgrid_internal_request_stop();
 }
 
 /** Queues attachment of a memory-unit image. */

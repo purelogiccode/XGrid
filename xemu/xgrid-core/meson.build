@@ -151,7 +151,9 @@ else
   message('XGrid recording: MJPEG AVI (x264 not found)')
 endif
 
-# In-process core ABI: the shell loads the core image and calls these.
+# Core operations behind the command handlers: playback, save states, disc
+# changes, memory units, host audio and statistics. There are no exported
+# entry points; the loopback channel and HTTP listener share the dispatcher.
 system_ss.add(files('abi/xgrid-core.c'))
 
 # One command dispatcher shared by every host transport.

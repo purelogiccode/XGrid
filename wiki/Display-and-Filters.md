@@ -47,7 +47,7 @@ axis, Scale2x the five-neighbour EPX rule, CAS five taps and FSR a two-pass EASU
 chain. The filter is separate from the core's **Texture filtering** setting.
 
 The filter, frame-rate limit and frame-skip choice resolve in the core as
-launch argument, then shell command/ABI, then environment, then TOML, then the
+launch argument, then shell command, then environment, then TOML, then the
 built-in default. The core reports the winning values as `config` events.
 
 ## Rendering settings

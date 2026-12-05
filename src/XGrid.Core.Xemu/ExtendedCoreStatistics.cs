@@ -6,7 +6,7 @@ namespace XGrid.Core.Xemu;
 /// <summary>
 /// Extended snapshot of the running core's frame, cache and audio counters.
 /// The layout mirrors <c>XGridCoreStatsEx</c>; <see cref="StructSize"/> is set
-/// by the caller before the ABI call and written back by the core.
+/// by the caller before the STATS request and written back by the core.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct ExtendedCoreStatistics

@@ -6,7 +6,7 @@
  * One resolver for the integer settings a host can select at several levels.
  * The order is fixed and tested:
  *
- *   launch argument > command (ABI/CONFIG SET) > environment > TOML > default
+ *   launch argument > command (CONFIG SET) > environment > TOML > default
  *
  * A layer stores its own value; the resolver caches the winning value and
  * invalidates the cache when a layer changes. Environment values are parsed
@@ -33,7 +33,7 @@ typedef enum XGridSettingSource {
     XGRID_SETTING_LAUNCH = 4,
 } XGridSettingSource;
 
-/** Integer settings shared by the display, ABI and command surfaces. */
+/** Integer settings shared by the display and command surfaces. */
 typedef enum XGridSettingKey {
     XGRID_SETTING_PRESENT_FILTER = 0,
     XGRID_SETTING_PRESENT_FPS_LIMIT,

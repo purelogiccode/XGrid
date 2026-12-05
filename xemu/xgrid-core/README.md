@@ -20,33 +20,29 @@ is a patch rebase, not a re-port.
 | `block/xgridzar.c` | QEMU block driver for ZArchive discs: serves an entry-form archive's `.iso` entry directly and synthesizes an XDVDFS volume for a file-tree archive, decoding zstd blocks on demand. |
 | `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE identity over any disc driver plus FATX directory listings, returned as JSON. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
-| `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command/ABI > environment > TOML > default, with the effective JSON and `config` events. |
+| `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with the effective JSON and `config` events. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
 | `control/xgrid-control.c` | Token-authenticated loopback control channel for the separate-process host. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer, PCM audio track and in-memory instant-replay ring; samples the core's composed picture and encodes through x264. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer, PCM audio stream and replay ring, used when x264 is not available. |
-| `abi/xgrid-core.c` | Command lifecycle, event transport, crash directory and guest-memory compatibility symbols; every feature request goes through the shared command dispatcher. |
-| `abi-baseline.json` | Version, upstream commit and ABI export list checked by `scripts/core-baseline.ps1`. |
+| `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
+| `abi-baseline.json` | Version and upstream commit checked by `scripts/core-baseline.ps1`. |
 | `thirdparty/libchdr/` | libchdr 0.3.0 (BSD-3-Clause, Copyright Romain Tisserand) and its small LZMA decoder, vendored so the build never fetches the network. |
 | `thirdparty/libcci/` | libCCI 0.1 (GPL-2.0-or-later, Copyright Team-Resurgent), vendored and built against the host LZ4. |
 | `thirdparty/stb_image_write/` | stb_image_write 1.16 (public domain or MIT, Copyright Sean Barrett), used by the AVI fallback encoder. |
 
-## Command ABI
+## Host command contract
 
 The product shell launches the standalone `XGridCore.exe` and talks to it over
-the loopback control channel. The former `xgrid_core.dll` shared library has
-been removed from the build and packaging. The command dispatcher remains the
-one host contract: the line channel and the optional HTTP listener decode into
-the same commands, and the core's own window paints with its own swapchain.
-ABI 3 removed the per-feature exports: playback, presentation, screenshots,
-recording/replay, input recording, save states, disc changes, memory units and
-statistics all travel through the dispatcher with the payloads in
-`protocol/xgrid-protocol.h`.
-
-The flat `xgrid_core_*` symbols remain internal to the core until the final
-cleanup; nothing outside the executable links them.
+the loopback control channel. The core is a service process: it exports no C
+entry points and has no library build. The command dispatcher is the one host
+contract; the line channel and the optional HTTP listener decode into the same
+commands, and the core's own window paints with its own swapchain. Playback,
+presentation, screenshots, recording/replay, input recording, save states, disc
+changes, memory units and statistics all travel through the dispatcher with the
+payloads in `protocol/xgrid-protocol.h`.
 
 ### Presentation filter, overlay and pacing
 
@@ -147,10 +143,10 @@ timers, the Xbox TSC and the presented frame rate move together.
 
 A separate core process reaches the same controls through the loopback control
 channel. The registered `XGrid.SetSpeed` window message in `ui/xemu.c` remains
-as a fallback, so the shell's Space / Fast-Forward control works in both hosting
-modes. `WINDOW FULLSCREEN <0|1|2>` (toggle, enter, leave) is a caller-thread
-command that sets an atomic request; the core's window loop applies it on the
-window thread, so a headless run drops it instead of touching SDL off-thread.
+as a fallback for a direct window message. `WINDOW FULLSCREEN <0|1|2>` (toggle,
+enter, leave) is a caller-thread command that sets an atomic request; the core's
+window loop applies it on the window thread, so a headless run drops it instead
+of touching SDL off-thread.
 
 ### Disc change
 
@@ -268,16 +264,14 @@ entries on a detached card. The core owns the live device.
 ### Separate-process control channel
 
 When `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` are set, `xemu_run()` calls
-`xgrid_core_standalone_started()` and `xgrid_control_start()`. The channel binds
+`xgrid_internal_machine_started()` and `xgrid_control_start()`. The channel binds
 `127.0.0.1` on a random port, writes the port to the named file and accepts one
-token-authenticated client. It dispatches the same commands as the command
-dispatcher for pause/step, speed,
-fullscreen, snapshots, disc changes, memory units, recording, instant replay,
-input recording and guest memory, so both hosting modes share one
-implementation. The shell deletes stale port files at launch and the core
-removes the file when it stops. The channel carries no picture: recording and
-screenshots sample the core's own frame, and guest-memory transfers are chunked
-and range-checked by the core.
+token-authenticated client. It dispatches the shared command set for pause/step,
+speed, fullscreen, snapshots, disc changes, memory units, recording, instant
+replay, input recording and guest memory. The shell deletes stale port files at
+launch and the core removes the file when it stops. The channel carries no
+picture: recording and screenshots sample the core's own frame, and guest-memory
+transfers are chunked and range-checked by the core.
 
 ### Save states
 
@@ -292,32 +286,11 @@ The work runs as a bottom half on the core's main loop, because the block layer
 asserts it is on the main thread and the thumbnail reads the renderer's GL
 context, which lives on that same loop. The shell therefore never blocks on a
 snapshot and polls the status; a request made before the main loop exists (the
-first moments after `start`) is refused with `-1` so the caller can retry.
+first moments after launch) is refused with `-1` so the caller can retry.
 
-A DLL, not the EXE: the Windows loader initialises a DLL's CRT, which an EXE
-loaded with `LoadLibrary` does not do. The DLL is linked at a fixed image base
-with a larger thread stack, because QEMU's TCG needs both inside a host
-process.
-
-### The setjmp/longjmp shim
-
-QEMU's CPU loop leaves a translation block with `siglongjmp(cpu->jmp_env, 1)`.
-Inside a managed host, msvcrt's `longjmp` rejects that buffer and raises
-`STATUS_STACK_BUFFER_OVERRUN` (0xC0000409) even though the buffer and the target
-stack are valid. `include/system/os-win32.h` therefore maps the pair to
-`xgrid_sigsetjmp`/`xgrid_siglongjmp` (`util/oslib-win32.c`), which use
-`RtlCaptureContext`/`RtlRestoreContext` directly:
-
-* the capture happens in the shim, so the saved `Rip`/`Rsp`/`Rbp` are replaced
-  with the **caller's** return address and stack pointer before returning —
-  a setjmp-style call must resume in the frame that is still alive;
-* the jump value travels in `Rax`, which is the caller's return value;
-* no unwinding is needed: the CPU loop only ever jumps back to its own
-  `cpu_exec` frame.
-
-The shell owns the process streams. `xgrid_core_start` does not redirect
-stdout/stderr: a loaded library shares them with the host, so a redirect would
-capture the shell's own output too.
+The shell owns the process streams. The core does not redirect `stdout` or
+`stderr`; it writes `xgrid.log` from its own `main` and leaves the handles
+alone for a headless or diagnostic launch.
 
 ## Dependency inventory
 

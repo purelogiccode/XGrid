@@ -18,7 +18,7 @@ the shell owns everything the user touches.
 │ XGrid core (xemu 0.8.139 lineage + XGrid changes)            │
 │ QEMU TCG i386 · NV2A · MCPX · APU/ACI · IDE · USB · SMBus    │
 │ xgridiso · xgridcci · xgridchd · xgridzar · display/input    │
-│ record (H.264 MP4 / MJPEG AVI + audio + replay) · ABI        │
+│ record (H.264 MP4 / MJPEG AVI + audio + replay) · command    │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -48,7 +48,7 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |
-| `abi/xgrid-core.c` | In-process lifecycle, event transport, crash directory and guest-memory fast path; every feature request goes through the shared command dispatcher. |
+| `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
 | `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and the instant-replay ring. |
@@ -87,8 +87,8 @@ a **reference oracle** for validation. They are not the product path.
   `XGRID_FPS_OVERLAY` and `XGRID_DIAGNOSTIC_OVERLAY` carry the initial
   presentation selection.
   Colour and geometry adjustments come from the generated `display.color` and
-  `display.geometry` sections; both can also be changed live through the ABI or
-  the control channel.
+  `display.geometry` sections; both can also be changed live through the
+  control channel.
 - `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the
@@ -110,9 +110,10 @@ a **reference oracle** for validation. They are not the product path.
 ### No second host
 
 There is one product host: the separate core process. The former in-process
-library, its loader workaround, fixed image base and `sigsetjmp` shim have been
-removed. Validation scripts that need guest memory, recording or snapshots use
-the same control channel as the shell.
+library, its loader workaround, fixed image base, thread-stack hook and
+`sigsetjmp` shim have been removed, and the core exports no C entry points.
+Validation scripts that need guest memory, recording or snapshots use the same
+control channel as the shell.
 
 ### Linux
 
@@ -212,8 +213,8 @@ When input recording is enabled, the core samples the four records it reads and
 writes a changed sample with a QEMU virtual-time offset and guest frame number.
 Replay sits in front of the live section and returns recorded samples at the
 same virtual times, so the guest sees the same pad history after a save-state
-load. The ABI selects start/stop and reports state/error; the shell never
-receives or rewrites the input stream. See
+load. The `INPUT` command selects start/stop and reports state/error; the shell
+never receives or rewrites the input stream. See
 [Input recording and replay](../guides/input-recording.md).
 
 ## Core statistics

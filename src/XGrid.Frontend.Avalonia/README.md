@@ -28,13 +28,11 @@ dotnet build src/XGrid.Frontend.Avalonia/XGrid.Frontend.Avalonia.csproj -c Relea
 
 ## Integration
 
-`XGrid.Core.Xemu` owns the launch plan, generated `xemu.toml`, in-process and
-separate-process hosting, the display/input sinks and the save-state wrapper.
+`XGrid.Core.Xemu` owns the launch plan, generated `xemu.toml`, separate-process
+hosting, the display/input sinks and the save-state wrapper.
 
-- **In-process** loads `xgrid_core.dll`; input uses a shared section where
-  supported (Windows only).
-- **Separate process** starts `XGridCore.exe` or `xemu` with the generated
-  configuration.
+- **Core process** starts `XGridCore.exe` or `xemu` with the generated
+  configuration and talks to it over the token-authenticated control channel.
 - **Frame sink** is the headless-only frame counter.
 - **Game window** lets the core paint with its own swapchain on every host; the
   shell locates and focuses it and never reparents it.

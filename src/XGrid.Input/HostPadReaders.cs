@@ -6,7 +6,7 @@ namespace XGrid.Input;
 /// <summary>
 /// Creates the host pad backend for the current platform: XInput on Windows and
 /// SDL3 elsewhere. Both backends publish the same <see cref="HostPad"/> records
-/// and rumble strengths, so player slots, bindings and the core ABI do not
+/// and rumble strengths, so player slots, bindings and the core input contract do not
 /// depend on which one is active.
 /// </summary>
 public static class HostPadReaders

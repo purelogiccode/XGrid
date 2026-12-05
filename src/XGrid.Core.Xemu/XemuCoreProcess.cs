@@ -66,7 +66,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
     /// <summary>
     /// Validates the settings, creates the working directory and writes the
-    /// generated configuration. Shared by the process and in-process hosts.
+    /// generated configuration.
     /// </summary>
     /// <param name="settings">Launch settings.</param>
     /// <returns>The configuration path.</returns>
@@ -82,7 +82,6 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
     /// <summary>
     /// Returns the core arguments that are not part of the configuration file.
-    /// Shared by the process and in-process hosts.
     /// </summary>
     /// <param name="settings">Launch settings.</param>
     public static IReadOnlyList<string> BuildExtraArguments(XemuLaunchSettings settings)

@@ -41,7 +41,7 @@ xemu/
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and the in-memory instant-replay ring. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the replay ring used when x264 is not available. |
-| `abi/xgrid-core.c` | Command lifecycle, events, crash directory, guest-memory compatibility symbols and the shared command dispatcher. |
+| `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. The loopback and HTTP transports share the command dispatcher. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 (public domain or MIT) for the AVI fallback encoder. |
@@ -51,14 +51,14 @@ xemu/
 ### `xemu-patches/`
 
 `xemu/xemu-patches/` is the provenance record for upstream edits. It includes
-the historical hosted-DLL changes (the Windows `sigsetjmp`/`siglongjmp` shim,
-the QEMU thread stack size and the xemu run entry point), the shell-pad binding
-in `ui/xemu-input.c` that gives players 1–4 a controller to feed, the core-side
-presentation filter/overlay, the exit-time GL guard in the Windows DXGI
-presenter, the WGL interop attachment fix, the guest-clock part of fast-forward,
-the disc-driver selection in `system/vl.c`, the DirectSound device option plus
-the `-audio-drivers` probe, and the Sega Chihiro machine and its Xbox
-integration.
+the shell-pad binding in `ui/xemu-input.c` that gives players 1–4 a controller
+to feed, the core-side presentation filter/overlay, the exit-time GL guard in
+the Windows DXGI presenter, the WGL interop attachment fix, the guest-clock part
+of fast-forward, the disc-driver selection in `system/vl.c`, the DirectSound
+device option plus the `-audio-drivers` probe, and the Sega Chihiro machine and
+its Xbox integration. The historical in-process DLL record is retained, but the
+tree it described has been reverted: the Windows `sigsetjmp` shim, the
+configurable QEMU thread stack and the library-mode run entry point are gone.
 
 XGrid-native additions live in `xemu/xgrid-core/`; new changes are ordinary
 commits in this repository. Upstream xemu is a reference and a source of
@@ -149,46 +149,44 @@ configurable and may be a `file://` catalog for offline use.
 `scripts/publish-covers.ps1` mirrors it to R2 with rclone. See
 [Cover catalog packaging](covers.md).
 
-## Command ABI
+## Host command contract
 
-> The command dispatcher is the host contract. The former in-process DLL is
-> gone; the same handlers serve the loopback and HTTP transports, and the
-> validation scripts drive the core through that channel. The flat
-> `xgrid_core_*` symbols remain internal to the core until the final cleanup.
+The command dispatcher is the only host contract. The core is a standalone
+process and exports no C entry points; the loopback channel and the optional
+HTTP listener decode their own framing and call the same registry. The
+validation scripts drive the core through that channel.
 
-The forward path for host operations is the command dispatcher:
+The dispatcher (`xgrid-core/command/xgrid-command.h`) validates and runs one
+request:
 
 ```c
-int xgrid_core_command(const XGridCommand *request,
-                       XGridCommandResult *result);
+int xgrid_command_registry_dispatch(XGridCommandRegistry *registry,
+                                    void *opaque,
+                                    const XGridCommand *request,
+                                    XGridCommandResult *result);
 ```
 
 A command carries a protocol version, an id, up to four integer arguments and
 an optional text argument. The result carries a dispatcher status, an integer
 value and owned data/text. The handler keeps ownership until the transport
-calls `xgrid_command_result_release()`; the in-process transport copies the
-payload into thread-local storage so the caller can read it after return, and
-the loopback transport releases it after writing the line. The dispatcher
-validates the request and runs the same handler the loopback control channel
-uses. A command declares CALLER or MAIN; a MAIN command is scheduled on the core
-main loop when the caller is another thread. A MAIN command called after the
-machine has stopped returns `not running` instead of queueing work with no loop
-to run it. The loopback channel uses the dispatcher for playback, snapshot,
+calls `xgrid_command_result_release()`; the loopback transport releases it
+after writing the line. A command declares CALLER or MAIN; a MAIN command is
+scheduled on the core main loop when the caller is another thread. A MAIN
+command called after the machine has stopped returns `not running` instead of
+queueing work with no loop to run it. The channel covers playback, snapshot,
 disc, memory-card, media, statistics, recording, replay, input-recording and
-presentation operations; the native validation library uses the same dispatcher.
-There are no per-feature flat exports left. Fullscreen is a command-only
-operation: it sets an atomic request that the window loop applies on the window
-thread, so SDL is never called off-thread.
+presentation operations. Fullscreen is a command-only operation: it sets an
+atomic request that the window loop applies on the window thread, so SDL is
+never called off-thread.
 
 The process context (`xgrid-core/context/xgrid-context.h`) owns the command
 registry, the event ring, the settings resolver, the display and input sinks,
 the active machine, the default host audio backend and the
-one-machine-per-process claim. `xgrid_core_command`, the loopback channel and
-the standalone control path dispatch through the context's registry; event
-producers and settings use its ring and resolver. The in-process ABI also
-attaches its snapshot, disc, XMU, pause, statistics and lifecycle state to the
-context as private state; the ABI file keeps one fast pointer for render-thread
-callbacks, and the context destructor releases the state.
+one-machine-per-process claim. The loopback channel and the HTTP listener
+dispatch through the context's registry; event producers and settings use its
+ring and resolver. The core operations in `abi/xgrid-core.c` attach their
+snapshot, disc, XMU, pause, statistics and audio state to the context as
+private state; the context destructor releases it.
 
 `xemu_run()` is a thin adapter over `xgrid-core/lifecycle/`: `parse`,
 `configure`, `create`, `run` and `stop`. The runner enforces the order, emits
@@ -209,22 +207,17 @@ for every key, and each key emits one `config` event. The resolver lives in
 `xgrid-core/settings/xgrid-settings.c`; display code reads it instead of
 keeping parallel atomics.
 
-The event ring is the other half of the contract:
-
-```c
-void     xgrid_core_set_event_callback(XGridEventCallback callback, void *opaque);
-uint32_t xgrid_core_event_sequence(void);
-int      xgrid_core_event_get(uint32_t sequence, XGridEvent *event);
-```
+The event ring is the other half of the contract. Producers call
+`xgrid_event_emit()` or `xgrid_event_log()`; `xgrid-core/events/xgrid-events.h`
+exposes the sequence, a copy by sequence and an optional in-process callback.
 
 Events are fixed width (`XGridEvent`) and carry a type, level, stable code,
 sequence, timestamp, integer value, subsystem and message. The callback runs on
 the emitting thread; the ring keeps the last 256 events for polling. Start/stop,
 notification/error and one `config` event per effective setting emit today.
-The separate-process channel exposes the ring as `EVENTS <after-sequence>`,
-which returns a base64 JSON array so a host can poll without a second protocol.
-The shell polls that command and mirrors events into Serilog and Activity; the
-native validation library can subscribe in-process. Warning and error
+The channel exposes the ring as `EVENTS <after-sequence>`, which returns a
+base64 JSON array so a host can poll without a second protocol. The shell polls
+that command and mirrors events into Serilog and Activity. Warning and error
 events also become shell toasts; the event level and code decide both. A crash
 event is written beside the dump because the ring dies with the process.
 
@@ -248,21 +241,13 @@ New codes are appended, never renumbered.
 
 `xgrid_event_log(level, subsystem, format, ...)` is the core's log entry
 point. It emits a `log` event with that level and writes the same line to
-stderr only when no in-process subscriber is registered, so a separate-process
-core still leaves a log file while an in-process core uses the event stream.
+stderr when no in-process subscriber is registered, so the standalone core
+leaves a log file.
 
-```c
-int  xgrid_core_start(const char *config_path,
-                      const char *display_sink,
-                      const char *input_sink,
-                      const char *const *extra_argv,
-                      int extra_argc);
-void xgrid_core_request_stop(void);
-int  xgrid_core_is_running(void);
-int  xgrid_core_join(void);
-int  xgrid_core_exit_code(void);
-const char *xgrid_core_version(void);
-```
+The run entry point is `xemu_run(int argc, char **argv)` in `ui/xemu-run.h`.
+The standalone binary calls it once; there is no exported start, stop, join or
+version surface. The process exit status is the run status, and QEMU's global
+state is single-use.
 
 Save states use the `SNAPSHOT` command family. `SNAPSHOT_SAVE`,
 `SNAPSHOT_LOAD` and `SNAPSHOT_DELETE` carry the snapshot name in the text
@@ -272,28 +257,19 @@ state, the last error, the count and one name. Status values are idle (0),
 pending (1), completed (2) and failed (3). The control channel spells them
 `SNAPSHOT SAVE|LOAD|DELETE|REFRESH|STATUS|ERROR|COUNT|NAME`.
 
-Guest memory functions:
-
-```c
-uint32_t xgrid_core_memory_size(void);
-int xgrid_core_memory_read(uint32_t address, void *buffer, uint32_t size);
-int xgrid_core_memory_write(uint32_t address, const void *buffer, uint32_t size);
-int xgrid_core_memory_hash(uint32_t address, uint32_t size, uint32_t *hash);
-```
-
-The address is a guest physical address below `xgrid_core_memory_size()`.
-Reads and writes are limited to 1 MiB per request and reject any range outside
-RAM, so MMIO and device windows are never reachable. Requests run on the core's
-main loop. `xgrid_core_memory_hash` computes a 32-bit FNV-1a hash; poll it and
-compare successive values to detect changes. It is a polling watch, not a CPU
-watchpoint. Status values are `0` success, `-1` machine not ready, `-2` bad
-range, `-3` bad argument, `-4` transaction fault and `-5` timeout.
+Guest memory uses the `MEMORY` command family: `MEMORY_SIZE`, `MEMORY_READ`,
+`MEMORY_WRITE` and `MEMORY_HASH`. The address is a guest physical address
+below the reported size. Reads and writes are limited to 1 MiB per request and
+reject any range outside RAM, so MMIO and device windows are never reachable.
+Requests run on the core's main loop. `MEMORY_HASH` computes a 32-bit FNV-1a
+hash; poll it and compare successive values to detect changes. It is a polling
+watch, not a CPU watchpoint. Status values are `0` success, `-1` machine not
+ready, `-2` bad range, `-3` bad argument, `-4` transaction fault and `-5`
+timeout.
 
 `scripts/memory-abi-check.ps1` round-trips a pattern through high RAM over the
 control channel, verifies the hash changes, restores the original bytes and
-confirms an out-of-range request fails. The flat memory calls remain in the
-native validation library; the product uses the chunked `MEMORY` command over
-the loopback and HTTP transports.
+confirms an out-of-range request fails.
 
 Playback uses `PAUSE` (one argument, non-zero pauses), `STEP`, `SPEED_GET` and
 `SPEED_SET` (multiplier 1..8). A request is queued and applied as a bottom half
@@ -402,25 +378,17 @@ instead of allocating a buffer and device memory per capture.
 PNG into `general.screenshot_dir`; the shell never receives the pixels.
 
 Crash reports are written by the core itself, because only the crashing process
-can describe its own exit:
-
-```c
-void xgrid_core_set_crash_directory(const char *directory);
-```
-
-The native validation library sets the folder through this call before
-`xgrid_core_start` (the loaded library's C runtime does not observe the shell's
-environment); the separate process passes `XGRID_CRASH_DIR` instead. Windows
-writes a minidump
-through `MiniDumpWriteDump` and a `.txt` summary; Linux and macOS write a
-backtrace summary and re-raise the signal so the OS core-dump policy still
-applies. The shell only names the folder and logs the newest file. Setting
+can describe its own exit. The standalone core reads `XGRID_CRASH_DIR` (falling
+back to `dumps` in its working directory); there is no C setter. Windows writes
+a minidump through `MiniDumpWriteDump` and a `.txt` summary; Linux and macOS
+write a backtrace summary and re-raise the signal so the OS core-dump policy
+still applies. The shell only names the folder and logs the newest file. Setting
 `XGRID_CRASH_TEST=1` faults before the machine starts, which is what
 `scripts/crash-report-check.ps1` uses.
 
 `STATS` returns the running machine's counters without touching the picture or
 the renderer. `STATS_SUBSCRIBE` selects the tick interval in milliseconds;
-`xgrid_core_stats_tick()` is the core-side display hook that emits the tick.
+`xgrid_internal_stats_tick()` is the core-side display hook that emits the tick.
 
 The original 56-byte snapshot carries guest flips, flip rate, last frame time,
 draw calls, VRAM size, the running XBE title ID and the WASAPI mode, buffer
@@ -489,22 +457,22 @@ supplies the machine state; the input file does not contain RAM or devices.
 `127.0.0.1`, writes the port to the file and accepts one authenticated client.
 Commands are LF-terminated text lines; string arguments and error text use
 base64 so paths and names need no escaping. The channel decodes each line into
-the same command dispatcher as the native validation library for pause/resume,
-frame step, speed, snapshot save/load/delete/refresh/status/list, disc
-load/eject/status, `MEDIA PROBE`/`MEDIA BROWSE`, `RECORD`, `REPLAY`, `INPUT`,
-`MEMORY`, `DISPLAY`, `CONFIG` and `EVENTS`. It is not a second emulation path and never
-carries the picture; recording and screenshots sample the core's own frame, and
-guest-memory reads and writes are chunked into 8 KiB requests. `CONFIG` returns
-the effective settings JSON; `CONFIG SET key=value` selects the command layer
-and `CONFIG RESET [key]` clears it, falling back to the environment, TOML or
+the shared command dispatcher for pause/resume, frame step, speed, snapshot
+save/load/delete/refresh/status/list, disc load/eject/status, `MEDIA PROBE`/
+`MEDIA BROWSE`, `RECORD`, `REPLAY`, `INPUT`, `MEMORY`, `DISPLAY`, `CONFIG` and
+`EVENTS`. It is not a second emulation path and never carries the picture;
+recording and screenshots sample the core's own frame, and guest-memory reads
+and writes are chunked into 8 KiB requests. `CONFIG` returns the effective
+settings JSON; `CONFIG SET key=value` selects the command layer and
+`CONFIG RESET [key]` clears it, falling back to the environment, TOML or
 default.
 
-The core's `xgrid_core_standalone_started()` marks a standalone run as live for
-those ABI calls; `xgrid_core_standalone_stopped()` clears it at shutdown. The
-shell's `XemuCoreProcess` maps the channel onto `ICorePlayback`,
-`ISaveStateService`, `ICoreDiscs`, `ICoreMemoryCards`, `ICoreRecorder`,
-`ICoreInputRecording` and `ICoreMemory`, so `MainWindowViewModel` does not
-branch on hosting mode.
+The standalone run calls `xgrid_internal_machine_started()` once the machine is
+ready and `xgrid_internal_machine_stopped()` at shutdown. That state gates the
+core operations and installs the display frame hook. The shell's
+`XemuCoreProcess` maps the channel onto `ICorePlayback`, `ISaveStateService`,
+`ICoreDiscs`, `ICoreMemoryCards`, `ICoreRecorder`, `ICoreInputRecording` and
+`ICoreMemory`, so `MainWindowViewModel` uses one implementation.
 
 An optional HTTP listener starts beside the line channel and writes its port to
 `<port_file>.http`. It binds only `127.0.0.1` and requires
@@ -544,27 +512,11 @@ next toggle, pause or session end.
 
 A separate core process receives pause/step, speed, snapshots and disc changes
 over the loopback control channel. The registered `XGrid.SetSpeed` window message
-remains as a fallback, so the shell's Space / menu control works in both hosting
-modes.
+remains as a fallback for a direct window message.
 
-One process hosts one machine. Start is accepted once; join releases the thread
-handle after the run loop stops.
-
-### Why a DLL?
-
-The Windows loader initializes a DLL's CRT; an EXE loaded with `LoadLibrary` does
-not. The DLL is linked at a fixed image base with a larger thread stack because
-QEMU TCG needs both inside a host process.
-
-### The `sigsetjmp` shim
-
-QEMU's CPU loop leaves a translation block with `siglongjmp`. Inside a managed
-host, msvcrt rejects the buffer and raises `STATUS_STACK_BUFFER_OVERRUN` even
-when the buffer and target stack are valid. XGrid maps the pair to
-`RtlCaptureContext`/`RtlRestoreContext`, rewrites the saved instruction/stack
-pointers to the caller's frame and delivers the jump value in `Rax`. No SEH
-unwind is needed because the CPU loop only jumps back to its own `cpu_exec`
-frame.
+The standalone process hosts one machine. QEMU's global state is single-use, so
+`xemu_run()` is called once and there is no exported start, join or version
+surface.
 
 ## Build and validation
 
@@ -585,8 +537,8 @@ bash scripts/build-native-xemu.sh
 ```
 
 Output: `xemu/dist/XGridCore`, `xemu/dist/xgrid-core.json` and
-`xemu/dist/LICENSE.txt`. This is the standalone core; the `xgrid_core`
-validation library is Windows-only.
+`xemu/dist/LICENSE.txt`. This is the standalone core; there is no separate
+validation library.
 
 ### Upstream baseline
 
@@ -596,10 +548,11 @@ Each deliberate upstream re-base is checked against a tracked baseline:
 pwsh -File scripts/core-baseline.ps1
 ```
 
-It compares `xemu/XEMU_VERSION`, `xemu/XEMU_COMMIT` and the exports in
-`xemu/xgrid-core/abi/xgrid-core.h` with `xemu/xgrid-core/abi-baseline.json`.
-A deliberate upstream re-base updates the baseline with `-Refresh`, then
-re-runs the media boot checks and the test suite.
+It compares `xemu/XEMU_VERSION` and `xemu/XEMU_COMMIT` with
+`xemu/xgrid-core/abi-baseline.json` and checks the staged manifest version.
+There is no export list: the core has no native host ABI. A deliberate upstream
+re-base updates the baseline with `-Refresh`, then re-runs the media boot checks
+and the test suite.
 
 ### Media boot checks
 

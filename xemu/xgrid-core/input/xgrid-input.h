@@ -59,7 +59,7 @@ bool xgrid_input_enabled(void);
 
 /**
  * Selects the shared-section source by name instead of the environment. Used
- * by the in-process core, whose CRT environment predates the shell's settings.
+ * by tests and tools that do not set XGRID_INPUT_SHM.
  */
 void xgrid_input_set_sink(const char *name);
 

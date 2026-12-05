@@ -652,7 +652,7 @@
     "ui.window_startup_size": "窗口启动大小",
     "ui.write_the_automatic_session_snapshot_periodically_while_the_console_runs_off": "主机运行时定期保存自动会话快照。关闭后停用定时器；1 到 120 分钟。",
     "ui.write_the_automatic_session_snapshot_when_you_pause_so_an_unexpected_exit": "在暂停时保存自动会话快照，以免意外退出丢失上一次游玩进度。",
-    "ui.write_the_automatic_session_snapshot_when_you_power_off_or_close_xgrid_n": "当您断电或关闭 XGrid 时写入自动会话快照。需要进程内核心托管。",
+    "ui.write_the_automatic_session_snapshot_when_you_power_off_or_close_xgrid_n": "在关闭 XGrid 或关机时写入自动会话快照。需要正在运行的核心。",
     "ui.write_the_current_frame_to_the_screenshots_folder_as_a_png": "将当前帧以 PNG 格式写入屏幕截图文件夹。",
     "ui.write_the_running_machine_to_a_snapshot_slot": "将正在运行的机器写入快照槽。",
     "ui.write_these_settings_to_disk_ctrl_s": "将这些设置写入磁盘 (Ctrl+S)",

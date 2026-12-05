@@ -78,10 +78,11 @@ Review the audit report and the upstream commits, then decide per area:
 Practical rules:
 
 - Read **XGrid patch** and **XGrid-owned** changes first. These are where a
-  conflict can silently break the shell, the ABI, Chihiro or presentation.
+  conflict can silently break the shell, the command contract, Chihiro or
+  presentation.
 - Prefer upstream security, correctness and compatibility fixes.
 - Be conservative with changes to `ui/xemu.c`, `ui/xemu-present.cc`,
-  `system/cpus.c`, NV2A and the in-process ABI.
+  `system/cpus.c`, NV2A and the command dispatcher.
 - Do not adopt a change merely because it is newer.
 - Review `.wrap` revisions separately; they are Meson dependency locks, not
   XGrid commits.
@@ -135,7 +136,7 @@ After each port, check whether an upstream API or structure changed under a
 native area:
 
 - `xemu/xgrid-core/` and its Meson hooks;
-- the in-process ABI and shell-facing status codes;
+- the command dispatcher and shell-facing status codes;
 - presentation filters, frame-rate limit and frame skipping;
 - fast-forward clock scaling and the vblank pace;
 - the separate game window, DXGI presentation and input sink;
@@ -143,7 +144,7 @@ native area:
 - the disc drivers and their block-layer integration.
 
 A clean upstream patch can still compile and then break the shell at runtime if
-an ABI or display contract changed. Run the native build and the managed tests
+a command or display contract changed. Run the native build and the managed tests
 before deciding that a port is complete.
 
 ## 6. Update the review watermark
@@ -211,7 +212,7 @@ on a development machine:
 - save and load a state, then power off and resume;
 - change a disc while the console runs;
 - run a short headless session;
-- check the `Activity` log for renderer, ABI or save-state errors.
+- check the `Activity` log for renderer, command or save-state errors.
 
 Save states are QEMU snapshots. A core update can make an older state
 incompatible; test with a disposable HDD image before relying on a user image.

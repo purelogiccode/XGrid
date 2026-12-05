@@ -684,7 +684,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Save state before power off" Classes="label" />
-                    <TextBlock Text="Write the automatic session snapshot when you power off or close XGrid. Needs in-process core hosting."
+                    <TextBlock Text="Write the automatic session snapshot when you power off or close XGrid. Requires a running core."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding SaveStateOnExit, Mode=TwoWay}"

@@ -652,7 +652,7 @@
     "ui.window_startup_size": "Dimensioni di avvio della finestra",
     "ui.write_the_automatic_session_snapshot_periodically_while_the_console_runs_off": "Scrive periodicamente lo snapshot automatico della sessione mentre la console è in esecuzione. Disattivato ferma il timer; da 1 a 120 minuti.",
     "ui.write_the_automatic_session_snapshot_when_you_pause_so_an_unexpected_exit": "Scrivi lo snapshot automatico della sessione quando metti in pausa, così un'uscita imprevista non perde l'ultima sessione di gioco.",
-    "ui.write_the_automatic_session_snapshot_when_you_power_off_or_close_xgrid_n": "Scrivi l'istantanea della sessione automatica quando spegni o chiudi XGrid. Richiede l'hosting core in-process.",
+    "ui.write_the_automatic_session_snapshot_when_you_power_off_or_close_xgrid_n": "Scrivi l'istantanea della sessione automatica quando spegni o chiudi XGrid. Richiede un core in esecuzione.",
     "ui.write_the_current_frame_to_the_screenshots_folder_as_a_png": "Scrivi il fotogramma corrente nella cartella degli screenshot come PNG.",
     "ui.write_the_running_machine_to_a_snapshot_slot": "Scrivere la macchina in esecuzione in uno slot di snapshot.",
     "ui.write_these_settings_to_disk_ctrl_s": "Scrivi queste impostazioni su disco (Ctrl+S)",

@@ -153,7 +153,7 @@ bool xgrid_present_geometry(int *integer_scale, int *overscan);
 int xgrid_present_set_frame_limit(int fps);
 
 /**
- * Returns the active frame-rate limit (0 is unlimited). The in-process ABI or
+ * Returns the active frame-rate limit (0 is unlimited). The DISPLAY command or
  * XGRID_FPS_LIMIT selects it; an unconfigured launch is unlimited so the core
  * keeps its historical behavior.
  */
@@ -172,7 +172,7 @@ bool xgrid_present_frame_skip(void);
 
 /**
  * Selects the shared-section sink by name instead of the environment. Used by
- * the in-process core, whose CRT environment predates the shell's settings.
+ * tests and tools that do not set XGRID_DISPLAY_SHM.
  */
 void xgrid_display_set_sink(const char *name);
 

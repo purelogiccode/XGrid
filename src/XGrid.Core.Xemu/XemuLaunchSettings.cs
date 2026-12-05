@@ -320,7 +320,7 @@ public sealed record XemuLaunchSettings
     public string WorkingDirectory { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets the directory the core writes in-process screenshots to. Empty
+    /// Gets the directory the core writes its own screenshots to. Empty
     /// leaves the core's own default (its working directory).
     /// </summary>
     public string ScreenshotDirectory { get; init; } = string.Empty;

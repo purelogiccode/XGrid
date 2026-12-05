@@ -8,9 +8,9 @@
  * (snapshot names, disc paths and errors) are base64 encoded so they can carry
  * any path or error text without escaping rules.
  *
- * The channel calls the same in-process ABI functions the shell uses when it
- * loads xgrid_core.dll. Every request is therefore queued on the QEMU main loop
- * with the same locking and BQL rules as the embedded path.
+ * The channel runs every request through the same command dispatcher as any
+ * other host transport. Each request is therefore queued on the QEMU main loop
+ * with the same locking and BQL rules.
  *
  * This file deliberately uses plain sockets instead of GIO: release builds
  * disable auto features, and the core must keep the channel on those builds.

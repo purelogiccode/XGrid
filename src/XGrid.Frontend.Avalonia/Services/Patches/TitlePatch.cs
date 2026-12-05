@@ -16,8 +16,8 @@ internal sealed class TitlePatchWrite
 
 /// <summary>
 /// A user-supplied per-title patch, loaded from a JSON file in the shell's
-/// <c>patches</c> folder. Patches only write guest RAM through the core ABI;
-/// they are not emulator settings or bundled game data.
+/// <c>patches</c> folder. Patches only write guest RAM through the core's
+/// memory command; they are not emulator settings or bundled game data.
 /// </summary>
 internal sealed class TitlePatch
 {
@@ -44,7 +44,7 @@ internal sealed class TitlePatch
         return TitleId == titleId && (Version is null || Version == version);
     }
 
-    /// <summary>Applies every write through the core's guest memory ABI.</summary>
+    /// <summary>Applies every write through the core's guest-memory command.</summary>
     /// <param name="memory">Guest memory channel of the running core.</param>
     /// <param name="problem">Receives the failure reason.</param>
     /// <returns>True when every write succeeded.</returns>

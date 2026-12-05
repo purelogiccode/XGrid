@@ -4,16 +4,17 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Handlers shared by every transport. They are registered once and call the
- * ABI operations; the dispatcher owns validation and the transports own their
- * framing.
+ * core operations; the dispatcher owns validation and the transports own
+ * their framing.
  */
 
 #include "qemu/osdep.h"
 
-#include "../abi/xgrid-core.h"
 #include "../abi/xgrid-core-internal.h"
+#include "../events/xgrid-events.h"
 #include "../media/xgrid-media-cache.h"
 #include "../media/xgrid-media.h"
+#include "../memory/xgrid-memory.h"
 #include "../settings/xgrid-settings.h"
 #include "xgrid-command.h"
 #include "xgrid-commands.h"
@@ -659,7 +660,7 @@ static int xgrid_cmd_memory_size(void *opaque, const XGridCommand *command,
 {
     (void)opaque;
     (void)command;
-    result->value = (int32_t)xgrid_core_memory_size();
+    result->value = (int32_t)xgrid_internal_memory_size();
     return XGRID_STATUS_OK;
 }
 
@@ -677,7 +678,7 @@ static int xgrid_cmd_memory_read(void *opaque, const XGridCommand *command,
     }
 
     uint8_t *buffer = g_malloc(size);
-    result->value = xgrid_core_memory_read(address, buffer, size);
+    result->value = xgrid_internal_memory_read(address, buffer, size);
     if (result->value == 0) {
         result->data = buffer;
         result->size = size;
@@ -710,7 +711,7 @@ static int xgrid_cmd_memory_write(void *opaque, const XGridCommand *command,
         return XGRID_STATUS_OK;
     }
 
-    result->value = xgrid_core_memory_write((uint32_t)command->args[0], data,
+    result->value = xgrid_internal_memory_write((uint32_t)command->args[0], data,
                                             (uint32_t)length);
     g_free(data);
     return XGRID_STATUS_OK;
@@ -725,7 +726,7 @@ static int xgrid_cmd_memory_hash(void *opaque, const XGridCommand *command,
 
     (void)opaque;
 
-    result->value = xgrid_core_memory_hash(address, size, hash);
+    result->value = xgrid_internal_memory_hash(address, size, hash);
     if (result->value == 0) {
         result->data = hash;
         result->size = sizeof(*hash);

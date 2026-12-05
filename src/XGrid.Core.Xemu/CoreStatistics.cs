@@ -5,7 +5,7 @@ namespace XGrid.Core.Xemu;
 
 /// <summary>
 /// A snapshot of the running core's frame and NV2A counters. The shell reads
-/// it for diagnostics; no picture data crosses the ABI.
+/// it for diagnostics; no picture data crosses the control channel.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct CoreStatistics
@@ -28,7 +28,7 @@ public struct CoreStatistics
     /// <summary>Running XBE title ID, or zero when it is not known yet.</summary>
     public uint TitleId;
 
-    /// <summary>Reserved for a later ABI revision; always zero.</summary>
+    /// <summary>Reserved for a later layout revision; always zero.</summary>
     public uint Reserved;
 
     /// <summary>WASAPI mode: 0 none, 1 shared, 2 exclusive, 3 silent.</summary>

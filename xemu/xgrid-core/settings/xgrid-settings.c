@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * See settings/xgrid-settings.h. Values live in independent layers so the
- * winner can change without losing what a lower layer asked for: clearing an
- * ABI override falls back to the environment, the TOML file or the default. A
+ * winner can change without losing what a lower layer asked for: clearing a
+ * command override falls back to the environment, the TOML file or the default. A
  * context owns one resolver; the compatibility wrappers use its resolver or a
  * default.
  */

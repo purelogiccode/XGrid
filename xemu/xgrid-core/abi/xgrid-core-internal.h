@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Implementations live in abi/xgrid-core.c. Command handlers call these
- * directly so the command path never re-enters the dispatcher; the flat ABI
- * keeps only the lifecycle, the event transport, the crash directory, guest
- * memory and the statistics tick hook.
+ * directly so the command path never goes back through a transport. The core
+ * exports no C entry points: the loopback and HTTP transports decode their own
+ * framing and dispatch through command/xgrid-command.h.
  */
 
 #ifndef XGRID_CORE_INTERNAL_H
@@ -16,6 +16,11 @@
 #include <stdint.h>
 
 #include "xgrid-core.h"
+#include "../memory/xgrid-memory.h"
+
+/* Marks the standalone machine live; installs the display frame hook. */
+void xgrid_internal_machine_started(void);
+void xgrid_internal_machine_stopped(void);
 
 int xgrid_internal_set_paused(int paused);
 int xgrid_internal_frame_step(void);
@@ -54,6 +59,14 @@ int xgrid_internal_input_play_state(void);
 const char *xgrid_internal_input_error(void);
 
 int xgrid_internal_stats_subscribe(int interval_ms);
+void xgrid_internal_stats_tick(void);
+
+uint32_t xgrid_internal_memory_size(void);
+int xgrid_internal_memory_read(uint32_t address, void *buffer, uint32_t size);
+int xgrid_internal_memory_write(uint32_t address, const void *buffer,
+                                uint32_t size);
+int xgrid_internal_memory_hash(uint32_t address, uint32_t size,
+                               uint32_t *hash);
 
 int xgrid_internal_snapshot_save(const char *name);
 int xgrid_internal_snapshot_load(const char *name);

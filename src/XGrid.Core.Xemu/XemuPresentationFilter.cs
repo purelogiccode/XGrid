@@ -83,7 +83,7 @@ public static class XemuPresentationFilter
     }
 
     /// <summary>
-    /// Maps a filter key to the value the core's ABI expects.
+    /// Maps a filter key to the value the core expects.
     /// </summary>
     /// <param name="key">Filter key.</param>
     /// <returns>The core value, or -1 for an unknown key.</returns>

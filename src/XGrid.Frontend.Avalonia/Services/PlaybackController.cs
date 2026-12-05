@@ -3,7 +3,7 @@ using XGrid.Core.Xemu;
 namespace XGrid.Frontend.Avalonia.Services;
 
 /// <summary>
-/// The shell side of playback control: turns one core's pause/step/speed ABI
+/// The shell side of playback control: turns the core's pause/step/speed state
 /// into the flags the toolbar, menus and status bar show. The core applies a
 /// pause or step on its own main loop, so the controller remembers the state it
 /// asked for and only changes it when the core accepts the request.

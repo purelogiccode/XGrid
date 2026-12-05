@@ -40,9 +40,6 @@ SDL_Window *xemu_get_main_window(void);
  */
 bool xemu_request_fullscreen(int mode);
 
-/** Returns true when the core is hosted in-process by the shell. */
-bool xemu_is_library_mode(void);
-
 #ifdef __cplusplus
 }
 #endif

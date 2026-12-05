@@ -207,8 +207,8 @@ channel. See [Playing games](playing-games.md).
 
 The core draws the **Frame-rate overlay** and the **Diagnostics Overlay** itself,
 over its own picture, when **Settings → Graphics** or the **View** menu enables
-them. Both are presentation features selected through the core ABI or the
-control channel; the shell never reads or draws a frame. The overlay is
+them. Both are presentation features selected through the control channel; the
+shell never reads or draws a frame. The overlay is
 composited after every presentation filter, is not recorded, and does not appear
 in screenshots.
 

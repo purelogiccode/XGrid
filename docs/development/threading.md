@@ -6,7 +6,7 @@ a queued bottom half.
 
 | Thread | Owns | May touch |
 | --- | --- | --- |
-| Shell UI (Avalonia) | windows, menus, overlays, input mapping | `xgrid_core_command`, `xgrid_core_set_*`, the event callback; never the machine or a frame |
+| Shell UI (Avalonia) | windows, menus, overlays, input mapping | the loopback control channel (`EVENTS`, `STATS`, playback, snapshot, disc and memory commands); never the machine or a frame |
 | Core display loop (`xemu_run` caller) | the SDL window, the GL context, presentation pacing, the frame sink | the published frame surface, screenshots, the display sink; acquires the BQL before machine calls |
 | QEMU main (`qemu_main`) | TCG, the BQL, the FIFO, NV2A, the renderer, snapshots and disc changes after handoff | machine state under the BQL |
 | Loopback control (`xgrid-control`) | one socket and its line parser | `xgrid_command_dispatch`, which queues `MAIN` work or calls thread-safe handlers |
@@ -30,8 +30,8 @@ a queued bottom half.
 3. **The shell never owns a frame.** The sink and the event callback are
    core-internal. The shell sees commands, events and its own window.
 4. **Events may be emitted from any core thread.** The ring copies the fixed
-   event under its lock; the in-process callback runs on the emitting thread
-   and must not block or re-enter the emitter.
+   event under its lock; the optional in-process callback runs on the emitting
+   thread and must not block or re-enter the emitter.
 5. **The control and HTTP channels may run handlers on their own threads.**
    Handlers that need the machine use the dispatcher's `MAIN` handoff; a socket
    thread must not take the BQL itself.
@@ -40,9 +40,10 @@ a queued bottom half.
 
 ## Boundaries
 
-- `xgrid_core_command`: caller thread; validation and `CALLER` handlers inline,
-  `MAIN` handlers queued as a bottom half and waited on.
-- `xgrid_core_start`: caller thread; creates the QEMU main thread and returns
+- `xgrid_command_registry_dispatch`: control/HTTP thread; validation and
+  `CALLER` handlers inline, `MAIN` handlers queued as a bottom half and waited
+  on.
+- `xemu_run`: process main thread; creates the QEMU main thread and returns
   once the display is ready.
 - `nv2a_get_framebuffer_surface`: display loop; kicks, waits and copies the
   published surface, never the machine state. A renderer switch requested while

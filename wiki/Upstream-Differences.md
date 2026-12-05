@@ -12,25 +12,26 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 | Area | Upstream | XGrid |
 | --- | --- | --- |
-| Process | Standalone `xemu` | Standalone **plus** `xgrid_core.dll` in-process |
-| Shell integration | None | Separate game-window focus, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; separate-process control channel |
+| Process | Standalone `xemu` | Standalone `XGridCore.exe` / `xemu`, one process per session |
+| Shell integration | None | Separate game-window focus, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; token-authenticated control channel |
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
 | Renderers | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, integer scaling and overscan |
 | Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
-| Memory cards | No host API | XMU attach/detach/list in both hosting modes, plus shell-side FATX create, browse, import/export, folders, rename and delete |
-| Tooling | None | RAM-only guest memory read/write and polling hash over the in-process ABI, plus core-side input recording and replay |
+| Memory cards | No host API | XMU attach/detach/list over the control channel, plus shell-side FATX create, browse, import/export, folders, rename and delete |
+| Tooling | None | RAM-only guest memory read/write and polling hash over the control channel, plus core-side input recording and replay |
 | Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock |
-| Save states | Core snapshot UI | Shell slots + session state over the ABI or control channel |
+| Save states | Core snapshot UI | Shell slots + session state over the control channel |
 | Machines | Xbox | Plus Sega Chihiro |
 | EEPROM | Fixed North America/NTSC-M generation | Region, language and video-standard profile applied in place; auto region from the disc certificate |
 | Audio | QEMU backends | Plus WASAPI, DirectSound GUIDs and `-audio-drivers` probe |
-| Build | Upstream Meson tree | In-process DLL, `xgrid_vulkan` option and Windows ARM64 fixes |
+| Build | Upstream Meson tree | `xgrid_vulkan` option and Windows ARM64 fixes |
 
 ## Native additions
 
-- `xemu/xgrid-core/abi/` - start/stop/join, event transport, crash directory,
-  guest-memory fast path and the one command dispatcher every feature uses.
+- `xemu/xgrid-core/abi/` - core operations behind the command handlers: playback,
+  save states, discs, memory units, host audio, guest memory and statistics;
+  there is no exported C entry point.
 - `xemu/xgrid-core/block/` — `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar` and
   shared XDVDFS/XGD detection.
 - `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments and the headless `XGDS` frame sink.
@@ -50,11 +51,11 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The current patch record is `xemu/xemu-patches/0007`-`0058`:
+The patch record is `xemu/xemu-patches/0007`-`0116`:
 
 | Patch | Area |
 | --- | --- |
-| 0007 | In-process host, thread stack, `sigsetjmp` shim, library mode, DLL |
+| 0007 | Historical in-process host, thread stack, `sigsetjmp` shim, library mode, DLL (shims reverted by 0116) |
 | 0008 | Shell pads on every port the keyboard did not take |
 | 0009 | Vblank fast-forward |
 | 0010 | Core-side presentation filter and FPS overlay |
@@ -103,10 +104,10 @@ The current patch record is `xemu/xemu-patches/0007`-`0058`:
 | 0053 | Read GL texture uploads at byte alignment for narrow formats |
 | 0054 | Scale programmable point sprites at the shared `gl_PointSize` assignment |
 | 0055 | Flip point-sprite texture coordinates to match the guest orientation |
+| 0116 | Remove the library-mode run parameter and the dormant thread-stack and `sigsetjmp` shims |
 
-Sixty existing source/build files are changed, about +6,225/-209 lines.
-`ui/xemu-input.c` carries the largest share (2,720 lines) because of Chihiro JVS,
-gun, card and force-feedback input.
+One hundred existing source/build files are changed; `ui/xemu-input.c` carries
+the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change
 
@@ -118,8 +119,8 @@ gun, card and force-feedback input.
 
 ## Baseline and verification
 
-- `pwsh -File scripts/core-baseline.ps1` checks the ABI export baseline.
-- `pwsh -File scripts/build-native-xemu.ps1` builds the Windows core and DLL.
+- `pwsh -File scripts/core-baseline.ps1` checks the version/commit baseline.
+- `pwsh -File scripts/build-native-xemu.ps1` builds the Windows core.
 - `bash scripts/build-native-xemu.sh` builds the Linux core.
 - See [Core lineage and upstream](https://github.com/purelogiccode/XGrid/blob/master/docs/development/xemu-upstream.md).
 

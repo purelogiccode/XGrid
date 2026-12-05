@@ -15,7 +15,7 @@ it, **Refresh** to re-read the folder, or **Open folder** to browse the PNGs.
 In fullscreen the toolbar is hidden, so the confirmation toast is not visible;
 the file is still written to the screenshots folder.
 
-The core captures its own picture in both hosting modes and writes
+The core captures its own picture and writes
 `xemu-YYYY-MM-DD-HH-MM-SS.png`. When no console is running, or if the core does
 not answer the request, the shell captures its own window and writes
 `screenshot-YYYYMMDD-HHMMSS.png`. Same-second captures get `-1`, `-2` and so on.
