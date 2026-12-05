@@ -107,9 +107,10 @@ to open it or use **Refresh** to re-read the folder.
 
 **Settings → Graphics → Diagnostics Overlay** (or **View → Diagnostics Overlay**)
 draws a larger core-side panel with guest and output frame rates, the display
-refresh rate, guest frame times and p95/p99/1% low, present lateness, draw
-calls, cache counters, VRAM, the renderer and audio statistics. If both overlays
-are on, the diagnostics panel replaces the one-line FPS overlay.
+refresh rate, the active presentation and HDR modes, guest frame times and
+p95/p99/1% low, present lateness, draw calls, cache counters, VRAM, the renderer
+and audio statistics. If both overlays are on, the diagnostics panel replaces
+the one-line FPS overlay.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264), and
 **Ctrl+F9** saves the last moments from the in-memory replay buffer. The picture

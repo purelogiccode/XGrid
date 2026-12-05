@@ -87,6 +87,34 @@ static const char *overlay_audio_name(uint32_t mode)
     }
 }
 
+static const char *overlay_present_name(uint32_t mode)
+{
+    switch (mode) {
+    case 1:
+        return "vsync";
+    case 2:
+        return "mailbox";
+    case 3:
+        return "immediate";
+    case 4:
+        return "VRR";
+    default:
+        return "auto";
+    }
+}
+
+static const char *overlay_hdr_name(uint32_t mode)
+{
+    switch (mode) {
+    case 1:
+        return "HDR10";
+    case 2:
+        return "scRGB";
+    default:
+        return "SDR";
+    }
+}
+
 static void overlay_count_present(int64_t now)
 {
     if (g_last_present_us != 0) {
@@ -150,6 +178,7 @@ static void overlay_diagnostics_text(char *text, size_t size)
              "Guest (CPU/game) FPS   %u\n"
              "Output (present) FPS   %.1f\n"
              "Display refresh        %s\n"
+             "Presentation           %s / %s\n"
              "Guest frame time       %.2f ms  (p95 %.2f, p99 %.2f)\n"
              "Guest 1%% low          %u FPS\n"
              "Present frame time     %.2f ms  late %u (max %u us)\n"
@@ -162,7 +191,9 @@ static void overlay_diagnostics_text(char *text, size_t size)
              "Work                   tex %u  surf %u/%u  s2t %u/%u\n"
              "Shader/pipeline        %u/%u  inline %u\n"
              "Guest frames           %llu",
-             stats->frame_rate, g_present_fps, refresh, guest_frame_ms,
+             stats->frame_rate, g_present_fps, refresh,
+             overlay_present_name(stats->present_mode),
+             overlay_hdr_name(stats->hdr_mode), guest_frame_ms,
              stats->frame_time_p95_us / 1000.0,
              stats->frame_time_p99_us / 1000.0, stats->one_percent_low_fps,
              g_present_frame_ms, stats->present_late_count,
