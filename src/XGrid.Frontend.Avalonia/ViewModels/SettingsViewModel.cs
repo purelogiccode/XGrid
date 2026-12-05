@@ -678,6 +678,19 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private bool _graphicsVSync;
 
+    /// <summary>Gets the Vulkan presentation mode choices.</summary>
+    public IReadOnlyList<KeyedOption> PresentModeOptions { get; } =
+    [
+        new KeyedOption(GraphicsSettings.PresentModeAuto, "Auto (follow Vertical sync)"),
+        new KeyedOption(GraphicsSettings.PresentModeVsync, "VSync (FIFO)"),
+        new KeyedOption(GraphicsSettings.PresentModeMailbox, "Mailbox"),
+        new KeyedOption(GraphicsSettings.PresentModeImmediate, "Immediate"),
+        new KeyedOption(GraphicsSettings.PresentModeVrr, "VRR (driver-paced)"),
+    ];
+
+    [ObservableProperty]
+    private KeyedOption? _selectedPresentMode;
+
     [ObservableProperty]
     private KeyedOption? _selectedFrameRateLimit;
 
@@ -1393,6 +1406,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             ?? StartupSizeOptions.FirstOrDefault(option => string.Equals(option.Key, "1280x960", StringComparison.Ordinal))
             ?? StartupSizeOptions[0];
         GraphicsVSync = settings.Graphics.VSync;
+        SelectedPresentMode = PresentModeOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Graphics.PresentMode,
+                StringComparison.OrdinalIgnoreCase))
+            ?? PresentModeOptions[0];
         SelectedFrameRateLimit = FrameRateLimitOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
@@ -1827,6 +1846,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             Filtering = SelectedFiltering?.Key ?? GraphicsSettings.FilterLinear,
             StartupSize = SelectedStartupSize?.Key ?? "1280x960",
             VSync = GraphicsVSync,
+            PresentMode = SelectedPresentMode?.Key ?? GraphicsSettings.PresentModeAuto,
             FrameRateLimit = int.TryParse(
                 SelectedFrameRateLimit?.Key,
                 NumberStyles.Integer,

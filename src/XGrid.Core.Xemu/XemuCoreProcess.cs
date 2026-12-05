@@ -130,6 +130,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add("present.sink-mode=1");
         }
 
+        if (!string.Equals(settings.PresentMode, "auto", StringComparison.Ordinal))
+        {
+            arguments.Add("-xgrid-config");
+            arguments.Add("present.mode=" + settings.PresentMode);
+        }
+
         AddChihiroLinkArguments(arguments, settings);
         return arguments;
     }

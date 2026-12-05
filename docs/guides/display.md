@@ -50,7 +50,10 @@ Wayland and macOS (MoltenVK Metal). A Vulkan launch creates no OpenGL context;
 VGA/2D frames are converted and uploaded into the Vulkan display image, while
 the 3D path stays zero-copy. With vsync off the swapchain uses `IMMEDIATE`
 (falling back to `MAILBOX`), so the picture is not capped at the display
-refresh. The image is read back only for screenshots, recording/instant replay
+refresh. The **Presentation mode** setting can request VSync (`FIFO`), Mailbox,
+Immediate or VRR explicitly; **Auto** follows the Vertical sync toggle. VRR uses
+immediate presentation and leaves the refresh variation to the GPU driver and
+Windows. The image is read back only for screenshots, recording/instant replay
 and headless output; headless runs deliver it through the shared-section sink.
 If the Vulkan device cannot be initialized, the shell relaunches the title with
 OpenGL instead of leaving a failed launch. macOS MoltenVK is experimental: the
@@ -104,6 +107,11 @@ These belong to the emulator and affect the picture before the final blit:
 - **Texture filtering** — linear or nearest.
 - **Window startup size** - the core game window's startup size.
 - **Vertical sync** — off by default for low latency.
+- **Presentation mode** — Vulkan only: Auto follows Vertical sync; VSync, Mailbox,
+  Immediate and VRR are explicit choices. VRR is driver-paced and falls back to
+  immediate or mailbox when the surface does not offer it. For VRR, leave the
+  frame-rate limit Unlimited or at the display's maximum; a lower cap fixes the
+  cadence and defeats the variable refresh.
 - **Frame-rate limit** — how often the core presents the latest guest frame.
   **Unlimited** is the historical pace; **60 fps** is a fixed real-time target.
   The guest clock is unchanged.

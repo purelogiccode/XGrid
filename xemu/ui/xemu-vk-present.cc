@@ -25,6 +25,7 @@
 #include "ui/xemu-window.h"
 #include "xgrid-core/display/xgrid-display.h"
 #include "xgrid-core/display/xgrid-frame.h"
+#include "xgrid-core/settings/xgrid-settings.h"
 #include "xgrid-core/window/xgrid-host-window.h"
 #include "hw/xbox/nv2a/pgraph/vk/glsl-compile.h"
 
@@ -1664,12 +1665,33 @@ bool ensure_swapchain(int width, int height)
                                                present_modes.data());
 
     /*
-     * VSync off means present as fast as the GPU finishes, matching the GL
-     * path's swap interval 0. FIFO would cap the picture at the display
-     * refresh even when the host asked for no sync.
+     * present.mode: 0 auto (follow the legacy vsync toggle), 1 vsync,
+     * 2 mailbox, 3 immediate, 4 VRR. VRR uses immediate presentation and lets
+     * the OS/driver vary the refresh; an unsupported request falls back to the
+     * next usable mode.
      */
+    int requested_mode = xgrid_setting_get(XGRID_SETTING_PRESENT_MODE, nullptr);
+    if (requested_mode <= 0) {
+        requested_mode = g_config.display.window.vsync ? 1 : 3;
+    }
+
     VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
-    if (!g_config.display.window.vsync) {
+    if (requested_mode == 2) {
+        for (VkPresentModeKHR mode : present_modes) {
+            if (mode == VK_PRESENT_MODE_MAILBOX_KHR) {
+                present_mode = mode;
+                break;
+            }
+        }
+        if (present_mode == VK_PRESENT_MODE_FIFO_KHR) {
+            for (VkPresentModeKHR mode : present_modes) {
+                if (mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                    present_mode = mode;
+                    break;
+                }
+            }
+        }
+    } else if (requested_mode == 3 || requested_mode == 4) {
         for (VkPresentModeKHR mode : present_modes) {
             if (mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
                 present_mode = mode;
@@ -1684,6 +1706,16 @@ bool ensure_swapchain(int width, int height)
                 }
             }
         }
+    }
+
+    if (requested_mode == 4) {
+        fprintf(stderr,
+                "[vk present] VRR requested; using %s presentation and the "
+                "driver's variable refresh control\n",
+                present_mode == VK_PRESENT_MODE_IMMEDIATE_KHR
+                    ? "immediate"
+                    : present_mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox"
+                                                                  : "fifo");
     }
 
     VkSwapchainCreateInfoKHR swapchain_info = {};
@@ -1781,11 +1813,20 @@ bool ensure_swapchain(int width, int height)
     }
 
     if (!p.logged_swapchain) {
+        static const char *const requested_names[] = {
+            "auto", "vsync", "mailbox", "immediate", "vrr",
+        };
+        const char *mode_name =
+            present_mode == VK_PRESENT_MODE_IMMEDIATE_KHR
+                ? "immediate"
+                : present_mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox"
+                                                              : "fifo";
+
         p.logged_swapchain = true;
         fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
-                        "mode=%d\n",
+                        "mode=%s requested=%s\n",
                 extent.width, extent.height, (int)p.swapchain_format, count,
-                (int)present_mode);
+                mode_name, requested_names[requested_mode]);
     }
 
     return true;

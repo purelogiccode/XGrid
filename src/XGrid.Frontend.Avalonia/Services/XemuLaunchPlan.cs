@@ -174,6 +174,7 @@ public static class XemuLaunchPlan
             Filtering = settings.Graphics.Filtering,
             StartupSize = settings.Graphics.StartupSize,
             VSync = settings.Graphics.VSync,
+            PresentMode = settings.Graphics.PresentMode,
             FullscreenOnStartup = settings.Graphics.FullscreenOnStartup,
             FullscreenExclusive = settings.Graphics.FullscreenExclusive,
             AspectRatio = settings.Graphics.AspectRatio,

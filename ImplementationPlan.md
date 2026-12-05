@@ -412,20 +412,26 @@ renderer switch and shutdown do not deadlock. Effort **L**; risk
 
 **Goal:** modern display output, still owned entirely by the core.
 
-**Current state.** The Vulkan swapchain chooses `B8G8R8A8_UNORM`/sRGB and picks
-FIFO, immediate or mailbox from the vsync flag. There is no HDR, 10-bit or
-explicit VRR control.
+**Current state.** The Vulkan swapchain offers FIFO, mailbox, immediate and a
+driver-paced VRR choice through `present.mode`; Auto follows the existing vsync
+toggle. The swapchain still uses `B8G8R8A8_UNORM`/sRGB; there is no HDR, 10-bit
+or explicit `VK_KHR_present_wait` pacing yet.
+
+**Status:** `[~]` explicit VSync, mailbox, immediate and VRR presentation modes
+are in; HDR, the refresh-rate readout and present-wait pacing remain.
 
 **Work.**
 
-1. Add display settings: HDR mode (off, HDR10, scRGB), paper-white nits, peak
-   nits, tone-map and present mode (vsync, mailbox, immediate, VRR).
+1. [~] Add display settings: HDR mode (off, HDR10, scRGB), paper-white nits, peak
+   nits, tone-map and present mode (vsync, mailbox, immediate, VRR). The present
+   mode is in; the HDR and tone-map settings remain.
 2. Vulkan: query `VK_EXT_swapchain_colorspace`, select HDR10 ST2084 or extended
    sRGB linear, create a 10-bit or 16-bit swapchain and tone-map in the final
    blit. Fall back to SDR when the surface/format is unavailable.
-3. VRR: use `VK_KHR_present_wait`/`present_id` where available, expose the
+3. [~] VRR: use `VK_KHR_present_wait`/`present_id` where available, expose the
    display refresh rate, and define how VRR interacts with the presentation
-   frame limit.
+   frame limit. The explicit VRR mode and driver-paced immediate presentation are
+   in; the present-wait pacing and refresh-rate readout remain.
 4. Captures: tone-map to SDR for screenshots and recording by default; HDR
    capture is a later option.
 5. Shell: capability probe, settings UI, safe-mode fallback and docs.
@@ -657,7 +663,9 @@ Remaining work:
       with OpenGL instead of switching in-process.
 - [ ] **Vulkan default** (§3.3).
 - [ ] **Async pipeline compilation** (§3.4).
-- [ ] **HDR and VRR** (§3.5).
+- [~] **HDR and VRR** (§3.5): explicit VSync, mailbox, immediate and VRR
+  presentation modes are in; HDR swapchain/tone-mapping and present-wait pacing
+  remain.
 
 Do not advertise Vulkan as a fully independent backend until the macOS
 portability gaps and the deterministic parity scene pass.

@@ -185,9 +185,19 @@ static void test_parse_assignment(void)
     g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_SINK_MODE);
     g_assert_cmpint(value, ==, 1);
 
+    g_assert_true(
+        xgrid_setting_parse("present.mode=mailbox", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_MODE);
+    g_assert_cmpint(value, ==, 2);
+    g_assert_true(xgrid_setting_parse("present.mode=VRR", &key, &value));
+    g_assert_cmpint(value, ==, 4);
+    g_assert_true(xgrid_setting_parse("present.mode=auto", &key, &value));
+    g_assert_cmpint(value, ==, 0);
+
     g_assert_false(xgrid_setting_parse("unknown=1", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter=bogus", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter", &key, &value));
+    g_assert_false(xgrid_setting_parse("present.mode=bogus", &key, &value));
 }
 
 static void test_json(void)

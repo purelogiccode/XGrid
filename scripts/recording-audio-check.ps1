@@ -8,11 +8,14 @@
 # Usage:
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso'
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso' -Renderer VULKAN
+#   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -PresentMode vrr
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
     [string]$Firmware = 'data/xemu',
     [ValidateSet('NULL', 'OPENGL', 'VULKAN')]
     [string]$Renderer = 'OPENGL',
+    [ValidateSet('auto', 'vsync', 'mailbox', 'immediate', 'vrr')]
+    [string]$PresentMode = 'auto',
     [int]$Seconds = 5
 )
 $ErrorActionPreference = 'Stop'
@@ -94,8 +97,16 @@ function Encode([string]$text) {
 $env:XGRID_CONTROL_FILE = $portFile
 $env:XGRID_CONTROL_TOKEN = $token
 Remove-Item $portFile -Force -ErrorAction SilentlyContinue
-$process = Start-Process -FilePath $core -ArgumentList @('-config_path', $configPath) `
-    -PassThru -WindowStyle Minimized
+$coreArgs = @('-config_path', $configPath)
+if ($PresentMode -ne 'auto') {
+    $coreArgs += @('-xgrid-config', "present.mode=$PresentMode")
+}
+$coreOut = Join-Path $dir 'core-out.txt'
+$coreErr = Join-Path $dir 'core-err.txt'
+Remove-Item $coreOut, $coreErr -Force -ErrorAction SilentlyContinue
+$process = Start-Process -FilePath $core -ArgumentList $coreArgs `
+    -PassThru -WindowStyle Minimized `
+    -RedirectStandardOutput $coreOut -RedirectStandardError $coreErr
 $client = $null
 $reader = $null
 $writer = $null
@@ -171,6 +182,13 @@ try {
     }
     $screenshotBytes = $shot.Length
     Remove-Item $shot.FullName -Force -ErrorAction SilentlyContinue
+
+    if ($PresentMode -ne 'auto' -and $Renderer -eq 'VULKAN') {
+        $presentLog = Get-Content $coreErr -Raw -ErrorAction SilentlyContinue
+        if ($presentLog -notmatch "requested=$PresentMode") {
+            throw "the core did not select the $PresentMode present mode"
+        }
+    }
 }
 finally {
     try { if ($null -ne $writer) { $writer.WriteLine('STOP'); $writer.Dispose() } } catch { }

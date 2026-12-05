@@ -194,6 +194,37 @@ public sealed class InputSettingsTests
     }
 
     [Fact]
+    public void GraphicsNormalize_KeepsAutoRenderer()
+    {
+        var graphics = new GraphicsSettings
+        {
+            Renderer = GraphicsSettings.RendererAuto,
+        };
+
+        graphics.Normalize();
+
+        Assert.Equal(GraphicsSettings.RendererAuto, graphics.Renderer);
+    }
+
+    [Fact]
+    public void GraphicsNormalize_KeepsSupportedPresentModes()
+    {
+        var graphics = new GraphicsSettings
+        {
+            PresentMode = GraphicsSettings.PresentModeVrr,
+        };
+
+        graphics.Normalize();
+
+        Assert.Equal(GraphicsSettings.PresentModeVrr, graphics.PresentMode);
+
+        graphics.PresentMode = "bogus";
+        graphics.Normalize();
+
+        Assert.Equal(GraphicsSettings.PresentModeAuto, graphics.PresentMode);
+    }
+
+    [Fact]
     public void AudioDefaults_ClampAndRepair()
     {
         var audio = new AudioSettings

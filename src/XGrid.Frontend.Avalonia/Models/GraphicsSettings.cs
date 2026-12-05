@@ -24,6 +24,21 @@ public sealed class GraphicsSettings
     /// <summary>Renderer key that selects Vulkan when the build has it.</summary>
     public const string RendererAuto = "AUTO";
 
+    /// <summary>Presentation mode key that follows the VSync toggle.</summary>
+    public const string PresentModeAuto = "auto";
+
+    /// <summary>Presentation mode key for FIFO (VSync).</summary>
+    public const string PresentModeVsync = "vsync";
+
+    /// <summary>Presentation mode key for mailbox.</summary>
+    public const string PresentModeMailbox = "mailbox";
+
+    /// <summary>Presentation mode key for immediate presentation.</summary>
+    public const string PresentModeImmediate = "immediate";
+
+    /// <summary>Presentation mode key that asks for variable refresh.</summary>
+    public const string PresentModeVrr = "vrr";
+
     /// <summary>Texture filtering key for linear sampling.</summary>
     public const string FilterLinear = "linear";
 
@@ -32,6 +47,9 @@ public sealed class GraphicsSettings
 
     /// <summary>Gets or sets the core renderer (<c>AUTO</c>, <c>OPENGL</c>, <c>VULKAN</c> or <c>NULL</c>).</summary>
     public string Renderer { get; set; } = RendererOpenGl;
+
+    /// <summary>Gets or sets the Vulkan presentation mode.</summary>
+    public string PresentMode { get; set; } = PresentModeAuto;
 
     /// <summary>Gets or sets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; set; } = 1;
@@ -115,6 +133,7 @@ public sealed class GraphicsSettings
         return new GraphicsSettings
         {
             Renderer = Renderer,
+            PresentMode = PresentMode,
             SurfaceScale = SurfaceScale,
             Brightness = Brightness,
             Contrast = Contrast,
@@ -140,9 +159,18 @@ public sealed class GraphicsSettings
     {
         Renderer = NullSafe.Text(Renderer).ToUpperInvariant() switch
         {
+            RendererAuto => RendererAuto,
             RendererVulkan => RendererVulkan,
             RendererNull => RendererNull,
             _ => RendererOpenGl,
+        };
+        PresentMode = NullSafe.Text(PresentMode).ToLowerInvariant() switch
+        {
+            PresentModeVsync => PresentModeVsync,
+            PresentModeMailbox => PresentModeMailbox,
+            PresentModeImmediate => PresentModeImmediate,
+            PresentModeVrr => PresentModeVrr,
+            _ => PresentModeAuto,
         };
         SurfaceScale = Math.Clamp(SurfaceScale, 1, 8);
         Brightness = Math.Clamp(Brightness, ColorAdjustMin, ColorAdjustMax);

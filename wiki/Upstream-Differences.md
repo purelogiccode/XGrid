@@ -51,7 +51,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0122`:
+The patch record is `xemu/xemu-patches/0007`-`0123`:
 
 | Patch | Area |
 | --- | --- |
@@ -111,6 +111,7 @@ The patch record is `xemu/xemu-patches/0007`-`0122`:
 | 0120 | Add the WASAPI shared-mode latency option and the `IAudioClient3` low-latency path |
 | 0121 | Reuse a Vulkan readback ring and a GL capture framebuffer with a PBO ring |
 | 0122 | Gate WASAPI refills on the low-latency engine event |
+| 0123 | Add the Vulkan presentation-mode choice with per-surface fallback |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

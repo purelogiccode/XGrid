@@ -116,6 +116,17 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildExtraArguments_SelectsThePresentMode()
+    {
+        Assert.Equal(
+            ["-xgrid-config", "present.mode=mailbox"],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                PresentMode = "mailbox",
+            }));
+    }
+
+    [Fact]
     public void BuildExtraArguments_BridgesTheHostCabinetLink()
     {
         Assert.Equal(

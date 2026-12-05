@@ -197,6 +197,12 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the core renderer: <c>OPENGL</c>, <c>VULKAN</c> or <c>NULL</c>.</summary>
     public string Renderer { get; init; } = "OPENGL";
 
+    /// <summary>
+    /// Gets the Vulkan presentation mode: <c>auto</c>, <c>vsync</c>,
+    /// <c>mailbox</c>, <c>immediate</c> or <c>vrr</c>.
+    /// </summary>
+    public string PresentMode { get; init; } = "auto";
+
     /// <summary>Gets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; init; } = 1;
 
@@ -531,6 +537,11 @@ public sealed record XemuLaunchSettings
             && !string.Equals(Renderer, "NULL", StringComparison.Ordinal))
         {
             errors.Add($"Unknown renderer '{Renderer}'.");
+        }
+
+        if (PresentMode is not ("auto" or "vsync" or "mailbox" or "immediate" or "vrr"))
+        {
+            errors.Add($"Unknown presentation mode '{PresentMode}'.");
         }
 
         if (SurfaceScale is < 1 or > 8)

@@ -67,6 +67,9 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_SINK_MODE] = {
         "present.sink-mode", "XGRID_DISPLAY_SINK_MODE", 0, 1, 0,
     },
+    [XGRID_SETTING_PRESENT_MODE] = {
+        "present.mode", "XGRID_PRESENT_MODE", 0, 4, 0,
+    },
 };
 
 static const char *const g_filter_names[] = {
@@ -74,6 +77,10 @@ static const char *const g_filter_names[] = {
     "sharp-bilinear", "crt-curved", "bicubic",  "lanczos",
     "scale2x",       "crt-slot",    "crt-shadow", "cas",
     "fsr",
+};
+
+static const char *const g_present_mode_names[] = {
+    "auto", "vsync", "mailbox", "immediate", "vrr",
 };
 
 typedef struct XGridSettingLayer {
@@ -195,6 +202,18 @@ static bool xgrid_setting_parse_filter(const char *text, int *value)
     return false;
 }
 
+static bool xgrid_setting_parse_present_mode(const char *text, int *value)
+{
+    for (size_t i = 0; i < G_N_ELEMENTS(g_present_mode_names); i++) {
+        if (g_ascii_strcasecmp(text, g_present_mode_names[i]) == 0) {
+            *value = (int)i;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
                                int *value)
 {
@@ -211,6 +230,10 @@ bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
 
     if (key == XGRID_SETTING_PRESENT_FILTER) {
         if (xgrid_setting_parse_filter(text, value)) {
+            return true;
+        }
+    } else if (key == XGRID_SETTING_PRESENT_MODE) {
+        if (xgrid_setting_parse_present_mode(text, value)) {
             return true;
         }
     } else if (xgrid_setting_is_bool(key)) {
