@@ -120,18 +120,25 @@ try {
     }
 
     function Wait-Snapshot([int]$timeoutSeconds = 30) {
+        $status = Wait-SnapshotSettled $timeoutSeconds
+        if ($status -eq 3) {
+            $errorText = Send 'SNAPSHOT ERROR'
+            throw "snapshot failed: $($errorText.Payload)"
+        }
+        if ($status -ne 2) {
+            throw "snapshot did not complete (status $status)"
+        }
+    }
+
+    function Wait-SnapshotSettled([int]$timeoutSeconds = 30) {
         $deadline = (Get-Date).AddSeconds($timeoutSeconds)
         while ((Get-Date) -lt $deadline) {
             $status = Send 'SNAPSHOT STATUS'
             if (-not $status.Ok) { throw "SNAPSHOT STATUS failed: $($status.Payload)" }
-            if ($status.Payload -eq '2') { return }
-            if ($status.Payload -eq '3') {
-                $errorText = Send 'SNAPSHOT ERROR'
-                throw "snapshot failed: $($errorText.Payload)"
-            }
-            Start-Sleep -Milliseconds 250
+            if ($status.Payload -ne '1') { return [int]$status.Payload }
+            Start-Sleep -Milliseconds 100
         }
-        throw 'snapshot did not complete in time'
+        throw 'snapshot did not settle in time'
     }
 
     Start-Sleep -Seconds $BootSeconds
@@ -139,16 +146,27 @@ try {
     if (-not (Send 'PING').Ok) { throw 'PING failed' }
 
     if (-not (Send 'PAUSE 1').Ok) { throw 'PAUSE 1 failed' }
-    Start-Sleep -Milliseconds 500
-    if (-not (Send 'STEP').Ok) { throw 'STEP failed' }
+    # The pause bottom half runs on the QEMU main loop, which can be busy for a
+    # moment while a fresh HDD image is opened and the BIOS boots.
+    $stepDeadline = (Get-Date).AddSeconds(10)
+    do {
+        $step = Send 'STEP'
+        if ($step.Ok) { break }
+        if ($step.Payload -ne '-2') { throw "STEP failed: $($step.Payload)" }
+        Start-Sleep -Milliseconds 200
+    } while ((Get-Date) -lt $stepDeadline)
+    if (-not $step.Ok) { throw 'STEP did not become available after PAUSE' }
     if (-not (Send 'PAUSE 0').Ok) { throw 'PAUSE 0 failed' }
 
     $snapshotName = 'remote-check'
     $snapshotEncoded = Encode $snapshotName
     $null = Send "SNAPSHOT DELETE $snapshotEncoded"
+    $null = Wait-SnapshotSettled
     if (-not (Send "SNAPSHOT SAVE $snapshotEncoded").Ok) {
         throw 'SNAPSHOT SAVE failed'
     }
+    Wait-Snapshot
+    if (-not (Send 'SNAPSHOT REFRESH').Ok) { throw 'SNAPSHOT REFRESH failed' }
     Wait-Snapshot
     $snapshotCount = Send 'SNAPSHOT COUNT'
     if (-not $snapshotCount.Ok -or [int]$snapshotCount.Payload -lt 1) {
