@@ -54,7 +54,7 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 The core returns XID actuator strengths to the shell, which applies them to the
 assigned host pad on Windows and Linux X11. On Wayland and macOS the core's SDL
 path drives rumble. Vibration stops when the machine is paused, a port is
-rebound, the window is inactive or XGrid exits.
+rebound or XGrid exits.
 
 ## Input recording and replay
 
@@ -79,10 +79,10 @@ See [Playing games](Playing-Games) and
   Controllers, or the host SDL3 device list.
 - Wrong button: remap or reset defaults.
 - Drift: raise the dead zone.
-- No rumble: confirm the game sends an XID output report, the XGrid window is
-  active, and the host driver supports rumble for that pad.
-- No input: on Windows/Linux X11 focus the shell window; on Wayland/macOS focus
-  the core window. A backend error in the Activity log means the host
+- No rumble: confirm the game sends an XID output report, the machine is
+  running, and the host driver supports rumble for that pad.
+- No input: focus the game window and check the Activity log; the shell keeps
+  publishing pads while the session runs. A backend error means the host
   SDL3/XInput runtime is unavailable.
 
 Full guide: [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md).

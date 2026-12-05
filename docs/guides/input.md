@@ -27,9 +27,9 @@ there.
 | Right trigger | `C` |
 
 Keyboard presses are overlaid on the controller report; digital buttons combine.
-The shell publishes input only while the console is running and the window is
-active; an inactive window publishes neutral records so it cannot drive a game
-from the background.
+The shell publishes pads for the whole running session. Keyboard input is
+cleared when the shell loses focus, but assigned gamepads keep publishing while
+the separate game window is active.
 
 **Space** is reserved: press it to toggle 4× fast-forward while a game runs. It
 is never stored as a pad binding, even if an older settings file listed it.
@@ -147,7 +147,7 @@ including the Gundam cockpit and player 2 in gun games. See
 | **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers, on Linux check that SDL3 sees it, and on macOS check System Settings. |
 | **Wrong button** | Remap the action or reset defaults. |
 | **Stick drifts** | Raise the dead zone. |
-| **No input in game** | Confirm the console is running. On Windows and Linux X11 focus the shell window and check the Activity log for a pad backend error; on Wayland and macOS focus the core's own window. |
+| **No input in game** | Confirm the console is running. Focus the game window and check the Activity log for a pad backend error; the shell keeps publishing pads while the session runs. |
 | **Keyboard goes to the game field** | Click the console picture; the shell ignores pad input while a text control has focus. |
 | **Player 2-4 does nothing** | Assign a controller slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
-| **No rumble** | The game must send an XID output report, the window must be active and the machine running, and the host driver must support rumble for that pad. |
+| **No rumble** | The game must send an XID output report, the machine must be running, and the host driver must support rumble for that pad. |

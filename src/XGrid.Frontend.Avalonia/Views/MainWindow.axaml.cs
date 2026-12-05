@@ -217,9 +217,10 @@ public partial class MainWindow : Window
         if (DataContext is MainWindowViewModel viewModel)
         {
             // The view model polls the assigned slots and publishes all four
-            // pads; an inactive window publishes neutral so it cannot drive a
-            // game from the background.
-            viewModel.PollGamepads(IsActive);
+            // pads for the whole session. The game runs in its own window, so
+            // shell focus must not zero the pads; keyboard input is cleared
+            // separately when the shell loses focus.
+            viewModel.PollGamepads();
         }
     }
 

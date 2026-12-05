@@ -1239,8 +1239,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// Polls the gamepad assigned to each Xbox port and publishes all four pads.
     /// Player 1 also gets the keyboard overlay.
     /// </summary>
-    /// <param name="active">True while the shell window is focused.</param>
-    public void PollGamepads(bool active)
+    public void PollGamepads()
     {
         // A launch without the shell sink (Chihiro) reads pads in the core.
         // Polling here would open the same device twice and zero its rumble.
@@ -1253,7 +1252,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             HostPad pad = HostPad.Neutral;
             IHostPadReader? reader = _gamepads[port];
-            if (active && reader is not null && reader.TryRead(out HostPad read, _gamepadOptions))
+            if (reader is not null && reader.TryRead(out HostPad read, _gamepadOptions))
             {
                 pad = read;
                 if (!_gamepadLogged[port])
@@ -1272,19 +1271,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             _gamepadPads[port] = pad;
             PublishPad(port);
-            ApplyRumble(port, reader, active);
+            ApplyRumble(port, reader);
         }
     }
 
     /// <summary>Applies the core's rumble output to one assigned host pad.</summary>
     /// <param name="port">Xbox port index.</param>
     /// <param name="reader">Assigned host pad reader, or null when the port is empty.</param>
-    /// <param name="active">True while the shell window is focused.</param>
-    private void ApplyRumble(int port, IHostPadReader? reader, bool active)
+    private void ApplyRumble(int port, IHostPadReader? reader)
     {
         int left = 0;
         int right = 0;
-        if (active && !IsPaused && reader is not null)
+        if (!IsPaused && reader is not null)
         {
             XemuInputSink.RumbleReport report = _core.ReadRumble(port);
             left = report.Left;
