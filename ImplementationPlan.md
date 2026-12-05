@@ -11,8 +11,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > baseline, native hardening gates, compile-time measurement, automatic
 > renderer choice, encode worker and WASAPI low-latency path are in. The async
 > compile queue is deferred by the sub-millisecond measurements. Next: the
-> capture ring, the event-driven WASAPI refill and HDR/VRR; Vulkan-default stays
-> blocked on B11/B12. E3/E5, B11/B12 and H2/H4 remain open.
+> event-driven WASAPI refill and HDR/VRR; Vulkan-default stays blocked on
+> B11/B12. E3/E5, B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -57,7 +57,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings, the benchmark script and the win-x64 reference baseline are in; the GL/multi-slot ring remains. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
-| Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. Encoding runs on one bounded worker queue; the capture ring and hardware path remain (§3.7). |
+| Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
 
@@ -294,10 +294,9 @@ and `docs/development/threading.md` describe one host. Effort **L**; risk
 counts frames; no per-capture allocation or full fence wait when a capture is
 needed.
 
-**Status:** `[~]` counters-only sink, `present.sink-mode`, the persistent
-Vulkan readback buffer, the capture timings, the benchmark script and the
-win-x64 reference baseline are in; the GL PBO ring and the multi-slot capture
-ring remain.
+**Status:** `[x]` counters-only sink, `present.sink-mode`, the multi-slot
+Vulkan readback ring, the GL capture framebuffer and PBO ring, the capture
+timings, the benchmark script and the win-x64 reference baseline are in.
 
 **Current state.**
 
@@ -305,9 +304,9 @@ ring remain.
   full pixels. The runner reads only the 32-byte header with
   `TryReadCounter()`.
 - `xgrid_display_publish_rgba()` converts RGBA to BGRA pixel by pixel.
-- Vulkan `read_display_pixels()` creates a `VkBuffer` and `VkDeviceMemory` and
-  waits on a fence for every capture; GL `RenderFramebufferToRgb()` uses a
-  synchronous `glReadPixels`.
+- Vulkan `read_display_pixels()` uses a three-slot ring of host-visible
+  buffers, command buffers and fences; GL `RenderFramebufferToRgb()` reuses one
+  capture framebuffer and a two-buffer PBO ring.
 - Recording calls the same read for every sampled frame.
 
 **Work.**
@@ -319,12 +318,11 @@ ring remain.
 2. [x] Add the `present.sink-mode` setting (0 pixels, 1 counters) and let
    `HeadlessRunner` select counters through the launch argument. Keep the sink
    enabled so the core still renders off-screen and hides the window.
-3. [~] Add a persistent capture ring: two or three Vulkan staging buffers with
-   fences, and a GL PBO ring. Reuse it for screenshots, recording and the
-   headless pixel path. The single persistent Vulkan staging buffer is in; the
-   multi-slot ring and the GL PBO path remain. Drop the per-capture
-   `vkAllocateMemory` and the synchronous wait when a ring slot is still in
-   flight.
+3. [x] Add a persistent capture ring: three Vulkan staging buffers with fences,
+   and a GL capture framebuffer with a PBO ring. Reuse it for screenshots,
+   recording and the headless pixel path. A capture uses a slot whose fence is
+   already signaled; the current copy is still awaited because the read API
+   returns pixels synchronously.
 4. [x] Add `capture_us`, `readback_us` and `encode_us` to the extended `STATS` tail
    and bump the layout version.
 5. [x] Add a fixed-scene benchmark script that runs counters-only, records
@@ -481,16 +479,16 @@ DirectSound are unchanged; the soak passes. Effort **M**; risk **medium**.
 **Current state.** `xgrid_record_add_frame()` copies each due frame into a
 bounded queue; one worker runs x264 or JPEG encoding and the container writes.
 The render thread never waits for the encoder. The queue depth and dropped
-frames are in `STATS`. The capture ring from §3.2 and the hardware encoder path
-remain.
+frames are in `STATS`. The capture ring from §3.2 feeds the queue without a
+per-frame target allocation; the hardware encoder path remains.
 
 **Work.**
 
 1. [x] Add a bounded encode queue and one worker thread. Move H.264/JPEG
    encoding and container writes off the render thread, preserve timestamps and
    order, drain on stop and expose queue depth/dropped frames in `STATS`.
-2. [~] Use the capture ring from §3.2 so a recording does not allocate or wait
-   per frame. The queue is in; the capture ring remains.
+2. [x] Use the capture ring from §3.2 so a recording does not allocate or wait
+   per frame. The queue and the ring are in.
 3. Phase 2: hardware H.264/AV1 through NVENC, AMF, QSV or VideoToolbox behind a
    runtime probe, with x264/AVI fallback and SDR tone-mapping for captures.
 4. Tests: container tests, long recording, A/V sync, dropped frames, replay
@@ -972,7 +970,7 @@ one logical change with tests, docs and provenance.
 ### Phase 2 - Honest capture
 
 8. Add the counter-only sink and `present.sink-mode` (§3.2, steps 1-2).
-9. Add the Vulkan/GL capture ring (§3.2, step 3).
+9. [x] Add the Vulkan/GL capture ring (§3.2, step 3).
 10. Switch headless benchmarks to counters-only and verify the frame count
     (§3.2, acceptance).
 
@@ -1001,8 +999,7 @@ one logical change with tests, docs and provenance.
 19. [~] Add low-latency WASAPI and extend the soak (§3.6). The setting,
     IAudioClient3 path, fallback and period statistics are in; the event-driven
     refill remains.
-20. [~] Add the encode worker and use the capture ring (§3.7, steps 1-2). The
-    worker and stats are in; the capture ring remains.
+20. [x] Add the encode worker and use the capture ring (§3.7, steps 1-2).
 21. Add hardware H.264/AV1 behind a runtime probe (§3.7, step 3).
 
 ### Phase 6 - Modern display

@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0120`; 114 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0121`; 115 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,7 +31,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 114 |
+| Patch files in the current record | 115 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -153,8 +153,9 @@ read the current location from the map at the end of this page.
 | `0118-nv2a-compile-timings.patch` | Measure the last GL shader/program compile and Vulkan pipeline creation, expose them through `STATS`, and warn above a 16 ms budget | `hw/xbox/nv2a/debug.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/profile.c`, `hw/xbox/nv2a/pgraph/vk/draw.c` |
 | `0119-record-encode-queue.patch` | Add the shared encode queue to the recording container test targets | `tests/unit/meson.build` |
 | `0120-wasapi-low-latency.patch` | Add the WASAPI shared-mode `latency` option and the `IAudioClient3` low-latency path with its 50 ms fallback | `qapi/audio.json`, `audio/wasapiaudio.c` |
+| `0121-capture-ring.patch` | Reuse a three-slot Vulkan readback ring and a GL capture framebuffer with a PBO ring for screenshots, recording and headless captures | `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0120 are kept in the same directory; this table is
+Later patch records 0056-0121 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -454,7 +455,7 @@ because they carry more than one feature.
 | `ui/xemu-snapshots.c` | Open the dedicated snapshot store and read its metadata instead of the HDD. |
 | `ui/xemu-snapshots.h` | Declare the core-side screenshot request. |
 | `ui/xemu.c` | Add the audio probe, fast-forward, the display sink and the standalone run split. |
-| `ui/xemu-present.cc` | The presentation filter shader, colour/geometry uniforms and the screenshot/thumbnail readback, extracted from the removed UI subtree. |
+| `ui/xemu-present.cc` | The presentation filter shader, colour/geometry uniforms, the GP readback ring and the screenshot/thumbnail readback, extracted from the removed UI subtree. |
 | `ui/win32-dxgi-present.cc` | Exit cleanup and WGL/DXGI interop presentation fixes. |
 
 ### Build and dependency changes

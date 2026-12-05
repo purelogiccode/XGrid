@@ -7,9 +7,12 @@
 #
 # Usage:
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso'
+#   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso' -Renderer VULKAN
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
     [string]$Firmware = 'data/xemu',
+    [ValidateSet('NULL', 'OPENGL', 'VULKAN')]
+    [string]$Renderer = 'OPENGL',
     [int]$Seconds = 5
 )
 $ErrorActionPreference = 'Stop'
@@ -25,6 +28,7 @@ $token = [Guid]::NewGuid().ToString('N')
 $configPath = Join-Path $dir 'xemu.toml'
 Remove-Item (Join-Path $dir 'audio-check.mp4'), (Join-Path $dir 'audio-check.avi') `
     -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $dir 'xemu-*.png') -Force -ErrorAction SilentlyContinue
 
 foreach ($required in @(
         $core,
@@ -46,9 +50,13 @@ Copy-Item (Join-Path $fw 'xbox_hdd.qcow2') $hdd -Force
 $config = @"
 [general]
 show_welcome = false
+screenshot_dir = '$dir'
 
 [general.updates]
 check = false
+
+[display]
+renderer = '$Renderer'
 
 [display.window]
 startup_size = 'last_used'
@@ -136,6 +144,33 @@ try {
     Start-Sleep -Seconds $Seconds
     if (-not (Send 'RECORD STOP').Ok) { throw 'RECORD STOP failed' }
     Start-Sleep -Seconds 2
+
+    # Exercise the same capture path with a still image. The GL PBO ring and the
+    # Vulkan readback ring both feed this command.
+    $shotBefore = (Get-Date).AddSeconds(-1)
+    if (-not (Send 'SCREENSHOT').Ok) { throw 'SCREENSHOT failed' }
+    $shot = $null
+    $shotDeadline = (Get-Date).AddSeconds(5)
+    while ((Get-Date) -lt $shotDeadline) {
+        $candidate = Get-ChildItem $dir -Filter 'xemu-*.png' -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -ge $shotBefore } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+        if ($candidate) {
+            # The core creates the file before writing the PNG; give it a
+            # moment to finish, then read the final size.
+            Start-Sleep -Milliseconds 300
+            $shot = Get-Item $candidate.FullName -ErrorAction SilentlyContinue
+            if ($shot -and $shot.Length -gt 4096) { break }
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    if (-not $shot) { throw 'the core did not write a screenshot' }
+    if ($shot.Length -le 4096) {
+        throw "the screenshot is suspiciously small ($($shot.Length) bytes)"
+    }
+    $screenshotBytes = $shot.Length
+    Remove-Item $shot.FullName -Force -ErrorAction SilentlyContinue
 }
 finally {
     try { if ($null -ne $writer) { $writer.WriteLine('STOP'); $writer.Dispose() } } catch { }
@@ -176,4 +211,4 @@ if ([Math]::Abs($videoDuration - $audioDuration) -gt 0.2) {
     throw "A/V duration mismatch: video=$videoDuration audio=$audioDuration"
 }
 
-"RECORDING AUDIO OK: $([IO.Path]::GetFileName($output)) video=$videoDuration s audio=$audioDuration s codec=$($audio[0].codec_name) rate=$($audio[0].sample_rate) channels=$($audio[0].channels)"
+"RECORDING AUDIO OK: $([IO.Path]::GetFileName($output)) video=$videoDuration s audio=$audioDuration s codec=$($audio[0].codec_name) rate=$($audio[0].sample_rate) channels=$($audio[0].channels) screenshot=$screenshotBytes bytes"

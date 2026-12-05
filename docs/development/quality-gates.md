@@ -255,10 +255,15 @@ The recording audio path has its own end-to-end check:
 
 ```powershell
 pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso'
+pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso' -Renderer VULKAN
 ```
 
 It records a short video through the control channel, then uses `ffprobe` to
-verify one 48 kHz stereo PCM stream and matching audio/video durations. The
+verify one 48 kHz stereo PCM stream and matching audio/video durations. It also
+asks the core for a screenshot and checks that the PNG is non-empty, so both the
+recording and the still capture exercise the ring. The
+second run exercises the Vulkan readback ring; the default run exercises the GL
+capture framebuffer and PBO ring. The
 script works with both the x264 MP4 build and the MJPEG AVI fallback.
 
 The core baseline and disc boot checks are in

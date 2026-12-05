@@ -155,7 +155,6 @@ Fbo::~Fbo()
 
 void Fbo::Target()
 {
-    GLint vp[4];
     glGetIntegerv(GL_VIEWPORT, vp);
 
     original_fbo = GetCurrentFbo();
@@ -1225,6 +1224,50 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip)
     RenderFramebuffer(tex, width, height, flip, scale);
 }
 
+static Fbo *g_capture_target;
+static GLuint g_capture_pbo[2];
+static size_t g_capture_pbo_size;
+static unsigned int g_capture_pbo_next;
+
+/*
+ * Reuses one capture framebuffer and two pixel-pack buffers for screenshots,
+ * thumbnails and recording. The pack buffer moves the readback off the client
+ * path; the map waits for this capture, so the returned pixels still describe
+ * the frame that was just rendered.
+ */
+static void EnsureCaptureTarget(int width, int height)
+{
+    if (g_capture_target != nullptr && g_capture_target->w == width &&
+        g_capture_target->h == height) {
+        return;
+    }
+
+    delete g_capture_target;
+    g_capture_target = new Fbo(width, height);
+}
+
+static GLuint EnsureCapturePbo(size_t size)
+{
+    if (g_capture_pbo[0] == 0) {
+        glGenBuffers(G_N_ELEMENTS(g_capture_pbo), g_capture_pbo);
+    }
+    if (g_capture_pbo_size != size) {
+        GLint previous = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous);
+        for (size_t i = 0; i < G_N_ELEMENTS(g_capture_pbo); i++) {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, g_capture_pbo[i]);
+            glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)size, nullptr,
+                         GL_STREAM_READ);
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)previous);
+        g_capture_pbo_size = size;
+    }
+
+    GLuint pbo = g_capture_pbo[g_capture_pbo_next];
+    g_capture_pbo_next = (g_capture_pbo_next + 1) % G_N_ELEMENTS(g_capture_pbo);
+    return pbo;
+}
+
 bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
                             int *out_width, int *out_height, int max_width,
                             int max_height)
@@ -1254,8 +1297,8 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
 
     rgb.resize((size_t)width * (size_t)height * 3);
 
-    Fbo fbo(width, height);
-    fbo.Target();
+    EnsureCaptureTarget(width, height);
+    g_capture_target->Target();
     bool blend = glIsEnabled(GL_BLEND);
     if (blend) glDisable(GL_BLEND);
     float scale[2] = {1.0, 1.0};
@@ -1270,8 +1313,25 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
     glPixelStorei(GL_PACK_ROW_LENGTH, width);
     glPixelStorei(GL_PACK_IMAGE_HEIGHT, height);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
-    fbo.Restore();
+
+    GLint previous_pbo = 0;
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous_pbo);
+    GLuint pbo = EnsureCapturePbo(rgb.size());
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo);
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+    void *mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
+                                    (GLsizeiptr)rgb.size(), GL_MAP_READ_BIT);
+    bool read_ok = mapped != nullptr;
+    if (read_ok) {
+        memcpy(rgb.data(), mapped, rgb.size());
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)previous_pbo);
+    g_capture_target->Restore();
+
+    if (!read_ok) {
+        return false;
+    }
 
     if (out_width) {
         *out_width = width;
