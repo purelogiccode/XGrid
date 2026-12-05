@@ -1,0 +1,24 @@
+diff --git a/xemu/audio/wasapiaudio.c b/xemu/audio/wasapiaudio.c
+index ff77f38c..50e5897f 100644
+--- a/xemu/audio/wasapiaudio.c
++++ b/xemu/audio/wasapiaudio.c
+@@ -847,6 +847,19 @@ static void *wasapi_get_buffer_out(HWVoiceOut *hw, size_t *size)
+         return NULL;
+     }
+ 
++    /*
++     * The low-latency stream signals its event once per engine period. Refill
++     * on that signal; if it has not fired and the buffer is still more than
++     * half full, leave it alone. The APU audio timer remains the safety net for
++     * a missed signal, so a stalled event cannot drain the endpoint.
++     */
++    if (w->s->event != NULL &&
++        WaitForSingleObject(w->s->event, 0) != WAIT_OBJECT_0 &&
++        padding > w->buffer_frames / 2) {
++        *size = 0;
++        return NULL;
++    }
++
+     frames = MIN(*size / hw->info.bytes_per_frame,
+                  (size_t)(w->buffer_frames - padding));
+     if (frames == 0) {

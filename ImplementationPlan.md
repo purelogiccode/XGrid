@@ -10,9 +10,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > **Current focus:** the in-process cleanup, win-x64 capture benchmark
 > baseline, native hardening gates, compile-time measurement, automatic
 > renderer choice, encode worker and WASAPI low-latency path are in. The async
-> compile queue is deferred by the sub-millisecond measurements. Next: the
-> event-driven WASAPI refill and HDR/VRR; Vulkan-default stays blocked on
-> B11/B12. E3/E5, B11/B12 and H2/H4 remain open.
+> compile queue is deferred by the sub-millisecond measurements. Next: HDR/VRR;
+> Vulkan-default stays blocked on B11/B12. E3/E5, B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -449,9 +448,9 @@ and falls back to the 50 ms `IAudioClient` path. The negotiated period is in
 `STATS` and the Activity page; the soak takes `-LatencyMs` and
 `-RequireLowLatency`.
 
-**Status:** `[~]` the setting, low-latency path, fallback, statistics and soak
-are in; the refill still runs on the APU audio timer rather than the endpoint
-event.
+**Status:** `[x]` the setting, low-latency path, event-gated refill, fallback,
+statistics and soak are in; the ten-minute 10 ms soak remains a release-host
+check because it needs an active render endpoint.
 
 **Work.**
 
@@ -460,9 +459,9 @@ event.
 2. [x] Use `IAudioClient3::InitializeSharedAudioStream` with
    `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` and `SetEventHandle` when the endpoint
    supports it; fall back to the current `IAudioClient` path on any failure.
-3. [~] Add an event-driven refill path while keeping the APU monitor ring and the
-   silence fill. The endpoint event is attached; the APU audio timer remains the
-   refill clock.
+3. [x] Add an event-driven refill path while keeping the APU monitor ring and the
+   silence fill. The endpoint event gates a refill while the buffer is more than
+   half full; the APU audio timer remains the safety net.
 4. [x] Report the negotiated period, padding and underruns in `STATS` and the
    Activity page.
 5. [x] Extend the soak with `-LatencyMs` and a forced-stall case at the lowest
@@ -996,9 +995,8 @@ one logical change with tests, docs and provenance.
 
 ### Phase 5 - Audio and recording
 
-19. [~] Add low-latency WASAPI and extend the soak (§3.6). The setting,
-    IAudioClient3 path, fallback and period statistics are in; the event-driven
-    refill remains.
+19. [x] Add low-latency WASAPI and extend the soak (§3.6). The ten-minute 10 ms
+    soak remains a release-host check.
 20. [x] Add the encode worker and use the capture ring (§3.7, steps 1-2).
 21. Add hardware H.264/AV1 behind a runtime probe (§3.7, step 3).
 

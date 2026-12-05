@@ -74,11 +74,13 @@ and reports it in the statistics; the soak below requires zero over ten minutes.
 20 ms choices ask the endpoint for that engine period through
 `IAudioClient3::InitializeSharedAudioStream` with the event callback. At 10 ms
 the shell also asks the core for a 5 ms mixer timer, so each period gets two
-refills. When the endpoint or Windows version does not support the low-latency
-stream, the core logs the reason once and falls back to the 50 ms
-`IAudioClient` buffer, so the setting cannot make audio fail. The Activity page
-shows the negotiated engine period next to the buffer. Exclusive mode,
-DirectSound, Null, WAV and the non-Windows backends keep their existing buffers.
+refills. The endpoint event gates a refill while the buffer is more than half
+full; the APU audio timer remains the safety net for a missed signal. When the
+endpoint or Windows version does not support the low-latency stream, the core
+logs the reason once and falls back to the 50 ms `IAudioClient` buffer, so the
+setting cannot make audio fail. The Activity page shows the negotiated engine
+period next to the buffer. Exclusive mode, DirectSound, Null, WAV and the
+non-Windows backends keep their existing buffers.
 
 **Null (no output)** and **WAV capture** keep the APU mix out of the host
 speakers; WAV capture writes it to `audio.wav`. Neither leaks through the APU

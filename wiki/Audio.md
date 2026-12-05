@@ -36,7 +36,9 @@ which is a muted pacing clock while the QEMU voice is active.
   underrun count. The shared endpoint defaults to 50 ms and quiet passages are
   filled with silence, so a guest that briefly stalls does not drain the output.
   A 10 or 20 ms shared-mode latency uses the Windows low-latency engine when the
-  endpoint supports it and otherwise falls back to 50 ms.
+  endpoint supports it and otherwise falls back to 50 ms. The engine event gates
+  a refill while the buffer is more than half full; the APU timer is the safety
+  net.
 - PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or
   server name.
 - Auto, Core Audio, SDL, Null and WAV use the system default.
