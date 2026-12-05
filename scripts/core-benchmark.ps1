@@ -38,6 +38,7 @@ param(
     [string]$Core = '',
     [string]$Frontend = '',
     [string]$Hdd = '',
+    [string]$FirmwareDir = '',
     [string]$Bios = '',
     [string]$Mcpx = '',
     [string]$Eeprom = '',
@@ -54,6 +55,17 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
 if ([string]::IsNullOrWhiteSpace($Core)) { $Core = Join-Path $root 'xemu/dist/XGridCore.exe' }
 if ([string]::IsNullOrWhiteSpace($Frontend)) {
     $Frontend = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.exe'
+}
+if (-not [string]::IsNullOrWhiteSpace($FirmwareDir)) {
+    if ([string]::IsNullOrWhiteSpace($Bios)) {
+        $Bios = Join-Path $FirmwareDir 'Complex_4627.bin'
+    }
+    if ([string]::IsNullOrWhiteSpace($Mcpx)) {
+        $Mcpx = Join-Path $FirmwareDir 'mcpx_1.0.bin'
+    }
+    if ([string]::IsNullOrWhiteSpace($Eeprom)) {
+        $Eeprom = Join-Path $FirmwareDir 'eeprom.bin'
+    }
 }
 if ([string]::IsNullOrWhiteSpace($Bios)) { $Bios = Join-Path $root 'data/xemu/Complex_4627.bin' }
 if ([string]::IsNullOrWhiteSpace($Mcpx)) { $Mcpx = Join-Path $root 'data/xemu/mcpx_1.0.bin' }

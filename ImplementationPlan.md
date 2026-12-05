@@ -477,11 +477,12 @@ performance regressions.
 
 **Current state.** The native CI has warnings, unit/Xbox tests, fuzzing, a
 Linux ASan/UBSan job, a scoped nightly TSan job, C/C++ CodeQL, a nightly
-coverage report, a nightly LTO build and provenance gates. It still has no
-format/tidy gate, no PGO profile and no CI benchmark comparison.
+coverage report, a nightly LTO build, the win-x64 benchmark gate and
+provenance gates. It still has no format/tidy gate; PGO is an optional release
+experiment.
 
-**Status:** `[~]` the ASan/UBSan, scoped TSan, CodeQL, coverage and LTO gates
-are in; format/tidy, PGO and the CI benchmark comparison remain.
+**Status:** `[~]` the ASan/UBSan, scoped TSan, CodeQL, coverage, LTO and
+benchmark gates are in; format/tidy remains.
 
 **Work.**
 
@@ -496,9 +497,10 @@ are in; format/tidy, PGO and the CI benchmark comparison remain.
    `ui/xemu*` files, with an accepted-findings baseline.
 5. [x] Add native coverage (`llvm-cov`/gcov) for the native unit tests; report
    first, gate later.
-6. [~] Add LTO release builds, an optional PGO profile and the fixed-scene
-   benchmark gate from §3.2. LTO is built and tested nightly on Linux; PGO and
-   the CI benchmark comparison remain.
+6. [x] Add LTO release builds, an optional PGO profile and the fixed-scene
+   benchmark gate from §3.2. LTO is built and tested nightly, and the
+   `native-benchmark` job applies the win-x64 baseline. PGO remains an optional
+   experiment.
 
 **Acceptance.** The sanitizer jobs are green on the native suite; CodeQL is
 clean for first-party paths; format/tidy have a recorded baseline; LTO builds
@@ -570,8 +572,7 @@ per-user Windows installers and the Apple Silicon DMG.
       lobby protocol, host/join, System Link Ethernet and the Chihiro relay.
 - [~] Add the performance budget: per-runner benchmark baselines (median frame
       time, 1% low, startup) and fail only on large regressions. The win-x64
-      guest-frame baseline is recorded; the other runners and the CI comparison
-      remain.
+      guest-frame baseline and CI gate are in; the other runners remain.
 - [ ] Add the Vulkan-default matrix from §3.3 and the HDR/VRR checks from §3.5.
 
 ### 4.3 Separate game window
@@ -952,8 +953,9 @@ one logical change with tests, docs and provenance.
 13. [x] Add C/C++ CodeQL (§3.8, step 3).
 14. [~] Add the format/tidy gate and the native coverage report (§3.8,
    steps 4-5). Coverage is reported nightly; the format/tidy baseline remains.
-15. [~] Add LTO and the benchmark budget (§3.8, step 6). LTO is built and
-   tested nightly; PGO and the CI benchmark comparison remain.
+15. [x] Add LTO and the benchmark budget (§3.8, step 6). LTO is built and
+   tested nightly, and the benchmark gate applies the win-x64 baseline; PGO
+   remains optional.
 
 ### Phase 4 - Vulkan-first and smooth compilation
 
