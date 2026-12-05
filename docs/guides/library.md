@@ -221,7 +221,8 @@ If a game appears but does not boot, see
 
 Screenshots no longer occupy a strip under the game list. Use **View →
 Screenshots** to open the dedicated gallery page, where you can click a picture
-to open it, **Refresh** the folder, or **Open folder** in the file manager.
+to open it, right-click for **Open folder**, **Open** and **Delete**, **Refresh**
+the folder, or **Open folder** in the file manager.
 
 **F8** saves the console picture while a game is running; with no console, it
 saves the shell window. See [Screenshots](screenshots.md).

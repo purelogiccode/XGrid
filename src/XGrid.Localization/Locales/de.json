@@ -406,6 +406,8 @@
     "ui.open_repository": "Repository öffnen",
     "ui.open_screenshots_folder": "Öffnen Sie den Ordner „Screenshots“.",
     "ui.open_screenshots_folder_2": "Öffnen Sie den Ordner „Screenshots“.",
+    "ui.open_this_screenshot_in_the_default_viewer": "Dieses Bild im Standardbetrachter öffnen",
+    "ui.delete_this_screenshot": "Dieses Bild löschen",
     "ui.screenshots": "Screenshots",
     "ui.next_disc": "Nächste Disc",
     "ui.insert_the_next_disc_from_the_running_playlist": "Die nächste Disc der laufenden Playlist einlegen",

@@ -79,7 +79,8 @@ Per-title overrides live under **Settings → Titles** and are keyed by title ID
 when readable, otherwise by image path.
 
 Screenshots moved out of the library into their own page. Use **View →
-Screenshots** to browse them; click a picture to open it, **Refresh** to re-read
-the folder, or **Open folder** to browse the PNGs.
+Screenshots** to browse them; click a picture to open it, right-click for
+**Open folder**, **Open** and **Delete**, **Refresh** to re-read the folder, or
+**Open folder** to browse the PNGs.
 
 Full guide: [Game library](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/library.md).

@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using Avalonia.Controls;
+using XGrid.Frontend.Avalonia.ViewModels;
 
 namespace XGrid.Frontend.Avalonia.Views;
 
@@ -9,5 +11,13 @@ public partial class ScreenshotsView : UserControl
     public ScreenshotsView()
     {
         InitializeComponent();
+    }
+
+    private void OnScreenshotContextMenuOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is ContextMenu menu && menu.PlacementTarget?.DataContext is ScreenshotItem item)
+        {
+            menu.DataContext = item;
+        }
     }
 }

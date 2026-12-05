@@ -406,6 +406,8 @@
     "ui.open_repository": "Apri archivio",
     "ui.open_screenshots_folder": "Apri la cartella Screenshot",
     "ui.open_screenshots_folder_2": "Apri la cartella degli screenshot",
+    "ui.open_this_screenshot_in_the_default_viewer": "Apri questa cattura nel visualizzatore predefinito",
+    "ui.delete_this_screenshot": "Elimina questa cattura",
     "ui.screenshots": "Screenshot",
     "ui.next_disc": "Disco successivo",
     "ui.insert_the_next_disc_from_the_running_playlist": "Inserisci il disco successivo della playlist in esecuzione",

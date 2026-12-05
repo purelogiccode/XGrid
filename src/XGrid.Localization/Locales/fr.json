@@ -406,6 +406,8 @@
     "ui.open_repository": "Dépôt ouvert",
     "ui.open_screenshots_folder": "Ouvrir le dossier des captures d'écran",
     "ui.open_screenshots_folder_2": "Ouvrir le dossier des captures d'écran",
+    "ui.open_this_screenshot_in_the_default_viewer": "Ouvrir cette capture dans la visionneuse par défaut",
+    "ui.delete_this_screenshot": "Supprimer cette capture",
     "ui.screenshots": "Captures d'écran",
     "ui.next_disc": "Disque suivant",
     "ui.insert_the_next_disc_from_the_running_playlist": "Insérer le disque suivant de la liste de lecture en cours",

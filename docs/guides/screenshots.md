@@ -23,8 +23,9 @@ in a bug report. If the core does not answer the screenshot request, the shell
 falls back to the window capture and records the saved path in Activity.
 
 Open **View → Screenshots** to browse captures in the dedicated gallery page.
-Click a picture to open it, use **Refresh** to re-read the folder, or **Open
-folder** to browse the PNGs. The library page no longer shows the strip.
+Click a picture to open it, right-click for **Open folder**, **Open** and
+**Delete**, use **Refresh** to re-read the folder, or **Open folder** to browse
+the PNGs. The library page no longer shows the strip.
 
 The confirmation toast is shown in the toolbar. In fullscreen the toolbar is
 hidden, so the capture is still written and logged but no toast is visible.

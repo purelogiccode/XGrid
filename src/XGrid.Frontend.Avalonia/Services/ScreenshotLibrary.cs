@@ -58,4 +58,29 @@ public static class ScreenshotLibrary
         files.Sort(static (left, right) => right.CapturedAt.CompareTo(left.CapturedAt));
         return files.Count <= limit ? files : files.GetRange(0, limit);
     }
+
+    /// <summary>Deletes one capture, reporting a filesystem failure without throwing.</summary>
+    /// <param name="path">Capture to delete.</param>
+    /// <param name="error">Receives the failure message, or an empty string on success.</param>
+    /// <returns>True when the file was removed or was already absent.</returns>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is blank.</exception>
+    public static bool Delete(string path, out string error)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        try
+        {
+            File.Delete(path);
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            error = exception.Message;
+            return false;
+        }
+    }
 }

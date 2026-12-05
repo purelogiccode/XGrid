@@ -406,6 +406,8 @@
     "ui.open_repository": "リポジトリを開く",
     "ui.open_screenshots_folder": "スクリーンショットフォルダーを開く",
     "ui.open_screenshots_folder_2": "スクリーンショットフォルダーを開く",
+    "ui.open_this_screenshot_in_the_default_viewer": "このスクリーンショットを既定のビューアで開きます",
+    "ui.delete_this_screenshot": "このスクリーンショットを削除します",
     "ui.screenshots": "スクリーンショット",
     "ui.next_disc": "次のディスク",
     "ui.insert_the_next_disc_from_the_running_playlist": "実行中のプレイリストの次のディスクを挿入",

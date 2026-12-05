@@ -406,6 +406,8 @@
     "ui.open_repository": "打开存储库",
     "ui.open_screenshots_folder": "打开屏幕截图文件夹",
     "ui.open_screenshots_folder_2": "打开截图文件夹",
+    "ui.open_this_screenshot_in_the_default_viewer": "在默认查看器中打开此截图",
+    "ui.delete_this_screenshot": "删除此截图",
     "ui.screenshots": "截图",
     "ui.next_disc": "下一张光盘",
     "ui.insert_the_next_disc_from_the_running_playlist": "插入当前播放列表中的下一张光盘",

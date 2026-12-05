@@ -63,6 +63,33 @@ public sealed class ScreenshotLibraryTests : IDisposable
         Assert.Throws<ArgumentException>(() => ScreenshotLibrary.List(path));
     }
 
+    [Fact]
+    public void Delete_RemovesTheCapture()
+    {
+        string path = Capture("screenshot-20260303-090000.png", DateTime.Now);
+
+        Assert.True(ScreenshotLibrary.Delete(path, out string error));
+
+        Assert.Empty(error);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void Delete_TreatsAnAbsentCaptureAsSuccess()
+    {
+        string path = Path.Combine(_root, "screenshot-absent.png");
+
+        Assert.True(ScreenshotLibrary.Delete(path, out string error));
+
+        Assert.Empty(error);
+    }
+
+    [Fact]
+    public void Delete_RejectsABlankPath()
+    {
+        Assert.Throws<ArgumentException>(() => ScreenshotLibrary.Delete(" ", out _));
+    }
+
     public void Dispose()
     {
         Directory.Delete(_root, recursive: true);

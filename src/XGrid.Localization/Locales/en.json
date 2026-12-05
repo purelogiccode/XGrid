@@ -406,6 +406,8 @@
     "ui.open_repository": "Open repository",
     "ui.open_screenshots_folder": "Open Screenshots Folder",
     "ui.open_screenshots_folder_2": "Open screenshots folder",
+    "ui.open_this_screenshot_in_the_default_viewer": "Open this screenshot in the default viewer",
+    "ui.delete_this_screenshot": "Delete this screenshot",
     "ui.screenshots": "Screenshots",
     "ui.next_disc": "Next disc",
     "ui.insert_the_next_disc_from_the_running_playlist": "Insert the next disc from the running playlist",

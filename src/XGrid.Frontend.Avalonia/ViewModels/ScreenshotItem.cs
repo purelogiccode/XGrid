@@ -32,6 +32,8 @@ public sealed class ScreenshotItem : IDisposable
         CapturedAt = file.CapturedAt;
         _thumbnail = LoadThumbnail(file.Path);
         OpenCommand = new RelayCommand(Open);
+        OpenFolderCommand = new RelayCommand(OpenFolder);
+        DeleteCommand = new RelayCommand(Delete);
     }
 
     /// <summary>Gets the capture path.</summary>
@@ -51,6 +53,12 @@ public sealed class ScreenshotItem : IDisposable
 
     /// <summary>Gets the command that opens the capture in the default viewer.</summary>
     public IRelayCommand OpenCommand { get; }
+
+    /// <summary>Gets the command that opens the capture's folder.</summary>
+    public IRelayCommand OpenFolderCommand { get; }
+
+    /// <summary>Gets the command that deletes the capture.</summary>
+    public IRelayCommand DeleteCommand { get; }
 
     /// <inheritdoc />
     public void Dispose()
@@ -91,5 +99,44 @@ public sealed class ScreenshotItem : IDisposable
             _shell.AddLog(LogLevel.Error, "Could not open the screenshot: " + exception.Message);
             _shell.ShowToast("Could not open the screenshot.");
         }
+    }
+
+    private void OpenFolder()
+    {
+        string? directory = System.IO.Path.GetDirectoryName(Path);
+        if (string.IsNullOrEmpty(directory))
+        {
+            return;
+        }
+
+        try
+        {
+            FolderLauncher.Open(directory);
+            _shell.AddLog(LogLevel.Info, "Opened the screenshots folder.");
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or NotSupportedException
+                                              or Win32Exception)
+        {
+            Log.Error(exception, "Could not open the screenshots folder: {Path}", directory);
+            _shell.AddLog(LogLevel.Error, "Could not open the screenshots folder: " + exception.Message);
+            _shell.ShowToast("Could not open the screenshots folder.");
+        }
+    }
+
+    private void Delete()
+    {
+        if (!ScreenshotLibrary.Delete(Path, out string error))
+        {
+            _shell.AddLog(LogLevel.Error, "Could not delete the screenshot: " + error);
+            _shell.ShowToast("Could not delete the screenshot.");
+            return;
+        }
+
+        _shell.AddLog(LogLevel.Info, "Deleted screenshot " + FileName + ".");
+        _shell.ShowToast("Screenshot deleted.");
+        _shell.Screenshots.RefreshScreenshots();
     }
 }

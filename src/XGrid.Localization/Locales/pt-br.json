@@ -406,6 +406,8 @@
     "ui.open_repository": "Repositório aberto",
     "ui.open_screenshots_folder": "Abra a pasta de capturas de tela",
     "ui.open_screenshots_folder_2": "Abra a pasta de capturas de tela",
+    "ui.open_this_screenshot_in_the_default_viewer": "Abrir esta captura no visualizador padrão",
+    "ui.delete_this_screenshot": "Excluir esta captura",
     "ui.screenshots": "Capturas de tela",
     "ui.next_disc": "Próximo disco",
     "ui.insert_the_next_disc_from_the_running_playlist": "Inserir o próximo disco da playlist em execução",

@@ -61,6 +61,20 @@
                     BorderThickness="0"
                     Command="{Binding OpenCommand}"
                     ToolTip.Tip="{Binding FileName}">
+              <Button.ContextMenu>
+                <ContextMenu Opening="OnScreenshotContextMenuOpening">
+                  <MenuItem Header="Open folder"
+                            Command="{Binding OpenFolderCommand}"
+                            ToolTip.Tip="Show the screenshots folder in the file manager" />
+                  <MenuItem Header="Open"
+                            Command="{Binding OpenCommand}"
+                            ToolTip.Tip="Open this screenshot in the default viewer" />
+                  <Separator />
+                  <MenuItem Header="Delete"
+                            Command="{Binding DeleteCommand}"
+                            ToolTip.Tip="Delete this screenshot" />
+                </ContextMenu>
+              </Button.ContextMenu>
               <Border Classes="card" Width="288" Padding="8">
                 <StackPanel Spacing="6">
                   <Border Height="162"
