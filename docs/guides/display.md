@@ -124,8 +124,9 @@ These belong to the emulator and affect the picture before the final blit:
   format. **Paper white** maps ordinary SDR white into the HDR range;
   **Peak white** clips highlights above that level. If neither HDR format is
   available, or Windows HDR is off for the game window's display, the core logs
-  the fallback and stays on SDR. Screenshots and recordings read the SDR display
-  image, so they are unchanged.
+  the fallback and stays on SDR. The Settings page reports whether the current
+  display supports HDR and whether Windows HDR is enabled. Screenshots and
+  recordings read the SDR display image, so they are unchanged.
 - **Frame-rate limit** — how often the core presents the latest guest frame.
   **Unlimited** is the historical pace; **60 fps** is a fixed real-time target.
   The guest clock is unchanged.

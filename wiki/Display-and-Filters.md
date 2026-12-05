@@ -60,6 +60,8 @@ built-in default. The core reports the winning values as `config` events.
 - **Fit mode** — scale, center, stretch.
 - **AV pack** — reported video output.
 - **Vertical sync**, **Presentation mode**, **HDR output**, **HDR format**, **Start fullscreen**, **Exclusive fullscreen**.
+  The HDR row reports whether the primary display supports HDR and whether
+  Windows HDR is enabled; the core performs its own surface probe at launch.
 - **Frame-rate limit** — Unlimited or a fixed 30/60/90/120/144/240 fps cap on
   presentation. The guest clock is unchanged; fast-forward scales the limit.
 - **Skip missed frames** — drop late presentations instead of showing a catch-up

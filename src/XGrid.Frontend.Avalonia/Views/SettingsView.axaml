@@ -885,6 +885,8 @@
                     <TextBlock Text="HDR output" Classes="label" />
                     <TextBlock Text="Vulkan HDR10 on a capable display with Windows HDR enabled; SDR captures are unchanged."
                                Classes="hint" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding HdrStatusText}" Classes="hint"
+                               TextWrapping="Wrap" IsVisible="{Binding HasHdrStatus}" />
                   </StackPanel>
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding GraphicsHdr, Mode=TwoWay}"
                                 OnContent="" OffContent="" VerticalAlignment="Center"

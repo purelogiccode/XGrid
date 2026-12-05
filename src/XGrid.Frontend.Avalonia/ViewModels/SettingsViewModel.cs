@@ -721,6 +721,12 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _graphicsHdr;
 
     [ObservableProperty]
+    private string _hdrStatusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasHdrStatus;
+
+    [ObservableProperty]
     private KeyedOption? _selectedHdrFormat;
 
     [ObservableProperty]
@@ -1353,6 +1359,21 @@ public sealed partial class SettingsViewModel : PageViewModel
             : Localizer.Translate("ui.no_controllers_detected");
     }
 
+    private void UpdateHdrStatus()
+    {
+        HdrStatusText = DisplayHdrProbe.Probe() switch
+        {
+            DisplayHdrState.Enabled => Localizer.Translate(
+                "ui.windows_hdr_is_enabled_for_the_current_display"),
+            DisplayHdrState.Disabled => Localizer.Translate(
+                "ui.this_display_supports_hdr_but_windows_hdr_is_off_enable_it_in_windows_settings"),
+            DisplayHdrState.Unsupported => Localizer.Translate(
+                "ui.this_display_does_not_report_hdr_support_hdr_output_will_stay_sdr"),
+            _ => string.Empty,
+        };
+        HasHdrStatus = HdrStatusText.Length != 0;
+    }
+
     /// <summary>Loads a settings snapshot into the edit surface.</summary>
     public void LoadFrom(EmulatorSettings settings)
     {
@@ -1451,6 +1472,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 StringComparison.OrdinalIgnoreCase))
             ?? PresentModeOptions[0];
         GraphicsHdr = settings.Graphics.Hdr;
+        UpdateHdrStatus();
         SelectedHdrFormat = HdrFormatOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,

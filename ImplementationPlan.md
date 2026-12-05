@@ -442,9 +442,9 @@ matrix remains.
 4. [x] Captures: tone-map to SDR for screenshots and recording by default; HDR
    capture is a later option. Captures read the SDR display image before the
    swapchain encode.
-5. [~] Shell: capability probe, settings UI, safe-mode fallback and docs. The
-   Windows advanced-colour probe, HDR UI (format, paper/peak) and fallback are
-   in; the HDR matrix remains.
+5. [x] Shell: capability probe, settings UI, safe-mode fallback and docs. The
+   Settings page reports the primary display's HDR support and Windows HDR
+   state; the core still probes the surface at launch.
 
 **Acceptance.** HDR10 output is correct on a capable display; SDR captures are
 unchanged; VRR presents without tearing or judder; an unsupported device falls
