@@ -17,6 +17,7 @@ described in the guides.
 | Upstream baseline | xemu 0.8.139 in `References2/xemu-0.8.139` |
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
+| Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
 | Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0122`; 116 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |

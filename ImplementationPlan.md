@@ -547,11 +547,15 @@ Ported: `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`, `49bfab07a5`,
 `0108` refreshes the SDL3, toml++ and VMA pins; `0111` adds the Vulkan texture
 swizzle fallback.
 
-Remaining: consolidate the point-size changes (`0053`, `0054`, `0055`) against
-`49bfab07a5` and `6f797b9c88`, verify the point-size and colour paths, then
-update `XEMU_REVIEWED_COMMIT`, `docs/reference/upstream-differences.md` and the
-patch record. Do not replay the historical patch files; they are records, not a
-script.
+The point-size and colour ports (`0051`, `0053`, `0054`, `0055`) were checked
+against `49bfab07a5` and `6f797b9c88`: the generated GLSL already uses the
+`rgba` aliases, the point-sprite helper has no linear-texture assert, and the
+Xbox point-size, point-sprite and swizzle tests pass. `XEMU_REVIEWED_COMMIT` is
+now `04ff7fb4a750496e311498550bfb8ce5f54b7534` (the newest ported upstream
+commit), and `docs/reference/upstream-differences.md` records it.
+
+The remaining upstream work is the next review window; do not replay the
+historical patch files, they are records, not a script.
 
 **Acceptance.** The upstream report is green, the provenance check reports no
 unrecorded edit, the native suite passes against the new headers, and the
