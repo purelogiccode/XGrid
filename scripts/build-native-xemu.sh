@@ -8,12 +8,13 @@
 # without setting XGRID_CORE.
 #
 # Usage: bash scripts/build-native-xemu.sh [-j N] [--clean] [--no-vulkan]
-#        [--sanitize] [--tsan]
+#        [--sanitize] [--tsan] [--coverage]
 #
 # --sanitize builds the native suite with AddressSanitizer and
 # UndefinedBehaviorSanitizer and disables Vulkan. --tsan builds it with
-# ThreadSanitizer and disables Vulkan. Use a separate checkout or worktree;
-# the sanitizer flags and a normal build directory do not mix.
+# ThreadSanitizer and disables Vulkan. --coverage adds gcov instrumentation.
+# Use a separate checkout or worktree; the instrumentation flags and a normal
+# build directory do not mix.
 #
 # Prerequisites are listed in docs/development/building.md. In short: a C/C++
 # toolchain, make, ninja, pkg-config, meson >= 1.5, Python 3 with PyYAML, and
@@ -27,6 +28,7 @@ clean=0
 vulkan=1
 sanitize=0
 tsan=0
+coverage=0
 
 usage() {
     sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
@@ -58,6 +60,10 @@ while [ $# -gt 0 ]; do
         --tsan)
             tsan=1
             vulkan=0
+            shift
+            ;;
+        --coverage)
+            coverage=1
             shift
             ;;
         -h|--help)
@@ -167,11 +173,16 @@ if [ "$tsan" -eq 1 ]; then
     tsan_option="-Dtsan=true"
 fi
 
+coverage_option=""
+if [ "$coverage" -eq 1 ]; then
+    coverage_option="-Db_coverage=true"
+fi
+
 ./build.sh -j"$jobs" \
     --disable-werror --disable-docs --disable-guest-agent \
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
-    -Dzstd=enabled --enable-tools --disable-curl $vulkan_option $sanitize_option $tsan_option
+    -Dzstd=enabled --enable-tools --disable-curl $vulkan_option $sanitize_option $tsan_option $coverage_option
 
 # xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
 # launches the product-named core only.

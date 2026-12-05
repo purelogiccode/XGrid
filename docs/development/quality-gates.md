@@ -62,6 +62,8 @@ manual dispatch:
   pass; the logs are uploaded with the job.
 - Scoped TSan gate on Linux for the shared input section, seqlock/rumble,
   mailbox and event ring, nightly and on manual dispatch.
+- Nightly native coverage report for `xemu/xgrid-core` (excluding vendored
+  code), uploaded as an artifact.
 - Host include boundary: `xemu/hw/` and `xemu/system/` may not include a
   platform SDK directly; the gate fails on a new include and on a stale
   baseline entry.
@@ -313,6 +315,20 @@ bash scripts/native-tsan-test.sh
 four scoped test binaries and runs them under `setarch -R`, which disables
 address-space randomization for TSan on recent kernels. Any race aborts the
 test.
+
+Native coverage is reported nightly, not gated yet:
+
+```bash
+bash scripts/build-native-xemu.sh --coverage
+python3 -m pip install --target wt-data/gcovr gcovr
+bash scripts/native-coverage.sh
+```
+
+The script runs the `test-xgrid-*` unit tests and writes
+`wt-data/native-coverage/coverage.txt`; it filters to `xemu/xgrid-core` and
+excludes `thirdparty/`. The current reference report is about 49% lines, 45%
+functions and 40% branches. Raise the floor only after the report has been
+stable for a few runs.
 The two scripts keep the same test list; add a new native test to both.
 
 `test-xgrid-fuzz`, `test-xgrid-fuzz-block` and `test-xgrid-control-parse` are

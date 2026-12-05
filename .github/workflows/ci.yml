@@ -282,6 +282,44 @@ jobs:
           retention-days: 3
 
   # ---------------------------------------------------------------------------
+  # Native coverage report. Nightly and manual only: coverage instrumentation
+  # slows the fuzz pass, and the report is informational until a baseline is
+  # stable. The report covers xemu/xgrid-core, excluding vendored code.
+  # ---------------------------------------------------------------------------
+  native-coverage:
+    name: Native coverage (Linux)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the coverage core
+        run: |
+          set -o pipefail
+          mkdir -p wt-data
+          bash scripts/build-native-xemu.sh -j"$(nproc)" --coverage 2>&1 | tee wt-data/xemu-coverage-build.log
+
+      - name: Install gcovr
+        run: python3 -m pip install --target wt-data/gcovr gcovr
+
+      - name: Generate the coverage report
+        env:
+          XGRID_TEST_TIMEOUT_MULTIPLIER: "3"
+        run: bash scripts/native-coverage.sh
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-coverage-report
+          path: |
+            wt-data/native-coverage/coverage.txt
+            wt-data/xemu-coverage-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # Native core on Windows: the MSYS2 toolchain the release builds use. Hosted
   # runners have no OpenGL 4.0 context, so the job builds the core and runs the
   # -audio-drivers probe; the null run follows on the self-hosted GPU host.
