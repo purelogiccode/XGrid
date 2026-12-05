@@ -51,8 +51,17 @@ public sealed class GraphicsSettings
     /// <summary>Gets or sets the Vulkan presentation mode.</summary>
     public string PresentMode { get; set; } = PresentModeAuto;
 
-    /// <summary>Gets or sets a value indicating whether Vulkan HDR10 output is requested.</summary>
+    /// <summary>HDR format key for 10-bit BT.2020 PQ output.</summary>
+    public const string HdrFormatHdr10 = "hdr10";
+
+    /// <summary>HDR format key for 16-bit float linear scRGB output.</summary>
+    public const string HdrFormatScRgb = "scrg";
+
+    /// <summary>Gets or sets a value indicating whether Vulkan HDR output is requested.</summary>
     public bool Hdr { get; set; }
+
+    /// <summary>Gets or sets the HDR output format (<c>hdr10</c> or <c>scrg</c>).</summary>
+    public string HdrFormat { get; set; } = HdrFormatHdr10;
 
     /// <summary>Gets or sets the HDR paper-white level in nits.</summary>
     public int HdrPaperWhiteNits { get; set; } = 200;
@@ -144,6 +153,7 @@ public sealed class GraphicsSettings
             Renderer = Renderer,
             PresentMode = PresentMode,
             Hdr = Hdr,
+            HdrFormat = HdrFormat,
             HdrPaperWhiteNits = HdrPaperWhiteNits,
             HdrPeakNits = HdrPeakNits,
             SurfaceScale = SurfaceScale,
@@ -184,6 +194,9 @@ public sealed class GraphicsSettings
             PresentModeVrr => PresentModeVrr,
             _ => PresentModeAuto,
         };
+        HdrFormat = string.Equals(HdrFormat, HdrFormatScRgb, StringComparison.OrdinalIgnoreCase)
+            ? HdrFormatScRgb
+            : HdrFormatHdr10;
         HdrPaperWhiteNits = Math.Clamp(HdrPaperWhiteNits, 100, 1000);
         HdrPeakNits = Math.Clamp(HdrPeakNits, 400, 4000);
         HdrPeakNits = Math.Max(HdrPeakNits, HdrPaperWhiteNits);

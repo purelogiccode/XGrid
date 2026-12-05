@@ -414,26 +414,24 @@ renderer switch and shutdown do not deadlock. Effort **L**; risk
 
 **Current state.** The Vulkan swapchain offers FIFO, mailbox, immediate and a
 driver-paced VRR choice through `present.mode`; Auto follows the existing vsync
-toggle. HDR10 output is selectable with paper/peak nits: the presenter chooses a
-10-bit `A2B10G10R10` HDR10 ST 2084 surface when the surface lists it and the
-display is in advanced-colour mode, then encodes the final blit as BT.2020 PQ,
-falling back to SDR otherwise. scRGB, explicit `VK_KHR_present_wait` pacing and
-the HDR title matrix remain.
+toggle. HDR output is selectable as 10-bit HDR10 (BT.2020 PQ) or 16-bit scRGB
+(linear, 80-nit reference) with paper/peak nits. The presenter requires the
+display's advanced-colour state on Windows and falls back to the other HDR
+format or to SDR. Explicit `VK_KHR_present_wait` pacing and the HDR title matrix
+remain.
 
-**Status:** `[~]` explicit presentation modes and HDR10 output with a safe SDR
-fallback are in; scRGB, present-wait pacing, the refresh-rate readout and the
+**Status:** `[~]` explicit presentation modes and HDR10/scRGB output with a safe
+SDR fallback are in; present-wait pacing, the refresh-rate readout and the
 matrix remain.
 
 **Work.**
 
 1. [~] Add display settings: HDR mode (off, HDR10, scRGB), paper-white nits, peak
-   nits, tone-map and present mode (vsync, mailbox, immediate, VRR). HDR10
-   off/on, paper/peak and the present mode are in; scRGB and a soft tone-map
-   remain.
-2. [~] Vulkan: query `VK_EXT_swapchain_colorspace`, select HDR10 ST2084 or extended
+   nits, tone-map and present mode (vsync, mailbox, immediate, VRR). HDR10,
+   scRGB, paper/peak and the present mode are in; a soft tone-map remains.
+2. [x] Vulkan: query `VK_EXT_swapchain_colorspace`, select HDR10 ST2084 or extended
    sRGB linear, create a 10-bit or 16-bit swapchain and tone-map in the final
-   blit. Fall back to SDR when the surface/format is unavailable. HDR10 and the
-   10-bit swapchain are in; scRGB and 16-bit remain.
+   blit. Fall back to SDR when the surface/format is unavailable.
 3. [~] VRR: use `VK_KHR_present_wait`/`present_id` where available, expose the
    display refresh rate, and define how VRR interacts with the presentation
    frame limit. The explicit VRR mode and driver-paced immediate presentation are
@@ -442,8 +440,8 @@ matrix remain.
    capture is a later option. Captures read the SDR display image before the
    swapchain encode.
 5. [~] Shell: capability probe, settings UI, safe-mode fallback and docs. The
-   surface probe, HDR UI, paper/peak controls and SDR fallback are in; the HDR
-   matrix remains.
+   Windows advanced-colour probe, HDR UI (format, paper/peak) and fallback are
+   in; the HDR matrix remains.
 
 **Acceptance.** HDR10 output is correct on a capable display; SDR captures are
 unchanged; VRR presents without tearing or judder; an unsupported device falls
@@ -672,8 +670,8 @@ Remaining work:
       with OpenGL instead of switching in-process.
 - [ ] **Vulkan default** (§3.3).
 - [ ] **Async pipeline compilation** (§3.4).
-- [~] **HDR and VRR** (§3.5): explicit presentation modes and HDR10 output with
-  paper/peak controls are in; scRGB, present-wait pacing and the HDR matrix
+- [~] **HDR and VRR** (§3.5): explicit presentation modes and HDR10/scRGB output
+  with paper/peak controls are in; present-wait pacing and the HDR matrix
   remain.
 
 Do not advertise Vulkan as a fully independent backend until the macOS

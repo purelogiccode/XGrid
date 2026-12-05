@@ -51,7 +51,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0124`:
+The patch record is `xemu/xemu-patches/0007`-`0125`:
 
 | Patch | Area |
 | --- | --- |
@@ -113,6 +113,7 @@ The patch record is `xemu/xemu-patches/0007`-`0124`:
 | 0122 | Gate WASAPI refills on the low-latency engine event |
 | 0123 | Add the Vulkan presentation-mode choice with per-surface fallback |
 | 0124 | Enable the swapchain-colorspace extension and add HDR10 output |
+| 0125 | Add scRGB 16-bit linear HDR output with HDR10 fallback |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

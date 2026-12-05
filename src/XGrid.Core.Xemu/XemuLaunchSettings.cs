@@ -203,8 +203,11 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string PresentMode { get; init; } = "auto";
 
-    /// <summary>Gets a value indicating whether Vulkan HDR10 output is requested.</summary>
+    /// <summary>Gets a value indicating whether Vulkan HDR output is requested.</summary>
     public bool Hdr { get; init; }
+
+    /// <summary>Gets the HDR output format (<c>hdr10</c> or <c>scrg</c>).</summary>
+    public string HdrFormat { get; init; } = "hdr10";
 
     /// <summary>Gets the HDR paper-white level in nits.</summary>
     public int HdrPaperWhiteNits { get; init; } = 200;
@@ -556,6 +559,11 @@ public sealed record XemuLaunchSettings
         if (HdrPaperWhiteNits is < 100 or > 1000)
         {
             errors.Add($"HDR paper white must be 100 to 1000 nits, not {HdrPaperWhiteNits}.");
+        }
+
+        if (HdrFormat is not ("hdr10" or "scrg"))
+        {
+            errors.Add($"Unknown HDR format '{HdrFormat}'.");
         }
 
         if (HdrPeakNits is < 400 or > 4000)

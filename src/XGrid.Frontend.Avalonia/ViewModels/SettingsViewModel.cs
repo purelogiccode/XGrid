@@ -691,6 +691,13 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private KeyedOption? _selectedPresentMode;
 
+    /// <summary>Gets the HDR output formats.</summary>
+    public IReadOnlyList<KeyedOption> HdrFormatOptions { get; } =
+    [
+        new KeyedOption(GraphicsSettings.HdrFormatHdr10, "HDR10 (10-bit PQ)"),
+        new KeyedOption(GraphicsSettings.HdrFormatScRgb, "scRGB (16-bit linear)"),
+    ];
+
     /// <summary>Gets the HDR paper-white choices in nits.</summary>
     public IReadOnlyList<KeyedOption> HdrPaperWhiteOptions { get; } =
     [
@@ -712,6 +719,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private bool _graphicsHdr;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedHdrFormat;
 
     [ObservableProperty]
     private KeyedOption? _selectedHdrPaperWhite;
@@ -1441,6 +1451,12 @@ public sealed partial class SettingsViewModel : PageViewModel
                 StringComparison.OrdinalIgnoreCase))
             ?? PresentModeOptions[0];
         GraphicsHdr = settings.Graphics.Hdr;
+        SelectedHdrFormat = HdrFormatOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Graphics.HdrFormat,
+                StringComparison.OrdinalIgnoreCase))
+            ?? HdrFormatOptions[0];
         SelectedHdrPaperWhite = HdrPaperWhiteOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
@@ -1889,6 +1905,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             VSync = GraphicsVSync,
             PresentMode = SelectedPresentMode?.Key ?? GraphicsSettings.PresentModeAuto,
             Hdr = GraphicsHdr,
+            HdrFormat = SelectedHdrFormat?.Key ?? GraphicsSettings.HdrFormatHdr10,
             HdrPaperWhiteNits = int.TryParse(
                 SelectedHdrPaperWhite?.Key,
                 NumberStyles.Integer,

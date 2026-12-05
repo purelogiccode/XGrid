@@ -893,6 +893,25 @@
 
                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding GraphicsHdr}">
                   <StackPanel Spacing="2">
+                    <TextBlock Text="HDR format" Classes="label" />
+                    <TextBlock Text="HDR10 uses a 10-bit BT.2020 PQ signal; scRGB uses 16-bit linear with an 80-nit reference white."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding HdrFormatOptions}"
+                            SelectedItem="{Binding SelectedHdrFormat, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the HDR output format">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding GraphicsHdr}">
+                  <StackPanel Spacing="2">
                     <TextBlock Text="Paper white" Classes="label" />
                     <TextBlock Text="SDR white brightness in nits." Classes="hint" />
                   </StackPanel>

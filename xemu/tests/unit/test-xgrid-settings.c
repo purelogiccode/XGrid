@@ -197,6 +197,12 @@ static void test_parse_assignment(void)
     g_assert_true(xgrid_setting_parse("present.hdr=on", &key, &value));
     g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_HDR);
     g_assert_cmpint(value, ==, 1);
+    g_assert_true(xgrid_setting_parse("present.hdr-mode=scrg", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_HDR_MODE);
+    g_assert_cmpint(value, ==, 2);
+    g_assert_true(xgrid_setting_parse("present.hdr-mode=1", &key, &value));
+    g_assert_cmpint(value, ==, 1);
+    g_assert_false(xgrid_setting_parse("present.hdr-mode=dolby", &key, &value));
     g_assert_true(
         xgrid_setting_parse("present.paper-white=300", &key, &value));
     g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_PAPER_WHITE);

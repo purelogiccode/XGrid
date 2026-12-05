@@ -234,6 +234,7 @@ public sealed class EmulatorSettingsTests
             IntegerScale = true,
             Overscan = 5,
             Hdr = true,
+            HdrFormat = GraphicsSettings.HdrFormatScRgb,
             HdrPaperWhiteNits = 300,
             HdrPeakNits = 1500,
         };
@@ -247,6 +248,7 @@ public sealed class EmulatorSettingsTests
         Assert.True(copy.IntegerScale);
         Assert.Equal(5, copy.Overscan);
         Assert.True(copy.Hdr);
+        Assert.Equal(GraphicsSettings.HdrFormatScRgb, copy.HdrFormat);
         Assert.Equal(300, copy.HdrPaperWhiteNits);
         Assert.Equal(1500, copy.HdrPeakNits);
     }

@@ -73,6 +73,9 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_HDR] = {
         "present.hdr", "XGRID_PRESENT_HDR", 0, 1, 0,
     },
+    [XGRID_SETTING_PRESENT_HDR_MODE] = {
+        "present.hdr-mode", "XGRID_PRESENT_HDR_MODE", 0, 2, 0,
+    },
     [XGRID_SETTING_PRESENT_PAPER_WHITE] = {
         "present.paper-white", "XGRID_PRESENT_PAPER_WHITE", 100, 1000, 200,
     },
@@ -90,6 +93,10 @@ static const char *const g_filter_names[] = {
 
 static const char *const g_present_mode_names[] = {
     "auto", "vsync", "mailbox", "immediate", "vrr",
+};
+
+static const char *const g_hdr_mode_names[] = {
+    "off", "hdr10", "scrg",
 };
 
 typedef struct XGridSettingLayer {
@@ -224,6 +231,18 @@ static bool xgrid_setting_parse_present_mode(const char *text, int *value)
     return false;
 }
 
+static bool xgrid_setting_parse_hdr_mode(const char *text, int *value)
+{
+    for (size_t i = 0; i < G_N_ELEMENTS(g_hdr_mode_names); i++) {
+        if (g_ascii_strcasecmp(text, g_hdr_mode_names[i]) == 0) {
+            *value = (int)i;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
                                int *value)
 {
@@ -244,6 +263,10 @@ bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
         }
     } else if (key == XGRID_SETTING_PRESENT_MODE) {
         if (xgrid_setting_parse_present_mode(text, value)) {
+            return true;
+        }
+    } else if (key == XGRID_SETTING_PRESENT_HDR_MODE) {
+        if (xgrid_setting_parse_hdr_mode(text, value)) {
             return true;
         }
     } else if (xgrid_setting_is_bool(key)) {

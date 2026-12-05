@@ -176,6 +176,7 @@ public static class XemuLaunchPlan
             VSync = settings.Graphics.VSync,
             PresentMode = settings.Graphics.PresentMode,
             Hdr = settings.Graphics.Hdr,
+            HdrFormat = settings.Graphics.HdrFormat,
             HdrPaperWhiteNits = settings.Graphics.HdrPaperWhiteNits,
             HdrPeakNits = settings.Graphics.HdrPeakNits,
             FullscreenOnStartup = settings.Graphics.FullscreenOnStartup,

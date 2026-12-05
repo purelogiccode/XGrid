@@ -139,7 +139,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         if (settings.Hdr && string.Equals(settings.Renderer, "VULKAN", StringComparison.Ordinal))
         {
             arguments.Add("-xgrid-config");
-            arguments.Add("present.hdr=1");
+            arguments.Add(
+                "present.hdr-mode="
+                + (string.Equals(settings.HdrFormat, "scrg", StringComparison.Ordinal)
+                    ? "2"
+                    : "1"));
             arguments.Add("-xgrid-config");
             arguments.Add(
                 "present.paper-white=" + settings.HdrPaperWhiteNits.ToString(

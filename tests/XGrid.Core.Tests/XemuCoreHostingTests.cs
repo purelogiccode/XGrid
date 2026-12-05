@@ -131,7 +131,7 @@ public sealed class XemuCoreHostingTests : IDisposable
     {
         Assert.Equal(
             [
-                "-xgrid-config", "present.hdr=1",
+                "-xgrid-config", "present.hdr-mode=1",
                 "-xgrid-config", "present.paper-white=200",
                 "-xgrid-config", "present.peak-white=1000",
             ],
@@ -139,6 +139,21 @@ public sealed class XemuCoreHostingTests : IDisposable
             {
                 Renderer = "VULKAN",
                 Hdr = true,
+            }));
+
+        Assert.Equal(
+            [
+                "-xgrid-config", "present.hdr-mode=2",
+                "-xgrid-config", "present.paper-white=300",
+                "-xgrid-config", "present.peak-white=1500",
+            ],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                Renderer = "VULKAN",
+                Hdr = true,
+                HdrFormat = "scrg",
+                HdrPaperWhiteNits = 300,
+                HdrPeakNits = 1500,
             }));
 
         Assert.Empty(XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings

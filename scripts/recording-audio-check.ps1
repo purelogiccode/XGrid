@@ -9,7 +9,7 @@
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso'
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso' -Renderer VULKAN
 #   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -PresentMode vrr
-#   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -Hdr
+#   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -HdrMode scrg
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
     [string]$Firmware = 'data/xemu',
@@ -17,7 +17,8 @@ param(
     [string]$Renderer = 'OPENGL',
     [ValidateSet('auto', 'vsync', 'mailbox', 'immediate', 'vrr')]
     [string]$PresentMode = 'auto',
-    [switch]$Hdr,
+    [ValidateSet('off', 'hdr10', 'scrg')]
+    [string]$HdrMode = 'off',
     [int]$PaperWhiteNits = 200,
     [int]$PeakWhiteNits = 1000,
     [int]$Seconds = 5
@@ -105,9 +106,10 @@ $coreArgs = @('-config_path', $configPath)
 if ($PresentMode -ne 'auto') {
     $coreArgs += @('-xgrid-config', "present.mode=$PresentMode")
 }
-if ($Hdr -and $Renderer -eq 'VULKAN') {
+if ($HdrMode -ne 'off' -and $Renderer -eq 'VULKAN') {
+    $hdrCode = if ($HdrMode -eq 'scrg') { 2 } else { 1 }
     $coreArgs += @(
-        '-xgrid-config', 'present.hdr=1',
+        '-xgrid-config', "present.hdr-mode=$hdrCode",
         '-xgrid-config', "present.paper-white=$PaperWhiteNits",
         '-xgrid-config', "present.peak-white=$PeakWhiteNits")
 }
@@ -200,11 +202,12 @@ try {
         }
     }
 
-    if ($Hdr -and $Renderer -eq 'VULKAN') {
+    if ($HdrMode -ne 'off' -and $Renderer -eq 'VULKAN') {
         $hdrLog = Get-Content $coreErr -Raw -ErrorAction SilentlyContinue
-        if ($hdrLog -match 'hdr=1') {
-            Write-Host 'HDR10 swapchain active.'
-        } elseif ($hdrLog -match 'HDR is not enabled|HDR10 surface format unavailable') {
+        $hdrCode = if ($HdrMode -eq 'scrg') { 2 } else { 1 }
+        if ($hdrLog -match "hdr=$hdrCode") {
+            Write-Host "$HdrMode swapchain active."
+        } elseif ($hdrLog -match 'HDR is not enabled|HDR surface format unavailable|HDR10 surface format unavailable') {
             Write-Host 'The core fell back to SDR.'
         } else {
             throw 'the core did not report an HDR decision'

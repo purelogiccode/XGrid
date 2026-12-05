@@ -85,7 +85,7 @@ a **reference oracle** for validation. They are not the product path.
   never reparents or embeds the picture.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`,
   `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_PRESENT_MODE`,
-  `XGRID_PRESENT_HDR`, `XGRID_PRESENT_PAPER_WHITE` and
+  `XGRID_PRESENT_HDR_MODE`, `XGRID_PRESENT_PAPER_WHITE` and
   `XGRID_PRESENT_PEAK_WHITE` carry the initial presentation selection.
   Colour and geometry adjustments come from the generated `display.color` and
   `display.geometry` sections; both can also be changed live through the

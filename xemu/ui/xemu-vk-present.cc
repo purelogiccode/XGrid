@@ -73,7 +73,7 @@ struct PresentParams {
     float overlay_rect[4];
     /* Overlay surface size and the per-pass enable flag. */
     float overlay_params[4];
-    /* HDR enable flag, paper-white nits, peak-white nits and tone-map mode. */
+    /* HDR enable flag, paper-white nits, peak-white nits and mode (0/1/2). */
     float hdr_params[4];
     /*
      * std140 gives every element of a scalar array a 16-byte stride. Store one
@@ -215,9 +215,10 @@ vec3 pq_encode(vec3 nits)
 }
 
 /*
- * HDR10 output: SDR white maps to the configured paper-white level, content
- * above the peak is clipped, and the result is encoded as BT.2020 PQ for an
- * A2B10G10R10 swapchain. The FSR EASU pass writes to an SDR intermediate, so
+ * HDR output: SDR white maps to the configured paper-white level and content
+ * above the peak is clipped. HDR10 is encoded as BT.2020 PQ for an
+ * A2B10G10R10 swapchain; scRGB stays in linear sRGB for an RGBA16F swapchain,
+ * where 1.0 is 80 nits. The FSR EASU pass writes to an SDR intermediate, so
  * only the final swapchain pass is encoded.
  */
 vec4 hdr_output(vec4 col)
@@ -233,6 +234,11 @@ vec4 hdr_output(vec4 col)
     float luma = dot(nits, vec3(0.2126, 0.7152, 0.0722));
     if (luma > peak_white) {
         nits *= peak_white / luma;
+    }
+
+    if (in_HdrParams.w > 1.5) {
+        /* scRGB reference white is 80 nits; values above 1.0 are highlights. */
+        return vec4(nits / 80.0, 1.0);
     }
     return vec4(pq_encode(linear_to_bt2020(nits)), 1.0);
 }
@@ -706,7 +712,8 @@ struct Presenter {
 
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
-    bool hdr_active = false;
+    /* 0 = SDR, 1 = HDR10 PQ, 2 = scRGB. */
+    int hdr_mode = 0;
     VkExtent2D extent = { 0, 0 };
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     std::vector<VkImage> images;
@@ -1699,20 +1706,34 @@ bool display_hdr_enabled(void)
 #endif
 
 VkSurfaceFormatKHR choose_surface_format(
-    const std::vector<VkSurfaceFormatKHR> &formats, bool hdr)
+    const std::vector<VkSurfaceFormatKHR> &formats, int requested_mode)
 {
-    if (hdr && !display_hdr_enabled()) {
+    int mode = requested_mode < 0 || requested_mode > 2 ? 0 : requested_mode;
+    if (mode != 0 && !display_hdr_enabled()) {
         fprintf(stderr,
                 "[vk present] HDR is not enabled for this display; using SDR\n");
-        hdr = false;
+        mode = 0;
     }
 
-    if (hdr) {
+    if (mode == 2) {
+        for (const VkSurfaceFormatKHR &format : formats) {
+            if (format.format == VK_FORMAT_R16G16B16A16_SFLOAT &&
+                format.colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
+                g_presenter.hdr_mode = 2;
+                return format;
+            }
+        }
+        fprintf(stderr,
+                "[vk present] scRGB surface format unavailable; trying HDR10\n");
+        mode = 1;
+    }
+
+    if (mode == 1) {
         for (const VkSurfaceFormatKHR &format : formats) {
             if ((format.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
                  format.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32) &&
                 format.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
-                g_presenter.hdr_active = true;
+                g_presenter.hdr_mode = 1;
                 return format;
             }
         }
@@ -1720,7 +1741,7 @@ VkSurfaceFormatKHR choose_surface_format(
                 "[vk present] HDR10 surface format unavailable; using SDR\n");
     }
 
-    g_presenter.hdr_active = false;
+    g_presenter.hdr_mode = 0;
     for (const VkSurfaceFormatKHR &format : formats) {
         if (format.format == VK_FORMAT_B8G8R8A8_UNORM &&
             format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
@@ -1794,10 +1815,13 @@ bool ensure_swapchain(int width, int height)
     std::vector<VkSurfaceFormatKHR> formats(format_count);
     vkGetPhysicalDeviceSurfaceFormatsKHR(p.physical_device, p.surface,
                                          &format_count, formats.data());
-    bool hdr_requested =
-        xgrid_setting_get(XGRID_SETTING_PRESENT_HDR, nullptr) != 0;
+    int hdr_mode = xgrid_setting_get(XGRID_SETTING_PRESENT_HDR_MODE, nullptr);
+    if (hdr_mode == 0 &&
+        xgrid_setting_get(XGRID_SETTING_PRESENT_HDR, nullptr) != 0) {
+        hdr_mode = 1;
+    }
     VkSurfaceFormatKHR surface_format =
-        choose_surface_format(formats, hdr_requested);
+        choose_surface_format(formats, hdr_mode);
 
     uint32_t image_count = caps.minImageCount + 1;
     if (caps.maxImageCount > 0 && image_count > caps.maxImageCount) {
@@ -1974,8 +1998,7 @@ bool ensure_swapchain(int width, int height)
         fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
                         "mode=%s requested=%s hdr=%d\n",
                 extent.width, extent.height, (int)p.swapchain_format, count,
-                mode_name, requested_names[requested_mode],
-                p.hdr_active ? 1 : 0);
+                mode_name, requested_names[requested_mode], p.hdr_mode);
     }
 
     return true;
@@ -2082,12 +2105,12 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
     params->overlay_params[2] = overlay_enabled ? 1.0f : 0.0f;
     params->overlay_params[3] = 0.0f;
 
-    params->hdr_params[0] = g_presenter.hdr_active ? 1.0f : 0.0f;
+    params->hdr_params[0] = g_presenter.hdr_mode != 0 ? 1.0f : 0.0f;
     params->hdr_params[1] = (float)std::max(
         100, xgrid_setting_get(XGRID_SETTING_PRESENT_PAPER_WHITE, nullptr));
     params->hdr_params[2] = (float)std::max(
         400, xgrid_setting_get(XGRID_SETTING_PRESENT_PEAK_WHITE, nullptr));
-    params->hdr_params[3] = 0.0f;
+    params->hdr_params[3] = (float)g_presenter.hdr_mode;
 
     const uint8_t *palette = nv2a_get_dac_palette();
     for (int i = 0; i < 256; i++) {

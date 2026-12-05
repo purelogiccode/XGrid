@@ -231,12 +231,18 @@ public sealed class InputSettingsTests
         {
             HdrPaperWhiteNits = 5000,
             HdrPeakNits = 100,
+            HdrFormat = "dolby",
         };
 
         graphics.Normalize();
 
         Assert.Equal(1000, graphics.HdrPaperWhiteNits);
         Assert.Equal(1000, graphics.HdrPeakNits);
+        Assert.Equal(GraphicsSettings.HdrFormatHdr10, graphics.HdrFormat);
+
+        graphics.HdrFormat = GraphicsSettings.HdrFormatScRgb;
+        graphics.Normalize();
+        Assert.Equal(GraphicsSettings.HdrFormatScRgb, graphics.HdrFormat);
     }
 
     [Fact]
