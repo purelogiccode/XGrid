@@ -257,13 +257,28 @@ public static class XemuLaunchPlan
     /// <returns>The renderer key to write into the core configuration.</returns>
     public static string ResolveRenderer(string renderer, CoreCapabilities? capabilities)
     {
+        return ResolveRenderer(renderer, capabilities, RendererStateStore.Load());
+    }
+
+    /// <summary>
+    /// Returns the renderer the core will actually start, using a supplied
+    /// last-launch state instead of reading it from disk.
+    /// </summary>
+    /// <param name="renderer">Configured renderer key.</param>
+    /// <param name="capabilities">Core capabilities, or null when unknown.</param>
+    /// <param name="state">Last Vulkan launch state, or null when unknown.</param>
+    /// <returns>The renderer key to write into the core configuration.</returns>
+    public static string ResolveRenderer(string renderer, CoreCapabilities? capabilities,
+                                         RendererState? state)
+    {
         if (string.Equals(renderer, GraphicsSettings.RendererAuto,
                           StringComparison.OrdinalIgnoreCase))
         {
-            // The manifest is the only positive signal that this build has
-            // Vulkan. A failed device launch is still caught by the renderer
-            // fallback restart; a persisted success marker can tighten this.
+            // The manifest is the positive signal that this build has Vulkan;
+            // the last device launch is the negative signal. A failed device
+            // launch is also caught by the renderer fallback restart.
             return capabilities?.SupportsVulkan == true
+                   && state?.VulkanFailed != true
                 ? GraphicsSettings.RendererVulkan
                 : GraphicsSettings.RendererOpenGl;
         }

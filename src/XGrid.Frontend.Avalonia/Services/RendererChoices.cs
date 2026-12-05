@@ -49,19 +49,30 @@ public static class RendererChoices
 
     /// <summary>Returns the hint under the renderer row.</summary>
     /// <param name="capabilities">Core capabilities, or null when unknown.</param>
+    /// <param name="state">Last Vulkan launch state, or null when unknown.</param>
     /// <returns>The hint text.</returns>
-    public static string Hint(CoreCapabilities? capabilities)
+    public static string Hint(CoreCapabilities? capabilities, RendererState? state = null)
     {
         if (capabilities is null)
         {
             return "This emulator does not report which renderers it has. Auto uses Vulkan when it starts; a failed device falls back to OpenGL.";
         }
 
-        if (capabilities.SupportsVulkan)
+        if (!capabilities.SupportsVulkan)
         {
-            return "Auto uses Vulkan when this build has it. OpenGL and Vulkan are both built into this emulator.";
+            return "Auto uses OpenGL because this emulator build has no Vulkan renderer.";
         }
 
-        return "Auto uses OpenGL because this emulator build has no Vulkan renderer.";
+        if (state?.VulkanFailed == true)
+        {
+            string reason = string.IsNullOrWhiteSpace(state.Reason)
+                ? "the device did not open"
+                : state.Reason;
+            return "Auto uses OpenGL because the last Vulkan launch failed: "
+                + reason
+                + " Select Vulkan to try it again.";
+        }
+
+        return "Auto uses Vulkan when this build has it. OpenGL and Vulkan are both built into this emulator.";
     }
 }

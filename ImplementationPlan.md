@@ -341,28 +341,27 @@ reused ring and reports its cost. Effort **M**; risk **low**.
 it; OpenGL is the compatibility fallback.
 
 **Current state.** `config_spec.yml` defaults to `OPENGL` and
-`GraphicsSettings.Renderer` defaults to `OpenGL`. `AUTO` is now offered and
-resolves to Vulkan when the core manifest lists it, otherwise OpenGL; a failed
-Vulkan device still restarts with OpenGL. The choice and reason are not
-persisted yet. B11 (MoltenVK sampler cap) and B12 (Linux/macOS anchors) are
-still open.
+`GraphicsSettings.Renderer` defaults to `OpenGL`. `AUTO` resolves to Vulkan when
+the core manifest lists it and the last Vulkan launch for the host did not fail;
+the resolved choice is persisted in `renderer-state.json` and the shell logs the
+reason when AUTO stays on OpenGL. A failed device still restarts with OpenGL.
+B11 (MoltenVK sampler cap) and B12 (Linux/macOS anchors) are still open.
 
-**Status:** `[~]` auto selection is in; persistence, the default switch and the
-matrix remain.
+**Status:** `[~]` auto selection and persistence are in; the default switch and
+the matrix remain.
 
 **Work.**
 
 1. Close B11 and B12.
-2. [~] Add `renderer = auto`: select Vulkan when the manifest lists it and the
+2. [x] Add `renderer = auto`: select Vulkan when the manifest lists it and the
    last Vulkan launch for that host succeeded; otherwise OpenGL. Persist the
-   decision and the reason. The manifest-based selection is in; the persisted
-   success marker and reason event remain.
+   decision and the reason.
 3. Record a ten-title matrix on Windows x64, Linux x64 and macOS arm64:
    boot/2D, 3D, screenshots, save state, recording, disc swap and exit.
 4. Change the defaults in the core config, the shell settings and the settings
    UI. Keep OpenGL as an explicit choice and as the fallback.
-5. Emit one `renderer` event and one toast when the fallback happens, with the
-   core log tail.
+5. [x] Emit one `renderer` event and one toast when the fallback happens, with
+   the core log tail; the shell records the reason for the next AUTO decision.
 
 **Acceptance.** A fresh install uses Vulkan on a capable host; an unsupported
 device falls back once with a clear event; the matrix passes; GL/Vulkan parity

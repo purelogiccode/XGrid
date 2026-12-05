@@ -58,6 +58,10 @@ platform.
 | `-h`, `--help`, `-?` | Print the command-line reference. |
 | `--version` | Print the application version. |
 
+`AUTO` uses Vulkan when the core lists it and the last Vulkan launch for the
+host opened. A failed launch is remembered in `renderer-state.json`, so AUTO
+stays on OpenGL until Vulkan is selected explicitly and succeeds.
+
 A positional argument that ends in `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or
 `.bin` is treated as `--disc` and implies `--autostart`:
 

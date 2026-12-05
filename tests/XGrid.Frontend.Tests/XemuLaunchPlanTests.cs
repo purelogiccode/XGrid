@@ -840,13 +840,28 @@ public sealed class XemuLaunchPlanTests : IDisposable
 
         Assert.Equal(
             GraphicsSettings.RendererVulkan,
-            XemuLaunchPlan.ResolveRenderer(GraphicsSettings.RendererAuto, with));
+            XemuLaunchPlan.ResolveRenderer(
+                GraphicsSettings.RendererAuto, with, RendererState.Unknown));
         Assert.Equal(
             GraphicsSettings.RendererOpenGl,
-            XemuLaunchPlan.ResolveRenderer(GraphicsSettings.RendererAuto, without));
+            XemuLaunchPlan.ResolveRenderer(
+                GraphicsSettings.RendererAuto, without, RendererState.Unknown));
         Assert.Equal(
             GraphicsSettings.RendererOpenGl,
-            XemuLaunchPlan.ResolveRenderer(GraphicsSettings.RendererAuto, null));
+            XemuLaunchPlan.ResolveRenderer(
+                GraphicsSettings.RendererAuto, null, RendererState.Unknown));
+        Assert.Equal(
+            GraphicsSettings.RendererOpenGl,
+            XemuLaunchPlan.ResolveRenderer(
+                GraphicsSettings.RendererAuto,
+                with,
+                new RendererState(true, "device initialization failed")));
+        Assert.Equal(
+            GraphicsSettings.RendererVulkan,
+            XemuLaunchPlan.ResolveRenderer(
+                GraphicsSettings.RendererAuto,
+                with,
+                new RendererState(false, string.Empty)));
     }
 
     public void Dispose()

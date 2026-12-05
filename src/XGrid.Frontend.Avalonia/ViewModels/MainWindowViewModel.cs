@@ -161,6 +161,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>The renderer the active launch asked for.</summary>
     private string _activeRenderer = string.Empty;
 
+    /// <summary>The last Vulkan launch result, loaded from disk.</summary>
+    private RendererState _rendererState = RendererState.Unknown;
+
+    /// <summary>Set once a Vulkan launch reaches the running statistics path.</summary>
+    private bool _vulkanReadyRecorded;
+
     /// <summary>Set before a restart so the next launch uses OpenGL.</summary>
     private bool _restartWithOpenGl;
 
@@ -509,7 +515,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         "Restore slot " + SelectedSaveSlot.ToString(CultureInfo.InvariantCulture) + " (F7)";
 
     private string RendererName => XemuLaunchPlan.ResolveRenderer(
-        _launchOptions.Renderer ?? Config.Graphics.Renderer, _coreCapabilities) switch
+        _launchOptions.Renderer ?? Config.Graphics.Renderer, _coreCapabilities,
+        _rendererState) switch
     {
         GraphicsSettings.RendererVulkan => "Vulkan",
         GraphicsSettings.RendererNull => "Null",
@@ -892,13 +899,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void RefreshCoreCapabilities()
     {
         _coreCapabilities = CoreCapabilities.Read(XemuPaths.FindCore(Config.XemuCorePath));
+        _rendererState = RendererStateStore.Load();
         string requested = _launchOptions.Renderer ?? Config.Graphics.Renderer;
-        string effective = XemuLaunchPlan.ResolveRenderer(requested, _coreCapabilities);
+        string effective = XemuLaunchPlan.ResolveRenderer(
+            requested, _coreCapabilities, _rendererState);
         if (!string.Equals(requested, effective, StringComparison.Ordinal))
         {
-            AddLog(
-                LogLevel.Warning,
-                requested + " is not compiled into this emulator build; " + effective + " is used.");
+            if (string.Equals(requested, GraphicsSettings.RendererAuto,
+                              StringComparison.OrdinalIgnoreCase)
+                && _coreCapabilities?.SupportsVulkan == true
+                && _rendererState.VulkanFailed)
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    "Auto uses OpenGL because the last Vulkan launch failed: "
+                    + _rendererState.Reason
+                    + " Select Vulkan to try it again.");
+            }
+            else
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    requested + " is not compiled into this emulator build; " + effective + " is used.");
+            }
         }
 
         OnPropertyChanged(nameof(RendererLabel));
@@ -1450,6 +1473,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             gameXbeTimestamp: game?.XbeTimestamp ?? 0,
             gameXbeImageSize: game?.XbeImageSize ?? 0);
         _activeRenderer = launch.Renderer;
+        _vulkanReadyRecorded = false;
         FrontendTrace.Write(
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
             + $"diagnostics={launch.DiagnosticOverlay} "
@@ -2364,6 +2388,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (IsRunning && _core.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats))
         {
+            if (!_vulkanReadyRecorded
+                && string.Equals(
+                    _activeRenderer,
+                    GraphicsSettings.RendererVulkan,
+                    StringComparison.Ordinal))
+            {
+                /* The stats tick proves the Vulkan device opened and rendered. */
+                _vulkanReadyRecorded = true;
+                _rendererState = RendererState.Unknown;
+                RendererStateStore.MarkVulkanReady();
+            }
+
             PollTitlePatches(stats.ToCoreStatistics());
             string text = string.Create(
                 CultureInfo.InvariantCulture,
@@ -3776,6 +3812,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (coreEvent.Code == CoreEventCode.RendererFallback
+                && string.Equals(
+                    _activeRenderer,
+                    GraphicsSettings.RendererVulkan,
+                    StringComparison.Ordinal))
+            {
+                /* AUTO must not retry this device on the next launch. */
+                _rendererState = new RendererState(true, coreEvent.Message);
+                RendererStateStore.MarkVulkanFailed(coreEvent.Message);
+                OnPropertyChanged(nameof(RendererLabel));
+            }
+
             LogLevel level = coreEvent.Level switch
             {
                 CoreEventLevel.Error => LogLevel.Error,
@@ -3886,6 +3934,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 if (RendererFallback.ShouldRestartWithOpenGl(
                         _activeRenderer, e.LogTail, e.Uptime))
                 {
+                    /* Record the failure so AUTO starts OpenGL next time. */
+                    _rendererState = new RendererState(true, e.Message);
+                    RendererStateStore.MarkVulkanFailed(e.Message);
                     /*
                      * A Vulkan launch has no GL context to fall back to after
                      * the window exists. Clear the launch marker, then start

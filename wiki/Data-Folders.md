@@ -21,6 +21,7 @@ Override the shell folder with `--data-dir <path>` or
   settings.json
   settings.json.bak
   settings.json.newer
+  renderer-state.json
   covers/
   covers-cache/
   chihiro-cache/
@@ -47,7 +48,9 @@ removed on a clean stop. `xgrid-session.json` records the current automatic
 session generation and its compatibility, so keep it so Quick Resume restores
 the correct generation and checks the core build, title and HDD. `covers-cache/`,
 `chihiro-cache/`, `shader-cache/` and `xemu.toml` are safe to delete and are
-rebuilt. Save states live in the HDD image, or in `xbox_snapshots.qcow2` when
+rebuilt. `renderer-state.json` records the last Vulkan launch result; AUTO stays
+on OpenGL after a failure until Vulkan is selected explicitly or the file is
+removed. Save states live in the HDD image, or in `xbox_snapshots.qcow2` when
 the HDD cannot hold them; a Chihiro launch uses its own snapshot store.
 
 Firmware, HDD images and games are never copied into the data folder. Only their

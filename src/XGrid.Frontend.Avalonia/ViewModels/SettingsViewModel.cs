@@ -644,6 +644,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private IReadOnlyList<KeyedOption> _rendererOptions = [];
     private IReadOnlyList<KeyedOption> _audioBackendOptions = [];
     private CoreCapabilities? _coreCapabilities;
+    private RendererState _rendererState = RendererState.Unknown;
     private bool _loadingAudioSettings;
     private string? _lastAudioBackend;
 
@@ -814,7 +815,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     }
 
     /// <summary>Gets the hint under the renderer row, describing the core's build.</summary>
-    public string RendererHint => RendererChoices.Hint(_coreCapabilities);
+    public string RendererHint => RendererChoices.Hint(_coreCapabilities, _rendererState);
 
     /// <summary>Gets the selectable internal surface scales.</summary>
     public IReadOnlyList<int> SurfaceScaleOptions { get; } = [1, 2, 3, 4, 5, 6, 8];
@@ -2684,6 +2685,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void RefreshRenderers(string? preferredKey = null)
     {
         _coreCapabilities = CoreCapabilities.Read(XemuPaths.FindCore(XemuCorePath));
+        _rendererState = RendererStateStore.Load();
         string selected = preferredKey ?? SelectedRenderer?.Key ?? CoreCapabilities.RendererOpenGl;
         RendererOptions = [.. RendererChoices.Keys(_coreCapabilities).Select(key => new KeyedOption(key, RendererChoices.Label(key)))];
         SelectedRenderer = RendererOptions.FirstOrDefault(

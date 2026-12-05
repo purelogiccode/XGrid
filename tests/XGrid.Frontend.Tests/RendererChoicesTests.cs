@@ -69,6 +69,14 @@ public sealed class RendererChoicesTests : IDisposable
         Assert.Contains("no Vulkan", RendererChoices.Hint(without), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("no Vulkan", RendererChoices.Hint(with), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("falls back", RendererChoices.Hint(null), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "last Vulkan launch failed",
+            RendererChoices.Hint(with, new RendererState(true, "device lost")),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "device lost",
+            RendererChoices.Hint(with, new RendererState(true, "device lost")),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
