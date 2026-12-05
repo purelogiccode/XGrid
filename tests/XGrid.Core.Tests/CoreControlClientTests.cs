@@ -280,13 +280,11 @@ public sealed class CoreControlClientTests : IDisposable
         string portFile = Path.Combine(_root, "control.port");
         byte[] payload = [1, 2, 3, 4, 5, 6, 7, 8];
         byte[] hash = BitConverter.GetBytes(0x12345678u);
-        var received = new ConcurrentQueue<string>();
         using var server = new FakeCoreServer(
             portFile,
             token,
             line =>
             {
-                received.Enqueue(line);
                 if (string.Equals(line, "MEMORY SIZE", StringComparison.Ordinal))
                 {
                     return "OK 67108864";

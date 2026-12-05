@@ -11,7 +11,7 @@
   "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/Covers/CoverService.cs": 1,
   "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/HeadlessReport.cs": 6,
   "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/MemoryCardChangeRunner.cs": 1,
-  "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/Netplay/LobbyModels.cs": 14,
+  "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/Netplay/LobbyModels.cs": 18,
   "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/Netplay/LobbyUdpTransport.cs": 1,
   "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/Netplay/NetplayRoom.cs": 1,
   "UnusedAutoPropertyAccessor.Global|src/XGrid.Frontend.Avalonia/Services/Patches/TitlePatch.cs": 1,

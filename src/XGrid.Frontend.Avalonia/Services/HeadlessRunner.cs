@@ -447,8 +447,7 @@ public static class HeadlessRunner
 
     private static void StepAndWaitForFrame(XemuCoreSession session, XemuDisplaySink sink)
     {
-        ulong before = 0;
-        if (!sink.TryReadCounter(out before)
+        if (!sink.TryReadCounter(out ulong before)
             || session.Playback?.TryStepFrame(out _) != true)
         {
             return;

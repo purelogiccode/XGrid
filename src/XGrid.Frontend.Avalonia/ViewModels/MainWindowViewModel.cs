@@ -4259,10 +4259,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _sessionSavePending = false;
             bool committed = false;
-            string commitProblem = string.Empty;
             if (result.Succeeded)
             {
-                committed = TryCommitSessionSnapshot(runner.Name, out commitProblem);
+                committed = TryCommitSessionSnapshot(runner.Name, out string commitProblem);
                 if (!committed)
                 {
                     AddLog(

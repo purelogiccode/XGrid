@@ -65,7 +65,7 @@ public sealed class SettingsStoreEdgeTests : IDisposable
         string path = Path.Combine(_directory, "settings.json");
         File.WriteAllText(path, """{"RamMb":128}""");
 
-        using (var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             var store = new SettingsStore(_directory);
             EmulatorSettings settings = store.Load();
