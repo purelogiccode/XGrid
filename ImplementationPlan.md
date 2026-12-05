@@ -478,11 +478,10 @@ performance regressions.
 **Current state.** The native CI has warnings, unit/Xbox tests, fuzzing, a
 Linux ASan/UBSan job, a scoped nightly TSan job, C/C++ CodeQL, a nightly
 coverage report, a nightly LTO build, the win-x64 benchmark gate, a
-clang-format ratchet and provenance gates. clang-tidy is not added yet; PGO is
-an optional release experiment.
+clang-format ratchet, a nightly clang-tidy gate and provenance gates. PGO
+remains an optional release experiment.
 
-**Status:** `[~]` the ASan/UBSan, scoped TSan, CodeQL, coverage, LTO, benchmark
-and clang-format gates are in; clang-tidy remains.
+**Status:** `[x]` the native hardening gate set is in place.
 
 **Work.**
 
@@ -493,9 +492,8 @@ and clang-format gates are in; clang-tidy remains.
    event-ring stress tests.
 3. [x] Add C/C++ CodeQL with a manual or build-mode-none extraction and path
    filters to first-party code; run it weekly and on native changes.
-4. [~] Add `clang-format` and `clang-tidy` gates for `xgrid-core/` and the
-   touched `ui/xemu*` files, with an accepted-findings baseline. The
-   clang-format new-file ratchet is in; clang-tidy remains.
+4. [x] Add `clang-format` and `clang-tidy` gates for `xgrid-core/` and the
+   touched `ui/xemu*` files, with an accepted-findings baseline.
 5. [x] Add native coverage (`llvm-cov`/gcov) for the native unit tests; report
    first, gate later.
 6. [x] Add LTO release builds, an optional PGO profile and the fixed-scene
@@ -952,8 +950,8 @@ one logical change with tests, docs and provenance.
 11. [x] Add ASan/UBSan and the short fuzz pass to CI (§3.8, step 1).
 12. [x] Add the scoped TSan job (§3.8, step 2).
 13. [x] Add C/C++ CodeQL (§3.8, step 3).
-14. [~] Add the format/tidy gate and the native coverage report (§3.8,
-   steps 4-5). Coverage is reported nightly; the format/tidy baseline remains.
+14. [x] Add the format/tidy gate and the native coverage report (§3.8,
+   steps 4-5).
 15. [x] Add LTO and the benchmark budget (§3.8, step 6). LTO is built and
    tested nightly, and the benchmark gate applies the win-x64 baseline; PGO
    remains optional.

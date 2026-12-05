@@ -486,11 +486,10 @@ static void http_connection(http_socket_t fd)
                                     "X-XGrid-Token");
     if (authorization != NULL) {
         g_strlcpy(request.token, authorization, sizeof(request.token));
-        g_free(authorization);
     } else if (xgrid_token != NULL) {
         g_strlcpy(request.token, xgrid_token, sizeof(request.token));
-        g_free(xgrid_token);
     }
+    g_free(authorization);
     g_free(xgrid_token);
 
     if (!http_authorized(&request)) {

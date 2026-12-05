@@ -229,6 +229,41 @@ jobs:
         run: bash scripts/native-format-check.sh
 
   # ---------------------------------------------------------------------------
+  # Scoped clang-tidy gate. Nightly and manual only: it needs a full compile
+  # database and is slower than the format ratchet.
+  # ---------------------------------------------------------------------------
+  native-tidy:
+    name: Native clang-tidy (Linux)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the core
+        run: bash scripts/build-native-xemu.sh -j"$(nproc)"
+
+      - name: Install clang-tidy
+        run: python3 -m pip install --target wt-data/clang-tidy clang-tidy==23.1.6
+
+      - name: Run the scoped gate
+        run: |
+          set -o pipefail
+          python3 .github/scripts/clang_tidy_gate.py \
+            --build xemu/build \
+            --clang-tidy wt-data/clang-tidy/clang_tidy/data/bin/clang-tidy \
+            2>&1 | tee wt-data/native-tidy.log
+
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-tidy-log
+          path: wt-data/native-tidy.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
   # Native core with AddressSanitizer and UndefinedBehaviorSanitizer on the
   # Linux runner. Vulkan is disabled so the job covers the portable core, the
   # control/media parsers and the fuzz harness without driver or GPU subproject

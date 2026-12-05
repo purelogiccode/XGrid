@@ -60,6 +60,8 @@ manual dispatch:
   `-audio-drivers` probe.
 - Native format ratchet: new `xgrid-core` and `ui/xemu*` files must be
   clang-format clean; existing files are listed in the baseline.
+- Nightly clang-tidy gate over the first-party native files with an accepted
+  findings baseline.
 - Native ASan/UBSan build on Linux with the portable core and the short fuzz
   pass; the logs are uploaded with the job.
 - Scoped TSan gate on Linux for the shared input section, seqlock/rumble,
@@ -357,8 +359,24 @@ XGRID_CLANG_FORMAT=wt-data/clang-format/clang_format/data/bin/clang-format \
 `.github/scripts/clang-format-baseline.txt` accepts the files that predate the
 gate. New files under `xemu/xgrid-core` (excluding `thirdparty`) and `ui/xemu*`
 must be clean. Format a baseline file and remove it from the list to tighten the
-gate; `--write` accepts the current file set in a reviewed change. clang-tidy
-has not been added yet.
+gate; `--write` accepts the current file set in a reviewed change.
+
+The nightly clang-tidy gate runs the clang static analyzer checks over the same
+files and accepts the current report in
+`.github/scripts/clang-tidy-baseline.json`:
+
+```bash
+python3 -m pip install --target wt-data/clang-tidy clang-tidy==23.1.6
+python3 .github/scripts/clang_tidy_gate.py \
+  --build xemu/build \
+  --clang-tidy wt-data/clang-tidy/clang_tidy/data/bin/clang-tidy
+```
+
+It needs a normal native build for `compile_commands.json`. Files without a
+compile command (platform-only or no-Vulkan stubs) are skipped. The baseline
+counts accepted findings per file and check; a count may not grow. Use
+`--write` to accept the current report in a reviewed change. The gate found the
+HTTP token double free, which is fixed.
 The two scripts keep the same test list; add a new native test to both.
 
 `test-xgrid-fuzz`, `test-xgrid-fuzz-block` and `test-xgrid-control-parse` are

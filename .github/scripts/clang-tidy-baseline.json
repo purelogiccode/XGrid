@@ -1,0 +1,11 @@
+{
+  "xemu/ui/xemu-os-utils-linux.c|clang-analyzer-optin.portability.UnixAPI": 1,
+  "xemu/ui/xemu-os-utils-linux.c|clang-analyzer-security.ArrayBound": 1,
+  "xemu/ui/xemu-os-utils-linux.c|clang-analyzer-unix.Stream": 1,
+  "xemu/ui/xemu-os-utils.h|clang-analyzer-deadcode.DeadStores": 1,
+  "xemu/ui/xemu-snapshots.c|clang-analyzer-deadcode.DeadStores": 1,
+  "xemu/ui/xemu.c|clang-analyzer-deadcode.DeadStores": 2,
+  "xemu/xgrid-core/block/xgridzar.c|clang-analyzer-security.ArrayBound": 2,
+  "xemu/xgrid-core/diagnostics/xgrid-crash.c|clang-analyzer-core.NullDereference": 1,
+  "xemu/xgrid-core/media/xgrid-media-block.c|clang-analyzer-optin.core.EnumCastOutOfRange": 1
+}
