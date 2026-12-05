@@ -419,11 +419,13 @@ toggle. HDR output is selectable as 10-bit HDR10 (BT.2020 PQ) or 16-bit scRGB
 display's advanced-colour state on Windows and falls back to the other HDR
 format or to SDR. The monitor refresh rate comes from SDL's current display mode
 and is reported in `STATS` together with the active presentation and HDR modes.
-Explicit `VK_KHR_present_wait` pacing and the HDR title matrix remain.
+VRR uses `VK_KHR_present_wait`/`present_id` when available to keep two frames in
+flight, with a bounded timeout and driver-paced fallback. The HDR title matrix
+remains.
 
 **Status:** `[~]` explicit presentation modes, HDR10/scRGB output with a safe SDR
-fallback and the refresh-rate readout are in; present-wait pacing and the HDR
-matrix remain.
+fallback, the refresh-rate readout and present-wait VRR pacing are in; the HDR
+matrix remains.
 
 **Work.**
 
@@ -433,10 +435,10 @@ matrix remain.
 2. [x] Vulkan: query `VK_EXT_swapchain_colorspace`, select HDR10 ST2084 or extended
    sRGB linear, create a 10-bit or 16-bit swapchain and tone-map in the final
    blit. Fall back to SDR when the surface/format is unavailable.
-3. [~] VRR: use `VK_KHR_present_wait`/`present_id` where available, expose the
+3. [x] VRR: use `VK_KHR_present_wait`/`present_id` where available, expose the
    display refresh rate, and define how VRR interacts with the presentation
-   frame limit. The explicit VRR mode, driver-paced immediate presentation and
-   SDL refresh-rate readout are in; the present-wait pacing remains.
+   frame limit. The explicit VRR mode, driver-paced immediate presentation,
+   SDL refresh-rate readout and present-wait two-frame gate are in.
 4. [x] Captures: tone-map to SDR for screenshots and recording by default; HDR
    capture is a later option. Captures read the SDR display image before the
    swapchain encode.
@@ -673,8 +675,8 @@ Remaining work:
 - [ ] **Vulkan default** (§3.3).
 - [ ] **Async pipeline compilation** (§3.4).
 - [~] **HDR and VRR** (§3.5): explicit presentation modes, HDR10/scRGB output
-  with paper/peak controls and the refresh-rate readout are in; present-wait
-  pacing and the HDR matrix remain.
+  with paper/peak controls, the refresh-rate readout and present-wait VRR
+  pacing are in; the HDR matrix remains.
 
 Do not advertise Vulkan as a fully independent backend until the macOS
 portability gaps and the deterministic parity scene pass.

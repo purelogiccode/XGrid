@@ -717,6 +717,10 @@ struct Presenter {
     std::atomic<int> hdr_mode{0};
     /* Resolved present.mode: 1 vsync, 2 mailbox, 3 immediate, 4 VRR. */
     std::atomic<uint32_t> requested_mode{0};
+    bool present_id_supported = false;
+    bool present_wait_supported = false;
+    uint64_t present_id = 0;
+    uint32_t present_wait_failures = 0;
     VkExtent2D extent = { 0, 0 };
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     std::vector<VkImage> images;
@@ -1218,6 +1222,9 @@ void destroy_overlay_resources()
 
 void destroy_render_targets()
 {
+    g_presenter.present_id = 0;
+    g_presenter.present_wait_failures = 0;
+
     for (VkFramebuffer framebuffer : g_presenter.framebuffers) {
         vkDestroyFramebuffer(g_presenter.device, framebuffer, nullptr);
     }
@@ -1385,6 +1392,8 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
                   ? static_cast<VkQueue>(info->present_queue)
                   : static_cast<VkQueue>(info->queue);
     p.queue_family = info->queue_family;
+    p.present_id_supported = info->present_id_supported != 0;
+    p.present_wait_supported = info->present_wait_supported != 0;
 
     VkCommandPoolCreateInfo pool_info = {};
     pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -1620,6 +1629,45 @@ bool wait_display_fence(const XGridFrameSurface *frame)
         return false;
     }
     return true;
+}
+
+/*
+ * VRR is driver-paced, but keep at most two frames in flight so the CPU does
+ * not run ahead of the display. The wait is optional and bounded; after three
+ * timeouts the presenter falls back to the driver's own pacing.
+ */
+VkResult wait_for_present(void)
+{
+    Presenter &p = g_presenter;
+
+    if (!p.present_wait_supported || p.requested_mode.load() != 4 ||
+        p.present_wait_failures >= 3 || p.present_id <= 1) {
+        return VK_SUCCESS;
+    }
+
+    VkResult result = vkWaitForPresentKHR(p.device, p.swapchain,
+                                          p.present_id - 1, 100000000);
+    if (result == VK_SUCCESS) {
+        return result;
+    }
+    if (result == VK_TIMEOUT) {
+        p.present_wait_failures++;
+        if (p.present_wait_failures == 3) {
+            fprintf(stderr, "[vk present] present wait timed out; using "
+                            "driver pacing\n");
+        }
+        return VK_SUCCESS;
+    }
+    if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+        return result;
+    }
+
+    p.present_wait_failures++;
+    if (p.present_wait_failures == 3) {
+        fprintf(stderr, "[vk present] present wait failed; using driver "
+                        "pacing\n");
+    }
+    return VK_SUCCESS;
 }
 
 bool ensure_fsr_target(uint32_t width, uint32_t height)
@@ -2072,9 +2120,10 @@ bool ensure_swapchain(int width, int height)
 
         p.logged_swapchain = true;
         fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
-                        "mode=%s requested=%s hdr=%d\n",
+                        "mode=%s requested=%s hdr=%d wait=%d\n",
                 extent.width, extent.height, (int)p.swapchain_format, count,
-                mode_name, requested_names[requested_mode], p.hdr_mode.load());
+                mode_name, requested_names[requested_mode], p.hdr_mode.load(),
+                p.present_wait_supported && requested_mode == 4 ? 1 : 0);
     }
 
     return true;
@@ -2711,6 +2760,11 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     }
     vkResetFences(p.device, 1, &p.fence);
 
+    if (wait_for_present() == VK_ERROR_OUT_OF_DATE_KHR) {
+        destroy_render_targets();
+        return ensure_swapchain(width, height);
+    }
+
     uint32_t image_index = 0;
     VkResult acquire = vkAcquireNextImageKHR(
         p.device, p.swapchain, UINT64_MAX, p.image_available, VK_NULL_HANDLE,
@@ -2784,6 +2838,16 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     present.swapchainCount = 1;
     present.pSwapchains = &p.swapchain;
     present.pImageIndices = &image_index;
+
+    uint64_t present_id_value = 0;
+    VkPresentIdKHR present_id = {};
+    if (p.present_id_supported) {
+        present_id_value = ++p.present_id;
+        present_id.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
+        present_id.swapchainCount = 1;
+        present_id.pPresentIds = &present_id_value;
+        present.pNext = &present_id;
+    }
 
     xemu_vk_queue_lock();
     result = vkQueuePresentKHR(p.queue, &present);

@@ -19,8 +19,8 @@
 /** Frame surface layout version. Version 2 adds the Vulkan description. */
 #define XGRID_FRAME_SURFACE_VERSION 2u
 
-/** Vulkan frame description version. */
-#define XGRID_VULKAN_FRAME_INFO_VERSION 1u
+/** Vulkan frame description version. Version 2 adds present-wait support. */
+#define XGRID_VULKAN_FRAME_INFO_VERSION 2u
 
 /** Image layout of a published Vulkan frame. */
 typedef enum XGridFrameLayout {
@@ -54,6 +54,10 @@ typedef struct XGridVulkanFrameInfo {
     void *queue;
     /** Optional second queue for presentation, or NULL to share @c queue. */
     void *present_queue;
+    /** VK_KHR_present_id is enabled on the device. */
+    uint32_t present_id_supported;
+    /** VK_KHR_present_wait is enabled on the device. */
+    uint32_t present_wait_supported;
 } XGridVulkanFrameInfo;
 
 /** The native object behind a frame surface. */

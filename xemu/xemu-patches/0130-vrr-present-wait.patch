@@ -1,0 +1,221 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/display.c b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+index 492f907f..95645958 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -1143,6 +1143,8 @@ static void update_frame_info(PGRAPHState *pg)
+     info->device = r->device;
+     info->queue = r->queue;
+     info->present_queue = r->present_queue_ready ? r->present_queue : NULL;
++    info->present_id_supported = r->present_id_extension_enabled ? 1 : 0;
++    info->present_wait_supported = r->present_wait_extension_enabled ? 1 : 0;
+ }
+ 
+ bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+index 14b254c0..6eab1167 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -411,6 +411,21 @@ static void add_optional_device_extension_names(
+     r->memory_budget_extension_enabled = add_extension_if_available(
+         available_extensions, enabled_extension_names,
+         VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
++
++    if (xemu_vk_present_requested() &&
++        is_extension_available(available_extensions,
++                               VK_KHR_PRESENT_ID_EXTENSION_NAME)) {
++        const char *present_id = VK_KHR_PRESENT_ID_EXTENSION_NAME;
++        g_array_append_val(enabled_extension_names, present_id);
++        r->present_id_extension_enabled = true;
++
++        if (is_extension_available(available_extensions,
++                                   VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
++            const char *present_wait = VK_KHR_PRESENT_WAIT_EXTENSION_NAME;
++            g_array_append_val(enabled_extension_names, present_wait);
++            r->present_wait_extension_enabled = true;
++        }
++    }
+ }
+ 
+ static bool check_device_support_required_extensions(VkPhysicalDevice device)
+@@ -701,6 +716,46 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+ 
+     void *next_struct = NULL;
+ 
++    if (r->present_id_extension_enabled) {
++        VkPhysicalDevicePresentIdFeaturesKHR available_id = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR,
++        };
++        VkPhysicalDevicePresentWaitFeaturesKHR available_wait = {
++            .sType =
++                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR,
++            .pNext = &available_id,
++        };
++        VkPhysicalDeviceFeatures2 features2 = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
++            .pNext = &available_wait,
++        };
++
++        vkGetPhysicalDeviceFeatures2(r->physical_device, &features2);
++        if (!available_id.presentId) {
++            r->present_id_extension_enabled = false;
++            r->present_wait_extension_enabled = false;
++        } else if (!available_wait.presentWait) {
++            r->present_wait_extension_enabled = false;
++        }
++    }
++
++    VkPhysicalDevicePresentIdFeaturesKHR present_id_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR,
++        .presentId = VK_TRUE,
++    };
++    VkPhysicalDevicePresentWaitFeaturesKHR present_wait_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR,
++        .presentWait = VK_TRUE,
++    };
++    if (r->present_wait_extension_enabled) {
++        present_wait_features.pNext = next_struct;
++        next_struct = &present_wait_features;
++    }
++    if (r->present_id_extension_enabled) {
++        present_id_features.pNext = next_struct;
++        next_struct = &present_id_features;
++    }
++
+     r->shader_demote_to_helper_invocation = false;
+ #ifdef VK_API_VERSION_1_3
+     /*
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 90bcf5b3..407943aa 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -336,6 +336,8 @@ typedef struct PGRAPHVkState {
+     bool debug_utils_extension_enabled;
+     bool custom_border_color_extension_enabled;
+     bool memory_budget_extension_enabled;
++    bool present_id_extension_enabled;
++    bool present_wait_extension_enabled;
+     /*
+      * True when VkImageViewCreateInfo::components may remap texture
+      * components. VK_KHR_portability_subset can report this as unsupported;
+diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
+index 5603c940..6eb49750 100644
+--- a/xemu/ui/xemu-vk-present.cc
++++ b/xemu/ui/xemu-vk-present.cc
+@@ -717,6 +717,10 @@ struct Presenter {
+     std::atomic<int> hdr_mode{0};
+     /* Resolved present.mode: 1 vsync, 2 mailbox, 3 immediate, 4 VRR. */
+     std::atomic<uint32_t> requested_mode{0};
++    bool present_id_supported = false;
++    bool present_wait_supported = false;
++    uint64_t present_id = 0;
++    uint32_t present_wait_failures = 0;
+     VkExtent2D extent = { 0, 0 };
+     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
+     std::vector<VkImage> images;
+@@ -1218,6 +1222,9 @@ void destroy_overlay_resources()
+ 
+ void destroy_render_targets()
+ {
++    g_presenter.present_id = 0;
++    g_presenter.present_wait_failures = 0;
++
+     for (VkFramebuffer framebuffer : g_presenter.framebuffers) {
+         vkDestroyFramebuffer(g_presenter.device, framebuffer, nullptr);
+     }
+@@ -1385,6 +1392,8 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
+                   ? static_cast<VkQueue>(info->present_queue)
+                   : static_cast<VkQueue>(info->queue);
+     p.queue_family = info->queue_family;
++    p.present_id_supported = info->present_id_supported != 0;
++    p.present_wait_supported = info->present_wait_supported != 0;
+ 
+     VkCommandPoolCreateInfo pool_info = {};
+     pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+@@ -1622,6 +1631,45 @@ bool wait_display_fence(const XGridFrameSurface *frame)
+     return true;
+ }
+ 
++/*
++ * VRR is driver-paced, but keep at most two frames in flight so the CPU does
++ * not run ahead of the display. The wait is optional and bounded; after three
++ * timeouts the presenter falls back to the driver's own pacing.
++ */
++VkResult wait_for_present(void)
++{
++    Presenter &p = g_presenter;
++
++    if (!p.present_wait_supported || p.requested_mode.load() != 4 ||
++        p.present_wait_failures >= 3 || p.present_id <= 1) {
++        return VK_SUCCESS;
++    }
++
++    VkResult result = vkWaitForPresentKHR(p.device, p.swapchain,
++                                          p.present_id - 1, 100000000);
++    if (result == VK_SUCCESS) {
++        return result;
++    }
++    if (result == VK_TIMEOUT) {
++        p.present_wait_failures++;
++        if (p.present_wait_failures == 3) {
++            fprintf(stderr, "[vk present] present wait timed out; using "
++                            "driver pacing\n");
++        }
++        return VK_SUCCESS;
++    }
++    if (result == VK_ERROR_OUT_OF_DATE_KHR) {
++        return result;
++    }
++
++    p.present_wait_failures++;
++    if (p.present_wait_failures == 3) {
++        fprintf(stderr, "[vk present] present wait failed; using driver "
++                        "pacing\n");
++    }
++    return VK_SUCCESS;
++}
++
+ bool ensure_fsr_target(uint32_t width, uint32_t height)
+ {
+     Presenter &p = g_presenter;
+@@ -2072,9 +2120,10 @@ bool ensure_swapchain(int width, int height)
+ 
+         p.logged_swapchain = true;
+         fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
+-                        "mode=%s requested=%s hdr=%d\n",
++                        "mode=%s requested=%s hdr=%d wait=%d\n",
+                 extent.width, extent.height, (int)p.swapchain_format, count,
+-                mode_name, requested_names[requested_mode], p.hdr_mode.load());
++                mode_name, requested_names[requested_mode], p.hdr_mode.load(),
++                p.present_wait_supported && requested_mode == 4 ? 1 : 0);
+     }
+ 
+     return true;
+@@ -2711,6 +2760,11 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+     }
+     vkResetFences(p.device, 1, &p.fence);
+ 
++    if (wait_for_present() == VK_ERROR_OUT_OF_DATE_KHR) {
++        destroy_render_targets();
++        return ensure_swapchain(width, height);
++    }
++
+     uint32_t image_index = 0;
+     VkResult acquire = vkAcquireNextImageKHR(
+         p.device, p.swapchain, UINT64_MAX, p.image_available, VK_NULL_HANDLE,
+@@ -2785,6 +2839,16 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+     present.pSwapchains = &p.swapchain;
+     present.pImageIndices = &image_index;
+ 
++    uint64_t present_id_value = 0;
++    VkPresentIdKHR present_id = {};
++    if (p.present_id_supported) {
++        present_id_value = ++p.present_id;
++        present_id.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
++        present_id.swapchainCount = 1;
++        present_id.pPresentIds = &present_id_value;
++        present.pNext = &present_id;
++    }
++
+     xemu_vk_queue_lock();
+     result = vkQueuePresentKHR(p.queue, &present);
+     xemu_vk_queue_unlock();

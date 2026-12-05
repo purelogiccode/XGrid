@@ -87,7 +87,9 @@ scRGB (`2`, 16-bit linear with an 80-nit reference); the older `present.hdr`
 boolean is an alias for HDR10. A surface without a matching format falls back to
 the other HDR format or SDR and logs the reason. On Windows the requested mode
 must also be enabled in the desktop's advanced-colour state for the monitor that
-owns the game window.
+owns the game window. In VRR mode the presenter enables `VK_KHR_present_id` and
+`VK_KHR_present_wait` when available and keeps at most two frames in flight; a
+100 ms wait timeout falls back to the driver's own pacing.
 
 ### Recording and instant replay
 

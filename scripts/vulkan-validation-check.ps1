@@ -8,9 +8,12 @@
 # Usage:
 #   pwsh -File scripts/vulkan-validation-check.ps1
 #   pwsh -File scripts/vulkan-validation-check.ps1 -Disc D:\Games\Halo.iso
+#   pwsh -File scripts/vulkan-validation-check.ps1 -Disc D:\Games\Halo.iso -PresentMode vrr
 param(
     [string]$Disc = '',
     [int]$Seconds = 30,
+    [ValidateSet('auto', 'vsync', 'mailbox', 'immediate', 'vrr')]
+    [string]$PresentMode = 'auto',
     [string]$FirmwareDir = 'data/xemu',
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$Core = 'xemu/dist/XGridCore.exe',
@@ -110,6 +113,9 @@ $stderr = Join-Path $work 'stderr.log'
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $work 'XGridCore.exe'
 $psi.Arguments = '-config_path "' + $configPath + '"'
+if ($PresentMode -ne 'auto') {
+    $psi.Arguments += ' -xgrid-config present.mode=' + $PresentMode
+}
 $psi.WorkingDirectory = $work
 $psi.UseShellExecute = $false
 $psi.RedirectStandardOutput = $true

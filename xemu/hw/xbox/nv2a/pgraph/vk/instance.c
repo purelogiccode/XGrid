@@ -411,6 +411,21 @@ static void add_optional_device_extension_names(
     r->memory_budget_extension_enabled = add_extension_if_available(
         available_extensions, enabled_extension_names,
         VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+
+    if (xemu_vk_present_requested() &&
+        is_extension_available(available_extensions,
+                               VK_KHR_PRESENT_ID_EXTENSION_NAME)) {
+        const char *present_id = VK_KHR_PRESENT_ID_EXTENSION_NAME;
+        g_array_append_val(enabled_extension_names, present_id);
+        r->present_id_extension_enabled = true;
+
+        if (is_extension_available(available_extensions,
+                                   VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
+            const char *present_wait = VK_KHR_PRESENT_WAIT_EXTENSION_NAME;
+            g_array_append_val(enabled_extension_names, present_wait);
+            r->present_wait_extension_enabled = true;
+        }
+    }
 }
 
 static bool check_device_support_required_extensions(VkPhysicalDevice device)
@@ -700,6 +715,46 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     }
 
     void *next_struct = NULL;
+
+    if (r->present_id_extension_enabled) {
+        VkPhysicalDevicePresentIdFeaturesKHR available_id = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR,
+        };
+        VkPhysicalDevicePresentWaitFeaturesKHR available_wait = {
+            .sType =
+                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR,
+            .pNext = &available_id,
+        };
+        VkPhysicalDeviceFeatures2 features2 = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+            .pNext = &available_wait,
+        };
+
+        vkGetPhysicalDeviceFeatures2(r->physical_device, &features2);
+        if (!available_id.presentId) {
+            r->present_id_extension_enabled = false;
+            r->present_wait_extension_enabled = false;
+        } else if (!available_wait.presentWait) {
+            r->present_wait_extension_enabled = false;
+        }
+    }
+
+    VkPhysicalDevicePresentIdFeaturesKHR present_id_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR,
+        .presentId = VK_TRUE,
+    };
+    VkPhysicalDevicePresentWaitFeaturesKHR present_wait_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR,
+        .presentWait = VK_TRUE,
+    };
+    if (r->present_wait_extension_enabled) {
+        present_wait_features.pNext = next_struct;
+        next_struct = &present_wait_features;
+    }
+    if (r->present_id_extension_enabled) {
+        present_id_features.pNext = next_struct;
+        next_struct = &present_id_features;
+    }
 
     r->shader_demote_to_helper_invocation = false;
 #ifdef VK_API_VERSION_1_3

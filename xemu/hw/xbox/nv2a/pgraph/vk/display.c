@@ -1143,6 +1143,8 @@ static void update_frame_info(PGRAPHState *pg)
     info->device = r->device;
     info->queue = r->queue;
     info->present_queue = r->present_queue_ready ? r->present_queue : NULL;
+    info->present_id_supported = r->present_id_extension_enabled ? 1 : 0;
+    info->present_wait_supported = r->present_wait_extension_enabled ? 1 : 0;
 }
 
 bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)

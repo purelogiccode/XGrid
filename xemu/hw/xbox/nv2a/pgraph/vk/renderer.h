@@ -336,6 +336,8 @@ typedef struct PGRAPHVkState {
     bool debug_utils_extension_enabled;
     bool custom_border_color_extension_enabled;
     bool memory_budget_extension_enabled;
+    bool present_id_extension_enabled;
+    bool present_wait_extension_enabled;
     /*
      * True when VkImageViewCreateInfo::components may remap texture
      * components. VK_KHR_portability_subset can report this as unsupported;
