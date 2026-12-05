@@ -10,7 +10,7 @@ public sealed class ExtendedCoreStatisticsTests
     [Fact]
     public void LayoutMatchesTheNativeSnapshot()
     {
-        Assert.Equal(152, Marshal.SizeOf<ExtendedCoreStatistics>());
+        Assert.Equal(160, Marshal.SizeOf<ExtendedCoreStatistics>());
         Assert.Equal(0, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.StructSize)).ToInt32());
         Assert.Equal(8, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameCount)).ToInt32());
         Assert.Equal(56, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioUnderruns)).ToInt32());
@@ -21,6 +21,8 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal(136, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.Reserved)).ToInt32());
         Assert.Equal(140, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.ShaderCompileMicroseconds)).ToInt32());
         Assert.Equal(144, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PipelineCompileMicroseconds)).ToInt32());
+        Assert.Equal(148, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.RecordQueueDepth)).ToInt32());
+        Assert.Equal(152, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.RecordDroppedFrames)).ToInt32());
     }
 
     [Fact]

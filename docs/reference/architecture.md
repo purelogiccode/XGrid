@@ -51,7 +51,7 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
-| `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and the instant-replay ring. |
+| `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks, the instant-replay ring and one bounded encode worker. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 JPEG encoder (public domain or MIT), used by the AVI fallback. |
@@ -240,9 +240,10 @@ uint64 audio_underruns
 The extended tail adds p50/p95/p99 and maximum guest frame times, a
 p99-derived 1% low, present-late count and worst lateness, the last capture
 path's total/readback/encode time, the last GL shader/program compile and
-Vulkan pipeline creation time, and the last completed frame's texture-upload,
-surface download/upload, surface-to-texture fallback, shader-generation,
-pipeline-bind and inline-draw counters.
+Vulkan pipeline creation time, the recording encode queue depth and dropped
+frames, and the last completed frame's texture-upload, surface
+download/upload, surface-to-texture fallback, shader-generation, pipeline-bind
+and inline-draw counters.
 
 The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it

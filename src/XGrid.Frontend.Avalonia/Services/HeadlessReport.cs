@@ -100,6 +100,12 @@ public sealed record HeadlessReport
     /// <summary>Gets the last Vulkan pipeline creation in milliseconds, or null on an older core.</summary>
     public double? PipelineCompileMs { get; init; }
 
+    /// <summary>Gets the frames waiting for the recording encode worker.</summary>
+    public uint? RecordQueueDepth { get; init; }
+
+    /// <summary>Gets the frames dropped because the recording queue was full.</summary>
+    public uint? RecordDroppedFrames { get; init; }
+
     /// <summary>Gets texture uploads in the last completed guest frame.</summary>
     public uint? TextureUploads { get; init; }
 
@@ -186,6 +192,13 @@ public sealed record HeadlessReport
                 "xgrid: compile shader=" + shaderCompile.ToString("0.00", CultureInfo.InvariantCulture)
                 + "ms pipeline=" + (PipelineCompileMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
                 + "ms");
+        }
+
+        if (RecordQueueDepth is { } recordDepth)
+        {
+            lines.Add(
+                "xgrid: record queue=" + recordDepth.ToString(CultureInfo.InvariantCulture)
+                + " dropped=" + (RecordDroppedFrames ?? 0).ToString(CultureInfo.InvariantCulture));
         }
 
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;

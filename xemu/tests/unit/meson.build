@@ -284,6 +284,19 @@ endforeach
 # Recording containers are tested separately so the MP4 encoder stays
 # optional and the AVI fallback is always covered by a test binary.
 record_test = files('test-xgrid-record.c')
+record_queue_test = executable(
+  'test-xgrid-record-queue',
+  files(
+    'test-xgrid-record-queue.c',
+    '../../xgrid-core/record/xgrid-record-queue.c',
+  ),
+  dependencies: [qemuutil],
+)
+test('test-xgrid-record-queue', record_queue_test,
+     args: ['--tap', '-k'],
+     protocol: 'tap',
+     timeout: 60,
+     suite: ['unit'])
 stb_image_write_include = include_directories(
   '../../xgrid-core/thirdparty/stb_image_write',
 )
@@ -291,6 +304,7 @@ record_avi = executable(
   'test-xgrid-record-avi',
   record_test + files(
     '../../xgrid-core/record/xgrid-record-avi.c',
+    '../../xgrid-core/record/xgrid-record-queue.c',
     '../../xgrid-core/record/stb_image_write_impl.c',
   ),
   include_directories: [stb_image_write_include],
@@ -310,6 +324,7 @@ if x264_test.found()
     record_test + files(
       '../../xgrid-core/record/xgrid-mp4.c',
       '../../xgrid-core/record/xgrid-record-mp4.c',
+      '../../xgrid-core/record/xgrid-record-queue.c',
     ),
     dependencies: [qemuutil, libm, x264_test],
   )

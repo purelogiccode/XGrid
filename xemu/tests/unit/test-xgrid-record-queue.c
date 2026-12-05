@@ -1,0 +1,146 @@
+/*
+ * XGrid recording encode queue tests.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * The queue is process-wide, so this binary uses one callback and resets the
+ * queue between cases. The blocking mode fills the queue deterministically to
+ * exercise the drop path.
+ */
+
+#include "qemu/osdep.h"
+
+#include "xgrid-core/record/xgrid-record-queue.h"
+
+static GMutex test_lock;
+static GCond test_cond;
+static bool block_encode;
+static int encoded_count;
+static int64_t encoded_pts[128];
+static int order_errors;
+
+static bool encode_frame(void *opaque, const uint8_t *rgb, int source_width,
+                         int width, int height, int64_t pts_us, int64_t now_us,
+                         bool live_due, bool replay_due)
+{
+    (void)opaque;
+    (void)rgb;
+    (void)now_us;
+    (void)live_due;
+    (void)replay_due;
+
+    g_mutex_lock(&test_lock);
+    while (block_encode) {
+        g_cond_wait(&test_cond, &test_lock);
+    }
+    if (source_width != width || width != 2 || height != 2 ||
+        encoded_count >= (int)G_N_ELEMENTS(encoded_pts)) {
+        order_errors++;
+    } else {
+        encoded_pts[encoded_count] = pts_us;
+        encoded_count++;
+    }
+    g_mutex_unlock(&test_lock);
+    return true;
+}
+
+static void reset_counters(void)
+{
+    g_mutex_lock(&test_lock);
+    block_encode = false;
+    encoded_count = 0;
+    order_errors = 0;
+    memset(encoded_pts, 0, sizeof(encoded_pts));
+    g_cond_broadcast(&test_cond);
+    g_mutex_unlock(&test_lock);
+}
+
+static void push_frames(XGridRecordQueue *queue, int count)
+{
+    uint8_t rgb[2 * 2 * 3] = { 0 };
+
+    for (int i = 0; i < count; i++) {
+        (void)xgrid_record_queue_push(queue, rgb, 2, 2, 2, (int64_t)i * 1000, 0,
+                                      true, false);
+    }
+}
+
+static void test_order(void)
+{
+    XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
+    uint32_t depth = 0;
+
+    reset_counters();
+    xgrid_record_queue_reset(queue);
+    push_frames(queue, 8);
+    xgrid_record_queue_drain(queue);
+
+    g_assert_cmpint(encoded_count, ==, 8);
+    g_assert_cmpint(order_errors, ==, 0);
+    for (int i = 0; i < encoded_count; i++) {
+        g_assert_cmpint(encoded_pts[i], ==, (int64_t)i * 1000);
+    }
+    xgrid_record_queue_stats(queue, &depth, NULL);
+    g_assert_cmpuint(depth, ==, 0);
+}
+
+static void test_drop_when_full(void)
+{
+    XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
+    uint32_t depth = 0;
+    uint64_t dropped = 0;
+
+    reset_counters();
+    xgrid_record_queue_reset(queue);
+
+    g_mutex_lock(&test_lock);
+    block_encode = true;
+    g_mutex_unlock(&test_lock);
+
+    /*
+     * One frame may already be in the worker when the queue fills, so at most
+     * capacity + 1 of these are accepted. Push enough to make a drop certain.
+     */
+    push_frames(queue, 80);
+
+    g_mutex_lock(&test_lock);
+    block_encode = false;
+    g_cond_broadcast(&test_cond);
+    g_mutex_unlock(&test_lock);
+
+    xgrid_record_queue_drain(queue);
+    xgrid_record_queue_stats(queue, &depth, &dropped);
+
+    g_assert_cmpint(encoded_count + (int)dropped, ==, 80);
+    g_assert_cmpint(encoded_count, >=, 64);
+    g_assert_cmpint(encoded_count, <=, 65);
+    g_assert_cmpint(order_errors, ==, 0);
+    /* Drops leave gaps, but the worker must never reorder the survivors. */
+    for (int i = 1; i < encoded_count; i++) {
+        g_assert_cmpint(encoded_pts[i], >, encoded_pts[i - 1]);
+    }
+    g_assert_cmpuint(depth, ==, 0);
+    g_assert_cmpuint(dropped, >=, 15);
+}
+
+static void test_reset_clears_dropped(void)
+{
+    XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
+    uint64_t dropped = 1;
+
+    reset_counters();
+    xgrid_record_queue_reset(queue);
+    xgrid_record_queue_stats(queue, NULL, &dropped);
+    g_assert_cmpuint(dropped, ==, 0);
+}
+
+int main(int argc, char **argv)
+{
+    g_test_init(&argc, &argv, NULL);
+
+    g_test_add_func("/xgrid/record-queue/order", test_order);
+    g_test_add_func("/xgrid/record-queue/drop", test_drop_when_full);
+    g_test_add_func("/xgrid/record-queue/reset", test_reset_clears_dropped);
+
+    return g_test_run();
+}

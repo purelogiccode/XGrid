@@ -3,7 +3,10 @@
 XGrid records the console picture **inside the core**. On a build with x264 the
 core encodes H.264 and writes a standard MP4 file; a build without x264 falls
 back to MJPEG AVI. The shell only chooses the name and settings, and drives the
-core through its local control channel.
+core through its local control channel. Encoding and container writes run on a
+core worker, so a recording does not stall the picture; if the encoder falls
+behind, the newest frame is dropped and `STATS` reports the queue depth and
+dropped count.
 
 ## Shortcuts
 

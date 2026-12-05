@@ -41,6 +41,7 @@ xemu/
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and the in-memory instant-replay ring. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the replay ring used when x264 is not available. |
+| `record/xgrid-record-queue.c`, `.h` | Bounded encode queue and one worker; the render thread only copies the frame. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. The loopback and HTTP transports share the command dispatcher. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
@@ -405,12 +406,17 @@ read the same snapshot. Compiles over 16 ms also emit a core warning.
 Recording and instant replay use the same core-owned picture. After
 presentation, when `xgrid_record_wants_frame()` is due, the render loop asks the
 frame sink for a top-down RGB copy (`xgrid_frame_sink_read_rgb`) and passes it
-to `xgrid_record_add_frame()`. GL reads through `xemu_present_read_rgb()`
+to `xgrid_record_add_frame()`. That call copies the frame into a bounded encode
+queue and returns; one worker encodes and writes the container, so x264/JPEG
+work and disk writes never block presentation. GL reads through
+`xemu_present_read_rgb()`
 (`RenderFramebufferToRgb`); Vulkan reads the display image through
 `xemu_vk_present_read_rgb()`. The shell never receives a pixel. A build with
 x264 converts the frame to I420, encodes H.264 and appends the sample to an
 MP4; a build without x264 encodes JPEG with stb_image_write and appends it to an
-MJPEG AVI. The replay ring stores encoded samples from the same encoder:
+MJPEG AVI. Stop drains the queue before finalizing; a full queue drops the
+newest frame and increments the dropped counter in `STATS`. The replay ring
+stores encoded samples from the same encoder:
 
 | Command | Arguments / text | Result |
 | --- | --- | --- |

@@ -20,6 +20,7 @@
 
 #include "xgrid-mp4.h"
 #include "xgrid-record.h"
+#include "xgrid-record-queue.h"
 
 #define XGRID_RECORD_MAX_PATH 1024
 #define XGRID_RECORD_MAX_DIMENSION 16384
@@ -61,6 +62,7 @@ static XGridEncoder *encoder;
 
 static struct {
     bool active;
+    bool stopping;
     char path[XGRID_RECORD_MAX_PATH];
     char audio_path[XGRID_RECORD_MAX_PATH + 16];
     int fps;
@@ -78,6 +80,7 @@ static struct {
 
 static struct {
     bool active;
+    bool stopping;
     int seconds;
     int fps;
     int quality;
@@ -113,6 +116,11 @@ static void record_set_error(const char *format, ...)
 const char *xgrid_record_last_error(void)
 {
     return record_error;
+}
+
+void xgrid_record_queue_info(uint32_t *depth, uint64_t *dropped)
+{
+    xgrid_record_queue_stats(xgrid_record_queue_peek(), depth, dropped);
 }
 
 const char *xgrid_record_file_extension(void)
@@ -618,7 +626,7 @@ static bool record_ensure_encoder_locked(int width, int height, int fps,
         return false;
     }
 
-    if (replay.active && replay.width == 0) {
+    if (replay.active) {
         replay.width = width;
         replay.height = height;
         replay.fps = encoder->fps;
@@ -627,7 +635,7 @@ static bool record_ensure_encoder_locked(int width, int height, int fps,
         replay.avcc_size = encoder->avcc_size;
     }
 
-    if (live.active && live.width == 0) {
+    if (live.active) {
         live.width = width;
         live.height = height;
         live.fps = encoder->fps;
@@ -913,7 +921,8 @@ static void record_drain_encoder_locked(void)
 
 static void record_stop_live_locked(void)
 {
-    if (!live.active) {
+    if (!live.active && live.writer == NULL && live.video_frames == 0) {
+        live.stopping = false;
         if (!replay.active) {
             record_encoder_close();
         }
@@ -935,6 +944,7 @@ static void record_stop_live_locked(void)
     }
 
     live.active = false;
+    live.stopping = false;
     live.width = 0;
     live.height = 0;
     live.last_pts = 0;
@@ -966,6 +976,12 @@ bool xgrid_record_start(const char *path, int fps, int quality)
     }
 
     G_LOCK(xgrid_record_lock);
+    live.stopping = true;
+    G_UNLOCK(xgrid_record_lock);
+
+    xgrid_record_queue_reset(xgrid_record_queue_peek());
+
+    G_LOCK(xgrid_record_lock);
     record_stop_live_locked();
 
     if (encoder != NULL &&
@@ -981,6 +997,7 @@ bool xgrid_record_start(const char *path, int fps, int quality)
 
     record_audio_close_locked();
     live.active = true;
+    live.stopping = false;
     live.fps = fps;
     live.quality = quality;
     live.width = 0;
@@ -1001,6 +1018,12 @@ bool xgrid_record_start(const char *path, int fps, int quality)
 void xgrid_record_stop(void)
 {
     G_LOCK(xgrid_record_lock);
+    live.stopping = true;
+    G_UNLOCK(xgrid_record_lock);
+
+    xgrid_record_queue_drain(xgrid_record_queue_peek());
+
+    G_LOCK(xgrid_record_lock);
     record_stop_live_locked();
     G_UNLOCK(xgrid_record_lock);
 }
@@ -1008,11 +1031,14 @@ void xgrid_record_stop(void)
 bool xgrid_record_is_active(void)
 {
     bool active;
+    uint32_t depth = 0;
 
     G_LOCK(xgrid_record_lock);
-    active = live.active;
+    active = live.active || replay.active;
     G_UNLOCK(xgrid_record_lock);
-    return active;
+
+    xgrid_record_queue_stats(xgrid_record_queue_peek(), &depth, NULL);
+    return active || depth > 0;
 }
 
 bool xgrid_record_wants_frame(void)
@@ -1024,71 +1050,35 @@ bool xgrid_record_wants_frame(void)
     if (live.active || replay.active) {
         now = g_get_monotonic_time();
         wanted =
-            (live.active && record_due(live.last_pts, live.fps, now)) ||
-            (replay.active && record_due(replay.last_pts, replay.fps, now));
+            (live.active && !live.stopping &&
+             record_due(live.last_pts, live.fps, now)) ||
+            (replay.active && !replay.stopping &&
+             record_due(replay.last_pts, replay.fps, now));
     }
     G_UNLOCK(xgrid_record_lock);
     return wanted;
 }
 
-bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
-                            int64_t pts_us)
+static bool record_queue_encode(void *opaque, const uint8_t *rgb,
+                                int source_width, int width, int height,
+                                int64_t pts_us, int64_t now_us,
+                                bool live_due, bool replay_due)
 {
-    bool live_due;
-    bool replay_due;
     bool ok = true;
-    int64_t now;
-    int source_width = width;
     uint8_t *data = NULL;
     size_t size = 0;
     bool keyframe = false;
 
-    if (rgb == NULL || width <= 0 || height <= 0 ||
-        width > XGRID_RECORD_MAX_DIMENSION ||
-        height > XGRID_RECORD_MAX_DIMENSION) {
-        record_set_error("invalid frame dimensions");
-        return false;
-    }
-
-    /* H.264 4:2:0 needs an even picture; crop at most one edge pixel. */
-    width &= ~1;
-    height &= ~1;
-    if (width < 2 || height < 2) {
-        record_set_error("the picture is too small to record");
-        return false;
-    }
+    (void)opaque;
+    (void)pts_us;
+    (void)now_us;
 
     G_LOCK(xgrid_record_lock);
-    if (!live.active && !replay.active) {
-        G_UNLOCK(xgrid_record_lock);
-        return true;
-    }
-
-    now = pts_us > 0 ? pts_us : g_get_monotonic_time();
-    live_due = live.active && record_due(live.last_pts, live.fps, now);
-    replay_due = replay.active && record_due(replay.last_pts, replay.fps, now);
+    live_due = live_due && live.active;
+    replay_due = replay_due && replay.active;
     if (!live_due && !replay_due) {
         G_UNLOCK(xgrid_record_lock);
         return true;
-    }
-
-    if (live_due && live.width != 0 &&
-        (live.width != width || live.height != height)) {
-        record_set_error("recording resolution changed; start a new recording");
-        record_stop_live_locked();
-        G_UNLOCK(xgrid_record_lock);
-        return false;
-    }
-
-    if (replay_due && replay.width != 0 &&
-        (replay.width != width || replay.height != height)) {
-        if (live.active) {
-            record_set_error(
-                "the picture resolution changed; start a new recording");
-            record_stop_live_locked();
-        }
-        record_replay_clear_locked();
-        record_encoder_close();
     }
 
     int fps = live_due ? live.fps : replay.fps;
@@ -1113,8 +1103,17 @@ bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
         return false;
     }
 
+    /*
+     * The encoder and the live writer are owned by the worker between start
+     * and stop: every stop/start/save path drains this queue before touching
+     * them. Encoding outside xgrid_record_lock keeps the render thread's
+     * schedule path from waiting for x264.
+     */
+    G_UNLOCK(xgrid_record_lock);
+
     if (!record_encode_locked(rgb, source_width, width, height, &data, &size,
                               &keyframe)) {
+        G_LOCK(xgrid_record_lock);
         if (live_due) {
             record_stop_live_locked();
         }
@@ -1129,7 +1128,8 @@ bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
         return false;
     }
 
-    if (live_due) {
+    G_LOCK(xgrid_record_lock);
+    if (live_due && live.active) {
         char error[256];
 
         if (!xgrid_mp4_writer_add(live.writer, data, size, keyframe, error,
@@ -1147,17 +1147,116 @@ bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
         } else {
             live.video_frames++;
         }
-        live.last_pts = record_next_pts(live.last_pts, live.fps, now);
     }
 
-    if (ok && replay_due) {
+    if (ok && replay_due && replay.active) {
         record_replay_push_locked(data, size, keyframe);
-        replay.last_pts = record_next_pts(replay.last_pts, replay.fps, now);
     }
 
     g_free(data);
     G_UNLOCK(xgrid_record_lock);
     return ok;
+}
+
+bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
+                            int64_t pts_us)
+{
+    bool live_due;
+    bool replay_due;
+    int64_t now;
+    int source_width = width;
+
+    if (rgb == NULL || width <= 0 || height <= 0 ||
+        width > XGRID_RECORD_MAX_DIMENSION ||
+        height > XGRID_RECORD_MAX_DIMENSION) {
+        record_set_error("invalid frame dimensions");
+        return false;
+    }
+
+    /* H.264 4:2:0 needs an even picture; crop at most one edge pixel. */
+    width &= ~1;
+    height &= ~1;
+    if (width < 2 || height < 2) {
+        record_set_error("the picture is too small to record");
+        return false;
+    }
+
+    G_LOCK(xgrid_record_lock);
+    if (!live.active && !replay.active) {
+        G_UNLOCK(xgrid_record_lock);
+        return true;
+    }
+
+    now = pts_us > 0 ? pts_us : g_get_monotonic_time();
+    live_due = live.active && !live.stopping &&
+               record_due(live.last_pts, live.fps, now);
+    replay_due = replay.active && !replay.stopping &&
+                 record_due(replay.last_pts, replay.fps, now);
+    if (!live_due && !replay_due) {
+        G_UNLOCK(xgrid_record_lock);
+        return true;
+    }
+
+    if (live_due && live.width != 0 &&
+        (live.width != width || live.height != height)) {
+        record_set_error("recording resolution changed; start a new recording");
+        live.stopping = true;
+        G_UNLOCK(xgrid_record_lock);
+
+        /* The worker may be writing the previous frame; finish it first. */
+        xgrid_record_queue_drain(xgrid_record_queue_peek());
+
+        G_LOCK(xgrid_record_lock);
+        if (live.stopping) {
+            record_stop_live_locked();
+        }
+        G_UNLOCK(xgrid_record_lock);
+        return false;
+    }
+
+    if (replay_due && replay.width != 0 &&
+        (replay.width != width || replay.height != height)) {
+        /*
+         * Drain before clearing: a queued frame from the old size must not be
+         * encoded into the new replay generation.
+         */
+        XGridRecordQueue *queue = xgrid_record_queue_peek();
+
+        G_UNLOCK(xgrid_record_lock);
+        xgrid_record_queue_drain(queue);
+        G_LOCK(xgrid_record_lock);
+        if (replay.active) {
+            record_replay_clear_locked();
+            replay.width = 0;
+            replay.height = 0;
+            if (!live.active) {
+                record_encoder_close();
+            }
+        }
+    }
+
+    if (live_due) {
+        live.width = width;
+        live.height = height;
+        live.last_pts = record_next_pts(live.last_pts, live.fps, now);
+    }
+    if (replay_due) {
+        replay.width = width;
+        replay.height = height;
+        replay.last_pts = record_next_pts(replay.last_pts, replay.fps, now);
+    }
+
+    /*
+     * Create and push under the record lock so a concurrent stop/start either
+     * sees this frame in the queue (and drains it) or prevents it entirely.
+     * The push only copies; the encode runs on the worker.
+     */
+    (void)xgrid_record_queue_push(xgrid_record_queue_get(record_queue_encode,
+                                                         NULL),
+                                  rgb, source_width, width, height, pts_us,
+                                  now, live_due, replay_due);
+    G_UNLOCK(xgrid_record_lock);
+    return true;
 }
 
 bool xgrid_replay_start(int seconds, int fps, int quality)
@@ -1181,6 +1280,12 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
     }
 
     G_LOCK(xgrid_record_lock);
+    replay.stopping = true;
+    G_UNLOCK(xgrid_record_lock);
+
+    xgrid_record_queue_drain(xgrid_record_queue_peek());
+
+    G_LOCK(xgrid_record_lock);
     if (encoder != NULL &&
         (encoder->fps != fps || encoder->quality != quality)) {
         if (live.active) {
@@ -1194,6 +1299,7 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
 
     record_replay_clear_locked();
     replay.active = true;
+    replay.stopping = false;
     replay.seconds = seconds;
     replay.fps = fps;
     replay.quality = quality;
@@ -1224,8 +1330,15 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
 void xgrid_replay_stop(void)
 {
     G_LOCK(xgrid_record_lock);
-    replay.active = false;
+    replay.stopping = true;
+    G_UNLOCK(xgrid_record_lock);
+
+    xgrid_record_queue_drain(xgrid_record_queue_peek());
+
+    G_LOCK(xgrid_record_lock);
     record_replay_clear_locked();
+    replay.active = false;
+    replay.stopping = false;
     if (!live.active) {
         record_encoder_close();
     }
@@ -1291,6 +1404,8 @@ bool xgrid_replay_save(const char *path)
         record_set_error("invalid replay path");
         return false;
     }
+
+    xgrid_record_queue_drain(xgrid_record_queue_peek());
 
     G_LOCK(xgrid_record_lock);
     if (replay.frames == NULL || replay.frames->length == 0 ||

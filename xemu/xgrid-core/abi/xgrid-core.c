@@ -1227,6 +1227,13 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     stats->pipeline_compile_us =
         qatomic_read(&g_nv2a_stats.pipeline_compile_us);
 
+    uint32_t record_depth = 0;
+    uint64_t record_dropped = 0;
+    xgrid_record_queue_info(&record_depth, &record_dropped);
+    stats->record_queue_depth = record_depth;
+    stats->record_dropped_frames =
+        (uint32_t)MIN(record_dropped, UINT32_MAX);
+
     return 0;
 }
 

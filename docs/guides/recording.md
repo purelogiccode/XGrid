@@ -3,7 +3,9 @@
 XGrid records the emulated picture from inside the core. On a build with x264,
 the core encodes H.264 and writes a standard MP4 file; a build without x264
 falls back to MJPEG AVI 1.0. The shell only chooses the file name and settings;
-it never receives, copies or re-encodes the picture.
+it never receives, copies or re-encodes the picture. Encoding and container
+writes run on one core worker, so a recording does not stall the presented
+picture; a full queue drops the newest frame and reports it in `STATS`.
 
 Recording and instant replay work through the control channel. The core always
 captures its own picture; the shell sends only the destination path and

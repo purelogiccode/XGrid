@@ -123,7 +123,9 @@ system_ss.add(files('xmu/xgrid-xmu.c'))
 
 # Core-side video recorder and instant replay ring. Builds with x264 write
 # H.264 in MP4; otherwise the core falls back to MJPEG AVI so recording keeps
-# working on hosts without the encoder.
+# working on hosts without the encoder. The shared queue moves encoding and
+# container writes to one worker thread.
+system_ss.add(files('record/xgrid-record-queue.c'))
 x264 = dependency('x264', required: false)
 if x264.found()
   system_ss.add(files(

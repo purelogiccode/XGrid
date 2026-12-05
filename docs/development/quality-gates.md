@@ -486,14 +486,17 @@ Recording has container-level native tests:
 ```powershell
 ninja -C xemu/build tests/unit/test-xgrid-record-avi.exe
 ninja -C xemu/build tests/unit/test-xgrid-record-mp4.exe
+ninja -C xemu/build tests/unit/test-xgrid-record-queue.exe
 ```
 
 They feed synthetic frames and 48 kHz stereo audio through the live recorder
 and the replay ring, then parse the produced container. Each file must contain
 one video and one audio stream, media data and (for MP4) a duration of at least
 one second. The AVI target always builds and covers the MJPEG fallback; the MP4
-target builds when x264 is available. `scripts/native-test.*` selects only the
-targets the build configured.
+target builds when x264 is available. The queue test checks in-order delivery,
+the dropped-frame counter on a full queue and reset. Because encoding runs on
+the worker, the container tests save or stop first, which drains the queue.
+`scripts/native-test.*` selects only the targets the build configured.
 
 `scripts/vulkan-validation-check.ps1` runs a windowed Vulkan core with the
 Khronos validation layer and explicit synchronization validation enabled. It

@@ -113,6 +113,12 @@ public struct ExtendedCoreStatistics
     /// <summary>Last Vulkan pipeline creation in microseconds.</summary>
     public uint PipelineCompileMicroseconds;
 
+    /// <summary>Frames waiting for the recording encode worker.</summary>
+    public uint RecordQueueDepth;
+
+    /// <summary>Frames dropped because the recording queue was full.</summary>
+    public uint RecordDroppedFrames;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"

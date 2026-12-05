@@ -67,7 +67,7 @@ static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 _Static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 #endif
 
-#define XGRID_CORE_STATS_EX_VERSION 4u
+#define XGRID_CORE_STATS_EX_VERSION 5u
 
 /**
  * Extended statistics snapshot. The first two fields are negotiated in the
@@ -113,14 +113,16 @@ typedef struct XGridCoreStatsEx {
     uint32_t readback_us;    /* last GPU-to-CPU readback */
     uint32_t encode_us;      /* last encoder call */
     uint32_t reserved;       /* zero */
-    uint32_t shader_compile_us;   /* last GL shader/program compile */
-    uint32_t pipeline_compile_us; /* last Vulkan pipeline creation */
+    uint32_t shader_compile_us;     /* last GL shader/program compile */
+    uint32_t pipeline_compile_us;   /* last Vulkan pipeline creation */
+    uint32_t record_queue_depth;    /* frames waiting for the encode worker */
+    uint32_t record_dropped_frames; /* frames dropped by a full queue */
 } XGridCoreStatsEx;
 
 #if defined(__cplusplus)
-static_assert(sizeof(XGridCoreStatsEx) == 152, "XGridCoreStatsEx wire layout");
+static_assert(sizeof(XGridCoreStatsEx) == 160, "XGridCoreStatsEx wire layout");
 #else
-_Static_assert(sizeof(XGridCoreStatsEx) == 152, "XGridCoreStatsEx wire layout");
+_Static_assert(sizeof(XGridCoreStatsEx) == 160, "XGridCoreStatsEx wire layout");
 #endif
 
 /*

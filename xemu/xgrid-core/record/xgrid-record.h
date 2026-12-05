@@ -80,6 +80,9 @@ bool xgrid_replay_save(const char *path);
 /* Returns the last recording/replay error, or an empty string. */
 const char *xgrid_record_last_error(void);
 
+/* Returns the encode queue depth and the dropped-frame count. */
+void xgrid_record_queue_info(uint32_t *depth, uint64_t *dropped);
+
 #ifdef __cplusplus
 }
 #endif

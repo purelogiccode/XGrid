@@ -366,8 +366,9 @@ static void test_replay_recording(void)
     feed_frames(64, 48, 60);
     feed_audio(2);
     g_assert_true(xgrid_replay_is_active());
-    g_assert_cmpint(xgrid_replay_frame_count(), >=, 1);
     g_assert_true(xgrid_replay_save(path));
+    /* Saving drains the encode queue, so the ring is complete afterwards. */
+    g_assert_cmpint(xgrid_replay_frame_count(), >=, 1);
     xgrid_replay_stop();
     g_assert_true(g_file_test(path, G_FILE_TEST_EXISTS));
 

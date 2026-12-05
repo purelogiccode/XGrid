@@ -41,6 +41,7 @@ $tests = @(
     'test-xgrid-shaders'
     'test-xgrid-record-avi'
     'test-xgrid-record-mp4'
+    'test-xgrid-record-queue'
 )
 
 if ($IsWindows) {

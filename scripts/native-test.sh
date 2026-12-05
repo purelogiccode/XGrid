@@ -38,6 +38,7 @@ tests=(
     test-xgrid-shaders
     test-xgrid-record-avi
     test-xgrid-record-mp4
+    test-xgrid-record-queue
 )
 
 timeout_multiplier=${XGRID_TEST_TIMEOUT_MULTIPLIER:-1}

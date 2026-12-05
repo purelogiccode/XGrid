@@ -8,11 +8,11 @@ Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus:** the in-process cleanup, win-x64 capture benchmark
-> baseline, native hardening gates, compile-time measurement and the automatic
-> renderer choice are done. The async compile queue is deferred by the
-> sub-millisecond measurements. Next: low-latency WASAPI, encode offload and
-> HDR/VRR; Vulkan-default stays blocked on B11/B12. E3/E5, B11/B12 and H2/H4
-> remain open.
+> baseline, native hardening gates, compile-time measurement, automatic
+> renderer choice and encode worker are done. The async compile queue is
+> deferred by the sub-millisecond measurements. Next: low-latency WASAPI,
+> capture ring and HDR/VRR; Vulkan-default stays blocked on B11/B12. E3/E5,
+> B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -57,7 +57,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings, the benchmark script and the win-x64 reference baseline are in; the GL/multi-slot ring remains. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
-| Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. x264 currently runs on the render thread; the encode worker and hardware path are §3.7. |
+| Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. Encoding runs on one bounded worker queue; the capture ring and hardware path remain (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
 
@@ -469,17 +469,19 @@ DirectSound are unchanged; the soak passes. Effort **M**; risk **medium**.
 
 **Goal:** recording does not steal render or TCG time.
 
-**Current state.** `xgrid_record_add_frame()` runs x264 (`veryfast`,
-`zerolatency`) on the render thread; the AVI fallback is the same shape. The
-recording readback is the synchronous capture path.
+**Current state.** `xgrid_record_add_frame()` copies each due frame into a
+bounded queue; one worker runs x264 or JPEG encoding and the container writes.
+The render thread never waits for the encoder. The queue depth and dropped
+frames are in `STATS`. The capture ring from §3.2 and the hardware encoder path
+remain.
 
 **Work.**
 
-1. Add a bounded encode queue and one worker thread. Move H.264/JPEG encoding
-   and container writes off the render thread, preserve timestamps and order,
-   drain on stop and expose queue depth/dropped frames in `STATS`.
-2. Use the capture ring from §3.2 so a recording does not allocate or wait per
-   frame.
+1. [x] Add a bounded encode queue and one worker thread. Move H.264/JPEG
+   encoding and container writes off the render thread, preserve timestamps and
+   order, drain on stop and expose queue depth/dropped frames in `STATS`.
+2. [~] Use the capture ring from §3.2 so a recording does not allocate or wait
+   per frame. The queue is in; the capture ring remains.
 3. Phase 2: hardware H.264/AV1 through NVENC, AMF, QSV or VideoToolbox behind a
    runtime probe, with x264/AVI fallback and SDR tone-mapping for captures.
 4. Tests: container tests, long recording, A/V sync, dropped frames, replay
@@ -988,7 +990,8 @@ one logical change with tests, docs and provenance.
 ### Phase 5 - Audio and recording
 
 19. Add low-latency WASAPI and extend the soak (§3.6).
-20. Add the encode worker and use the capture ring (§3.7, steps 1-2).
+20. [~] Add the encode worker and use the capture ring (§3.7, steps 1-2). The
+    worker and stats are in; the capture ring remains.
 21. Add hardware H.264/AV1 behind a runtime probe (§3.7, step 3).
 
 ### Phase 6 - Modern display
