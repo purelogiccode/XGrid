@@ -691,6 +691,34 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private KeyedOption? _selectedPresentMode;
 
+    /// <summary>Gets the HDR paper-white choices in nits.</summary>
+    public IReadOnlyList<KeyedOption> HdrPaperWhiteOptions { get; } =
+    [
+        new KeyedOption("100", "100 nits"),
+        new KeyedOption("200", "200 nits"),
+        new KeyedOption("300", "300 nits"),
+        new KeyedOption("500", "500 nits"),
+        new KeyedOption("1000", "1000 nits"),
+    ];
+
+    /// <summary>Gets the HDR peak-white choices in nits.</summary>
+    public IReadOnlyList<KeyedOption> HdrPeakOptions { get; } =
+    [
+        new KeyedOption("600", "600 nits"),
+        new KeyedOption("1000", "1000 nits"),
+        new KeyedOption("1500", "1500 nits"),
+        new KeyedOption("2000", "2000 nits"),
+    ];
+
+    [ObservableProperty]
+    private bool _graphicsHdr;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedHdrPaperWhite;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedHdrPeak;
+
     [ObservableProperty]
     private KeyedOption? _selectedFrameRateLimit;
 
@@ -1412,6 +1440,19 @@ public sealed partial class SettingsViewModel : PageViewModel
                 settings.Graphics.PresentMode,
                 StringComparison.OrdinalIgnoreCase))
             ?? PresentModeOptions[0];
+        GraphicsHdr = settings.Graphics.Hdr;
+        SelectedHdrPaperWhite = HdrPaperWhiteOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Graphics.HdrPaperWhiteNits.ToString(CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? HdrPaperWhiteOptions[1];
+        SelectedHdrPeak = HdrPeakOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Graphics.HdrPeakNits.ToString(CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? HdrPeakOptions[1];
         SelectedFrameRateLimit = FrameRateLimitOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
@@ -1847,6 +1888,21 @@ public sealed partial class SettingsViewModel : PageViewModel
             StartupSize = SelectedStartupSize?.Key ?? "1280x960",
             VSync = GraphicsVSync,
             PresentMode = SelectedPresentMode?.Key ?? GraphicsSettings.PresentModeAuto,
+            Hdr = GraphicsHdr,
+            HdrPaperWhiteNits = int.TryParse(
+                SelectedHdrPaperWhite?.Key,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int paperWhite)
+                ? paperWhite
+                : 200,
+            HdrPeakNits = int.TryParse(
+                SelectedHdrPeak?.Key,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int peakWhite)
+                ? peakWhite
+                : 1000,
             FrameRateLimit = int.TryParse(
                 SelectedFrameRateLimit?.Key,
                 NumberStyles.Integer,

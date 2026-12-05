@@ -171,6 +171,7 @@ add_optional_instance_extension_names(PGRAPHState *pg,
     if (xemu_vk_present_requested()) {
         static const char *const surface_extensions[] = {
             VK_KHR_SURFACE_EXTENSION_NAME,
+            VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME,
 #if defined(VK_USE_PLATFORM_WIN32_KHR)
             VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
 #endif

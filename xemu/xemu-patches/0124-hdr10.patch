@@ -1,0 +1,290 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+index 3702e204..14b254c0 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -171,6 +171,7 @@ add_optional_instance_extension_names(PGRAPHState *pg,
+     if (xemu_vk_present_requested()) {
+         static const char *const surface_extensions[] = {
+             VK_KHR_SURFACE_EXTENSION_NAME,
++            VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME,
+ #if defined(VK_USE_PLATFORM_WIN32_KHR)
+             VK_KHR_WIN32_SURFACE_EXTENSION_NAME,
+ #endif
+diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
+index 3c16067b..123269f8 100644
+--- a/xemu/ui/xemu-vk-present.cc
++++ b/xemu/ui/xemu-vk-present.cc
+@@ -73,6 +73,8 @@ struct PresentParams {
+     float overlay_rect[4];
+     /* Overlay surface size and the per-pass enable flag. */
+     float overlay_params[4];
++    /* HDR enable flag, paper-white nits, peak-white nits and tone-map mode. */
++    float hdr_params[4];
+     /*
+      * std140 gives every element of a scalar array a 16-byte stride. Store one
+      * entry per vec4 slot so the shader's palette[256] indexing matches.
+@@ -80,7 +82,7 @@ struct PresentParams {
+     uint32_t palette[256 * 4];
+ };
+ 
+-static_assert(sizeof(PresentParams) == 4208, "PresentParams std140 layout");
++static_assert(sizeof(PresentParams) == 4224, "PresentParams std140 layout");
+ 
+ const char *const vertex_shader = R"GLSL(
+ #version 450
+@@ -93,6 +95,7 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
+     vec4 in_TexScaleOffset;
+     vec4 in_OverlayRect;
+     vec4 in_OverlayParams;
++    vec4 in_HdrParams;
+     uint palette[256];
+ };
+ void main()
+@@ -128,6 +131,7 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
+     vec4 in_TexScaleOffset;
+     vec4 in_OverlayRect;
+     vec4 in_OverlayParams;
++    vec4 in_HdrParams;
+     uint palette[256];
+ };
+ #define in_FrameSize (frame_size_overscan.xy)
+@@ -182,6 +186,57 @@ vec3 adjust_color(vec3 col)
+     return clamp(col, 0.0, 1.0);
+ }
+ 
++vec3 srgb_to_linear(vec3 col)
++{
++    vec3 low = col / 12.92;
++    vec3 high = pow((col + 0.055) / 1.055, vec3(2.4));
++    return mix(low, high, step(vec3(0.04045), col));
++}
++
++vec3 linear_to_bt2020(vec3 col)
++{
++    /* Rec.709/sRGB primaries to Rec.2020, column-major. */
++    const mat3 convert = mat3(0.6274, 0.0691, 0.0164,
++                              0.3293, 0.9195, 0.0880,
++                              0.0433, 0.0114, 0.8956);
++    return convert * col;
++}
++
++vec3 pq_encode(vec3 nits)
++{
++    /* SMPTE ST 2084, normalized to 10,000 nits. */
++    const float m1 = 0.1593017578125;
++    const float m2 = 78.84375;
++    const float c1 = 0.8359375;
++    const float c2 = 18.8515625;
++    const float c3 = 18.6875;
++    vec3 cp = pow(max(nits / 10000.0, vec3(0.0)), vec3(m1));
++    return pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3(m2));
++}
++
++/*
++ * HDR10 output: SDR white maps to the configured paper-white level, content
++ * above the peak is clipped, and the result is encoded as BT.2020 PQ for an
++ * A2B10G10R10 swapchain. The FSR EASU pass writes to an SDR intermediate, so
++ * only the final swapchain pass is encoded.
++ */
++vec4 hdr_output(vec4 col)
++{
++    if (in_HdrParams.x < 0.5 ||
++        (in_PresentFilter == FILTER_FSR && in_Pass == 0)) {
++        return col;
++    }
++
++    float paper_white = max(in_HdrParams.y, 100.0);
++    float peak_white = max(in_HdrParams.z, paper_white);
++    vec3 nits = srgb_to_linear(clamp(col.rgb, 0.0, 1.0)) * paper_white;
++    float luma = dot(nits, vec3(0.2126, 0.7152, 0.0722));
++    if (luma > peak_white) {
++        nits *= peak_white / luma;
++    }
++    return vec4(pq_encode(linear_to_bt2020(nits)), 1.0);
++}
++
+ vec2 crop_uv(vec2 uv)
+ {
+     return mix(vec2(in_Overscan), vec2(1.0 - in_Overscan), uv);
+@@ -594,20 +649,20 @@ void main()
+         vec4 color = in_Pass == 1
+             ? vec4(adjust_color(fsr_rcas(uv)), 1.0)
+             : vec4(fsr_easu(uv), 1.0);
+-        out_Color = in_Pass == 1 ? apply_overlay(color) : color;
++        out_Color = in_Pass == 1 ? hdr_output(apply_overlay(color)) : color;
+         return;
+     }
+ 
+     if (filter_mode == FILTER_CRT_CURVED) {
+         uv = curve_uv(uv);
+         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+-            out_Color = apply_overlay(vec4(0.0, 0.0, 0.0, 1.0));
++            out_Color = hdr_output(apply_overlay(vec4(0.0, 0.0, 0.0, 1.0)));
+             return;
+         }
+     }
+ 
+     if (filter_mode == FILTER_CAS) {
+-        out_Color = apply_overlay(vec4(adjust_color(cas_filter(uv)), 1.0));
++        out_Color = hdr_output(apply_overlay(vec4(adjust_color(cas_filter(uv)), 1.0)));
+         return;
+     }
+ 
+@@ -623,8 +678,8 @@ void main()
+     }
+ 
+     out_Color =
+-        apply_overlay(present_filter(
+-            vec4(adjust_color(gamma(source).rgb), source.a), uv));
++        hdr_output(apply_overlay(present_filter(
++            vec4(adjust_color(gamma(source).rgb), source.a), uv)));
+ }
+ 
+ )GLSL";
+@@ -651,6 +706,7 @@ struct Presenter {
+ 
+     VkSurfaceKHR surface = VK_NULL_HANDLE;
+     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
++    bool hdr_active = false;
+     VkExtent2D extent = { 0, 0 };
+     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
+     std::vector<VkImage> images;
+@@ -1573,9 +1629,98 @@ bool ensure_fsr_target(uint32_t width, uint32_t height)
+     return true;
+ }
+ 
++#ifdef _WIN32
++/*
++ * The Vulkan WSI on Windows can list HDR10 formats even while the desktop is
++ * in SDR mode. Presenting PQ there looks washed out, so require the Win32
++ * advanced-colour state for the monitor that owns the game window.
++ */
++bool display_hdr_enabled(void)
++{
++    XGridHostWindow *window = xemu_get_host_window();
++    if (window == nullptr) {
++        return false;
++    }
++    HWND hwnd = (HWND)xgrid_host_window_native(
++        window, XGRID_HOST_WINDOW_NATIVE_WIN32_HWND);
++    if (hwnd == nullptr) {
++        return false;
++    }
++
++    HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
++    MONITORINFOEXW monitor_info = {};
++    monitor_info.cbSize = sizeof(monitor_info);
++    if (!GetMonitorInfoW(monitor, &monitor_info)) {
++        return false;
++    }
++
++    UINT32 path_count = 0;
++    UINT32 mode_count = 0;
++    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count,
++                                    &mode_count) != ERROR_SUCCESS) {
++        return false;
++    }
++    std::vector<DISPLAYCONFIG_PATH_INFO> paths(path_count);
++    std::vector<DISPLAYCONFIG_MODE_INFO> modes(mode_count);
++    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths.data(),
++                           &mode_count, modes.data(),
++                           nullptr) != ERROR_SUCCESS) {
++        return false;
++    }
++
++    for (UINT32 i = 0; i < path_count; i++) {
++        DISPLAYCONFIG_SOURCE_DEVICE_NAME source = {};
++        source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
++        source.header.size = sizeof(source);
++        source.header.adapterId = paths[i].sourceInfo.adapterId;
++        source.header.id = paths[i].sourceInfo.id;
++        if (DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS ||
++            lstrcmpiW(source.viewGdiDeviceName, monitor_info.szDevice) != 0) {
++            continue;
++        }
++
++        DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color = {};
++        color.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
++        color.header.size = sizeof(color);
++        color.header.adapterId = paths[i].targetInfo.adapterId;
++        color.header.id = paths[i].targetInfo.id;
++        if (DisplayConfigGetDeviceInfo(&color.header) != ERROR_SUCCESS) {
++            return false;
++        }
++        return color.advancedColorSupported && color.advancedColorEnabled;
++    }
++    return false;
++}
++#else
++bool display_hdr_enabled(void)
++{
++    return true;
++}
++#endif
++
+ VkSurfaceFormatKHR choose_surface_format(
+-    const std::vector<VkSurfaceFormatKHR> &formats)
++    const std::vector<VkSurfaceFormatKHR> &formats, bool hdr)
+ {
++    if (hdr && !display_hdr_enabled()) {
++        fprintf(stderr,
++                "[vk present] HDR is not enabled for this display; using SDR\n");
++        hdr = false;
++    }
++
++    if (hdr) {
++        for (const VkSurfaceFormatKHR &format : formats) {
++            if ((format.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
++                 format.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32) &&
++                format.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
++                g_presenter.hdr_active = true;
++                return format;
++            }
++        }
++        fprintf(stderr,
++                "[vk present] HDR10 surface format unavailable; using SDR\n");
++    }
++
++    g_presenter.hdr_active = false;
+     for (const VkSurfaceFormatKHR &format : formats) {
+         if (format.format == VK_FORMAT_B8G8R8A8_UNORM &&
+             format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+@@ -1649,7 +1794,10 @@ bool ensure_swapchain(int width, int height)
+     std::vector<VkSurfaceFormatKHR> formats(format_count);
+     vkGetPhysicalDeviceSurfaceFormatsKHR(p.physical_device, p.surface,
+                                          &format_count, formats.data());
+-    VkSurfaceFormatKHR surface_format = choose_surface_format(formats);
++    bool hdr_requested =
++        xgrid_setting_get(XGRID_SETTING_PRESENT_HDR, nullptr) != 0;
++    VkSurfaceFormatKHR surface_format =
++        choose_surface_format(formats, hdr_requested);
+ 
+     uint32_t image_count = caps.minImageCount + 1;
+     if (caps.maxImageCount > 0 && image_count > caps.maxImageCount) {
+@@ -1824,9 +1972,10 @@ bool ensure_swapchain(int width, int height)
+ 
+         p.logged_swapchain = true;
+         fprintf(stderr, "[vk present] swapchain %ux%u format=%d images=%u "
+-                        "mode=%s requested=%s\n",
++                        "mode=%s requested=%s hdr=%d\n",
+                 extent.width, extent.height, (int)p.swapchain_format, count,
+-                mode_name, requested_names[requested_mode]);
++                mode_name, requested_names[requested_mode],
++                p.hdr_active ? 1 : 0);
+     }
+ 
+     return true;
+@@ -1933,6 +2082,13 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
+     params->overlay_params[2] = overlay_enabled ? 1.0f : 0.0f;
+     params->overlay_params[3] = 0.0f;
+ 
++    params->hdr_params[0] = g_presenter.hdr_active ? 1.0f : 0.0f;
++    params->hdr_params[1] = (float)std::max(
++        100, xgrid_setting_get(XGRID_SETTING_PRESENT_PAPER_WHITE, nullptr));
++    params->hdr_params[2] = (float)std::max(
++        400, xgrid_setting_get(XGRID_SETTING_PRESENT_PEAK_WHITE, nullptr));
++    params->hdr_params[3] = 0.0f;
++
+     const uint8_t *palette = nv2a_get_dac_palette();
+     for (int i = 0; i < 256; i++) {
+         params->palette[i * 4] = (uint32_t)palette[i * 3 + 2] << 16 |

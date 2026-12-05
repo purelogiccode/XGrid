@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0123`; 117 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0124`; 118 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 117 |
+| Patch files in the current record | 118 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -157,8 +157,9 @@ read the current location from the map at the end of this page.
 | `0121-capture-ring.patch` | Reuse a three-slot Vulkan readback ring and a GL capture framebuffer with a PBO ring for screenshots, recording and headless captures | `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
 | `0122-wasapi-event-refill.patch` | Gate WASAPI refills on the low-latency engine event while the buffer is more than half full, with the APU timer as a safety net | `audio/wasapiaudio.c` |
 | `0123-present-mode.patch` | Add the Vulkan `present.mode` choice (VSync, mailbox, immediate, VRR) with per-surface fallback | `ui/xemu-vk-present.cc` |
+| `0124-hdr10.patch` | Enable the swapchain-colorspace extension and add HDR10 ST 2084 surface selection with BT.2020 PQ output and paper/peak nits | `hw/xbox/nv2a/pgraph/vk/instance.c`, `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0123 are kept in the same directory; this table is
+Later patch records 0056-0124 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

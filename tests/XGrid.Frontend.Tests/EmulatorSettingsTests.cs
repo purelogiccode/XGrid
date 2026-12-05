@@ -233,6 +233,9 @@ public sealed class EmulatorSettingsTests
             Gamma = 120,
             IntegerScale = true,
             Overscan = 5,
+            Hdr = true,
+            HdrPaperWhiteNits = 300,
+            HdrPeakNits = 1500,
         };
 
         GraphicsSettings copy = graphics.Clone();
@@ -243,6 +246,9 @@ public sealed class EmulatorSettingsTests
         Assert.Equal(120, copy.Gamma);
         Assert.True(copy.IntegerScale);
         Assert.Equal(5, copy.Overscan);
+        Assert.True(copy.Hdr);
+        Assert.Equal(300, copy.HdrPaperWhiteNits);
+        Assert.Equal(1500, copy.HdrPeakNits);
     }
 
     [Fact]

@@ -79,7 +79,8 @@ See [Network play](Network-Play).
   Null. Only what the core reports is offered.
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8.
 - **Texture filtering** — Linear or Nearest.
-- **Window startup size**, **Vertical sync**, **Presentation mode**, **Start fullscreen**,
+- **Window startup size**, **Vertical sync**, **Presentation mode**, **HDR output**,
+  **Start fullscreen**,
   **Exclusive fullscreen**.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.

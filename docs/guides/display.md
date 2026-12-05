@@ -112,6 +112,14 @@ These belong to the emulator and affect the picture before the final blit:
   immediate or mailbox when the surface does not offer it. For VRR, leave the
   frame-rate limit Unlimited or at the display's maximum; a lower cap fixes the
   cadence and defeats the variable refresh.
+- **HDR output** — Vulkan only and off by default. On a display that supports
+  HDR10, enable Windows HDR first, then select **HDR output**. The core picks a
+  10-bit `A2B10G10R10` HDR10 ST 2084 surface and encodes the final blit as
+  BT.2020 PQ. **Paper white** maps ordinary SDR white into the HDR range;
+  **Peak white** clips highlights above that level. If the surface has no HDR10
+  format, or Windows HDR is off for the game window's display, the core logs the
+  fallback and stays on SDR. Screenshots and
+  recordings read the SDR display image, so they are unchanged.
 - **Frame-rate limit** — how often the core presents the latest guest frame.
   **Unlimited** is the historical pace; **60 fps** is a fixed real-time target.
   The guest clock is unchanged.

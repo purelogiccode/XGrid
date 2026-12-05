@@ -256,6 +256,13 @@ over the control channel, or through the `XGRID_PRESENT_FILTER`,
 `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY` and
 `XGRID_DIAGNOSTIC_OVERLAY` environment variables at launch.
 
+The presentation-only keys `present.mode`, `present.hdr`, `present.paper-white`
+and `present.peak-white` are launch arguments; they are not written to
+`xemu.toml`. `present.mode` selects the Vulkan swapchain mode, and
+`present.hdr` requests a 10-bit HDR10 ST 2084 surface with the given paper and
+peak white levels. HDR falls back to SDR when the surface does not list a
+matching format.
+
 ### Core capability manifest
 
 `xgrid-core.json` beside the core reports the compiled backends:
@@ -288,6 +295,10 @@ fall back.
 | `XGRID_DIAGNOSTIC_OVERLAY` | `1` starts with the core-drawn diagnostics overlay. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second; `0` or unset is unlimited. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set. |
+| `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
+| `XGRID_PRESENT_HDR` | `1` requests a 10-bit HDR10 ST 2084 swapchain; SDR is used when unavailable. |
+| `XGRID_PRESENT_PAPER_WHITE` | HDR paper-white level in nits (100-1000). |
+| `XGRID_PRESENT_PEAK_WHITE` | HDR peak-white level in nits (400-4000). |
 | `XGRID_LOG_DIRECTORY` | Log folder (default: `XGrid/logs` under the per-user local application data). |
 | `XGRID_LOG_LEVEL` | Minimum Serilog level: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal`. |
 | `XGRID_FRONTEND_TRACE` | `1` enables debug-level frontend and native-surface diagnostics. |

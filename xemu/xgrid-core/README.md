@@ -80,6 +80,13 @@ override falls back to the environment or TOML instead of a stale copy.
 one `config` event. `tests/unit/test-xgrid-settings.c` pins the order and the
 range checks.
 
+The Vulkan presenter also reads the launch-only `present.mode`, `present.hdr`,
+`present.paper-white` and `present.peak-white` keys from the same resolver. HDR
+asks for a 10-bit HDR10 ST 2084 surface and encodes the final blit as BT.2020
+PQ; a surface without a matching format falls back to SDR and logs the reason.
+On Windows the requested mode must also be enabled in the desktop's
+advanced-colour state for the monitor that owns the game window.
+
 ### Recording and instant replay
 
 `xgrid_record_start(path, fps, quality)` starts a live recording;

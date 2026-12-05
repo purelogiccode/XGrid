@@ -102,6 +102,7 @@ saving.
 | **Window startup size** | various | Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; VRR is driver-paced. |
+| **HDR output** | on/off | Vulkan only; needs a HDR10 display and Windows HDR on. Paper/peak white control the mapping. |
 | **Frame-rate overlay** | on/off | The core draws the presented frame rate and average present frame time over its picture. Applies live. |
 | **Diagnostics Overlay** | on/off | The core draws the full diagnostics panel over its picture. Applies live; Activity shows the same counters as text. |
 | **Frame-rate limit** | Unlimited, 30, 60, 90, 120, 144, 240 fps | Caps presented frames without changing the guest clock. Unlimited is the historical pace; 60 is a fixed real-time target. Fast-forward scales the chosen limit. |

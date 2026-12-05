@@ -9,6 +9,7 @@
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso'
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso' -Renderer VULKAN
 #   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -PresentMode vrr
+#   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -Hdr
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
     [string]$Firmware = 'data/xemu',
@@ -16,6 +17,9 @@ param(
     [string]$Renderer = 'OPENGL',
     [ValidateSet('auto', 'vsync', 'mailbox', 'immediate', 'vrr')]
     [string]$PresentMode = 'auto',
+    [switch]$Hdr,
+    [int]$PaperWhiteNits = 200,
+    [int]$PeakWhiteNits = 1000,
     [int]$Seconds = 5
 )
 $ErrorActionPreference = 'Stop'
@@ -100,6 +104,12 @@ Remove-Item $portFile -Force -ErrorAction SilentlyContinue
 $coreArgs = @('-config_path', $configPath)
 if ($PresentMode -ne 'auto') {
     $coreArgs += @('-xgrid-config', "present.mode=$PresentMode")
+}
+if ($Hdr -and $Renderer -eq 'VULKAN') {
+    $coreArgs += @(
+        '-xgrid-config', 'present.hdr=1',
+        '-xgrid-config', "present.paper-white=$PaperWhiteNits",
+        '-xgrid-config', "present.peak-white=$PeakWhiteNits")
 }
 $coreOut = Join-Path $dir 'core-out.txt'
 $coreErr = Join-Path $dir 'core-err.txt'
@@ -187,6 +197,17 @@ try {
         $presentLog = Get-Content $coreErr -Raw -ErrorAction SilentlyContinue
         if ($presentLog -notmatch "requested=$PresentMode") {
             throw "the core did not select the $PresentMode present mode"
+        }
+    }
+
+    if ($Hdr -and $Renderer -eq 'VULKAN') {
+        $hdrLog = Get-Content $coreErr -Raw -ErrorAction SilentlyContinue
+        if ($hdrLog -match 'hdr=1') {
+            Write-Host 'HDR10 swapchain active.'
+        } elseif ($hdrLog -match 'HDR is not enabled|HDR10 surface format unavailable') {
+            Write-Host 'The core fell back to SDR.'
+        } else {
+            throw 'the core did not report an HDR decision'
         }
     }
 }

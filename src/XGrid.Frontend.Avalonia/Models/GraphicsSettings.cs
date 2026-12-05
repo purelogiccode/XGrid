@@ -51,6 +51,15 @@ public sealed class GraphicsSettings
     /// <summary>Gets or sets the Vulkan presentation mode.</summary>
     public string PresentMode { get; set; } = PresentModeAuto;
 
+    /// <summary>Gets or sets a value indicating whether Vulkan HDR10 output is requested.</summary>
+    public bool Hdr { get; set; }
+
+    /// <summary>Gets or sets the HDR paper-white level in nits.</summary>
+    public int HdrPaperWhiteNits { get; set; } = 200;
+
+    /// <summary>Gets or sets the HDR peak-white level in nits.</summary>
+    public int HdrPeakNits { get; set; } = 1000;
+
     /// <summary>Gets or sets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; set; } = 1;
 
@@ -134,6 +143,9 @@ public sealed class GraphicsSettings
         {
             Renderer = Renderer,
             PresentMode = PresentMode,
+            Hdr = Hdr,
+            HdrPaperWhiteNits = HdrPaperWhiteNits,
+            HdrPeakNits = HdrPeakNits,
             SurfaceScale = SurfaceScale,
             Brightness = Brightness,
             Contrast = Contrast,
@@ -172,6 +184,9 @@ public sealed class GraphicsSettings
             PresentModeVrr => PresentModeVrr,
             _ => PresentModeAuto,
         };
+        HdrPaperWhiteNits = Math.Clamp(HdrPaperWhiteNits, 100, 1000);
+        HdrPeakNits = Math.Clamp(HdrPeakNits, 400, 4000);
+        HdrPeakNits = Math.Max(HdrPeakNits, HdrPaperWhiteNits);
         SurfaceScale = Math.Clamp(SurfaceScale, 1, 8);
         Brightness = Math.Clamp(Brightness, ColorAdjustMin, ColorAdjustMax);
         Contrast = Math.Clamp(Contrast, ColorAdjustMin, ColorAdjustMax);

@@ -203,6 +203,15 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string PresentMode { get; init; } = "auto";
 
+    /// <summary>Gets a value indicating whether Vulkan HDR10 output is requested.</summary>
+    public bool Hdr { get; init; }
+
+    /// <summary>Gets the HDR paper-white level in nits.</summary>
+    public int HdrPaperWhiteNits { get; init; } = 200;
+
+    /// <summary>Gets the HDR peak-white level in nits.</summary>
+    public int HdrPeakNits { get; init; } = 1000;
+
     /// <summary>Gets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; init; } = 1;
 
@@ -542,6 +551,16 @@ public sealed record XemuLaunchSettings
         if (PresentMode is not ("auto" or "vsync" or "mailbox" or "immediate" or "vrr"))
         {
             errors.Add($"Unknown presentation mode '{PresentMode}'.");
+        }
+
+        if (HdrPaperWhiteNits is < 100 or > 1000)
+        {
+            errors.Add($"HDR paper white must be 100 to 1000 nits, not {HdrPaperWhiteNits}.");
+        }
+
+        if (HdrPeakNits is < 400 or > 4000)
+        {
+            errors.Add($"HDR peak white must be 400 to 4000 nits, not {HdrPeakNits}.");
         }
 
         if (SurfaceScale is < 1 or > 8)

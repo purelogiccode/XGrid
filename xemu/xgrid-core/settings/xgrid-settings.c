@@ -70,6 +70,15 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_MODE] = {
         "present.mode", "XGRID_PRESENT_MODE", 0, 4, 0,
     },
+    [XGRID_SETTING_PRESENT_HDR] = {
+        "present.hdr", "XGRID_PRESENT_HDR", 0, 1, 0,
+    },
+    [XGRID_SETTING_PRESENT_PAPER_WHITE] = {
+        "present.paper-white", "XGRID_PRESENT_PAPER_WHITE", 100, 1000, 200,
+    },
+    [XGRID_SETTING_PRESENT_PEAK_WHITE] = {
+        "present.peak-white", "XGRID_PRESENT_PEAK_WHITE", 400, 4000, 1000,
+    },
 };
 
 static const char *const g_filter_names[] = {
@@ -163,6 +172,7 @@ static bool xgrid_setting_is_bool(XGridSettingKey key)
     case XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY:
     case XGRID_SETTING_PRESENT_INTEGER_SCALE:
     case XGRID_SETTING_PRESENT_SINK_MODE:
+    case XGRID_SETTING_PRESENT_HDR:
         return true;
     default:
         return false;

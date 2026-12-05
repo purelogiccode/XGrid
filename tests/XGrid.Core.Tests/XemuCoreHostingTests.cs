@@ -127,6 +127,28 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildExtraArguments_AddsHdrOnlyForVulkan()
+    {
+        Assert.Equal(
+            [
+                "-xgrid-config", "present.hdr=1",
+                "-xgrid-config", "present.paper-white=200",
+                "-xgrid-config", "present.peak-white=1000",
+            ],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                Renderer = "VULKAN",
+                Hdr = true,
+            }));
+
+        Assert.Empty(XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+        {
+            Renderer = "OPENGL",
+            Hdr = true,
+        }));
+    }
+
+    [Fact]
     public void BuildExtraArguments_BridgesTheHostCabinetLink()
     {
         Assert.Equal(

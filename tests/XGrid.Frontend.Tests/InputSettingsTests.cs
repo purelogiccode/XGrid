@@ -225,6 +225,21 @@ public sealed class InputSettingsTests
     }
 
     [Fact]
+    public void GraphicsNormalize_ClampsHdrNits()
+    {
+        var graphics = new GraphicsSettings
+        {
+            HdrPaperWhiteNits = 5000,
+            HdrPeakNits = 100,
+        };
+
+        graphics.Normalize();
+
+        Assert.Equal(1000, graphics.HdrPaperWhiteNits);
+        Assert.Equal(1000, graphics.HdrPeakNits);
+    }
+
+    [Fact]
     public void AudioDefaults_ClampAndRepair()
     {
         var audio = new AudioSettings

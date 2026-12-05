@@ -194,6 +194,18 @@ static void test_parse_assignment(void)
     g_assert_true(xgrid_setting_parse("present.mode=auto", &key, &value));
     g_assert_cmpint(value, ==, 0);
 
+    g_assert_true(xgrid_setting_parse("present.hdr=on", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_HDR);
+    g_assert_cmpint(value, ==, 1);
+    g_assert_true(
+        xgrid_setting_parse("present.paper-white=300", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_PAPER_WHITE);
+    g_assert_cmpint(value, ==, 300);
+    g_assert_true(
+        xgrid_setting_parse("present.peak-white=1500", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_PEAK_WHITE);
+    g_assert_cmpint(value, ==, 1500);
+
     g_assert_false(xgrid_setting_parse("unknown=1", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter=bogus", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter", &key, &value));

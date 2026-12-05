@@ -59,7 +59,7 @@ built-in default. The core reports the winning values as `config` events.
 - **Aspect ratio** — auto, native, 4:3, 16:9.
 - **Fit mode** — scale, center, stretch.
 - **AV pack** — reported video output.
-- **Vertical sync**, **Presentation mode**, **Start fullscreen**, **Exclusive fullscreen**.
+- **Vertical sync**, **Presentation mode**, **HDR output**, **Start fullscreen**, **Exclusive fullscreen**.
 - **Frame-rate limit** — Unlimited or a fixed 30/60/90/120/144/240 fps cap on
   presentation. The guest clock is unchanged; fast-forward scales the limit.
 - **Skip missed frames** — drop late presentations instead of showing a catch-up

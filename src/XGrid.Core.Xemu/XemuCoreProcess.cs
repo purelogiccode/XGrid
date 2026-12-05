@@ -136,6 +136,20 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add("present.mode=" + settings.PresentMode);
         }
 
+        if (settings.Hdr && string.Equals(settings.Renderer, "VULKAN", StringComparison.Ordinal))
+        {
+            arguments.Add("-xgrid-config");
+            arguments.Add("present.hdr=1");
+            arguments.Add("-xgrid-config");
+            arguments.Add(
+                "present.paper-white=" + settings.HdrPaperWhiteNits.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add("-xgrid-config");
+            arguments.Add(
+                "present.peak-white=" + settings.HdrPeakNits.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         AddChihiroLinkArguments(arguments, settings);
         return arguments;
     }
