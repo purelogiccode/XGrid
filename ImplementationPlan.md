@@ -56,7 +56,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. x264 currently runs on the render thread; the encode worker and hardware path are §3.7. |
-| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing and the WASAPI soak are in place. ASan/UBSan/TSan and C/C++ CodeQL are §3.8. |
+| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak and the Linux ASan/UBSan job are in place. TSan and C/C++ CodeQL are §3.8. |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). There is no newer
@@ -475,15 +475,18 @@ driver and licensing work.
 **Goal:** catch memory and race bugs, scan the native code, and prevent
 performance regressions.
 
-**Current state.** The native CI has warnings, unit/Xbox tests, fuzzing and
-provenance gates. It has no ASan/UBSan/TSan job, no C/C++ CodeQL, no native
-coverage, no LTO/PGO build and no benchmark budget.
+**Current state.** The native CI has warnings, unit/Xbox tests, fuzzing, a
+Linux ASan/UBSan job and provenance gates. It still has no TSan job, no C/C++
+CodeQL, no native coverage, no LTO/PGO build and no CI benchmark comparison.
+
+**Status:** `[~]` the ASan/UBSan gate is in; TSan, CodeQL, format/tidy,
+coverage and LTO remain.
 
 **Work.**
 
-1. Add a Linux `native-sanitize` job with
-   `-Db_sanitize=address,undefined` that runs the native suite and the short
-   fuzz pass. Run a longer fuzz pass nightly.
+1. [x] Add a Linux `native-sanitize` job with
+   `-Dasan=true -Dubsan=true` that runs the native suite and the short fuzz
+   pass. Run a longer fuzz pass nightly.
 2. Add a scoped TSan job for the shared-memory, input seqlock, rumble and
    event-ring stress tests.
 3. Add C/C++ CodeQL with a manual or build-mode-none extraction and path
@@ -942,7 +945,7 @@ one logical change with tests, docs and provenance.
 
 ### Phase 3 - Hardening
 
-11. Add ASan/UBSan and the short fuzz pass to CI (§3.8, step 1).
+11. [x] Add ASan/UBSan and the short fuzz pass to CI (§3.8, step 1).
 12. Add the scoped TSan job (§3.8, step 2).
 13. Add C/C++ CodeQL (§3.8, step 3).
 14. Add the format/tidy gate and the native coverage report (§3.8, steps 4-5).

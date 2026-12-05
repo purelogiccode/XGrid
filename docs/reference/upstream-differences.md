@@ -18,7 +18,7 @@ described in the guides.
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0116`; 110 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0117`; 111 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,7 +31,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 110 |
+| Patch files in the current record | 111 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 140 |
 
@@ -149,8 +149,9 @@ read the current location from the map at the end of this page.
 | `0114-core-capture-timings.patch` | Measure the last capture path's total, readback and encode time and expose it through the extended statistics snapshot | `ui/xemu.c` |
 | `0115-build-remove-inprocess-dll.patch` | Remove the `xgrid_core` shared-library target now that the shell always hosts the core in a separate process | `meson.build` |
 | `0116-core-remove-inprocess-shims.patch` | Remove the library-mode run parameter and the dormant configurable thread stack and `sigsetjmp` shims; the standalone core has no native host ABI | `include/qemu/thread.h`, `include/system/os-win32.h`, `ui/xemu.c`, `util/oslib-win32.c`, `util/qemu-thread-win32.c` |
+| `0117-native-sanitize-warnings.patch` | Size the Chihiro `/dev/input` path buffer for a full dirent name so the ASan/UBSan build is warning-free | `ui/xemu-input.c` |
 
-Later patch records 0056-0116 are kept in the same directory; this table is
+Later patch records 0056-0117 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

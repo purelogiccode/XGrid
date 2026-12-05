@@ -540,6 +540,20 @@ Output: `xemu/dist/XGridCore`, `xemu/dist/xgrid-core.json` and
 `xemu/dist/LICENSE.txt`. This is the standalone core; there is no separate
 validation library.
 
+For the sanitizer gate, build in a separate checkout or worktree:
+
+```bash
+bash scripts/build-native-xemu.sh --sanitize
+ASAN_OPTIONS=detect_leaks=0:abort_on_error=1 \
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+XGRID_TEST_TIMEOUT_MULTIPLIER=5 \
+  bash scripts/native-test.sh
+```
+
+`--sanitize` adds `-Dasan=true -Dubsan=true` and disables Vulkan; the test
+timeout multiplier covers the slower fuzz pass. The CI `native-sanitize` job
+runs the same sequence.
+
 ### Upstream baseline
 
 Each deliberate upstream re-base is checked against a tracked baseline:

@@ -281,7 +281,7 @@ static void xgrid_crash_write_summary(int signal_number)
     /* One durable event object beside the report. */
     {
         char json_path[XGRID_CRASH_PATH_MAX];
-        char json[1024];
+        char json[XGRID_CRASH_PATH_MAX + 256];
         int jfd;
 
         snprintf(json_path, sizeof(json_path), "%s/xgrid-crash-%s-%ld.json",

@@ -67,7 +67,9 @@ static QemuThread g_thread;
 static bool g_started;
 static bool g_thread_started;
 static int g_stop;
+#ifdef _WIN32
 static bool g_wsa_started;
+#endif
 static char *g_port_file;
 static char g_token[XGRID_HTTP_TOKEN_MAX];
 

@@ -1469,7 +1469,7 @@ static void chihiro_linux_scan(void)
         return;
     }
 
-    char paths[32][64];
+    char paths[32][288];
     int count = 0;
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL && count < 32) {

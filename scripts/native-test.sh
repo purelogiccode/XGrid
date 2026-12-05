@@ -40,6 +40,8 @@ tests=(
     test-xgrid-record-mp4
 )
 
+timeout_multiplier=${XGRID_TEST_TIMEOUT_MULTIPLIER:-1}
+
 # Optional tests, such as the MP4 recorder when x264 is absent, are not in the
 # build. Select only the names Meson knows about instead of failing the gate.
 # Linux Meson prints "project:suite / test-name"; Windows prints
@@ -56,5 +58,5 @@ if [ ${#selected[@]} -eq 0 ]; then
     exit 1
 fi
 
-meson test -C "$build" --print-errorlogs "${selected[@]}"
-meson test -C "$build" --print-errorlogs --suite xbox
+meson test -C "$build" --print-errorlogs --timeout-multiplier "$timeout_multiplier" "${selected[@]}"
+meson test -C "$build" --print-errorlogs --timeout-multiplier "$timeout_multiplier" --suite xbox

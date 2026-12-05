@@ -210,6 +210,46 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
+  # Native core with AddressSanitizer and UndefinedBehaviorSanitizer on the
+  # Linux runner. Vulkan is disabled so the job covers the portable core, the
+  # control/media parsers and the fuzz harness without driver or GPU subproject
+  # noise. The nightly native-core job keeps the longer fuzz pass.
+  # ---------------------------------------------------------------------------
+  native-sanitize:
+    name: Native sanitize (Linux ASan+UBSan)
+    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the sanitized core
+        run: |
+          set -o pipefail
+          mkdir -p wt-data
+          bash scripts/build-native-xemu.sh -j"$(nproc)" --sanitize 2>&1 | tee wt-data/xemu-sanitize-build.log
+
+      - name: Check first-party warnings
+        run: python3 .github/scripts/native_warning_check.py --log wt-data/xemu-sanitize-build.log
+
+      - name: Run the sanitized native tests
+        env:
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          XGRID_TEST_TIMEOUT_MULTIPLIER: "5"
+        run: bash scripts/native-test.sh
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-sanitize-logs
+          path: |
+            wt-data/xemu-sanitize-build.log
+            xemu/build/meson-logs/testlog.txt
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
   # Native core on Windows: the MSYS2 toolchain the release builds use. Hosted
   # runners have no OpenGL 4.0 context, so the job builds the core and runs the
   # -audio-drivers probe; the null run follows on the self-hosted GPU host.

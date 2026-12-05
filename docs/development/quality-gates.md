@@ -58,6 +58,8 @@ manual dispatch:
   on manual and nightly dispatch.
 - Native core build on Linux from the tracked `xemu/` tree, with the
   `-audio-drivers` probe.
+- Native ASan/UBSan build on Linux with the portable core and the short fuzz
+  pass; the logs are uploaded with the job.
 - Host include boundary: `xemu/hw/` and `xemu/system/` may not include a
   platform SDK directly; the gate fails on a new include and on a stale
   baseline entry.
@@ -278,7 +280,23 @@ bash scripts/native-test.sh
 
 It builds and runs the `test-xgrid-*` unit tests plus the `xbox` Meson suite
 (point size, GLSL point size and point sprites, swizzle, vertex inline, vertex
-shader carryover and PTIMER). Both native CI jobs run it after the warning gate.
+shader carryover and PTIMER). The `native-core` and `native-sanitize` CI jobs
+run it after the warning gate.
+
+The sanitizer job uses a separate build tree and disables Vulkan, because the
+sanitized core is about the portable core, control/media parsers and fuzz
+harness:
+
+```bash
+bash scripts/build-native-xemu.sh --sanitize
+ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:strict_string_checks=1 \
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+XGRID_TEST_TIMEOUT_MULTIPLIER=5 \
+  bash scripts/native-test.sh
+```
+
+`--sanitize` passes `-Dasan=true -Dubsan=true`. Use a separate checkout or
+worktree; do not mix the flags with a normal build directory.
 The two scripts keep the same test list; add a new native test to both.
 
 `test-xgrid-fuzz`, `test-xgrid-fuzz-block` and `test-xgrid-control-parse` are
