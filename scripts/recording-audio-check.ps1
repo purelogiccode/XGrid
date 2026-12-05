@@ -77,6 +77,8 @@ vsync = false
 [display.ui]
 show_menubar = false
 show_notifications = false
+fit = 'scale'
+aspect_ratio = 'native'
 
 [input.bindings]
 port1 = 'keyboard'

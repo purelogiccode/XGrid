@@ -1,0 +1,82 @@
+diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
+index 6eb49750..92f53021 100644
+--- a/xemu/ui/xemu-vk-present.cc
++++ b/xemu/ui/xemu-vk-present.cc
+@@ -2221,8 +2221,16 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
+ 
+     bool overlay_enabled =
+         overlay != nullptr && !(filter == XGRID_FILTER_FSR && pass == 0);
+-    params->overlay_rect[0] = overlay_enabled ? (float)overlay->x : 0.0f;
+-    params->overlay_rect[1] = overlay_enabled ? (float)overlay->y : 0.0f;
++    int image_width =
++        (int)std::lround((float)surface_width * std::min(scale[0], 1.0f));
++    int image_height =
++        (int)std::lround((float)surface_height * std::min(scale[1], 1.0f));
++    int image_x = ((int)surface_width - image_width) / 2;
++    int image_y = ((int)surface_height - image_height) / 2;
++    params->overlay_rect[0] =
++        overlay_enabled ? (float)(overlay->x + image_x) : 0.0f;
++    params->overlay_rect[1] =
++        overlay_enabled ? (float)(overlay->y + image_y) : 0.0f;
+     params->overlay_rect[2] = overlay_enabled ? (float)overlay->width : 0.0f;
+     params->overlay_rect[3] = overlay_enabled ? (float)overlay->height : 0.0f;
+     params->overlay_params[0] = (float)surface_width;
+@@ -2246,8 +2254,8 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
+ }
+ 
+ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
+-                  bool screen_off, uint32_t fsr_width, uint32_t fsr_height,
+-                  const XemuOverlayFrame *overlay)
++                  bool screen_off, const float scale[2], uint32_t fsr_width,
++                  uint32_t fsr_height, const XemuOverlayFrame *overlay)
+ {
+     Presenter &p = g_presenter;
+ 
+@@ -2293,6 +2301,36 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
+         vkCmdEndRenderPass(cmd);
+     }
+ 
++    /*
++     * The expanded full-screen triangle covers more than the visible window
++     * when the picture is letterboxed. Clip it to the picture rectangle so the
++     * bars stay black instead of showing a clamped copy of the source edge and
++     * the triangle's hypotenuse.
++     */
++    int image_w = (int)std::lround((float)p.extent.width * scale[0]);
++    int image_h = (int)std::lround((float)p.extent.height * scale[1]);
++    int image_x = ((int)p.extent.width - image_w) / 2;
++    int image_y = ((int)p.extent.height - image_h) / 2;
++    if (image_w <= 0 || image_h <= 0) {
++        image_x = 0;
++        image_y = 0;
++        image_w = (int)p.extent.width;
++        image_h = (int)p.extent.height;
++    } else {
++        if (image_x < 0) {
++            image_w += image_x;
++            image_x = 0;
++        }
++        if (image_y < 0) {
++            image_h += image_y;
++            image_y = 0;
++        }
++        image_w = std::min(image_w, (int)p.extent.width - image_x);
++        image_h = std::min(image_h, (int)p.extent.height - image_y);
++    }
++    scissor = { { image_x, image_y },
++                { (uint32_t)image_w, (uint32_t)image_h } };
++
+     VkRenderPassBeginInfo pass_info = {};
+     pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+     pass_info.renderPass = p.swapchain_pass;
+@@ -2785,8 +2823,8 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         fprintf(stderr, "[vk present] screen_off=%d\n", screen_off);
+     }
+ 
+-    record_frame(p.command_buffer, image_index, fsr, screen_off, fsr_width,
+-                 fsr_height, overlay_ptr);
++    record_frame(p.command_buffer, image_index, fsr, screen_off, scale,
++                 fsr_width, fsr_height, overlay_ptr);
+ 
+     VkPipelineStageFlags wait_stage =
+         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;

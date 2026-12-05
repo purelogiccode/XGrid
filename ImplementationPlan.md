@@ -164,6 +164,8 @@ recorded here so the remaining work is not confused with them.
 - [x] Dead picture paths removed; core-drawn overlays restored (2.10).
 - [x] Tree-level provenance gate added (2.11).
 - [x] Docs that described removed code corrected (2.12).
+- [x] Vulkan letterbox bars no longer show a clamped edge or the blit
+      triangle's hypotenuse; the overlay stays inside the picture.
 
 ## 2. Architecture checkpoints
 
