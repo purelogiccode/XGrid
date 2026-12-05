@@ -97,6 +97,13 @@ D:\repos\CSharp_XGrid\References2\xqemu-master
 "H:\Tests\XBOXReady"
 "H:\Tests\XBOXTest"
 
+## Tools
+
+"C:\msys64"
+"C:\ninja"
+"C:\Qt"
+"C:\cmake"
+
 ## Requirements
 
 D:\repos\CSharp_XGrid\data\requirements\chiriro
@@ -113,6 +120,8 @@ D:\repos\CSharp_XGrid\data\requirements\xbox\mcpx_1.0.bin
 D:\repos\CSharp_XGrid\data\requirements\xbox\xbox_hdd.qcow2
 
 ## Version control
+
+- Run "jb inspectcode" before a push --- Fix all warnings and errors before a push
 
 - **Push everything after every commit.** Run both:
 
