@@ -10,6 +10,7 @@
 #   pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso' -Renderer VULKAN
 #   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -PresentMode vrr
 #   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -HdrMode scrg
+#   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -DiagnosticsOverlay
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
     [string]$Firmware = 'data/xemu',
@@ -21,6 +22,7 @@ param(
     [string]$HdrMode = 'off',
     [int]$PaperWhiteNits = 200,
     [int]$PeakWhiteNits = 1000,
+    [switch]$DiagnosticsOverlay,
     [int]$Seconds = 5
 )
 $ErrorActionPreference = 'Stop'
@@ -112,6 +114,9 @@ if ($HdrMode -ne 'off' -and $Renderer -eq 'VULKAN') {
         '-xgrid-config', "present.hdr-mode=$hdrCode",
         '-xgrid-config', "present.paper-white=$PaperWhiteNits",
         '-xgrid-config', "present.peak-white=$PeakWhiteNits")
+}
+if ($DiagnosticsOverlay) {
+    $coreArgs += @('-xgrid-config', 'present.diagnostic-overlay=1')
 }
 $coreOut = Join-Path $dir 'core-out.txt'
 $coreErr = Join-Path $dir 'core-err.txt'

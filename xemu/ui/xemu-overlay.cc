@@ -138,11 +138,18 @@ static void overlay_diagnostics_text(char *text, size_t size)
                                 : (stats->frame_rate > 0
                                        ? 1000.0 / stats->frame_rate
                                        : 0.0);
+    char refresh[16];
+    if (stats->display_hz > 0) {
+        snprintf(refresh, sizeof(refresh), "%u Hz", stats->display_hz);
+    } else {
+        snprintf(refresh, sizeof(refresh), "unknown");
+    }
 
     snprintf(text, size,
              "Diagnostics\n"
              "Guest (CPU/game) FPS   %u\n"
              "Output (present) FPS   %.1f\n"
+             "Display refresh        %s\n"
              "Guest frame time       %.2f ms  (p95 %.2f, p99 %.2f)\n"
              "Guest 1%% low          %u FPS\n"
              "Present frame time     %.2f ms  late %u (max %u us)\n"
@@ -155,7 +162,7 @@ static void overlay_diagnostics_text(char *text, size_t size)
              "Work                   tex %u  surf %u/%u  s2t %u/%u\n"
              "Shader/pipeline        %u/%u  inline %u\n"
              "Guest frames           %llu",
-             stats->frame_rate, g_present_fps, guest_frame_ms,
+             stats->frame_rate, g_present_fps, refresh, guest_frame_ms,
              stats->frame_time_p95_us / 1000.0,
              stats->frame_time_p99_us / 1000.0, stats->one_percent_low_fps,
              g_present_frame_ms, stats->present_late_count,

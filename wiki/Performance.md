@@ -7,8 +7,9 @@ not the Avalonia layout.
 
 Enable **Settings → Graphics → Frame-rate overlay** (or **View → FPS Overlay**).
 For a deeper look, enable **Diagnostics Overlay** to compare the guest flip rate
-with the output presentation rate, guest frame-time p95/p99 and 1% low, present
-lateness, draw calls, cache counters, VRAM and audio counters. A low guest rate
+with the output presentation rate and display refresh, guest frame-time
+p95/p99 and 1% low, present lateness, draw calls, cache counters, VRAM and audio
+counters. A low guest rate
 with high frame time means the renderer or host is the bottleneck. A good guest
 rate with stutter suggests pacing or storage.
 

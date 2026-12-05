@@ -51,7 +51,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0126`:
+The patch record is `xemu/xemu-patches/0007`-`0127`:
 
 | Patch | Area |
 | --- | --- |
@@ -115,6 +115,7 @@ The patch record is `xemu/xemu-patches/0007`-`0126`:
 | 0124 | Enable the swapchain-colorspace extension and add HDR10 output |
 | 0125 | Add scRGB 16-bit linear HDR output with HDR10 fallback |
 | 0126 | Cache the SDL display refresh rate for the statistics snapshot |
+| 0127 | Show the monitor refresh rate in the diagnostics overlay |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
