@@ -1,0 +1,28 @@
+{
+  "generatedUtc": "2026-12-05T01:59:15.6657390Z",
+  "runner": "win-x64",
+  "hostName": "PETERSONPC",
+  "scene": "4x4 Evo 2 (USA)@900",
+  "discBytes": 704673159,
+  "mode": "guest-frames",
+  "frames": 0,
+  "guestFrames": 900,
+  "runs": 3,
+  "settings": {
+    "renderer": "OPENGL",
+    "surfaceScale": 1,
+    "filtering": "linear",
+    "presentationFilter": "nearest",
+    "width": 1280,
+    "height": 960,
+    "audio": "none"
+  },
+  "metrics": {
+    "fps": 936.5699313506849,
+    "frameTimeP50Ms": 31.264,
+    "frameTimeP95Ms": 54.348,
+    "frameTimeP99Ms": 61.12,
+    "onePercentLowFps": 16.0,
+    "firstFrameSeconds": 1.4761965
+  }
+}

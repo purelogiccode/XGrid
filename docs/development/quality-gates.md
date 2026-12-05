@@ -198,18 +198,33 @@ The script renders off-screen, writes a JSON report and fails when no frames wer
 published.
 
 The fixed-workload benchmark uses the same headless path and the core's
-counters-only display sink. It runs a set number of presented frames, records
-the median presented rate, 1% low and frame times, and compares them with a
-saved baseline:
+counters-only display sink. It runs a set number of guest flips (preferred) or
+presented frames, records the median frame time, p99 and 1% low, and compares
+them with a saved baseline:
 
 ```powershell
-pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso'
-pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso' -UpdateBaseline
+pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 900
+pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 900 -UpdateBaseline
+```
+
+The recorded reference baseline is `benchmarks/core-benchmark/win-x64.json`
+(PETERSONPC, `4x4 Evo 2 (USA)` at 900 guest frames, OpenGL, 1280x960). Guest
+mode gates the guest frame p50, p99 and 1% low instead of the boot-dominated
+wall-clock rate:
+
+```powershell
+pwsh -File scripts/core-benchmark.ps1 `
+  -Disc 'E:\Microsoft Xbox\4x4 Evo 2 (USA).chd' `
+  -GuestFrames 900 -Runs 3 `
+  -RunnerName win-x64 `
+  -SceneName '4x4 Evo 2 (USA)@900' `
+  -Baseline benchmarks/core-benchmark/win-x64.json
 ```
 
 It needs the built core, the Release frontend and the development firmware/HDD.
-Run it on the stable self-hosted runner; a large frame-rate or 1% low drop fails
-the check.
+Run it on the stable self-hosted runner with the host idle; a large frame-time
+or 1% low regression fails the check. Other runners record their own
+`benchmarks/core-benchmark/<runner>.json` beside it.
 
 The guest memory path has a round-trip check against a booted core:
 

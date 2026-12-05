@@ -7,11 +7,10 @@ modernization program. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** the in-process cleanup is finished — no native host ABI,
-> exports or dormant shims remain. Record the capture benchmark baseline, land
-> the native hardening gates, then Vulkan-first, async pipeline compilation,
-> low-latency WASAPI, encode offload and HDR/VRR. E3/E5, B11/B12 and H2/H4
-> remain open.
+> **Current focus:** the in-process cleanup and the win-x64 capture benchmark
+> baseline are finished. Land the native hardening gates, then Vulkan-first,
+> async pipeline compilation, low-latency WASAPI, encode offload and HDR/VRR.
+> E3/E5, B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -53,7 +52,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
 | Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, the DLL build/packaging and the flat exports are gone, and the core has no native host ABI. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
-| Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings and the benchmark script are in; the GL/multi-slot ring and the reference baseline remain. |
+| Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings, the benchmark script and the win-x64 reference baseline are in; the GL/multi-slot ring remains. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. x264 currently runs on the render thread; the encode worker and hardware path are §3.7. |
@@ -294,8 +293,9 @@ counts frames; no per-capture allocation or full fence wait when a capture is
 needed.
 
 **Status:** `[~]` counters-only sink, `present.sink-mode`, the persistent
-Vulkan readback buffer, the capture timings and the benchmark script are in; the
-GL PBO ring, the multi-slot capture ring and the reference-host baseline remain.
+Vulkan readback buffer, the capture timings, the benchmark script and the
+win-x64 reference baseline are in; the GL PBO ring and the multi-slot capture
+ring remain.
 
 **Current state.**
 
@@ -325,9 +325,11 @@ GL PBO ring, the multi-slot capture ring and the reference-host baseline remain.
    flight.
 4. [x] Add `capture_us`, `readback_us` and `encode_us` to the extended `STATS` tail
    and bump the layout version.
-5. [x] Add a fixed-scene benchmark script that runs counters-only, records median
-   frame time and 1% low, and compares against the previous release. The
-   reference-host baseline still needs to be recorded.
+5. [x] Add a fixed-scene benchmark script that runs counters-only, records
+   median frame time and 1% low, and compares against the previous release.
+   The win-x64 reference baseline is recorded in
+   `benchmarks/core-benchmark/win-x64.json`; the script can gate guest frame
+   times as well as presented frames.
 
 **Acceptance.** A counters-only headless run performs no `glReadPixels`, no
 Vulkan readback and no pixel copy; the published frame count matches the guest
@@ -561,8 +563,10 @@ per-user Windows installers and the Apple Silicon DMG.
 - [ ] Reproduce the Linux x64 matrix on a faster GPU/CPU host.
 - [ ] Add a netplay end-to-end check: two shell instances over loopback, the
       lobby protocol, host/join, System Link Ethernet and the Chihiro relay.
-- [ ] Add the performance budget: per-runner benchmark baselines (median frame
-      time, 1% low, startup) and fail only on large regressions.
+- [~] Add the performance budget: per-runner benchmark baselines (median frame
+      time, 1% low, startup) and fail only on large regressions. The win-x64
+      guest-frame baseline is recorded; the other runners and the CI comparison
+      remain.
 - [ ] Add the Vulkan-default matrix from §3.3 and the HDR/VRR checks from §3.5.
 
 ### 4.3 Separate game window
@@ -912,8 +916,9 @@ one logical change with tests, docs and provenance.
 ### Phase 0 - Baseline and measurement
 
 1. [x] Add capture/readback/encode timings to `STATS` (§3.2, step 4).
-2. [~] Add the fixed-scene benchmark harness and record the current baseline
-   (§3.2, step 5). The harness is in; the reference-host baseline remains.
+2. [x] Add the fixed-scene benchmark harness and record the current baseline
+   (§3.2, step 5). The harness is in and the win-x64 reference baseline is
+   recorded; other runners still need their own.
 3. Re-run the Vulkan validation check and the frame-parity anchors.
 
 ### Phase 1 - One hosting model
