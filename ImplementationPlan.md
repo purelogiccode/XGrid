@@ -420,8 +420,9 @@ display's advanced-colour state on Windows and falls back to the other HDR
 format or to SDR. The monitor refresh rate comes from SDL's current display mode
 and is reported in `STATS` together with the active presentation and HDR modes.
 VRR uses `VK_KHR_present_wait`/`present_id` when available to keep two frames in
-flight, with a bounded timeout and driver-paced fallback. The HDR title matrix
-remains.
+flight, with a bounded timeout and driver-paced fallback. HDR10 and scRGB
+swapchains have passed validation and recording checks on four titles; the full
+ten-title HDR matrix remains.
 
 **Status:** `[~]` explicit presentation modes, HDR10/scRGB output with a safe SDR
 fallback, the refresh-rate readout and present-wait VRR pacing are in; the HDR
@@ -620,7 +621,9 @@ per-user Windows installers and the Apple Silicon DMG.
 - [~] Add the performance budget: per-runner benchmark baselines (median frame
       time, 1% low, startup) and fail only on large regressions. The win-x64
       guest-frame baseline and CI gate are in; the other runners remain.
-- [ ] Add the Vulkan-default matrix from §3.3 and the HDR/VRR checks from §3.5.
+- [~] Add the Vulkan-default matrix from §3.3 and the HDR/VRR checks from §3.5.
+      HDR10, scRGB and VRR have passed validation and recording checks on four
+      titles; the full ten-title HDR matrix remains.
 
 ### 4.3 Separate game window
 

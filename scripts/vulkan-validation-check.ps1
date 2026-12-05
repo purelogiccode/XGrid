@@ -9,11 +9,14 @@
 #   pwsh -File scripts/vulkan-validation-check.ps1
 #   pwsh -File scripts/vulkan-validation-check.ps1 -Disc D:\Games\Halo.iso
 #   pwsh -File scripts/vulkan-validation-check.ps1 -Disc D:\Games\Halo.iso -PresentMode vrr
+#   pwsh -File scripts/vulkan-validation-check.ps1 -Disc D:\Games\Halo.iso -HdrMode hdr10
 param(
     [string]$Disc = '',
     [int]$Seconds = 30,
     [ValidateSet('auto', 'vsync', 'mailbox', 'immediate', 'vrr')]
     [string]$PresentMode = 'auto',
+    [ValidateSet('off', 'hdr10', 'scrg')]
+    [string]$HdrMode = 'off',
     [string]$FirmwareDir = 'data/xemu',
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$Core = 'xemu/dist/XGridCore.exe',
@@ -115,6 +118,12 @@ $psi.FileName = Join-Path $work 'XGridCore.exe'
 $psi.Arguments = '-config_path "' + $configPath + '"'
 if ($PresentMode -ne 'auto') {
     $psi.Arguments += ' -xgrid-config present.mode=' + $PresentMode
+}
+if ($HdrMode -ne 'off') {
+    $hdrCode = if ($HdrMode -eq 'scrg') { 2 } else { 1 }
+    $psi.Arguments += ' -xgrid-config present.hdr-mode=' + $hdrCode
+    $psi.Arguments += ' -xgrid-config present.paper-white=200'
+    $psi.Arguments += ' -xgrid-config present.peak-white=1000'
 }
 $psi.WorkingDirectory = $work
 $psi.UseShellExecute = $false

@@ -512,6 +512,8 @@ display pass and the presenter handoff:
 ```powershell
 pwsh -File scripts/vulkan-validation-check.ps1
 pwsh -File scripts/vulkan-validation-check.ps1 -Disc 'D:\Games\Halo.iso'
+pwsh -File scripts/vulkan-validation-check.ps1 -Disc 'D:\Games\Halo.iso' -PresentMode vrr
+pwsh -File scripts/vulkan-validation-check.ps1 -Disc 'D:\Games\Halo.iso' -HdrMode hdr10
 ```
 
 The layer is staged in `wt-data/vk-layer` on the Windows test host; point
