@@ -476,18 +476,19 @@ driver and licensing work.
 performance regressions.
 
 **Current state.** The native CI has warnings, unit/Xbox tests, fuzzing, a
-Linux ASan/UBSan job and provenance gates. It still has no TSan job, no C/C++
-CodeQL, no native coverage, no LTO/PGO build and no CI benchmark comparison.
+Linux ASan/UBSan job, a scoped nightly TSan job and provenance gates. It still
+has no C/C++ CodeQL, no native coverage, no LTO/PGO build and no CI benchmark
+comparison.
 
-**Status:** `[~]` the ASan/UBSan gate is in; TSan, CodeQL, format/tidy,
-coverage and LTO remain.
+**Status:** `[~]` the ASan/UBSan and scoped TSan gates are in; CodeQL,
+format/tidy, coverage and LTO remain.
 
 **Work.**
 
 1. [x] Add a Linux `native-sanitize` job with
    `-Dasan=true -Dubsan=true` that runs the native suite and the short fuzz
    pass. Run a longer fuzz pass nightly.
-2. Add a scoped TSan job for the shared-memory, input seqlock, rumble and
+2. [x] Add a scoped TSan job for the shared-memory, input seqlock, rumble and
    event-ring stress tests.
 3. Add C/C++ CodeQL with a manual or build-mode-none extraction and path
    filters to first-party code; run it weekly and on native changes.
@@ -946,7 +947,7 @@ one logical change with tests, docs and provenance.
 ### Phase 3 - Hardening
 
 11. [x] Add ASan/UBSan and the short fuzz pass to CI (§3.8, step 1).
-12. Add the scoped TSan job (§3.8, step 2).
+12. [x] Add the scoped TSan job (§3.8, step 2).
 13. Add C/C++ CodeQL (§3.8, step 3).
 14. Add the format/tidy gate and the native coverage report (§3.8, steps 4-5).
 15. Add LTO and the benchmark budget (§3.8, step 6).

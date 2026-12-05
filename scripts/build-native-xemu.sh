@@ -8,11 +8,12 @@
 # without setting XGRID_CORE.
 #
 # Usage: bash scripts/build-native-xemu.sh [-j N] [--clean] [--no-vulkan]
-#        [--sanitize]
+#        [--sanitize] [--tsan]
 #
 # --sanitize builds the native suite with AddressSanitizer and
-# UndefinedBehaviorSanitizer and disables Vulkan. Use a separate checkout or
-# worktree; the sanitizer flags and a normal build directory do not mix.
+# UndefinedBehaviorSanitizer and disables Vulkan. --tsan builds it with
+# ThreadSanitizer and disables Vulkan. Use a separate checkout or worktree;
+# the sanitizer flags and a normal build directory do not mix.
 #
 # Prerequisites are listed in docs/development/building.md. In short: a C/C++
 # toolchain, make, ninja, pkg-config, meson >= 1.5, Python 3 with PyYAML, and
@@ -25,6 +26,7 @@ jobs=$(nproc 2>/dev/null || echo 12)
 clean=0
 vulkan=1
 sanitize=0
+tsan=0
 
 usage() {
     sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
@@ -51,6 +53,11 @@ while [ $# -gt 0 ]; do
             ;;
         --sanitize)
             sanitize=1
+            shift
+            ;;
+        --tsan)
+            tsan=1
+            vulkan=0
             shift
             ;;
         -h|--help)
@@ -146,16 +153,25 @@ fi
 
 sanitize_option=""
 if [ "$sanitize" -eq 1 ]; then
+    if [ "$tsan" -eq 1 ]; then
+        echo "--sanitize and --tsan cannot be combined" >&2
+        exit 2
+    fi
     # The sanitizer needs a clean build directory; callers that reuse a normal
     # tree should pass --clean or build in a separate checkout.
     sanitize_option="-Dasan=true -Dubsan=true"
+fi
+
+tsan_option=""
+if [ "$tsan" -eq 1 ]; then
+    tsan_option="-Dtsan=true"
 fi
 
 ./build.sh -j"$jobs" \
     --disable-werror --disable-docs --disable-guest-agent \
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
-    -Dzstd=enabled --enable-tools --disable-curl $vulkan_option $sanitize_option
+    -Dzstd=enabled --enable-tools --disable-curl $vulkan_option $sanitize_option $tsan_option
 
 # xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
 # launches the product-named core only.

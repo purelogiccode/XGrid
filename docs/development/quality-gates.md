@@ -60,6 +60,8 @@ manual dispatch:
   `-audio-drivers` probe.
 - Native ASan/UBSan build on Linux with the portable core and the short fuzz
   pass; the logs are uploaded with the job.
+- Scoped TSan gate on Linux for the shared input section, seqlock/rumble,
+  mailbox and event ring, nightly and on manual dispatch.
 - Host include boundary: `xemu/hw/` and `xemu/system/` may not include a
   platform SDK directly; the gate fails on a new include and on a stale
   baseline entry.
@@ -297,6 +299,19 @@ XGRID_TEST_TIMEOUT_MULTIPLIER=5 \
 
 `--sanitize` passes `-Dasan=true -Dubsan=true`. Use a separate checkout or
 worktree; do not mix the flags with a normal build directory.
+
+The nightly TSan gate covers the shared input section, the input seqlock and
+rumble publication, the frame mailbox and the event ring:
+
+```bash
+bash scripts/build-native-xemu.sh --tsan
+bash scripts/native-tsan-test.sh
+```
+
+`--tsan` passes `-Dtsan=true` and disables Vulkan. The test script builds the
+four scoped test binaries and runs them under `setarch -R`, which disables
+address-space randomization for TSan on recent kernels. Any race aborts the
+test.
 The two scripts keep the same test list; add a new native test to both.
 
 `test-xgrid-fuzz`, `test-xgrid-fuzz-block` and `test-xgrid-control-parse` are

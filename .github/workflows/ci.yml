@@ -250,6 +250,38 @@ jobs:
           retention-days: 3
 
   # ---------------------------------------------------------------------------
+  # Scoped ThreadSanitizer gate: shared input memory, the input seqlock and
+  # rumble publication, the frame mailbox and the event ring. Nightly and
+  # manual only; the sanitizer job covers the portable core on every change.
+  # ---------------------------------------------------------------------------
+  native-tsan:
+    name: Native TSan (Linux, scoped)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the TSan core
+        run: |
+          set -o pipefail
+          mkdir -p wt-data
+          bash scripts/build-native-xemu.sh -j"$(nproc)" --tsan 2>&1 | tee wt-data/xemu-tsan-build.log
+
+      - name: Run the scoped TSan tests
+        run: bash scripts/native-tsan-test.sh
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-tsan-logs
+          path: |
+            wt-data/xemu-tsan-build.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
   # Native core on Windows: the MSYS2 toolchain the release builds use. Hosted
   # runners have no OpenGL 4.0 context, so the job builds the core and runs the
   # -audio-drivers probe; the null run follows on the self-hosted GPU host.
