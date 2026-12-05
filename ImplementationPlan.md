@@ -601,9 +601,10 @@ per-user Windows installers and the Apple Silicon DMG.
 ### 4.2 Validation and compatibility
 
 - [~] **Vulkan validation.** The Khronos layer loads on the Windows test host
-      with explicit synchronization validation; the swapchain, GL-free VGA
-      upload and a windowed 3D run report no errors. Linux X11/Wayland present
-      the same frame with no errors. Linux/macOS anchors remain (B12).
+      with explicit synchronization validation. Zero-extent swapchain creation
+      on a minimized window and the uninitialized overlay placeholder layout
+      are fixed; a windowed 3D run reports no validation messages. Linux
+      X11/Wayland present the same frame; Linux/macOS anchors remain (B12).
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows and
       save states on both Windows architectures.

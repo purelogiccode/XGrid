@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0127`; 121 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0128`; 122 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 121 |
+| Patch files in the current record | 122 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -161,8 +161,9 @@ read the current location from the map at the end of this page.
 | `0125-hdr-scrgb.patch` | Add the scRGB 16-bit linear HDR format with fallback to HDR10 | `ui/xemu-vk-present.cc` |
 | `0126-refresh-rate-stats.patch` | Cache the SDL current display refresh rate and expose it to the core statistics snapshot | `ui/xemu.c`, `ui/xemu-window.h` |
 | `0127-overlay-refresh-rate.patch` | Show the monitor refresh rate in the core diagnostics overlay | `ui/xemu-overlay.cc` |
+| `0128-vulkan-present-validation.patch` | Skip zero-extent swapchain creation and move the overlay placeholder image to the sampled layout before the first draw | `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0127 are kept in the same directory; this table is
+Later patch records 0056-0128 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
