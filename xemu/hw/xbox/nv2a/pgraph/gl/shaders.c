@@ -199,6 +199,7 @@ static GLuint get_shader_module_for_key(PGRAPHGLState *r,
 
 static void generate_shaders(PGRAPHGLState *r, ShaderBinding *binding)
 {
+    int64_t compile_start = nv2a_profile_compile_begin();
     GLuint program = glCreateProgram();
 
     ShaderState *state = &binding->state;
@@ -257,6 +258,7 @@ static void generate_shaders(PGRAPHGLState *r, ShaderBinding *binding)
     }
 
     update_shader_uniform_locs(binding);
+    nv2a_profile_shader_compile_end(compile_start);
 }
 
 static const char *shader_gl_vendor = NULL;

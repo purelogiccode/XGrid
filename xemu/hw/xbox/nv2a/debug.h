@@ -129,6 +129,9 @@ typedef struct NV2AStats {
     int64_t last_stall_time;
     unsigned int frame_count;
     unsigned int increment_fps;
+    /* Last completed shader/pipeline compile, in microseconds. */
+    uint32_t shader_compile_us;
+    uint32_t pipeline_compile_us;
     struct {
         int mspf;
         int mspf_us;
@@ -148,6 +151,9 @@ const char *nv2a_profile_get_counter_name(unsigned int cnt);
 int nv2a_profile_get_counter_value(unsigned int cnt);
 void nv2a_profile_increment(void);
 void nv2a_profile_flip_stall(void);
+int64_t nv2a_profile_compile_begin(void);
+void nv2a_profile_shader_compile_end(int64_t start_us);
+void nv2a_profile_pipeline_compile_end(int64_t start_us);
 
 static inline void nv2a_profile_inc_counter(enum NV2A_PROF_COUNTERS_ENUM cnt)
 {

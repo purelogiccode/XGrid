@@ -18,6 +18,9 @@
  */
 
 #include "hw/xbox/nv2a/nv2a_int.h"
+#include "qemu/error-report.h"
+
+#define NV2A_COMPILE_BUDGET_US 16000
 
 NV2AStats g_nv2a_stats;
 
@@ -57,6 +60,35 @@ void nv2a_profile_flip_stall(void)
         (g_nv2a_stats.frame_ptr + 1) % NV2A_PROF_NUM_FRAMES;
     g_nv2a_stats.frame_count++;
     memset(&g_nv2a_stats.frame_working, 0, sizeof(g_nv2a_stats.frame_working));
+}
+
+int64_t nv2a_profile_compile_begin(void)
+{
+    return qemu_clock_get_us(QEMU_CLOCK_REALTIME);
+}
+
+static void nv2a_profile_compile_end(uint32_t *field, int64_t start_us,
+                                     const char *kind)
+{
+    int64_t elapsed = qemu_clock_get_us(QEMU_CLOCK_REALTIME) - start_us;
+    uint32_t value = elapsed > 0 ? (uint32_t)MIN(elapsed, UINT32_MAX) : 0;
+
+    qatomic_set(field, value);
+    if (value > NV2A_COMPILE_BUDGET_US) {
+        warn_report("NV2A: %s compile took %u us", kind, value);
+    }
+}
+
+void nv2a_profile_shader_compile_end(int64_t start_us)
+{
+    nv2a_profile_compile_end(&g_nv2a_stats.shader_compile_us, start_us,
+                             "shader");
+}
+
+void nv2a_profile_pipeline_compile_end(int64_t start_us)
+{
+    nv2a_profile_compile_end(&g_nv2a_stats.pipeline_compile_us, start_us,
+                             "pipeline");
 }
 
 const char *nv2a_profile_get_counter_name(unsigned int cnt)

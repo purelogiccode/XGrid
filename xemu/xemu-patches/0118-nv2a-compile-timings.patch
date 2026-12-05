@@ -1,0 +1,120 @@
+diff --git a/xemu/hw/xbox/nv2a/debug.h b/xemu/hw/xbox/nv2a/debug.h
+index 1939d92b..361f3bd0 100644
+--- a/xemu/hw/xbox/nv2a/debug.h
++++ b/xemu/hw/xbox/nv2a/debug.h
+@@ -129,6 +129,9 @@ typedef struct NV2AStats {
+     int64_t last_stall_time;
+     unsigned int frame_count;
+     unsigned int increment_fps;
++    /* Last completed shader/pipeline compile, in microseconds. */
++    uint32_t shader_compile_us;
++    uint32_t pipeline_compile_us;
+     struct {
+         int mspf;
+         int mspf_us;
+@@ -148,6 +151,9 @@ const char *nv2a_profile_get_counter_name(unsigned int cnt);
+ int nv2a_profile_get_counter_value(unsigned int cnt);
+ void nv2a_profile_increment(void);
+ void nv2a_profile_flip_stall(void);
++int64_t nv2a_profile_compile_begin(void);
++void nv2a_profile_shader_compile_end(int64_t start_us);
++void nv2a_profile_pipeline_compile_end(int64_t start_us);
+ 
+ static inline void nv2a_profile_inc_counter(enum NV2A_PROF_COUNTERS_ENUM cnt)
+ {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c b/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c
+index 0a4270ed..87f98a4c 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/shaders.c
+@@ -199,6 +199,7 @@ static GLuint get_shader_module_for_key(PGRAPHGLState *r,
+ 
+ static void generate_shaders(PGRAPHGLState *r, ShaderBinding *binding)
+ {
++    int64_t compile_start = nv2a_profile_compile_begin();
+     GLuint program = glCreateProgram();
+ 
+     ShaderState *state = &binding->state;
+@@ -257,6 +258,7 @@ static void generate_shaders(PGRAPHGLState *r, ShaderBinding *binding)
+     }
+ 
+     update_shader_uniform_locs(binding);
++    nv2a_profile_shader_compile_end(compile_start);
+ }
+ 
+ static const char *shader_gl_vendor = NULL;
+diff --git a/xemu/hw/xbox/nv2a/pgraph/profile.c b/xemu/hw/xbox/nv2a/pgraph/profile.c
+index 9ed507cb..e1fb7919 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/profile.c
++++ b/xemu/hw/xbox/nv2a/pgraph/profile.c
+@@ -18,6 +18,9 @@
+  */
+ 
+ #include "hw/xbox/nv2a/nv2a_int.h"
++#include "qemu/error-report.h"
++
++#define NV2A_COMPILE_BUDGET_US 16000
+ 
+ NV2AStats g_nv2a_stats;
+ 
+@@ -59,6 +62,35 @@ void nv2a_profile_flip_stall(void)
+     memset(&g_nv2a_stats.frame_working, 0, sizeof(g_nv2a_stats.frame_working));
+ }
+ 
++int64_t nv2a_profile_compile_begin(void)
++{
++    return qemu_clock_get_us(QEMU_CLOCK_REALTIME);
++}
++
++static void nv2a_profile_compile_end(uint32_t *field, int64_t start_us,
++                                     const char *kind)
++{
++    int64_t elapsed = qemu_clock_get_us(QEMU_CLOCK_REALTIME) - start_us;
++    uint32_t value = elapsed > 0 ? (uint32_t)MIN(elapsed, UINT32_MAX) : 0;
++
++    qatomic_set(field, value);
++    if (value > NV2A_COMPILE_BUDGET_US) {
++        warn_report("NV2A: %s compile took %u us", kind, value);
++    }
++}
++
++void nv2a_profile_shader_compile_end(int64_t start_us)
++{
++    nv2a_profile_compile_end(&g_nv2a_stats.shader_compile_us, start_us,
++                             "shader");
++}
++
++void nv2a_profile_pipeline_compile_end(int64_t start_us)
++{
++    nv2a_profile_compile_end(&g_nv2a_stats.pipeline_compile_us, start_us,
++                             "pipeline");
++}
++
+ const char *nv2a_profile_get_counter_name(unsigned int cnt)
+ {
+     const char *default_names[NV2A_PROF__COUNT] = {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
+index 5788a311..d64ded59 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -724,8 +724,10 @@ static void create_clear_pipeline(PGRAPHState *pg)
+     };
+ 
+     VkPipeline pipeline;
++    int64_t pipeline_start = nv2a_profile_compile_begin();
+     VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
+                                        &pipeline_info, NULL, &pipeline));
++    nv2a_profile_pipeline_compile_end(pipeline_start);
+     pgraph_vk_mark_pipeline_cache_dirty();
+ 
+     snode->pipeline = pipeline;
+@@ -1134,8 +1136,10 @@ static void create_pipeline(PGRAPHState *pg)
+         .basePipelineHandle = VK_NULL_HANDLE,
+     };
+     VkPipeline pipeline;
++    int64_t pipeline_start = nv2a_profile_compile_begin();
+     VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
+                                        &pipeline_create_info, NULL, &pipeline));
++    nv2a_profile_pipeline_compile_end(pipeline_start);
+     pgraph_vk_mark_pipeline_cache_dirty();
+ 
+     snode->pipeline = pipeline;

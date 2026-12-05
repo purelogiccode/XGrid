@@ -395,11 +395,12 @@ draw calls, VRAM size, the running XBE title ID and the WASAPI mode, buffer
 size, frequency, queued frames and underrun count. The extended snapshot keeps
 those fields and adds p50/p95/p99/max guest frame times, a p99-derived 1% low,
 present-late count and worst lateness, the last capture path's total, readback
-and encode time, texture uploads, surface downloads/uploads, surface-to-texture
+and encode time, the last GL shader/program compile and Vulkan pipeline
+creation time, texture uploads, surface downloads/uploads, surface-to-texture
 fallbacks, shader generations, pipeline binds and inline draws. The caller
 passes its buffer size; the core writes the filled size and layout version. The
 endpoint is written to the core log. The Activity page and the headless reports
-read the same snapshot.
+read the same snapshot. Compiles over 16 ms also emit a core warning.
 
 Recording and instant replay use the same core-owned picture. After
 presentation, when `xgrid_record_wants_frame()` is due, the render loop asks the

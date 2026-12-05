@@ -125,6 +125,7 @@ When `--screenshot` is set, the report also prints `xgrid: screenshot=<path>`.
 | `frameTimeP50Ms`, `frameTimeP95Ms`, `frameTimeP99Ms` | Guest frame-time percentiles over the core's last 300 frames. |
 | `onePercentLowFps` | p99-derived low frame rate; a single startup stall cannot collapse it. |
 | `presentLateCount`, `presentLateMaxMs` | Presentations that missed a paced deadline while a frame-rate limit is set, and the worst lateness. |
+| `shaderCompileMs`, `pipelineCompileMs` | Last GL shader/program compile and Vulkan pipeline creation, when the extended statistics layout is available. |
 | `textureUploads`, `surfaceDownloads`, `surfaceUploads` | NV2A cache counters from the last completed guest frame. |
 | `surfaceToTextureFallbacks` | Surface-to-texture CPU fallbacks in the last completed guest frame. |
 | `shaderGenerations` | Shader generations in the last completed guest frame. |

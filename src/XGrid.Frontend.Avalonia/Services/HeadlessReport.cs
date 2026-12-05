@@ -94,6 +94,12 @@ public sealed record HeadlessReport
     /// <summary>Gets the last encoder call in milliseconds.</summary>
     public double? EncodeMs { get; init; }
 
+    /// <summary>Gets the last GL shader/program compile in milliseconds, or null on an older core.</summary>
+    public double? ShaderCompileMs { get; init; }
+
+    /// <summary>Gets the last Vulkan pipeline creation in milliseconds, or null on an older core.</summary>
+    public double? PipelineCompileMs { get; init; }
+
     /// <summary>Gets texture uploads in the last completed guest frame.</summary>
     public uint? TextureUploads { get; init; }
 
@@ -171,6 +177,14 @@ public sealed record HeadlessReport
                 "xgrid: capture total=" + capture.ToString("0.00", CultureInfo.InvariantCulture)
                 + "ms readback=" + (ReadbackMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
                 + "ms encode=" + (EncodeMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms");
+        }
+
+        if (ShaderCompileMs is { } shaderCompile)
+        {
+            lines.Add(
+                "xgrid: compile shader=" + shaderCompile.ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms pipeline=" + (PipelineCompileMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
                 + "ms");
         }
 

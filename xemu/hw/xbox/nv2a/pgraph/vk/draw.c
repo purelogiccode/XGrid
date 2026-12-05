@@ -724,8 +724,10 @@ static void create_clear_pipeline(PGRAPHState *pg)
     };
 
     VkPipeline pipeline;
+    int64_t pipeline_start = nv2a_profile_compile_begin();
     VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
                                        &pipeline_info, NULL, &pipeline));
+    nv2a_profile_pipeline_compile_end(pipeline_start);
     pgraph_vk_mark_pipeline_cache_dirty();
 
     snode->pipeline = pipeline;
@@ -1134,8 +1136,10 @@ static void create_pipeline(PGRAPHState *pg)
         .basePipelineHandle = VK_NULL_HANDLE,
     };
     VkPipeline pipeline;
+    int64_t pipeline_start = nv2a_profile_compile_begin();
     VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
                                        &pipeline_create_info, NULL, &pipeline));
+    nv2a_profile_pipeline_compile_end(pipeline_start);
     pgraph_vk_mark_pipeline_cache_dirty();
 
     snode->pipeline = pipeline;

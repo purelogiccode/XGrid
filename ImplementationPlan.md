@@ -370,12 +370,17 @@ risk **medium** because driver coverage is the real constraint.
 
 **Current state.** Vulkan creates pipelines synchronously from the draw path;
 GL compiles programs on demand. Both have disk caches, so repeats are cheap,
-but a new effect or a new title still pays the first compile.
+but a new effect or a new title still pays the first compile. `STATS` now
+reports the last GL shader/program compile and Vulkan pipeline creation time,
+and logs a warning above 16 ms.
+
+**Status:** `[~]` the measurement is in; the compile queue, fallback program and
+worker remain.
 
 **Work.**
 
-1. Measure first. Add `shader_compile_us` and `pipeline_compile_us` to `STATS`
-   and log a warning when a single compile exceeds a frame budget.
+1. [x] Measure first. Add `shader_compile_us` and `pipeline_compile_us` to
+   `STATS` and log a warning when a single compile exceeds a frame budget.
 2. Vulkan: add a compile queue and worker pool. Look up the disk pipeline cache
    first; on a miss, enqueue a compile and draw with a fallback pipeline (or
    skip that draw) until the completion callback installs the real pipeline.
@@ -959,8 +964,8 @@ one logical change with tests, docs and provenance.
 ### Phase 4 - Vulkan-first and smooth compilation
 
 16. Close B11/B12 and switch the default to Vulkan with auto-fallback (§3.3).
-17. Add the compile timings, then the Vulkan pipeline queue and GL program
-    binary fallback (§3.4).
+17. [~] Add the compile timings, then the Vulkan pipeline queue and GL program
+    binary fallback (§3.4). The timings are in; the queue and fallback remain.
 18. Re-run the ten-title matrix and the parity/validation checks.
 
 ### Phase 5 - Audio and recording

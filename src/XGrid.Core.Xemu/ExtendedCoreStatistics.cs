@@ -107,6 +107,12 @@ public struct ExtendedCoreStatistics
     /// <summary>Reserved for a later revision; always zero.</summary>
     public uint Reserved;
 
+    /// <summary>Last GL shader/program compile in microseconds.</summary>
+    public uint ShaderCompileMicroseconds;
+
+    /// <summary>Last Vulkan pipeline creation in microseconds.</summary>
+    public uint PipelineCompileMicroseconds;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"
@@ -138,6 +144,12 @@ public struct ExtendedCoreStatistics
 
     /// <summary>Gets the worst presentation lateness in milliseconds.</summary>
     public readonly double PresentLateMaxMilliseconds => PresentLateMaxMicroseconds / 1000.0;
+
+    /// <summary>Gets the last GL shader/program compile in milliseconds.</summary>
+    public readonly double ShaderCompileMilliseconds => ShaderCompileMicroseconds / 1000.0;
+
+    /// <summary>Gets the last Vulkan pipeline creation in milliseconds.</summary>
+    public readonly double PipelineCompileMilliseconds => PipelineCompileMicroseconds / 1000.0;
 
     /// <summary>Projects the compatible fields onto the original 56-byte snapshot.</summary>
     public readonly CoreStatistics ToCoreStatistics()

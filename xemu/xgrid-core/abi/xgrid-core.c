@@ -1223,6 +1223,9 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     stats->capture_us = capture_us;
     stats->readback_us = readback_us;
     stats->encode_us = encode_us;
+    stats->shader_compile_us = qatomic_read(&g_nv2a_stats.shader_compile_us);
+    stats->pipeline_compile_us =
+        qatomic_read(&g_nv2a_stats.pipeline_compile_us);
 
     return 0;
 }

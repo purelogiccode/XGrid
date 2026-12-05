@@ -51,7 +51,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0117`:
+The patch record is `xemu/xemu-patches/0007`-`0118`:
 
 | Patch | Area |
 | --- | --- |
@@ -106,6 +106,7 @@ The patch record is `xemu/xemu-patches/0007`-`0117`:
 | 0055 | Flip point-sprite texture coordinates to match the guest orientation |
 | 0116 | Remove the library-mode run parameter and the dormant thread-stack and `sigsetjmp` shims |
 | 0117 | Size the Chihiro `/dev/input` path buffer for a full dirent name (sanitizer warning) |
+| 0118 | Measure GL shader and Vulkan pipeline compile time for `STATS` |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

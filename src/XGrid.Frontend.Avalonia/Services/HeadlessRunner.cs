@@ -413,6 +413,8 @@ public static class HeadlessRunner
                 CaptureMs = coreStats?.CaptureMicroseconds / 1000.0,
                 ReadbackMs = coreStats?.ReadbackMicroseconds / 1000.0,
                 EncodeMs = coreStats?.EncodeMicroseconds / 1000.0,
+                ShaderCompileMs = coreStats?.ShaderCompileMilliseconds,
+                PipelineCompileMs = coreStats?.PipelineCompileMilliseconds,
                 TextureUploads = coreStats?.TextureUploads,
                 SurfaceDownloads = coreStats?.SurfaceDownloads,
                 SurfaceUploads = coreStats?.SurfaceUploads,
