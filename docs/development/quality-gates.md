@@ -58,6 +58,8 @@ manual dispatch:
   on manual and nightly dispatch.
 - Native core build on Linux from the tracked `xemu/` tree, with the
   `-audio-drivers` probe.
+- Native format ratchet: new `xgrid-core` and `ui/xemu*` files must be
+  clang-format clean; existing files are listed in the baseline.
 - Native ASan/UBSan build on Linux with the portable core and the short fuzz
   pass; the logs are uploaded with the job.
 - Scoped TSan gate on Linux for the shared input section, seqlock/rumble,
@@ -343,6 +345,20 @@ bash scripts/native-test.sh
 
 `--lto` passes `-Db_lto=true`. The LTO build shrinks the core and is tested on
 Linux; the other release hosts keep their platform build scripts.
+
+New native files are checked with clang-format:
+
+```bash
+python3 -m pip install --target wt-data/clang-format clang-format==23.1.5
+XGRID_CLANG_FORMAT=wt-data/clang-format/clang_format/data/bin/clang-format \
+  bash scripts/native-format-check.sh
+```
+
+`.github/scripts/clang-format-baseline.txt` accepts the files that predate the
+gate. New files under `xemu/xgrid-core` (excluding `thirdparty`) and `ui/xemu*`
+must be clean. Format a baseline file and remove it from the list to tighten the
+gate; `--write` accepts the current file set in a reviewed change. clang-tidy
+has not been added yet.
 The two scripts keep the same test list; add a new native test to both.
 
 `test-xgrid-fuzz`, `test-xgrid-fuzz-block` and `test-xgrid-control-parse` are

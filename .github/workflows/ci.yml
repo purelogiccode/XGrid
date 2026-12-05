@@ -210,6 +210,25 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
+  # Native formatting ratchet. Existing files are accepted in the baseline;
+  # new xgrid-core and ui/xemu* files must be clang-format clean.
+  # ---------------------------------------------------------------------------
+  native-format:
+    name: Native format (Linux)
+    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install clang-format
+        run: python3 -m pip install --target wt-data/clang-format clang-format==23.1.5
+
+      - name: Check new native files
+        env:
+          XGRID_CLANG_FORMAT: wt-data/clang-format/clang_format/data/bin/clang-format
+        run: bash scripts/native-format-check.sh
+
+  # ---------------------------------------------------------------------------
   # Native core with AddressSanitizer and UndefinedBehaviorSanitizer on the
   # Linux runner. Vulkan is disabled so the job covers the portable core, the
   # control/media parsers and the fuzz harness without driver or GPU subproject

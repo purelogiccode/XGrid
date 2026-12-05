@@ -477,12 +477,12 @@ performance regressions.
 
 **Current state.** The native CI has warnings, unit/Xbox tests, fuzzing, a
 Linux ASan/UBSan job, a scoped nightly TSan job, C/C++ CodeQL, a nightly
-coverage report, a nightly LTO build, the win-x64 benchmark gate and
-provenance gates. It still has no format/tidy gate; PGO is an optional release
-experiment.
+coverage report, a nightly LTO build, the win-x64 benchmark gate, a
+clang-format ratchet and provenance gates. clang-tidy is not added yet; PGO is
+an optional release experiment.
 
-**Status:** `[~]` the ASan/UBSan, scoped TSan, CodeQL, coverage, LTO and
-benchmark gates are in; format/tidy remains.
+**Status:** `[~]` the ASan/UBSan, scoped TSan, CodeQL, coverage, LTO, benchmark
+and clang-format gates are in; clang-tidy remains.
 
 **Work.**
 
@@ -493,8 +493,9 @@ benchmark gates are in; format/tidy remains.
    event-ring stress tests.
 3. [x] Add C/C++ CodeQL with a manual or build-mode-none extraction and path
    filters to first-party code; run it weekly and on native changes.
-4. Add `clang-format` and `clang-tidy` gates for `xgrid-core/` and the touched
-   `ui/xemu*` files, with an accepted-findings baseline.
+4. [~] Add `clang-format` and `clang-tidy` gates for `xgrid-core/` and the
+   touched `ui/xemu*` files, with an accepted-findings baseline. The
+   clang-format new-file ratchet is in; clang-tidy remains.
 5. [x] Add native coverage (`llvm-cov`/gcov) for the native unit tests; report
    first, gate later.
 6. [x] Add LTO release builds, an optional PGO profile and the fixed-scene
