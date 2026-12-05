@@ -554,6 +554,14 @@ XGRID_TEST_TIMEOUT_MULTIPLIER=5 \
 timeout multiplier covers the slower fuzz pass. The CI `native-sanitize` job
 runs the same sequence.
 
+A release-style link-time-optimized build uses `--lto`:
+
+```bash
+bash scripts/build-native-xemu.sh -j4 --lto
+```
+
+The nightly `native-lto` job builds and tests the same configuration.
+
 ### Upstream baseline
 
 Each deliberate upstream re-base is checked against a tracked baseline:

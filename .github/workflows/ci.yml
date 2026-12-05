@@ -320,6 +320,42 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
+  # Link-time-optimized release build on Linux. Nightly and manual only: LTO
+  # linking is slower and memory-hungry, and the normal native-core job already
+  # covers every change.
+  # ---------------------------------------------------------------------------
+  native-lto:
+    name: Native LTO (Linux)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the LTO core
+        run: |
+          set -o pipefail
+          mkdir -p wt-data
+          bash scripts/build-native-xemu.sh -j4 --lto 2>&1 | tee wt-data/xemu-lto-build.log
+
+      - name: Check first-party warnings
+        run: python3 .github/scripts/native_warning_check.py --log wt-data/xemu-lto-build.log
+
+      - name: Run the LTO native tests
+        run: bash scripts/native-test.sh
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-lto-logs
+          path: |
+            wt-data/xemu-lto-build.log
+            xemu/build/meson-logs/testlog.txt
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
   # Native core on Windows: the MSYS2 toolchain the release builds use. Hosted
   # runners have no OpenGL 4.0 context, so the job builds the core and runs the
   # -audio-drivers probe; the null run follows on the self-hosted GPU host.

@@ -477,11 +477,11 @@ performance regressions.
 
 **Current state.** The native CI has warnings, unit/Xbox tests, fuzzing, a
 Linux ASan/UBSan job, a scoped nightly TSan job, C/C++ CodeQL, a nightly
-coverage report and provenance gates. It still has no format/tidy gate, no
-LTO/PGO build and no CI benchmark comparison.
+coverage report, a nightly LTO build and provenance gates. It still has no
+format/tidy gate, no PGO profile and no CI benchmark comparison.
 
-**Status:** `[~]` the ASan/UBSan, scoped TSan, CodeQL and coverage gates are
-in; format/tidy, LTO/PGO and the CI benchmark comparison remain.
+**Status:** `[~]` the ASan/UBSan, scoped TSan, CodeQL, coverage and LTO gates
+are in; format/tidy, PGO and the CI benchmark comparison remain.
 
 **Work.**
 
@@ -496,8 +496,9 @@ in; format/tidy, LTO/PGO and the CI benchmark comparison remain.
    `ui/xemu*` files, with an accepted-findings baseline.
 5. [x] Add native coverage (`llvm-cov`/gcov) for the native unit tests; report
    first, gate later.
-6. Add LTO release builds, an optional PGO profile and the fixed-scene
-   benchmark gate from §3.2.
+6. [~] Add LTO release builds, an optional PGO profile and the fixed-scene
+   benchmark gate from §3.2. LTO is built and tested nightly on Linux; PGO and
+   the CI benchmark comparison remain.
 
 **Acceptance.** The sanitizer jobs are green on the native suite; CodeQL is
 clean for first-party paths; format/tidy have a recorded baseline; LTO builds
@@ -951,7 +952,8 @@ one logical change with tests, docs and provenance.
 13. [x] Add C/C++ CodeQL (§3.8, step 3).
 14. [~] Add the format/tidy gate and the native coverage report (§3.8,
    steps 4-5). Coverage is reported nightly; the format/tidy baseline remains.
-15. Add LTO and the benchmark budget (§3.8, step 6).
+15. [~] Add LTO and the benchmark budget (§3.8, step 6). LTO is built and
+   tested nightly; PGO and the CI benchmark comparison remain.
 
 ### Phase 4 - Vulkan-first and smooth compilation
 

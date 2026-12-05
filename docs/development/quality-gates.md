@@ -64,6 +64,7 @@ manual dispatch:
   mailbox and event ring, nightly and on manual dispatch.
 - Nightly native coverage report for `xemu/xgrid-core` (excluding vendored
   code), uploaded as an artifact.
+- Nightly link-time-optimized native build and test run.
 - Host include boundary: `xemu/hw/` and `xemu/system/` may not include a
   platform SDK directly; the gate fails on a new include and on a stale
   baseline entry.
@@ -329,6 +330,16 @@ The script runs the `test-xgrid-*` unit tests and writes
 excludes `thirdparty/`. The current reference report is about 49% lines, 45%
 functions and 40% branches. Raise the floor only after the report has been
 stable for a few runs.
+
+The nightly LTO job builds a release-style core and runs the same native suite:
+
+```bash
+bash scripts/build-native-xemu.sh -j4 --lto
+bash scripts/native-test.sh
+```
+
+`--lto` passes `-Db_lto=true`. The LTO build shrinks the core and is tested on
+Linux; the other release hosts keep their platform build scripts.
 The two scripts keep the same test list; add a new native test to both.
 
 `test-xgrid-fuzz`, `test-xgrid-fuzz-block` and `test-xgrid-control-parse` are
