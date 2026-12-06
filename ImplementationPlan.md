@@ -970,8 +970,11 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
 - [x] `XGRID_CRASH_TEST=1` and `scripts/crash-report-check.ps1`.
 - [x] Symbolize POSIX crash reports with `scripts/symbolize-crash.py`.
 - [x] Add a live host-side attach workflow (G3).
-- [ ] Exercise the safe-mode offer from the separate-process crash path after
+- [x] Exercise the safe-mode offer from the separate-process crash path after
       §3.1.
+      `CrashGuard` counts two consecutive crashes, `SafeModePolicy`
+      decides the offer and applies OpenGL plus null audio; the modal window
+      remains the UI presentation.
 
 ### 6.3 Settings and memory-card data safety
 

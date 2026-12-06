@@ -653,7 +653,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             string? lastReport = CrashReports.Newest(
                 SettingsStore.ResolveDirectory(),
                 _crashGuard.LastFailureAtUtc);
-            if (crashes >= 2)
+            if (SafeModePolicy.ShouldOffer(crashes))
             {
                 await ShowSafeModePromptAsync(window);
             }
@@ -1596,8 +1596,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _launchOptions.ApplyTo(effective);
         if (_safeModeActive)
         {
-            effective.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
-            effective.Audio.Backend = AudioBackends.None;
+            SafeModePolicy.Apply(effective);
         }
         if (_restartWithOpenGl)
         {
