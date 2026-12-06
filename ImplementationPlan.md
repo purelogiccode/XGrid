@@ -230,8 +230,9 @@ Open checkpoints:
   or blocks the core main loop. Requests emit `MEDIA_PROGRESS` at 0, 50 and 100
   and fail with `MEDIA_TIMEOUT` after 30 seconds. The ZArchive decoder moved
   into `block/xgrid-zar-image.c` and is shared with its block driver.
-- **G3.** POSIX crash reports are backtrace summaries; symbolization and
-  host-side attach remain.
+- **G3.** Host-side symbolization is in (`scripts/symbolize-crash.py`); the
+  POSIX handler still writes the raw backtrace and a live host-side attach
+  workflow remains.
 - **G4.** Done. The stateful soak is bounded for OpenGL, Vulkan and NULL. A
   snapshot load marks the GL vertex-buffer range dirty and invalidates the
   cached surfaces from the previous frame timeline instead of copying the whole
@@ -943,7 +944,8 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
       `XGRID_CRASH_DIR`; the shell logs the newest one.
 - [x] After two consecutive crashes, offer safe mode: null audio and OpenGL.
 - [x] `XGRID_CRASH_TEST=1` and `scripts/crash-report-check.ps1`.
-- [ ] Symbolize POSIX crash reports and add a host-side attach path (G3).
+- [x] Symbolize POSIX crash reports with `scripts/symbolize-crash.py`.
+- [ ] Add a live host-side attach workflow (G3).
 - [ ] Exercise the safe-mode offer from the separate-process crash path after
       §3.1.
 

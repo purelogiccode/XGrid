@@ -712,7 +712,9 @@ pwsh -File scripts/crash-report-check.ps1
 
 Windows must leave a `.dmp`, a `.txt` summary and a `.json` event in the
 report folder; Linux and macOS must leave the backtrace summary and the JSON
-event. The check parses the event and requires `type` 3 and `level` 2.
+event. The check parses the event and requires `type` 3 and `level` 2. A POSIX
+summary can be symbolized after the run with `python scripts/symbolize-crash.py
+<report>`.
 
 ## Documentation gate
 

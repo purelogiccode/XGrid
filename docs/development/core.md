@@ -424,6 +424,18 @@ still applies. The shell only names the folder and logs the newest file. Setting
 `XGRID_CRASH_TEST=1` faults before the machine starts, which is what
 `scripts/crash-report-check.ps1` uses.
 
+A POSIX summary can be symbolized on the host without touching the crashing
+process:
+
+```powershell
+python scripts/symbolize-crash.py dumps/xgrid-crash-*.txt
+python scripts/symbolize-crash.py --core xemu/dist/XGridCore --tool llvm-symbolizer report.txt
+```
+
+It extracts the module-relative `+0x...` offsets from the `XGridCore` frames,
+resolves them with `addr2line -f -C` and prints the annotated backtrace. The
+handler itself never spawns a symbolizer, so it stays async-signal-safe.
+
 `STATS` returns the running machine's counters without touching the picture or
 the renderer. `STATS_SUBSCRIBE` selects the tick interval in milliseconds;
 `xgrid_internal_stats_tick()` is the core-side display hook that emits the tick.

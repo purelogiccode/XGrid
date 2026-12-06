@@ -64,6 +64,25 @@ does not slow down normal execution. A caught exception is logged before it is
 handled: expected shutdown and cancellation paths use `Debug`, recoverable user
 failures use `Warning` or `Error`, and fatal startup failures use `Fatal`.
 
+## Crash reports
+
+The core writes its own crash report because only the crashing process can
+describe its death. Windows writes a minidump and a text summary; Linux and
+macOS write a backtrace summary and still let the OS apply its core-dump policy.
+The shell logs the newest report in the crash folder.
+
+On Linux and macOS, resolve the raw backtrace offsets to functions and source
+lines from the source tree:
+
+```text
+python scripts/symbolize-crash.py ~/.local/share/XGrid/xemu/dumps/xgrid-crash-*.txt
+```
+
+Pass `--core` when the core is not at `xemu/dist/XGridCore` and `--tool` to
+choose `llvm-symbolizer` instead of `addr2line`. A Windows minidump can be
+opened in a debugger; the text summary is already symbolized by the operating
+system. Live host-side attach remains a development workflow.
+
 ## Bug reports
 
 Warnings and errors are queued to
