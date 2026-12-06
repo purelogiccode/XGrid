@@ -62,7 +62,9 @@
                     Command="{Binding OpenCommand}"
                     ToolTip.Tip="{Binding FileName}">
               <Button.ContextMenu>
-                <ContextMenu Opening="OnScreenshotContextMenuOpening">
+                <ContextMenu x:CompileBindings="False"
+                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                             Opening="OnScreenshotContextMenuOpening">
                   <MenuItem Header="Open folder"
                             Command="{Binding OpenFolderCommand}"
                             ToolTip.Tip="Show the screenshots folder in the file manager" />
