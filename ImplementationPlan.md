@@ -14,10 +14,12 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > sub-millisecond measurements. E3 media probes are done: a machine-less media
 > service and the running core supply identity and browsing across the shell
 > and CLI. Surface-to-texture is region-aware and the OpenGL draw state now
-> applies only changed register groups; the GL uniform cache, deferred ZPASS
-> retirement and texture-stage pruning are in. Next: HDR output validation on
-> the enabled HDR display; Vulkan-default stays blocked on B11/B12. B11/B12 and
-> H2/H4 remain open.
+> applies only changed register groups. The automated HDR10/scRGB check passes
+> on the enabled HDR display, netplay has deterministic loopback coverage and
+> the release gate set runs in one command. Remaining: visual HDR colour
+> calibration with a colorimeter; Vulkan-default stays blocked on B11/B12.
+> Texture packs, core-native Chihiro GD-ROM and hardware encode wait on their
+> prerequisites; rewind is deferred by product decision.
 
 ## 0. How the product is put together
 
