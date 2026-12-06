@@ -44,6 +44,8 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `block/xgridcci.c` | CCI block driver; LZ4 sectors through vendored libCCI, split sets and partition-offset detection. |
 | `block/xgridchd.c` | Real-time CHD block driver (vendored libchdr) with partition-offset detection. |
 | `block/xgridzar.c` | Real-time ZArchive block driver (zstd); entry form and synthesized file tree. |
+| `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
+| `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing and the one-thread media worker. |
 | `display/xgrid-display.c` | Presentation filter selection and the headless frame sink. |
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
@@ -331,16 +333,18 @@ control channel.
 ## Media probe and browse
 
 The core can identify and browse media without starting it. `MEDIA PROBE <path>`
-opens the file through the core's block layer, reads the XDVDFS root table and
-the root `default.xbe`, and returns one JSON object with the container format,
+opens a private reader for the file, reads the XDVDFS root table and the root
+`default.xbe`, and returns one JSON object with the container format,
 game-partition offset, title id, title name, region, certificate version and
-disc number. ISO/XISO open as raw streams so the retail XGD lead-in is visible;
-CHD, CCI and ZArchive open through their drivers and already start at the game
-partition. A loose `.xbe` is read directly. The probe is a MAIN command: it runs
-on the core main loop because it opens a block backend, and it never changes the
-inserted disc or the machine. Successful results are cached under the per-user
-cache directory by file size, modification time and a 64 KiB header hash, so a
-repeated probe skips the block open; failed probes are not cached.
+disc number. ISO/XISO stay raw so the retail XGD lead-in is visible; CHD, CCI
+and ZArchive readers map the game partition to LBA 0. A loose `.xbe` is read
+directly. The work runs on one media worker thread and never opens the guest's
+block graph, so a cold multi-gigabyte image does not stall the machine. The
+probe never changes the inserted disc or the machine. A request emits
+`MEDIA_PROGRESS` state events at 0, 50 and 100 and fails with `MEDIA_TIMEOUT`
+after 30 seconds instead of waiting forever. Successful results are cached under
+the per-user cache directory by file size, modification time and a 64 KiB
+header hash, so a repeated probe skips the open; failed probes are not cached.
 
 `MEDIA BROWSE <path> [index...]` lists one directory of the same media. It
 detects the FATX superblock used by memory-unit images and otherwise searches
@@ -349,8 +353,8 @@ from the previous listing, so the shell navigates the tree without re-encoding a
 path and the core caps one response at 4096 entries. The JSON carries the
 filesystem, container, partition offset and entries with a name, raw attribute
 byte, first sector or cluster, size and directory flag. Both commands share the
-block-layer open path and the one command dispatcher; neither touches the
-picture or the running machine.
+direct readers, the media worker and the one command dispatcher; neither
+touches the picture or the running machine.
 
 ## Memory units
 

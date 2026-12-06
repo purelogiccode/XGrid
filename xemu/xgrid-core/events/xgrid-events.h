@@ -71,6 +71,10 @@ typedef enum XGridEventCode {
     XGRID_EVENT_CODE_STATS_TICK = 11,
     /** Esc was pressed in the core's own window; the shell runs its sequence. */
     XGRID_EVENT_CODE_HOST_ESCAPE = 12,
+    /** A media worker request reached a new stage (0, 25, 50 or 100). */
+    XGRID_EVENT_CODE_MEDIA_PROGRESS = 13,
+    /** A media worker request exceeded its timeout. */
+    XGRID_EVENT_CODE_MEDIA_TIMEOUT = 14,
     XGRID_EVENT_CODE__COUNT
 } XGridEventCode;
 

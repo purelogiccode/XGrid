@@ -26,8 +26,9 @@ xemu/
 | `block/xgridiso.c` | ISO/XISO block driver; maps the detected game partition (optimized XISO or full Redump) to LBA 0. |
 | `block/xgridcci.c` | CCI block driver; LZ4 sectors through vendored libCCI, with split-part discovery and game-partition mapping. |
 | `block/xgridchd.c` | CHD block driver; decodes hunks on demand through libchdr and maps the detected game partition. |
-| `block/xgridzar.c` | ZArchive block driver; decodes zstd blocks, exposes an entry-form `.iso`, and synthesizes XDVDFS for file-tree archives. |
-| `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE certificate identity over any disc driver plus FATX directory listings, returned as JSON. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
+| `block/xgridzar.c` | ZArchive block driver; maps the entry-form `.iso` or the synthesized XDVDFS volume through the shared reader. |
+| `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
+| `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, the text and the rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
@@ -233,6 +234,14 @@ event is written beside the dump because the ring dies with the process.
 | 4 | disc invalid |
 | 5 | snapshot mismatch |
 | 6 | control authentication rejected |
+| 7 | configuration value invalid |
+| 8 | crash report |
+| 9 | machine already claimed |
+| 10 | lifecycle phase failed |
+| 11 | statistics subscription tick |
+| 12 | host Esc pressed in the core window |
+| 13 | media worker progress (0, 50 or 100) |
+| 14 | media worker request timeout |
 | 7 | invalid configuration |
 | 8 | crash |
 | 9 | machine already claimed in this process |
@@ -288,12 +297,12 @@ tray is cycled so Xbox software notices the change; no power cycle is involved.
 
 ### Media probe
 
-`MEDIA PROBE <path>` is a MAIN command that reads a disc or a loose executable
-without starting or changing the machine. It opens ISO/XISO as a raw stream so
-the parser can report the retail XGD game-partition offset, and CHD/CCI/ZArchive
-through their drivers, which map the game partition to LBA 0. It then reads the
-XDVDFS root table, finds the root `default.xbe` and parses the certificate. A
-failed probe still returns one JSON object and does not raise an event:
+`MEDIA PROBE <path>` reads a disc or a loose executable without starting or
+changing the machine. It opens ISO/XISO as a raw stream so the parser can report
+the retail XGD game-partition offset, and maps CHD/CCI/ZArchive to the game
+partition the same way their block drivers do. It then reads the XDVDFS root
+table, finds the root `default.xbe` and parses the certificate. A failed probe
+still returns one JSON object and does not raise a warning event:
 
 ```json
 {"version":1,"ok":true,"format":"iso","streamSize":123456789,
@@ -306,26 +315,32 @@ failed probe still returns one JSON object and does not raise an event:
 `streamSize` is the probed stream length. `partitionOffset` is the byte offset
 of the game partition in that stream; `leadingPartition` is true when a retail
 XGD video/update area precedes it. ISO/XISO report the real offset;
-CHD/CCI/ZArchive report 0 because their drivers already map the game partition
+CHD/CCI/ZArchive report 0 because their readers already map the game partition
 to LBA 0. `discNumber` and `multiDisc` are the certificate's multi-disc hint.
 A loose `.xbe` reports `format` `xbe`, and an unreadable image reports
-`{"version":1,"ok":false,"error":"..."}`. The command runs on the core main
-loop because it opens a block backend; the main loop and block layer must
-already exist. The control channel spells it `MEDIA PROBE <base64 path>`.
+`{"version":1,"ok":false,"error":"..."}`.
+
+A probe or browse runs on one media worker thread. It opens a private file
+handle and never uses the guest's block graph, so a cold 6 GB CHD or ZArchive
+does not stall the emulated machine. The control channel spells it
+`MEDIA PROBE <base64 path>`. A request emits `MEDIA_PROGRESS` state events with
+value 0, 50 and 100; if it does not finish in 30 seconds the command returns a
+timeout JSON object and emits `MEDIA_TIMEOUT`. A dropped result never fails the
+screenshot path or the machine.
 
 A successful result is cached in the per-user cache directory under
 `xgrid/media`, keyed by the file size, modification time and a SHA-256 of the
 first 64 KiB. A repeated probe returns the stored JSON without reopening the
-block backend; a size, timestamp or header change invalidates the entry. Failed
-probes are not cached.
+image; a size, timestamp or header change invalidates the entry. Failed probes
+are not cached.
 
 ### Media browse
 
 `MEDIA BROWSE <path> [index...]` lists one directory of a disc image or a FATX
-memory-unit image. It is a MAIN command for the same reason as a probe and never
-changes the inserted disc or the machine. The reader checks for the FATX
-superblock first and otherwise searches the XDVDFS game-partition offsets, so a
-memory-unit `.bin` and an ISO/XISO/CHD/CCI/ZArchive disc use one command.
+memory-unit image. It uses the same direct readers and media worker as a probe
+and never changes the inserted disc or the machine. The reader checks for the
+FATX superblock first and otherwise searches the XDVDFS game-partition offsets,
+so a memory-unit `.bin` and an ISO/XISO/CHD/CCI/ZArchive disc use one command.
 
 Each optional index selects a directory entry from the previous listing; zero
 indices list the volume root. The indices let the shell walk a tree one UI click

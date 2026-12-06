@@ -13,6 +13,7 @@
 #include "../abi/xgrid-core-internal.h"
 #include "../events/xgrid-events.h"
 #include "../media/xgrid-media-cache.h"
+#include "../media/xgrid-media-worker.h"
 #include "../media/xgrid-media.h"
 #include "../memory/xgrid-memory.h"
 #include "../settings/xgrid-settings.h"
@@ -363,14 +364,28 @@ static bool xgrid_cmd_media_collect(void *opaque,
     return true;
 }
 
+static char *xgrid_cmd_media_worker_failure(XGridMediaWorkerStatus status,
+                                            const char *operation)
+{
+    if (status == XGRID_MEDIA_WORKER_TIMEOUT) {
+        return xgrid_media_error_to_json(
+            operation != NULL ? operation : "the media request timed out",
+            NULL);
+    }
+
+    return xgrid_media_error_to_json("the media worker is not available",
+                                     NULL);
+}
+
 static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
     XGridMediaInfo info;
+    XGridMediaWorkerStatus status = XGRID_MEDIA_WORKER_UNAVAILABLE;
     char error[512];
     char *json;
     char *cache_directory;
-    bool hit = false;
+    bool ok = false;
 
     (void)opaque;
 
@@ -382,9 +397,8 @@ static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
     cache_directory = xgrid_media_cache_default_directory();
     if (cache_directory != NULL) {
         json = xgrid_media_cache_lookup(cache_directory, command->text);
-        hit = json != NULL;
         g_free(cache_directory);
-        if (hit) {
+        if (json != NULL) {
             result->text = json;
             result->release = g_free;
             result->release_opaque = json;
@@ -392,10 +406,25 @@ static int xgrid_cmd_media_probe(void *opaque, const XGridCommand *command,
         }
     }
 
-    if (!xgrid_media_probe_path(command->text, &info, error, sizeof(error))) {
-        json = xgrid_media_error_to_json(error, NULL);
-    } else {
-        json = xgrid_media_info_to_json(&info, NULL);
+    json = xgrid_media_worker_probe(command->text,
+                                    XGRID_MEDIA_WORKER_TIMEOUT_MS, &ok,
+                                    &status);
+    if (status == XGRID_MEDIA_WORKER_UNAVAILABLE) {
+        if (!xgrid_media_probe_path(command->text, &info, error,
+                                    sizeof(error))) {
+            json = xgrid_media_error_to_json(error, NULL);
+            ok = false;
+        } else {
+            json = xgrid_media_info_to_json(&info, NULL);
+            ok = true;
+        }
+    } else if (status != XGRID_MEDIA_WORKER_OK || json == NULL) {
+        json = xgrid_cmd_media_worker_failure(status,
+                                              "the media probe timed out");
+        ok = false;
+    }
+
+    if (ok) {
         cache_directory = xgrid_media_cache_default_directory();
         if (cache_directory != NULL) {
             (void)xgrid_media_cache_store(cache_directory, command->text, json);
@@ -413,9 +442,11 @@ static int xgrid_cmd_media_browse(void *opaque, const XGridCommand *command,
                                   XGridCommandResult *result)
 {
     XGridMediaListing listing;
+    XGridMediaWorkerStatus status = XGRID_MEDIA_WORKER_UNAVAILABLE;
     GArray *entries;
     char error[512];
     char *json;
+    bool ok = false;
 
     (void)opaque;
 
@@ -424,16 +455,26 @@ static int xgrid_cmd_media_browse(void *opaque, const XGridCommand *command,
         return XGRID_STATUS_OK;
     }
 
-    entries = g_array_new(FALSE, FALSE, sizeof(XGridMediaEntry));
-    if (!xgrid_media_browse_path(command->text, command->args, command->argc,
-                                 xgrid_cmd_media_collect, entries, &listing,
-                                 error, sizeof(error))) {
-        json = xgrid_media_error_to_json(error, NULL);
-    } else {
-        json = xgrid_media_listing_to_json(
-            &listing, (const XGridMediaEntry *)entries->data, NULL);
+    json = xgrid_media_worker_browse(
+        command->text, command->args, command->argc,
+        XGRID_MEDIA_WORKER_TIMEOUT_MS, &ok, &status);
+    if (status == XGRID_MEDIA_WORKER_UNAVAILABLE) {
+        entries = g_array_new(FALSE, FALSE, sizeof(XGridMediaEntry));
+        if (!xgrid_media_browse_path(command->text, command->args,
+                                     command->argc, xgrid_cmd_media_collect,
+                                     entries, &listing, error,
+                                     sizeof(error))) {
+            json = xgrid_media_error_to_json(error, NULL);
+        } else {
+            json = xgrid_media_listing_to_json(
+                &listing, (const XGridMediaEntry *)entries->data, NULL);
+        }
+        g_array_free(entries, TRUE);
+    } else if (status != XGRID_MEDIA_WORKER_OK || json == NULL) {
+        json = xgrid_cmd_media_worker_failure(status,
+                                              "the media browse timed out");
     }
-    g_array_free(entries, TRUE);
+
     result->text = json;
     result->release = g_free;
     result->release_opaque = json;
@@ -897,13 +938,11 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_WINDOW_FULLSCREEN,
                                  "WINDOW", 1, 1,
                                  xgrid_cmd_window_fullscreen);
-    (void)xgrid_command_registry_register_on_thread(registry,
-                                 XGRID_CMD_MEDIA_PROBE, "MEDIA", 0, 0,
-                                 XGRID_THREAD_MAIN, xgrid_cmd_media_probe);
-    (void)xgrid_command_registry_register_on_thread(
-        registry, XGRID_CMD_MEDIA_BROWSE, "MEDIA", 0,
-        XGRID_MEDIA_MAX_BROWSE_DEPTH, XGRID_THREAD_MAIN,
-        xgrid_cmd_media_browse);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEDIA_PROBE,
+                                 "MEDIA", 0, 0, xgrid_cmd_media_probe);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEDIA_BROWSE,
+                                 "MEDIA", 0, XGRID_MEDIA_MAX_BROWSE_DEPTH,
+                                 xgrid_cmd_media_browse);
 
     (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_START,
                                           "RECORD", 2, 2,

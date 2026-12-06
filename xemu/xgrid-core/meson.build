@@ -59,6 +59,7 @@ xgrid_core_dep = declare_dependency(
 
 block_ss.add(xgrid_core_dep)
 block_ss.add(files('block/xgrid-iso.c'))
+block_ss.add(files('block/xgrid-zar-image.c'))
 block_ss.add(files('block/xgridcci.c'))
 block_ss.add(files('block/xgridchd.c'))
 block_ss.add(files('block/xgridiso.c'))
@@ -105,9 +106,11 @@ system_ss.add(files('memory/xgrid-memory.c'))
 # drivers plus the FATX memory-unit reader.
 system_ss.add(files(
   'media/xgrid-media.c',
-  'media/xgrid-media-block.c',
+  'media/xgrid-media-path.c',
   'media/xgrid-media-cache.c',
   'media/xgrid-media-fatx.c',
+  'media/xgrid-media-image.c',
+  'media/xgrid-media-worker.c',
 ))
 
 # Crash reports: a minidump on Windows, a backtrace and an OS core dump on

@@ -422,10 +422,21 @@ xemu/build/tests/unit/test-xgrid-media.exe
 
 It covers a synthetic XISO, the retail XGD game-partition offset, AVL and
 sector-sentinel root tables, truncated headers and certificates, UTF-16 title
-names, JSON escaping, a loose XBE, and an ISO opened through the block layer.
-The browse cases add XDVDFS root and subdirectory listings, index selection,
-truncation, a synthetic FATX memory-unit image, FAT-chain and superblock
-rejection, and both filesystems opened by path.
+names, JSON escaping, a loose XBE, and an ISO read through the direct image
+reader. The browse cases add XDVDFS root and subdirectory listings, index
+selection, truncation, a synthetic FATX memory-unit image, FAT-chain and
+superblock rejection, and both filesystems opened by path.
+
+The media worker has its own native test:
+
+```powershell
+ninja -C xemu/build tests/unit/test-xgrid-media-worker.exe
+xemu/build/tests/unit/test-xgrid-media-worker.exe
+```
+
+It probes and browses ISO, XBE and a synthetic entry-form ZArchive from a
+separate thread, checks the `MEDIA_PROGRESS` stages, and covers the timeout
+path and its late cleanup.
 
 The probe cache has its own native test:
 

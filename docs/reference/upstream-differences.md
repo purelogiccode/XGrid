@@ -188,6 +188,8 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgridchd.c` | CHD block driver, decoding hunks on demand through libchdr. |
 | `block/xgridcci.c` | CCI block driver with LZ4 sectors through libCCI, split-part discovery and offset mapping. |
 | `block/xgridzar.c` | ZArchive block driver; entry-form ISO or synthesized file-tree XDVDFS volume. |
+| `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
+| `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry selection, frame pacing and the headless shared-memory frame sink (`XGDS`). |
 | `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |

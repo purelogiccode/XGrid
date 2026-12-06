@@ -130,9 +130,9 @@ bool xgrid_media_probe_stream(XGridMediaReadFn read, void *opaque,
 /**
  * Probes a disc image or a loose executable by path.
  *
- * Disc images open through the block layer: ISO/XISO as a raw stream so the
- * retail lead-in stays visible, and CHD/CCI/ZArchive through their drivers.
- * The core main loop and the block layer must already exist for a disc image.
+ * The probe opens its own reader: ISO/XISO stays raw so the retail lead-in is
+ * visible, and CHD/CCI/ZArchive map the game partition to LBA 0. It does not
+ * open the guest's block graph, so it can run on any thread.
  * @p error receives a human-readable reason.
  */
 bool xgrid_media_probe_path(const char *path, XGridMediaInfo *info, char *error,
@@ -236,7 +236,7 @@ bool xgrid_media_browse_stream(XGridMediaReadFn read, void *opaque,
  *
  * The stream is the whole FATX volume, as a memory-unit image is. Callers
  * normally use xgrid_media_browse_stream, which detects FATX first; this entry
- * point exists for the parser tests and the block wrapper.
+ * point exists for the parser tests and the path reader.
  */
 bool xgrid_media_browse_fatx(XGridMediaReadFn read, void *opaque, uint64_t size,
                              const int32_t *indices, uint32_t depth,
@@ -247,9 +247,9 @@ bool xgrid_media_browse_fatx(XGridMediaReadFn read, void *opaque, uint64_t size,
 /**
  * Browses a disc image or a FATX memory-unit image by path.
  *
- * The container is opened through the block layer like a probe. A loose `.xbe`
- * has no directory to browse and is refused. The core main loop and the block
- * layer must already exist for a disc image.
+ * The container is opened through the same private reader as a probe and does
+ * not touch the guest's block graph. A loose `.xbe` has no directory to browse
+ * and is refused.
  */
 bool xgrid_media_browse_path(const char *path, const int32_t *indices,
                              uint32_t depth, XGridMediaEntryFn visit,

@@ -11,7 +11,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > baseline, native hardening gates, compile-time measurement, automatic
 > renderer choice, encode worker and WASAPI low-latency path are in. The async
 > compile queue is deferred by the sub-millisecond measurements. Next: HDR/VRR;
-> Vulkan-default stays blocked on B11/B12. E3/E5, B11/B12 and H2/H4 remain open.
+> Vulkan-default stays blocked on B11/B12. E3, B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -195,7 +195,7 @@ recorded here so the remaining work is not confused with them.
 | B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11, B12 | - |
 | C. Context/lifecycle | C1-C6 (C5 superseded by §3.1) | - | - |
 | D. Events/logs | D1-D5 | - | - |
-| E. Media | E1, E2, E4 | - | E3, E5 |
+| E. Media | E1, E2, E4, E5 | - | E3 |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | G1, G2, G6 | G3, G5 | G4 |
 | H. Release | H1, H3, H5, H6 | H2, H4 | - |
@@ -210,9 +210,11 @@ Open checkpoints:
   `HeadlessRunner`, `SettingsViewModel` and the CLI onto `MEDIA PROBE` /
   `MEDIA BROWSE`. The managed `XGrid.Xbe`/`XGrid.XboxFs` readers remain the test
   oracle.
-- **E5.** Move a first media probe off the main loop. The cache makes repeats
-  cheap; a miss of a large CHD/ZAR still stalls the guest. Add a worker with its
-  own block graph, a timeout and a progress event, or document the stall.
+- **E5.** Done. One media worker thread opens private ISO/XISO/XBE/CHD/CCI/
+  ZArchive readers, so a cold probe or browse never opens the guest block graph
+  or blocks the core main loop. Requests emit `MEDIA_PROGRESS` at 0, 50 and 100
+  and fail with `MEDIA_TIMEOUT` after 30 seconds. The ZArchive decoder moved
+  into `block/xgrid-zar-image.c` and is shared with its block driver.
 - **G3.** POSIX crash reports are backtrace summaries; symbolization and
   host-side attach remain.
 - **G4.** The stateful soak is bounded for Vulkan and NULL; OpenGL grows about
@@ -796,8 +798,9 @@ than by release. Effort is S (days), M (weeks) or L (months).
 - [x] **XMU save manager (M)** - attach/detach/list, persisted through
       `[input.peripherals.*]`; the Memory cards page creates, browses, imports,
       exports, organizes, renames and deletes saves.
-- [ ] **Media worker (E5, M)** - move a cold `MEDIA PROBE`/`BROWSE` off the main
-      loop with a worker, timeout and progress event.
+- [x] **Media worker (E5, M)** - cold `MEDIA PROBE`/`BROWSE` requests run on one
+      worker with private image readers, a 30-second timeout and progress
+      events.
 
 ### 5.3 Flagship differentiators
 

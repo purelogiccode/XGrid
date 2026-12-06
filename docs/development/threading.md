@@ -12,6 +12,7 @@ a queued bottom half.
 | Loopback control (`xgrid-control`) | one socket and its line parser | `xgrid_command_dispatch`, which queues `MAIN` work or calls thread-safe handlers |
 | HTTP listener (`xgrid-http`) | one request socket per connection | `xgrid_control_execute_line`, which uses the same dispatcher and `MAIN` handoff |
 | Event producers | their own message buffer | `xgrid_event_emit` / `xgrid_event_log`; the ring has its own lock |
+| Media worker (`xgrid-media`) | one request queue and its own image file handles | the direct media readers and `MEDIA_PROGRESS` / `MEDIA_TIMEOUT` events; never the guest block graph or machine state |
 | Audio backend | host audio device | the QEMU mixer / APU path; no shell state |
 
 ## Rules
@@ -43,6 +44,8 @@ a queued bottom half.
 - `xgrid_command_registry_dispatch`: control/HTTP thread; validation and
   `CALLER` handlers inline, `MAIN` handlers queued as a bottom half and waited
   on.
+- Media worker: one thread; owns the request queue and one private reader per
+  request. It never takes the BQL and never opens a guest block device.
 - `xemu_run`: process main thread; creates the QEMU main thread and returns
   once the display is ready.
 - `nv2a_get_framebuffer_surface`: display loop; kicks, waits and copies the

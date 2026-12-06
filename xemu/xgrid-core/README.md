@@ -17,8 +17,9 @@ is a patch rebase, not a re-port.
 | `block/xgridiso.c` | QEMU block driver for ISO/XISO images: maps the detected game partition to LBA 0, so a full Redump image boots without conversion. |
 | `block/xgridcci.c` | QEMU block driver for CCI images: LZ4 sectors through vendored libCCI, split-part discovery and game-partition mapping. |
 | `block/xgridchd.c` | QEMU block driver that decodes CHD hunks on demand and maps the detected game partition. |
-| `block/xgridzar.c` | QEMU block driver for ZArchive discs: serves an entry-form archive's `.iso` entry directly and synthesizes an XDVDFS volume for a file-tree archive, decoding zstd blocks on demand. |
-| `media/xgrid-media.c`, `media/xgrid-media-block.c`, `media/xgrid-media-fatx.c` | Media probe and browser: XDVDFS root/XBE identity over any disc driver plus FATX directory listings, returned as JSON. |
+| `block/xgridzar.c` | QEMU block driver for ZArchive discs: serves an entry-form archive's `.iso` entry directly and synthesizes an XDVDFS volume for a file-tree archive. |
+| `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
+| `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS root/XBE identity, FATX directory listings and a one-thread worker. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with the effective JSON and `config` events. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
@@ -171,11 +172,12 @@ images both appear at LBA 0.
 
 ### Media probe
 
-`MEDIA PROBE <path>` is a MAIN command that identifies an image without starting
-it. ISO/XISO open as a raw stream so the parser can report the retail XGD
-game-partition offset; CHD, CCI and ZArchive open through their drivers and
-already start at the game partition. The probe reads the XDVDFS root table, finds
-`default.xbe` and parses the certificate. The result is one JSON object:
+`MEDIA PROBE <path>` identifies an image without starting it. ISO/XISO stay raw
+so the parser can report the retail XGD game-partition offset; CHD, CCI and
+ZArchive readers map the game partition to LBA 0. The probe reads the XDVDFS
+root table, finds `default.xbe` and parses the certificate. It runs on one media
+worker thread with private file handles, so a cold image does not stall the
+guest or the core main loop. The result is one JSON object:
 
 ```json
 {"version":1,"ok":true,"format":"iso","streamSize":123456789,
@@ -193,13 +195,14 @@ reports `format` `xbe`; a failed probe still returns JSON with
 `"ok":false` and an `error` string. The control channel spells it
 `MEDIA PROBE <base64 path>`. `tests/unit/test-xgrid-media.c` covers the parser,
 the XGD offset, AVL and sector-sentinel root tables, truncation and a synthetic
-ISO through the block layer.
+ISO through the direct reader; `test-xgrid-media-worker.c` adds the worker's
+ISO/XBE/ZArchive probes, browsing, progress stages and timeout path.
 
 ### Media browser
 
-`MEDIA BROWSE <path> [index...]` is a MAIN command that lists one directory of a
-disc image or a FATX memory-unit image. It reads through the same block layer as
-a probe and never starts or changes the machine. The reader detects FATX by the
+`MEDIA BROWSE <path> [index...]` lists one directory of a disc image or a FATX
+memory-unit image. It uses the same private readers and media worker as a probe
+and never starts or changes the machine. The reader detects FATX by the
 superblock magic; otherwise it looks for an XDVDFS volume at the known retail
 game-partition offsets. Each optional index selects a directory entry from the
 previous listing, so the host walks the tree one UI step at a time; zero indices
