@@ -81,7 +81,17 @@ python scripts/symbolize-crash.py ~/.local/share/XGrid/xemu/dumps/xgrid-crash-*.
 Pass `--core` when the core is not at `xemu/dist/XGridCore` and `--tool` to
 choose `llvm-symbolizer` instead of `addr2line`. A Windows minidump can be
 opened in a debugger; the text summary is already symbolized by the operating
-system. Live host-side attach remains a development workflow.
+system.
+
+For a hung core, attach gdb or lldb without killing it:
+
+```text
+bash scripts/attach-core.sh --pid <core pid> --full
+```
+
+The script prints every thread backtrace and detaches. Without `--pid` it uses
+the newest `XGridCore` process. Linux may require a permissive
+`/proc/sys/kernel/yama/ptrace_scope` or the same-user parent relationship.
 
 ## Bug reports
 

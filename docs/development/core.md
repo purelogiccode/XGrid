@@ -436,6 +436,17 @@ It extracts the module-relative `+0x...` offsets from the `XGridCore` frames,
 resolves them with `addr2line -f -C` and prints the annotated backtrace. The
 handler itself never spawns a symbolizer, so it stays async-signal-safe.
 
+A live core can be attached without killing it:
+
+```bash
+bash scripts/attach-core.sh                 # newest XGridCore process
+bash scripts/attach-core.sh --pid 1234
+bash scripts/attach-core.sh --tool lldb --full
+```
+
+It prints every thread backtrace and detaches. Linux `ptrace_scope` must allow
+the attach; Windows uses the minidump path instead.
+
 `STATS` returns the running machine's counters without touching the picture or
 the renderer. `STATS_SUBSCRIBE` selects the tick interval in milliseconds;
 `xgrid_internal_stats_tick()` is the core-side display hook that emits the tick.
