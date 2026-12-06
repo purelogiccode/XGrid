@@ -241,7 +241,9 @@ Open checkpoints:
   cached surfaces from the previous frame timeline instead of copying the whole
   64 MiB VRAM image and retaining a driver buffer store per load.
 - **G5.** The renderer hook and PCM timing come from
-  `scripts/recording-audio-check.ps1`; container tests cover the muxers.
+  `scripts/recording-audio-check.ps1`; container tests cover the muxers, and the
+  end-to-end check now fails on an A/V start offset over 50 ms or end drift over
+  200 ms.
 - **H2.** Windows signing is wired but needs a production certificate and a
   signed release check; the macOS DMG is ad-hoc signed.
 - **H4.** Linux native CI runs the full suite; the Windows GPU/null-run and
@@ -537,8 +539,9 @@ per-frame target allocation; the hardware encoder path remains.
    per frame. The queue and the ring are in.
 3. Phase 2: hardware H.264/AV1 through NVENC, AMF, QSV or VideoToolbox behind a
    runtime probe, with x264/AVI fallback and SDR tone-mapping for captures.
-4. Tests: container tests, long recording, A/V sync, dropped frames, replay
-   save, hardware/software parity.
+4. Tests: container tests cover the muxers; `recording-audio-check.ps1` covers
+   duration, A/V start offset and end drift, and capture readback on GL and
+   Vulkan. Hardware/software parity remains with the hardware encoder.
 
 **Acceptance.** 1080p60 recording stays within an agreed frame-time budget; the
 hardware path works on supported GPUs; the fallback is identical; the shell
@@ -793,7 +796,8 @@ portability gaps and the deterministic parity scene pass.
 - [x] Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant
       replay; the render loop samples the frame sink after present.
 - [x] Recording audio muxing; MP4 `sowt` and AVI `auds` tracks; long captures
-      spool audio beside the file.
+      spool audio beside the file. `recording-audio-check.ps1` checks the A/V
+      start offset and end drift from packet timestamps in addition to duration.
 - [x] Capture ring and counter-only sink (§3.2).
 - [x] Encode worker (software H.264/JPEG) (§3.7); hardware H.264/AV1 remains.
 - [x] HDR-to-SDR captures: the capture path reads the SDR display image

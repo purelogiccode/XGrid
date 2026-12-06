@@ -23,7 +23,9 @@ param(
     [int]$PaperWhiteNits = 200,
     [int]$PeakWhiteNits = 1000,
     [switch]$DiagnosticsOverlay,
-    [int]$Seconds = 5
+    [int]$Seconds = 5,
+    [int]$MaxStartOffsetMs = 50,
+    [int]$MaxEndDriftMs = 200
 )
 $ErrorActionPreference = 'Stop'
 
@@ -238,7 +240,7 @@ if ($null -eq $output -or -not (Test-Path $output)) {
     throw 'the core did not write the recording'
 }
 
-$streams = ffprobe -v error -show_entries stream=codec_type,codec_name,sample_rate,channels,duration -of json $output | ConvertFrom-Json
+$streams = ffprobe -v error -show_entries stream=index,codec_type,codec_name,sample_rate,channels,start_time,duration -of json $output | ConvertFrom-Json
 $format = ffprobe -v error -show_entries format=duration -of json $output | ConvertFrom-Json
 $video = @($streams.streams | Where-Object codec_type -eq 'video')
 $audio = @($streams.streams | Where-Object codec_type -eq 'audio')
@@ -262,4 +264,87 @@ if ([Math]::Abs($videoDuration - $audioDuration) -gt 0.2) {
     throw "A/V duration mismatch: video=$videoDuration audio=$audioDuration"
 }
 
-"RECORDING AUDIO OK: $([IO.Path]::GetFileName($output)) video=$videoDuration s audio=$audioDuration s codec=$($audio[0].codec_name) rate=$($audio[0].sample_rate) channels=$($audio[0].channels) screenshot=$screenshotBytes bytes"
+# Packet timestamps catch a stream that starts late or drifts by the end even
+# when both streams report the same duration. AVI PCM packets may omit the
+# duration; fall back to the stream-level start time when packet timing is not
+# available.
+function ToSeconds([object]$value) {
+    if ($null -eq $value) { return $null }
+    $text = [string]$value
+    if ([string]::IsNullOrWhiteSpace($text) -or $text -eq 'N/A') {
+        return $null
+    }
+    $parsed = 0.0
+    if ([double]::TryParse(
+            $text,
+            [Globalization.NumberStyles]::Float,
+            [Globalization.CultureInfo]::InvariantCulture,
+            [ref]$parsed)) {
+        return $parsed
+    }
+    return $null
+}
+
+$first = @{}
+$last = @{}
+$packetText = ffprobe -v error -show_entries packet=stream_index,pts_time,dts_time,duration_time -of csv=p=0 $output
+foreach ($line in $packetText) {
+    $parts = $line -split ','
+    if ($parts.Count -lt 2) { continue }
+    $index = 0
+    if (-not [int]::TryParse($parts[0], [ref]$index)) { continue }
+    $pts = ToSeconds $parts[1]
+    $dts = if ($parts.Count -gt 2) { ToSeconds $parts[2] } else { $null }
+    $duration = if ($parts.Count -gt 3) { ToSeconds $parts[3] } else { $null }
+    $timestamp = if ($null -ne $pts) { $pts } elseif ($null -ne $dts) { $dts } else { $null }
+    if ($null -eq $timestamp) { continue }
+    $end = $timestamp + $(if ($null -ne $duration) { $duration } else { 0 })
+    if (-not $first.ContainsKey($index) -or $timestamp -lt $first[$index]) {
+        $first[$index] = $timestamp
+    }
+    if (-not $last.ContainsKey($index) -or $end -gt $last[$index]) {
+        $last[$index] = $end
+    }
+}
+
+$videoIndex = [int]$video[0].index
+$audioIndex = [int]$audio[0].index
+$videoStart = if ($first.ContainsKey($videoIndex)) {
+    $first[$videoIndex]
+} else {
+    ToSeconds $video[0].start_time
+}
+$audioStart = if ($first.ContainsKey($audioIndex)) {
+    $first[$audioIndex]
+} else {
+    ToSeconds $audio[0].start_time
+}
+$videoEnd = if ($last.ContainsKey($videoIndex)) {
+    $last[$videoIndex]
+} else {
+    $start = ToSeconds $video[0].start_time
+    if ($null -ne $start) { $start + $videoDuration } else { $null }
+}
+$audioEnd = if ($last.ContainsKey($audioIndex)) {
+    $last[$audioIndex]
+} else {
+    $start = ToSeconds $audio[0].start_time
+    if ($null -ne $start) { $start + $audioDuration } else { $null }
+}
+if ($null -eq $videoStart -or $null -eq $audioStart -or
+    $null -eq $videoEnd -or $null -eq $audioEnd) {
+    throw 'could not read A/V packet timestamps'
+}
+
+$startOffsetMs = [Math]::Abs($audioStart - $videoStart) * 1000
+$endDriftMs = [Math]::Abs($audioEnd - $videoEnd) * 1000
+if ($startOffsetMs -gt $MaxStartOffsetMs) {
+    throw ("A/V start offset {0:F1} ms exceeds {1} ms: video={2} audio={3}" -f
+        $startOffsetMs, $MaxStartOffsetMs, $videoStart, $audioStart)
+}
+if ($endDriftMs -gt $MaxEndDriftMs) {
+    throw ("A/V end drift {0:F1} ms exceeds {1} ms: video={2} audio={3}" -f
+        $endDriftMs, $MaxEndDriftMs, $videoEnd, $audioEnd)
+}
+
+"RECORDING AUDIO OK: $([IO.Path]::GetFileName($output)) video=$videoDuration s audio=$audioDuration s codec=$($audio[0].codec_name) rate=$($audio[0].sample_rate) channels=$($audio[0].channels) startOffset=$([Math]::Round($startOffsetMs, 1)) ms endDrift=$([Math]::Round($endDriftMs, 1)) ms screenshot=$screenshotBytes bytes"
