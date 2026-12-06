@@ -11,6 +11,8 @@
 # The guest-frame limit pauses the core and steps one frame before capture, so
 # both backends photograph the same guest frame instead of a host presentation
 # rate. Screenshots are written by the core; the shell only reads their files.
+# A frame-limited run is capped by -TimeoutSeconds (default 600) so a scene
+# that never flips fails instead of hanging forever.
 # Tighten -MaxMeanDifference, -MaxPeakDifference or -MaxChangedPercent when a
 # scene needs a stricter comparison than the defaults.
 #
@@ -31,6 +33,7 @@
 param(
     [string]$Disc = '',
     [long]$GuestFrames = 600,
+    [int]$TimeoutSeconds = 600,
     [string]$FirmwareDir = 'data/xemu',
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$Frontend = 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.exe',
@@ -166,6 +169,7 @@ function Invoke-Run([string]$renderer, [string]$hdd, [string]$screenshot,
     $arguments = @(
         '--headless',
         '--guest-frames', $GuestFrames.ToString([System.Globalization.CultureInfo]::InvariantCulture),
+        '--seconds', $TimeoutSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture),
         '--bios', (Join-Path $firmware 'Complex_4627.bin'),
         '--mcpx', (Join-Path $firmware 'mcpx_1.0.bin'),
         '--eeprom', (Join-Path $firmware 'eeprom.bin'),
@@ -194,7 +198,12 @@ function Invoke-Run([string]$renderer, [string]$hdd, [string]$screenshot,
     $process = [System.Diagnostics.Process]::Start($startInfo)
     $process.WaitForExit()
     if ($process.ExitCode -ne 0) {
-        throw "The $renderer run failed with exit code $($process.ExitCode)"
+        $detail = if (Test-Path $summary) {
+            (Get-Content $summary -Raw | ConvertFrom-Json).stop
+        } else {
+            'no summary'
+        }
+        throw "The $renderer run failed with exit code $($process.ExitCode) (stop=$detail)."
     }
 }
 
@@ -227,6 +236,12 @@ $vkGuest = if (Test-Path $vkJson) { (Get-Content $vkJson -Raw | ConvertFrom-Json
 Write-Output "scene: $sceneId ($platform)"
 Write-Output "GL  guestFrames=$glGuest sha256=$glHash bytes=$glBytes"
 Write-Output "VK  guestFrames=$vkGuest sha256=$vkHash bytes=$vkBytes"
+
+if (($null -eq $glGuest) -or ($null -eq $vkGuest) -or
+    ([long]$glGuest -lt $GuestFrames) -or ([long]$vkGuest -lt $GuestFrames)) {
+    Write-Output "RESULT: FAIL (the guest frame limit was not reached; timeout=$TimeoutSeconds s, GL=$glGuest VK=$vkGuest expected=$GuestFrames; choose a scene that flips frames or increase -TimeoutSeconds)"
+    exit 1
+}
 
 $parityOk = $false
 $diffSummary = 'identical'

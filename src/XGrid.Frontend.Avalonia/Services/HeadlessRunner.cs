@@ -206,11 +206,14 @@ public static class HeadlessRunner
         int width,
         int height)
     {
+        // A frame-limited run has no natural wall-clock end. Keep a generous
+        // guard so a title that never flips or a stuck guest cannot hang a
+        // benchmark or CI job forever; --seconds still sets an explicit cap.
         TimeSpan? duration = options.Seconds is { } secondsLimit
             ? TimeSpan.FromSeconds(secondsLimit)
             : options.Frames is null && options.GuestFrames is null
                 ? TimeSpan.FromSeconds(LaunchArguments.DefaultHeadlessSeconds)
-                : null;
+                : TimeSpan.FromMinutes(30);
         long frameLimit = options.Frames ?? 0;
         long guestFrameLimit = options.GuestFrames ?? 0;
 
@@ -425,6 +428,13 @@ public static class HeadlessRunner
                 result = CoreFailure;
                 HeadlessConsole.WriteError(
                     "xgrid: the core does not expose guest frame statistics; use --frames or --seconds.");
+            }
+            else if (string.Equals(stop, "duration", StringComparison.Ordinal)
+                     && (frameLimit > 0 || guestFrameLimit > 0))
+            {
+                result = CoreFailure;
+                HeadlessConsole.WriteError(
+                    "xgrid: the frame-limited run hit its wall-clock guard before reaching the limit; use --seconds to choose a longer cap or a scene that flips frames.");
             }
             else if (screenshotPath is not null && !screenshotCaptured)
             {

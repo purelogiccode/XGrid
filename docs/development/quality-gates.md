@@ -582,7 +582,9 @@ Vulkan. It runs both renderers with `--guest-frames`, captures the core's final
 picture with `--screenshot`, and passes on byte-identical PNGs or within the
 small picture-diff tolerance (mean, peak and changed-pixel share). The guest
 frame must be a still point; an animated frame is not a renderer comparison.
-It needs firmware, an HDD image and the game media:
+A run has a `-TimeoutSeconds` guard (600 by default) and the check fails if
+either renderer does not reach the requested guest frame, so a scene that never
+flips cannot hang the gate. It needs firmware, an HDD image and the game media:
 
 ```powershell
 pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600

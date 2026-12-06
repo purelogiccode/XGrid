@@ -178,7 +178,7 @@ public sealed record LaunchArguments
         Headless:
           --headless                  Run without a shell window.
           --benchmark                 Benchmark run; 600 frames when no limit is given.
-          --seconds <n>               Stop after n seconds (60 when no frame limit).
+          --seconds <n>               Stop after n seconds (60 when no frame limit; also caps a frame/guest-frame run).
           --frames <n>                Stop after n presented frames.
           --guest-frames <n>          Pause and stop after n guest flips.
           --screenshot <path>         Capture the last frame as a PNG.

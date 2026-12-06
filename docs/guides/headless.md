@@ -55,9 +55,9 @@ the result. When the core supports the extended statistics layout, the report al
 carries guest frame-time percentiles, a p99-derived 1% low, present-late
 counters and the last frame's NV2A cache/shader counters.
 
-A frame or guest-frame limit has no default time cap; add `--seconds` as well
-when the guest might never reach the count. With neither limit, a normal
-headless run stops after 60 seconds.
+A frame or guest-frame limit has a 30-minute wall-clock guard; add `--seconds`
+to choose a different cap. With neither limit, a normal headless run stops
+after 60 seconds.
 
 ## Renderer parity
 
