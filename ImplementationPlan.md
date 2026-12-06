@@ -871,9 +871,9 @@ porting commitment; any re-implemented algorithm follows
 - [~] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
       uniform value cache now skips unchanged `glUniform*` calls per item; the
       register-group dirty mask and texture-stage pruning remain.
-- [ ] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
+- [x] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
       directories keyed by title ID + XBE timestamp/size, one global budget with
-      80% LRU trimming, atomic list writes and boot preload.
+      80% LRU trimming, atomic list writes and the LRU list reload at boot.
 - [ ] **Async pipeline compilation (M, conditional)** - see §3.4. Measure Vulkan
       and GL compile time first because NV2A shaders are small.
 - [ ] **Texture cache predictor (M, research)** - confidence-based write/flush
