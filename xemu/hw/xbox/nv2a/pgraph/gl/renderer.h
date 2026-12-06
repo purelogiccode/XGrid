@@ -167,6 +167,43 @@ typedef struct QueryReport {
     GLuint *queries;
 } QueryReport;
 
+typedef struct PGRAPHGLDrawState {
+    bool valid;
+
+    bool color_mask[4];
+    bool depth_mask;
+    GLuint stencil_mask;
+
+    bool blend;
+    GLenum blend_sfactor;
+    GLenum blend_dfactor;
+    GLenum blend_equation;
+    GLfloat blend_color[4];
+
+    bool cull_face;
+    GLenum cull_mode;
+    GLenum front_face;
+
+    bool depth_test;
+    GLenum depth_func;
+
+    bool stencil_test;
+    GLenum stencil_func;
+    GLint stencil_ref;
+    GLuint stencil_read_mask;
+    GLenum stencil_fail;
+    GLenum stencil_zfail;
+    GLenum stencil_zpass;
+
+    bool dither;
+    bool line_smooth;
+    GLfloat line_width;
+    bool polygon_smooth;
+
+    GLint viewport[4];
+    GLint scissor[4];
+} PGRAPHGLDrawState;
+
 typedef struct PGRAPHGLState {
     GLuint gl_framebuffer;
     GLuint gl_display_buffer;
@@ -251,6 +288,14 @@ typedef struct PGRAPHGLState {
     struct supported_extensions {
         GLboolean texture_filter_anisotropic;
     } supported_extensions;
+
+    /*
+     * Fixed-function state applied by the last draw. The PGRAPH register
+     * dirty map tells draw_begin which groups changed; this cache also covers
+     * GL state changed outside a draw (clears and surface-to-texture copies)
+     * through pgraph_gl_invalidate_draw_state().
+     */
+    PGRAPHGLDrawState draw_state;
 } PGRAPHGLState;
 
 extern GloContext *g_nv2a_context_render;
@@ -278,6 +323,7 @@ void pgraph_gl_surface_update(NV2AState *d, bool upload, bool color_write, bool 
 void pgraph_gl_sync(NV2AState *d);
 void pgraph_gl_invalidate_memory_buffer(NV2AState *d);
 void pgraph_gl_init_display(NV2AState *d);
+void pgraph_gl_invalidate_draw_state(PGRAPHState *pg);
 void pgraph_gl_finalize_display(PGRAPHState *pg);
 void pgraph_gl_init_reports(NV2AState *d);
 void pgraph_gl_finalize_reports(PGRAPHState *pg);

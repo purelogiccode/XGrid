@@ -119,6 +119,8 @@ void pgraph_gl_clear_surface(NV2AState *d, uint32_t parameter)
 
     glDisable(GL_SCISSOR_TEST);
 
+    pgraph_gl_invalidate_draw_state(pg);
+
     pgraph_gl_set_surface_dirty(pg, write_color, write_zeta);
 
     if (r->color_binding) {
@@ -129,6 +131,189 @@ void pgraph_gl_clear_surface(NV2AState *d, uint32_t parameter)
     }
 
     pg->clearing = false;
+}
+
+void pgraph_gl_invalidate_draw_state(PGRAPHState *pg)
+{
+    PGRAPHGLState *r = pg->gl_renderer_state;
+
+    r->draw_state.valid = false;
+}
+
+static void draw_state_color_mask(PGRAPHGLDrawState *s, GLboolean red,
+                                  GLboolean green, GLboolean blue,
+                                  GLboolean alpha)
+{
+    bool force = !s->valid;
+    if (!force && s->color_mask[0] == red && s->color_mask[1] == green &&
+        s->color_mask[2] == blue && s->color_mask[3] == alpha) {
+        return;
+    }
+    glColorMask(red, green, blue, alpha);
+    s->color_mask[0] = red;
+    s->color_mask[1] = green;
+    s->color_mask[2] = blue;
+    s->color_mask[3] = alpha;
+}
+
+static void draw_state_depth_mask(PGRAPHGLDrawState *s, GLboolean enabled)
+{
+    bool force = !s->valid;
+    if (!force && s->depth_mask == enabled) {
+        return;
+    }
+    glDepthMask(enabled);
+    s->depth_mask = enabled;
+}
+
+static void draw_state_stencil_mask(PGRAPHGLDrawState *s, GLuint mask)
+{
+    bool force = !s->valid;
+    if (!force && s->stencil_mask == mask) {
+        return;
+    }
+    glStencilMask(mask);
+    s->stencil_mask = mask;
+}
+
+static void draw_state_capability(PGRAPHGLDrawState *s, GLenum cap,
+                                  bool enabled)
+{
+    bool force = !s->valid;
+    bool *cached;
+    switch (cap) {
+    case GL_BLEND: cached = &s->blend; break;
+    case GL_CULL_FACE: cached = &s->cull_face; break;
+    case GL_DEPTH_TEST: cached = &s->depth_test; break;
+    case GL_STENCIL_TEST: cached = &s->stencil_test; break;
+    case GL_DITHER: cached = &s->dither; break;
+    case GL_LINE_SMOOTH: cached = &s->line_smooth; break;
+    case GL_POLYGON_SMOOTH: cached = &s->polygon_smooth; break;
+    default:
+        g_assert_not_reached();
+    }
+
+    if (!force && *cached == enabled) {
+        return;
+    }
+    if (enabled) {
+        glEnable(cap);
+    } else {
+        glDisable(cap);
+    }
+    *cached = enabled;
+}
+
+static void draw_state_blend_func(PGRAPHGLDrawState *s, GLenum sfactor,
+                                  GLenum dfactor)
+{
+    if (!s->valid || s->blend_sfactor != sfactor ||
+        s->blend_dfactor != dfactor) {
+        glBlendFunc(sfactor, dfactor);
+        s->blend_sfactor = sfactor;
+        s->blend_dfactor = dfactor;
+    }
+}
+
+static void draw_state_blend_equation(PGRAPHGLDrawState *s, GLenum equation)
+{
+    if (!s->valid || s->blend_equation != equation) {
+        glBlendEquation(equation);
+        s->blend_equation = equation;
+    }
+}
+
+static void draw_state_blend_color(PGRAPHGLDrawState *s, const GLfloat color[4])
+{
+    if (!s->valid || s->blend_color[0] != color[0] ||
+        s->blend_color[1] != color[1] ||
+        s->blend_color[2] != color[2] ||
+        s->blend_color[3] != color[3]) {
+        glBlendColor(color[0], color[1], color[2], color[3]);
+        memcpy(s->blend_color, color, sizeof(s->blend_color));
+    }
+}
+
+static void draw_state_cull(PGRAPHGLDrawState *s, GLenum mode)
+{
+    if (!s->valid || s->cull_mode != mode) {
+        glCullFace(mode);
+        s->cull_mode = mode;
+    }
+}
+
+static void draw_state_front_face(PGRAPHGLDrawState *s, GLenum mode)
+{
+    if (!s->valid || s->front_face != mode) {
+        glFrontFace(mode);
+        s->front_face = mode;
+    }
+}
+
+static void draw_state_depth_func(PGRAPHGLDrawState *s, GLenum func)
+{
+    if (!s->valid || s->depth_func != func) {
+        glDepthFunc(func);
+        s->depth_func = func;
+    }
+}
+
+static void draw_state_stencil_func(PGRAPHGLDrawState *s, GLenum func,
+                                    GLint ref, GLuint mask)
+{
+    if (!s->valid || s->stencil_func != func || s->stencil_ref != ref ||
+        s->stencil_read_mask != mask) {
+        glStencilFunc(func, ref, mask);
+        s->stencil_func = func;
+        s->stencil_ref = ref;
+        s->stencil_read_mask = mask;
+    }
+}
+
+static void draw_state_stencil_op(PGRAPHGLDrawState *s, GLenum fail,
+                                  GLenum zfail, GLenum zpass)
+{
+    if (!s->valid || s->stencil_fail != fail || s->stencil_zfail != zfail ||
+        s->stencil_zpass != zpass) {
+        glStencilOp(fail, zfail, zpass);
+        s->stencil_fail = fail;
+        s->stencil_zfail = zfail;
+        s->stencil_zpass = zpass;
+    }
+}
+
+static void draw_state_line_width(PGRAPHGLDrawState *s, GLfloat width)
+{
+    if (!s->valid || s->line_width != width) {
+        glLineWidth(width);
+        s->line_width = width;
+    }
+}
+
+static void draw_state_viewport(PGRAPHGLDrawState *s, GLint x, GLint y,
+                                GLsizei width, GLsizei height)
+{
+    if (!s->valid || s->viewport[0] != x || s->viewport[1] != y ||
+        s->viewport[2] != width || s->viewport[3] != height) {
+        glViewport(x, y, width, height);
+        s->viewport[0] = x;
+        s->viewport[1] = y;
+        s->viewport[2] = width;
+        s->viewport[3] = height;
+    }
+}
+
+static void draw_state_scissor(PGRAPHGLDrawState *s, GLint x, GLint y,
+                               GLsizei width, GLsizei height)
+{
+    if (!s->valid || s->scissor[0] != x || s->scissor[1] != y ||
+        s->scissor[2] != width || s->scissor[3] != height) {
+        glScissor(x, y, width, height);
+        s->scissor[0] = x;
+        s->scissor[1] = y;
+        s->scissor[2] = width;
+        s->scissor[3] = height;
+    }
 }
 
 void pgraph_gl_draw_begin(NV2AState *d)
@@ -158,146 +343,173 @@ void pgraph_gl_draw_begin(NV2AState *d)
     assert(r->color_binding || r->zeta_binding);
 
     pgraph_gl_bind_textures(d);
+
+    /*
+     * Texture binding may run a surface-to-texture copy, which changes fixed
+     * function state and invalidates the cache. Sample the register dirty map
+     * after it and before the shader bind consumes the map.
+     */
+    PGRAPHGLDrawState *s = &r->draw_state;
+    bool apply_all = !s->valid;
+    bool control_0_dirty =
+        apply_all || pgraph_is_reg_dirty(pg, NV_PGRAPH_CONTROL_0);
+    bool control_1_dirty =
+        apply_all || pgraph_is_reg_dirty(pg, NV_PGRAPH_CONTROL_1);
+    bool control_2_dirty =
+        apply_all || pgraph_is_reg_dirty(pg, NV_PGRAPH_CONTROL_2);
+    bool blend_dirty = apply_all ||
+        pgraph_is_reg_dirty(pg, NV_PGRAPH_BLEND) ||
+        pgraph_is_reg_dirty(pg, NV_PGRAPH_BLENDCOLOR);
+    bool raster_dirty = apply_all ||
+        pgraph_is_reg_dirty(pg, NV_PGRAPH_SETUPRASTER) ||
+        pgraph_is_reg_dirty(pg, NV_PGRAPH_ANTIALIASING);
+
     pgraph_gl_bind_shaders(pg);
 
-    glColorMask(mask_red, mask_green, mask_blue, mask_alpha);
-    glDepthMask(!!(control_0 & NV_PGRAPH_CONTROL_0_ZWRITEENABLE));
-    glStencilMask(GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                           NV_PGRAPH_CONTROL_1_STENCIL_MASK_WRITE));
-
-    if (pgraph_reg_r(pg, NV_PGRAPH_BLEND) & NV_PGRAPH_BLEND_EN) {
-        glEnable(GL_BLEND);
-        uint32_t sfactor = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_BLEND),
-                                    NV_PGRAPH_BLEND_SFACTOR);
-        uint32_t dfactor = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_BLEND),
-                                    NV_PGRAPH_BLEND_DFACTOR);
-        assert(sfactor < ARRAY_SIZE(pgraph_blend_factor_gl_map));
-        assert(dfactor < ARRAY_SIZE(pgraph_blend_factor_gl_map));
-        glBlendFunc(pgraph_blend_factor_gl_map[sfactor],
-                    pgraph_blend_factor_gl_map[dfactor]);
-
-        uint32_t equation = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_BLEND),
-                                     NV_PGRAPH_BLEND_EQN);
-        assert(equation < ARRAY_SIZE(pgraph_blend_equation_gl_map));
-        glBlendEquation(pgraph_blend_equation_gl_map[equation]);
-
-        uint32_t blend_color = pgraph_reg_r(pg, NV_PGRAPH_BLENDCOLOR);
-        float gl_blend_color[4];
-        pgraph_argb_pack32_to_rgba_float(blend_color, gl_blend_color);
-        glBlendColor(gl_blend_color[0], gl_blend_color[1], gl_blend_color[2],
-                     gl_blend_color[3]);
-    } else {
-        glDisable(GL_BLEND);
+    if (apply_all) {
+        /* Polygon offset is handled in geometry and fragment shaders
+         * explicitly. */
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDisable(GL_POLYGON_OFFSET_LINE);
+        glDisable(GL_POLYGON_OFFSET_POINT);
+        glEnable(GL_DEPTH_CLAMP);
+        glEnable(GL_PROGRAM_POINT_SIZE);
+        /* Set first vertex convention to match Vulkan default */
+        glProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
+        glEnable(GL_SCISSOR_TEST);
     }
 
-    /* Face culling */
-    if (pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER)
-            & NV_PGRAPH_SETUPRASTER_CULLENABLE) {
-        uint32_t cull_face = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
-                                      NV_PGRAPH_SETUPRASTER_CULLCTRL);
-        assert(cull_face < ARRAY_SIZE(pgraph_cull_face_gl_map));
-        glCullFace(pgraph_cull_face_gl_map[cull_face]);
-        glEnable(GL_CULL_FACE);
-    } else {
-        glDisable(GL_CULL_FACE);
+    if (control_0_dirty) {
+        draw_state_color_mask(s, mask_red, mask_green, mask_blue, mask_alpha);
+        draw_state_depth_mask(
+            s, !!(control_0 & NV_PGRAPH_CONTROL_0_ZWRITEENABLE));
+
+        /* Dither */
+        /* FIXME: GL implementation dependent */
+        draw_state_capability(
+            s, GL_DITHER,
+            !!(control_0 & NV_PGRAPH_CONTROL_0_DITHERENABLE));
+
+        /* Depth testing */
+        draw_state_capability(s, GL_DEPTH_TEST, depth_test);
+        if (depth_test) {
+            uint32_t depth_func =
+                GET_MASK(control_0, NV_PGRAPH_CONTROL_0_ZFUNC);
+            assert(depth_func < ARRAY_SIZE(pgraph_depth_func_gl_map));
+            draw_state_depth_func(s, pgraph_depth_func_gl_map[depth_func]);
+        }
     }
 
-    /* Front-face select */
-    /* Winding is reverse here because clip-space y-coordinates are inverted */
-    glFrontFace(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER)
-                    & NV_PGRAPH_SETUPRASTER_FRONTFACE
-                        ? GL_CW : GL_CCW);
-
-    /* Polygon offset is handled in geometry and fragment shaders explicitly */
-    glDisable(GL_POLYGON_OFFSET_FILL);
-    glDisable(GL_POLYGON_OFFSET_LINE);
-    glDisable(GL_POLYGON_OFFSET_POINT);
-
-    /* Depth testing */
-    if (depth_test) {
-        glEnable(GL_DEPTH_TEST);
-
-        uint32_t depth_func = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_0),
-                                       NV_PGRAPH_CONTROL_0_ZFUNC);
-        assert(depth_func < ARRAY_SIZE(pgraph_depth_func_gl_map));
-        glDepthFunc(pgraph_depth_func_gl_map[depth_func]);
-    } else {
-        glDisable(GL_DEPTH_TEST);
+    if (control_1_dirty) {
+        draw_state_stencil_mask(
+            s, GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
+                        NV_PGRAPH_CONTROL_1_STENCIL_MASK_WRITE));
+        draw_state_capability(s, GL_STENCIL_TEST, stencil_test);
     }
 
-    glEnable(GL_DEPTH_CLAMP);
+    if (blend_dirty) {
+        uint32_t blend = pgraph_reg_r(pg, NV_PGRAPH_BLEND);
+        bool blend_enabled = !!(blend & NV_PGRAPH_BLEND_EN);
+        draw_state_capability(s, GL_BLEND, blend_enabled);
+        if (blend_enabled) {
+            uint32_t sfactor = GET_MASK(blend, NV_PGRAPH_BLEND_SFACTOR);
+            uint32_t dfactor = GET_MASK(blend, NV_PGRAPH_BLEND_DFACTOR);
+            uint32_t equation = GET_MASK(blend, NV_PGRAPH_BLEND_EQN);
+            assert(sfactor < ARRAY_SIZE(pgraph_blend_factor_gl_map));
+            assert(dfactor < ARRAY_SIZE(pgraph_blend_factor_gl_map));
+            assert(equation < ARRAY_SIZE(pgraph_blend_equation_gl_map));
+            draw_state_blend_func(s, pgraph_blend_factor_gl_map[sfactor],
+                                  pgraph_blend_factor_gl_map[dfactor]);
+            draw_state_blend_equation(
+                s, pgraph_blend_equation_gl_map[equation]);
 
-    /* Set first vertex convention to match Vulkan default */
-    glProvokingVertex(GL_FIRST_VERTEX_CONVENTION);
+            uint32_t blend_color = pgraph_reg_r(pg, NV_PGRAPH_BLENDCOLOR);
+            GLfloat gl_blend_color[4];
+            pgraph_argb_pack32_to_rgba_float(blend_color, gl_blend_color);
+            draw_state_blend_color(s, gl_blend_color);
+        }
+    }
+
+    if (raster_dirty) {
+        uint32_t setup_raster = pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER);
+
+        /* Face culling */
+        bool cull_enabled =
+            !!(setup_raster & NV_PGRAPH_SETUPRASTER_CULLENABLE);
+        draw_state_capability(s, GL_CULL_FACE, cull_enabled);
+        if (cull_enabled) {
+            uint32_t cull_face =
+                GET_MASK(setup_raster, NV_PGRAPH_SETUPRASTER_CULLCTRL);
+            assert(cull_face < ARRAY_SIZE(pgraph_cull_face_gl_map));
+            draw_state_cull(s, pgraph_cull_face_gl_map[cull_face]);
+        }
+
+        /* Front-face select */
+        /* Winding is reverse here because clip-space y-coordinates are
+         * inverted. */
+        draw_state_front_face(
+            s, setup_raster & NV_PGRAPH_SETUPRASTER_FRONTFACE ? GL_CW
+                                                              : GL_CCW);
+
+        bool anti_aliasing = GET_MASK(
+            pgraph_reg_r(pg, NV_PGRAPH_ANTIALIASING),
+            NV_PGRAPH_ANTIALIASING_ENABLE);
+
+        /* Edge Antialiasing */
+        if (!anti_aliasing &&
+            (setup_raster & NV_PGRAPH_SETUPRASTER_LINESMOOTHENABLE)) {
+            draw_state_capability(s, GL_LINE_SMOOTH, true);
+            draw_state_line_width(
+                s, MIN(r->supported_smooth_line_width_range[1],
+                       pg->surface_scale_factor));
+        } else {
+            draw_state_capability(s, GL_LINE_SMOOTH, false);
+            draw_state_line_width(
+                s, MIN(r->supported_aliased_line_width_range[1],
+                       pg->surface_scale_factor));
+        }
+        draw_state_capability(
+            s, GL_POLYGON_SMOOTH,
+            !anti_aliasing &&
+                !!(setup_raster & NV_PGRAPH_SETUPRASTER_POLYSMOOTHENABLE));
+    }
 
     if (stencil_test) {
-        glEnable(GL_STENCIL_TEST);
+        if (control_1_dirty) {
+            uint32_t control_1 = pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1);
+            uint32_t stencil_func =
+                GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_FUNC);
+            uint32_t stencil_ref =
+                GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_REF);
+            uint32_t func_mask =
+                GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_MASK_READ);
+            assert(stencil_func < ARRAY_SIZE(pgraph_stencil_func_gl_map));
+            draw_state_stencil_func(
+                s, pgraph_stencil_func_gl_map[stencil_func], stencil_ref,
+                func_mask);
+        }
 
-        uint32_t stencil_func = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                                    NV_PGRAPH_CONTROL_1_STENCIL_FUNC);
-        uint32_t stencil_ref = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                                    NV_PGRAPH_CONTROL_1_STENCIL_REF);
-        uint32_t func_mask = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                                NV_PGRAPH_CONTROL_1_STENCIL_MASK_READ);
-        uint32_t op_fail = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2),
-                                NV_PGRAPH_CONTROL_2_STENCIL_OP_FAIL);
-        uint32_t op_zfail = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2),
-                                NV_PGRAPH_CONTROL_2_STENCIL_OP_ZFAIL);
-        uint32_t op_zpass = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2),
-                                NV_PGRAPH_CONTROL_2_STENCIL_OP_ZPASS);
-
-        assert(stencil_func < ARRAY_SIZE(pgraph_stencil_func_gl_map));
-        assert(op_fail < ARRAY_SIZE(pgraph_stencil_op_gl_map));
-        assert(op_zfail < ARRAY_SIZE(pgraph_stencil_op_gl_map));
-        assert(op_zpass < ARRAY_SIZE(pgraph_stencil_op_gl_map));
-
-        glStencilFunc(
-            pgraph_stencil_func_gl_map[stencil_func],
-            stencil_ref,
-            func_mask);
-
-        glStencilOp(
-            pgraph_stencil_op_gl_map[op_fail],
-            pgraph_stencil_op_gl_map[op_zfail],
-            pgraph_stencil_op_gl_map[op_zpass]);
-
-    } else {
-        glDisable(GL_STENCIL_TEST);
-    }
-
-    /* Dither */
-    /* FIXME: GL implementation dependent */
-    if (pgraph_reg_r(pg, NV_PGRAPH_CONTROL_0) &
-            NV_PGRAPH_CONTROL_0_DITHERENABLE) {
-        glEnable(GL_DITHER);
-    } else {
-        glDisable(GL_DITHER);
-    }
-
-    glEnable(GL_PROGRAM_POINT_SIZE);
-
-    bool anti_aliasing = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_ANTIALIASING), NV_PGRAPH_ANTIALIASING_ENABLE);
-
-    /* Edge Antialiasing */
-    if (!anti_aliasing && pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER) &
-                              NV_PGRAPH_SETUPRASTER_LINESMOOTHENABLE) {
-        glEnable(GL_LINE_SMOOTH);
-        glLineWidth(MIN(r->supported_smooth_line_width_range[1], pg->surface_scale_factor));
-    } else {
-        glDisable(GL_LINE_SMOOTH);
-        glLineWidth(MIN(r->supported_aliased_line_width_range[1], pg->surface_scale_factor));
-    }
-    if (!anti_aliasing && pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER) &
-                              NV_PGRAPH_SETUPRASTER_POLYSMOOTHENABLE) {
-        glEnable(GL_POLYGON_SMOOTH);
-    } else {
-        glDisable(GL_POLYGON_SMOOTH);
+        if (control_2_dirty) {
+            uint32_t control_2 = pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2);
+            uint32_t op_fail =
+                GET_MASK(control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_FAIL);
+            uint32_t op_zfail =
+                GET_MASK(control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_ZFAIL);
+            uint32_t op_zpass =
+                GET_MASK(control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_ZPASS);
+            assert(op_fail < ARRAY_SIZE(pgraph_stencil_op_gl_map));
+            assert(op_zfail < ARRAY_SIZE(pgraph_stencil_op_gl_map));
+            assert(op_zpass < ARRAY_SIZE(pgraph_stencil_op_gl_map));
+            draw_state_stencil_op(s, pgraph_stencil_op_gl_map[op_fail],
+                                  pgraph_stencil_op_gl_map[op_zfail],
+                                  pgraph_stencil_op_gl_map[op_zpass]);
+        }
     }
 
     unsigned int vp_width = pg->surface_binding_dim.width,
                  vp_height = pg->surface_binding_dim.height;
     pgraph_apply_scaling_factor(pg, &vp_width, &vp_height);
-    glViewport(0, 0, vp_width, vp_height);
+    draw_state_viewport(s, 0, 0, vp_width, vp_height);
 
     /* Surface clip */
     /* FIXME: Consider moving to PSH w/ window clip */
@@ -312,8 +524,22 @@ void pgraph_gl_draw_begin(NV2AState *d)
     pgraph_apply_scaling_factor(pg, &xmin, &ymin);
     pgraph_apply_scaling_factor(pg, &scissor_width, &scissor_height);
 
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(xmin, ymin, scissor_width, scissor_height);
+    draw_state_scissor(s, xmin, ymin, scissor_width, scissor_height);
+
+    s->valid = true;
+
+    /*
+     * draw_begin has now consumed these groups for this draw; the shader bind
+     * above has already observed the shader-relevant ones. Leaving the bits
+     * set would make every later draw look dirty.
+     */
+    pgraph_clear_dirty_reg(pg, NV_PGRAPH_CONTROL_0);
+    pgraph_clear_dirty_reg(pg, NV_PGRAPH_CONTROL_1);
+    pgraph_clear_dirty_reg(pg, NV_PGRAPH_CONTROL_2);
+    pgraph_clear_dirty_reg(pg, NV_PGRAPH_BLEND);
+    pgraph_clear_dirty_reg(pg, NV_PGRAPH_BLENDCOLOR);
+    pgraph_clear_dirty_reg(pg, NV_PGRAPH_SETUPRASTER);
+    pgraph_clear_dirty_reg(pg, NV_PGRAPH_ANTIALIASING);
 
     /* Visibility testing */
     if (pg->zpass_pixel_count_enable) {

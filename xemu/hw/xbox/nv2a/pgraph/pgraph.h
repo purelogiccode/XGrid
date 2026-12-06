@@ -343,6 +343,11 @@ static inline bool pgraph_is_reg_dirty(PGRAPHState *pg, unsigned int reg)
     return test_bit(reg / sizeof(uint32_t), pg->regs_dirty);
 }
 
+static inline void pgraph_clear_dirty_reg(PGRAPHState *pg, unsigned int reg)
+{
+    bitmap_clear(pg->regs_dirty, reg / sizeof(uint32_t), 1);
+}
+
 static inline bool pgraph_is_texture_stage_active(PGRAPHState *pg, unsigned int stage)
 {
     assert(stage < NV2A_MAX_TEXTURES);
