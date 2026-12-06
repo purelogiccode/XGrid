@@ -121,10 +121,11 @@ public sealed class GameEntry
     /// or 0 when the container has none to read.
     /// </summary>
     /// <remarks>
-    /// Resolved at construction through <c>DiscTitleId.TryRead</c> - the
-    /// same resolver the emulator uses to match a `title:XXXXXXXX` override -
-    /// so a library row shows the identity a per-title setting will key on
-    /// (filed as the Track P follow-up in the §224 session notes). Every homebrew sample
+    /// Resolved by the caller's core media probe when one is available, or
+    /// through <c>DiscTitleId.TryRead</c> as the fallback - the same resolver
+    /// the emulator uses to match a `title:XXXXXXXX` override - so a library
+    /// row shows the identity a per-title setting will key on (filed as the
+    /// Track P follow-up in the §224 session notes). Every homebrew sample
     /// that never sets a certificate id shares the placeholder below, which is
     /// why the row keeps the file name as the distinguishing text.
     /// </remarks>
