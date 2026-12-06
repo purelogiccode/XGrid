@@ -13,10 +13,11 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > presentation are in. The async compile queue is deferred by the
 > sub-millisecond measurements. E3 media probes are done: a machine-less media
 > service and the running core supply identity and browsing across the shell
-> and CLI. Next: surface-to-texture and the remaining register dirty mask; the
-> GL uniform cache, deferred ZPASS retirement and texture-stage pruning are in.
-> HDR/VRR visual calibration stays on the hardware review; Vulkan-default stays
-> blocked on B11/B12. B11/B12 and H2/H4 remain open.
+> and CLI. Surface-to-texture is region-aware and the OpenGL draw state now
+> applies only changed register groups; the GL uniform cache, deferred ZPASS
+> retirement and texture-stage pruning are in. Next: HDR output validation on
+> the enabled HDR display; Vulkan-default stays blocked on B11/B12. B11/B12 and
+> H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -864,20 +865,25 @@ porting commitment; any re-implemented algorithm follows
       present late-count/late-max and the `NV2A_PROF_*` cache/shader counters.
 - [x] **Present handoff (M)** - fenced display pass, semaphore handoff and GL
       release on a fence instead of `glFinish()`.
-- [ ] **Surface-to-texture without a CPU round-trip (M)** - replace the
-      `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
-      region-aware sampling of compatible render targets. Start with base-level,
-      same-format, whole-surface cases.
+- [x] **Surface-to-texture without a CPU round-trip (M)** - compatible color
+      surfaces render directly into the texture object on OpenGL. The copy uses
+      base level, whole-surface and sub-rectangle regions, 1:1 top-left
+      sampling, and safe same-family format pairs (X1R5G5B5/A1R5G5B5,
+      R5G6B5, X8R8G8B8/A8R8G8B8). Vulkan copies the covered sub-rectangle of the
+      surface image. The still parity hash and the 4x4 frame-600 capture are
+      unchanged.
 - [x] **Deferred ZPASS report retirement (M)** - OpenGL retires a report only
       when its query result is available, the FIFO polls while one is pending,
       a save drains the queue and a load discards stale reports. The report
       block is published with one aligned 16-byte store when possible and sets
       `done`; the 4x4 and still scenes are unchanged. A title that polls the
       done flag remains a validation note, not an implementation gap.
-- [~] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
-      uniform value cache skips unchanged `glUniform*` calls per item, and both
-      renderers bind/upload only texture stages whose shader mode samples a
-      texture; the register-group dirty mask remains.
+- [x] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
+      uniform value cache skips unchanged `glUniform*` calls per item; the draw
+      path applies only the fixed-function register groups that changed and
+      invalidates the shadow when a clear or surface copy touches GL state; and
+      both renderers bind/upload only texture stages whose shader mode samples a
+      texture.
 - [x] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
       directories keyed by title ID + XBE timestamp/size, one global budget with
       80% LRU trimming, atomic list writes and the LRU list reload at boot.
@@ -902,9 +908,10 @@ Before new features, close the remaining Vulkan gaps (B11/B12) and the
 separate-process retirement (§3.1). Then run the capture/benchmark path
 (§3.2), the hardening gates (§3.8), Vulkan-default and async compilation
 (§3.3/§3.4), audio and encode work (§3.6/§3.7), and HDR/VRR (§3.5). For frame
-time, diagnostics v2 is shipped; run surface-to-texture and the remaining
-state pruning next. Deferred ZPASS and cache hygiene are in; async pipeline
-compilation and the two research items wait for measurements.
+time, diagnostics v2 is shipped and the surface-to-texture/state-pruning work
+is in. The next validation target is HDR output on the enabled HDR display.
+Deferred ZPASS and cache hygiene are in; async pipeline compilation and the two
+research items wait for measurements.
 
 1. Texture packs when test packs exist.
 2. Core-native Chihiro GD-ROM mount.

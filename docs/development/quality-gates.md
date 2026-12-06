@@ -702,6 +702,10 @@ stable where a title loading screen may be time-varying. The sample currently
 produces `EC7517…D714F0` on both renderers. The Windows GPU job runs this step
 when `XGRID_RENDER_PARITY_DISC` points at a still sample.
 
+The still gate also exercises the region-aware surface-to-texture copy and the
+register-group draw-state cache; the 4x4 Evo 2 frame-600 OpenGL capture still
+matches its recorded anchor (`34DB7C52...`).
+
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it
 needs no firmware, GPU or audio endpoint:

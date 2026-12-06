@@ -66,6 +66,8 @@ void pgraph_gl_set_surface_scale_factor(NV2AState *d, unsigned int scale)
     qatomic_set(&d->pfifo.halt, false);
     pfifo_kick(d);
     qemu_mutex_unlock(&d->pfifo.lock);
+
+    pgraph_gl_invalidate_draw_state(pg);
 }
 
 unsigned int pgraph_gl_get_surface_scale_factor(NV2AState *d)
@@ -172,51 +174,114 @@ static void finalize_render_to_texture(PGRAPHState *pg)
     r->s2t_rndr.fbo = 0;
 }
 
-static bool surface_to_texture_can_fastpath(SurfaceBinding *surface,
-                                            TextureShape *shape)
+/*
+ * A surface can feed a texture without a CPU round-trip when the two formats
+ * decode to the same family of texels. The GPU copy writes the destination
+ * texture object, so alpha variants may widen or drop the alpha channel but
+ * channels that carry unrelated data must never be reinterpreted.
+ */
+static bool surface_texture_format_compatible(unsigned int surface_fmt,
+                                              unsigned int texture_fmt)
 {
-    // FIXME: Better checks/handling on formats and surface-texture compat
+    switch (surface_fmt) {
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X1R5G5B5_Z1R5G5B5:
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X1R5G5B5_O1R5G5B5:
+        switch (texture_fmt) {
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_X1R5G5B5:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_X1R5G5B5:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A1R5G5B5:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A1R5G5B5:
+            return true;
+        default:
+            break;
+        }
+        break;
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_R5G6B5:
+        switch (texture_fmt) {
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_R5G6B5:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R5G6B5:
+            return true;
+        default:
+            break;
+        }
+        break;
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X8R8G8B8_Z8R8G8B8:
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X8R8G8B8_O8R8G8B8:
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X1A7R8G8B8_Z1A7R8G8B8:
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X1A7R8G8B8_O1A7R8G8B8:
+        switch (texture_fmt) {
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_X8R8G8B8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_X8R8G8B8:
+            return true;
+        default:
+            break;
+        }
+        break;
+    case NV097_SET_SURFACE_FORMAT_COLOR_LE_A8R8G8B8:
+        switch (texture_fmt) {
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A8B8G8R8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_B8G8R8A8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_R8G8B8A8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A8R8G8B8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_X8R8G8B8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A8B8G8R8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_B8G8R8A8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R8G8B8A8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A8R8G8B8:
+        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_X8R8G8B8:
+            return true;
+        default:
+            break;
+        }
+        break;
+    default:
+        break;
+    }
 
-    int surface_fmt = surface->shape.color_format;
-    int texture_fmt = shape->color_format;
+    return false;
+}
 
-    if (!surface->color) {
-        // FIXME: Support zeta to color
+/*
+ * The destination texture may cover a sub-rectangle of the surface. Sampling
+ * is 1:1 from the top-left texel, so a smaller texture is a crop, not a
+ * downscale. Pitch must match a linear surface because the guest describes the
+ * texture as a window into the same rows; a swizzled destination ignores the
+ * linear pitch field.
+ */
+static bool surface_to_texture_region_compatible(const SurfaceBinding *surface,
+                                                 const TextureShape *shape)
+{
+    if (!surface->color || shape->cubemap || shape->levels > 1 ||
+        shape->dimensionality != 2) {
         return false;
     }
 
-    switch (surface_fmt) {
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X1R5G5B5_Z1R5G5B5: switch (texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_X1R5G5B5: return true;
-        default: break;
-        }
-        break;
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_R5G6B5: switch (texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_R5G6B5: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R5G6B5: return true;
-        default: break;
-        }
-        break;
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X8R8G8B8_Z8R8G8B8: switch(texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_X8R8G8B8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_X8R8G8B8: return true;
-        default: break;
-        }
-        break;
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_A8R8G8B8: switch (texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A8B8G8R8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_R8G8B8A8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A8R8G8B8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A8R8G8B8: return true;
-        default: break;
-        }
-        break;
-    default: break;
+    if (shape->width == 0 || shape->height == 0 ||
+        shape->width > surface->width || shape->height > surface->height) {
+        return false;
     }
 
-    trace_nv2a_pgraph_surface_texture_compat_failed(
-        surface_fmt, texture_fmt);
-    return false;
+    if (!surface->swizzle && shape->pitch != surface->pitch) {
+        return false;
+    }
+
+    return true;
+}
+
+static bool surface_to_texture_can_fastpath(SurfaceBinding *surface,
+                                            TextureShape *shape)
+{
+    int surface_fmt = surface->shape.color_format;
+    int texture_fmt = shape->color_format;
+
+    if (!surface_to_texture_region_compatible(surface, shape) ||
+        !surface_texture_format_compatible(surface_fmt, texture_fmt)) {
+        trace_nv2a_pgraph_surface_texture_compat_failed(
+            surface_fmt, texture_fmt);
+        return false;
+    }
+
+    return true;
 }
 
 static void render_surface_to(NV2AState *d, SurfaceBinding *surface,
@@ -271,6 +336,8 @@ static void render_surface_to(NV2AState *d, SurfaceBinding *surface,
     glBindTexture(gl_target, gl_texture);
     glUseProgram(
         r->shader_binding ? r->shader_binding->gl_program : 0);
+
+    pgraph_gl_invalidate_draw_state(pg);
 }
 
 static void render_surface_to_texture_slow(NV2AState *d,
@@ -353,65 +420,18 @@ bool pgraph_gl_check_surface_to_texture_compatibility(
     const SurfaceBinding *surface,
     const TextureShape *shape)
 {
-    // FIXME: Better checks/handling on formats and surface-texture compat
-
-    if ((!surface->swizzle && surface->pitch != shape->pitch) ||
-        surface->width != shape->width ||
-        surface->height != shape->height) {
+    if (!surface_to_texture_region_compatible(surface, shape)) {
         return false;
     }
 
-    int surface_fmt = surface->shape.color_format;
-    int texture_fmt = shape->color_format;
-
-    if (!surface->color) {
-        // FIXME: Support zeta to color
+    if (!surface_texture_format_compatible(surface->shape.color_format,
+                                           shape->color_format)) {
+        trace_nv2a_pgraph_surface_texture_compat_failed(
+            surface->shape.color_format, shape->color_format);
         return false;
     }
 
-    if (shape->cubemap) {
-        // FIXME: Support rendering surface to cubemap face
-        return false;
-    }
-
-    if (shape->levels > 1) {
-        // FIXME: Support rendering surface to mip levels
-        return false;
-    }
-
-    switch (surface_fmt) {
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X1R5G5B5_Z1R5G5B5: switch (texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_X1R5G5B5: return true;
-        default: break;
-        }
-        break;
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_R5G6B5: switch (texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_R5G6B5: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R5G6B5: return true;
-        default: break;
-        }
-        break;
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_X8R8G8B8_Z8R8G8B8: switch(texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_X8R8G8B8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_X8R8G8B8: return true;
-        default: break;
-        }
-        break;
-    case NV097_SET_SURFACE_FORMAT_COLOR_LE_A8R8G8B8: switch (texture_fmt) {
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A8B8G8R8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_R8G8B8A8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A8R8G8B8: return true;
-        case NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A8R8G8B8: return true;
-        default: break;
-        }
-        break;
-    default:
-        break;
-    }
-
-    trace_nv2a_pgraph_surface_texture_compat_failed(
-        surface_fmt, texture_fmt);
-    return false;
+    return true;
 }
 
 static bool check_surface_overlaps_range(const SurfaceBinding *surface,
@@ -1556,4 +1576,5 @@ void pgraph_gl_reset_after_load(NV2AState *d)
     qatomic_set(&r->download_dirty_surfaces_pending, false);
     pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
     pgraph_gl_invalidate_memory_buffer(d);
+    pgraph_gl_invalidate_draw_state(pg);
 }
