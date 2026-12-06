@@ -50,16 +50,9 @@ void pgraph_vk_draw_begin(NV2AState *d)
 
 static bool fan_topology(PGRAPHState *pg)
 {
-    PGRAPHVkState *r = pg->vk_renderer_state;
-    int polygon_mode;
-    int primitive_mode;
-
-    if (r->shader_binding == NULL) {
-        return false;
-    }
-
-    polygon_mode = r->shader_binding->state.geom.polygon_front_mode;
-    primitive_mode = r->shader_binding->state.geom.primitive_mode;
+    int polygon_mode = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
+                                NV_PGRAPH_SETUPRASTER_FRONTFACEMODE);
+    int primitive_mode = pg->primitive_mode;
 
     return primitive_mode == PRIM_TYPE_TRIANGLE_FAN ||
            (primitive_mode == PRIM_TYPE_POLYGON &&
@@ -118,10 +111,9 @@ static uint32_t *build_fan_indices_from_elements(const uint32_t *elements,
 
 static VkPrimitiveTopology get_primitive_topology(PGRAPHState *pg)
 {
-    PGRAPHVkState *r = pg->vk_renderer_state;
-
-    int polygon_mode = r->shader_binding->state.geom.polygon_front_mode;
-    int primitive_mode = r->shader_binding->state.geom.primitive_mode;
+    int polygon_mode = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
+                                NV_PGRAPH_SETUPRASTER_FRONTFACEMODE);
+    int primitive_mode = pg->primitive_mode;
 
     if (fan_topology(pg)) {
         /* The fan is submitted as an indexed triangle list. */

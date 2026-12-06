@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0133`; 127 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0134`; 128 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 127 |
+| Patch files in the current record | 128 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -167,8 +167,9 @@ read the current location from the map at the end of this page.
 | `0131-overlay-presentation.patch` | Show the active presentation and HDR modes in the diagnostics overlay | `ui/xemu-overlay.cc` |
 | `0132-letterbox-scissor.patch` | Clip the Vulkan final blit to the picture rectangle so letterbox bars stay black, and keep the core overlay inside the picture | `ui/xemu-vk-present.cc` |
 | `0133-compact-diagnostics.patch` | Compact the core diagnostics overlay to eight short lines | `ui/xemu-overlay.cc` |
+| `0134-vk-fan-topology-state.patch` | Read the current PGRAPH primitive and polygon mode when choosing the Vulkan fan topology, so a fan drawn after another primitive is still expanded | `hw/xbox/nv2a/pgraph/vk/draw.c` |
 
-Later patch records 0056-0133 are kept in the same directory; this table is
+Later patch records 0056-0134 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
