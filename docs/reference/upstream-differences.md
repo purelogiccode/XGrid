@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0144`; 138 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0145`; 139 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 138 |
+| Patch files in the current record | 139 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -178,8 +178,9 @@ read the current location from the map at the end of this page.
 | `0142-zpass-report-write.patch` | Publish the ZPASS report block with one 16-byte store and set its done flag | `hw/xbox/nv2a/pgraph/pgraph.c` |
 | `0143-gl-draw-state-mask.patch` | Apply only the fixed-function register groups that changed since the last draw, with explicit invalidation from clears and surface copies | `hw/xbox/nv2a/pgraph/gl/draw.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/pgraph.h` |
 | `0144-surface-to-texture-regions.patch` | Render compatible surface regions directly into the texture, widen safe same-family format pairs and let Vulkan copy the covered sub-rectangle | `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/vk/texture.c` |
+| `0145-vk-resolved-present-mode.patch` | Report the Vulkan presentation mode actually selected after fallback in `STATS`, not the requested mode | `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0144 are kept in the same directory; this table is
+Later patch records 0056-0145 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

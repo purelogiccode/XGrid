@@ -733,8 +733,10 @@ struct Presenter {
     VkFormat swapchain_format = VK_FORMAT_UNDEFINED;
     /* 0 = SDR, 1 = HDR10 PQ, 2 = scRGB. */
     std::atomic<int> hdr_mode{0};
-    /* Resolved present.mode: 1 vsync, 2 mailbox, 3 immediate, 4 VRR. */
+    /* Requested present.mode: 1 vsync, 2 mailbox, 3 immediate, 4 VRR. */
     std::atomic<uint32_t> requested_mode{0};
+    /* Selected mode after fallback: 1 vsync, 2 mailbox, 3 immediate, 4 VRR. */
+    std::atomic<uint32_t> active_mode{0};
     bool present_id_supported = false;
     bool present_wait_supported = false;
     uint64_t present_id = 0;
@@ -1902,6 +1904,16 @@ choose_composite_alpha(const VkSurfaceCapabilitiesKHR &caps)
     return VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 }
 
+static uint32_t present_mode_kind(int requested_mode,
+                                  VkPresentModeKHR selected_mode)
+{
+    if (selected_mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+        /* VRR uses immediate presentation plus the driver's refresh control. */
+        return requested_mode == 4 ? 4 : 3;
+    }
+    return selected_mode == VK_PRESENT_MODE_MAILBOX_KHR ? 2 : 1;
+}
+
 bool ensure_swapchain(int width, int height)
 {
     Presenter &p = g_presenter;
@@ -2031,6 +2043,8 @@ bool ensure_swapchain(int width, int height)
                     : present_mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox"
                                                                   : "fifo");
     }
+
+    p.active_mode = present_mode_kind(requested_mode, present_mode);
 
     VkSwapchainCreateInfoKHR swapchain_info = {};
     swapchain_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -3055,7 +3069,7 @@ extern "C" bool xemu_vk_present_get_modes(uint32_t *present_mode,
         return false;
     }
     if (present_mode != nullptr) {
-        *present_mode = p.requested_mode.load();
+        *present_mode = p.active_mode.load();
     }
     if (hdr_mode != nullptr) {
         *hdr_mode = (uint32_t)p.hdr_mode.load();

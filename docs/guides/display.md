@@ -116,7 +116,8 @@ These belong to the emulator and affect the picture before the final blit:
   waits for the display before rendering the next one; a bounded timeout falls
   back to the driver's pacing. For VRR, leave the frame-rate limit Unlimited or
   at the display's maximum; a lower cap fixes the cadence and defeats the
-  variable refresh.
+  variable refresh. The Activity page and headless reports show the mode the
+  core actually selected after fallback.
 - **HDR output** - Vulkan only and off by default. On a display that supports
   HDR, enable Windows HDR first, then select **HDR output**. **HDR format**
   chooses 10-bit HDR10 (BT.2020 PQ) or 16-bit scRGB (linear, 80-nit reference
