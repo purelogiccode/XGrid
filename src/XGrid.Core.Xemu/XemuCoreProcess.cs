@@ -423,7 +423,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// Gets the core's media probe and browse controls. The core reads the
     /// image with its private reader; the shell never mounts the container.
     /// </summary>
-    public ICoreMedia? Media => _media;
+    public ICoreMedia Media => _media;
 
     /// <summary>
     /// Gets the core's memory-unit controls. The requests travel over the local

@@ -2520,7 +2520,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (System.Threading.Interlocked.CompareExchange(ref _patchApplyState, 2, 1) != 1)
+        if (Interlocked.CompareExchange(ref _patchApplyState, 2, 1) != 1)
         {
             return;
         }
@@ -2565,7 +2565,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         : applied.ToString(CultureInfo.InvariantCulture) + " per-title patches applied."));
             }
 
-            System.Threading.Interlocked.Exchange(ref _patchApplyState, 3);
+            Interlocked.Exchange(ref _patchApplyState, 3);
         });
     }
 
