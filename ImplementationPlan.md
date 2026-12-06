@@ -950,7 +950,10 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
       and the sidecar.
 - [x] Record the core build, title ID and timestamp; skip a mismatched resume
       with an Activity warning.
-- [ ] Test a crash, a forced power loss and a core rebase.
+- [x] Test a crash, a forced power loss and a core rebase at the sidecar
+      commit point: a blocked temporary path, a leftover partial `.tmp`, a
+      truncated sidecar, a newer schema and a changed core version all fail
+      closed and keep the previous generation selectable.
 - [ ] Compress the state payload and add an integrity hash once the container
       format is versioned; the qcow2 store has no explicit XGrid compression
       layer today.

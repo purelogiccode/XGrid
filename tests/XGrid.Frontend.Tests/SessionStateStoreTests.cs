@@ -107,6 +107,44 @@ public sealed class SessionStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_WhenTheSidecarIsTruncated_ReturnsFalse()
+    {
+        var store = new SessionStateStore(_directory);
+        Directory.CreateDirectory(Path.GetDirectoryName(store.FilePath)!);
+        File.WriteAllText(store.FilePath, "{\"SchemaVersion\":2,\"Title\":");
+
+        Assert.False(store.TryLoad(out _));
+    }
+
+    [Fact]
+    public void Load_WhenTheSchemaIsNewer_ReturnsFalse()
+    {
+        var store = new SessionStateStore(_directory);
+        Directory.CreateDirectory(Path.GetDirectoryName(store.FilePath)!);
+        File.WriteAllText(store.FilePath, "{\"SchemaVersion\":99,\"Title\":\"future\"}");
+
+        Assert.False(store.TryLoad(out _));
+    }
+
+    [Fact]
+    public void Load_IgnoresAPartialTemporaryWriteAfterPowerLoss()
+    {
+        var store = new SessionStateStore(_directory);
+        Assert.True(store.Save(new SessionStateMetadata { Title = "committed" }));
+
+        // A power loss between writing the inactive sidecar and renaming it
+        // leaves a partial .tmp file; the previous sidecar remains the commit
+        // point and must still load.
+        File.WriteAllText(store.FilePath + ".tmp", "{\"SchemaVersion\":2,\"Title\":\"partial\"");
+
+        Assert.True(store.TryLoad(out SessionStateMetadata loaded));
+        Assert.Equal("committed", loaded.Title);
+
+        store.Delete();
+        Assert.False(File.Exists(store.FilePath + ".tmp"));
+    }
+
+    [Fact]
     public void Delete_RemovesTheSidecar()
     {
         var store = new SessionStateStore(_directory);
