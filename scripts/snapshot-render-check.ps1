@@ -31,7 +31,8 @@ param(
     [double]$MaxChangedPercent = 0.5,
     [string]$CoreConfig = '',
     [switch]$SkipSnapshot,
-    [switch]$ShowWindow
+    [switch]$ShowWindow,
+    [switch]$KeepHdd
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -252,6 +253,13 @@ finally {
         -ErrorAction SilentlyContinue
     Remove-Item Env:\XGRID_DISABLE_STATISTICS, `
         Env:\XGRID_DISABLE_UPDATE_CHECK -ErrorAction SilentlyContinue
+}
+
+# The HDD copy is only needed while the core runs. Keeping four or five copies
+# for a matrix fills the test disk; retain it only when a failure needs
+# inspection.
+if (-not $KeepHdd -and (Test-Path -LiteralPath $hdd)) {
+    Remove-Item -LiteralPath $hdd -Force -ErrorAction SilentlyContinue
 }
 
 $before = Join-Path $work 'before.png'

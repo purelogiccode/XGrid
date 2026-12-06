@@ -722,7 +722,8 @@ check uses the core's own screenshot path; the shell never reads a frame.
 'key=value;key=value'` adds core launch settings for the run, `-SkipSnapshot`
 stops after the pre-save capture, and `-ShowWindow` keeps the core window
 visible so a Vulkan swapchain is created. The HDR check uses the last three
-options.
+options. The hard-disk copy is deleted after the core stops; pass `-KeepHdd` to
+keep it for failure inspection.
 
 `scripts/render-parity-check.ps1` wraps that harness into a deterministic
 OpenGL/Vulkan picture comparison. It runs the same still 3D sample through both

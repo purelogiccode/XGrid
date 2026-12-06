@@ -10,18 +10,29 @@
 #   pwsh -File scripts/present-mode-check.ps1
 #   pwsh -File scripts/present-mode-check.ps1 -Modes vsync,vrr -Seconds 6
 param(
-    [ValidateSet('vsync', 'mailbox', 'immediate', 'vrr')]
     [string[]]$Modes = @('vsync', 'mailbox', 'immediate', 'vrr'),
     [string]$FirmwareDir = 'data/xemu',
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$WorkDir = 'wt-data/present-mode',
     [string]$Core = 'xemu/dist/XGridCore.exe',
-    [int]$Seconds = 4
+    [int]$Seconds = 4,
+    [switch]$KeepHdd
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+
+# `pwsh -File` passes "-Modes vsync,vrr" as one literal string.
+$Modes = @($Modes |
+    ForEach-Object { $_ -split ',' } |
+    ForEach-Object { $_.Trim() } |
+    Where-Object { $_ })
+foreach ($mode in $Modes) {
+    if ($mode -notin @('vsync', 'mailbox', 'immediate', 'vrr')) {
+        throw "Unsupported presentation mode '$mode'."
+    }
+}
 
 if (-not (Test-Path $Core)) {
     throw "Missing core: $Core"
@@ -206,6 +217,9 @@ hdd_path = '$(Toml $hddPath)'
             if (-not $process.WaitForExit(10000)) {
                 $process.Kill($true)
             }
+        }
+        if (-not $KeepHdd -and (Test-Path -LiteralPath $hddPath)) {
+            Remove-Item -LiteralPath $hddPath -Force -ErrorAction SilentlyContinue
         }
         Remove-Item Env:\XGRID_CONTROL_FILE, Env:\XGRID_CONTROL_TOKEN, `
             Env:\XGRID_DISABLE_STATISTICS, Env:\XGRID_DISABLE_UPDATE_CHECK `
