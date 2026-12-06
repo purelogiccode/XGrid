@@ -241,7 +241,7 @@ jobs:
       - name: Stage the bundle
         run: |
           set -euo pipefail
-          chmod +x "cores/${{ matrix.rid }}/xemu"
+          chmod +x "cores/${{ matrix.rid }}/XGridCore"
           bash scripts/stage-release-bundle.sh \
             --rid "${{ matrix.rid }}" \
             --core "cores/${{ matrix.rid }}" \
@@ -315,7 +315,7 @@ jobs:
       - name: Stage the bundle
         run: |
           set -euo pipefail
-          chmod +x cores/osx-arm64/xemu
+          chmod +x cores/osx-arm64/XGridCore
           bash scripts/stage-release-bundle.sh \
             --rid osx-arm64 \
             --core cores/osx-arm64 \
