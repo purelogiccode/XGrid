@@ -33,6 +33,7 @@ tests=(
     test-xgrid-settings
     test-xgrid-media
     test-xgrid-media-cache
+    test-xgrid-media-worker
     test-xgrid-fuzz
     test-xgrid-fuzz-block
     test-xgrid-shaders
