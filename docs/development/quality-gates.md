@@ -764,6 +764,19 @@ The release workflow also generates the native CycloneDX SBOM
 (`sbom-native.cdx.json`) and scans it with `osv-scanner`; both files are
 attached to the release.
 
+The provenance, host-boundary, core-baseline, package and git gates run in one
+command with a stable order:
+
+```powershell
+pwsh -File scripts/release-gates.ps1 -Rids win-x64
+pwsh -File scripts/release-gates.ps1 -Rids win-x64 -BuildPackage
+```
+
+It verifies an existing release tree by default; `-BuildPackage` runs
+`scripts/package.ps1` first. The wrapper fails if any gate fails and prints a
+per-gate summary. `package-verify.ps1` still refuses a dirty working tree, so
+commit before the final run.
+
 ## Pull requests
 
 - Keep one logical change per pull request.

@@ -996,9 +996,10 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
       patch record or an owned path.
 - [x] Native first-party warnings are clean; vendored subprojects may keep
       their warnings.
-- [ ] `xemu_upstream_report.py --check`, `host_include_check.py`,
+- [x] `xemu_upstream_report.py --check`, `host_include_check.py`,
       `core-baseline.ps1`, `package-verify.ps1` and `git-audit.ps1` are green in
-      the same run.
+      the same run. `scripts/release-gates.ps1` runs the set in order and fails
+      on the first reported problem; the win-x64 tree passes.
 
 ### 6.6 Native hardening and performance gates
 
