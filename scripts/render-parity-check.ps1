@@ -35,7 +35,10 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $workRelative = [IO.Path]::GetRelativePath($root, $work)
 
 $hashes = @{}
-foreach ($renderer in @('OPENGL', 'VULKAN')) {
+# Run Vulkan first: on a hybrid display host, starting Vulkan immediately after
+# an OpenGL core exits can leave the new device without a valid context. The
+# order does not affect the picture comparison.
+foreach ($renderer in @('VULKAN', 'OPENGL')) {
     $rendererWork = Join-Path $workRelative $renderer.ToLowerInvariant()
     & pwsh -File (Join-Path $PSScriptRoot 'snapshot-render-check.ps1') `
         -Renderer $renderer `
@@ -47,6 +50,11 @@ foreach ($renderer in @('OPENGL', 'VULKAN')) {
     if ($LASTEXITCODE -ne 0) {
         throw "The $renderer snapshot run failed."
     }
+
+    # Give the GPU driver a moment to tear down the previous context before
+    # the next renderer starts; a hybrid display/driver can otherwise drop the
+    # new device during its first submission.
+    Start-Sleep -Seconds 2
 
     $picture = Join-Path (Join-Path $work $renderer.ToLowerInvariant()) 'before.png'
     if (-not (Test-Path -LiteralPath $picture)) {

@@ -1444,7 +1444,8 @@ void pgraph_vk_bind_textures(NV2AState *d)
     }
 
     for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
-        if (!pgraph_is_texture_enabled(pg, i)) {
+        if (!pgraph_is_texture_enabled(pg, i) ||
+            !pgraph_is_texture_stage_active(pg, i)) {
             r->texture_bindings[i] = &r->dummy_texture;
             continue;
         }

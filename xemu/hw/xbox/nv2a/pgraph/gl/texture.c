@@ -211,8 +211,13 @@ void pgraph_gl_bind_textures(NV2AState *d)
     NV2A_GL_DGROUP_BEGIN("%s", __func__);
 
     for (i=0; i<NV2A_MAX_TEXTURES; i++) {
-        bool enabled = pgraph_is_texture_enabled(pg, i);
-        /* FIXME: What happens if texture is disabled but stage is active? */
+        /*
+         * Only stages the generated pixel shader actually samples need a
+         * binding. An enabled texture on a NONE/PASSTHRU stage has no sampler
+         * and would otherwise pay for an upload and bind every draw.
+         */
+        bool enabled = pgraph_is_texture_enabled(pg, i) &&
+                       pgraph_is_texture_stage_active(pg, i);
 
         glActiveTexture(GL_TEXTURE0 + i);
         if (!enabled) {

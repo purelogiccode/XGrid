@@ -13,10 +13,10 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > presentation are in. The async compile queue is deferred by the
 > sub-millisecond measurements. E3 media probes are done: a machine-less media
 > service and the running core supply identity and browsing across the shell
-> and CLI. Next: surface-to-texture and the remaining register dirty mask and
-> texture-stage pruning; the GL uniform cache and deferred ZPASS retirement are
-> in. HDR/VRR visual calibration stays on the hardware review; Vulkan-default
-> stays blocked on B11/B12. B11/B12 and H2/H4 remain open.
+> and CLI. Next: surface-to-texture and the remaining register dirty mask; the
+> GL uniform cache, deferred ZPASS retirement and texture-stage pruning are in.
+> HDR/VRR visual calibration stays on the hardware review; Vulkan-default stays
+> blocked on B11/B12. B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -873,8 +873,9 @@ porting commitment; any re-implemented algorithm follows
       block still uses three stores with `done=0`; the atomic 16-byte write and
       the `done` semantics remain a title-tested follow-up.
 - [~] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
-      uniform value cache now skips unchanged `glUniform*` calls per item; the
-      register-group dirty mask and texture-stage pruning remain.
+      uniform value cache skips unchanged `glUniform*` calls per item, and both
+      renderers bind/upload only texture stages whose shader mode samples a
+      texture; the register-group dirty mask remains.
 - [x] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
       directories keyed by title ID + XBE timestamp/size, one global budget with
       80% LRU trimming, atomic list writes and the LRU list reload at boot.

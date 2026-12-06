@@ -1,0 +1,34 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/texture.c b/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
+index d735780d..9617b886 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/texture.c
+@@ -211,8 +211,13 @@ void pgraph_gl_bind_textures(NV2AState *d)
+     NV2A_GL_DGROUP_BEGIN("%s", __func__);
+ 
+     for (i=0; i<NV2A_MAX_TEXTURES; i++) {
+-        bool enabled = pgraph_is_texture_enabled(pg, i);
+-        /* FIXME: What happens if texture is disabled but stage is active? */
++        /*
++         * Only stages the generated pixel shader actually samples need a
++         * binding. An enabled texture on a NONE/PASSTHRU stage has no sampler
++         * and would otherwise pay for an upload and bind every draw.
++         */
++        bool enabled = pgraph_is_texture_enabled(pg, i) &&
++                       pgraph_is_texture_stage_active(pg, i);
+ 
+         glActiveTexture(GL_TEXTURE0 + i);
+         if (!enabled) {
+diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+index 1c784787..838b2862 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
++++ b/xemu/hw/xbox/nv2a/pgraph/vk/texture.c
+@@ -1444,7 +1444,8 @@ void pgraph_vk_bind_textures(NV2AState *d)
+     }
+ 
+     for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
+-        if (!pgraph_is_texture_enabled(pg, i)) {
++        if (!pgraph_is_texture_enabled(pg, i) ||
++            !pgraph_is_texture_stage_active(pg, i)) {
+             r->texture_bindings[i] = &r->dummy_texture;
+             continue;
+         }
