@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -60,6 +61,10 @@ public sealed class MemoryCardEntryItem
     /// <param name="export">Callback for a file.</param>
     /// <param name="rename">Callback that starts a rename.</param>
     /// <param name="delete">Callback that starts a delete.</param>
+    /// <param name="indices">
+    /// Media-browse directory indices that reach this entry, or null for a
+    /// listing that came from the managed reader.
+    /// </param>
     public MemoryCardEntryItem(
         string name,
         string path,
@@ -68,11 +73,13 @@ public sealed class MemoryCardEntryItem
         Func<MemoryCardEntryItem, Task> open,
         Func<MemoryCardEntryItem, Task> export,
         Func<MemoryCardEntryItem, Task> rename,
-        Func<MemoryCardEntryItem, Task> delete)
+        Func<MemoryCardEntryItem, Task> delete,
+        IReadOnlyList<int>? indices = null)
     {
         Name = name;
         Path = path;
         IsDirectory = isDirectory;
+        Indices = indices ?? [];
         SizeLabel = isDirectory ? string.Empty : FormatSize(size);
         OpenCommand = new AsyncRelayCommand(() => open(this), () => IsDirectory);
         ExportCommand = new AsyncRelayCommand(() => export(this), () => !IsDirectory);
@@ -88,6 +95,9 @@ public sealed class MemoryCardEntryItem
 
     /// <summary>Gets a value indicating whether this is a directory.</summary>
     public bool IsDirectory { get; }
+
+    /// <summary>Gets the media-browse indices that reach this entry.</summary>
+    public IReadOnlyList<int> Indices { get; }
 
     /// <summary>Gets the formatted size, or an empty string for a directory.</summary>
     public string SizeLabel { get; }
@@ -127,6 +137,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     private MemoryCardSlotItem? _pendingSlot;
     private string _pendingPath = string.Empty;
     private string _browserPath = "\\";
+    private readonly List<int> _browserIndices = [];
 
     [ObservableProperty]
     private MemoryCardSlotItem? _selectedSlot;
@@ -238,6 +249,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     {
         _ = value;
         _browserPath = "\\";
+        _browserIndices.Clear();
         CloseEditors();
         ReloadEntries();
         AttachCommand.NotifyCanExecuteChanged();
@@ -338,6 +350,11 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
         int separator = _browserPath.LastIndexOf('\\');
         _browserPath = separator <= 0 ? "\\" : _browserPath[..separator];
+        if (_browserIndices.Count > 0)
+        {
+            _browserIndices.RemoveAt(_browserIndices.Count - 1);
+        }
+
         ReloadEntries();
     }
 
@@ -756,25 +773,54 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
         try
         {
-            using MemoryCardImage card = MemoryCardImage.Open(path);
-            var rows = card.ListDirectory(_browserPath)
-                .OrderByDescending(static entry => entry.IsDirectory)
-                .ThenBy(static entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            foreach (FatxFileSystem.Entry entry in rows)
+            CoreMediaListing? listing = Shell.TryBrowseMedia(path, _browserIndices);
+            if (listing is not null)
             {
-                string entryPath = string.Equals(_browserPath, "\\", StringComparison.Ordinal)
-                    ? "\\" + entry.Name
-                    : _browserPath + "\\" + entry.Name;
-                Entries.Add(new MemoryCardEntryItem(
-                    entry.Name,
-                    entryPath,
-                    entry.IsDirectory,
-                    entry.Size,
-                    OpenDirectoryAsync,
-                    ExportAsync,
-                    BeginRenameAsync,
-                    BeginDeleteAsync));
+                var rows = listing.Entries
+                    .Select(static (entry, browseIndex) => (Entry: entry, Index: browseIndex))
+                    .OrderByDescending(static row => row.Entry.Directory)
+                    .ThenBy(static row => row.Entry.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach ((CoreMediaEntry entry, int browseIndex) in rows)
+                {
+                    string entryPath = string.Equals(_browserPath, "\\", StringComparison.Ordinal)
+                        ? "\\" + entry.Name
+                        : _browserPath + "\\" + entry.Name;
+                    var indices = new List<int>(_browserIndices) { browseIndex };
+                    Entries.Add(new MemoryCardEntryItem(
+                        entry.Name,
+                        entryPath,
+                        entry.Directory,
+                        (uint)entry.Size,
+                        OpenDirectoryAsync,
+                        ExportAsync,
+                        BeginRenameAsync,
+                        BeginDeleteAsync,
+                        indices));
+                }
+            }
+            else
+            {
+                using MemoryCardImage card = MemoryCardImage.Open(path);
+                var rows = card.ListDirectory(_browserPath)
+                    .OrderByDescending(static entry => entry.IsDirectory)
+                    .ThenBy(static entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach (FatxFileSystem.Entry entry in rows)
+                {
+                    string entryPath = string.Equals(_browserPath, "\\", StringComparison.Ordinal)
+                        ? "\\" + entry.Name
+                        : _browserPath + "\\" + entry.Name;
+                    Entries.Add(new MemoryCardEntryItem(
+                        entry.Name,
+                        entryPath,
+                        entry.IsDirectory,
+                        entry.Size,
+                        OpenDirectoryAsync,
+                        ExportAsync,
+                        BeginRenameAsync,
+                        BeginDeleteAsync));
+                }
             }
 
             HasEntries = Entries.Count > 0;
@@ -792,6 +838,8 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     private Task OpenDirectoryAsync(MemoryCardEntryItem entry)
     {
         _browserPath = entry.Path;
+        _browserIndices.Clear();
+        _browserIndices.AddRange(entry.Indices);
         ReloadEntries();
         return Task.CompletedTask;
     }
@@ -844,7 +892,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         }
     }
 
-    private static string? ValidateImage(string path)
+    private string? ValidateImage(string path)
     {
         try
         {
@@ -857,8 +905,12 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
             {
             }
 
-            using MemoryCardImage card = MemoryCardImage.Open(path);
-            _ = card.ListDirectory();
+            if (Shell.TryBrowseMedia(path, []) is null)
+            {
+                using MemoryCardImage card = MemoryCardImage.Open(path);
+                _ = card.ListDirectory();
+            }
+
             return null;
         }
         catch (InvalidDataException)

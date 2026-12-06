@@ -378,12 +378,12 @@ request is queued and polled like a disc change. `ui/xemu-input.c` reports every
 bind and unbind to `xgrid-core/xmu/` so the shell's slot list stays accurate
 without reading input state from its own thread.
 
-The live device belongs to the core. The shell's `MemoryCardImage` opens the
-same file for shared reading to list and export saves. Import, new folder,
-rename and delete write a temporary copy of a detached card, verify the result,
-and only then replace the image; a card mounted on a running core cannot be
-edited. Creating a blank card is likewise a host-side image write before
-attachment.
+The live device belongs to the core. The shell lists a card through the core's
+`MEDIA BROWSE` FATX reader; `MemoryCardImage` opens the same file only for
+export and for the validated writes. Import, new folder, rename and delete
+write a temporary copy of a detached card, verify the result, and only then
+replace the image; a card mounted on a running core cannot be edited. Creating
+a blank card is likewise a host-side image write before attachment.
 
 ## Audio path
 
