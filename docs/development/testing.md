@@ -53,11 +53,13 @@ dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
 
 ### Network-play loopback
 
-`NetplayTests` has a deterministic two-session loopback test that does not use
-the internet. A local UDP rendezvous stub exchanges the host and join endpoints,
+`NetplayTests` has deterministic two-session loopback tests that do not use the
+internet. A local UDP rendezvous stub exchanges the host and join endpoints,
 both sessions punch a direct path, framed Ethernet crosses the bridge in both
-directions, and a DHCP request receives an offer from the bridge. It covers the
-same `NetplaySession` path the shell uses for Xbox System Link.
+directions, and a DHCP request receives an offer from the bridge. A local TCP
+relay stub pairs the cabinet-link slots and pipes bytes between the two cores.
+They cover the same `NetplaySession` and `ChihiroLinkSession` paths the shell
+uses.
 
 ### Live lobby probe
 

@@ -651,10 +651,9 @@ per-user Windows installers and the Apple Silicon DMG.
 - [~] Add in-game scene checks, not only publisher/title frames. The
       `render-parity-check.ps1` still 3D sample is in; more title scenes remain.
 - [ ] Reproduce the Linux x64 matrix on a faster GPU/CPU host.
-- [~] Add a netplay end-to-end check: two shell instances over loopback, the
-      lobby protocol, host/join, System Link Ethernet and the Chihiro relay. The
-      deterministic two-session UDP lobby, direct punch, Ethernet and DHCP
-      loopback test is in; the Chihiro relay loopback remains.
+- [x] Add a netplay end-to-end check: two sessions over loopback cover the
+      lobby protocol, host/join, System Link Ethernet, DHCP and the Chihiro TCP
+      relay. The shell launch path is covered by the launch-plan tests.
 - [~] Add the performance budget: per-runner benchmark baselines (median frame
       time, 1% low, startup) and fail only on large regressions. The win-x64
       guest-frame baseline and CI gate are in; the other runners remain.

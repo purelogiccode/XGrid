@@ -455,6 +455,81 @@ public sealed class NetplayTests
     }
 
     [Fact]
+    public async Task ChihiroLink_CarriesBytes_WithALocalTcpRelayAsync()
+    {
+        using var relay = new LocalRelayServer();
+        var room = new NetplayRoom
+        {
+            LobbyUri = new Uri("http://127.0.0.1/"),
+            JoinCode = "LOCAL2",
+            RoomId = 0x0C47_6A35_B478_A9D1,
+            Token = Guid.NewGuid(),
+            Slot = 0,
+            IsHost = true,
+            HostToken = null,
+            ContentId = "xgrid:local-cabinet",
+            ControlRelayHost = "127.0.0.1",
+            ControlRelayPort = relay.Port,
+            RendezvousHost = "127.0.0.1",
+            RendezvousPort = 1,
+            RelayHost = "127.0.0.1",
+            RelayPort = 0,
+        };
+        NetplayRoom joinRoom = room with
+        {
+            Token = Guid.NewGuid(),
+            Slot = 1,
+            IsHost = false,
+        };
+
+        using var hostLink = new ChihiroLinkSession(room, isHost: true);
+        using var joinLink = new ChihiroLinkSession(joinRoom, isHost: false);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var hostListener = new TcpListener(
+            IPAddress.Loopback,
+            hostLink.LaunchLink.Port + 2);
+        hostListener.Start();
+        try
+        {
+            hostLink.Start();
+            joinLink.Start();
+            using TcpClient hostCore = await hostListener
+                .AcceptTcpClientAsync(timeout.Token)
+                .ConfigureAwait(true);
+            using var joinCore = new TcpClient();
+            await joinCore
+                .ConnectAsync(IPAddress.Loopback, joinLink.LaunchLink.Port + 2, timeout.Token)
+                .ConfigureAwait(true);
+
+            Assert.True(
+                await WaitAsync(
+                    () => hostLink.RelayConnected
+                          && joinLink.RelayConnected
+                          && hostLink.CoreConnected
+                          && joinLink.CoreConnected,
+                    10),
+                "The local relay or the cabinet cores did not connect.");
+
+            NetworkStream hostStream = hostCore.GetStream();
+            NetworkStream joinStream = joinCore.GetStream();
+            byte[] ping = [0x58, 0x47, 0x43, 0x48];
+            await hostStream.WriteAsync(ping, timeout.Token).ConfigureAwait(true);
+            byte[] received = new byte[ping.Length];
+            await joinStream.ReadExactlyAsync(received, timeout.Token).ConfigureAwait(true);
+            Assert.Equal(ping, received);
+
+            byte[] pong = [0x43, 0x41, 0x42, 0x32];
+            await joinStream.WriteAsync(pong, timeout.Token).ConfigureAwait(true);
+            await hostStream.ReadExactlyAsync(received, timeout.Token).ConfigureAwait(true);
+            Assert.Equal(pong, received);
+        }
+        finally
+        {
+            hostListener.Stop();
+        }
+    }
+
+    [Fact]
     public async Task ChihiroLink_CarriesBytes_WhenTheLiveProbeIsEnabledAsync()
     {
         if (!string.Equals(
