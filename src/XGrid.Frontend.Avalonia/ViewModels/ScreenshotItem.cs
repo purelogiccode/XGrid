@@ -55,9 +55,11 @@ public sealed class ScreenshotItem : IDisposable
     public IRelayCommand OpenCommand { get; }
 
     /// <summary>Gets the command that opens the capture's folder.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
     public IRelayCommand OpenFolderCommand { get; }
 
     /// <summary>Gets the command that deletes the capture.</summary>
+    // ReSharper disable once UnusedAutoPropertyAccessor.Global
     public IRelayCommand DeleteCommand { get; }
 
     /// <inheritdoc />
