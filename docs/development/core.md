@@ -381,8 +381,8 @@ a library scan or a pre-launch identity costs one small process instead of a
 boot. A machine command such as `PAUSE` is rejected by the reduced command
 table. The shell starts one host lazily for library, pre-launch and
 memory-card browsing and falls back to the managed reader when the core lacks
-the mode or cannot start; the CLI's `disc title` starts one for its single
-probe.
+the mode or cannot start; the CLI's `disc title` and `disc browse` start one
+for their single operation.
 
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,

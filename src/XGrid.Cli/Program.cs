@@ -2934,22 +2934,28 @@ internal static class Program
     }
 
     /// <summary>
-    /// <c>xgrid disc title &lt;path&gt;</c>: prints the XBE certificate title id
+    /// <c>xgrid disc title &lt;path&gt;</c> prints the XBE certificate title id
     /// and title name an image resolves to - the key the frontend's per-title
-    /// overrides (V2) use, so a user can look up what to write in
-    /// <c>TitleOverrides</c> without launching the title. The core's
-    /// machine-less media service handles ISO/XISO, CHD, CCI, ZArchive and
-    /// loose XBE; the managed reader is the fallback when no core is available.
+    /// overrides (V2) use. <c>xgrid disc browse &lt;path&gt; [index...]</c>
+    /// lists one directory of a disc or FATX memory-unit image. Both use the
+    /// core's machine-less media service, which handles ISO/XISO, CHD, CCI,
+    /// ZArchive and loose XBE; the managed reader is the title fallback when no
+    /// core is available.
     /// </summary>
     private static int Disc(string[] args)
     {
-        if (args.Length < 2 || !string.Equals(args[1], "title", StringComparison.Ordinal))
+        if (args.Length < 3
+            || (!string.Equals(args[1], "title", StringComparison.Ordinal)
+                && !string.Equals(args[1], "browse", StringComparison.Ordinal)))
         {
-            Console.Error.WriteLine("Usage: xgrid disc title <image|xbe path>");
+            Console.Error.WriteLine(
+                "Usage: xgrid disc <title|browse> <image|xbe path> [index...]");
             return 1;
         }
 
+        bool browse = string.Equals(args[1], "browse", StringComparison.Ordinal);
         string? path = null;
+        var indices = new List<int>();
         for (int i = 2; i < args.Length; i++)
         {
             switch (args[i])
@@ -2958,8 +2964,30 @@ internal static class Program
                 case "--file":
                     path = NextValue(args, ref i);
                     break;
+                case "--index":
+                    indices.Add(int.Parse(
+                        NextValue(args, ref i),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture));
+                    break;
                 default:
-                    path ??= args[i];
+                    if (path is null)
+                    {
+                        path = args[i];
+                    }
+                    else if (int.TryParse(
+                                 args[i],
+                                 NumberStyles.Integer,
+                                 CultureInfo.InvariantCulture,
+                                 out int index))
+                    {
+                        indices.Add(index);
+                    }
+                    else
+                    {
+                        Console.Error.WriteLine($"Unknown disc option: {args[i]}");
+                        return 1;
+                    }
 
                     break;
             }
@@ -2967,8 +2995,30 @@ internal static class Program
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            Console.Error.WriteLine("disc title requires an image or .xbe path");
+            Console.Error.WriteLine("disc requires an image or .xbe path");
             return 1;
+        }
+
+        if (browse)
+        {
+            CoreMediaListing? listing = TryBrowseCore(path, indices);
+            if (listing is null)
+            {
+                Console.Error.WriteLine(
+                    $"No media listing for '{path}' (a core and a supported image are required).");
+                return 4;
+            }
+
+            Console.WriteLine(
+                $"{listing.FileSystem} {listing.Format} entries={listing.Entries.Count}"
+                + (listing.Truncated ? " (truncated)" : string.Empty));
+            foreach (CoreMediaEntry entry in listing.Entries)
+            {
+                Console.WriteLine(
+                    $"{(entry.Directory ? "<DIR>" : $"{entry.Size,12}")} {entry.Name}");
+            }
+
+            return 0;
         }
 
         CoreMediaInfo? probe = TryProbeCore(path);
@@ -3015,6 +3065,29 @@ internal static class Program
             "xgrid-cli-media");
         using var host = new MediaServiceHost(core, workingDirectory);
         return host.TryProbe(path, out CoreMediaInfo? probe, out _) ? probe : null;
+    }
+
+    /// <summary>
+    /// Lists one image directory through the core's machine-less media service.
+    /// Returns null when no core is available or the browse fails.
+    /// </summary>
+    private static CoreMediaListing? TryBrowseCore(
+        string path,
+        IReadOnlyList<int> indices)
+    {
+        string? core = XemuPaths.FindCore();
+        if (string.IsNullOrWhiteSpace(core))
+        {
+            return null;
+        }
+
+        string workingDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-cli-media");
+        using var host = new MediaServiceHost(core, workingDirectory);
+        return host.TryBrowse(path, indices, out CoreMediaListing? listing, out _)
+            ? listing
+            : null;
     }
 
     private static int Xbe(string[] args)
@@ -3207,7 +3280,10 @@ internal static class Program
         Console.WriteLine("                   Show XBE headers, sections, and libraries");
         Console.WriteLine("  disc title <path>");
         Console.WriteLine(
-            "                   Show the XBE title id/name of an ISO/XISO or loose .xbe (the key per-title overrides use)");
+            "                   Show the XBE title id/name of a disc or loose .xbe (the key per-title overrides use)");
+        Console.WriteLine("  disc browse <path> [index...]");
+        Console.WriteLine(
+            "                   List a directory of an ISO/XISO, CHD, CCI, ZArchive or FATX memory-unit image");
         Console.WriteLine("  --help, -h       Show this help");
         Console.WriteLine("  --version, -v    Show the version");
     }
