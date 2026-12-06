@@ -409,6 +409,7 @@
     "ui.open_this_screenshot_in_the_default_viewer": "이 스크린샷을 기본 뷰어로 엽니다",
     "ui.delete_this_screenshot": "이 스크린샷을 삭제합니다",
     "ui.screenshots": "스크린샷",
+    "ui.screenshot_saved": "스크린샷이 저장되었습니다",
     "ui.next_disc": "다음 디스크",
     "ui.insert_the_next_disc_from_the_running_playlist": "실행 중인 재생목록의 다음 디스크 삽입",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "최근 캡처(F8). 이미지를 클릭하여 엽니다.",

@@ -409,6 +409,7 @@
     "ui.open_this_screenshot_in_the_default_viewer": "このスクリーンショットを既定のビューアで開きます",
     "ui.delete_this_screenshot": "このスクリーンショットを削除します",
     "ui.screenshots": "スクリーンショット",
+    "ui.screenshot_saved": "スクリーンショットを保存しました",
     "ui.next_disc": "次のディスク",
     "ui.insert_the_next_disc_from_the_running_playlist": "実行中のプレイリストの次のディスクを挿入",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "最近のキャプチャ (F8)。画像をクリックして開きます。",

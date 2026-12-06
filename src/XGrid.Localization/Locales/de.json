@@ -409,6 +409,7 @@
     "ui.open_this_screenshot_in_the_default_viewer": "Dieses Bild im Standardbetrachter öffnen",
     "ui.delete_this_screenshot": "Dieses Bild löschen",
     "ui.screenshots": "Screenshots",
+    "ui.screenshot_saved": "Screenshot gespeichert",
     "ui.next_disc": "Nächste Disc",
     "ui.insert_the_next_disc_from_the_running_playlist": "Die nächste Disc der laufenden Playlist einlegen",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Letzte Aufnahmen (F8). Klicke auf ein Bild, um es zu öffnen.",

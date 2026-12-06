@@ -409,6 +409,7 @@
     "ui.open_this_screenshot_in_the_default_viewer": "Apri questa cattura nel visualizzatore predefinito",
     "ui.delete_this_screenshot": "Elimina questa cattura",
     "ui.screenshots": "Screenshot",
+    "ui.screenshot_saved": "Cattura salvata",
     "ui.next_disc": "Disco successivo",
     "ui.insert_the_next_disc_from_the_running_playlist": "Inserisci il disco successivo della playlist in esecuzione",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Acquisizioni recenti (F8). Fai clic su un'immagine per aprirla.",

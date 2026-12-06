@@ -27,8 +27,9 @@ Click a picture to open it, right-click for **Open folder**, **Open** and
 **Delete**, use **Refresh** to re-read the folder, or **Open folder** to browse
 the PNGs. The library page no longer shows the strip.
 
-The confirmation toast is shown in the toolbar. In fullscreen the toolbar is
-hidden, so the capture is still written and logged but no toast is visible.
+When a capture is confirmed, XGrid shows a camera notification in the
+bottom-right of the main window and plays the shutter sound. This works in
+fullscreen too; the capture is also written to Activity if audio is unavailable.
 
 ## Where the files go
 

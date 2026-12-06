@@ -409,6 +409,7 @@
     "ui.open_this_screenshot_in_the_default_viewer": "Ouvrir cette capture dans la visionneuse par défaut",
     "ui.delete_this_screenshot": "Supprimer cette capture",
     "ui.screenshots": "Captures d'écran",
+    "ui.screenshot_saved": "Capture enregistrée",
     "ui.next_disc": "Disque suivant",
     "ui.insert_the_next_disc_from_the_running_playlist": "Insérer le disque suivant de la liste de lecture en cours",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "Captures récentes (F8). Cliquez sur une image pour l'ouvrir.",

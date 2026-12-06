@@ -36,6 +36,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly XemuCoreSession _core;
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _toastTimer;
+    private readonly DispatcherTimer _screenshotNotificationTimer;
 
     /// <summary>The pace Space holds the console at (four times real time).</summary>
     public const int FastForwardMultiplier = 4;
@@ -177,6 +178,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isToastVisible;
 
     [ObservableProperty]
+    private bool _isScreenshotNotificationVisible;
+
+    [ObservableProperty]
+    private string _screenshotNotificationTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _screenshotNotificationFile = string.Empty;
+
+    [ObservableProperty]
     private bool _isFullscreen;
 
     [ObservableProperty]
@@ -247,6 +257,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _uiTimer.Tick += OnUiTick;
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.4) };
         _toastTimer.Tick += OnToastTick;
+        _screenshotNotificationTimer =
+            new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.0) };
+        _screenshotNotificationTimer.Tick += OnScreenshotNotificationTick;
     }
 
     /// <summary>Gets the persisted configuration.</summary>
@@ -810,6 +823,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _sessionDeleteQueue.Clear();
         _uiTimer.Stop();
         _toastTimer.Stop();
+        _screenshotNotificationTimer.Stop();
         EndNetplay();
         StopGamepadVibration();
         _core.Dispose();
@@ -889,6 +903,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsToastVisible = true;
         _toastTimer.Stop();
         _toastTimer.Start();
+    }
+
+    /// <summary>Shows the screenshot overlay and plays the shutter sound.</summary>
+    /// <param name="path">The saved PNG.</param>
+    private void ShowScreenshotNotification(string path)
+    {
+        IsToastVisible = false;
+        _toastTimer.Stop();
+        ScreenshotNotificationTitle = Localizer.Translate("ui.screenshot_saved");
+        ScreenshotNotificationFile = Path.GetFileName(path);
+        IsScreenshotNotificationVisible = true;
+        _screenshotNotificationTimer.Stop();
+        _screenshotNotificationTimer.Start();
+        ScreenshotSound.Play();
     }
 
     /// <summary>
@@ -1829,7 +1857,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             AddLog(LogLevel.Info, "Screenshot saved to " + path);
-            ShowToast("Screenshot saved: " + Path.GetFileName(path));
+            ShowScreenshotNotification(path);
             Screenshots.RefreshScreenshots();
         }
         catch (Exception exception) when (exception is IOException
@@ -1869,11 +1897,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (newest is not null)
             {
-                string name = Path.GetFileName(newest);
                 Dispatcher.UIThread.Post(() =>
                 {
                     AddLog(LogLevel.Info, "Screenshot saved to " + newest);
-                    ShowToast("Screenshot saved: " + name);
+                    ShowScreenshotNotification(newest);
                     Screenshots.RefreshScreenshots();
                 });
                 return;
@@ -4515,6 +4542,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _toastTimer.Stop();
         IsToastVisible = false;
+    }
+
+    private void OnScreenshotNotificationTick(object? sender, EventArgs e)
+    {
+        _screenshotNotificationTimer.Stop();
+        IsScreenshotNotificationVisible = false;
     }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)

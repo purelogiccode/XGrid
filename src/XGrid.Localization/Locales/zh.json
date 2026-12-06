@@ -409,6 +409,7 @@
     "ui.open_this_screenshot_in_the_default_viewer": "在默认查看器中打开此截图",
     "ui.delete_this_screenshot": "删除此截图",
     "ui.screenshots": "截图",
+    "ui.screenshot_saved": "截图已保存",
     "ui.next_disc": "下一张光盘",
     "ui.insert_the_next_disc_from_the_running_playlist": "插入当前播放列表中的下一张光盘",
     "ui.recent_captures_f8_click_a_picture_to_open_it": "最近的截图（F8）。点击图片即可打开。",

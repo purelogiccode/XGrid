@@ -24,7 +24,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\audio\**" />
+    <EmbeddedResource Include="Assets\audio\shutter.wav"
+                      LogicalName="XGrid.Assets.audio.shutter.wav" />
   </ItemGroup>
 
   <ItemGroup>
