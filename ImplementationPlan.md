@@ -13,11 +13,10 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > presentation are in. The async compile queue is deferred by the
 > sub-millisecond measurements. E3 media probes are done: a machine-less media
 > service and the running core supply identity and browsing across the shell
-> and CLI. Next: the renderer frame-time work (surface-to-texture, deferred
-> ZPASS, the remaining register dirty mask and texture-stage pruning; the GL
-> uniform cache is in). HDR/VRR visual calibration stays on the hardware
-> review; Vulkan-default stays blocked on B11/B12. B11/B12 and H2/H4 remain
-> open.
+> and CLI. Next: surface-to-texture and the remaining register dirty mask and
+> texture-stage pruning; the GL uniform cache and deferred ZPASS retirement are
+> in. HDR/VRR visual calibration stays on the hardware review; Vulkan-default
+> stays blocked on B11/B12. B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -863,11 +862,11 @@ porting commitment; any re-implemented algorithm follows
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
       region-aware sampling of compatible render targets. Start with base-level,
       same-format, whole-surface cases.
-- [ ] **Deferred ZPASS report retirement (M)** - stop blocking on
-      `glGetQueryObjectuiv(GL_QUERY_RESULT)` in `pgraph/gl/reports.c`; queue
-      reports, retire them on a result-available tick, write the report block
-      with one atomic 16-byte store and set `done`. Needs a synchronous fallback
-      outside TCG and a drain in the save-state path.
+- [~] **Deferred ZPASS report retirement (M)** - OpenGL retires a report only
+      when its query result is available, the FIFO polls while one is pending,
+      a save drains the queue and a load discards stale reports. The report
+      block still uses three stores with `done=0`; the atomic 16-byte write and
+      the `done` semantics remain a title-tested follow-up.
 - [~] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
       uniform value cache now skips unchanged `glUniform*` calls per item; the
       register-group dirty mask and texture-stage pruning remain.

@@ -133,8 +133,9 @@ static void pgraph_null_pre_shutdown_wait(NV2AState *d)
 {
 }
 
-static void pgraph_null_process_pending_reports(NV2AState *d)
+static bool pgraph_null_process_pending_reports(NV2AState *d)
 {
+    return false;
 }
 
 static void pgraph_null_surface_update(NV2AState *d, bool upload,

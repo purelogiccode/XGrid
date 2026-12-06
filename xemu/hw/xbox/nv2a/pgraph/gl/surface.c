@@ -1525,6 +1525,14 @@ void pgraph_gl_reset_after_load(NV2AState *d)
     SurfaceBinding *surface, *next;
 
     /*
+     * Reports and queries describe the pre-load GPU timeline. Save drains the
+     * queue, but a snapshot from another session may still race a pending
+     * report; drop anything left so it cannot write a stale result.
+     */
+    pgraph_gl_finalize_reports(pg);
+    r->zpass_pixel_count_result = 0;
+
+    /*
      * The snapshot restores the guest frame clock. Surfaces from the previous
      * timeline carry a larger frame_time and would never age out, so drop
      * every surface except the two current bindings. The current bindings stay

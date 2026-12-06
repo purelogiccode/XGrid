@@ -3345,10 +3345,10 @@ void pgraph_process_pending(NV2AState *d)
     }
 }
 
-void pgraph_process_pending_reports(NV2AState *d)
+bool pgraph_process_pending_reports(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
-    pg->renderer->ops.process_pending_reports(d);
+    return pg->renderer->ops.process_pending_reports(d);
 }
 
 void pgraph_pre_savevm_trigger(NV2AState *d)

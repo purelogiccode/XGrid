@@ -177,6 +177,9 @@ static void pgraph_gl_pre_savevm_trigger(NV2AState *d)
 
     qatomic_set(&r->download_dirty_surfaces_pending, true);
     qemu_event_reset(&r->dirty_surfaces_download_complete);
+
+    qatomic_set(&r->report_drain_pending, true);
+    qemu_event_reset(&r->report_drain_complete);
 }
 
 static void pgraph_gl_pre_savevm_wait(NV2AState *d)
@@ -185,6 +188,7 @@ static void pgraph_gl_pre_savevm_wait(NV2AState *d)
     PGRAPHGLState *r = pg->gl_renderer_state;
 
     qemu_event_wait(&r->dirty_surfaces_download_complete);
+    qemu_event_wait(&r->report_drain_complete);
 }
 
 static void pgraph_gl_post_load(NV2AState *d)

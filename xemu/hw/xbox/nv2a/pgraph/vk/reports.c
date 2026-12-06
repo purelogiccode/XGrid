@@ -145,7 +145,7 @@ void pgraph_vk_process_pending_reports_internal(NV2AState *d)
     NV2A_VK_DGROUP_END();
 }
 
-void pgraph_vk_process_pending_reports(NV2AState *d)
+bool pgraph_vk_process_pending_reports(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHVkState *r = pg->vk_renderer_state;
@@ -157,4 +157,6 @@ void pgraph_vk_process_pending_reports(NV2AState *d)
         !QSIMPLEQ_EMPTY(&r->report_queue)) {
         pgraph_vk_finish(pg, VK_FINISH_REASON_STALLED);
     }
+
+    return false;
 }

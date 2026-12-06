@@ -471,13 +471,22 @@ void *pfifo_thread(void *arg)
             pfifo_run_pusher(d);
         }
 
-        pgraph_process_pending_reports(d);
+        bool reports_pending = pgraph_process_pending_reports(d);
 
         if (!d->pfifo.fifo_kick) {
             qemu_cond_broadcast(&d->pfifo.fifo_idle_cond);
 
-            // Both the pusher and puller are waiting for some action
-            qemu_cond_wait(&d->pfifo.fifo_cond, &d->pfifo.lock);
+            /*
+             * A deferred report waits for its GL query to finish. Poll until
+             * it is available instead of sleeping until the guest kicks the
+             * FIFO again; the guest may be polling the report block itself.
+             */
+            if (reports_pending) {
+                qemu_cond_timedwait(&d->pfifo.fifo_cond, &d->pfifo.lock, 1);
+            } else {
+                // Both the pusher and puller are waiting for some action
+                qemu_cond_wait(&d->pfifo.fifo_cond, &d->pfifo.lock);
+            }
         }
 
         if (d->exiting) {

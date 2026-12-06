@@ -53,7 +53,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0139`:
+The patch record is `xemu/xemu-patches/0007`-`0140`:
 
 | Patch | Area |
 | --- | --- |
@@ -130,6 +130,7 @@ The patch record is `xemu/xemu-patches/0007`-`0139`:
 | 0137 | Add a clip/soft HDR tone-map with a soft highlight roll-off |
 | 0138 | Add a machine-less media service mode |
 | 0139 | Skip unchanged OpenGL uniform uploads |
+| 0140 | Retire OpenGL ZPASS reports when their query results are ready |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

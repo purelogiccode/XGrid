@@ -218,6 +218,8 @@ typedef struct PGRAPHGLState {
     unsigned int gl_zpass_pixel_count_query_count;
     GLuint *gl_zpass_pixel_count_queries;
     QSIMPLEQ_HEAD(, QueryReport) report_queue;
+    bool report_drain_pending;
+    QemuEvent report_drain_complete;
 
     bool shader_cache_writeback_pending;
     QemuEvent shader_cache_writeback_complete;
@@ -269,7 +271,7 @@ void pgraph_gl_flush_draw(NV2AState *d);
 void pgraph_gl_get_report(NV2AState *d, uint32_t parameter);
 void pgraph_gl_image_blit(NV2AState *d);
 void pgraph_gl_mark_textures_possibly_dirty(NV2AState *d, hwaddr addr, hwaddr size);
-void pgraph_gl_process_pending_reports(NV2AState *d);
+bool pgraph_gl_process_pending_reports(NV2AState *d);
 void pgraph_gl_reset_after_load(NV2AState *d);
 void pgraph_gl_surface_flush(NV2AState *d);
 void pgraph_gl_surface_update(NV2AState *d, bool upload, bool color_write, bool zeta_write);

@@ -131,7 +131,7 @@ typedef struct PGRAPHRenderer {
         void (*pre_shutdown_trigger)(NV2AState *d);
         void (*pre_shutdown_wait)(NV2AState *d);
         void (*process_pending)(NV2AState *d);
-        void (*process_pending_reports)(NV2AState *d);
+        bool (*process_pending_reports)(NV2AState *d);
         void (*post_load)(NV2AState *d);
         void (*surface_flush)(NV2AState *d);
         void (*surface_update)(NV2AState *d, bool upload, bool color_write, bool zeta_write);
@@ -287,7 +287,7 @@ void pgraph_init_thread(NV2AState *d);
 void pgraph_destroy(PGRAPHState *pg);
 void pgraph_context_switch(NV2AState *d, unsigned int channel_id);
 void pgraph_process_pending(NV2AState *d);
-void pgraph_process_pending_reports(NV2AState *d);
+bool pgraph_process_pending_reports(NV2AState *d);
 void pgraph_pre_savevm_trigger(NV2AState *d);
 void pgraph_pre_savevm_wait(NV2AState *d);
 void pgraph_pre_shutdown_trigger(NV2AState *d);

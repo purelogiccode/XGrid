@@ -54,17 +54,51 @@ static void process_pending_report(NV2AState *d, QueryReport *report)
     pgraph_write_zpass_pixel_cnt_report(d, report->parameter, r->zpass_pixel_count_result);
 }
 
-void pgraph_gl_process_pending_reports(NV2AState *d)
+static bool report_queries_available(QueryReport *report)
+{
+    for (int i = 0; i < report->query_count; i++) {
+        GLuint available = 0;
+        glGetQueryObjectuiv(report->queries[i], GL_QUERY_RESULT_AVAILABLE,
+                            &available);
+        if (!available) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool pgraph_gl_process_pending_reports(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
-    QueryReport *report, *next;
+    QueryReport *report;
 
-    QSIMPLEQ_FOREACH_SAFE(report, &r->report_queue, entry, next) {
+    /*
+     * A save waits for this drain and may run after the FIFO is halted, so
+     * finish every queued report even when a query is still in flight. Normal
+     * ticks only retire reports whose results are available; the pfifo thread
+     * polls until they are.
+     */
+    bool drain = qatomic_read(&r->report_drain_pending);
+
+    while ((report = QSIMPLEQ_FIRST(&r->report_queue)) != NULL) {
+        if (!drain && !report->clear &&
+            !report_queries_available(report)) {
+            return true;
+        }
+
         process_pending_report(d, report);
         QSIMPLEQ_REMOVE_HEAD(&r->report_queue, entry);
         g_free(report);
     }
+
+    if (drain) {
+        qatomic_set(&r->report_drain_pending, false);
+        qemu_event_set(&r->report_drain_complete);
+    }
+
+    return false;
 }
 
 void pgraph_gl_clear_report_value(NV2AState *d)
@@ -92,6 +126,8 @@ void pgraph_gl_init_reports(NV2AState *d)
     PGRAPHGLState *r = pg->gl_renderer_state;
 
     QSIMPLEQ_INIT(&r->report_queue);
+    qatomic_set(&r->report_drain_pending, false);
+    qemu_event_init(&r->report_drain_complete, false);
 }
 
 void pgraph_gl_get_report(NV2AState *d, uint32_t parameter)
