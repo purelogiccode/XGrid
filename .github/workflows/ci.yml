@@ -551,7 +551,9 @@ jobs:
   #   XGRID_FRAME_PARITY_FIRMWARE  directory with BIOS, MCPX and EEPROM
   #   XGRID_FRAME_PARITY_HDD       HDD image
   #   XGRID_FRAME_PARITY_DISC      4x4 Evo 2 (USA) ISO
-  # The job is skipped until all three are configured.
+  #   XGRID_RENDER_PARITY_DISC     optional still 3D sample for the
+  #                                deterministic render-parity step
+  # The job is skipped until the first three are configured.
   # ---------------------------------------------------------------------------
   native-frame-parity:
     name: Frame parity (Windows x64 GPU)
@@ -567,6 +569,7 @@ jobs:
       XGRID_FRAME_PARITY_FIRMWARE: ${{ vars.XGRID_FRAME_PARITY_FIRMWARE }}
       XGRID_FRAME_PARITY_HDD: ${{ vars.XGRID_FRAME_PARITY_HDD }}
       XGRID_FRAME_PARITY_DISC: ${{ vars.XGRID_FRAME_PARITY_DISC }}
+      XGRID_RENDER_PARITY_DISC: ${{ vars.XGRID_RENDER_PARITY_DISC }}
     steps:
       - uses: actions/checkout@v7
 
@@ -598,6 +601,15 @@ jobs:
           -Hdd "$env:XGRID_FRAME_PARITY_HDD"
           -GuestFrames 600
           -Scene "4x4 Evo 2 (USA)@600"
+
+      - name: Compare a still 3D sample
+        if: vars.XGRID_RENDER_PARITY_DISC != ''
+        shell: pwsh
+        run: >
+          pwsh -File scripts/render-parity-check.ps1
+          -Disc "$env:XGRID_RENDER_PARITY_DISC"
+          -FirmwareDir "$env:XGRID_FRAME_PARITY_FIRMWARE"
+          -Hdd "$env:XGRID_FRAME_PARITY_HDD"
 
   # ---------------------------------------------------------------------------
   # Fixed-scene performance budget on the reference GPU host. The host provides

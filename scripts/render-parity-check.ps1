@@ -15,6 +15,8 @@
 param(
     [string]$Disc = 'data/test-samples/corpus/xgu-distance_fog_ffp.iso',
     [int]$BootSeconds = 8,
+    [string]$FirmwareDir = 'data/xemu',
+    [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$WorkDir = 'wt-data/render-parity'
 )
 
@@ -39,6 +41,8 @@ foreach ($renderer in @('OPENGL', 'VULKAN')) {
         -Renderer $renderer `
         -Disc $discPath `
         -BootSeconds $BootSeconds `
+        -FirmwareDir $FirmwareDir `
+        -Hdd $Hdd `
         -WorkDir $rendererWork
     if ($LASTEXITCODE -ne 0) {
         throw "The $renderer snapshot run failed."

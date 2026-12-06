@@ -699,7 +699,8 @@ pwsh -File scripts/render-parity-check.ps1
 This is the companion to the guest-frame scene above: a test ISO can render a
 still 3D picture without flipping the guest display, so the wall-clock boot is
 stable where a title loading screen may be time-varying. The sample currently
-produces `EC7517…D714F0` on both renderers.
+produces `EC7517…D714F0` on both renderers. The Windows GPU job runs this step
+when `XGRID_RENDER_PARITY_DISC` points at a still sample.
 
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it
