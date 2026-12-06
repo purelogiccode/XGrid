@@ -637,7 +637,8 @@ per-user Windows installers and the Apple Silicon DMG.
 - [ ] Validate on real Windows ARM64 hardware with a vendor OpenGL 4.x driver
       and a working audio endpoint.
 - [ ] Extend the ARM64 and macOS columns to all ten titles.
-- [ ] Add in-game scene checks, not only publisher/title frames.
+- [~] Add in-game scene checks, not only publisher/title frames. The
+      `render-parity-check.ps1` still 3D sample is in; more title scenes remain.
 - [ ] Reproduce the Linux x64 matrix on a faster GPU/CPU host.
 - [ ] Add a netplay end-to-end check: two shell instances over loopback, the
       lobby protocol, host/join, System Link Ethernet and the Chihiro relay.

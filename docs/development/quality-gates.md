@@ -688,6 +688,19 @@ pwsh -File scripts/snapshot-render-check.ps1 -Renderer VULKAN
 Both renderers currently produce the same SHA-256 before and after the load. The
 check uses the core's own screenshot path; the shell never reads a frame.
 
+`scripts/render-parity-check.ps1` wraps that harness into a deterministic
+OpenGL/Vulkan picture comparison. It runs the same still 3D sample through both
+renderers and requires the pre-save PNGs to be byte-identical:
+
+```powershell
+pwsh -File scripts/render-parity-check.ps1
+```
+
+This is the companion to the guest-frame scene above: a test ISO can render a
+still 3D picture without flipping the guest display, so the wall-clock boot is
+stable where a title loading screen may be time-varying. The sample currently
+produces `EC7517…D714F0` on both renderers.
+
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it
 needs no firmware, GPU or audio endpoint:

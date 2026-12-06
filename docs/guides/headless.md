@@ -76,6 +76,14 @@ Pick a guest frame where the picture is still. An animated frame is a timing
 test, not a renderer comparison. The check needs firmware, an HDD image and the
 game media; it is a development and release-host gate, not a managed unit test.
 
+A test ISO can render a still 3D picture without flipping the guest display. For
+that case use the wall-clock companion, which runs the snapshot harness on both
+renderers and requires the captured pictures to be byte-identical:
+
+```powershell
+pwsh -File scripts/render-parity-check.ps1
+```
+
 ## Isolated run
 
 Run against explicit firmware and a scratch hard disk, using an isolated data
