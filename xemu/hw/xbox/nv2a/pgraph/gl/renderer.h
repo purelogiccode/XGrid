@@ -200,6 +200,17 @@ typedef struct PGRAPHGLState {
     QemuMutex shader_cache_lock;
     QemuThread shader_disk_thread;
 
+    /*
+     * Last uniform values uploaded to the current program. The GL path has no
+     * UBO, so a draw that only changes vertices would otherwise re-issue every
+     * glUniform* call. The cache is per binding and compared per uniform item.
+     */
+    VshUniformValues vsh_uniform_cache;
+    PshUniformValues psh_uniform_cache;
+    ShaderBinding *uniform_cache_binding;
+    uint64_t uniform_cache_hash;
+    bool uniform_cache_valid;
+
     Lru shader_module_cache;
     ShaderModuleCacheEntry *shader_module_cache_entries;
 

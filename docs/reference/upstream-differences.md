@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0138`; 132 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0139`; 133 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 132 |
+| Patch files in the current record | 133 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -172,8 +172,9 @@ read the current location from the map at the end of this page.
 | `0136-overlay-placement.patch` | Keep the core overlay inside the picture when aspect-fit adds pillarboxes | `ui/xemu-present.cc` |
 | `0137-hdr-soft-tone-map.patch` | Add a clip/soft HDR tone-map setting and a soft-knee highlight roll-off that leaves SDR white unchanged | `ui/xemu-vk-present.cc` |
 | `0138-media-service-mode.patch` | Add the machine-less -media-service mode so the shell can probe and browse media without creating a guest | `ui/xemu.c` |
+| `0139-gl-uniform-cache.patch` | Skip unchanged OpenGL uniform uploads with a per-binding value cache | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c` |
 
-Later patch records 0056-0138 are kept in the same directory; this table is
+Later patch records 0056-0139 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

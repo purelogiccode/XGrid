@@ -867,9 +867,9 @@ porting commitment; any re-implemented algorithm follows
       reports, retire them on a result-available tick, write the report block
       with one atomic 16-byte store and set `done`. Needs a synchronous fallback
       outside TCG and a drain in the save-state path.
-- [ ] **State-signal dirty mask and texture-stage pruning (S-M)** - map NV2A
-      register groups to dirty bits, skip unchanged uniform/state uploads, and
-      bind only the texture stages the current pixel shader samples.
+- [~] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
+      uniform value cache now skips unchanged `glUniform*` calls per item; the
+      register-group dirty mask and texture-stage pruning remain.
 - [ ] **Cache namespacing and hygiene (S)** - per-title shader/pipeline cache
       directories keyed by title ID + XBE timestamp/size, one global budget with
       80% LRU trimming, atomic list writes and boot preload.
