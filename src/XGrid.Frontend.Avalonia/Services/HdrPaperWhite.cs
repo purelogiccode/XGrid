@@ -22,4 +22,13 @@ internal static class HdrPaperWhite
             : displaySdrWhiteNits ?? FallbackNits;
         return Math.Clamp(nits, 100, 1000);
     }
+
+    /// <summary>Keeps the peak at or above the resolved paper white.</summary>
+    /// <param name="configuredPeakNits">Configured peak-white value.</param>
+    /// <param name="paperWhiteNits">Resolved paper-white value.</param>
+    /// <returns>The peak-white value the core should receive.</returns>
+    internal static int ResolvePeak(int configuredPeakNits, int paperWhiteNits)
+    {
+        return Math.Max(configuredPeakNits, paperWhiteNits);
+    }
 }

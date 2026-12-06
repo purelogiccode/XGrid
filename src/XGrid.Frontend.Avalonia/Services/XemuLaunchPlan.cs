@@ -88,6 +88,15 @@ public static class XemuLaunchPlan
         string eepromVideoStandard = ResolveEepromVideoStandard(
             settings.Eeprom.VideoStandard,
             eepromRegion);
+        int hdrPaperWhiteNits = HdrPaperWhite.Resolve(
+            settings.Graphics.HdrPaperWhiteNits,
+            settings.Graphics.Hdr
+                && settings.Graphics.HdrPaperWhiteNits == GraphicsSettings.HdrPaperWhiteAuto
+                ? DisplayHdrProbe.ProbeInfo().SdrWhiteLevelNits
+                : null);
+        int hdrPeakNits = HdrPaperWhite.ResolvePeak(
+            settings.Graphics.HdrPeakNits,
+            hdrPaperWhiteNits);
 
         return new XemuLaunchSettings
         {
@@ -177,13 +186,8 @@ public static class XemuLaunchPlan
             PresentMode = settings.Graphics.PresentMode,
             Hdr = settings.Graphics.Hdr,
             HdrFormat = settings.Graphics.HdrFormat,
-            HdrPaperWhiteNits = HdrPaperWhite.Resolve(
-                settings.Graphics.HdrPaperWhiteNits,
-                settings.Graphics.Hdr
-                    && settings.Graphics.HdrPaperWhiteNits == GraphicsSettings.HdrPaperWhiteAuto
-                    ? DisplayHdrProbe.ProbeInfo().SdrWhiteLevelNits
-                    : null),
-            HdrPeakNits = settings.Graphics.HdrPeakNits,
+            HdrPaperWhiteNits = hdrPaperWhiteNits,
+            HdrPeakNits = hdrPeakNits,
             HdrToneMap = settings.Graphics.HdrToneMap,
             FullscreenOnStartup = settings.Graphics.FullscreenOnStartup,
             FullscreenExclusive = settings.Graphics.FullscreenExclusive,

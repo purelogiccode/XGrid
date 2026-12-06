@@ -33,6 +33,18 @@ public sealed class HdrPaperWhiteTests
             HdrPaperWhite.Resolve(GraphicsSettings.HdrPaperWhiteAuto, null));
     }
 
+    [Theory]
+    [InlineData(1000, 240, 1000)]
+    [InlineData(400, 240, 400)]
+    [InlineData(400, 600, 600)]
+    public void ResolvePeak_KeepsThePeakAtOrAbovePaperWhite(
+        int configuredPeak,
+        int paperWhite,
+        int expected)
+    {
+        Assert.Equal(expected, HdrPaperWhite.ResolvePeak(configuredPeak, paperWhite));
+    }
+
     [Fact]
     public void Normalize_KeepsTheAutomaticSentinel()
     {

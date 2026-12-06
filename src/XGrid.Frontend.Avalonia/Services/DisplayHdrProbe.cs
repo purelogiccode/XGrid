@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Serilog;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -70,6 +71,11 @@ public static class DisplayHdrProbe
         }
         catch (EntryPointNotFoundException)
         {
+            return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Log.Debug(exception, "The display HDR probe failed");
             return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
         }
     }
