@@ -183,9 +183,8 @@ public static class HeadlessRunner
         }
 
         string workingDirectory = Path.Combine(
-            SettingsStore.ResolveDirectory(),
-            "xemu",
-            "media-service");
+            Path.GetTempPath(),
+            "xgrid-media-" + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         using var host = new MediaServiceHost(resolved, workingDirectory);
         if (!host.TryProbe(disc, out CoreMediaInfo? probe, out _) || probe is null)
         {

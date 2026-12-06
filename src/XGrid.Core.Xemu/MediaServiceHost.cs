@@ -244,6 +244,7 @@ public sealed class MediaServiceHost : IDisposable
             _media = null;
             DisposeProcess();
             DeleteControlFiles();
+            TryDeleteEmptyDirectory();
         }
     }
 
@@ -306,6 +307,21 @@ public sealed class MediaServiceHost : IDisposable
         {
             TryDelete(_portFile);
             TryDelete(_portFile + ".http");
+        }
+    }
+
+    private void TryDeleteEmptyDirectory()
+    {
+        try
+        {
+            Directory.Delete(_workingDirectory, recursive: false);
+        }
+        catch (IOException)
+        {
+            // The folder is shared or still has files; leave it alone.
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 

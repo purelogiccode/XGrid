@@ -1031,7 +1031,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             string workingDirectory = Path.Combine(
                 SettingsStore.ResolveDirectory(),
                 "xemu",
-                "media-service");
+                "media-service",
+                Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
             var host = new MediaServiceHost(corePath, workingDirectory);
             if (!host.TryStart(out string problem))
             {

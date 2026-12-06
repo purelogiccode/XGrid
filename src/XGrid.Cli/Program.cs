@@ -3062,7 +3062,8 @@ internal static class Program
 
         string workingDirectory = Path.Combine(
             Path.GetTempPath(),
-            "xgrid-cli-media");
+            "xgrid-cli-media-"
+            + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         using var host = new MediaServiceHost(core, workingDirectory);
         return host.TryProbe(path, out CoreMediaInfo? probe, out _) ? probe : null;
     }
@@ -3083,7 +3084,8 @@ internal static class Program
 
         string workingDirectory = Path.Combine(
             Path.GetTempPath(),
-            "xgrid-cli-media");
+            "xgrid-cli-media-"
+            + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         using var host = new MediaServiceHost(core, workingDirectory);
         return host.TryBrowse(path, indices, out CoreMediaListing? listing, out _)
             ? listing
