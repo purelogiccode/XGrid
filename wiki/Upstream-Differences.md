@@ -51,7 +51,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0132`:
+The patch record is `xemu/xemu-patches/0007`-`0133`:
 
 | Patch | Area |
 | --- | --- |
@@ -121,6 +121,7 @@ The patch record is `xemu/xemu-patches/0007`-`0132`:
 | 0130 | Enable present-id/wait VRR pacing with two frames in flight |
 | 0131 | Show the presentation and HDR modes in the diagnostics overlay |
 | 0132 | Clip the Vulkan blit to the letterboxed picture rectangle |
+| 0133 | Compact the diagnostics overlay to eight short lines |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
