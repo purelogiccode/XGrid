@@ -1,0 +1,75 @@
+diff --git a/xemu/ui/xemu-present.cc b/xemu/ui/xemu-present.cc
+index 96f7ef84..249b0939 100644
+--- a/xemu/ui/xemu-present.cc
++++ b/xemu/ui/xemu-present.cc
+@@ -1023,7 +1023,7 @@ static bool OverlayPrepare(int width, int height, XemuOverlayFrame *frame)
+ 
+ static void OverlayUniforms(DecalShader *s, bool enabled,
+                             const XemuOverlayFrame *frame, int width,
+-                            int height)
++                            int height, const float scale[2])
+ {
+     if (s->overlay_tex_loc >= 0) {
+         glUniform1i(s->overlay_tex_loc, XEMU_OVERLAY_TEXTURE_UNIT);
+@@ -1036,9 +1036,23 @@ static void OverlayUniforms(DecalShader *s, bool enabled,
+         return;
+     }
+ 
++    /*
++     * The picture quad is centred in the window and smaller than it when the
++     * aspect-fit scale has pillarboxes. gl_FragCoord is in window pixels, so
++     * move the panel with the picture instead of anchoring it to the window.
++     */
++    float image_x = (width - width * scale[0]) * 0.5f;
++    float image_y = (height - height * scale[1]) * 0.5f;
++    if (image_x < 0.0f) {
++        image_x = 0.0f;
++    }
++    if (image_y < 0.0f) {
++        image_y = 0.0f;
++    }
+     if (s->overlay_rect_loc >= 0) {
+-        glUniform4f(s->overlay_rect_loc, (float)frame->x, (float)frame->y,
+-                    (float)frame->width, (float)frame->height);
++        glUniform4f(s->overlay_rect_loc, image_x + frame->x,
++                    image_y + frame->y, (float)frame->width,
++                    (float)frame->height);
+     }
+     if (s->overlay_params_loc >= 0) {
+         glUniform4f(s->overlay_params_loc, (float)width, (float)height, 1.0f,
+@@ -1108,7 +1122,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
+ 
+     XemuOverlayFrame overlay_frame;
+     bool has_overlay = OverlayPrepare(width, height, &overlay_frame);
+-    OverlayUniforms(s, false, &overlay_frame, width, height);
++    OverlayUniforms(s, false, &overlay_frame, width, height, scale);
+ 
+     float color_adjust[4];
+     GetColorAdjust(color_adjust);
+@@ -1165,7 +1179,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
+         glUniform1i(s->present_filter_loc, filter);
+         glUniform1i(s->pass_loc, 0);
+         glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+-        OverlayUniforms(s, false, &overlay_frame, width, height);
++        OverlayUniforms(s, false, &overlay_frame, width, height, scale);
+         glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+ 
+         // RCAS: sharpen the EASU result while presenting it.
+@@ -1179,7 +1193,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
+         glUniform1i(s->present_filter_loc, filter);
+         glUniform1i(s->pass_loc, 1);
+         glUniform2f(s->frame_size_loc, (float)vp_w, (float)vp_h);
+-        OverlayUniforms(s, has_overlay, &overlay_frame, width, height);
++        OverlayUniforms(s, has_overlay, &overlay_frame, width, height, scale);
+         glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+         return;
+     }
+@@ -1190,7 +1204,7 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
+     glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
+     glUniform1i(s->pass_loc, 0);
+     glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+-    OverlayUniforms(s, has_overlay, &overlay_frame, width, height);
++    OverlayUniforms(s, has_overlay, &overlay_frame, width, height, scale);
+     glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+ }
+ 

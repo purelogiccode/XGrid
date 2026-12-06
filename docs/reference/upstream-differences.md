@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0135`; 129 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0136`; 130 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 129 |
+| Patch files in the current record | 130 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -169,8 +169,9 @@ read the current location from the map at the end of this page.
 | `0133-compact-diagnostics.patch` | Compact the core diagnostics overlay to eight short lines | `ui/xemu-overlay.cc` |
 | `0134-vk-fan-topology-state.patch` | Read the current PGRAPH primitive and polygon mode when choosing the Vulkan fan topology, so a fan drawn after another primitive is still expanded | `hw/xbox/nv2a/pgraph/vk/draw.c` |
 | `0135-gl-snapshot-memory.patch` | Invalidate the OpenGL vertex-buffer range and stale surface cache on snapshot load instead of re-uploading the whole VRAM image, bounding the stateful soak | `hw/xbox/nv2a/pgraph/gl/renderer.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/gl/vertex.c` |
+| `0136-overlay-placement.patch` | Keep the core overlay inside the picture when aspect-fit adds pillarboxes | `ui/xemu-present.cc` |
 
-Later patch records 0056-0135 are kept in the same directory; this table is
+Later patch records 0056-0136 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
