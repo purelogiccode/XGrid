@@ -32,8 +32,4 @@ bool xgrid_media_image_browse(const char *path, const int32_t *indices,
                               void *visitor_opaque, XGridMediaListing *listing,
                               char *error, size_t error_size);
 
-/** Probes a loose executable without opening a container. */
-bool xgrid_media_probe_xbe_path(const char *path, XGridMediaInfo *info,
-                                char *error, size_t error_size);
-
 #endif /* XGRID_MEDIA_IMAGE_H */

@@ -650,12 +650,24 @@ pwsh -File scripts/core-soak.ps1 -Renderers VULKAN -Minutes 3
 pwsh -File scripts/core-soak.ps1 -Cycles 20 -CyclesPerSegment 4 -Keep
 ```
 
-Vulkan and the NULL renderer stay flat in this loop. The OpenGL renderer
-currently grows by about 147 MB per snapshot load, so an OpenGL soak fails the
-growth bound after a few cycles; use `-Renderers VULKAN` for a bounded
-release-host run until that OpenGL growth is fixed. `-NoDiscChanges` and
-`-NoPresentationChanges` narrow a diagnostic run. The report is
-`wt-data/core-soak/soak.json`.
+Vulkan, OpenGL and the NULL renderer stay flat in this loop. A snapshot load
+invalidates the OpenGL vertex-buffer cache instead of re-uploading the whole
+VRAM image, so an OpenGL soak no longer needs a Vulkan-only workaround.
+`-NoDiscChanges` and `-NoPresentationChanges` narrow a diagnostic run. The
+report is `wt-data/core-soak/soak.json`.
+
+`scripts/snapshot-render-check.ps1` proves the snapshot restore is picture-stable
+on both renderers. It boots a still sample, pauses, captures the core screenshot,
+saves and loads a snapshot, steps one frame and captures again. The two PNGs must
+be byte-identical (or within the small frame-diff tolerance):
+
+```powershell
+pwsh -File scripts/snapshot-render-check.ps1 -Renderer OPENGL
+pwsh -File scripts/snapshot-render-check.ps1 -Renderer VULKAN
+```
+
+Both renderers currently produce the same SHA-256 before and after the load. The
+check uses the core's own screenshot path; the shell never reads a frame.
 
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it

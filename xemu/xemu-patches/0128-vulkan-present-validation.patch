@@ -83,7 +83,7 @@ index bba0035f..e2e9d5c6 100644
 +    if (!create_overlay_image(1, 1) || !transition_overlay_placeholder()) {
          return false;
      }
-+    p.overlay_serial = UINT64_MAX;
++    p.overlay_serial = UINT32_MAX;
  
      return true;
  }

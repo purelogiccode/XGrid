@@ -25,6 +25,9 @@
 #include "debug.h"
 #include "renderer.h"
 
+static bool have_last_range;
+static hwaddr last_addr, last_end;
+
 static void update_memory_buffer(NV2AState *d, hwaddr addr, hwaddr size,
                                  bool quick)
 {
@@ -39,12 +42,12 @@ static void update_memory_buffer(NV2AState *d, hwaddr addr, hwaddr size,
 
     pgraph_gl_download_surfaces_in_range_if_dirty(pg, addr, end - addr);
 
-    static hwaddr last_addr, last_end;
-    if (quick && (addr >= last_addr) && (end <= last_end)) {
+    if (quick && have_last_range && (addr >= last_addr) && (end <= last_end)) {
         return;
     }
     last_addr = addr;
     last_end = end;
+    have_last_range = true;
 
     size = end - addr;
     if (memory_region_test_and_clear_dirty(d->vram, addr, size,
@@ -55,13 +58,17 @@ static void update_memory_buffer(NV2AState *d, hwaddr addr, hwaddr size,
     }
 }
 
-void pgraph_gl_update_entire_memory_buffer(NV2AState *d)
+void pgraph_gl_invalidate_memory_buffer(NV2AState *d)
 {
-    PGRAPHState *pg = &d->pgraph;
-    PGRAPHGLState *r = pg->gl_renderer_state;
-
-    glBindBuffer(GL_ARRAY_BUFFER, r->gl_memory_buffer);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, memory_region_size(d->vram), d->vram_ptr);
+    /*
+     * The guest VRAM is authoritative. Mark it for a ranged upload on the next
+     * vertex draw instead of copying all 64 MiB into the GL buffer: a full
+     * glBufferSubData after every snapshot load makes the driver retain one
+     * buffer store per load and grows without bound.
+     */
+    memory_region_set_client_dirty(d->vram, 0, memory_region_size(d->vram),
+                                   DIRTY_MEMORY_NV2A);
+    have_last_range = false;
 }
 
 void pgraph_gl_bind_vertex_attributes(NV2AState *d, unsigned int min_element,

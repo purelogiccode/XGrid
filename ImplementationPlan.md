@@ -197,7 +197,7 @@ recorded here so the remaining work is not confused with them.
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1, E2, E4, E5 | - | E3 |
 | F. Host isolation | F1-F5 | - | - |
-| G. Safety | G1, G2, G6 | G3, G5 | G4 |
+| G. Safety | G1, G2, G4, G6 | G3, G5 | - |
 | H. Release | H1, H3, H5, H6 | H2, H4 | - |
 
 Open checkpoints:
@@ -217,8 +217,10 @@ Open checkpoints:
   into `block/xgrid-zar-image.c` and is shared with its block driver.
 - **G3.** POSIX crash reports are backtrace summaries; symbolization and
   host-side attach remain.
-- **G4.** The stateful soak is bounded for Vulkan and NULL; OpenGL grows about
-  147 MB per snapshot load and still fails the bound.
+- **G4.** Done. The stateful soak is bounded for OpenGL, Vulkan and NULL. A
+  snapshot load marks the GL vertex-buffer range dirty and invalidates the
+  cached surfaces from the previous frame timeline instead of copying the whole
+  64 MiB VRAM image and retaining a driver buffer store per load.
 - **G5.** The renderer hook and PCM timing come from
   `scripts/recording-audio-check.ps1`; container tests cover the muxers.
 - **H2.** Windows signing is wired but needs a production certificate and a

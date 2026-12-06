@@ -175,17 +175,17 @@ static void overlay_diagnostics_text(char *text, size_t size)
 
     snprintf(text, size,
              "Diagnostics  %u fps  %.1f ms\n"
-             "Guest  %u fps  p95 %.1f  p99 %.1f  low %u\n"
-             "Present  %.2f ms  late %u\n"
+             "Output  %.1f fps  %.2f ms  late %u\n"
+             "Guest  p95 %.1f  p99 %.1f  low %u\n"
              "Display  %s  %s  %s\n"
              "Draws  %u  VRAM %u MB  %s\n"
              "Audio  %s  %u Hz  %u queued  %llu under\n"
              "Work  tex %u  surf %u/%u  s2t %u/%u  shader %u/%u\n"
              "Frames  %llu",
-             stats->frame_rate, g_present_fps, guest_frame_ms,
-             stats->frame_rate, stats->frame_time_p95_us / 1000.0,
+             stats->frame_rate, guest_frame_ms,
+             g_present_fps, g_present_frame_ms, stats->present_late_count,
+             stats->frame_time_p95_us / 1000.0,
              stats->frame_time_p99_us / 1000.0, stats->one_percent_low_fps,
-             g_present_frame_ms, stats->present_late_count,
              refresh, overlay_present_name(stats->present_mode),
              overlay_hdr_name(stats->hdr_mode), stats->draw_calls,
              stats->vram_bytes / (1024u * 1024u), overlay_renderer_name(),

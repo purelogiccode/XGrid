@@ -12,10 +12,9 @@
 # when its private memory grows by more than -MaxGrowthMB after warmup. Set
 # -MaxMemoryMB to add an absolute cap; 0 disables it.
 #
-# Known finding (December 2026): the OpenGL renderer grows by about 147 MB per
-# snapshot load in a save/load loop, while Vulkan and NULL stay flat. The growth
-# check reports it; use -Renderers VULKAN for a bounded long run until the
-# OpenGL growth is fixed.
+# The OpenGL snapshot-load path invalidates the cached vertex buffer and lets
+# the next draw upload only the ranges it uses, so OpenGL, Vulkan and NULL all
+# stay bounded in the save/load loop.
 #
 # Usage (from the repository root, after a Release build and a native core):
 #   pwsh -File scripts/core-soak.ps1 -Minutes 20

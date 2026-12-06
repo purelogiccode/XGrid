@@ -1,0 +1,121 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c
+index 1b0e99d5..658d18d1 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.c
+@@ -93,7 +93,7 @@ static void pgraph_gl_init(NV2AState *d, Error **errp)
+     pgraph_gl_init_shaders(pg);
+     pgraph_gl_init_display(d);
+ 
+-    pgraph_gl_update_entire_memory_buffer(d);
++    pgraph_gl_invalidate_memory_buffer(d);
+ 
+     pg->uniform_attrs = 0;
+     pg->swizzle_attrs = 0;
+@@ -131,7 +131,7 @@ static void pgraph_gl_flush(NV2AState *d)
+ {
+     pgraph_gl_surface_flush(d);
+     pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
+-    pgraph_gl_update_entire_memory_buffer(d);
++    pgraph_gl_invalidate_memory_buffer(d);
+     /* FIXME: Flush more? */
+ 
+     qatomic_set(&d->pgraph.flush_pending, false);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h
+index c2c4ad13..e287b0f9 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/renderer.h
+@@ -263,7 +263,7 @@ void pgraph_gl_reset_after_load(NV2AState *d);
+ void pgraph_gl_surface_flush(NV2AState *d);
+ void pgraph_gl_surface_update(NV2AState *d, bool upload, bool color_write, bool zeta_write);
+ void pgraph_gl_sync(NV2AState *d);
+-void pgraph_gl_update_entire_memory_buffer(NV2AState *d);
++void pgraph_gl_invalidate_memory_buffer(NV2AState *d);
+ void pgraph_gl_init_display(NV2AState *d);
+ void pgraph_gl_finalize_display(PGRAPHState *pg);
+ void pgraph_gl_init_reports(NV2AState *d);
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/surface.c b/xemu/hw/xbox/nv2a/pgraph/gl/surface.c
+index 8ef155d4..a7cd82d6 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/surface.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/surface.c
+@@ -1522,6 +1522,21 @@ void pgraph_gl_reset_after_load(NV2AState *d)
+ {
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHGLState *r = pg->gl_renderer_state;
++    SurfaceBinding *surface, *next;
++
++    /*
++     * The snapshot restores the guest frame clock. Surfaces from the previous
++     * timeline carry a larger frame_time and would never age out, so drop
++     * every surface except the two current bindings. The current bindings stay
++     * attached for a depth-only draw and are aged from the restored clock.
++     */
++    QTAILQ_FOREACH_SAFE(surface, &r->surfaces, entry, next) {
++        if (surface == r->color_binding || surface == r->zeta_binding) {
++            surface->frame_time = pg->frame_time;
++            continue;
++        }
++        pgraph_gl_surface_invalidate(d, surface);
++    }
+ 
+     pg->surface_color.buffer_dirty = true;
+     pg->surface_zeta.buffer_dirty = true;
+@@ -1532,5 +1547,5 @@ void pgraph_gl_reset_after_load(NV2AState *d)
+     qatomic_set(&r->downloads_pending, false);
+     qatomic_set(&r->download_dirty_surfaces_pending, false);
+     pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
+-    pgraph_gl_update_entire_memory_buffer(d);
++    pgraph_gl_invalidate_memory_buffer(d);
+ }
+diff --git a/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c b/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c
+index 1d622001..01942f94 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c
++++ b/xemu/hw/xbox/nv2a/pgraph/gl/vertex.c
+@@ -25,6 +25,9 @@
+ #include "debug.h"
+ #include "renderer.h"
+ 
++static bool have_last_range;
++static hwaddr last_addr, last_end;
++
+ static void update_memory_buffer(NV2AState *d, hwaddr addr, hwaddr size,
+                                  bool quick)
+ {
+@@ -39,12 +42,12 @@ static void update_memory_buffer(NV2AState *d, hwaddr addr, hwaddr size,
+ 
+     pgraph_gl_download_surfaces_in_range_if_dirty(pg, addr, end - addr);
+ 
+-    static hwaddr last_addr, last_end;
+-    if (quick && (addr >= last_addr) && (end <= last_end)) {
++    if (quick && have_last_range && (addr >= last_addr) && (end <= last_end)) {
+         return;
+     }
+     last_addr = addr;
+     last_end = end;
++    have_last_range = true;
+ 
+     size = end - addr;
+     if (memory_region_test_and_clear_dirty(d->vram, addr, size,
+@@ -55,13 +58,17 @@ static void update_memory_buffer(NV2AState *d, hwaddr addr, hwaddr size,
+     }
+ }
+ 
+-void pgraph_gl_update_entire_memory_buffer(NV2AState *d)
++void pgraph_gl_invalidate_memory_buffer(NV2AState *d)
+ {
+-    PGRAPHState *pg = &d->pgraph;
+-    PGRAPHGLState *r = pg->gl_renderer_state;
+-
+-    glBindBuffer(GL_ARRAY_BUFFER, r->gl_memory_buffer);
+-    glBufferSubData(GL_ARRAY_BUFFER, 0, memory_region_size(d->vram), d->vram_ptr);
++    /*
++     * The guest VRAM is authoritative. Mark it for a ranged upload on the next
++     * vertex draw instead of copying all 64 MiB into the GL buffer: a full
++     * glBufferSubData after every snapshot load makes the driver retain one
++     * buffer store per load and grows without bound.
++     */
++    memory_region_set_client_dirty(d->vram, 0, memory_region_size(d->vram),
++                                   DIRTY_MEMORY_NV2A);
++    have_last_range = false;
+ }
+ 
+ void pgraph_gl_bind_vertex_attributes(NV2AState *d, unsigned int min_element,

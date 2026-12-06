@@ -1576,7 +1576,7 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
     if (!create_overlay_image(1, 1) || !transition_overlay_placeholder()) {
         return false;
     }
-    p.overlay_serial = UINT64_MAX;
+    p.overlay_serial = UINT32_MAX;
 
     return true;
 }

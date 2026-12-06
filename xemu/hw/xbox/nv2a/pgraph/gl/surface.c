@@ -1522,6 +1522,21 @@ void pgraph_gl_reset_after_load(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
+    SurfaceBinding *surface, *next;
+
+    /*
+     * The snapshot restores the guest frame clock. Surfaces from the previous
+     * timeline carry a larger frame_time and would never age out, so drop
+     * every surface except the two current bindings. The current bindings stay
+     * attached for a depth-only draw and are aged from the restored clock.
+     */
+    QTAILQ_FOREACH_SAFE(surface, &r->surfaces, entry, next) {
+        if (surface == r->color_binding || surface == r->zeta_binding) {
+            surface->frame_time = pg->frame_time;
+            continue;
+        }
+        pgraph_gl_surface_invalidate(d, surface);
+    }
 
     pg->surface_color.buffer_dirty = true;
     pg->surface_zeta.buffer_dirty = true;
@@ -1532,5 +1547,5 @@ void pgraph_gl_reset_after_load(NV2AState *d)
     qatomic_set(&r->downloads_pending, false);
     qatomic_set(&r->download_dirty_surfaces_pending, false);
     pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
-    pgraph_gl_update_entire_memory_buffer(d);
+    pgraph_gl_invalidate_memory_buffer(d);
 }
