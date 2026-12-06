@@ -8,7 +8,7 @@
 #
 # Usage:
 #   bash scripts/build-macos-dmg.sh --source publish/frontend/osx-arm64 \
-#       --core cores/osx-arm64 --output dist/XGrid-osx-arm64.dmg --version 0.4.0
+#       --core cores/osx-arm64 --output dist/XGrid-osx-arm64.dmg --version 0.5.0
 set -euo pipefail
 
 source_dir=''
@@ -136,7 +136,9 @@ codesign --verify --deep --strict "$app"
 mkdir -p "$(dirname -- "$output")"
 stage="$work/dmg"
 mkdir -p "$stage"
-cp -R "$app" "$stage/"
+if ! cp -cR "$app" "$stage/" 2>/dev/null; then
+    cp -R "$app" "$stage/"
+fi
 ln -s /Applications "$stage/Applications"
 hdiutil create -volname XGrid -srcfolder "$stage" -ov -format UDZO "$output" >/dev/null
 chmod 0644 "$output"

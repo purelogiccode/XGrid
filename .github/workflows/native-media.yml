@@ -322,6 +322,15 @@ jobs:
             --version "${{ inputs.version }}" \
             --output stage/osx-arm64
 
+      - name: Free runner disk for the image
+        run: |
+          set -euo pipefail
+          df -h /
+          rm -rf src/*/bin src/*/obj
+          dotnet nuget locals all --clear || true
+          rm -rf "$HOME/.cache" "$HOME/Library/Caches/Homebrew" || true
+          df -h /
+
       - name: Build the DMG
         run: |
           set -euo pipefail
