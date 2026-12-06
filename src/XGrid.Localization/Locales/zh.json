@@ -291,6 +291,7 @@
     "ui.game_list": "游戏列表",
     "ui.gamepad": "手柄",
     "ui.gamepad_buttons": "游戏手柄按钮",
+    "ui.gamepad_connected": "游戏手柄已连接",
     "ui.games": "游戏",
     "ui.games_found_in_the_configured_library_folders": "在配置的库文件夹中找到的游戏。",
     "ui.ghost_squad_player_1": "Ghost Squad 玩家 1",

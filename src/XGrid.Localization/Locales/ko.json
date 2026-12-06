@@ -291,6 +291,7 @@
     "ui.game_list": "게임 목록",
     "ui.gamepad": "게임패드",
     "ui.gamepad_buttons": "게임패드 버튼",
+    "ui.gamepad_connected": "게임패드가 연결되었습니다",
     "ui.games": "계략",
     "ui.games_found_in_the_configured_library_folders": "설정된 라이브러리 폴더에서 찾은 게임.",
     "ui.ghost_squad_player_1": "Ghost Squad 플레이어 1",

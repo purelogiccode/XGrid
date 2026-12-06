@@ -340,21 +340,21 @@
 
       <Border Classes="toast"
               ZIndex="50"
-              IsVisible="{Binding IsScreenshotNotificationVisible}"
+              IsVisible="{Binding IsAppNotificationVisible}"
               IsHitTestVisible="False"
               HorizontalAlignment="Right"
               VerticalAlignment="Bottom"
               Margin="0,0,18,90"
               MaxWidth="440">
         <StackPanel Orientation="Horizontal" Spacing="10">
-          <PathIcon Data="{x:Static local:AppIcons.Camera}"
+          <PathIcon Data="{Binding AppNotificationIcon}"
                     Width="20"
                     Height="20"
                     Foreground="{DynamicResource XgAccentBrush}" />
           <StackPanel Spacing="2">
-            <TextBlock Text="{Binding ScreenshotNotificationTitle}"
+            <TextBlock Text="{Binding AppNotificationTitle}"
                        FontWeight="SemiBold" />
-            <TextBlock Text="{Binding ScreenshotNotificationFile}"
+            <TextBlock Text="{Binding AppNotificationDetail}"
                        Classes="caption"
                        TextTrimming="CharacterEllipsis"
                        MaxWidth="340" />

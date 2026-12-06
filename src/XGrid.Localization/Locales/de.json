@@ -291,6 +291,7 @@
     "ui.game_list": "Spieleliste",
     "ui.gamepad": "Gamepad",
     "ui.gamepad_buttons": "Gamepad-Tasten",
+    "ui.gamepad_connected": "Gamepad verbunden",
     "ui.games": "Spiele",
     "ui.games_found_in_the_configured_library_folders": "In den konfigurierten Bibliotheksordnern gefundene Spiele.",
     "ui.ghost_squad_player_1": "Ghost Squad Spieler 1",

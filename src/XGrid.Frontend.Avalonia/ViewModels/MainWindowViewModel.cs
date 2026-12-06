@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -36,7 +37,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly XemuCoreSession _core;
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _toastTimer;
-    private readonly DispatcherTimer _screenshotNotificationTimer;
+    private readonly DispatcherTimer _appNotificationTimer;
 
     /// <summary>The pace Space holds the console at (four times real time).</summary>
     public const int FastForwardMultiplier = 4;
@@ -178,13 +179,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isToastVisible;
 
     [ObservableProperty]
-    private bool _isScreenshotNotificationVisible;
+    private bool _isAppNotificationVisible;
 
     [ObservableProperty]
-    private string _screenshotNotificationTitle = string.Empty;
+    private string _appNotificationTitle = string.Empty;
 
     [ObservableProperty]
-    private string _screenshotNotificationFile = string.Empty;
+    private string _appNotificationDetail = string.Empty;
+
+    [ObservableProperty]
+    private Geometry? _appNotificationIcon;
 
     [ObservableProperty]
     private bool _isFullscreen;
@@ -257,9 +261,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _uiTimer.Tick += OnUiTick;
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.4) };
         _toastTimer.Tick += OnToastTick;
-        _screenshotNotificationTimer =
+        _appNotificationTimer =
             new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.0) };
-        _screenshotNotificationTimer.Tick += OnScreenshotNotificationTick;
+        _appNotificationTimer.Tick += OnAppNotificationTick;
     }
 
     /// <summary>Gets the persisted configuration.</summary>
@@ -823,7 +827,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _sessionDeleteQueue.Clear();
         _uiTimer.Stop();
         _toastTimer.Stop();
-        _screenshotNotificationTimer.Stop();
+        _appNotificationTimer.Stop();
         EndNetplay();
         StopGamepadVibration();
         _core.Dispose();
@@ -909,14 +913,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="path">The saved PNG.</param>
     private void ShowScreenshotNotification(string path)
     {
+        ShowAppNotification(
+            Localizer.Translate("ui.screenshot_saved"),
+            Path.GetFileName(path),
+            AppIcons.Camera,
+            playScreenshotSound: true);
+    }
+
+    /// <summary>Shows a short notification in the bottom-right of the main window.</summary>
+    /// <param name="title">Notification title.</param>
+    /// <param name="detail">Secondary line, such as a file or device name.</param>
+    /// <param name="icon">Icon geometry.</param>
+    /// <param name="playScreenshotSound">Whether to play the screenshot shutter.</param>
+    private void ShowAppNotification(
+        string title,
+        string detail,
+        Geometry icon,
+        bool playScreenshotSound = false)
+    {
         IsToastVisible = false;
         _toastTimer.Stop();
-        ScreenshotNotificationTitle = Localizer.Translate("ui.screenshot_saved");
-        ScreenshotNotificationFile = Path.GetFileName(path);
-        IsScreenshotNotificationVisible = true;
-        _screenshotNotificationTimer.Stop();
-        _screenshotNotificationTimer.Start();
-        ScreenshotSound.Play();
+        AppNotificationTitle = title;
+        AppNotificationDetail = detail;
+        AppNotificationIcon = icon;
+        IsAppNotificationVisible = true;
+        _appNotificationTimer.Stop();
+        _appNotificationTimer.Start();
+        if (playScreenshotSound)
+        {
+            ScreenshotSound.Play();
+        }
     }
 
     /// <summary>
@@ -1290,6 +1316,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         ? $"{reader.BackendName} slot {reader.AssignedSlot + 1}"
                         : reader.DeviceName;
                     AddLog(LogLevel.Info, $"{device} drives player {port + 1}.");
+                    ShowAppNotification(
+                        Localizer.Translate("ui.gamepad_connected"),
+                        device,
+                        AppIcons.Controller);
                 }
             }
             else
@@ -4544,10 +4574,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsToastVisible = false;
     }
 
-    private void OnScreenshotNotificationTick(object? sender, EventArgs e)
+    private void OnAppNotificationTick(object? sender, EventArgs e)
     {
-        _screenshotNotificationTimer.Stop();
-        IsScreenshotNotificationVisible = false;
+        _appNotificationTimer.Stop();
+        IsAppNotificationVisible = false;
     }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)

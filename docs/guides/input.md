@@ -59,6 +59,9 @@ defaults** restores the shipped map; save the settings to apply it.
   1, slot 2 to player 2, and so on; choose **No gamepad** to leave a port empty.
 - **Detected controllers** lists the backend names the shell can see in slot
   order; **Refresh** re-enumerates after a controller is plugged in.
+- Connecting or reconnecting a controller shows a **Gamepad connected**
+  notification in the bottom-right of the main window and logs the device and
+  player number.
 - A reader remembers the device GUID when it first connects, so unplugging and
   reconnecting the same controller keeps its player. A controller added while a
   game runs fills its assigned slot.

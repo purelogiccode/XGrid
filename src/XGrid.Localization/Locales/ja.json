@@ -291,6 +291,7 @@
     "ui.game_list": "ゲームリスト",
     "ui.gamepad": "ゲームパッド",
     "ui.gamepad_buttons": "ゲームパッドのボタン",
+    "ui.gamepad_connected": "ゲームパッドを接続しました",
     "ui.games": "ゲーム",
     "ui.games_found_in_the_configured_library_folders": "設定されたライブラリフォルダーで見つかったゲーム。",
     "ui.ghost_squad_player_1": "Ghost Squad プレイヤー 1",
