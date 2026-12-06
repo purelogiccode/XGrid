@@ -370,6 +370,91 @@ public sealed class NetplayTests
     }
 
     [Fact]
+    public async Task NetplaySession_BridgesEthernetAndDhcp_WithALocalDirectLobbyAsync()
+    {
+        using var lobby = new LocalLobbyServer();
+        var room = new NetplayRoom
+        {
+            LobbyUri = new Uri("http://127.0.0.1/"),
+            JoinCode = "LOCAL1",
+            RoomId = 0x0C47_6A35_B478_A9D0,
+            Token = Guid.NewGuid(),
+            Slot = 0,
+            IsHost = true,
+            HostToken = null,
+            ContentId = "xgrid:local-bridge",
+            ControlRelayHost = "127.0.0.1",
+            ControlRelayPort = 1,
+            RendezvousHost = "127.0.0.1",
+            RendezvousPort = lobby.Port,
+            RelayHost = "127.0.0.1",
+            RelayPort = 0,
+        };
+        NetplayRoom join = room with
+        {
+            Token = Guid.NewGuid(),
+            Slot = 1,
+            IsHost = false,
+        };
+
+        using var hostSession = new NetplaySession(room, LobbyTransportMode.Direct);
+        using var joinSession = new NetplaySession(join, LobbyTransportMode.Direct);
+        hostSession.Start();
+        joinSession.Start();
+        using var hostCore = new FakeCore(hostSession.Tunnel.CorePort);
+        using var joinCore = new FakeCore(joinSession.Tunnel.CorePort);
+
+        Assert.True(
+            await WaitAsync(() => hostSession.HasPeer && joinSession.HasPeer, 10),
+            "The local lobby did not exchange peer endpoints.");
+
+        Assert.True(
+            await SendCoreFrameUntilReceivedAsync(
+                hostCore,
+                hostSession.Tunnel.BridgePort,
+                joinCore,
+                10),
+            "The host's Ethernet frame did not reach the join core.");
+
+        Assert.True(
+            await SendCoreFrameUntilReceivedAsync(
+                joinCore,
+                joinSession.Tunnel.BridgePort,
+                hostCore,
+                10),
+            "The join's Ethernet frame did not reach the host core.");
+
+        byte[] dhcpRequest = BuildDhcpRequest();
+        byte[] reply = new byte[2048];
+        bool gotOffer = false;
+        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && !gotOffer)
+        {
+            hostCore.Send(dhcpRequest, hostSession.Tunnel.BridgePort);
+            if (hostCore.TryReceive(reply, out int length)
+                && EthernetFrame.TryGetUdp(
+                    reply.AsSpan(0, length),
+                    out _,
+                    out int payloadOffset,
+                    out _,
+                    out _,
+                    out _,
+                    out ushort sourcePort,
+                    out ushort destinationPort)
+                && sourcePort == 67
+                && destinationPort == 68
+                && reply[payloadOffset] == 2)
+            {
+                gotOffer = true;
+            }
+
+            await Task.Delay(50).ConfigureAwait(true);
+        }
+
+        Assert.True(gotOffer, "The bridge did not answer DHCP through the local lobby.");
+    }
+
+    [Fact]
     public async Task ChihiroLink_CarriesBytes_WhenTheLiveProbeIsEnabledAsync()
     {
         if (!string.Equals(

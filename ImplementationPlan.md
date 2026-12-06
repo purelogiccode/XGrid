@@ -651,8 +651,10 @@ per-user Windows installers and the Apple Silicon DMG.
 - [~] Add in-game scene checks, not only publisher/title frames. The
       `render-parity-check.ps1` still 3D sample is in; more title scenes remain.
 - [ ] Reproduce the Linux x64 matrix on a faster GPU/CPU host.
-- [ ] Add a netplay end-to-end check: two shell instances over loopback, the
-      lobby protocol, host/join, System Link Ethernet and the Chihiro relay.
+- [~] Add a netplay end-to-end check: two shell instances over loopback, the
+      lobby protocol, host/join, System Link Ethernet and the Chihiro relay. The
+      deterministic two-session UDP lobby, direct punch, Ethernet and DHCP
+      loopback test is in; the Chihiro relay loopback remains.
 - [~] Add the performance budget: per-runner benchmark baselines (median frame
       time, 1% low, startup) and fail only on large regressions. The win-x64
       guest-frame baseline and CI gate are in; the other runners remain.
@@ -861,7 +863,8 @@ than by release. Effort is S (days), M (weeks) or L (months).
 - [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit`.
 - [ ] **CPU clock control (M)** - optional experimental CPU frequency
       selection; needs a tested timing model.
-- [ ] **Rewind (L, research)** - frame-accurate rewind over the snapshot store.
+- [~] **Rewind (L, research)** - Deferred by product decision; frame-accurate
+      rewind is not planned.
       Input replay is the first step.
 
 ### 5.5 Renderer engineering review
@@ -926,7 +929,7 @@ research items wait for measurements.
 1. Texture packs when test packs exist.
 2. Core-native Chihiro GD-ROM mount.
 3. Disc/video accuracy and APU/Chihiro audio.
-4. CPU clock control; rewind stays a research project.
+4. CPU clock control; rewind is deferred by product decision.
 
 ## 6. Reliability, data safety and engineering hygiene
 

@@ -51,6 +51,14 @@ dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
 `dotnet test XGrid.sln` builds the test projects if `--no-build` is omitted. Use
 `--no-build` for repeated local runs after a successful build.
 
+### Network-play loopback
+
+`NetplayTests` has a deterministic two-session loopback test that does not use
+the internet. A local UDP rendezvous stub exchanges the host and join endpoints,
+both sessions punch a direct path, framed Ethernet crosses the bridge in both
+directions, and a DHCP request receives an offer from the bridge. It covers the
+same `NetplaySession` path the shell uses for Xbox System Link.
+
 ### Live lobby probe
 
 The network-play tests that create real rooms are opt-in so the default suite
