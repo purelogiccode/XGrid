@@ -1,8 +1,8 @@
 diff --git a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
-index d64ded59..5638e57c 100644
+index d64ded59..26067acd 100644
 --- a/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
 +++ b/xemu/hw/xbox/nv2a/pgraph/vk/draw.c
-@@ -50,16 +50,9 @@ void pgraph_vk_draw_begin(NV2AState *d)
+@@ -50,16 +50,14 @@ void pgraph_vk_draw_begin(NV2AState *d)
  
  static bool fan_topology(PGRAPHState *pg)
  {
@@ -16,13 +16,18 @@ index d64ded59..5638e57c 100644
 -
 -    polygon_mode = r->shader_binding->state.geom.polygon_front_mode;
 -    primitive_mode = r->shader_binding->state.geom.primitive_mode;
++    /*
++     * Read the live PGRAPH state. This runs before begin_pre_draw() refreshes
++     * the shader binding, so the binding can still describe the previous
++     * primitive and would leave this fan unexpanded.
++     */
 +    int polygon_mode = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
 +                                NV_PGRAPH_SETUPRASTER_FRONTFACEMODE);
 +    int primitive_mode = pg->primitive_mode;
  
      return primitive_mode == PRIM_TYPE_TRIANGLE_FAN ||
             (primitive_mode == PRIM_TYPE_POLYGON &&
-@@ -118,10 +111,9 @@ static uint32_t *build_fan_indices_from_elements(const uint32_t *elements,
+@@ -118,10 +116,9 @@ static uint32_t *build_fan_indices_from_elements(const uint32_t *elements,
  
  static VkPrimitiveTopology get_primitive_topology(PGRAPHState *pg)
  {

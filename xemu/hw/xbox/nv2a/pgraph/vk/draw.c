@@ -50,6 +50,11 @@ void pgraph_vk_draw_begin(NV2AState *d)
 
 static bool fan_topology(PGRAPHState *pg)
 {
+    /*
+     * Read the live PGRAPH state. This runs before begin_pre_draw() refreshes
+     * the shader binding, so the binding can still describe the previous
+     * primitive and would leave this fan unexpanded.
+     */
     int polygon_mode = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
                                 NV_PGRAPH_SETUPRASTER_FRONTFACEMODE);
     int primitive_mode = pg->primitive_mode;
