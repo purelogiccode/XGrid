@@ -27,7 +27,7 @@ pwsh -File scripts/package.ps1
 Optional:
 
 ```powershell
-pwsh -File scripts/package.ps1 -Version 0.4.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
+pwsh -File scripts/package.ps1 -Version 0.5.0 -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64
 ```
 
 The script publishes the frontend and CLI as one self-contained bundle for:
@@ -223,12 +223,12 @@ dist/
 
 When the tree is final:
 
-1. Tag the clean commit (`git tag -a v0.4.0 -m "XGrid 0.4.0"`).
+1. Tag the clean commit (`git tag -a v0.5.0 -m "XGrid 0.5.0"`).
 2. Create a draft release and upload the verified tree:
 
    ```powershell
-   gh release create v0.4.0 dist/* --draft --title "XGrid 0.4.0" `
-     --notes-file docs/release-notes/v0.4.0.md
+   gh release create v0.5.0 dist/* --draft --title "XGrid 0.5.0" `
+     --notes-file docs/release-notes/v0.5.0.md
    ```
 
 3. Inspect the assets and checksums, then publish the draft.
@@ -247,7 +247,7 @@ hosted runners. Dispatch it from the commit that will be tagged and keep its run
 ID:
 
 ```powershell
-gh workflow run native-media.yml -f version=0.4.0
+gh workflow run native-media.yml -f version=0.5.0
 gh run list --workflow native-media.yml --limit 1
 ```
 
@@ -280,7 +280,7 @@ Dispatch the release with the tag and the producer's run ID:
 
 ```powershell
 gh workflow run release.yml `
-  -f tag=v0.4.0 `
+  -f tag=v0.5.0 `
   -f cores_run_id=<run> `
   -f appimage_run_id=<run> `
   -f dmg_run_id=<run> `

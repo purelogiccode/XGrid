@@ -79,7 +79,7 @@ difference, and it disappears after a confirmed donation.
 
 **OpenGL** is the safe default. **Vulkan** is offered only when the core build
 includes it. **NULL** is headless and shows no picture.
-development-only and is not offered in 0.4.0.
+development-only and is not offered in release cores.
 
 ## Why is Vulkan missing?
 

@@ -35,7 +35,8 @@ as the line channel.
 ## Example
 
 ```powershell
-$port = [int](Get-Content "$env:XGRID_CONTROL_FILE.http" -Raw)
+$portText = Get-Content "$env:XGRID_CONTROL_FILE.http" -Raw
+$port = [int]$portText
 $headers = @{ Authorization = "Bearer $env:XGRID_CONTROL_TOKEN" }
 Invoke-RestMethod -Uri "http://127.0.0.1:$port/command" -Method Post `
     -Headers $headers -ContentType 'text/plain' -Body 'PING'

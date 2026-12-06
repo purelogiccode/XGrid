@@ -60,14 +60,15 @@ records the current generation.
   sidecar, XGrid resumes `xgrid-session` when present, otherwise the backup.
 - Autosaves log to Activity without a toast. A stop waits for an in-flight
   automatic save before powering off.
-- `xemu/xgrid-session.json` records the core build, title, disc, HDD, current
-  generation and save time. A build, title or HDD mismatch skips automatic
-  resume with an Activity warning; the snapshot stays for a later launch with a
-  matching configuration.
+- `xemu/xgrid-session.json` records the core build and source commit, title,
+  disc, HDD, current generation and save time. A build, title or HDD mismatch
+  skips automatic resume with an Activity warning; the snapshot stays for a
+  later launch with a matching configuration.
 
 ## Caveats
 
-- Load with the same HDD image (or netboot `.bin`) and core version that wrote
+- Load with the same HDD image (or netboot `.bin`) and core version and source
+  commit that wrote
   the state.
 - Snapshots are not portable between different emulator implementations or core
   versions.

@@ -6,6 +6,7 @@ notes.
 
 | Version | Date | Summary |
 | --- | --- | --- |
+| [0.5.0](v0.5.0.md) | 2026-12-06 | HDR/VRR presentation, renderer caching, separate-process core, media service |
 | [0.4.0](v0.4.0.md) | 2026-12-01 | Memory cards, recording audio, verified update download |
 | [0.3.0](v0.3.0.md) | 2026-11-29 | Windows installers for x64/ARM64, native Apple Silicon macOS application |
 | [0.2.0](v0.2.0.md) | Native ARM64 | Native Windows and Linux ARM64 cores, Linux AppImages, `XGrid` executable name |
