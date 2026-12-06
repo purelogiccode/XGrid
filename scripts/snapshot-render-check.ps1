@@ -14,6 +14,7 @@
 #   pwsh -File scripts/snapshot-render-check.ps1
 #   pwsh -File scripts/snapshot-render-check.ps1 -Renderer VULKAN
 #   pwsh -File scripts/snapshot-render-check.ps1 -Disc 'D:\Games\Halo.iso' -BootSeconds 30
+#   pwsh -File scripts/snapshot-render-check.ps1 -Width 960 -Height 540
 #   pwsh -File scripts/snapshot-render-check.ps1 -CoreConfig 'present.hdr-mode=1;present.paper-white=200'
 param(
     [string]$Disc = 'data/test-samples/corpus/xgu-distance_fog_ffp.iso',
@@ -23,6 +24,8 @@ param(
     [string]$FirmwareDir = 'data/xemu',
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$WorkDir = 'wt-data/snapshot-render',
+    [int]$Width = 640,
+    [int]$Height = 480,
     [double]$MaxMeanDifference = 1.0,
     [int]$MaxPeakDifference = 2,
     [double]$MaxChangedPercent = 0.5,
@@ -85,8 +88,8 @@ renderer = '$Renderer'
 
 [display.window]
 startup_size = 'last_used'
-last_width = 640
-last_height = 480
+last_width = $Width
+last_height = $Height
 vsync = false
 
 [display.ui]
