@@ -11,9 +11,11 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > baseline, native hardening gates, compile-time measurement, automatic
 > renderer choice, encode worker, WASAPI low-latency path and HDR/VRR
 > presentation are in. The async compile queue is deferred by the
-> sub-millisecond measurements. Next: E3 media probes; HDR/VRR visual
-> calibration stays on the hardware review. Vulkan-default stays blocked on
-> B11/B12. E3, B11/B12 and H2/H4 remain open.
+> sub-millisecond measurements. E3 is in progress: running disc changes use the
+> core media probe, while the library scan, pre-launch identity, memory cards
+> and CLI still read locally. HDR/VRR visual calibration stays on the hardware
+> review; Vulkan-default stays blocked on B11/B12. E3, B11/B12 and H2/H4 remain
+> open.
 
 ## 0. How the product is put together
 
@@ -56,7 +58,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, the DLL build/packaging and the flat exports are gone, and the core has no native host ABI. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings, the benchmark script and the win-x64 reference baseline are in; the GL/multi-slot ring remains. |
-| Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell still uses the managed readers for product paths (E3). |
+| Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. The shell identifies a disc inserted during a session through `MEDIA PROBE`; library scans, pre-launch identity, memory cards and the CLI still use the managed readers (E3). |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. |
@@ -197,7 +199,7 @@ recorded here so the remaining work is not confused with them.
 | B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11, B12 | - |
 | C. Context/lifecycle | C1-C6 (C5 superseded by §3.1) | - | - |
 | D. Events/logs | D1-D5 | - | - |
-| E. Media | E1, E2, E4, E5 | - | E3 |
+| E. Media | E1, E2, E4, E5 | E3 | - |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | G1, G2, G4, G6 | G3, G5 | - |
 | H. Release | H1, H3, H5, H6 | H2, H4 | - |
@@ -211,7 +213,9 @@ Open checkpoints:
 - **E3.** Move `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI onto `MEDIA PROBE` /
   `MEDIA BROWSE`. The managed `XGrid.Xbe`/`XGrid.XboxFs` readers remain the test
-  oracle.
+  oracle. A disc inserted while a session runs is now identified through the
+  running core's `MEDIA PROBE`; the library scan, pre-launch launch-plan
+  identity, memory cards and the CLI still read locally.
 - **E5.** Done. One media worker thread opens private ISO/XISO/XBE/CHD/CCI/
   ZArchive readers, so a cold probe or browse never opens the guest block graph
   or blocks the core main loop. Requests emit `MEDIA_PROGRESS` at 0, 50 and 100

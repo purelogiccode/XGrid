@@ -3684,7 +3684,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             else
             {
                 SetPlaylistContext(null, 0);
-                CurrentGame = GameEntry.FromFile(result.Path);
+                CurrentGame = IdentifyDisc(result.Path);
                 if (CurrentGame is not null)
                 {
                     Library.RecordLaunch(CurrentGame);
@@ -3701,6 +3701,40 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         StatusText = IsPaused ? "Paused" : "Running";
         StatusDetail = IsPaused ? detail + " - paused" : detail;
+    }
+
+    /// <summary>
+    /// Builds a game entry for a disc the running core just inserted, using
+    /// the core's media probe when it is available so the shell does not open
+    /// the container a second time.
+    /// </summary>
+    private GameEntry? IdentifyDisc(string path)
+    {
+        GameIdentity? identity = null;
+        string? title = null;
+        if (_core.Media is { } media
+            && media.TryProbe(path, out CoreMediaInfo? probe, out _)
+            && probe is not null)
+        {
+            identity = new GameIdentity(
+                probe.TitleId,
+                probe.GameRegion,
+                probe.CertificateVersion,
+                probe.ImageTimestamp,
+                probe.ImageSize);
+            if (!string.IsNullOrWhiteSpace(probe.TitleName))
+            {
+                title = probe.TitleName;
+            }
+        }
+        else
+        {
+            AddLog(
+                LogLevel.Debug,
+                "Core media probe did not identify " + path + "; using the local reader.");
+        }
+
+        return GameEntry.FromFile(path, titleOverride: title, identity: identity);
     }
 
     private bool CanStop()

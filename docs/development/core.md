@@ -326,7 +326,9 @@ does not stall the emulated machine. The control channel spells it
 `MEDIA PROBE <base64 path>`. A request emits `MEDIA_PROGRESS` state events with
 value 0, 50 and 100; if it does not finish in 30 seconds the command returns a
 timeout JSON object and emits `MEDIA_TIMEOUT`. A dropped result never fails the
-screenshot path or the machine.
+screenshot path or the machine. The shell uses this probe when a disc is
+inserted during a session; the pre-launch library scan still reads locally
+until the remaining E3 migration.
 
 A successful result is cached in the per-user cache directory under
 `xgrid/media`, keyed by the file size, modification time and a SHA-256 of the

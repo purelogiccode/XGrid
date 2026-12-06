@@ -25,6 +25,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     private readonly CoreControlClient _control;
     private readonly RemotePresentation _presentation;
     private readonly RemoteAudio _audio;
+    private readonly RemoteMedia _media;
     private readonly string _controlPath;
     private readonly string _controlToken;
     private Process? _process;
@@ -49,6 +50,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         _control = new CoreControlClient(_controlPath, _controlToken);
         _presentation = new RemotePresentation(_control);
         _audio = new RemoteAudio(_control);
+        _media = new RemoteMedia(_control);
         SaveStates = new RemoteSaveStateService(_control);
         Playback = new RemotePlayback(_control);
         Discs = new RemoteDiscs(_control);
@@ -416,6 +418,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// control channel and run on the core's own main loop.
     /// </summary>
     public ICoreDiscs? Discs { get; }
+
+    /// <summary>
+    /// Gets the core's media probe and browse controls. The core reads the
+    /// image with its private reader; the shell never mounts the container.
+    /// </summary>
+    public ICoreMedia? Media => _media;
 
     /// <summary>
     /// Gets the core's memory-unit controls. The requests travel over the local

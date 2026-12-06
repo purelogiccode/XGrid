@@ -355,7 +355,10 @@ path and the core caps one response at 4096 entries. The JSON carries the
 filesystem, container, partition offset and entries with a name, raw attribute
 byte, first sector or cluster, size and directory flag. Both commands share the
 direct readers, the media worker and the one command dispatcher; neither
-touches the picture or the running machine.
+touches the picture or the running machine. The shell uses `MEDIA PROBE` for a
+disc inserted while a session runs, so the title row updates without opening
+the container a second time; library scans and the pre-launch launch plan still
+use the managed readers until the rest of E3 lands.
 
 ## Memory units
 

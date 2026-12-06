@@ -112,6 +112,12 @@ public sealed class XemuCoreSession : IDisposable
     public ICoreDiscs? Discs => _runtime?.Discs;
 
     /// <summary>
+    /// Gets the core's media probe controls, or null when the running core
+    /// cannot reach them (an older build or a failed control channel).
+    /// </summary>
+    public ICoreMedia? Media => _runtime?.Media;
+
+    /// <summary>
     /// Gets the core's memory-unit controls, or null when the running core
     /// cannot reach them (an older build or a failed control channel).
     /// </summary>

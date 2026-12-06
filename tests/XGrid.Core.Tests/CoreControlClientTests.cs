@@ -138,6 +138,67 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
+    public void RemoteMedia_ProbesAndBrowsesThroughTheControlChannel()
+    {
+        const string token = "0123456789abcdef";
+        const string imagePath = @"C:\games\Halo.iso";
+        const string probeJson =
+            "{\"version\":1,\"ok\":true,\"format\":\"iso\",\"streamSize\":7340032000,"
+            + "\"partitionOffset\":1835008,\"leadingPartition\":true,"
+            + "\"titleId\":1263882244,\"titleName\":\"Halo\",\"gameRegion\":1,"
+            + "\"certificateVersion\":1,\"discNumber\":0,\"multiDisc\":false,"
+            + "\"allowedMedia\":2,\"imageTimestamp\":287454020,\"imageSize\":65536}";
+        const string browseJson =
+            "{\"version\":1,\"ok\":true,\"format\":\"fatx\",\"fileSystem\":\"fatx\","
+            + "\"streamSize\":8388608,\"partitionOffset\":0,\"leadingPartition\":false,"
+            + "\"count\":1,\"truncated\":false,\"entries\":["
+            + "{\"name\":\"UDATA\",\"attributes\":16,\"size\":4096,\"start\":3,"
+            + "\"directory\":true}]}";
+        string portFile = Path.Combine(_root, "control.port");
+        string encoded = CoreControlClient.Encode(imagePath);
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                if (string.Equals(line, "MEDIA PROBE " + encoded, StringComparison.Ordinal))
+                {
+                    return "OK " + probeJson;
+                }
+
+                return string.Equals(
+                        line,
+                        "MEDIA BROWSE " + encoded + " 2 3",
+                        StringComparison.Ordinal)
+                    ? "OK " + browseJson
+                    : "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var media = new RemoteMedia(client);
+
+        Assert.True(media.TryProbe(imagePath, out CoreMediaInfo? info, out string problem), problem);
+        Assert.NotNull(info);
+        Assert.Equal(1263882244u, info.TitleId);
+        Assert.Equal("Halo", info.TitleName);
+
+        Assert.True(
+            media.TryBrowse(imagePath, [2, 3], out CoreMediaListing? listing, out problem),
+            problem);
+        Assert.NotNull(listing);
+        Assert.Equal("fatx", listing.FileSystem);
+        Assert.Equal("UDATA", Assert.Single(listing.Entries).Name);
+
+        Assert.False(media.TryProbe(imagePath + ".missing", out _, out problem));
+        Assert.NotEmpty(problem);
+        Assert.False(
+            media.TryBrowse(imagePath, [0, 1, 2, 3, 4], out _, out problem));
+        Assert.NotEmpty(problem);
+        Assert.Contains("MEDIA BROWSE " + encoded + " 2 3", received, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void RemoteRecorder_UsesRecordAndReplayCommands()
     {
         const string token = "0123456789abcdef";

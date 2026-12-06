@@ -39,6 +39,13 @@ public interface IXemuCoreRuntime : IDisposable
     ICoreDiscs? Discs { get; }
 
     /// <summary>
+    /// Gets the core's media probe and browse controls, or null when the core
+    /// build cannot reach them. A running session can identify a swapped disc
+    /// without opening it in the shell.
+    /// </summary>
+    ICoreMedia? Media { get; }
+
+    /// <summary>
     /// Gets the core's memory-unit controls, or null when this hosting mode
     /// (or an older core build) cannot reach them.
     /// </summary>

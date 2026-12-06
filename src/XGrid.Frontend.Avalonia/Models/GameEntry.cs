@@ -185,12 +185,18 @@ public sealed class GameEntry
     /// </param>
     /// <param name="coverOptions">Cover matching options, or null for the defaults.</param>
     /// <param name="titleOverride">Display title to use instead of the file name.</param>
+    /// <param name="identity">
+    /// Identity already supplied by the running core's media probe, or null to
+    /// read the certificate through the managed oracle when
+    /// <paramref name="resolveTitleId"/> is true.
+    /// </param>
     public static GameEntry? FromFile(
         string path,
         LocalCoverIndex? covers = null,
         bool resolveTitleId = true,
         CoverMatchOptions? coverOptions = null,
-        string? titleOverride = null)
+        string? titleOverride = null,
+        GameIdentity? identity = null)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -226,7 +232,7 @@ public sealed class GameEntry
             string title = string.IsNullOrWhiteSpace(titleOverride)
                 ? Prettify(baseName)
                 : titleOverride.Trim();
-            if (resolveTitleId && format == GameFormat.Xbe)
+            if (identity is null && resolveTitleId && format == GameFormat.Xbe)
             {
                 title = ReadXbeTitle(path) ?? title;
             }
@@ -240,15 +246,24 @@ public sealed class GameEntry
             uint resolvedTimestamp = 0;
             uint resolvedImageSize = 0;
             bool identityRead = false;
-            if (resolveTitleId
-                && format != GameFormat.Bin
-                && DiscTitleId.TryReadIdentity(path, out DiscIdentity identity))
+            if (identity is { } supplied)
             {
-                resolvedTitleId = identity.TitleId;
-                resolvedGameRegion = identity.GameRegion;
-                resolvedVersion = identity.Version;
-                resolvedTimestamp = identity.ImageTimestamp;
-                resolvedImageSize = identity.ImageSize;
+                resolvedTitleId = supplied.TitleId;
+                resolvedGameRegion = supplied.GameRegion;
+                resolvedVersion = supplied.Version;
+                resolvedTimestamp = supplied.ImageTimestamp;
+                resolvedImageSize = supplied.ImageSize;
+                identityRead = true;
+            }
+            else if (resolveTitleId
+                && format != GameFormat.Bin
+                && DiscTitleId.TryReadIdentity(path, out DiscIdentity parsed))
+            {
+                resolvedTitleId = parsed.TitleId;
+                resolvedGameRegion = parsed.GameRegion;
+                resolvedVersion = parsed.Version;
+                resolvedTimestamp = parsed.ImageTimestamp;
+                resolvedImageSize = parsed.ImageSize;
                 identityRead = true;
             }
             LocalCoverIndex coverIndex = covers ?? LocalCoverIndex.Empty;
