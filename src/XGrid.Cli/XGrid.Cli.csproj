@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\XGrid.Diagnostics\XGrid.Diagnostics.csproj" />
     <ProjectReference Include="..\XGrid.Core\XGrid.Core.csproj" />
+    <ProjectReference Include="..\XGrid.Core.Xemu\XGrid.Core.Xemu.csproj" />
     <ProjectReference Include="..\XGrid.Graphics\XGrid.Graphics.csproj" />
     <ProjectReference Include="..\XGrid.GpuGl\XGrid.GpuGl.csproj" />
     <ProjectReference Include="..\XGrid.Host\XGrid.Host.csproj" />

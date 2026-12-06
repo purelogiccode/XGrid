@@ -21,6 +21,8 @@ public sealed class MediaServiceHost : IDisposable
     private readonly string _corePath;
     private readonly string _workingDirectory;
     private readonly Lock _gate = new();
+    private readonly Lock _logGate = new();
+    private readonly System.Collections.Generic.Queue<string> _logLines = new();
     private Process? _process;
     private CoreControlClient? _client;
     private RemoteMedia? _media;
@@ -97,6 +99,8 @@ public sealed class MediaServiceHost : IDisposable
             WorkingDirectory = _workingDirectory,
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
         };
         startInfo.ArgumentList.Add("-media-service");
         startInfo.Environment[XemuMediaService.ControlFileVariable] = _portFile;
@@ -120,6 +124,11 @@ public sealed class MediaServiceHost : IDisposable
             return false;
         }
 
+        _process.ErrorDataReceived += (_, args) => RememberLog(args.Data);
+        _process.OutputDataReceived += (_, args) => RememberLog(args.Data);
+        _process.BeginErrorReadLine();
+        _process.BeginOutputReadLine();
+
         bool portReady = false;
         var deadline = Environment.TickCount64 + 15_000;
         while (Environment.TickCount64 < deadline)
@@ -128,7 +137,8 @@ public sealed class MediaServiceHost : IDisposable
             {
                 problem = "The media service exited with code "
                     + _process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + " before it was ready.";
+                    + " before it was ready."
+                    + DescribeLog();
                 _process.Dispose();
                 _process = null;
                 return false;
@@ -260,6 +270,33 @@ public sealed class MediaServiceHost : IDisposable
         {
             _process.Dispose();
             _process = null;
+        }
+    }
+
+    private void RememberLog(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return;
+        }
+
+        lock (_logGate)
+        {
+            _logLines.Enqueue(line);
+            while (_logLines.Count > 20)
+            {
+                _logLines.Dequeue();
+            }
+        }
+    }
+
+    private string DescribeLog()
+    {
+        lock (_logGate)
+        {
+            return _logLines.Count == 0
+                ? string.Empty
+                : ": " + string.Join(" / ", _logLines);
         }
     }
 

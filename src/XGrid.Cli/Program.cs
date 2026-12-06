@@ -9,6 +9,7 @@ using XGrid.Bus.Net;
 using XGrid.Bus.Smbus;
 using XGrid.Bus.Usb;
 using XGrid.Core.Diagnostics;
+using XGrid.Core.Xemu;
 using XGrid.Cpu;
 using XGrid.Diagnostics;
 using XGrid.Graphics;
@@ -2936,13 +2937,15 @@ internal static class Program
     /// <c>xgrid disc title &lt;path&gt;</c>: prints the XBE certificate title id
     /// and title name an image resolves to - the key the frontend's per-title
     /// overrides (V2) use, so a user can look up what to write in
-    /// <c>TitleOverrides</c> without launching the title.
+    /// <c>TitleOverrides</c> without launching the title. The core's
+    /// machine-less media service handles ISO/XISO, CHD, CCI, ZArchive and
+    /// loose XBE; the managed reader is the fallback when no core is available.
     /// </summary>
     private static int Disc(string[] args)
     {
         if (args.Length < 2 || !string.Equals(args[1], "title", StringComparison.Ordinal))
         {
-            Console.Error.WriteLine("Usage: xgrid disc title <iso|xbe path>");
+            Console.Error.WriteLine("Usage: xgrid disc title <image|xbe path>");
             return 1;
         }
 
@@ -2964,19 +2967,54 @@ internal static class Program
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            Console.Error.WriteLine("disc title requires an ISO/XISO or .xbe path");
+            Console.Error.WriteLine("disc title requires an image or .xbe path");
             return 1;
+        }
+
+        CoreMediaInfo? probe = TryProbeCore(path);
+        if (probe is { TitleId: not 0 })
+        {
+            Console.WriteLine(
+                $"TitleId=0x{probe.TitleId:X8} key=title:{probe.TitleId:X8} Title='{probe.TitleName}'");
+            return 0;
+        }
+
+        if (probe is not null)
+        {
+            Console.Error.WriteLine(
+                $"No XBE certificate title id in '{path}' (format {probe.Format}).");
+            return 4;
         }
 
         if (!DiscTitleId.TryRead(path, out uint titleId, out string titleName))
         {
             Console.Error.WriteLine(
-                $"No XBE title id read from '{path}' (unsupported or unreadable image; a CHD has no XDVDFS reader yet).");
+                $"No XBE title id read from '{path}' (unsupported or unreadable image).");
             return 4;
         }
 
         Console.WriteLine($"TitleId=0x{titleId:X8} key=title:{titleId:X8} Title='{titleName}'");
         return 0;
+    }
+
+    /// <summary>
+    /// Probes one image through the core's machine-less media service. Returns
+    /// null when no core is available or the probe fails; the caller then uses
+    /// the managed reader.
+    /// </summary>
+    private static CoreMediaInfo? TryProbeCore(string path)
+    {
+        string? core = XemuPaths.FindCore();
+        if (string.IsNullOrWhiteSpace(core))
+        {
+            return null;
+        }
+
+        string workingDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-cli-media");
+        using var host = new MediaServiceHost(core, workingDirectory);
+        return host.TryProbe(path, out CoreMediaInfo? probe, out _) ? probe : null;
     }
 
     private static int Xbe(string[] args)
