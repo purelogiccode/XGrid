@@ -56,6 +56,7 @@
 #include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
 #include "../xgrid-core/window/xgrid-host-window.h"
 #include "../xgrid-core/settings/xgrid-settings.h"
+#include "../xgrid-core/media/xgrid-media-service.h"
 #include "xemu-input.h"
 #include "xemu-vk-present.h"
 #include "xemu-window.h"
@@ -2579,6 +2580,9 @@ int xemu_run(int argc, char **argv)
         if (argv[i] != NULL && strcmp(argv[i], "-renderers") == 0) {
             pgraph_renderers_print();
             return 0;
+        }
+        if (argv[i] != NULL && strcmp(argv[i], "-media-service") == 0) {
+            return xgrid_media_service_run();
         }
     }
 

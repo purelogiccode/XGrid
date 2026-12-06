@@ -302,30 +302,52 @@ public sealed class GameEntry
     /// <summary>
     /// Resolves the XBE certificate title id now, when the scan skipped it.
     /// </summary>
+    /// <param name="probe">
+    /// Optional identity probe (the running core or the media service). When it
+    /// returns null, the managed reader is used.
+    /// </param>
     /// <returns>The resolved title id, or 0 when the image has none.</returns>
-    internal uint ResolveTitleId()
+    internal uint ResolveTitleId(Func<string, GameIdentity?>? probe = null)
     {
         if (Format == GameFormat.M3u)
         {
             return 0;
         }
 
-        if (!_cacheIdentityResolved
-            && DiscTitleId.TryReadIdentity(Path, out DiscIdentity identity))
+        if (!_cacheIdentityResolved)
         {
-            _cacheIdentityResolved = true;
-            if (TitleId == 0)
+            GameIdentity? known = probe?.Invoke(Path);
+            if (known is { } supplied)
             {
-                TitleId = identity.TitleId;
+                ApplyIdentity(supplied);
+                _cacheIdentityResolved = true;
             }
-
-            GameRegion = identity.GameRegion;
-            XbeVersion = identity.Version;
-            XbeTimestamp = identity.ImageTimestamp;
-            XbeImageSize = identity.ImageSize;
+            else if (DiscTitleId.TryReadIdentity(Path, out DiscIdentity identity))
+            {
+                ApplyIdentity(new GameIdentity(
+                    identity.TitleId,
+                    identity.GameRegion,
+                    identity.Version,
+                    identity.ImageTimestamp,
+                    identity.ImageSize));
+                _cacheIdentityResolved = true;
+            }
         }
 
         return TitleId;
+    }
+
+    private void ApplyIdentity(GameIdentity identity)
+    {
+        if (TitleId == 0)
+        {
+            TitleId = identity.TitleId;
+        }
+
+        GameRegion = identity.GameRegion;
+        XbeVersion = identity.Version;
+        XbeTimestamp = identity.ImageTimestamp;
+        XbeImageSize = identity.ImageSize;
     }
 
     /// <summary>Applies a title id cached from an earlier launch.</summary>

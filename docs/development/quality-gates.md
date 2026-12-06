@@ -438,6 +438,18 @@ It probes and browses ISO, XBE and a synthetic entry-form ZArchive from a
 separate thread, checks the `MEDIA_PROGRESS` stages, and covers the timeout
 path and its late cleanup.
 
+The machine-less media mode has its own gate:
+
+```powershell
+pwsh -File scripts/media-service-check.ps1
+```
+
+It starts the core with `-media-service`, authenticates to the loopback
+channel, probes and browses a still sample, and asserts that a machine command
+such as `PAUSE` is rejected. The shell starts one such process lazily for
+library and pre-launch identity, so this gate covers the contract the shell
+depends on.
+
 The probe cache has its own native test:
 
 ```powershell

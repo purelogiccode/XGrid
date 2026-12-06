@@ -871,9 +871,19 @@ static int xgrid_cmd_present_geometry(void *opaque,
     return XGRID_STATUS_OK;
 }
 
-void xgrid_commands_register(XGridCommandRegistry *registry)
+void xgrid_commands_register_media(XGridCommandRegistry *registry)
 {
     xgrid_command_registry_init(registry);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEDIA_PROBE,
+                                 "MEDIA", 0, 0, xgrid_cmd_media_probe);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEDIA_BROWSE,
+                                 "MEDIA", 0, XGRID_MEDIA_MAX_BROWSE_DEPTH,
+                                 xgrid_cmd_media_browse);
+}
+
+void xgrid_commands_register(XGridCommandRegistry *registry)
+{
+    xgrid_commands_register_media(registry);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_PAUSE, "PAUSE", 1, 1,
                                  xgrid_cmd_pause);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_STEP, "STEP", 0, 0,
@@ -938,11 +948,6 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_WINDOW_FULLSCREEN,
                                  "WINDOW", 1, 1,
                                  xgrid_cmd_window_fullscreen);
-    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEDIA_PROBE,
-                                 "MEDIA", 0, 0, xgrid_cmd_media_probe);
-    (void)xgrid_command_registry_register(registry, XGRID_CMD_MEDIA_BROWSE,
-                                 "MEDIA", 0, XGRID_MEDIA_MAX_BROWSE_DEPTH,
-                                 xgrid_cmd_media_browse);
 
     (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_START,
                                           "RECORD", 2, 2,

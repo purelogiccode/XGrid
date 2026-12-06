@@ -131,6 +131,37 @@ public sealed class GameEntryTests : IDisposable
     }
 
     [Fact]
+    public void ResolveTitleId_UsesAndCachesTheSuppliedProbe()
+    {
+        string path = Path.Combine(_root, "probe-game.iso");
+        File.WriteAllBytes(path, new byte[4096]);
+        GameEntry? entry = GameEntry.FromFile(path, resolveTitleId: false);
+        Assert.NotNull(entry);
+
+        int calls = 0;
+        uint id = entry.ResolveTitleId(probedPath =>
+        {
+            calls++;
+            Assert.Equal(path, probedPath);
+            return new GameIdentity(0x4D530002u, 4u, 2u, 0x11223344u, 0x200000u);
+        });
+
+        Assert.Equal(1, calls);
+        Assert.Equal(0x4D530002u, id);
+        Assert.Equal(4u, entry.GameRegion);
+        Assert.Equal(2u, entry.XbeVersion);
+        Assert.Equal(0x11223344u, entry.XbeTimestamp);
+        Assert.Equal(0x200000u, entry.XbeImageSize);
+
+        Assert.Equal(0x4D530002u, entry.ResolveTitleId(_ =>
+        {
+            calls++;
+            return null;
+        }));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void FromFile_ReportsNoIdForAForeignFile()
     {
         string path = Path.Combine(_root, "not-a-game.iso");

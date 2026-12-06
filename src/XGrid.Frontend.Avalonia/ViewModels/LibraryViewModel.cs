@@ -381,7 +381,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         ArgumentNullException.ThrowIfNull(game);
         CompletePlaySession();
 
-        game.ResolveTitleId();
+        game.ResolveTitleId(Shell.TryProbeGameIdentity);
         string key = game.LibraryKey;
         string pathKey = EmulatorSettings.NormalizeTitleKey(game.Path);
         if (game.HasDistinctTitleId)

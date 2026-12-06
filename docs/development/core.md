@@ -365,6 +365,23 @@ a directory's `size` is its table size. At most 4096 entries are returned and
 corrupt table still return JSON with `"ok":false` and an `error` string. The
 control channel spells it `MEDIA BROWSE <base64 path> [index...]`.
 
+### Machine-less media service
+
+A host that needs media identity before a machine exists can run the same
+binary in media-service mode:
+
+```text
+XGRID_CONTROL_FILE=<port file> XGRID_CONTROL_TOKEN=<token> XGridCore.exe -media-service
+```
+
+The process creates the core context and the loopback control channel,
+registers only `MEDIA PROBE` and `MEDIA BROWSE`, and waits until the host
+terminates it. It creates no QEMU machine, display, audio backend or window, so
+a library scan or a pre-launch identity costs one small process instead of a
+boot. A machine command such as `PAUSE` is rejected by the reduced command
+table. The shell starts one host lazily for the shell lifetime and falls back
+to the managed reader when the core lacks the mode or cannot start.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument

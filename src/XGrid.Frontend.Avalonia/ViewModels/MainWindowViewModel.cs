@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -98,6 +99,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _saveStatesNeedRefresh;
     private int _saveStateRefreshFailures;
     private CoreCapabilities? _coreCapabilities;
+    private readonly Lock _mediaServiceGate = new();
+    private MediaServiceHost? _mediaService;
+    private bool _mediaServiceUnavailable;
     private NetplaySession? _netplay;
     private ChihiroLinkSession? _chihiroLink;
     private string _recordingPath = string.Empty;
@@ -831,6 +835,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         EndNetplay();
         StopGamepadVibration();
         _core.Dispose();
+        RefreshMediaService();
         Library.Dispose();
         Screenshots.Dispose();
         foreach (IHostPadReader? reader in _gamepads)
@@ -953,6 +958,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void RefreshCoreCapabilities()
     {
         _coreCapabilities = CoreCapabilities.Read(XemuPaths.FindCore(Config.XemuCorePath));
+        RefreshMediaService();
         _rendererState = RendererStateStore.Load();
         string requested = _launchOptions.Renderer ?? Config.Graphics.Renderer;
         string effective = XemuLaunchPlan.ResolveRenderer(
@@ -980,6 +986,130 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(RendererLabel));
         OnPropertyChanged(nameof(GameDetail));
+    }
+
+    /// <summary>
+    /// Drops the machine-less media service so the next probe resolves the
+    /// current core path and starts a fresh process.
+    /// </summary>
+    private void RefreshMediaService()
+    {
+        lock (_mediaServiceGate)
+        {
+            _mediaService?.Dispose();
+            _mediaService = null;
+            _mediaServiceUnavailable = false;
+        }
+    }
+
+    /// <summary>
+    /// Starts the media service on demand. A missing core, a failed start or a
+    /// core without the machine-less mode leaves the managed reader as the
+    /// fallback.
+    /// </summary>
+    private MediaServiceHost? EnsureMediaService()
+    {
+        lock (_mediaServiceGate)
+        {
+            if (_mediaService is not null)
+            {
+                return _mediaService;
+            }
+
+            if (_mediaServiceUnavailable)
+            {
+                return null;
+            }
+
+            string? corePath = XemuPaths.FindCore(Config.XemuCorePath);
+            if (string.IsNullOrWhiteSpace(corePath))
+            {
+                _mediaServiceUnavailable = true;
+                return null;
+            }
+
+            string workingDirectory = Path.Combine(
+                SettingsStore.ResolveDirectory(),
+                "xemu",
+                "media-service");
+            var host = new MediaServiceHost(corePath, workingDirectory);
+            if (!host.TryStart(out string problem))
+            {
+                _mediaServiceUnavailable = true;
+                host.Dispose();
+                Log.Debug("Media service unavailable: {Problem}", problem);
+                return null;
+            }
+
+            _mediaService = host;
+            return host;
+        }
+    }
+
+    /// <summary>
+    /// Probes one image through the machine-less media service. Returns null
+    /// when the service is unavailable or the probe fails, so the caller can
+    /// fall back to the managed reader.
+    /// </summary>
+    /// <param name="path">Disc image or loose executable.</param>
+    /// <returns>The core's probe, or null.</returns>
+    internal CoreMediaInfo? TryProbeMedia(string path)
+    {
+        MediaServiceHost? host = EnsureMediaService();
+        return host is not null
+               && host.TryProbe(path, out CoreMediaInfo? probe, out _)
+            ? probe
+            : null;
+    }
+
+    /// <summary>
+    /// Probes one image through the machine-less media service and maps it to
+    /// the shell's identity model.
+    /// </summary>
+    /// <param name="path">Disc image or loose executable.</param>
+    /// <returns>The core's identity, or null.</returns>
+    internal GameIdentity? TryProbeGameIdentity(string path)
+    {
+        return TryProbeMedia(path) is { } probe ? ToIdentity(probe) : null;
+    }
+
+    /// <summary>
+    /// Builds a game entry for a launch, using the media service for the
+    /// certificate identity and title and falling back to the managed reader.
+    /// </summary>
+    private GameEntry? CreateGameEntry(string path)
+    {
+        CoreMediaInfo? probe = TryProbeMedia(path);
+        return GameEntry.FromFile(
+            path,
+            titleOverride: probe?.TitleName,
+            identity: probe is null ? null : ToIdentity(probe));
+    }
+
+    private static GameIdentity ToIdentity(CoreMediaInfo probe)
+    {
+        return new GameIdentity(
+            probe.TitleId,
+            probe.GameRegion,
+            probe.CertificateVersion,
+            probe.ImageTimestamp,
+            probe.ImageSize);
+    }
+
+    /// <summary>
+    /// Lists one directory through the machine-less media service. Returns
+    /// null when the service is unavailable or the browse fails.
+    /// </summary>
+    /// <param name="path">Disc or FATX memory-unit image.</param>
+    /// <param name="indices">Directory indices from the previous listing.</param>
+    /// <returns>The core's listing, or null.</returns>
+    internal CoreMediaListing? TryBrowseMedia(string path, IReadOnlyList<int> indices)
+    {
+        MediaServiceHost? host = EnsureMediaService();
+        return host is not null
+               && host.TryBrowse(path, indices, out CoreMediaListing? listing, out _)
+            ? listing
+            : null;
     }
 
     /// <summary>Saves the supplied settings, applying them immediately.</summary>
@@ -1455,7 +1585,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         // The library scan is metadata-only; resolve this one disc now so a
         // title-id override still applies to the launch.
-        game?.ResolveTitleId();
+        game?.ResolveTitleId(TryProbeGameIdentity);
 
         string workingDirectory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
         EmulatorSettings effective = game is null
@@ -2896,7 +3026,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_launchOptions.DiscPath is { Length: > 0 } path)
         {
-            GameEntry? entry = GameEntry.FromFile(path);
+            GameEntry? entry = CreateGameEntry(path);
             if (entry is null)
             {
                 AddLog(LogLevel.Error, "The disc image could not be read: " + path);
@@ -2961,7 +3091,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        game.ResolveTitleId();
+        game.ResolveTitleId(TryProbeGameIdentity);
         NetplaySettings settings = Config.Netplay.Clone();
         settings.Normalize();
         NetplayLaunchSetup? setup;
@@ -3088,7 +3218,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (game is null && _launchOptions.DiscPath is { Length: > 0 } requested)
         {
-            game = GameEntry.FromFile(requested);
+            game = CreateGameEntry(requested);
             if (game is null)
             {
                 AddLog(LogLevel.Error, "The disc image could not be read: " + requested);
@@ -3444,7 +3574,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        GameEntry? entry = GameEntry.FromFile(path);
+        GameEntry? entry = CreateGameEntry(path);
         if (entry is null)
         {
             ShowToast("That file could not be read as a disc image.");

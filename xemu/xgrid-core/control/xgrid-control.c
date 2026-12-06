@@ -446,7 +446,8 @@ static void *control_thread(void *opaque)
     return NULL;
 }
 
-bool xgrid_control_start(const char *port_file, const char *token)
+bool xgrid_control_start_ex(const char *port_file, const char *token,
+                            bool media_only)
 {
     struct sockaddr_in address;
     control_socklen_t address_length = sizeof(address);
@@ -479,7 +480,11 @@ bool xgrid_control_start(const char *port_file, const char *token)
         g_registry = xgrid_context_commands(context);
     }
 
-    xgrid_commands_register(g_registry);
+    if (media_only) {
+        xgrid_commands_register_media(g_registry);
+    } else {
+        xgrid_commands_register(g_registry);
+    }
 
 #ifdef _WIN32
     {
@@ -556,6 +561,11 @@ fail:
     g_port_file = NULL;
 
     return false;
+}
+
+bool xgrid_control_start(const char *port_file, const char *token)
+{
+    return xgrid_control_start_ex(port_file, token, false);
 }
 
 void xgrid_control_stop(void)

@@ -375,7 +375,13 @@ internal sealed class RemoteMedia : ICoreMedia
             return false;
         }
 
-        if (!CoreMediaInfo.TryParse(response.Payload, out info, out problem))
+        if (!TryDecodePayload(response.Payload, out string json, out problem))
+        {
+            info = null;
+            return false;
+        }
+
+        if (!CoreMediaInfo.TryParse(json, out info, out problem))
         {
             return false;
         }
@@ -429,7 +435,13 @@ internal sealed class RemoteMedia : ICoreMedia
             return false;
         }
 
-        if (!CoreMediaListing.TryParse(response.Payload, out listing, out problem))
+        if (!TryDecodePayload(response.Payload, out string json, out problem))
+        {
+            listing = null;
+            return false;
+        }
+
+        if (!CoreMediaListing.TryParse(json, out listing, out problem))
         {
             return false;
         }
@@ -442,5 +454,21 @@ internal sealed class RemoteMedia : ICoreMedia
 
         problem = string.Empty;
         return true;
+    }
+
+    private static bool TryDecodePayload(string payload, out string json, out string problem)
+    {
+        try
+        {
+            json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(payload));
+            problem = string.Empty;
+            return true;
+        }
+        catch (FormatException)
+        {
+            json = string.Empty;
+            problem = "The core returned an invalid base64 media response.";
+            return false;
+        }
     }
 }

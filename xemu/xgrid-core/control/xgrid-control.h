@@ -23,6 +23,18 @@
  */
 bool xgrid_control_start(const char *port_file, const char *token);
 
+/**
+ * Starts the control listener with a reduced command table.
+ *
+ * @param port_file  File that receives the bound loopback port.
+ * @param token      Shared token the client sends in its first line.
+ * @param media_only True to register only MEDIA PROBE and MEDIA BROWSE; used
+ *                   by the machine-less media service.
+ * @return True when the listener and its thread are running.
+ */
+bool xgrid_control_start_ex(const char *port_file, const char *token,
+                            bool media_only);
+
 /** Stops the listener and joins its thread, releasing the port file. */
 void xgrid_control_stop(void);
 

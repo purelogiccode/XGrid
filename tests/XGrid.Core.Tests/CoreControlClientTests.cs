@@ -165,14 +165,14 @@ public sealed class CoreControlClientTests : IDisposable
                 received.Enqueue(line);
                 if (string.Equals(line, "MEDIA PROBE " + encoded, StringComparison.Ordinal))
                 {
-                    return "OK " + probeJson;
+                    return "OK " + Convert.ToBase64String(Encoding.UTF8.GetBytes(probeJson));
                 }
 
                 return string.Equals(
                         line,
                         "MEDIA BROWSE " + encoded + " 2 3",
                         StringComparison.Ordinal)
-                    ? "OK " + browseJson
+                    ? "OK " + Convert.ToBase64String(Encoding.UTF8.GetBytes(browseJson))
                     : "ERR -2";
             });
         using var client = new CoreControlClient(portFile, token);

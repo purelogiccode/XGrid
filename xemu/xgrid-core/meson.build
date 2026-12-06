@@ -111,6 +111,7 @@ system_ss.add(files(
   'media/xgrid-media-fatx.c',
   'media/xgrid-media-image.c',
   'media/xgrid-media-worker.c',
+  'media/xgrid-media-service.c',
 ))
 
 # Crash reports: a minidump on Windows, a backtrace and an OS core dump on

@@ -1,0 +1,22 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index 0e99b2a8..e57f8e6c 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -56,6 +56,7 @@
+ #include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
+ #include "../xgrid-core/window/xgrid-host-window.h"
+ #include "../xgrid-core/settings/xgrid-settings.h"
++#include "../xgrid-core/media/xgrid-media-service.h"
+ #include "xemu-input.h"
+ #include "xemu-vk-present.h"
+ #include "xemu-window.h"
+@@ -2580,6 +2581,9 @@ int xemu_run(int argc, char **argv)
+             pgraph_renderers_print();
+             return 0;
+         }
++        if (argv[i] != NULL && strcmp(argv[i], "-media-service") == 0) {
++            return xgrid_media_service_run();
++        }
+     }
+ 
+     if (!xgrid_lifecycle_run(&ops, error, sizeof(error))) {

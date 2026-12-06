@@ -1,10 +1,12 @@
+using System;
+using System.IO;
 using XGrid.Core.Xemu;
 using Xunit;
 
 namespace XGrid.Core.Tests;
 
 /// <summary>Pins the media probe and browse JSON returned by the core.</summary>
-public sealed class CoreMediaTests
+public sealed class CoreMediaTests : IDisposable
 {
     private const string ProbeJson =
         "{\"version\":1,\"ok\":true,\"format\":\"iso\",\"streamSize\":7340032000,"
@@ -21,6 +23,40 @@ public sealed class CoreMediaTests
         + "\"directory\":true},"
         + "{\"name\":\"default.xbe\",\"attributes\":0,\"size\":4096,"
         + "\"start\":40,\"directory\":false}]}";
+
+    private readonly string _root;
+
+    /// <summary>Creates a private temporary folder for the host tests.</summary>
+    public CoreMediaTests()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "xgrid-media-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_root);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A leftover temp folder must not fail a test run.
+        }
+    }
+
+    [Fact]
+    public void MediaServiceHost_ReportsAMissingCore()
+    {
+        using var host = new MediaServiceHost(
+            Path.Combine(_root, "missing-core.exe"),
+            _root);
+
+        Assert.False(host.TryStart(out string problem));
+        Assert.Contains("not found", problem, StringComparison.OrdinalIgnoreCase);
+        Assert.False(host.IsStarted);
+    }
 
     [Fact]
     public void Probe_ParsesTheCoreIdentity()
