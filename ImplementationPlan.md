@@ -14,7 +14,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > sub-millisecond measurements. E3 media probes are done: a machine-less media
 > service and the running core supply identity and browsing across the shell
 > and CLI. Next: the renderer frame-time work (surface-to-texture, deferred
-> ZPASS, state pruning). HDR/VRR visual calibration stays on the hardware
+> ZPASS, the remaining register dirty mask and texture-stage pruning; the GL
+> uniform cache is in). HDR/VRR visual calibration stays on the hardware
 > review; Vulkan-default stays blocked on B11/B12. B11/B12 and H2/H4 remain
 > open.
 
