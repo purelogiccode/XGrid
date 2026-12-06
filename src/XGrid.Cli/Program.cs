@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Serilog;
 using XGrid.Audio;
 using XGrid.Bus.Net;
@@ -29,6 +30,12 @@ internal static class Program
     /// </summary>
     private static readonly string Version =
         (typeof(Program).Assembly.GetName().Version ?? new Version(0, 0, 0)).ToString(3);
+
+    private static readonly JsonSerializerOptions DiscJsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 
     /// <summary>
     /// Logs a handled command-line failure without submitting a bug report. A
@@ -2949,11 +2956,12 @@ internal static class Program
                 && !string.Equals(args[1], "browse", StringComparison.Ordinal)))
         {
             Console.Error.WriteLine(
-                "Usage: xgrid disc <title|browse> <image|xbe path> [index...]");
+                "Usage: xgrid disc <title|browse> <image|xbe path> [index...] [--json]");
             return 1;
         }
 
         bool browse = string.Equals(args[1], "browse", StringComparison.Ordinal);
+        bool json = false;
         string? path = null;
         var indices = new List<int>();
         for (int i = 2; i < args.Length; i++)
@@ -2969,6 +2977,9 @@ internal static class Program
                         NextValue(args, ref i),
                         NumberStyles.Integer,
                         CultureInfo.InvariantCulture));
+                    break;
+                case "--json":
+                    json = true;
                     break;
                 default:
                     if (path is null)
@@ -3009,6 +3020,12 @@ internal static class Program
                 return 4;
             }
 
+            if (json)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(listing, DiscJsonOptions));
+                return 0;
+            }
+
             Console.WriteLine(
                 $"{listing.FileSystem} {listing.Format} entries={listing.Entries.Count}"
                 + (listing.Truncated ? " (truncated)" : string.Empty));
@@ -3024,6 +3041,12 @@ internal static class Program
         CoreMediaInfo? probe = TryProbeCore(path);
         if (probe is { TitleId: not 0 })
         {
+            if (json)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(probe, DiscJsonOptions));
+                return 0;
+            }
+
             Console.WriteLine(
                 $"TitleId=0x{probe.TitleId:X8} key=title:{probe.TitleId:X8} Title='{probe.TitleName}'");
             return 0;
@@ -3041,6 +3064,20 @@ internal static class Program
             Console.Error.WriteLine(
                 $"No XBE title id read from '{path}' (unsupported or unreadable image).");
             return 4;
+        }
+
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(
+                new
+                {
+                    titleId,
+                    titleName,
+                    key = $"title:{titleId:X8}",
+                    format = "xbe",
+                },
+                DiscJsonOptions));
+            return 0;
         }
 
         Console.WriteLine($"TitleId=0x{titleId:X8} key=title:{titleId:X8} Title='{titleName}'");
@@ -3280,10 +3317,10 @@ internal static class Program
         Console.WriteLine(
             "  xbe info (--file <path> | --image <path> --partition <lba> [--size <sectors>] --path \\file)");
         Console.WriteLine("                   Show XBE headers, sections, and libraries");
-        Console.WriteLine("  disc title <path>");
+        Console.WriteLine("  disc title <path> [--json]");
         Console.WriteLine(
             "                   Show the XBE title id/name of a disc or loose .xbe (the key per-title overrides use)");
-        Console.WriteLine("  disc browse <path> [index...]");
+        Console.WriteLine("  disc browse <path> [index...] [--json]");
         Console.WriteLine(
             "                   List a directory of an ISO/XISO, CHD, CCI, ZArchive or FATX memory-unit image");
         Console.WriteLine("  --help, -h       Show this help");

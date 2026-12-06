@@ -84,6 +84,25 @@ renderers and requires the captured pictures to be byte-identical:
 pwsh -File scripts/render-parity-check.ps1
 ```
 
+## Disc inspection
+
+The console CLI identifies and browses media through the core, so one command
+handles ISO/XISO, CHD, CCI, ZArchive and FATX memory-unit images without
+booting a console:
+
+```text
+xgrid disc title "D:\Games\Halo.iso"
+xgrid disc title "D:\Games\Halo.iso" --json
+xgrid disc browse "D:\Games\Halo.iso"
+xgrid disc browse "D:\Games\Halo.iso" 0 1
+xgrid disc browse "D:\cards\player.bin" --json
+```
+
+`--json` prints the probe or listing as a JSON object for scripts. The command
+starts a short-lived machine-less media service; no game window or guest boot is
+involved. `xgrid fatx` and `xgrid xdvdfs` remain for low-level filesystem
+inspection.
+
 ## Isolated run
 
 Run against explicit firmware and a scratch hard disk, using an isolated data
