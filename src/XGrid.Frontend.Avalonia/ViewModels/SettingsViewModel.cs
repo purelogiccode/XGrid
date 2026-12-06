@@ -2396,7 +2396,20 @@ public sealed partial class SettingsViewModel : PageViewModel
         // Key the override by the XBE title id when it can be read, so it
         // follows the title across renamed, moved or re-wrapped images. An
         // unreadable image keeps the path key.
-        if (DiscTitleId.TryRead(path, out uint titleId, out string resolvedName))
+        CoreMediaInfo? probe = Shell.TryProbeMedia(path);
+        if (probe is not null)
+        {
+            if (probe.TitleId != 0)
+            {
+                key = EmulatorSettings.TitleIdKey(probe.TitleId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(probe.TitleName))
+            {
+                titleName = probe.TitleName;
+            }
+        }
+        else if (DiscTitleId.TryRead(path, out uint titleId, out string resolvedName))
         {
             key = EmulatorSettings.TitleIdKey(titleId);
             titleName = resolvedName;

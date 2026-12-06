@@ -73,7 +73,7 @@ public static class HeadlessRunner
             disc,
             options,
             out uint gameRegion,
-            out DiscIdentity identity);
+            out GameIdentity identity);
         if (options.AudioBackend is null)
         {
             // A headless run has no device to play into; tests and benchmarks
@@ -121,15 +121,29 @@ public static class HeadlessRunner
         string? disc,
         LaunchArguments options,
         out uint gameRegion,
-        out DiscIdentity identity)
+        out GameIdentity identity)
     {
         EmulatorSettings settings;
         gameRegion = 0;
         identity = default;
-        if (disc is not null && !XemuLaunchPlan.IsChihiroImage(disc)
-            && DiscTitleId.TryReadIdentity(disc, out identity))
+        if (disc is not null && !XemuLaunchPlan.IsChihiroImage(disc))
         {
-            gameRegion = identity.GameRegion;
+            GameIdentity? probed = ProbeIdentity(options.CorePath ?? stored.XemuCorePath, disc);
+            if (probed is { } known)
+            {
+                identity = known;
+                gameRegion = known.GameRegion;
+            }
+            else if (DiscTitleId.TryReadIdentity(disc, out DiscIdentity managed))
+            {
+                identity = new GameIdentity(
+                    managed.TitleId,
+                    managed.GameRegion,
+                    managed.Version,
+                    managed.ImageTimestamp,
+                    managed.ImageSize);
+                gameRegion = managed.GameRegion;
+            }
         }
 
         if (identity.HasTitleId)
@@ -153,6 +167,37 @@ public static class HeadlessRunner
         }
 
         return settings;
+    }
+
+    /// <summary>
+    /// Probes a disc through the machine-less media service. Returns null when
+    /// the core is missing, the service cannot start or the image is not
+    /// readable, so the caller falls back to the managed reader.
+    /// </summary>
+    private static GameIdentity? ProbeIdentity(string? corePath, string disc)
+    {
+        string? resolved = XemuPaths.FindCore(corePath);
+        if (string.IsNullOrWhiteSpace(resolved))
+        {
+            return null;
+        }
+
+        string workingDirectory = Path.Combine(
+            SettingsStore.ResolveDirectory(),
+            "xemu",
+            "media-service");
+        using var host = new MediaServiceHost(resolved, workingDirectory);
+        if (!host.TryProbe(disc, out CoreMediaInfo? probe, out _) || probe is null)
+        {
+            return null;
+        }
+
+        return new GameIdentity(
+            probe.TitleId,
+            probe.GameRegion,
+            probe.CertificateVersion,
+            probe.ImageTimestamp,
+            probe.ImageSize);
     }
 
     private static int Execute(

@@ -43,4 +43,7 @@ public readonly struct GameIdentity
 
     /// <summary>Gets the XBE header image size in bytes.</summary>
     public uint ImageSize { get; }
+
+    /// <summary>Gets a value indicating whether the certificate carries a title id.</summary>
+    public bool HasTitleId => TitleId != 0;
 }
