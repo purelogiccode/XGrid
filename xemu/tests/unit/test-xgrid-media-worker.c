@@ -445,6 +445,14 @@ static void test_timeout(void)
     int finished;
     int64_t deadline;
 
+    /*
+     * Hold the worker so the zero timeout is deterministic on every host.
+     * The delay hook is read only by the worker and is never set in product
+     * runs.
+     */
+    finished = g_atomic_int_get(&test_progress.finished);
+    g_setenv("XGRID_MEDIA_WORKER_TEST_DELAY_MS", "250", TRUE);
+
     request = request_start(false, path, 0, &thread);
     g_thread_join(thread);
 
@@ -453,16 +461,17 @@ static void test_timeout(void)
     g_assert_cmpint(g_atomic_int_get(&test_progress.timeouts), >, 0);
 
     /*
-     * The timed-out request still owns a queued backend. Let the main loop and
-     * the worker finish it so the test leaves no request behind.
+     * The timed-out request still owns a queued reader. Let it finish so the
+     * test leaves no request behind and the file can be removed.
      */
-    finished = g_atomic_int_get(&test_progress.finished);
     deadline = g_get_monotonic_time() + 15 * G_TIME_SPAN_SECOND;
     while (g_atomic_int_get(&test_progress.finished) == finished) {
         aio_poll(qemu_get_aio_context(), false);
         g_usleep(1000);
         g_assert_cmpint(g_get_monotonic_time(), <, deadline);
     }
+
+    g_unsetenv("XGRID_MEDIA_WORKER_TEST_DELAY_MS");
 
     request_free(request);
     g_free(volume);

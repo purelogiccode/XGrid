@@ -69,6 +69,17 @@ static bool media_collect_entry(void *opaque, const XGridMediaEntry *entry)
     return true;
 }
 
+static int media_test_delay_ms(void)
+{
+    const char *text = getenv("XGRID_MEDIA_WORKER_TEST_DELAY_MS");
+
+    if (text == NULL || text[0] == '\0') {
+        return 0;
+    }
+
+    return atoi(text);
+}
+
 static void media_run_job(XGridMediaJob *job)
 {
     XGridMediaInfo info;
@@ -76,6 +87,11 @@ static void media_run_job(XGridMediaJob *job)
     GArray *entries;
     char error[512] = "";
     bool ok;
+    int delay_ms = media_test_delay_ms();
+
+    if (delay_ms > 0) {
+        g_usleep((gulong)delay_ms * 1000u);
+    }
 
     media_emit_progress(job->path, 0);
     media_emit_progress(job->path, 50);
