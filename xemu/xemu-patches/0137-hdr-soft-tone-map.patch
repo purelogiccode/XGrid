@@ -1,0 +1,70 @@
+diff --git a/xemu/ui/xemu-vk-present.cc b/xemu/ui/xemu-vk-present.cc
+index cf77e3c6..7efb84b4 100644
+--- a/xemu/ui/xemu-vk-present.cc
++++ b/xemu/ui/xemu-vk-present.cc
+@@ -76,6 +76,8 @@ struct PresentParams {
+     float overlay_params[4];
+     /* HDR enable flag, paper-white nits, peak-white nits and mode (0/1/2). */
+     float hdr_params[4];
++    /* Tone-map mode (0 clip, 1 soft) and reserved values. */
++    float tone_params[4];
+     /*
+      * std140 gives every element of a scalar array a 16-byte stride. Store one
+      * entry per vec4 slot so the shader's palette[256] indexing matches.
+@@ -83,7 +85,7 @@ struct PresentParams {
+     uint32_t palette[256 * 4];
+ };
+ 
+-static_assert(sizeof(PresentParams) == 4224, "PresentParams std140 layout");
++static_assert(sizeof(PresentParams) == 4240, "PresentParams std140 layout");
+ 
+ const char *const vertex_shader = R"GLSL(
+ #version 450
+@@ -97,6 +99,7 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
+     vec4 in_OverlayRect;
+     vec4 in_OverlayParams;
+     vec4 in_HdrParams;
++    vec4 in_ToneParams;
+     uint palette[256];
+ };
+ void main()
+@@ -133,6 +136,7 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
+     vec4 in_OverlayRect;
+     vec4 in_OverlayParams;
+     vec4 in_HdrParams;
++    vec4 in_ToneParams;
+     uint palette[256];
+ };
+ #define in_FrameSize (frame_size_overscan.xy)
+@@ -233,7 +237,21 @@ vec4 hdr_output(vec4 col)
+     float peak_white = max(in_HdrParams.z, paper_white);
+     vec3 nits = srgb_to_linear(clamp(col.rgb, 0.0, 1.0)) * paper_white;
+     float luma = dot(nits, vec3(0.2126, 0.7152, 0.0722));
+-    if (luma > peak_white) {
++    if (in_ToneParams.x > 0.5) {
++        /*
++         * Soft knee: keep the linear range, then compress highlights with a
++         * rational curve whose slope is 1 at the knee and whose asymptote is
++         * the peak. SDR white sits well below the knee, so ordinary content is
++         * unchanged and only highlights roll off.
++         */
++        const float knee_ratio = 0.8;
++        float knee = peak_white * knee_ratio;
++        if (luma > knee) {
++            float range = peak_white - knee;
++            float over = luma - knee;
++            nits *= (knee + range * over / (over + range)) / luma;
++        }
++    } else if (luma > peak_white) {
+         nits *= peak_white / luma;
+     }
+ 
+@@ -2244,6 +2262,8 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
+     params->hdr_params[2] = (float)std::max(
+         400, xgrid_setting_get(XGRID_SETTING_PRESENT_PEAK_WHITE, nullptr));
+     params->hdr_params[3] = (float)g_presenter.hdr_mode;
++    params->tone_params[0] =
++        (float)xgrid_setting_get(XGRID_SETTING_PRESENT_TONE_MAP, nullptr);
+ 
+     const uint8_t *palette = nv2a_get_dac_palette();
+     for (int i = 0; i < 256; i++) {

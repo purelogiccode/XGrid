@@ -948,6 +948,25 @@
                   </ComboBox>
                 </Grid>
 
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding GraphicsHdr}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Tone-map" Classes="label" />
+                    <TextBlock Text="Clip highlights at peak white, or roll them off smoothly below it."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding HdrToneMapOptions}"
+                            SelectedItem="{Binding SelectedHdrToneMap, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose how highlights above peak white are mapped">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Frame-rate overlay" Classes="label" />

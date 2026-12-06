@@ -257,12 +257,14 @@ over the control channel, or through the `XGRID_PRESENT_FILTER`,
 `XGRID_DIAGNOSTIC_OVERLAY` environment variables at launch.
 
 The presentation-only keys `present.mode`, `present.hdr-mode`,
-`present.paper-white` and `present.peak-white` are launch arguments; they are
-not written to `xemu.toml`. `present.mode` selects the Vulkan swapchain mode,
-and `present.hdr-mode` selects the HDR output: `0` off, `1` HDR10 or `2` scRGB.
-The paper and peak white levels are nits. The older `present.hdr` boolean is
-still accepted as an alias for HDR10. HDR falls back to the other HDR format or
-to SDR when the surface does not list a matching format.
+`present.paper-white`, `present.peak-white` and `present.tone-map` are launch
+arguments; they are not written to `xemu.toml`. `present.mode` selects the
+Vulkan swapchain mode, and `present.hdr-mode` selects the HDR output: `0` off,
+`1` HDR10 or `2` scRGB. The paper and peak white levels are nits.
+`present.tone-map` selects `clip` (highlights clip at peak white) or `soft`
+(highlights roll off smoothly below peak white). The older `present.hdr`
+boolean is still accepted as an alias for HDR10. HDR falls back to the other
+HDR format or to SDR when the surface does not list a matching format.
 
 ### Core capability manifest
 
@@ -301,6 +303,7 @@ fall back.
 | `XGRID_PRESENT_HDR_MODE` | HDR output: `off`, `hdr10` or `scrg`. |
 | `XGRID_PRESENT_PAPER_WHITE` | HDR paper-white level in nits (100-1000). |
 | `XGRID_PRESENT_PEAK_WHITE` | HDR peak-white level in nits (400-4000). |
+| `XGRID_PRESENT_TONE_MAP` | HDR highlight mapping: `clip` or `soft`. |
 | `XGRID_LOG_DIRECTORY` | Log folder (default: `XGrid/logs` under the per-user local application data). |
 | `XGRID_LOG_LEVEL` | Minimum Serilog level: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal`. |
 | `XGRID_FRONTEND_TRACE` | `1` enables debug-level frontend and native-surface diagnostics. |

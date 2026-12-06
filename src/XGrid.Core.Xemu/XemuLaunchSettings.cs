@@ -215,6 +215,9 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the HDR peak-white level in nits.</summary>
     public int HdrPeakNits { get; init; } = 1000;
 
+    /// <summary>Gets the HDR tone-map (<c>clip</c> or <c>soft</c>).</summary>
+    public string HdrToneMap { get; init; } = "clip";
+
     /// <summary>Gets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; init; } = 1;
 
@@ -569,6 +572,11 @@ public sealed record XemuLaunchSettings
         if (HdrPeakNits is < 400 or > 4000)
         {
             errors.Add($"HDR peak white must be 400 to 4000 nits, not {HdrPeakNits}.");
+        }
+
+        if (HdrToneMap is not ("clip" or "soft"))
+        {
+            errors.Add($"Unknown HDR tone-map '{HdrToneMap}'.");
         }
 
         if (SurfaceScale is < 1 or > 8)

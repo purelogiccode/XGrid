@@ -152,6 +152,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(
                 "present.peak-white=" + settings.HdrPeakNits.ToString(
                     System.Globalization.CultureInfo.InvariantCulture));
+            if (string.Equals(settings.HdrToneMap, "soft", StringComparison.Ordinal))
+            {
+                arguments.Add("-xgrid-config");
+                arguments.Add("present.tone-map=soft");
+            }
         }
 
         AddChihiroLinkArguments(arguments, settings);

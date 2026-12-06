@@ -179,6 +179,7 @@ public static class XemuLaunchPlan
             HdrFormat = settings.Graphics.HdrFormat,
             HdrPaperWhiteNits = settings.Graphics.HdrPaperWhiteNits,
             HdrPeakNits = settings.Graphics.HdrPeakNits,
+            HdrToneMap = settings.Graphics.HdrToneMap,
             FullscreenOnStartup = settings.Graphics.FullscreenOnStartup,
             FullscreenExclusive = settings.Graphics.FullscreenExclusive,
             AspectRatio = settings.Graphics.AspectRatio,

@@ -53,7 +53,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0136`:
+The patch record is `xemu/xemu-patches/0007`-`0137`:
 
 | Patch | Area |
 | --- | --- |
@@ -127,6 +127,7 @@ The patch record is `xemu/xemu-patches/0007`-`0136`:
 | 0134 | Choose the Vulkan fan topology from the current primitive mode |
 | 0135 | Bound OpenGL snapshot-load memory by invalidating the VRAM caches |
 | 0136 | Keep the core overlay inside the pillarboxed picture |
+| 0137 | Add a clip/soft HDR tone-map with a soft highlight roll-off |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

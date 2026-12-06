@@ -211,6 +211,12 @@ static void test_parse_assignment(void)
         xgrid_setting_parse("present.peak-white=1500", &key, &value));
     g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_PEAK_WHITE);
     g_assert_cmpint(value, ==, 1500);
+    g_assert_true(xgrid_setting_parse("present.tone-map=soft", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_TONE_MAP);
+    g_assert_cmpint(value, ==, 1);
+    g_assert_true(xgrid_setting_parse("present.tone-map=clip", &key, &value));
+    g_assert_cmpint(value, ==, 0);
+    g_assert_false(xgrid_setting_parse("present.tone-map=hable", &key, &value));
 
     g_assert_false(xgrid_setting_parse("unknown=1", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter=bogus", &key, &value));

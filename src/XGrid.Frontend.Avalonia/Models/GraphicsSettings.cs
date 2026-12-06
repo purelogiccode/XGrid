@@ -69,6 +69,15 @@ public sealed class GraphicsSettings
     /// <summary>Gets or sets the HDR peak-white level in nits.</summary>
     public int HdrPeakNits { get; set; } = 1000;
 
+    /// <summary>HDR tone-map key that clips highlights at the peak level.</summary>
+    public const string ToneMapClip = "clip";
+
+    /// <summary>HDR tone-map key that rolls highlights off below the peak level.</summary>
+    public const string ToneMapSoft = "soft";
+
+    /// <summary>Gets or sets the HDR tone-map (<c>clip</c> or <c>soft</c>).</summary>
+    public string HdrToneMap { get; set; } = ToneMapClip;
+
     /// <summary>Gets or sets the internal surface scale (1-8).</summary>
     public int SurfaceScale { get; set; } = 1;
 
@@ -156,6 +165,7 @@ public sealed class GraphicsSettings
             HdrFormat = HdrFormat,
             HdrPaperWhiteNits = HdrPaperWhiteNits,
             HdrPeakNits = HdrPeakNits,
+            HdrToneMap = HdrToneMap,
             SurfaceScale = SurfaceScale,
             Brightness = Brightness,
             Contrast = Contrast,
@@ -200,6 +210,9 @@ public sealed class GraphicsSettings
         HdrPaperWhiteNits = Math.Clamp(HdrPaperWhiteNits, 100, 1000);
         HdrPeakNits = Math.Clamp(HdrPeakNits, 400, 4000);
         HdrPeakNits = Math.Max(HdrPeakNits, HdrPaperWhiteNits);
+        HdrToneMap = string.Equals(HdrToneMap, ToneMapSoft, StringComparison.OrdinalIgnoreCase)
+            ? ToneMapSoft
+            : ToneMapClip;
         SurfaceScale = Math.Clamp(SurfaceScale, 1, 8);
         Brightness = Math.Clamp(Brightness, ColorAdjustMin, ColorAdjustMax);
         Contrast = Math.Clamp(Contrast, ColorAdjustMin, ColorAdjustMax);

@@ -232,6 +232,7 @@ public sealed class InputSettingsTests
             HdrPaperWhiteNits = 5000,
             HdrPeakNits = 100,
             HdrFormat = "dolby",
+            HdrToneMap = "hable",
         };
 
         graphics.Normalize();
@@ -239,10 +240,13 @@ public sealed class InputSettingsTests
         Assert.Equal(1000, graphics.HdrPaperWhiteNits);
         Assert.Equal(1000, graphics.HdrPeakNits);
         Assert.Equal(GraphicsSettings.HdrFormatHdr10, graphics.HdrFormat);
+        Assert.Equal(GraphicsSettings.ToneMapClip, graphics.HdrToneMap);
 
         graphics.HdrFormat = GraphicsSettings.HdrFormatScRgb;
+        graphics.HdrToneMap = GraphicsSettings.ToneMapSoft;
         graphics.Normalize();
         Assert.Equal(GraphicsSettings.HdrFormatScRgb, graphics.HdrFormat);
+        Assert.Equal(GraphicsSettings.ToneMapSoft, graphics.HdrToneMap);
     }
 
     [Fact]

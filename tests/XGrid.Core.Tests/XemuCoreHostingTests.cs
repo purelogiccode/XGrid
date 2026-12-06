@@ -146,6 +146,7 @@ public sealed class XemuCoreHostingTests : IDisposable
                 "-xgrid-config", "present.hdr-mode=2",
                 "-xgrid-config", "present.paper-white=300",
                 "-xgrid-config", "present.peak-white=1500",
+                "-xgrid-config", "present.tone-map=soft",
             ],
             XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
             {
@@ -154,6 +155,7 @@ public sealed class XemuCoreHostingTests : IDisposable
                 HdrFormat = "scrg",
                 HdrPaperWhiteNits = 300,
                 HdrPeakNits = 1500,
+                HdrToneMap = "soft",
             }));
 
         Assert.Empty(XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings

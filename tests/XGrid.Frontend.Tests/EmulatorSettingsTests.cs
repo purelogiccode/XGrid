@@ -237,6 +237,7 @@ public sealed class EmulatorSettingsTests
             HdrFormat = GraphicsSettings.HdrFormatScRgb,
             HdrPaperWhiteNits = 300,
             HdrPeakNits = 1500,
+            HdrToneMap = GraphicsSettings.ToneMapSoft,
         };
 
         GraphicsSettings copy = graphics.Clone();
@@ -251,6 +252,7 @@ public sealed class EmulatorSettingsTests
         Assert.Equal(GraphicsSettings.HdrFormatScRgb, copy.HdrFormat);
         Assert.Equal(300, copy.HdrPaperWhiteNits);
         Assert.Equal(1500, copy.HdrPeakNits);
+        Assert.Equal(GraphicsSettings.ToneMapSoft, copy.HdrToneMap);
     }
 
     [Fact]

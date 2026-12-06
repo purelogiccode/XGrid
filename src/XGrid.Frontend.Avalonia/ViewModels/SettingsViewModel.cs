@@ -717,6 +717,13 @@ public sealed partial class SettingsViewModel : PageViewModel
         new KeyedOption("2000", "2000 nits"),
     ];
 
+    /// <summary>Gets the HDR highlight tone-map choices.</summary>
+    public IReadOnlyList<KeyedOption> HdrToneMapOptions { get; } =
+    [
+        new KeyedOption(GraphicsSettings.ToneMapClip, "Clip at peak"),
+        new KeyedOption(GraphicsSettings.ToneMapSoft, "Soft roll-off"),
+    ];
+
     [ObservableProperty]
     private bool _graphicsHdr;
 
@@ -734,6 +741,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private KeyedOption? _selectedHdrPeak;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedHdrToneMap;
 
     [ObservableProperty]
     private KeyedOption? _selectedFrameRateLimit;
@@ -1491,6 +1501,12 @@ public sealed partial class SettingsViewModel : PageViewModel
                 settings.Graphics.HdrPeakNits.ToString(CultureInfo.InvariantCulture),
                 StringComparison.Ordinal))
             ?? HdrPeakOptions[1];
+        SelectedHdrToneMap = HdrToneMapOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Graphics.HdrToneMap,
+                StringComparison.OrdinalIgnoreCase))
+            ?? HdrToneMapOptions[0];
         SelectedFrameRateLimit = FrameRateLimitOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
@@ -1942,6 +1958,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 out int peakWhite)
                 ? peakWhite
                 : 1000,
+            HdrToneMap = SelectedHdrToneMap?.Key ?? GraphicsSettings.ToneMapClip,
             FrameRateLimit = int.TryParse(
                 SelectedFrameRateLimit?.Key,
                 NumberStyles.Integer,

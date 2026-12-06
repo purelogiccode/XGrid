@@ -82,6 +82,9 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_PEAK_WHITE] = {
         "present.peak-white", "XGRID_PRESENT_PEAK_WHITE", 400, 4000, 1000,
     },
+    [XGRID_SETTING_PRESENT_TONE_MAP] = {
+        "present.tone-map", "XGRID_PRESENT_TONE_MAP", 0, 1, 0,
+    },
 };
 
 static const char *const g_filter_names[] = {
@@ -97,6 +100,10 @@ static const char *const g_present_mode_names[] = {
 
 static const char *const g_hdr_mode_names[] = {
     "off", "hdr10", "scrg",
+};
+
+static const char *const g_tone_map_names[] = {
+    "clip", "soft",
 };
 
 typedef struct XGridSettingLayer {
@@ -243,6 +250,18 @@ static bool xgrid_setting_parse_hdr_mode(const char *text, int *value)
     return false;
 }
 
+static bool xgrid_setting_parse_tone_map(const char *text, int *value)
+{
+    for (size_t i = 0; i < G_N_ELEMENTS(g_tone_map_names); i++) {
+        if (g_ascii_strcasecmp(text, g_tone_map_names[i]) == 0) {
+            *value = (int)i;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
                                int *value)
 {
@@ -267,6 +286,10 @@ bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
         }
     } else if (key == XGRID_SETTING_PRESENT_HDR_MODE) {
         if (xgrid_setting_parse_hdr_mode(text, value)) {
+            return true;
+        }
+    } else if (key == XGRID_SETTING_PRESENT_TONE_MAP) {
+        if (xgrid_setting_parse_tone_map(text, value)) {
             return true;
         }
     } else if (xgrid_setting_is_bool(key)) {

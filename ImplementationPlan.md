@@ -9,9 +9,11 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus:** the in-process cleanup, win-x64 capture benchmark
 > baseline, native hardening gates, compile-time measurement, automatic
-> renderer choice, encode worker and WASAPI low-latency path are in. The async
-> compile queue is deferred by the sub-millisecond measurements. Next: HDR/VRR;
-> Vulkan-default stays blocked on B11/B12. E3, B11/B12 and H2/H4 remain open.
+> renderer choice, encode worker, WASAPI low-latency path and HDR/VRR
+> presentation are in. The async compile queue is deferred by the
+> sub-millisecond measurements. Next: E3 media probes; HDR/VRR visual
+> calibration stays on the hardware review. Vulkan-default stays blocked on
+> B11/B12. E3, B11/B12 and H2/H4 remain open.
 
 ## 0. How the product is put together
 
@@ -432,14 +434,15 @@ Vulkan validation is clean. Visual colour calibration on an HDR display remains
 a hardware review.
 
 **Status:** `[~]` explicit presentation modes, HDR10/scRGB output with a safe SDR
-fallback, the refresh-rate readout, present-wait VRR pacing and the ten-title
-format matrix are in; visual colour calibration and a soft tone-map remain.
+fallback, the refresh-rate readout, present-wait VRR pacing, clip/soft
+tone-mapping and the ten-title format matrix are in; visual colour calibration
+remains.
 
 **Work.**
 
-1. [~] Add display settings: HDR mode (off, HDR10, scRGB), paper-white nits, peak
+1. [x] Add display settings: HDR mode (off, HDR10, scRGB), paper-white nits, peak
    nits, tone-map and present mode (vsync, mailbox, immediate, VRR). HDR10,
-   scRGB, paper/peak and the present mode are in; a soft tone-map remains.
+   scRGB, paper/peak, clip/soft tone-mapping and the present mode are in.
 2. [x] Vulkan: query `VK_EXT_swapchain_colorspace`, select HDR10 ST2084 or extended
    sRGB linear, create a 10-bit or 16-bit swapchain and tone-map in the final
    blit. Fall back to SDR when the surface/format is unavailable.
@@ -685,8 +688,9 @@ Remaining work:
 - [ ] **Vulkan default** (§3.3).
 - [ ] **Async pipeline compilation** (§3.4).
 - [~] **HDR and VRR** (§3.5): explicit presentation modes, HDR10/scRGB output
-  with paper/peak controls, the refresh-rate readout, present-wait VRR pacing
-  and the ten-title format matrix are in; visual colour calibration remains.
+  with paper/peak controls and clip/soft tone-mapping, the refresh-rate readout,
+  present-wait VRR pacing and the ten-title format matrix are in; visual colour
+  calibration remains.
 
 Do not advertise Vulkan as a fully independent backend until the macOS
 portability gaps and the deterministic parity scene pass.
