@@ -591,7 +591,12 @@ pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames
 ```
 
 The recorded deterministic scene is **4x4 Evo 2 (USA)** at guest frame **600**
-(the loading screen): the GL and Vulkan captures are byte-identical. Record a
+(the loading screen): the GL and Vulkan captures are byte-identical on the
+reference host. On a different GPU/host use `-SkipAnchors`; a persistent
+Vulkan-only difference on the same host is a renderer finding, not an anchor
+problem. The HomePC RTX 4070 host currently shows that finding (GL matches the
+anchor, Vulkan varies dark/black), so the 4x4 parity scene remains open there
+while the xgu 2D scene passes. Record a
 new scene with `-UpdateAnchors`; the script writes the per-backend SHA-256 to
 `scripts/frame-parity-anchors.json`. A later run of the same scene and platform
 then fails if either renderer's picture changed, even when both backends change

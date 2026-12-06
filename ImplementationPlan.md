@@ -209,8 +209,12 @@ Open checkpoints:
 
 - **B4/B5/B8/B11/B12.** Vulkan is the product path on Windows, Linux X11 and
   Wayland; macOS presents VGA/2D through MoltenVK but the 3D path still waits on
-  the 96-sampler cap. The fixed GL/Vulkan scene is byte-identical on Windows;
-  Linux and macOS anchors remain.
+  the 96-sampler cap. The fixed GL/Vulkan scene is byte-identical on the
+  reference Windows host; Linux and macOS anchors remain. A 4x4 Evo 2 @600
+  guest-frame capture on the HomePC RTX 4070 host matches the GL anchor but
+  varies between Vulkan runs (dark/black) and needs a dedicated
+  screenshot/display-image handoff investigation; the xgu 2D scene stays
+  byte-identical.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
   A machine-less media service (`-media-service`, the same binary and control
