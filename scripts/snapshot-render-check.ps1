@@ -14,6 +14,7 @@
 #   pwsh -File scripts/snapshot-render-check.ps1
 #   pwsh -File scripts/snapshot-render-check.ps1 -Renderer VULKAN
 #   pwsh -File scripts/snapshot-render-check.ps1 -Disc 'D:\Games\Halo.iso' -BootSeconds 30
+#   pwsh -File scripts/snapshot-render-check.ps1 -CoreConfig 'present.hdr-mode=1;present.paper-white=200'
 param(
     [string]$Disc = 'data/test-samples/corpus/xgu-distance_fog_ffp.iso',
     [ValidateSet('OPENGL', 'VULKAN')]
@@ -24,7 +25,10 @@ param(
     [string]$WorkDir = 'wt-data/snapshot-render',
     [double]$MaxMeanDifference = 1.0,
     [int]$MaxPeakDifference = 2,
-    [double]$MaxChangedPercent = 0.5
+    [double]$MaxChangedPercent = 0.5,
+    [string]$CoreConfig = '',
+    [switch]$SkipSnapshot,
+    [switch]$ShowWindow
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -114,9 +118,23 @@ $env:XGRID_CONTROL_TOKEN = $token
 $env:XGRID_DISABLE_STATISTICS = '1'
 $env:XGRID_DISABLE_UPDATE_CHECK = '1'
 Remove-Item $portFile -Force -ErrorAction SilentlyContinue
-$process = Start-Process -FilePath $core `
-    -ArgumentList @('-config_path', $configPath, '--audio', 'none') `
-    -PassThru -WindowStyle Minimized
+$coreArguments = @('-config_path', $configPath, '--audio', 'none')
+foreach ($setting in ($CoreConfig -split ';' | Where-Object { $_ })) {
+    $coreArguments += @('-xgrid-config', $setting)
+}
+$coreStdout = Join-Path $work 'core.stdout.log'
+$coreStderr = Join-Path $work 'core.stderr.log'
+$startArgs = @{
+    FilePath = $core
+    ArgumentList = $coreArguments
+    PassThru = $true
+    RedirectStandardOutput = $coreStdout
+    RedirectStandardError = $coreStderr
+}
+if (-not $ShowWindow) {
+    $startArgs.WindowStyle = 'Minimized'
+}
+$process = Start-Process @startArgs
 $client = $null
 $reader = $null
 $writer = $null
@@ -124,7 +142,8 @@ try {
     $deadline = (Get-Date).AddSeconds(90)
     while (-not (Test-Path $portFile) -and (Get-Date) -lt $deadline) {
         if ($process.HasExited) {
-            throw "The core exited while starting (exit $($process.ExitCode))."
+            $detail = Get-Content $coreStderr -Tail 20 -ErrorAction SilentlyContinue
+            throw "The core exited while starting (exit $($process.ExitCode)).`n$($detail -join "`n")"
         }
         Start-Sleep -Milliseconds 250
     }
@@ -205,16 +224,18 @@ try {
 
     Start-Sleep -Seconds $BootSeconds
     Capture 'before.png'
-    StartSnapshot 'SAVE' 'snapshot-render'
-    StartSnapshot 'LOAD' 'snapshot-render'
-    Start-Sleep -Seconds 2
-    $null = Send 'PAUSE 1'
-    Start-Sleep -Milliseconds 500
-    $null = Send 'STEP'
-    Start-Sleep -Seconds 1
-    $null = Send 'PAUSE 1'
-    Start-Sleep -Milliseconds 500
-    Capture 'after.png'
+    if (-not $SkipSnapshot) {
+        StartSnapshot 'SAVE' 'snapshot-render'
+        StartSnapshot 'LOAD' 'snapshot-render'
+        Start-Sleep -Seconds 2
+        $null = Send 'PAUSE 1'
+        Start-Sleep -Milliseconds 500
+        $null = Send 'STEP'
+        Start-Sleep -Seconds 1
+        $null = Send 'PAUSE 1'
+        Start-Sleep -Milliseconds 500
+        Capture 'after.png'
+    }
 }
 finally {
     try { if ($null -ne $writer) { $writer.WriteLine('STOP') } } catch { }
@@ -233,6 +254,12 @@ finally {
 $before = Join-Path $work 'before.png'
 $after = Join-Path $work 'after.png'
 $beforeHash = (Get-FileHash $before -Algorithm SHA256).Hash
+if ($SkipSnapshot) {
+    Write-Output "renderer: $Renderer"
+    Write-Output "before: sha256=$beforeHash"
+    Write-Output 'RESULT: PASS (captured the still picture; snapshot check skipped)'
+    exit 0
+}
 $afterHash = (Get-FileHash $after -Algorithm SHA256).Hash
 Write-Output "renderer: $Renderer"
 Write-Output "before: sha256=$beforeHash"

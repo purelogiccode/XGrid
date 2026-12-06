@@ -215,7 +215,9 @@ Open checkpoints:
   guest-frame capture on the HomePC RTX 4070 host matches the GL anchor but
   varies between Vulkan runs (dark/black) and needs a dedicated
   screenshot/display-image handoff investigation; the xgu 2D scene stays
-  byte-identical.
+  byte-identical. With a visible Vulkan swapchain, the same host can return
+  `VK_ERROR_DEVICE_LOST` when the xgu sample reconfigures its display; the HDR
+  presentation check captures before that point.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
   A machine-less media service (`-media-service`, the same binary and control
@@ -445,13 +447,14 @@ and is reported in `STATS` together with the active presentation and HDR modes.
 VRR uses `VK_KHR_present_wait`/`present_id` when available to keep two frames in
 flight, with a bounded timeout and driver-paced fallback. HDR10 and scRGB
 swapchains reached the display and passed recording checks on ten titles each;
-Vulkan validation is clean. Visual colour calibration on an HDR display remains
-a hardware review.
+Vulkan validation is clean. The automated HDR presentation check now requires
+the requested HDR10/scRGB swapchain and byte-identical SDR captures on the HDR
+host; final visual colour accuracy remains a display review.
 
 **Status:** `[~]` explicit presentation modes, HDR10/scRGB output with a safe SDR
 fallback, the refresh-rate readout, present-wait VRR pacing, clip/soft
-tone-mapping and the ten-title format matrix are in; visual colour calibration
-remains.
+tone-mapping, the ten-title format matrix and automated mode/SDR-capture parity
+are in; visual colour calibration remains.
 
 **Work.**
 
@@ -471,6 +474,9 @@ remains.
 5. [x] Shell: capability probe, settings UI, safe-mode fallback and docs. The
    Settings page reports the primary display's HDR support and Windows HDR
    state; the core still probes the surface at launch.
+6. [x] Automated HDR presentation check: require the requested HDR10/scRGB
+   swapchain and byte-identical SDR captures on the HDR host. Visual colour
+   accuracy with a colorimeter remains the manual step.
 
 **Acceptance.** HDR10 output is correct on a capable display; SDR captures are
 unchanged; VRR presents without tearing or judder; an unsupported device falls

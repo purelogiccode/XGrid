@@ -574,8 +574,23 @@ scrg` on ten titles each:
 Both formats reached the expected swapchain (`hdr=1` on
 `A2B10G10R10_UNORM_PACK32`, `hdr=2` on `R16G16B16A16_SFLOAT`) and produced a
 video, audio and screenshot. `scripts/vulkan-validation-check.ps1 -HdrMode
-hdr10|scrg` and `-PresentMode vrr` are clean. Pixel-level colour calibration on
-the HDR display is still a manual review.
+hdr10|scrg` and `-PresentMode vrr` are clean.
+
+`scripts/hdr-presentation-check.ps1` automates the display-side part of the
+matrix on the HDR host. It runs the still sample in SDR, HDR10 and scRGB with a
+visible Vulkan swapchain, requires the core log to report the requested
+`hdr=0|1|2` (a silent fallback fails) and requires the core-owned captures to
+be byte-identical:
+
+```powershell
+pwsh -File scripts/hdr-presentation-check.ps1
+```
+
+It captures at 3 s, before the still sample's display reconfiguration; on the
+RTX 4070 host a visible Vulkan swapchain can lose the device when that
+reconfiguration runs. This proves mode selection and SDR capture stability, not
+the final panel colour. Visual colour accuracy with a colorimeter remains the
+manual review.
 
 `scripts/frame-parity-check.ps1` compares a fixed scene between OpenGL and
 Vulkan. It runs both renderers with `--guest-frames`, captures the core's final
@@ -687,6 +702,10 @@ pwsh -File scripts/snapshot-render-check.ps1 -Renderer VULKAN
 
 Both renderers currently produce the same SHA-256 before and after the load. The
 check uses the core's own screenshot path; the shell never reads a frame.
+`-CoreConfig 'key=value;key=value'` adds core launch settings for the run,
+`-SkipSnapshot` stops after the pre-save capture, and `-ShowWindow` keeps the
+core window visible so a Vulkan swapchain is created. The HDR check uses all
+three options.
 
 `scripts/render-parity-check.ps1` wraps that harness into a deterministic
 OpenGL/Vulkan picture comparison. It runs the same still 3D sample through both
