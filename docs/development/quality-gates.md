@@ -581,8 +581,9 @@ hdr10|scrg` and `-PresentMode vrr` are clean.
 `scripts/hdr-presentation-check.ps1` automates the display-side part of the
 matrix on the HDR host. It runs the still sample in SDR, HDR10 and scRGB with a
 visible Vulkan swapchain, requires the core log to report the requested
-`hdr=0|1|2` (a silent fallback fails) and requires the core-owned captures to
-be byte-identical:
+`hdr=0|1|2` and the matching HDR swapchain format (HDR10 `A2B10G10R10`/
+`A2R10G10B10` or scRGB `RGBA16F`), and requires the core-owned captures to be
+byte-identical:
 
 ```powershell
 pwsh -File scripts/hdr-presentation-check.ps1

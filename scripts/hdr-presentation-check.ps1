@@ -50,9 +50,9 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $workRelative = [IO.Path]::GetRelativePath($root, $work)
 
 $modes = @(
-    [pscustomobject]@{ Name = 'sdr'; Code = 0 },
-    [pscustomobject]@{ Name = 'hdr10'; Code = 1 },
-    [pscustomobject]@{ Name = 'scrg'; Code = 2 }
+    [pscustomobject]@{ Name = 'sdr'; Code = 0; Formats = @() },
+    [pscustomobject]@{ Name = 'hdr10'; Code = 1; Formats = @(62, 64) },
+    [pscustomobject]@{ Name = 'scrg'; Code = 2; Formats = @(97) }
 )
 $results = @()
 
@@ -93,6 +93,16 @@ foreach ($mode in $modes) {
             "$($mode.Code).`n$($tail -join "`n")")
     }
 
+    $formatMatch = [regex]::Match($swapchain.Line, 'format=(\d+)')
+    if (-not $formatMatch.Success) {
+        throw "The $($mode.Name) run did not report a swapchain format."
+    }
+    $actualFormat = [int]$formatMatch.Groups[1].Value
+    if ($mode.Formats.Count -gt 0 -and $actualFormat -notin $mode.Formats) {
+        throw ("The $($mode.Name) run selected swapchain format $actualFormat, " +
+            "expected one of $($mode.Formats -join ', ').")
+    }
+
     $picture = Join-Path $work (Join-Path $mode.Name 'before.png')
     if (-not (Test-Path -LiteralPath $picture)) {
         throw "The $($mode.Name) run did not capture before.png."
@@ -100,6 +110,7 @@ foreach ($mode in $modes) {
     $results += [pscustomobject]@{
         Mode = $mode.Name
         Hdr = $actualMode
+        Format = $actualFormat
         Swapchain = $swapchain.Line.Trim()
         Sha256 = (Get-FileHash -LiteralPath $picture -Algorithm SHA256).Hash
     }
@@ -111,7 +122,8 @@ foreach ($mode in $modes) {
 $reference = $results[0].Sha256
 $mismatch = @($results | Where-Object { $_.Sha256 -ne $reference })
 foreach ($result in $results) {
-    Write-Output ("{0,-6} hdr={1} sha256={2}" -f $result.Mode, $result.Hdr, $result.Sha256)
+    Write-Output ("{0,-6} hdr={1} format={2} sha256={3}" -f
+        $result.Mode, $result.Hdr, $result.Format, $result.Sha256)
 }
 if ($mismatch.Count -gt 0) {
     Write-Output 'RESULT: FAIL (the SDR capture changed when HDR output was enabled)'
