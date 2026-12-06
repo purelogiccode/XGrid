@@ -1,0 +1,50 @@
+diff --git a/xemu/hw/xbox/nv2a/pgraph/pgraph.c b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+index 70281a98..84710bdf 100644
+--- a/xemu/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/xemu/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -22,6 +22,7 @@
+ #include <math.h>
+ 
+ #include "hw/xbox/nv2a/nv2a_int.h"
++#include "qemu/atomic128.h"
+ #include "ui/xemu-notifications.h"
+ #include "ui/xemu-settings.h"
+ #include "xgrid-core/context/xgrid-context.h"
+@@ -3249,7 +3250,7 @@ void pgraph_write_zpass_pixel_cnt_report(NV2AState *d, uint32_t parameter,
+     PGRAPHState *pg = &d->pgraph;
+ 
+     uint64_t timestamp = 0x0011223344556677; /* FIXME: Update timestamp?! */
+-    uint32_t done = 0; // FIXME: Check
++    uint32_t done = 1;
+ 
+     hwaddr report_dma_len;
+     uint8_t *report_data =
+@@ -3259,9 +3260,25 @@ void pgraph_write_zpass_pixel_cnt_report(NV2AState *d, uint32_t parameter,
+     assert(offset < report_dma_len);
+     report_data += offset;
+ 
+-    stq_le_p((uint64_t *)&report_data[0], timestamp);
+-    stl_le_p((uint32_t *)&report_data[8], result);
+-    stl_le_p((uint32_t *)&report_data[12], done);
++    /*
++     * Publish timestamp, count and done as one value when the report block is
++     * aligned and the host can store 16 bytes atomically. The guest polls the
++     * block, so it must never observe a new timestamp with an old count or a
++     * cleared done flag. Fall back to the three little-endian stores.
++     */
++#if !HOST_BIG_ENDIAN && defined(HAVE_ATOMIC128_RW)
++    if (((uintptr_t)report_data & 15) == 0) {
++        Int128 value;
++        value = int128_make128(timestamp,
++                               ((uint64_t)done << 32) | result);
++        atomic16_set((Int128 *)report_data, value);
++    } else
++#endif
++    {
++        stq_le_p((uint64_t *)&report_data[0], timestamp);
++        stl_le_p((uint32_t *)&report_data[8], result);
++        stl_le_p((uint32_t *)&report_data[12], done);
++    }
+ 
+     NV2A_DPRINTF("Report result %d @%" HWADDR_PRIx, result, offset);
+ }

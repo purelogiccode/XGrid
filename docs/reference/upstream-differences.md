@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0141`; 135 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0142`; 136 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 135 |
+| Patch files in the current record | 136 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -175,8 +175,9 @@ read the current location from the map at the end of this page.
 | `0139-gl-uniform-cache.patch` | Skip unchanged OpenGL uniform uploads with a per-binding value cache | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c` |
 | `0140-deferred-zpass-reports.patch` | Retire OpenGL ZPASS reports only when the query result is available, poll the FIFO while one is pending, drain before a snapshot save and discard stale reports on load | `pfifo.c`, `pgraph/pgraph.c`, `pgraph/pgraph.h`, `pgraph/gl/renderer.c`, `pgraph/gl/renderer.h`, `pgraph/gl/reports.c`, `pgraph/gl/surface.c`, `pgraph/null/renderer.c`, `pgraph/vk/renderer.h`, `pgraph/vk/reports.c` |
 | `0141-texture-stage-pruning.patch` | Bind only texture stages whose shader mode samples a texture | `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c` |
+| `0142-zpass-report-write.patch` | Publish the ZPASS report block with one 16-byte store and set its done flag | `hw/xbox/nv2a/pgraph/pgraph.c` |
 
-Later patch records 0056-0141 are kept in the same directory; this table is
+Later patch records 0056-0142 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

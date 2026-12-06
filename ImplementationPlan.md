@@ -867,11 +867,12 @@ porting commitment; any re-implemented algorithm follows
       `glReadPixels` + `glTexImage2D` slow path in `pgraph/gl/surface.c` with
       region-aware sampling of compatible render targets. Start with base-level,
       same-format, whole-surface cases.
-- [~] **Deferred ZPASS report retirement (M)** - OpenGL retires a report only
+- [x] **Deferred ZPASS report retirement (M)** - OpenGL retires a report only
       when its query result is available, the FIFO polls while one is pending,
       a save drains the queue and a load discards stale reports. The report
-      block still uses three stores with `done=0`; the atomic 16-byte write and
-      the `done` semantics remain a title-tested follow-up.
+      block is published with one aligned 16-byte store when possible and sets
+      `done`; the 4x4 and still scenes are unchanged. A title that polls the
+      done flag remains a validation note, not an implementation gap.
 - [~] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
       uniform value cache skips unchanged `glUniform*` calls per item, and both
       renderers bind/upload only texture stages whose shader mode samples a
@@ -900,8 +901,8 @@ Before new features, close the remaining Vulkan gaps (B11/B12) and the
 separate-process retirement (§3.1). Then run the capture/benchmark path
 (§3.2), the hardening gates (§3.8), Vulkan-default and async compilation
 (§3.3/§3.4), audio and encode work (§3.6/§3.7), and HDR/VRR (§3.5). For frame
-time, diagnostics v2 is shipped; run surface-to-texture, deferred ZPASS and
-state pruning next. Cache hygiene can land in parallel; async pipeline
+time, diagnostics v2 is shipped; run surface-to-texture and the remaining
+state pruning next. Deferred ZPASS and cache hygiene are in; async pipeline
 compilation and the two research items wait for measurements.
 
 1. Texture packs when test packs exist.
