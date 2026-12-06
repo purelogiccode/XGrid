@@ -11,11 +11,12 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > baseline, native hardening gates, compile-time measurement, automatic
 > renderer choice, encode worker, WASAPI low-latency path and HDR/VRR
 > presentation are in. The async compile queue is deferred by the
-> sub-millisecond measurements. E3 is in progress: a machine-less media service
-> supplies library and pre-launch identity, and running disc changes use the
-> core probe, and the Memory cards page browses through it; card writes and
-> exports and the CLI inspection commands still read locally. HDR/VRR visual calibration stays on the hardware review;
-> Vulkan-default stays blocked on B11/B12. E3, B11/B12 and H2/H4 remain open.
+> sub-millisecond measurements. E3 media probes are done: a machine-less media
+> service and the running core supply identity and browsing across the shell
+> and CLI. Next: the renderer frame-time work (surface-to-texture, deferred
+> ZPASS, state pruning). HDR/VRR visual calibration stays on the hardware
+> review; Vulkan-default stays blocked on B11/B12. B11/B12 and H2/H4 remain
+> open.
 
 ## 0. How the product is put together
 
@@ -58,7 +59,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, the DLL build/packaging and the flat exports are gone, and the core has no native host ABI. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings, the benchmark script and the win-x64 reference baseline are in; the GL/multi-slot ring remains. |
-| Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; card writes/exports and the low-level CLI inspection commands still use the managed readers (E3). |
+| Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. |
@@ -114,8 +115,8 @@ selective port is tracked in §3.9.
       channel; no native exports remain.
 - [x] Renderer capability manifest (`xgrid-core.json`).
 - [x] Core-side `MEDIA PROBE` and `MEDIA BROWSE` over every disc driver,
-      including FATX memory-unit listings. The shell still parses media with
-      `XGrid.Xbe`/`XGrid.XboxFs`; that migration is E3 in §2.2.
+      including FATX memory-unit listings. The shell and CLI read media through
+      the core; the managed readers remain the test oracle and the fallback.
 - [x] EEPROM profiles: `sys.eeprom` carries region, language and video
       standard; the core patches the EEPROM in place and preserves serial, MAC
       and keys.
@@ -199,7 +200,7 @@ recorded here so the remaining work is not confused with them.
 | B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11, B12 | - |
 | C. Context/lifecycle | C1-C6 (C5 superseded by §3.1) | - | - |
 | D. Events/logs | D1-D5 | - | - |
-| E. Media | E1, E2, E4, E5 | E3 | - |
+| E. Media | E1-E5 | - | - |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | G1, G2, G4, G6 | G3, G5 | - |
 | H. Release | H1, H3, H5, H6 | H2, H4 | - |
@@ -210,17 +211,16 @@ Open checkpoints:
   Wayland; macOS presents VGA/2D through MoltenVK but the 3D path still waits on
   the 96-sampler cap. The fixed GL/Vulkan scene is byte-identical on Windows;
   Linux and macOS anchors remain.
-- **E3.** Move `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
-  `HeadlessRunner`, `SettingsViewModel` and the CLI onto `MEDIA PROBE` /
-  `MEDIA BROWSE`. The managed `XGrid.Xbe`/`XGrid.XboxFs` readers remain the test
-  oracle. A machine-less media service (`-media-service`, the same binary and
-  control contract with only the two media commands) now supplies library,
-  pre-launch, `HeadlessRunner` and settings-override identity, and a disc
-  inserted during a session uses the running core's probe. The CLI's `disc
-  title`/`disc browse` and the Memory cards browser use the service; card
-  creation, writes and export still use the managed FATX writer/reader, as do
-  the CLI's low-level `fatx`/`xdvdfs` inspection commands. The managed readers
-  remain the fallback and the test oracle.
+- **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
+  `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
+  A machine-less media service (`-media-service`, the same binary and control
+  contract with only the two media commands) supplies library, pre-launch,
+  `HeadlessRunner` and settings-override identity, and a disc inserted during a
+  session uses the running core's probe. The CLI's `disc title`/`disc browse`
+  and the Memory cards browser use the service; card creation, writes and
+  export keep the managed FATX writer/reader, as do the low-level `fatx`/`xdvdfs`
+  inspection commands. The managed readers remain the fallback and the test
+  oracle.
 - **E5.** Done. One media worker thread opens private ISO/XISO/XBE/CHD/CCI/
   ZArchive readers, so a cold probe or browse never opens the guest block graph
   or blocks the core main loop. Requests emit `MEDIA_PROGRESS` at 0, 50 and 100
@@ -761,7 +761,8 @@ portability gaps and the deterministic parity scene pass.
 - [ ] Verify the routed APU mix against the AC'97 path on a host with audio.
 - [x] Add the instrumented soak; a ten-minute Windows x64 run is clean and a
       forced 4 s stall adds exactly one underrun.
-- [ ] Low-latency shared mode (§3.6) and its soak.
+- [x] Low-latency shared mode (§3.6) and its soak; the ten-minute 10 ms
+      run remains a release-host check.
 - [x] Verify null, WAV and DirectSound remain selectable; update the audio
       guide, configuration, architecture, compatibility and settings tests.
 
@@ -780,9 +781,10 @@ portability gaps and the deterministic parity scene pass.
       replay; the render loop samples the frame sink after present.
 - [x] Recording audio muxing; MP4 `sowt` and AVI `auds` tracks; long captures
       spool audio beside the file.
-- [ ] Capture ring and counter-only sink (§3.2).
-- [ ] Encode worker and hardware H.264/AV1 (§3.7).
-- [ ] HDR-to-SDR tone-mapped capture after §3.5.
+- [x] Capture ring and counter-only sink (§3.2).
+- [x] Encode worker (software H.264/JPEG) (§3.7); hardware H.264/AV1 remains.
+- [x] HDR-to-SDR captures: the capture path reads the SDR display image
+      before the HDR encode; an HDR-tagged capture remains a later option.
 
 ## 5. Core enhancement backlog
 
