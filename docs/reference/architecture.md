@@ -432,6 +432,7 @@ The core build scripts (`scripts/build-native-xemu.ps1` on Windows and
 {
   "core": "xgrid",
   "version": "0.8.139",
+  "build": "0123456789ab",
   "renderers": ["OPENGL", "VULKAN", "NULL"],
   "audioDrivers": ["wasapi", "dsound", "none"]
 }

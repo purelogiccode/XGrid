@@ -176,6 +176,7 @@ $version = if (Test-Path (Join-Path $tree 'XEMU_VERSION')) {
     (Get-Content (Join-Path $tree 'XEMU_VERSION') -TotalCount 1).Trim()
 }
 else { '' }
+$build = (git -C $root rev-parse HEAD 2>$null)
 $renderers = @()
 $rendererProbeOut = Join-Path $root 'wt-data/renderers.txt'
 $rendererProbeErr = Join-Path $root 'wt-data/renderers-err.txt'
@@ -226,6 +227,7 @@ if ($audioDrivers.Count -eq 0) {
 [ordered]@{
     core = 'xgrid'
     version = $version
+    build = $(if ([string]::IsNullOrWhiteSpace($build)) { 'unknown' } else { $build })
     renderers = $renderers
     audioDrivers = $audioDrivers
 } |

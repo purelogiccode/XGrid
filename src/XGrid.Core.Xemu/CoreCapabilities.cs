@@ -31,9 +31,10 @@ public sealed class CoreCapabilities
     /// <summary>Renderer key that selects Vulkan when the build has it.</summary>
     public const string RendererAuto = "AUTO";
 
-    private CoreCapabilities(string version, IReadOnlyList<string> renderers, IReadOnlyList<string> audioDrivers)
+    private CoreCapabilities(string version, string build, IReadOnlyList<string> renderers, IReadOnlyList<string> audioDrivers)
     {
         Version = version;
+        Build = build;
         Renderers = renderers;
         AudioDrivers = audioDrivers;
         SupportsVulkan = renderers.Contains(RendererVulkan, StringComparer.OrdinalIgnoreCase);
@@ -41,6 +42,9 @@ public sealed class CoreCapabilities
 
     /// <summary>Gets the emulator version the manifest describes.</summary>
     public string Version { get; }
+
+    /// <summary>Gets the source commit the core was built from, or an empty string.</summary>
+    public string Build { get; }
 
     /// <summary>Gets the renderer keys the build compiled in.</summary>
     public IReadOnlyList<string> Renderers { get; }
@@ -105,6 +109,10 @@ public sealed class CoreCapabilities
                 && versionElement.ValueKind == JsonValueKind.String
                     ? versionElement.GetString() ?? string.Empty
                     : string.Empty;
+            string build = root.TryGetProperty("build", out JsonElement buildElement)
+                && buildElement.ValueKind == JsonValueKind.String
+                    ? buildElement.GetString() ?? string.Empty
+                    : string.Empty;
 
             var renderers = new List<string>();
             if (root.TryGetProperty("renderers", out JsonElement rendererElement)
@@ -132,7 +140,7 @@ public sealed class CoreCapabilities
                 }
             }
 
-            return new CoreCapabilities(version, renderers, audioDrivers);
+            return new CoreCapabilities(version, build, renderers, audioDrivers);
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {

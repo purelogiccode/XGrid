@@ -138,8 +138,9 @@ if [ -z "$audio_drivers" ]; then
 fi
 audio_json=$(printf '%s\n' "$audio_drivers" | sed 's/.*/"&"/' | paste -sd, -)
 version=$(head -n 1 XEMU_VERSION | tr -d '\r')
-printf '{\n  "core": "xgrid",\n  "version": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
-    "$version" "$renderers" "$audio_json" > dist/xgrid-core.json
+build=$(git -C "$root" rev-parse HEAD 2>/dev/null || echo unknown)
+printf '{\n  "core": "xgrid",\n  "version": "%s",\n  "build": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
+    "$version" "$build" "$renderers" "$audio_json" > dist/xgrid-core.json
 
 size=$(stat -f%z dist/XGridCore)
 printf 'core: %s (%.1f MB, renderers %s, audio %s)\n' \

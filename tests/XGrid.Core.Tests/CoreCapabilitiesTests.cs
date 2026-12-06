@@ -24,15 +24,27 @@ public sealed class CoreCapabilitiesTests : IDisposable
     public void Read_ReportsTheRenderersTheBuildLists()
     {
         string core = Core();
-        Manifest("""{"core":"xgrid","version":"0.8.139","renderers":["OPENGL","NULL"]}""");
+        Manifest("""{"core":"xgrid","version":"0.8.139","build":"abc123","renderers":["OPENGL","NULL"]}""");
 
         CoreCapabilities? capabilities = CoreCapabilities.Read(core);
 
         Assert.NotNull(capabilities);
         Assert.Equal("0.8.139", capabilities.Version);
+        Assert.Equal("abc123", capabilities.Build);
         Assert.False(capabilities.SupportsVulkan);
         Assert.True(capabilities.Has(CoreCapabilities.RendererOpenGl));
         Assert.True(capabilities.Has(CoreCapabilities.RendererNull));
+    }
+
+    [Fact]
+    public void Read_WithoutABuildFieldReportsAnEmptyBuild()
+    {
+        Manifest("""{"version":"0.8.139","renderers":["OPENGL"]}""");
+
+        CoreCapabilities? capabilities = CoreCapabilities.ReadFromDirectory(_directory);
+
+        Assert.NotNull(capabilities);
+        Assert.Equal(string.Empty, capabilities.Build);
     }
 
     [Fact]

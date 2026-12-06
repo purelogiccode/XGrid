@@ -12,13 +12,16 @@ namespace XGrid.Frontend.Avalonia.Services;
 public sealed class SessionStateMetadata
 {
     /// <summary>The sidecar format written by this build.</summary>
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     /// <summary>Gets or sets the sidecar format version.</summary>
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     /// <summary>Gets or sets the core version that wrote the snapshot.</summary>
     public string CoreVersion { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the core source commit that wrote the snapshot.</summary>
+    public string CoreBuild { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the core executable path used for the save.</summary>
     public string CorePath { get; set; } = string.Empty;
@@ -52,11 +55,13 @@ public sealed class SessionStateMetadata
     /// <param name="coreVersion">Core version of the current launch.</param>
     /// <param name="titleId">Current guest title id, or 0 for the dashboard.</param>
     /// <param name="hddPath">Current hard-disk path, or an empty string.</param>
+    /// <param name="coreBuild">Current core source commit, or an empty string.</param>
     /// <returns>A readable mismatch description, or null when compatible.</returns>
     public string? DescribeIncompatibility(
         string coreVersion,
         uint titleId,
-        string hddPath)
+        string hddPath,
+        string coreBuild = "")
     {
         if (!string.IsNullOrWhiteSpace(SnapshotName)
             && !SessionSnapshotNames.IsSession(SnapshotName))
@@ -69,6 +74,13 @@ public sealed class SessionStateMetadata
             && !string.Equals(CoreVersion, coreVersion, StringComparison.Ordinal))
         {
             return $"the snapshot was written by core {CoreVersion}, this launch uses {coreVersion}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(CoreBuild)
+            && !string.IsNullOrWhiteSpace(coreBuild)
+            && !string.Equals(CoreBuild, coreBuild, StringComparison.Ordinal))
+        {
+            return $"the snapshot was written by core build {ShortBuild(CoreBuild)}, this launch uses {ShortBuild(coreBuild)}";
         }
 
         if (TitleId != 0 && titleId != 0 && TitleId != titleId)
@@ -85,6 +97,11 @@ public sealed class SessionStateMetadata
         }
 
         return null;
+    }
+
+    private static string ShortBuild(string build)
+    {
+        return build.Length <= 12 ? build : build[..12];
     }
 
     private static bool PathEquals(string left, string right)

@@ -98,11 +98,11 @@ when that is the only generation left.
 - Use the same store (HDD image, `xbox_snapshots.qcow2` or the Chihiro qcow2)
   and core version that wrote the snapshot.
 - The shell writes `xemu/xgrid-session.json` beside the snapshot with the core
-  version, title id, title, disc and HDD paths, the current generation and the
-  save time. If the sidecar says the snapshot came from another core build,
-  title or hard-disk image, automatic resume is skipped with a readable Activity
-  warning. The snapshot stays in the store for a later launch with a matching
-  core build and title.
+  version and source commit, title id, title, disc and HDD paths, the current
+  generation and the save time. If the sidecar says the snapshot came from
+  another core build, title or hard-disk image, automatic resume is skipped with
+  a readable Activity warning. The snapshot stays in the store for a later
+  launch with a matching core build and title.
 
 ## Xbox snapshot store
 

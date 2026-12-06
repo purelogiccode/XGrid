@@ -21,6 +21,7 @@ public sealed class SessionStateStoreTests : IDisposable
         var metadata = new SessionStateMetadata
         {
             CoreVersion = "0.8.139",
+            CoreBuild = "abc123",
             CorePath = Path.Combine(_directory, "XGridCore.exe"),
             TitleId = 0x4D530004,
             Title = "Halo",
@@ -35,6 +36,7 @@ public sealed class SessionStateStoreTests : IDisposable
 
         Assert.Equal(metadata.SchemaVersion, loaded.SchemaVersion);
         Assert.Equal(metadata.CoreVersion, loaded.CoreVersion);
+        Assert.Equal(metadata.CoreBuild, loaded.CoreBuild);
         Assert.Equal(metadata.CorePath, loaded.CorePath);
         Assert.Equal(metadata.TitleId, loaded.TitleId);
         Assert.Equal(metadata.Title, loaded.Title);
@@ -165,6 +167,42 @@ public sealed class SessionStateStoreTests : IDisposable
         Assert.NotNull(problem);
         Assert.Contains("0.8.139", problem, StringComparison.Ordinal);
         Assert.Contains("0.8.140", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeIncompatibility_RejectsADifferentCoreBuild()
+    {
+        var metadata = new SessionStateMetadata
+        {
+            CoreVersion = "0.8.139",
+            CoreBuild = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        };
+
+        string? problem = metadata.DescribeIncompatibility(
+            "0.8.139",
+            0,
+            string.Empty,
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+
+        Assert.NotNull(problem);
+        Assert.Contains("aaaaaaaaaaaa", problem, StringComparison.Ordinal);
+        Assert.Contains("bbbbbbbbbbbb", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeIncompatibility_AllowsALegacySidecarWithoutABuild()
+    {
+        var metadata = new SessionStateMetadata
+        {
+            CoreVersion = "0.8.139",
+            CoreBuild = string.Empty,
+        };
+
+        Assert.Null(metadata.DescribeIncompatibility(
+            "0.8.139",
+            0,
+            string.Empty,
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"));
     }
 
     [Fact]

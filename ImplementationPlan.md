@@ -954,8 +954,8 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
       sidecar (temp file plus rename) is the commit point.
 - [x] Restore on the next launch; a successful resume deletes both generations
       and the sidecar.
-- [x] Record the core build, title ID and timestamp; skip a mismatched resume
-      with an Activity warning.
+- [x] Record the core build, source commit, title ID and timestamp; skip a
+      mismatched resume with an Activity warning.
 - [x] Test a crash, a forced power loss and a core rebase at the sidecar
       commit point: a blocked temporary path, a leftover partial `.tmp`, a
       truncated sidecar, a newer schema and a changed core version all fail

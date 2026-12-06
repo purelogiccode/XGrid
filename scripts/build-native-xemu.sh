@@ -207,6 +207,7 @@ ninja -C build qemu-img qemu-io
 # Windows build script writes the same manifest; `-audio-drivers` exits before
 # SDL/GL, so it is safe on a headless build host.
 version=$(head -n 1 XEMU_VERSION | tr -d '\r')
+build=$(git -C "$root" rev-parse HEAD 2>/dev/null || echo unknown)
 renderer_lines=$(./dist/XGridCore -renderers 2>/dev/null)
 if [ -z "$renderer_lines" ]; then
     echo "The core did not report any renderers." >&2
@@ -219,8 +220,8 @@ if [ -z "$audio_drivers" ]; then
     audio_drivers=$'none\nwav'
 fi
 audio_json=$(printf '%s\n' "$audio_drivers" | sed 's/.*/"&"/' | paste -sd, -)
-printf '{\n  "core": "xgrid",\n  "version": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
-    "$version" "$renderers" "$audio_json" > dist/xgrid-core.json
+printf '{\n  "core": "xgrid",\n  "version": "%s",\n  "build": "%s",\n  "renderers": %s,\n  "audioDrivers": [%s]\n}\n' \
+    "$version" "$build" "$renderers" "$audio_json" > dist/xgrid-core.json
 
 size=$(wc -c < dist/XGridCore)
 printf 'core: %s (%.1f MB, renderers %s, audio %s)\n' \

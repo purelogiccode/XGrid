@@ -113,8 +113,8 @@ The script:
 - builds `XGridCore.exe`;
 - builds `qemu-img`/`qemu-io` for media checks;
 - copies runtime DLLs into `xemu/dist/`;
-- writes `xemu/dist/xgrid-core.json` with the compiled renderers and audio
-  drivers.
+- writes `xemu/dist/xgrid-core.json` with the compiled renderers, audio
+  drivers and source commit.
 
 A clean rebuild:
 

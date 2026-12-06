@@ -274,6 +274,7 @@ HDR format or to SDR when the surface does not list a matching format.
 {
   "core": "xgrid",
   "version": "0.8.139",
+  "build": "0123456789ab",
   "renderers": ["OPENGL", "VULKAN", "NULL"],
   "audioDrivers": ["wasapi", "dsound", "none"]
 }

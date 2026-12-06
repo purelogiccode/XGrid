@@ -87,6 +87,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
     private string _activeCorePath = string.Empty;
     private string _activeCoreVersion = string.Empty;
+    private string _activeCoreBuild = string.Empty;
     private string _activeHddPath = string.Empty;
     private bool _safeModeActive;
     private bool _windowReady;
@@ -1678,7 +1679,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _core.TrySubscribeStatistics(100);
 
         _activeCorePath = launch.CorePath;
-        _activeCoreVersion = CoreCapabilities.Read(launch.CorePath)?.Version ?? string.Empty;
+        CoreCapabilities? capabilities = CoreCapabilities.Read(launch.CorePath);
+        _activeCoreVersion = capabilities?.Version ?? string.Empty;
+        _activeCoreBuild = capabilities?.Build ?? string.Empty;
         _activeHddPath = launch.HddPath;
         BeginTitlePatches(game, effective);
         ApplyInstantReplaySetting();
@@ -4596,6 +4599,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return new SessionStateMetadata
         {
             CoreVersion = _activeCoreVersion,
+            CoreBuild = _activeCoreBuild,
             CorePath = _activeCorePath,
             TitleId = CurrentGame?.TitleId ?? 0,
             Title = CurrentGame?.Title ?? "Xbox dashboard",
@@ -4700,7 +4704,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return metadata.DescribeIncompatibility(
             _activeCoreVersion,
             CurrentGame?.TitleId ?? 0,
-            _activeHddPath);
+            _activeHddPath,
+            _activeCoreBuild);
     }
 
     private static bool CoverSettingsChanged(CoverSettings previous, CoverSettings current)
