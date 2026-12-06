@@ -473,7 +473,8 @@ are in; visual colour calibration remains.
    display refresh rate, and define how VRR interacts with the presentation
    frame limit. The explicit VRR mode, driver-paced immediate presentation,
    SDL refresh-rate readout and present-wait two-frame gate are in. `STATS`
-   reports the presentation mode actually selected after fallback.
+   reports the presentation mode actually selected after fallback;
+   `scripts/present-mode-check.ps1` checks the requested/resolved table.
 4. [x] Captures: tone-map to SDR for screenshots and recording by default; HDR
    capture is a later option. Captures read the SDR display image before the
    swapchain encode.

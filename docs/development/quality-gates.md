@@ -595,6 +595,19 @@ reconfiguration runs. This proves mode selection and SDR capture stability, not
 the final panel colour. Visual colour accuracy with a colorimeter remains the
 manual review.
 
+`scripts/present-mode-check.ps1` runs the dashboard with vsync, mailbox,
+immediate and VRR presentations, reads the core's swapchain log and the binary
+`STATS` block, and requires the reported `present_mode` to match the mode the
+core actually selected after fallback. A VRR request that falls back to mailbox
+or FIFO reports mailbox or vsync, not VRR:
+
+```powershell
+pwsh -File scripts/present-mode-check.ps1
+```
+
+On the Windows host the resolved table is `fifo/1`, `mailbox/2`, `immediate/3`
+and `immediate/4` with `wait=1` for VRR.
+
 `scripts/frame-parity-check.ps1` compares a fixed scene between OpenGL and
 Vulkan. It runs both renderers with `--guest-frames`, captures the core's final
 picture with `--screenshot`, and passes on byte-identical PNGs or within the
