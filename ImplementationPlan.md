@@ -465,6 +465,7 @@ are in; visual colour calibration remains.
 1. [x] Add display settings: HDR mode (off, HDR10, scRGB), paper-white nits, peak
    nits, tone-map and present mode (vsync, mailbox, immediate, VRR). HDR10,
    scRGB, paper/peak, clip/soft tone-mapping and the present mode are in.
+   Paper white defaults to automatic and follows the Windows SDR white level.
 2. [x] Vulkan: query `VK_EXT_swapchain_colorspace`, select HDR10 ST2084 or extended
    sRGB linear, create a 10-bit or 16-bit swapchain and tone-map in the final
    blit. Fall back to SDR when the surface/format is unavailable.

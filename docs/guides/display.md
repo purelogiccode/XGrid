@@ -121,10 +121,10 @@ These belong to the emulator and affect the picture before the final blit:
   HDR, enable Windows HDR first, then select **HDR output**. **HDR format**
   chooses 10-bit HDR10 (BT.2020 PQ) or 16-bit scRGB (linear, 80-nit reference
   white); scRGB falls back to HDR10 and then SDR when the surface lacks the
-  format. **Paper white** maps ordinary SDR white into the HDR range; when
-  Windows reports it, the Settings page shows the desktop SDR white level so
-  Paper white can match the rest of the desktop. **Peak white** sets the
-  highlight ceiling. **Tone-map** chooses **Clip at
+  format. **Paper white** maps ordinary SDR white into the HDR range.
+  **Auto (match display)** follows the desktop SDR white level reported by
+  Windows, falling back to 200 nits; a fixed value overrides it. **Peak white**
+  sets the highlight ceiling. **Tone-map** chooses **Clip at
   peak** (highlights clip at the ceiling) or **Soft roll-off** (highlights
   compress smoothly below it, leaving ordinary SDR white unchanged). If neither
   HDR format is available, or Windows HDR is off for the game window's display,

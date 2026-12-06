@@ -64,7 +64,10 @@ public sealed class GraphicsSettings
     public string HdrFormat { get; set; } = HdrFormatHdr10;
 
     /// <summary>Gets or sets the HDR paper-white level in nits.</summary>
-    public int HdrPaperWhiteNits { get; set; } = 200;
+    public int HdrPaperWhiteNits { get; set; } = HdrPaperWhiteAuto;
+
+    /// <summary>Gets the paper-white sentinel that follows the desktop SDR white level.</summary>
+    public const int HdrPaperWhiteAuto = 0;
 
     /// <summary>Gets or sets the HDR peak-white level in nits.</summary>
     public int HdrPeakNits { get; set; } = 1000;
@@ -207,7 +210,7 @@ public sealed class GraphicsSettings
         HdrFormat = string.Equals(HdrFormat, HdrFormatScRgb, StringComparison.OrdinalIgnoreCase)
             ? HdrFormatScRgb
             : HdrFormatHdr10;
-        HdrPaperWhiteNits = Math.Clamp(HdrPaperWhiteNits, 100, 1000);
+        HdrPaperWhiteNits = Math.Clamp(HdrPaperWhiteNits, HdrPaperWhiteAuto, 1000);
         HdrPeakNits = Math.Clamp(HdrPeakNits, 400, 4000);
         HdrPeakNits = Math.Max(HdrPeakNits, HdrPaperWhiteNits);
         HdrToneMap = string.Equals(HdrToneMap, ToneMapSoft, StringComparison.OrdinalIgnoreCase)

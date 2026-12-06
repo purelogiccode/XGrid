@@ -701,6 +701,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets the HDR paper-white choices in nits.</summary>
     public IReadOnlyList<KeyedOption> HdrPaperWhiteOptions { get; } =
     [
+        new KeyedOption("0", "Auto (match display)"),
         new KeyedOption("100", "100 nits"),
         new KeyedOption("200", "200 nits"),
         new KeyedOption("300", "300 nits"),
@@ -1499,7 +1500,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 option.Key,
                 settings.Graphics.HdrPaperWhiteNits.ToString(CultureInfo.InvariantCulture),
                 StringComparison.Ordinal))
-            ?? HdrPaperWhiteOptions[1];
+            ?? HdrPaperWhiteOptions[0];
         SelectedHdrPeak = HdrPeakOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,

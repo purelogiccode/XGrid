@@ -177,7 +177,12 @@ public static class XemuLaunchPlan
             PresentMode = settings.Graphics.PresentMode,
             Hdr = settings.Graphics.Hdr,
             HdrFormat = settings.Graphics.HdrFormat,
-            HdrPaperWhiteNits = settings.Graphics.HdrPaperWhiteNits,
+            HdrPaperWhiteNits = HdrPaperWhite.Resolve(
+                settings.Graphics.HdrPaperWhiteNits,
+                settings.Graphics.Hdr
+                    && settings.Graphics.HdrPaperWhiteNits == GraphicsSettings.HdrPaperWhiteAuto
+                    ? DisplayHdrProbe.ProbeInfo().SdrWhiteLevelNits
+                    : null),
             HdrPeakNits = settings.Graphics.HdrPeakNits,
             HdrToneMap = settings.Graphics.HdrToneMap,
             FullscreenOnStartup = settings.Graphics.FullscreenOnStartup,
