@@ -655,6 +655,7 @@
     "ui.set_the_brightest_level_before_clipping": "Set the brightest level before clipping",
     "ui.hdr_output": "HDR output",
     "ui.windows_hdr_is_enabled_for_the_current_display": "Windows HDR is enabled for the current display.",
+    "ui.windows_hdr_is_enabled_sdr_white_0_nits": "Windows HDR is enabled. SDR white: {0} nits.",
     "ui.this_display_supports_hdr_but_windows_hdr_is_off_enable_it_in_windows_settings": "This display supports HDR, but Windows HDR is off. Enable it in Windows Settings before launching.",
     "ui.this_display_does_not_report_hdr_support_hdr_output_will_stay_sdr": "This display does not report HDR support, so HDR output will stay SDR.",
     "ui.hdr_format": "HDR format",

@@ -655,6 +655,7 @@
     "ui.set_the_brightest_level_before_clipping": "잘리기 전의 최대 밝기를 설정합니다",
     "ui.hdr_output": "HDR 출력",
     "ui.windows_hdr_is_enabled_for_the_current_display": "현재 디스플레이에서 Windows HDR이 켜져 있습니다.",
+    "ui.windows_hdr_is_enabled_sdr_white_0_nits": "Windows HDR이 켜져 있습니다. SDR 화이트: {0} 니트.",
     "ui.this_display_supports_hdr_but_windows_hdr_is_off_enable_it_in_windows_settings": "이 디스플레이는 HDR을 지원하지만 Windows HDR이 꺼져 있습니다. 실행 전에 Windows 설정에서 켜세요.",
     "ui.this_display_does_not_report_hdr_support_hdr_output_will_stay_sdr": "이 디스플레이는 HDR 지원을 보고하지 않으므로 HDR 출력이 SDR로 유지됩니다.",
     "ui.hdr_format": "HDR 형식",

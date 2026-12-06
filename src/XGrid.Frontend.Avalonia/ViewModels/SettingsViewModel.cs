@@ -1371,8 +1371,13 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     private void UpdateHdrStatus()
     {
-        HdrStatusText = DisplayHdrProbe.Probe() switch
+        DisplayHdrInfo hdr = DisplayHdrProbe.ProbeInfo();
+        HdrStatusText = hdr.State switch
         {
+            DisplayHdrState.Enabled when hdr.SdrWhiteLevelNits is { } nits =>
+                Localizer.Format(
+                    "ui.windows_hdr_is_enabled_sdr_white_0_nits",
+                    nits),
             DisplayHdrState.Enabled => Localizer.Translate(
                 "ui.windows_hdr_is_enabled_for_the_current_display"),
             DisplayHdrState.Disabled => Localizer.Translate(

@@ -476,8 +476,9 @@ are in; visual colour calibration remains.
    capture is a later option. Captures read the SDR display image before the
    swapchain encode.
 5. [x] Shell: capability probe, settings UI, safe-mode fallback and docs. The
-   Settings page reports the primary display's HDR support and Windows HDR
-   state; the core still probes the surface at launch.
+   Settings page reports the primary display's HDR support, Windows HDR state
+   and, when Windows exposes it, the desktop SDR white level so paper white can
+   match the desktop; the core still probes the surface at launch.
 6. [x] Automated HDR presentation check: require the requested HDR10/scRGB
    swapchain and byte-identical SDR captures on the HDR host. Visual colour
    accuracy with a colorimeter remains the manual step.

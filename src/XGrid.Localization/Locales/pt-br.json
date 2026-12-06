@@ -655,6 +655,7 @@
     "ui.set_the_brightest_level_before_clipping": "Define o nível mais brilhante antes do corte",
     "ui.hdr_output": "Saída HDR",
     "ui.windows_hdr_is_enabled_for_the_current_display": "O HDR do Windows está ativado para a tela atual.",
+    "ui.windows_hdr_is_enabled_sdr_white_0_nits": "O HDR do Windows está ativado. Branco SDR: {0} nits.",
     "ui.this_display_supports_hdr_but_windows_hdr_is_off_enable_it_in_windows_settings": "Esta tela oferece suporte a HDR, mas o HDR do Windows está desativado. Ative-o nas Configurações do Windows antes de iniciar.",
     "ui.this_display_does_not_report_hdr_support_hdr_output_will_stay_sdr": "Esta tela não informa suporte a HDR, então a saída HDR permanecerá em SDR.",
     "ui.hdr_format": "Formato HDR",

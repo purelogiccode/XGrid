@@ -655,6 +655,7 @@
     "ui.set_the_brightest_level_before_clipping": "クリップされる直前の最大輝度を設定します",
     "ui.hdr_output": "HDR 出力",
     "ui.windows_hdr_is_enabled_for_the_current_display": "現在のディスプレイでは Windows HDR が有効です。",
+    "ui.windows_hdr_is_enabled_sdr_white_0_nits": "Windows HDR が有効です。SDR ホワイト: {0} ニット。",
     "ui.this_display_supports_hdr_but_windows_hdr_is_off_enable_it_in_windows_settings": "このディスプレイは HDR に対応していますが、Windows HDR がオフです。起動前に Windows の設定で有効にしてください。",
     "ui.this_display_does_not_report_hdr_support_hdr_output_will_stay_sdr": "このディスプレイは HDR 対応を報告していないため、HDR 出力は SDR のままです。",
     "ui.hdr_format": "HDR 形式",

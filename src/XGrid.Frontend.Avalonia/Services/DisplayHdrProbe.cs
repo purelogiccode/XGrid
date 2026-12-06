@@ -20,6 +20,15 @@ public enum DisplayHdrState
 }
 
 /// <summary>
+/// Advanced-colour state and the Windows SDR white level for the primary
+/// display. The SDR white level is the paper-white reference Windows uses in
+/// HDR mode, so it is the natural default for the core's paper-white setting.
+/// </summary>
+/// <param name="State">Advanced-colour state.</param>
+/// <param name="SdrWhiteLevelNits">SDR white level in nits, or null when unavailable.</param>
+internal sealed record DisplayHdrInfo(DisplayHdrState State, int? SdrWhiteLevelNits);
+
+/// <summary>
 /// Probes the Windows advanced-colour state for the primary display. Other
 /// platforms return <see cref="DisplayHdrState.Unknown"/>; the core still
 /// performs its own surface probe and falls back to SDR.
@@ -32,6 +41,7 @@ public static class DisplayHdrProbe
     private const uint QdcOnlyActivePaths = 2;
     private const int DeviceInfoGetSourceName = 1;
     private const int DeviceInfoGetAdvancedColorInfo = 9;
+    private const int DeviceInfoGetSdrWhiteLevel = 11;
     private const uint PathActive = 1;
     private const uint AdvancedColorSupported = 1;
     private const uint AdvancedColorEnabled = 2;
@@ -39,9 +49,15 @@ public static class DisplayHdrProbe
     /// <summary>Returns the current state, or Unknown when it cannot be read.</summary>
     public static DisplayHdrState Probe()
     {
+        return ProbeInfo().State;
+    }
+
+    /// <summary>Returns the state and SDR white level, or Unknown when they cannot be read.</summary>
+    internal static DisplayHdrInfo ProbeInfo()
+    {
         if (!OperatingSystem.IsWindows())
         {
-            return DisplayHdrState.Unknown;
+            return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
         }
 
         try
@@ -50,15 +66,29 @@ public static class DisplayHdrProbe
         }
         catch (DllNotFoundException)
         {
-            return DisplayHdrState.Unknown;
+            return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
         }
         catch (EntryPointNotFoundException)
         {
-            return DisplayHdrState.Unknown;
+            return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
         }
     }
 
-    private static DisplayHdrState ProbeWindows()
+    /// <summary>Converts the Windows fixed-point SDR white level to nits.</summary>
+    /// <param name="value">SDR white level from <c>DISPLAYCONFIG_SDR_WHITE_LEVEL</c>.</param>
+    /// <returns>Rounded nits, or null for a zero/missing value.</returns>
+    internal static int? SdrWhiteLevelToNits(uint value)
+    {
+        if (value == 0)
+        {
+            return null;
+        }
+
+        // The Windows field is thousandths of the 80-nit reference white.
+        return (int)Math.Round(value / 1000.0 * 80.0, MidpointRounding.AwayFromZero);
+    }
+
+    private static DisplayHdrInfo ProbeWindows()
     {
         IntPtr monitor = MonitorFromPoint(default, MonitorDefaultToPrimary);
         var monitorInfo = new MonitorInfoEx
@@ -68,7 +98,7 @@ public static class DisplayHdrProbe
         };
         if (!GetMonitorInfo(monitor, ref monitorInfo))
         {
-            return DisplayHdrState.Unknown;
+            return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
         }
 
         for (int attempt = 0; attempt < 2; attempt++)
@@ -78,7 +108,7 @@ public static class DisplayHdrProbe
                     out uint pathCount,
                     out uint modeCount) != ErrorSuccess)
             {
-                return DisplayHdrState.Unknown;
+                return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
             }
 
             var paths = new DisplayConfigPathInfo[pathCount];
@@ -96,7 +126,7 @@ public static class DisplayHdrProbe
             }
             if (result != ErrorSuccess)
             {
-                return DisplayHdrState.Unknown;
+                return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
             }
 
             foreach (DisplayConfigPathInfo path in paths)
@@ -138,22 +168,48 @@ public static class DisplayHdrProbe
                 };
                 if (DisplayConfigGetDeviceInfo(ref color) != ErrorSuccess)
                 {
-                    return DisplayHdrState.Unknown;
+                    return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
                 }
 
+                DisplayHdrState state;
                 if ((color.Value & AdvancedColorSupported) == 0)
                 {
-                    return DisplayHdrState.Unsupported;
+                    state = DisplayHdrState.Unsupported;
                 }
-                return (color.Value & AdvancedColorEnabled) != 0
-                    ? DisplayHdrState.Enabled
-                    : DisplayHdrState.Disabled;
+                else
+                {
+                    state = (color.Value & AdvancedColorEnabled) != 0
+                        ? DisplayHdrState.Enabled
+                        : DisplayHdrState.Disabled;
+                }
+
+                int? sdrWhite = ProbeSdrWhiteLevel(
+                    path.TargetInfo.AdapterId,
+                    path.TargetInfo.Id);
+                return new DisplayHdrInfo(state, sdrWhite);
             }
 
-            return DisplayHdrState.Unknown;
+            return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
         }
 
-        return DisplayHdrState.Unknown;
+        return new DisplayHdrInfo(DisplayHdrState.Unknown, null);
+    }
+
+    private static int? ProbeSdrWhiteLevel(Luid adapterId, uint id)
+    {
+        var request = new DisplayConfigSdrWhiteLevel
+        {
+            Header = new DisplayConfigDeviceInfoHeader
+            {
+                Type = DeviceInfoGetSdrWhiteLevel,
+                Size = (uint)Marshal.SizeOf<DisplayConfigSdrWhiteLevel>(),
+                AdapterId = adapterId,
+                Id = id,
+            },
+        };
+        return DisplayConfigGetDeviceInfo(ref request) == ErrorSuccess
+            ? SdrWhiteLevelToNits(request.SDRWhiteLevel)
+            : null;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -235,6 +291,13 @@ public static class DisplayHdrProbe
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigSdrWhiteLevel
+    {
+        public DisplayConfigDeviceInfoHeader Header;
+        public uint SDRWhiteLevel;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint
     {
         public int X;
@@ -290,4 +353,8 @@ public static class DisplayHdrProbe
     [DllImport("user32.dll")]
     private static extern int DisplayConfigGetDeviceInfo(
         ref DisplayConfigGetAdvancedColorInfo request);
+
+    [DllImport("user32.dll")]
+    private static extern int DisplayConfigGetDeviceInfo(
+        ref DisplayConfigSdrWhiteLevel request);
 }
