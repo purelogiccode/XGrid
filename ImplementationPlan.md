@@ -1104,7 +1104,330 @@ one logical change with tests, docs and provenance.
 27. Update `docs/`, `wiki/`, the architecture diagrams and the
     `ImplementationPlan.md` status table.
 
-## 8. Definition of done
+## 8. New feature candidates
+
+These candidates sit outside the shipped plan, the §5 core backlog and the §7
+order. They are recorded here so the next planning pass can rank them against
+the existing work; none is a commitment. They follow the product rules: the
+core owns every emulated pixel, host operations go through the command
+contract, the shell never parses a frame and upstream edits need a patch
+record. Effort is S (days), M (weeks) or L (months).
+
+The automatic next-disc prompt stays in §4.5, texture packs, hardware encode,
+core-native Chihiro GD-ROM mounting and CPU clock control stay in §3.7 and
+§5.3-§5.4, and accuracy work stays in §5.4. Those are not duplicated below.
+
+| Candidate | Owner | Effort | Status |
+| --- | --- | --- | --- |
+| Insignia mode | Shell + network config | M | `[ ]` |
+| HDD manager | Shell + offline FATX writer | L | `[ ]` |
+| Four-console System Link rooms | Shell/lobby | M | `[ ]` |
+| Patch and recommended-settings catalog | Shell + service | M | `[ ]` |
+| Developer mode with gdbstub | Shell + core launch | S-M | `[ ]` |
+| Memory/cheat workbench | Shell (+ optional core freeze) | M | `[ ]` |
+| TAS studio | Shell | M-L | `[ ]` |
+| Cloud save sync | Shell service | M | `[ ]` |
+| Couch/controller navigation | Shell | M | `[ ]` |
+| Core-side remote play | Core + shell | L-XL | `[ ]` research |
+
+### 8.1 Insignia mode
+
+**Goal:** Xbox Live through the community Insignia service without hand-editing
+the dashboard's DNS settings.
+
+**Why.** xemu is Insignia-compatible, but the documented setup is manual: set
+the console's primary DNS to the Insignia resolver and keep a public secondary.
+The shell already owns launch networking (System Link lobby versus direct), so
+it can offer a per-launch **Network: System Link / Xbox Live (Insignia)**
+choice, set the DNS the guest receives, open the Insignia account page and run
+a connectivity check. This is the largest untapped online feature and needs no
+emulation change. The guest still signs in on the dashboard; XGrid cannot create
+or store the Xbox Live account.
+
+**Work.**
+
+1. [ ] Add a network profile to the launch plan and settings. System Link keeps
+   the current lobby bridge; Insignia uses the core's NAT backend and a DNS
+   override.
+2. [ ] Expose a DNS override to the core's NAT networking (for example
+   `net.nat.dns`) or configure the same resolver through the generated
+   configuration; record the patch if an upstream file changes.
+3. [ ] Add a Settings/Network panel with the Insignia status, account link,
+   primary/secondary resolver and a test action that reports guest DHCP, DNS
+   and TCP reachability.
+4. [ ] Show a **Live** badge for titles with a known Xbox Live mode and a clear
+   warning when the selected profile is System Link.
+5. [ ] Document the account flow, supported titles and troubleshooting; keep
+   System Link and Insignia mutually exclusive per launch.
+
+**Acceptance.** A Live-enabled title reaches the Insignia sign-in path after
+selecting the profile; System Link and Chihiro links are unchanged; no account
+credentials are stored by XGrid; the network profile is recorded in the launch
+plan and logs. Effort **M**; risk **medium** because the service is external.
+
+### 8.2 HDD manager
+
+**Goal:** browse and edit the Xbox hard-disk image from the shell instead of
+requiring FATXplorer or xboxhdm.
+
+**Why.** The console's C/E/F/X/Y/Z partitions hold the dashboard, saves,
+title updates and DLC. `FatxFileSystem` already reads FATX partitions at a
+given LBA and sector count, `MemoryCardWriter` already implements the
+import/folder/rename/delete path with a verified temporary copy, and
+`Qcow2DiskImage` already writes sectors. Productizing that path removes the
+biggest everyday friction in Xbox emulation.
+
+**Work.**
+
+1. [ ] Add an offline HDD service that opens raw and qcow2 images when no core
+   is running, parses the Xbox partition table and exposes C/E/F/X/Y/Z through
+   the same browse model as the memory-card page.
+2. [ ] Add import, export, new folder, rename, delete, install homebrew and
+   dashboard files, and clear cache partitions. Extend the existing FATX writer
+   with the HDD partition layout rather than adding a second implementation.
+3. [ ] Require a backup before the first write, write to a temporary copy,
+   validate the FATX tree and rename into place; refuse to edit an image held
+   by a running core.
+4. [ ] Add a per-file and per-folder size guard, a free-space display and a
+   restore action.
+5. [ ] Cover a qcow2 and a raw image, an interrupted write, a full disk, a
+   read-only folder and a corrupt partition table.
+6. [ ] Document that title updates and DLC are user-supplied files and that
+   XGrid ships no game or dashboard content.
+
+**Acceptance.** A file round-trips through a raw and a qcow2 HDD image; the
+console boots after an edit; an interrupted write leaves the previous image
+selectable; a mounted image cannot be edited. Effort **L**; risk
+**medium-high** because a bad write costs the user's console setup.
+
+### 8.3 Four-console System Link rooms
+
+**Goal:** raise the lobby from two consoles to four, matching Xbox System Link.
+
+**Why.** The current room has two slots and the bridge assigns `10.77.0.100`
+and `.101`. System Link supports four consoles, and many titles expect it. The
+change stays in the shell/lobby service and the bridge; the core keeps sending
+raw Ethernet frames.
+
+**Work.**
+
+1. [ ] Extend the lobby room schema and UI to four slots, with host, joined
+   peers, ready state and per-console player counts.
+2. [ ] Extend the bridge's DHCP/ARP table to `10.77.0.100`-`.103`, fan out
+   relayed frames to every peer and keep direct punch-through per pair.
+3. [ ] Add a room browser or friend-code path alongside the room code, if the
+   lobby contract supports it.
+4. [ ] Cover four peers over loopback, one peer leaving and rejoining, and a
+   relay-only run.
+5. [ ] Keep three- and four-cabinet Chihiro links on LAN/direct until the
+   cabinet relay is extended; document the difference.
+
+**Acceptance.** Four XGrid consoles join one System Link session and a
+four-console title sees all of them; a two-console room still works; the relay
+path carries all peers. Effort **M**; risk **medium** because the lobby
+protocol and NAT behavior change.
+
+### 8.4 Patch and recommended-settings catalog
+
+**Goal:** make the existing per-title patch engine discoverable and
+reproducible.
+
+**Why.** Patches are user-supplied JSON today. A signed index keyed by title ID
+and certificate version can carry recommended renderer, resolution scale,
+region, widescreen/60 fps patches and known issues. Users get fixes without
+hunting through forums, and the Activity page can show exactly what was applied.
+
+**Work.**
+
+1. [ ] Define a versioned manifest format with title ID, certificate version,
+   patch files, recommended settings, compatibility notes, author and license.
+2. [ ] Verify a detached signature and SHA-256 for the manifest and every
+   patch; reject unsigned or mismatched content and never apply silently.
+3. [ ] Add a title-page section that lists available patches and recommended
+   settings, lets the user enable them per title, and records the result.
+4. [ ] Keep offline and user-supplied patches first-class; the catalog is an
+   optional source, not a replacement.
+5. [ ] Add tests for a bad signature, a mismatched hash, an unknown title, a
+   patch conflict and an offline start.
+
+**Acceptance.** A catalog entry applies through the existing patch engine; a
+tampered file is refused; the user can see and undo every applied change.
+Effort **M**; risk **medium** because patches write guest memory.
+
+### 8.5 Developer mode with the QEMU gdbstub
+
+**Goal:** debug a running title or homebrew XBE from gdb, Ghidra or IDA.
+
+**Why.** QEMU's gdbstub is already compiled into the core and `-gdb`/`-s`
+reach `qemu_init`; the missing part is a supported launch option and a short
+workflow. This is a cheap, high-leverage addition for homebrew developers.
+
+**Work.**
+
+1. [ ] Add a Developer page and launch options: enable the stub, choose the
+   port, start paused and wait for a debugger, and keep the control channel
+   usable while the guest is stopped.
+2. [ ] Add an XBE symbol loader for homebrew builds and document the gdb,
+   Ghidra and IDA commands, including the address layout.
+3. [ ] Show the stub address, connection state and a copyable command in the
+   shell; never expose the stub on a non-loopback interface by default.
+4. [ ] Cover start-paused, attach, detach, resume, save state while stopped and
+   shutdown with a debugger attached.
+5. [ ] Document that the stub is a development tool and is off by default.
+
+**Acceptance.** gdb attaches to a running title, sets a breakpoint, resumes and
+detaches without corrupting the session; the shell remains responsive; the stub
+is loopback-only unless explicitly overridden. Effort **S-M**; risk **low**.
+
+### 8.6 Memory and cheat workbench
+
+**Goal:** turn the existing RAM access commands into a usable tool.
+
+**Why.** `MEMORY_READ`, `MEMORY_WRITE`, `MEMORY_SIZE` and `MEMORY_HASH` exist,
+but there is no viewer or scanner. Users currently need an external trainer.
+
+**Work.**
+
+1. [ ] Add a hex viewer with an address jump, range validation and a live
+   refresh that respects the 1 MiB transfer limit.
+2. [ ] Add first/next value scans (exact and changed) over RAM using chunked
+   reads and the polling hash; show candidate addresses and let the user keep a
+   watch list.
+3. [ ] Add freeze toggles and per-title cheat files. Polling writes are the
+   first version; add one core-side freeze list only if the channel cost is
+   material.
+4. [ ] Reuse the patch catalog UI for discovery and the patch engine format for
+   import/export where possible.
+5. [ ] Warn before writes, never target MMIO, and cover a bad address, a large
+   scan, a freeze across a save-state load and shutdown.
+
+**Acceptance.** A user finds a value, freezes it and unfreezes it without an
+external tool; a save-state load clears or reapplies freezes predictably; an
+invalid address is refused by the core. Effort **M**; risk **medium** because
+guest memory writes can crash a title.
+
+### 8.7 TAS studio
+
+**Goal:** make input recording and replay a complete authoring workflow.
+
+**Why.** `.xgin` recording/replay, virtual-time alignment, pause and frame step
+already exist. The missing piece is a timeline and rerecording loop.
+
+**Work.**
+
+1. [ ] Add a timeline with markers, frame counts and input lanes for the four
+   pads; allow scrub, pause and frame advance from the shell.
+2. [ ] Add rerecord from a save state, insert/delete input and export a segment.
+3. [ ] Add an input display. If it is drawn over the picture it must be a
+   core-drawn overlay, not a shell layer.
+4. [ ] Verify determinism by replaying a `.xgin` against the matching state and
+   comparing a memory hash and a core frame hash.
+5. [ ] Cover a rerecord cycle, a mismatched state, a truncated movie and a
+   movie recorded on another core build.
+
+**Acceptance.** A user records, rerecords a segment and replays it
+deterministically; the matching state is enforced; the shell never receives a
+frame. Effort **M-L**; risk **medium**.
+
+### 8.8 Cloud save sync
+
+**Goal:** keep memory cards, save states and settings in sync across hosts.
+
+**Why.** The separate-process model already has clean file boundaries for
+cards, states and settings; syncing them is a shell service.
+
+**Work.**
+
+1. [ ] Add an opt-in WebDAV/S3 target with credential storage in the OS secret
+   store, not `settings.json`.
+2. [ ] Sync memory-card images, save-state files and settings with a versioned
+   manifest, checksums and an explicit conflict policy (newest, ask, or keep
+   both).
+3. [ ] Encrypt state and card payloads before upload and never sync firmware,
+   BIOS, EEPROM or game images.
+4. [ ] Add a dry-run, a restore point and a clear status/error surface.
+5. [ ] Cover a conflict, a partial upload, a revoked credential and an offline
+   start.
+
+**Acceptance.** Two hosts share a card and a save state without silent
+overwrites; a failed sync leaves the local file untouched; credentials never
+appear in logs or settings. Effort **M**; risk **medium** because of privacy
+and conflict handling.
+
+### 8.9 Couch and controller navigation
+
+**Goal:** make the shell usable from a pad, not only a keyboard and mouse.
+
+**Why.** The game runs in its own window, so a player on a couch or handheld
+still needs to browse the library. There is no gamepad navigation today.
+
+**Work.**
+
+1. [ ] Add focus navigation and activation for the Library, Settings and
+   dialogs, with a visible focus ring and a back action.
+2. [ ] Add a big-picture layout with large cards, cover art and a short action
+   menu.
+3. [ ] Add a handheld preset that selects fullscreen, a sane resolution scale,
+   controller mapping and the couch layout.
+4. [ ] Validate on the Steam Deck AppImage with gamescope, suspend/resume, an
+   audio-device change and a gamepad reconnect.
+5. [ ] Document the shortcuts and the handheld preset.
+
+**Acceptance.** A pad alone can launch, pause, stop and navigate back to the
+library; keyboard and mouse behavior is unchanged. Effort **M**; risk **low**.
+
+### 8.10 Core-side remote play (research)
+
+**Goal:** play the emulated console from another device without routing a
+frame through the shell.
+
+**Why.** The core already owns, composes and encodes its picture for recording.
+A network sink can reuse that path and keep the pixel rule intact.
+
+**Work.**
+
+1. [ ] Define a transport (local HTTP/WebRTC first) and an authenticated input
+   backchannel; reuse the H.264 encoder and capture ring.
+2. [ ] Encode from the core's composed picture, tone-map HDR to SDR and keep
+   audio in sync.
+3. [ ] Add a minimal browser/client view, a latency/bitrate control and a
+   visible session indicator.
+4. [ ] Make it opt-in, loopback-only by default, with a token and a clear
+   privacy note.
+5. [ ] Measure end-to-end latency, encode cost and behavior on a lost client.
+6. [ ] Do not route frames through Avalonia, and do not add a second emulator
+   host.
+
+**Acceptance.** A remote client sees and controls a running title at an agreed
+latency without a shell frame path; closing the client does not disturb the
+local session. Effort **L-XL**; risk **high** because of media, transport and
+security work.
+
+### 8.11 Deliberately not added
+
+- **RetroAchievements** - RA does not support original Xbox today; its only
+  Xbox core is listed as unsupported/alpha, so there are no sets to integrate.
+  Revisit if RA adds Xbox support. A local watch/achievement engine is possible
+  but is a content project, not an emulator feature.
+- **Automatic next-disc prompt** - already tracked in §4.5.
+- **Texture packs, hardware encode, core-native Chihiro GD-ROM, CPU clock
+  control** - already tracked in §3.7 and §5.3-§5.4.
+- **A new core-accuracy feature** - §5.4 remains first: XDVD security
+  responses, PAL50/video timing, open NV2A edge cases and APU/Chihiro audio.
+
+### 8.12 Suggested order
+
+If the current focus closes first, the cheapest useful sequence is:
+
+1. Developer mode (8.5) - small, self-contained, immediate value to homebrew.
+2. Insignia mode (8.1) - shell/network only, the largest online unlock.
+3. Patch catalog (8.4) - builds on the existing engine and UI.
+4. Memory/cheat workbench (8.6) - shares UI with the catalog.
+5. Four-console rooms (8.3) - lobby and bridge work.
+6. HDD manager (8.2) - the largest safety-sensitive shell feature.
+7. TAS studio, cloud sync, couch navigation and remote play after those.
+
+## 9. Definition of done
 
 A change is done when:
 
@@ -1124,7 +1447,7 @@ A change is done when:
 - the package gate passes for release-affecting changes;
 - `scripts/git-audit.ps1` prints `CLEAN` and the change is pushed to `origin`.
 
-## 9. Non-goals
+## 10. Non-goals
 
 - Re-implementing the emulator in the shell.
 - A user interface in the core.
@@ -1141,7 +1464,7 @@ A change is done when:
 - Frame generation or AI upscaling that changes guest timing or invents frames.
 - A second modern GPU backend (D3D12) alongside Vulkan.
 
-## 10. References
+## 11. References
 
 - `docs/index.md` - user documentation home.
 - `docs/reference/architecture.md` - shell/core split.
