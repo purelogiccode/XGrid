@@ -1690,6 +1690,16 @@ VkResult wait_for_present(void)
     return VK_SUCCESS;
 }
 
+static void destroy_fsr_target(Presenter &p)
+{
+    if (p.fsr_framebuffer != VK_NULL_HANDLE) {
+        vkDestroyFramebuffer(p.device, p.fsr_framebuffer, nullptr);
+        p.fsr_framebuffer = VK_NULL_HANDLE;
+    }
+    destroy_image(&p.fsr_image, &p.fsr_memory, &p.fsr_view);
+    p.fsr_extent = { 0, 0 };
+}
+
 bool ensure_fsr_target(uint32_t width, uint32_t height)
 {
     Presenter &p = g_presenter;
@@ -1699,11 +1709,18 @@ bool ensure_fsr_target(uint32_t width, uint32_t height)
         return true;
     }
 
-    if (p.fsr_framebuffer != VK_NULL_HANDLE) {
-        vkDestroyFramebuffer(p.device, p.fsr_framebuffer, nullptr);
-        p.fsr_framebuffer = VK_NULL_HANDLE;
+    /*
+     * A previous frame may still sample or render into the target. Wait for
+     * the device before destroying it; an aspect/fit change can resize the
+     * target without resizing the swapchain, so ensure_swapchain's own wait is
+     * not always on this path.
+     */
+    if (p.fsr_image != VK_NULL_HANDLE || p.fsr_framebuffer != VK_NULL_HANDLE) {
+        xemu_vk_queue_lock();
+        vkDeviceWaitIdle(p.device);
+        xemu_vk_queue_unlock();
     }
-    destroy_image(&p.fsr_image, &p.fsr_memory, &p.fsr_view);
+    destroy_fsr_target(p);
 
     VkImageCreateInfo image_info = {};
     image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -1738,6 +1755,7 @@ bool ensure_fsr_target(uint32_t width, uint32_t height)
             VK_SUCCESS ||
         vkBindImageMemory(p.device, p.fsr_image, p.fsr_memory, 0) !=
             VK_SUCCESS) {
+        destroy_fsr_target(p);
         return false;
     }
 
@@ -1751,6 +1769,7 @@ bool ensure_fsr_target(uint32_t width, uint32_t height)
     view_info.subresourceRange.layerCount = 1;
     if (vkCreateImageView(p.device, &view_info, nullptr, &p.fsr_view) !=
         VK_SUCCESS) {
+        destroy_fsr_target(p);
         return false;
     }
 
@@ -1764,6 +1783,7 @@ bool ensure_fsr_target(uint32_t width, uint32_t height)
     fb_info.layers = 1;
     if (vkCreateFramebuffer(p.device, &fb_info, nullptr, &p.fsr_framebuffer) !=
         VK_SUCCESS) {
+        destroy_fsr_target(p);
         return false;
     }
 
@@ -2768,6 +2788,19 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     if (filter < 0) {
         filter = XGRID_FILTER_BILINEAR;
     }
+
+    /*
+     * A target-allocation failure must not leave the window black. Retry when
+     * the selected filter changes, otherwise keep presenting the source with
+     * the ordinary single-pass path.
+     */
+    static bool fsr_target_failed;
+    static int fsr_target_filter = -1;
+    if (filter != fsr_target_filter) {
+        fsr_target_filter = filter;
+        fsr_target_failed = false;
+    }
+
     bool fsr = filter == XGRID_FILTER_FSR;
 
     int viewport_width = static_cast<int>(width + 0.5f);
@@ -2782,8 +2815,18 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     if (fsr) {
         fsr_width = static_cast<uint32_t>(std::fmax(1.0, width * scale[0]));
         fsr_height = static_cast<uint32_t>(std::fmax(1.0, height * scale[1]));
-        if (!ensure_fsr_target(fsr_width, fsr_height)) {
-            return false;
+        if (fsr_target_failed ||
+            !ensure_fsr_target(fsr_width, fsr_height)) {
+            if (!fsr_target_failed) {
+                fsr_target_failed = true;
+                fprintf(stderr,
+                        "xgrid: FSR target is unavailable; presenting with "
+                        "nearest\n");
+                xemu_queue_notification_warning(
+                    "FSR is unavailable; presenting with nearest scaling.");
+            }
+            fsr = false;
+            filter = XGRID_FILTER_NEAREST;
         }
     }
 

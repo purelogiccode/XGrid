@@ -77,6 +77,8 @@ static float GetDisplayAspectRatio(int width, int height);
  */
 static GLuint g_fsr_fbo, g_fsr_tex;
 static int g_fsr_width, g_fsr_height;
+static bool g_fsr_unavailable;
+static int g_fsr_filter_seen = -1;
 
 class Fbo
 {
@@ -885,11 +887,19 @@ void xemu_present_scale(int src_width, int src_height, int window_width,
     }
 }
 
-static void EnsureFsrTarget(int width, int height)
+static bool EnsureFsrTarget(int width, int height)
 {
     if (g_fsr_fbo != 0 && g_fsr_width == width && g_fsr_height == height) {
-        return;
+        return true;
     }
+
+    /*
+     * Keep the caller's bindings intact. When the target cannot be created the
+     * normal single-pass present path still has to sample the source texture.
+     */
+    GLint previous_fbo = GetCurrentFbo();
+    GLint previous_texture = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
 
     if (g_fsr_tex != 0) {
         glDeleteTextures(1, &g_fsr_tex);
@@ -899,6 +909,8 @@ static void EnsureFsrTarget(int width, int height)
         glDeleteFramebuffers(1, &g_fsr_fbo);
         g_fsr_fbo = 0;
     }
+    g_fsr_width = 0;
+    g_fsr_height = 0;
 
     glGenTextures(1, &g_fsr_tex);
     glBindTexture(GL_TEXTURE_2D, g_fsr_tex);
@@ -911,17 +923,34 @@ static void EnsureFsrTarget(int width, int height)
                  GL_UNSIGNED_BYTE, NULL);
 
     glGenFramebuffers(1, &g_fsr_fbo);
-    GLint original = GetCurrentFbo();
     glBindFramebuffer(GL_FRAMEBUFFER, g_fsr_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            GL_TEXTURE_2D, g_fsr_tex, 0);
     GLenum draw_buffers[1] = { GL_COLOR_ATTACHMENT0 };
     glDrawBuffers(1, draw_buffers);
-    assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
-    glBindFramebuffer(GL_FRAMEBUFFER, original);
+
+    bool complete = g_fsr_tex != 0 && g_fsr_fbo != 0 &&
+                    glCheckFramebufferStatus(GL_FRAMEBUFFER) ==
+                        GL_FRAMEBUFFER_COMPLETE;
+
+    glBindFramebuffer(GL_FRAMEBUFFER, previous_fbo);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)previous_texture);
+
+    if (!complete) {
+        if (g_fsr_fbo != 0) {
+            glDeleteFramebuffers(1, &g_fsr_fbo);
+            g_fsr_fbo = 0;
+        }
+        if (g_fsr_tex != 0) {
+            glDeleteTextures(1, &g_fsr_tex);
+            g_fsr_tex = 0;
+        }
+        return false;
+    }
 
     g_fsr_width = width;
     g_fsr_height = height;
+    return true;
 }
 
 static int ClampPictureValue(int value, int minimum, int maximum)
@@ -1086,6 +1115,10 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
     if (filter < 0) {
         filter = XGRID_FILTER_BILINEAR;
     }
+    if (filter != g_fsr_filter_seen) {
+        g_fsr_filter_seen = filter;
+        g_fsr_unavailable = false;
+    }
 
     switch (filter) {
     case XGRID_FILTER_BILINEAR:
@@ -1163,39 +1196,57 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
             vp_h = 1;
         }
 
-        EnsureFsrTarget(vp_w, vp_h);
-        glBindTexture(GL_TEXTURE_2D, tex);
+        if (!g_fsr_unavailable && !EnsureFsrTarget(vp_w, vp_h)) {
+            g_fsr_unavailable = true;
+            fprintf(stderr,
+                    "xgrid: FSR target is unavailable; presenting with "
+                    "nearest\n");
+            xemu_queue_notification_warning(
+                "FSR is unavailable; presenting with nearest scaling.");
+        }
 
-        GLint original_fbo = GetCurrentFbo();
+        /*
+         * An unavailable intermediate target must never leave a black window.
+         * Present the source with the ordinary single-pass path instead.
+         */
+        if (g_fsr_unavailable) {
+            filter = XGRID_FILTER_NEAREST;
+            glUniform1i(s->present_filter_loc, filter);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, tex);
 
-        // EASU: upscale the source into the intermediate texture.
-        glBindFramebuffer(GL_FRAMEBUFFER, g_fsr_fbo);
-        glViewport(0, 0, vp_w, vp_h);
-        glClearColor(0, 0, 0, 1);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glUniform1i(s->flipy_loc, 0);
-        glUniform4f(s->scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
-        glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
-        glUniform1i(s->present_filter_loc, filter);
-        glUniform1i(s->pass_loc, 0);
-        glUniform2f(s->frame_size_loc, (float)tw, (float)th);
-        OverlayUniforms(s, false, &overlay_frame, width, height, scale);
-        glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+            GLint original_fbo = GetCurrentFbo();
 
-        // RCAS: sharpen the EASU result while presenting it.
-        glBindFramebuffer(GL_FRAMEBUFFER, original_fbo);
-        glViewport(0, 0, width, height);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, g_fsr_tex);
-        glUniform1i(s->flipy_loc, s->flip);
-        glUniform4f(s->scale_offset_loc, scale[0], scale[1], 0.0f, 0.0f);
-        glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
-        glUniform1i(s->present_filter_loc, filter);
-        glUniform1i(s->pass_loc, 1);
-        glUniform2f(s->frame_size_loc, (float)vp_w, (float)vp_h);
-        OverlayUniforms(s, has_overlay, &overlay_frame, width, height, scale);
-        glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
-        return;
+            // EASU: upscale the source into the intermediate texture.
+            glBindFramebuffer(GL_FRAMEBUFFER, g_fsr_fbo);
+            glViewport(0, 0, vp_w, vp_h);
+            glClearColor(0, 0, 0, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glUniform1i(s->flipy_loc, 0);
+            glUniform4f(s->scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
+            glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
+            glUniform1i(s->present_filter_loc, filter);
+            glUniform1i(s->pass_loc, 0);
+            glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+            OverlayUniforms(s, false, &overlay_frame, width, height, scale);
+            glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+
+            // RCAS: sharpen the EASU result while presenting it.
+            glBindFramebuffer(GL_FRAMEBUFFER, original_fbo);
+            glViewport(0, 0, width, height);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, g_fsr_tex);
+            glUniform1i(s->flipy_loc, s->flip);
+            glUniform4f(s->scale_offset_loc, scale[0], scale[1], 0.0f, 0.0f);
+            glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
+            glUniform1i(s->present_filter_loc, filter);
+            glUniform1i(s->pass_loc, 1);
+            glUniform2f(s->frame_size_loc, (float)vp_w, (float)vp_h);
+            OverlayUniforms(s, has_overlay, &overlay_frame, width, height,
+                            scale);
+            glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+            return;
+        }
     }
 
     glViewport(0, 0, width, height);

@@ -92,8 +92,10 @@ The mask filters use source-resolution coordinates, so the scanline/grille
 pattern stays stable at any window size. The scalers sample the source texture
 with four taps per axis. Scale2x uses the five-neighbour EPX rule and CAS five taps.
 FSR 1.0 is the exception: EASU writes a full-size intermediate texture and RCAS
-sharpens it in a second GPU pass, so the picture never leaves the core.
-Nearest, bilinear, sharp bilinear, CAS and the CRT profiles are cheap; bicubic
+sharpens it in a second GPU pass, so the picture never leaves the core. If the
+intermediate target cannot be created, the core presents the source through the
+nearest single-pass path instead of leaving a black window. Nearest, bilinear,
+sharp bilinear, CAS and the CRT profiles are cheap; bicubic
 and Lanczos do 16 texture fetches per fragment, and FSR does 12 taps plus a
 five-tap sharpen. The filter is a core setting; the core's **Texture
 filtering** setting is separate.

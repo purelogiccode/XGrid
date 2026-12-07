@@ -44,7 +44,9 @@ blit**. Nearest and bilinear change the sampler; masks and scalers run in a
 fragment shader. The shell never copies or filters a frame. Masks use source
 coordinates so the pattern stays stable; the scalers use four source taps per
 axis, Scale2x the five-neighbour EPX rule, CAS five taps and FSR a two-pass EASU/RCAS
-chain. The filter is separate from the core's **Texture filtering** setting.
+chain. If FSR's intermediate target cannot be created, the core falls back to
+the nearest single-pass present rather than showing a black picture. The filter
+is separate from the core's **Texture filtering** setting.
 
 The filter, frame-rate limit and frame-skip choice resolve in the core as
 launch argument, then shell command, then environment, then TOML, then the

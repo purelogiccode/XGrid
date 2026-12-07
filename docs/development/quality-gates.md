@@ -209,6 +209,18 @@ pwsh -File scripts/headless-check.ps1 -Seconds 20 -Disc 'D:\Games\Halo.iso'
 The script renders off-screen, writes a JSON report and fails when no frames were
 published.
 
+Every presentation filter has a picture check. It runs the packaged frontend
+once per renderer and filter, captures the core-owned screenshot, and fails when
+a filter produces a black or empty picture:
+
+```powershell
+pwsh -File scripts/present-filter-check.ps1
+pwsh -File scripts/present-filter-check.ps1 -Renderers OPENGL -Filters fsr,nearest
+```
+
+The check needs the local firmware, HDD and a test disc; it stays out of CI for
+the same reason as the headless smoke check.
+
 The fixed-workload benchmark uses the same headless path and the core's
 counters-only display sink. It runs a set number of guest flips (preferred) or
 presented frames, records the median frame time, p99 and 1% low, and compares
