@@ -27,9 +27,12 @@ param(
     [string]$Mcpx = "data\xemu\mcpx_1.0.bin",
     [string]$Eeprom = "data\xemu\eeprom.bin",
     [string]$Hdd = "data\xemu\xbox_hdd.qcow2",
+    [string]$QemuImg = "xemu\build\qemu-img.exe",
+    [string]$MsysPath = "C:\msys64\mingw64\bin",
     [int]$FirstCaptureSeconds = 20,
     [int]$SecondCaptureSeconds = 30,
     [int]$TimeoutSeconds = 240,
+    [int]$DashboardDistance = 8,
     [int]$MaxGames = 0,
     [string]$Only = "",
     [switch]$RetryFailed,
@@ -37,6 +40,7 @@ param(
     [switch]$Reset,
     [switch]$NoTitleProbe,
     [switch]$NoIsolatedHdd,
+    [switch]$NoDashboardProbe,
     [switch]$NoPage,
     [switch]$IncludePending,
     [switch]$PageOnly
@@ -79,6 +83,26 @@ $pagePath = Join-Path $root $OutputRoot "compatibility.html"
 $jsonPath = Join-Path $root $OutputRoot "compatibility.json"
 
 New-Item -ItemType Directory -Force $work, $dataDir, $screensDir, $logsDir, $assetsDir | Out-Null
+
+$qemuImgPath = if ([IO.Path]::IsPathRooted($QemuImg)) { $QemuImg } else { Join-Path $root $QemuImg }
+if (-not $NoIsolatedHdd) {
+    if (-not (Test-Path $qemuImgPath)) {
+        throw "qemu-img was not found at $qemuImgPath. Build qemu-img or pass -QemuImg."
+    }
+    $env:PATH = "$MsysPath;$env:PATH"
+    $hddBase = Join-Path $work "hdd-base.qcow2"
+    if (-not (Test-Path $hddBase)) {
+        Write-Output "Creating a pristine HDD base copy at $hddBase ..."
+        Copy-Item $hddSource $hddBase -Force
+    }
+}
+else {
+    $hddBase = $hddSource
+}
+$eepromBase = Join-Path $work "eeprom-base.bin"
+if (-not (Test-Path $eepromBase)) {
+    Copy-Item $eepromSource $eepromBase -Force
+}
 
 # ---------------------------------------------------------------------------
 # Small helpers
@@ -297,6 +321,57 @@ function Save-Thumbnail([string]$Source, [string]$Destination) {
 # One headless boot, with a screenshot at each requested guest frame.
 # ---------------------------------------------------------------------------
 
+function Get-DHash([string]$Path) {
+    $bitmap = [System.Drawing.Bitmap]::FromFile($Path)
+    try {
+        $small = New-Object System.Drawing.Bitmap(9, 8)
+        try {
+            $graphics = [System.Drawing.Graphics]::FromImage($small)
+            try {
+                $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBilinear
+                $graphics.DrawImage($bitmap, 0, 0, 9, 8)
+            }
+            finally {
+                $graphics.Dispose()
+            }
+            $values = New-Object 'int[,]' 8, 9
+            for ($y = 0; $y -lt 8; $y++) {
+                for ($x = 0; $x -lt 9; $x++) {
+                    $color = $small.GetPixel($x, $y)
+                    $values[$y, $x] = [int](0.299 * $color.R + 0.587 * $color.G + 0.114 * $color.B)
+                }
+            }
+            [uint64]$hash = 0
+            $bit = 0
+            for ($y = 0; $y -lt 8; $y++) {
+                for ($x = 0; $x -lt 8; $x++) {
+                    if ($values[$y, $x] -gt $values[$y, ($x + 1)]) {
+                        $hash = $hash -bor ([uint64]1 -shl $bit)
+                    }
+                    $bit++
+                }
+            }
+            return $hash
+        }
+        finally {
+            $small.Dispose()
+        }
+    }
+    finally {
+        $bitmap.Dispose()
+    }
+}
+
+function Get-Hamming([uint64]$Left, [uint64]$Right) {
+    $value = $Left -bxor $Right
+    $count = 0
+    while ($value -ne 0) {
+        $count += [int]($value -band 1)
+        $value = $value -shr 1
+    }
+    return $count
+}
+
 function Get-FramePng([string]$Base, [int]$Seconds) {
     $directory = Split-Path $Base -Parent
     $name = [IO.Path]::GetFileNameWithoutExtension($Base)
@@ -306,7 +381,8 @@ function Get-FramePng([string]$Base, [int]$Seconds) {
 }
 
 function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
-                         [string]$Summary, [string]$Log) {
+                         [string]$Summary, [string]$Log, [string]$Hdd,
+                         [string]$Eeprom) {
     $arguments = @(
         "--headless",
         "--seconds", "$TimeoutSeconds",
@@ -316,14 +392,16 @@ function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
         "--audio", "none",
         "--bios", $biosPath,
         "--mcpx", $mcpxPath,
-        "--eeprom", $eepromCopy,
-        "--hdd", $hddCopy,
-        "--disc", $File,
+        "--eeprom", $Eeprom,
+        "--hdd", $Hdd,
         "--screenshot", $BasePng,
         "--screenshot-at", ($Seconds -join ","),
         "--summary", $Summary,
         "--data-dir", $dataDir
     )
+    if (-not [string]::IsNullOrWhiteSpace($File)) {
+        $arguments += @("--disc", $File)
+    }
     $environment = @{
         "XGRID_DISABLE_STATISTICS" = "1"
         "XGRID_DISABLE_UPDATE_CHECK" = "1"
@@ -339,6 +417,7 @@ function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
                 Stats = $null
                 Boot = $false
                 Valid = $false
+                Hash = [uint64]0
                 Result = $result
             }
             continue
@@ -351,6 +430,7 @@ function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
             Stats = $stats
             Boot = $boot
             Valid = $valid
+            Hash = Get-DHash $png
             Result = $result
         }
     }
@@ -669,19 +749,40 @@ try {
     }
     Save-State $state
 
-    if (-not $NoIsolatedHdd) {
-        $hddCopy = Join-Path $work "hdd.qcow2"
-        if (-not (Test-Path $hddCopy)) {
-            Write-Log "Copying the HDD image to $hddCopy (one time)..."
-            Copy-Item $hddSource $hddCopy -Force
+    $dashboardHashes = @{}
+    if (-not $NoDashboardProbe) {
+        $dashHdd = Join-Path $work "hdd-dashboard.qcow2"
+        $dashEeprom = Join-Path $work "eeprom-dashboard.bin"
+        Remove-Item $dashHdd, $dashEeprom -Force -ErrorAction SilentlyContinue
+        if (-not $NoIsolatedHdd) {
+            & $qemuImgPath create -f qcow2 -F qcow2 -b $hddBase $dashHdd | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "qemu-img could not create the dashboard HDD overlay."
+            }
         }
-    }
-    else {
-        $hddCopy = $hddSource
-    }
-    $eepromCopy = Join-Path $work "eeprom.bin"
-    if (-not (Test-Path $eepromCopy) -or (Get-Item $eepromCopy).Length -ne (Get-Item $eepromSource).Length) {
-        Copy-Item $eepromSource $eepromCopy -Force
+        else {
+            $dashHdd = $hddBase
+        }
+        Copy-Item $eepromBase $dashEeprom -Force
+        $dashBase = Join-Path $screensDir "dashboard.png"
+        $dashSummary = Join-Path $logsDir "dashboard.json"
+        $dashLog = Join-Path $logsDir "dashboard.log"
+        Remove-Item $dashBase, $dashSummary, $dashLog -Force -ErrorAction SilentlyContinue
+        Write-Log "Capturing the dashboard baseline..."
+        $dash = Invoke-Sequence "" @($FirstCaptureSeconds, $SecondCaptureSeconds) $dashBase $dashSummary $dashLog $dashHdd $dashEeprom
+        foreach ($second in @($FirstCaptureSeconds, $SecondCaptureSeconds)) {
+            $capture = $dash.Captures["$second"]
+            if ($capture.Ok) {
+                $dashboardHashes[$second] = $capture.Hash
+            }
+        }
+        if (-not $NoIsolatedHdd) {
+            Remove-Item $dashHdd -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item $dashEeprom -Force -ErrorAction SilentlyContinue
+        if ($dashboardHashes.Count -lt 2) {
+            Write-Warning "The dashboard baseline is incomplete; dashboard frames will be counted as render."
+        }
     }
 
     $targets = @($chdFiles | Where-Object {
@@ -737,15 +838,44 @@ try {
         Remove-Item $png20, $png30 -Force -ErrorAction SilentlyContinue
         $game.attempts = [int]$game.attempts + 1
         Write-Log "  capture $FirstCaptureSeconds s and $SecondCaptureSeconds s ..."
-        $sequence = Invoke-Sequence $file.FullName @($FirstCaptureSeconds, $SecondCaptureSeconds) $basePng $summary $runLog
+        $runHdd = Join-Path $work "hdd-run.qcow2"
+        $runEeprom = Join-Path $work "eeprom-run.bin"
+        Remove-Item $runHdd, $runEeprom -Force -ErrorAction SilentlyContinue
+        if (-not $NoIsolatedHdd) {
+            & $qemuImgPath create -f qcow2 -F qcow2 -b $hddBase $runHdd | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                $game.status = "failed"
+                $game.render = $false
+                $game.phase = "overlay failed"
+                $game.error = "qemu-img could not create the per-game HDD overlay"
+                Save-State $state
+                if (-not $NoPage) { Write-CompatibilityPage $state }
+                continue
+            }
+        }
+        else {
+            $runHdd = $hddBase
+        }
+        Copy-Item $eepromBase $runEeprom -Force
+        $sequence = Invoke-Sequence $file.FullName @($FirstCaptureSeconds, $SecondCaptureSeconds) $basePng $summary $runLog $runHdd $runEeprom
+        if (-not $NoIsolatedHdd) {
+            Remove-Item $runHdd -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item $runEeprom -Force -ErrorAction SilentlyContinue
         $c20 = $sequence.Captures["$FirstCaptureSeconds"]
         $c30 = $sequence.Captures["$SecondCaptureSeconds"]
+        $dashboard20 = $c20.Ok -and $dashboardHashes.ContainsKey($FirstCaptureSeconds) -and
+            ((Get-Hamming $c20.Hash $dashboardHashes[$FirstCaptureSeconds]) -le $DashboardDistance)
+        $dashboard30 = $c30.Ok -and $dashboardHashes.ContainsKey($SecondCaptureSeconds) -and
+            ((Get-Hamming $c30.Hash $dashboardHashes[$SecondCaptureSeconds]) -le $DashboardDistance)
+        $valid20 = [bool]($c20.Valid -and -not $dashboard20)
+        $valid30 = [bool]($c30.Valid -and -not $dashboard30)
         $game.durationSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
         $game.frames = 0
-        $game.render20 = [bool]$c20.Valid
-        $game.render30 = [bool]$c30.Valid
-        $game.phase20 = if (-not $c20.Ok) { "no capture" } elseif ($c20.Boot) { "boot" } elseif ($c20.Valid) { "game" } else { "black" }
-        $game.phase30 = if (-not $c30.Ok) { "no capture" } elseif ($c30.Boot) { "boot" } elseif ($c30.Valid) { "game" } else { "black" }
+        $game.render20 = $valid20
+        $game.render30 = $valid30
+        $game.phase20 = if (-not $c20.Ok) { "no capture" } elseif ($dashboard20) { "dashboard" } elseif ($c20.Boot) { "boot" } elseif ($valid20) { "game" } else { "black" }
+        $game.phase30 = if (-not $c30.Ok) { "no capture" } elseif ($dashboard30) { "dashboard" } elseif ($c30.Boot) { "boot" } elseif ($valid30) { "game" } else { "black" }
         if ($c20.Ok) {
             $game.average20 = $c20.Stats.Average
             $game.bright20 = $c20.Stats.BrightFraction
@@ -783,8 +913,8 @@ try {
         }
         $game.screenshot = if ($game.screenshot30) { $game.screenshot30 } elseif ($game.screenshot20) { $game.screenshot20 } else { "" }
 
-        $game.render = [bool]($game.render20 -or $game.render30)
-        $game.phase = if ($game.render30) { "game" } elseif ($game.render20) { "game at 20s" } elseif ($game.phase30 -eq "boot" -or $game.phase20 -eq "boot") { "boot" } else { "black" }
+        $game.render = [bool]($valid20 -or $valid30)
+        $game.phase = if ($valid30) { "game" } elseif ($valid20) { "game at 20s" } elseif ($dashboard20 -or $dashboard30) { "dashboard" } elseif ($game.phase30 -eq "boot" -or $game.phase20 -eq "boot") { "boot" } else { "black" }
 
         if ($game.render -and ($game.screenshot20 -or $game.screenshot30)) {
             $game.status = "rendered"

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T06:29:16.4527830Z",
+  "generatedAt": "2026-12-07T15:06:16.5655286Z",
   "settings": {
     "renderer": "OPENGL",
     "scale": 1,
@@ -18,33 +18,33 @@
   },
   "games": [
     {
-      "name": "4x4 Evo 2 (USA)",
-      "relativePath": "4x4 Evo 2 (USA).chd",
-      "titleId": "0x54540001",
-      "titleName": "4x4 Evolution 2",
+      "name": "Dead to Rights II (USA)",
+      "relativePath": "Dead to Rights II (USA).chd",
+      "titleId": "0x4E4D0015",
+      "titleName": "Dead to Rights 2",
       "region": 7,
       "discNumber": 0,
       "status": "rendered",
       "render": true,
-      "render20": true,
+      "render20": false,
       "render30": true,
       "phase": "game",
-      "phase20": "game",
+      "phase20": "black",
       "phase30": "game",
-      "screenshot": "assets/compatibility/4x4-evo-2-usa-00164afb-30s.jpg",
-      "screenshot20": "assets/compatibility/4x4-evo-2-usa-00164afb-20s.jpg",
-      "screenshot30": "assets/compatibility/4x4-evo-2-usa-00164afb-30s.jpg",
-      "average": 96.6,
-      "average20": 102.7,
-      "average30": 96.6,
-      "brightFraction": 0.9941,
-      "maximum": 155,
-      "max20": 173,
-      "max30": 155,
-      "durationSeconds": 33.3,
+      "screenshot": "assets/compatibility/dead-to-rights-ii-usa-b8755a28-30s.jpg",
+      "screenshot20": "assets/compatibility/dead-to-rights-ii-usa-b8755a28-20s.jpg",
+      "screenshot30": "assets/compatibility/dead-to-rights-ii-usa-b8755a28-30s.jpg",
+      "average": 37.5,
+      "average20": 0.0,
+      "average30": 37.5,
+      "brightFraction": 0.3739,
+      "maximum": 251,
+      "max20": 0,
+      "max30": 251,
+      "durationSeconds": 31.8,
       "frames": 0,
       "error": "",
-      "updatedAt": "2026-12-07T06:29:16.3911364Z"
+      "updatedAt": "2026-12-07T15:06:16.4893667Z"
     }
   ]
 }
