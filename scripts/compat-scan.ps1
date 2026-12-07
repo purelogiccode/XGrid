@@ -2,10 +2,10 @@
 #
 # The scan launches the packaged frontend in headless mode once per CHD with the
 # simplest picture configuration (OpenGL, 1x, nearest, no audio, no overlays),
-# takes the screenshot after a short wait and records one of two outcomes:
-# render or not render. If the Xbox boot animation is still on screen, it
-# automatically retries with a longer wait. Results live in a resumable state
-# file, so a stopped scan continues where it left off.
+# captures the picture at 20 seconds and again at 30 seconds, and records one of
+# two outcomes: render or not render. Both screenshots are kept as evidence, and
+# the Xbox boot animation is not counted as a render. Results live in a
+# resumable state file, so a stopped scan continues where it left off.
 #
 # Usage (from the repository root):
 #   pwsh -File scripts/compat-scan.ps1
@@ -27,9 +27,9 @@ param(
     [string]$Mcpx = "data\xemu\mcpx_1.0.bin",
     [string]$Eeprom = "data\xemu\eeprom.bin",
     [string]$Hdd = "data\xemu\xbox_hdd.qcow2",
-    [int]$CaptureAfterSeconds = 10,
+    [int]$FirstCaptureSeconds = 20,
+    [int]$SecondCaptureSeconds = 30,
     [int]$TimeoutSeconds = 240,
-    [int]$BootRetries = 1,
     [int]$MaxGames = 0,
     [string]$Only = "",
     [switch]$RetryFailed,
@@ -80,11 +80,6 @@ $jsonPath = Join-Path $root $OutputRoot "compatibility.json"
 
 New-Item -ItemType Directory -Force $work, $dataDir, $screensDir, $logsDir, $assetsDir | Out-Null
 
-$guestFrames = [int]($CaptureAfterSeconds * 60)
-if ($guestFrames -lt 300) {
-    $guestFrames = 300
-}
-
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
@@ -130,9 +125,8 @@ function New-State {
             scale = 1
             filter = "nearest"
             audio = "none"
-            captureAfterSeconds = $CaptureAfterSeconds
-            guestFrames = $guestFrames
-            bootRetries = $BootRetries
+            firstCaptureSeconds = $FirstCaptureSeconds
+            secondCaptureSeconds = $SecondCaptureSeconds
             timeoutSeconds = $TimeoutSeconds
         }
         games = [ordered]@{}
@@ -300,6 +294,73 @@ function Save-Thumbnail([string]$Source, [string]$Destination) {
 }
 
 # ---------------------------------------------------------------------------
+# One headless boot, with a screenshot at each requested guest frame.
+# ---------------------------------------------------------------------------
+
+function Get-FramePng([string]$Base, [int]$Seconds) {
+    $directory = Split-Path $Base -Parent
+    $name = [IO.Path]::GetFileNameWithoutExtension($Base)
+    $extension = [IO.Path]::GetExtension($Base)
+    if ([string]::IsNullOrEmpty($extension)) { $extension = ".png" }
+    return Join-Path $directory ("{0}-{1}s{2}" -f $name, $Seconds, $extension)
+}
+
+function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
+                         [string]$Summary, [string]$Log) {
+    $arguments = @(
+        "--headless",
+        "--seconds", "$TimeoutSeconds",
+        "--filter", "nearest",
+        "--renderer", "OPENGL",
+        "--scale", "1",
+        "--audio", "none",
+        "--bios", $biosPath,
+        "--mcpx", $mcpxPath,
+        "--eeprom", $eepromCopy,
+        "--hdd", $hddCopy,
+        "--disc", $File,
+        "--screenshot", $BasePng,
+        "--screenshot-at", ($Seconds -join ","),
+        "--summary", $Summary,
+        "--data-dir", $dataDir
+    )
+    $environment = @{
+        "XGRID_DISABLE_STATISTICS" = "1"
+        "XGRID_DISABLE_UPDATE_CHECK" = "1"
+        "XGRID_DISABLE_BUG_REPORTS" = "1"
+    }
+    $result = Invoke-ProcessFile $frontend $arguments ($TimeoutSeconds + 30) $environment $Log
+    $captures = [ordered]@{}
+    foreach ($second in $Seconds) {
+        $png = Get-FramePng $BasePng $second
+        if (-not (Test-Path $png)) {
+            $captures["$second"] = [pscustomobject]@{
+                Ok = $false
+                Stats = $null
+                Boot = $false
+                Valid = $false
+                Result = $result
+            }
+            continue
+        }
+        $stats = Get-ImageStats $png
+        $boot = ($stats.GreenFraction -gt 0.85 -and $stats.BrightFraction -lt 0.30 -and $stats.Average -lt 45)
+        $valid = ($stats.Maximum -ge 32 -and $stats.BrightFraction -ge 0.005 -and -not $boot)
+        $captures["$second"] = [pscustomobject]@{
+            Ok = $true
+            Stats = $stats
+            Boot = $boot
+            Valid = $valid
+            Result = $result
+        }
+    }
+    return [pscustomobject]@{
+        Result = $result
+        Captures = $captures
+    }
+}
+
+# ---------------------------------------------------------------------------
 # GitHub Pages writer. A tested game is either render or not render.
 # ---------------------------------------------------------------------------
 
@@ -335,11 +396,21 @@ function Write-CompatibilityPage($State) {
             discNumber = $game.discNumber
             status = $status
             render = [bool]$game.render
+            render20 = [bool]$game.render20
+            render30 = [bool]$game.render30
             phase = $game.phase
+            phase20 = $game.phase20
+            phase30 = $game.phase30
             screenshot = $game.screenshot
+            screenshot20 = $game.screenshot20
+            screenshot30 = $game.screenshot30
             average = $game.average
+            average20 = $game.average20
+            average30 = $game.average30
             brightFraction = $game.brightFraction
             maximum = $game.maximum
+            max20 = $game.max20
+            max30 = $game.max30
             durationSeconds = $game.durationSeconds
             frames = $game.frames
             error = $game.error
@@ -392,7 +463,11 @@ select { flex:0 1 190px; }
 main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:1rem; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
-.card img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
+.shots { display:grid; grid-template-columns:1fr 1fr; gap:2px; background:#000; }
+.shots a { position:relative; display:block; }
+.shots img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
+.shots span { position:absolute; left:4px; bottom:4px; padding:1px 4px; border-radius:4px; background:rgba(0,0,0,.65); color:#dce; font-size:.65rem; }
+.shots .missing { aspect-ratio:4/3; display:grid; place-items:center; color:#52645f; font-size:.7rem; background:#000; }
 .card .body { padding:.8rem .9rem 1rem; }
 .card h2 { font-size:1rem; margin:0 0 .35rem; line-height:1.3; }
 .meta { color:var(--muted); font-size:.8rem; }
@@ -409,7 +484,7 @@ footer a { color:var(--green); }
 <body>
 <header><div class="wrap">
 <h1>XGrid compatibility gallery</h1>
-<p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. Each render card is a screenshot the core wrote after the Xbox boot animation, using the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays.</p>
+<p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. Each card shows the core's screenshots at <b>20s</b> and <b>30s</b>, using the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. The Xbox boot animation is not counted as a render.</p>
 <div class="chips" id="chips"></div>
 </div></header>
 <div class="controls">
@@ -422,7 +497,7 @@ footer a { color:var(--green); }
 </div>
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
-Generated __GENERATED__. Render means the core produced a non-black game picture after a __CAPTURE__-second wait; if the Xbox boot animation is still on screen, the scan automatically retries with a longer wait. Not render means it produced a black screen, stayed at the boot animation, timed out or failed. This is not a playability rating. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+Generated __GENERATED__. Render means at least one of the 20s or 30s frames is a non-black game picture; the Xbox boot animation does not count. Not render means both frames are black, still at the boot animation, timed out or failed. This is not a playability rating. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <script>
 const DATA = __DATA__;
@@ -447,6 +522,14 @@ function chipsHtml() {
     <span class="chip"><b>${s.pending}</b> untested</span>
     <span class="chip"><b>${s.total}</b> CHD files</span>`;
 }
+function shot(game, key, label) {
+  const path = game[key];
+  if (!path) return `<div class="missing">${label}</div>`;
+  return `<a href="${esc(path)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(path)}" alt="${esc(game.name)} ${label}"><span>${label}</span></a>`;
+}
+function shots(game) {
+  return `<div class="shots">${shot(game, "screenshot20", "20s")}${shot(game, "screenshot30", "30s")}</div>`;
+}
 function render() {
   const query = search.value.trim().toLowerCase();
   const wanted = status.value;
@@ -461,13 +544,10 @@ function render() {
     shown++;
     const card = document.createElement("article");
     card.className = "card";
-    const image = game.screenshot
-      ? `<a href="${esc(game.screenshot)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(game.screenshot)}" alt="${esc(game.name)} screenshot"></a>`
-      : `<div style="aspect-ratio:4/3;background:#000;display:grid;place-items:center;color:#52645f;font-size:.8rem">no screenshot</div>`;
-    card.innerHTML = `${image}<div class="body">
+    card.innerHTML = `${shots(game)}<div class="body">
       <h2>${esc(game.titleName || game.name)}</h2>
-      <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` · region ${game.region}` : ""}${game.discNumber ? ` · disc ${game.discNumber}` : ""}</div>
-      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">${esc(game.phase)}${game.durationSeconds ? ` · ${game.durationSeconds}s` : ""}</span></div>
+      <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` | region ${game.region}` : ""}${game.discNumber ? ` | disc ${game.discNumber}` : ""}</div>
+      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">20s: ${esc(game.phase20 || game.phase)} | 30s: ${esc(game.phase30 || game.phase)}</span></div>
       ${game.error ? `<div class="meta" style="margin-top:.35rem">${esc(game.error)}</div>` : ""}
     </div>`;
     grid.appendChild(card);
@@ -484,7 +564,6 @@ render();
 '@
     $html = $html.Replace("__GENERATED__", $generated).
         Replace("__SCALE__", [string]$settings.scale).
-        Replace("__CAPTURE__", [string]$settings.captureAfterSeconds).
         Replace("__DATA__", $jsonForScript)
     $html | Set-Content -Path $pagePath -Encoding utf8
     Write-Log "Page: $pagePath ($($entries.Count) entries, $($summary.total) CHDs, $($summary.pending) pending)"
@@ -510,11 +589,10 @@ try {
     $state.settings.scale = 1
     $state.settings.filter = "nearest"
     $state.settings.audio = "none"
-    $state.settings.captureAfterSeconds = $CaptureAfterSeconds
-    $state.settings.guestFrames = $guestFrames
-    $state.settings.bootRetries = $BootRetries
+    $state.settings.firstCaptureSeconds = $FirstCaptureSeconds
+    $state.settings.secondCaptureSeconds = $SecondCaptureSeconds
     $state.settings.timeoutSeconds = $TimeoutSeconds
-    foreach ($legacy in @("skipBootSeconds", "captureSeconds")) {
+    foreach ($legacy in @("skipBootSeconds", "captureSeconds", "captureAfterSeconds", "guestFrames", "bootRetries", "firstFrames", "secondFrames")) {
         if ($state.settings.Contains($legacy)) { $state.settings.Remove($legacy) }
     }
 
@@ -539,8 +617,14 @@ try {
                 slug = $slug
                 status = "pending"
                 render = $false
+                render20 = $false
+                render30 = $false
                 phase = "pending"
+                phase20 = "pending"
+                phase30 = "pending"
                 screenshot = ""
+                screenshot20 = ""
+                screenshot30 = ""
                 png = ""
                 titleId = ""
                 titleName = ""
@@ -548,8 +632,14 @@ try {
                 discNumber = 0
                 multiDisc = $false
                 average = 0
+                average20 = 0
+                average30 = 0
                 brightFraction = 0
+                bright20 = 0
+                bright30 = 0
                 maximum = 0
+                max20 = 0
+                max30 = 0
                 durationSeconds = 0
                 frames = 0
                 attempts = 0
@@ -622,11 +712,6 @@ try {
         Save-State $state
 
         $started = Get-Date
-        $png = Join-Path $screensDir "$($game.slug).png"
-        $summary = Join-Path $logsDir "$($game.slug).json"
-        $runLog = Join-Path $logsDir "$($game.slug).log"
-        Remove-Item $png, $summary, $runLog -Force -ErrorAction SilentlyContinue
-
         if (-not $NoTitleProbe -and [string]::IsNullOrWhiteSpace($game.titleId)) {
             try {
                 $title = Get-TitleInfo $file.FullName
@@ -643,102 +728,79 @@ try {
             }
         }
 
-        $attempt = 0
-        $boot = $false
-        do {
-            $attempt++
-            $game.attempts = [int]$game.attempts + 1
-            $framesThisRun = $guestFrames + (($attempt - 1) * 1800)
-            $arguments = @(
-                "--headless",
-                "--guest-frames", "$framesThisRun",
-                "--seconds", "$TimeoutSeconds",
-                "--filter", "nearest",
-                "--renderer", "OPENGL",
-                "--scale", "1",
-                "--audio", "none",
-                "--bios", $biosPath,
-                "--mcpx", $mcpxPath,
-                "--eeprom", $eepromCopy,
-                "--hdd", $hddCopy,
-                "--disc", $file.FullName,
-                "--screenshot", $png,
-                "--summary", $summary,
-                "--data-dir", $dataDir
-            )
-            $environment = @{
-                "XGRID_DISABLE_STATISTICS" = "1"
-                "XGRID_DISABLE_UPDATE_CHECK" = "1"
-                "XGRID_DISABLE_BUG_REPORTS" = "1"
-            }
-            $result = Invoke-ProcessFile $frontend $arguments ($TimeoutSeconds + 30) $environment $runLog
-            $elapsed = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
-            $game.durationSeconds = $elapsed
-            $game.frames = $framesThisRun
+        $basePng = Join-Path $screensDir "$($game.slug).png"
+        $summary = Join-Path $logsDir "$($game.slug).json"
+        $runLog = Join-Path $logsDir "$($game.slug).log"
+        Remove-Item $basePng, $summary, $runLog -Force -ErrorAction SilentlyContinue
+        $png20 = Get-FramePng $basePng $FirstCaptureSeconds
+        $png30 = Get-FramePng $basePng $SecondCaptureSeconds
+        Remove-Item $png20, $png30 -Force -ErrorAction SilentlyContinue
+        $game.attempts = [int]$game.attempts + 1
+        Write-Log "  capture $FirstCaptureSeconds s and $SecondCaptureSeconds s ..."
+        $sequence = Invoke-Sequence $file.FullName @($FirstCaptureSeconds, $SecondCaptureSeconds) $basePng $summary $runLog
+        $c20 = $sequence.Captures["$FirstCaptureSeconds"]
+        $c30 = $sequence.Captures["$SecondCaptureSeconds"]
+        $game.durationSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+        $game.frames = 0
+        $game.render20 = [bool]$c20.Valid
+        $game.render30 = [bool]$c30.Valid
+        $game.phase20 = if (-not $c20.Ok) { "no capture" } elseif ($c20.Boot) { "boot" } elseif ($c20.Valid) { "game" } else { "black" }
+        $game.phase30 = if (-not $c30.Ok) { "no capture" } elseif ($c30.Boot) { "boot" } elseif ($c30.Valid) { "game" } else { "black" }
+        if ($c20.Ok) {
+            $game.average20 = $c20.Stats.Average
+            $game.bright20 = $c20.Stats.BrightFraction
+            $game.max20 = $c20.Stats.Maximum
+        }
+        if ($c30.Ok) {
+            $game.average30 = $c30.Stats.Average
+            $game.bright30 = $c30.Stats.BrightFraction
+            $game.max30 = $c30.Stats.Maximum
+        }
+        $game.average = if ($c30.Ok) { $game.average30 } elseif ($c20.Ok) { $game.average20 } else { 0 }
+        $game.brightFraction = if ($c30.Ok) { $game.bright30 } elseif ($c20.Ok) { $game.bright20 } else { 0 }
+        $game.maximum = if ($c30.Ok) { $game.max30 } elseif ($c20.Ok) { $game.max20 } else { 0 }
 
-            if (-not (Test-Path $png)) {
-                $game.status = "failed"
-                $game.render = $false
-                $game.phase = "no capture"
-                $game.error = if ($result.TimedOut) { "timed out before the screenshot" } else { "no screenshot was written" }
-                break
-            }
-
-            $stats = Get-ImageStats $png
-            $game.average = $stats.Average
-            $game.brightFraction = $stats.BrightFraction
-            $game.maximum = $stats.Maximum
-            $boot = ($stats.GreenFraction -gt 0.85 -and $stats.BrightFraction -lt 0.30 -and $stats.Average -lt 45)
-            $game.phase = if ($boot) { "boot" } else { "game" }
-            $game.render = ($stats.Maximum -ge 32 -and $stats.BrightFraction -ge 0.005)
-
-            if ($boot -and $attempt -le $BootRetries) {
-                Write-Log "  still at the boot animation; retrying with $($framesThisRun + 1800) frames"
-                continue
-            }
-            break
-        } while ($true)
-
-        # Keep a thumbnail for both outcomes; a black or boot screen is evidence.
-        $thumbnailOk = $false
-        if (Test-Path $png) {
-            $jpeg = Join-Path $assetsDir "$($game.slug).jpg"
+        # Keep both thumbnails; the page shows the 20s and 30s frames side by side.
+        $game.screenshot20 = ""
+        $game.screenshot30 = ""
+        if ($c20.Ok) {
             try {
-                Save-Thumbnail $png $jpeg
-                $game.screenshot = "assets/compatibility/$($game.slug).jpg"
-                $game.png = $png
-                $thumbnailOk = $true
+                Save-Thumbnail $png20 (Join-Path $assetsDir "$($game.slug)-20s.jpg")
+                $game.screenshot20 = "assets/compatibility/$($game.slug)-20s.jpg"
             }
             catch {
                 $game.error = "thumbnail conversion failed: $($_.Exception.Message)"
             }
         }
-
-        if ($boot) {
-            $game.render = $false
-            $game.status = "failed"
-            $game.error = "still at the Xbox boot animation after $($game.frames) frames"
+        if ($c30.Ok) {
+            try {
+                Save-Thumbnail $png30 (Join-Path $assetsDir "$($game.slug)-30s.jpg")
+                $game.screenshot30 = "assets/compatibility/$($game.slug)-30s.jpg"
+            }
+            catch {
+                $game.error = "thumbnail conversion failed: $($_.Exception.Message)"
+            }
         }
-        elseif ($game.render -and $thumbnailOk) {
+        $game.screenshot = if ($game.screenshot30) { $game.screenshot30 } elseif ($game.screenshot20) { $game.screenshot20 } else { "" }
+
+        $game.render = [bool]($game.render20 -or $game.render30)
+        $game.phase = if ($game.render30) { "game" } elseif ($game.render20) { "game at 20s" } elseif ($game.phase30 -eq "boot" -or $game.phase20 -eq "boot") { "boot" } else { "black" }
+
+        if ($game.render -and ($game.screenshot20 -or $game.screenshot30)) {
             $game.status = "rendered"
+            $game.error = ""
         }
         else {
             $game.status = "failed"
-            if ($game.render -and -not $thumbnailOk) {
-                $game.render = $false
-                if ([string]::IsNullOrWhiteSpace($game.error)) {
-                    $game.error = "the screenshot could not be converted for the page"
-                }
-            }
-            elseif ([string]::IsNullOrWhiteSpace($game.error)) {
-                $game.error = "the captured frame is black"
-            }
+            $game.render = $false
+            $game.error = "20s: $($game.phase20); 30s: $($game.phase30)"
         }
 
         $game.updatedAt = [DateTime]::UtcNow.ToString("o")
         Save-State $state
-        Write-Log ("  {0}: {1} ({2}s, avg {3}, bright {4}, max {5})" -f `
-            $game.status, $game.phase, $game.durationSeconds, $game.average, $game.brightFraction, $game.maximum)
+        Write-Log ("  {0}: 20s={1}, 30s={2} ({3}s, avg20 {4}/{5}, avg30 {6}/{7})" -f `
+            $game.status, $game.phase20, $game.phase30, $game.durationSeconds, `
+            $game.average20, $game.max20, $game.average30, $game.max30)
 
         if (-not $NoPage) {
             Write-CompatibilityPage $state

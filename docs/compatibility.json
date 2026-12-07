@@ -1,14 +1,13 @@
 {
-  "generatedAt": "2026-12-07T06:01:32.4221016Z",
+  "generatedAt": "2026-12-07T06:29:16.4527830Z",
   "settings": {
     "renderer": "OPENGL",
     "scale": 1,
     "filter": "nearest",
     "audio": "none",
-    "guestFrames": 600,
-    "timeoutSeconds": 240,
-    "captureAfterSeconds": 10,
-    "bootRetries": 1
+    "firstCaptureSeconds": 20,
+    "secondCaptureSeconds": 30,
+    "timeoutSeconds": 240
   },
   "summary": {
     "total": 945,
@@ -27,15 +26,25 @@
       "discNumber": 0,
       "status": "rendered",
       "render": true,
+      "render20": true,
+      "render30": true,
       "phase": "game",
-      "screenshot": "assets/compatibility/4x4-evo-2-usa-00164afb.jpg",
-      "average": 102.7,
-      "brightFraction": 0.9999,
-      "maximum": 173,
-      "durationSeconds": 22.3,
-      "frames": 600,
+      "phase20": "game",
+      "phase30": "game",
+      "screenshot": "assets/compatibility/4x4-evo-2-usa-00164afb-30s.jpg",
+      "screenshot20": "assets/compatibility/4x4-evo-2-usa-00164afb-20s.jpg",
+      "screenshot30": "assets/compatibility/4x4-evo-2-usa-00164afb-30s.jpg",
+      "average": 96.6,
+      "average20": 102.7,
+      "average30": 96.6,
+      "brightFraction": 0.9941,
+      "maximum": 155,
+      "max20": 173,
+      "max30": 155,
+      "durationSeconds": 33.3,
+      "frames": 0,
       "error": "",
-      "updatedAt": "2026-12-07T06:00:22.7120997Z"
+      "updatedAt": "2026-12-07T06:29:16.3911364Z"
     }
   ]
 }

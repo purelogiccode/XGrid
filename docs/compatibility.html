@@ -22,7 +22,11 @@ select { flex:0 1 190px; }
 main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:1rem; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
-.card img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
+.shots { display:grid; grid-template-columns:1fr 1fr; gap:2px; background:#000; }
+.shots a { position:relative; display:block; }
+.shots img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
+.shots span { position:absolute; left:4px; bottom:4px; padding:1px 4px; border-radius:4px; background:rgba(0,0,0,.65); color:#dce; font-size:.65rem; }
+.shots .missing { aspect-ratio:4/3; display:grid; place-items:center; color:#52645f; font-size:.7rem; background:#000; }
 .card .body { padding:.8rem .9rem 1rem; }
 .card h2 { font-size:1rem; margin:0 0 .35rem; line-height:1.3; }
 .meta { color:var(--muted); font-size:.8rem; }
@@ -39,7 +43,7 @@ footer a { color:var(--green); }
 <body>
 <header><div class="wrap">
 <h1>XGrid compatibility gallery</h1>
-<p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. Each render card is a screenshot the core wrote after the Xbox boot animation, using the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays.</p>
+<p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. Each card shows the core's screenshots at <b>20s</b> and <b>30s</b>, using the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. The Xbox boot animation is not counted as a render.</p>
 <div class="chips" id="chips"></div>
 </div></header>
 <div class="controls">
@@ -52,20 +56,19 @@ footer a { color:var(--green); }
 </div>
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
-Generated 2026-12-07 06:01 UTC. Render means the core produced a non-black game picture after a 10-second wait; if the Xbox boot animation is still on screen, the scan automatically retries with a longer wait. Not render means it produced a black screen, stayed at the boot animation, timed out or failed. This is not a playability rating. OpenGL 1x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+Generated 2026-12-07 06:29 UTC. Render means at least one of the 20s or 30s frames is a non-black game picture; the Xbox boot animation does not count. Not render means both frames are black, still at the boot animation, timed out or failed. This is not a playability rating. OpenGL 1x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <script>
 const DATA = {
-  "generatedAt": "2026-12-07T06:01:32.4221016Z",
+  "generatedAt": "2026-12-07T06:29:16.4527830Z",
   "settings": {
     "renderer": "OPENGL",
     "scale": 1,
     "filter": "nearest",
     "audio": "none",
-    "guestFrames": 600,
-    "timeoutSeconds": 240,
-    "captureAfterSeconds": 10,
-    "bootRetries": 1
+    "firstCaptureSeconds": 20,
+    "secondCaptureSeconds": 30,
+    "timeoutSeconds": 240
   },
   "summary": {
     "total": 945,
@@ -84,15 +87,25 @@ const DATA = {
       "discNumber": 0,
       "status": "rendered",
       "render": true,
+      "render20": true,
+      "render30": true,
       "phase": "game",
-      "screenshot": "assets/compatibility/4x4-evo-2-usa-00164afb.jpg",
-      "average": 102.7,
-      "brightFraction": 0.9999,
-      "maximum": 173,
-      "durationSeconds": 22.3,
-      "frames": 600,
+      "phase20": "game",
+      "phase30": "game",
+      "screenshot": "assets/compatibility/4x4-evo-2-usa-00164afb-30s.jpg",
+      "screenshot20": "assets/compatibility/4x4-evo-2-usa-00164afb-20s.jpg",
+      "screenshot30": "assets/compatibility/4x4-evo-2-usa-00164afb-30s.jpg",
+      "average": 96.6,
+      "average20": 102.7,
+      "average30": 96.6,
+      "brightFraction": 0.9941,
+      "maximum": 155,
+      "max20": 173,
+      "max30": 155,
+      "durationSeconds": 33.3,
+      "frames": 0,
       "error": "",
-      "updatedAt": "2026-12-07T06:00:22.7120997Z"
+      "updatedAt": "2026-12-07T06:29:16.3911364Z"
     }
   ]
 };
@@ -117,6 +130,14 @@ function chipsHtml() {
     <span class="chip"><b>${s.pending}</b> untested</span>
     <span class="chip"><b>${s.total}</b> CHD files</span>`;
 }
+function shot(game, key, label) {
+  const path = game[key];
+  if (!path) return `<div class="missing">${label}</div>`;
+  return `<a href="${esc(path)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(path)}" alt="${esc(game.name)} ${label}"><span>${label}</span></a>`;
+}
+function shots(game) {
+  return `<div class="shots">${shot(game, "screenshot20", "20s")}${shot(game, "screenshot30", "30s")}</div>`;
+}
 function render() {
   const query = search.value.trim().toLowerCase();
   const wanted = status.value;
@@ -131,13 +152,10 @@ function render() {
     shown++;
     const card = document.createElement("article");
     card.className = "card";
-    const image = game.screenshot
-      ? `<a href="${esc(game.screenshot)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(game.screenshot)}" alt="${esc(game.name)} screenshot"></a>`
-      : `<div style="aspect-ratio:4/3;background:#000;display:grid;place-items:center;color:#52645f;font-size:.8rem">no screenshot</div>`;
-    card.innerHTML = `${image}<div class="body">
+    card.innerHTML = `${shots(game)}<div class="body">
       <h2>${esc(game.titleName || game.name)}</h2>
-      <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` · region ${game.region}` : ""}${game.discNumber ? ` · disc ${game.discNumber}` : ""}</div>
-      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">${esc(game.phase)}${game.durationSeconds ? ` · ${game.durationSeconds}s` : ""}</span></div>
+      <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` | region ${game.region}` : ""}${game.discNumber ? ` | disc ${game.discNumber}` : ""}</div>
+      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">20s: ${esc(game.phase20 || game.phase)} | 30s: ${esc(game.phase30 || game.phase)}</span></div>
       ${game.error ? `<div class="meta" style="margin-top:.35rem">${esc(game.error)}</div>` : ""}
     </div>`;
     grid.appendChild(card);
