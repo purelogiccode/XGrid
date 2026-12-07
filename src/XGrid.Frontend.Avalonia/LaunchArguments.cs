@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using Serilog;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
@@ -65,6 +66,13 @@ public sealed record LaunchArguments
 
     /// <summary>Gets the PNG the core should capture at the end of a headless run, or null.</summary>
     public string? ScreenshotPath { get; init; }
+
+    /// <summary>
+    /// Gets the wall-clock seconds at which to capture screenshots in a
+    /// headless run, in ascending order. When empty, only
+    /// <see cref="ScreenshotPath"/> is captured at the end.
+    /// </summary>
+    public IReadOnlyList<int> ScreenshotAtSeconds { get; init; } = [];
 
     /// <summary>Gets the path of the JSON run report to write, or null.</summary>
     public string? SummaryPath { get; init; }
@@ -182,6 +190,7 @@ public sealed record LaunchArguments
           --frames <n>                Stop after n presented frames.
           --guest-frames <n>          Pause and stop after n guest flips.
           --screenshot <path>         Capture the last frame as a PNG.
+          --screenshot-at <seconds>   Capture additional PNGs at comma-separated elapsed seconds.
           --summary <path>            Write a JSON run report.
 
         Other:
@@ -323,6 +332,7 @@ public sealed record LaunchArguments
         private long? _frames;
         private long? _guestFrames;
         private string? _screenshotPath;
+        private List<int>? _screenshotAtSeconds;
         private string? _summaryPath;
         private string? _dataDirectory;
         private string? _locale;
@@ -398,6 +408,8 @@ public sealed record LaunchArguments
                     return ReadGuestFrames(args, ref index, inline);
                 case "--screenshot":
                     return ReadPath(args, ref index, inline, "--screenshot", path => _screenshotPath = path);
+                case "--screenshot-at":
+                    return ReadScreenshotAt(args, ref index, inline);
                 case "--summary":
                     return ReadPath(args, ref index, inline, "--summary", path => _summaryPath = path);
                 case "--data-dir":
@@ -460,7 +472,12 @@ public sealed record LaunchArguments
                             || _frames is not null
                             || _guestFrames is not null
                             || _screenshotPath is not null
+                            || _screenshotAtSeconds is { Count: > 0 }
                             || _summaryPath is not null;
+            if (_screenshotAtSeconds is { Count: > 0 } && _screenshotPath is null)
+            {
+                Errors.Add("--screenshot-at needs --screenshot <path> as the base file name.");
+            }
             long? frames = _frames;
             if (_benchmark && frames is null && _seconds is null
                 && _guestFrames is null)
@@ -485,6 +502,7 @@ public sealed record LaunchArguments
                 Frames = frames,
                 GuestFrames = _guestFrames,
                 ScreenshotPath = _screenshotPath,
+                ScreenshotAtSeconds = _screenshotAtSeconds ?? [],
                 SummaryPath = _summaryPath,
                 DataDirectory = _dataDirectory,
                 Locale = _locale,
@@ -672,6 +690,39 @@ public sealed record LaunchArguments
             }
 
             _guestFrames = frames;
+            return true;
+        }
+
+        private bool ReadScreenshotAt(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--screenshot-at", out string value))
+            {
+                return true;
+            }
+
+            var seconds = new List<int>();
+            foreach (string part in value.Split(
+                         ',',
+                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int second)
+                    || second is < 1 or > 86_400)
+                {
+                    Errors.Add($"--screenshot-at needs comma-separated elapsed seconds, not '{value}'.");
+                    return true;
+                }
+
+                seconds.Add(second);
+            }
+
+            if (seconds.Count == 0)
+            {
+                Errors.Add("--screenshot-at needs at least one elapsed second.");
+                return true;
+            }
+
+            seconds.Sort();
+            _screenshotAtSeconds = seconds.Distinct().ToList();
             return true;
         }
 

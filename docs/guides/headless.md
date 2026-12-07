@@ -42,6 +42,11 @@ capture does not depend on how often the host presented. `--screenshot` asks the
 core to write its composed picture to the given PNG; the shell only moves the
 file. Use a still point in the scene for repeatable captures.
 
+`--screenshot-at 20,30` keeps one run and captures `<base>-20s.png` and
+`<base>-30s.png` at those elapsed seconds. `--screenshot` supplies the base
+path. This is useful for a boot-to-game comparison without starting the core
+twice.
+
 On Linux and macOS, use the executable name without `.exe`.
 
 ## Benchmark runs
@@ -238,7 +243,7 @@ case-insensitive and accept both `--name value` and `--name=value`.
 | Launch | `--disc`, `--core`, `--data-dir`, `--bios`, `--mcpx`, `--eeprom`, `--hdd` |
 | Graphics | `--renderer`, `--scale`, `--filtering`, `--filter`, `--aspect`, `--fit` |
 | Machine | `--ram`, `--audio`, `--audio-device` |
-| Headless | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` |
+| Headless | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--summary` |
 
 `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` and
 `--benchmark` select headless mode even when `--headless` is omitted. A

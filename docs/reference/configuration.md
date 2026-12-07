@@ -54,6 +54,7 @@ platform.
 | `--frames <n>` | Stop a headless run after `n` published frames (1–100,000,000). |
 | `--guest-frames <n>` | Pause and stop a headless run after `n` guest flips (1–100,000,000). |
 | `--screenshot <path>` | Capture the final headless frame as a PNG through the core's screenshot path. |
+| `--screenshot-at <seconds>` | Capture extra PNGs at comma-separated elapsed seconds; writes `<base>-<seconds>s.png` from the `--screenshot` base path. |
 | `--summary <path>` | Write the headless JSON report to this path. |
 | `-h`, `--help`, `-?` | Print the command-line reference. |
 | `--version` | Print the application version. |

@@ -308,7 +308,10 @@ public static class HeadlessRunner
             }
 
             string stop = "core";
+            string? baseScreenshotPath = options.ScreenshotPath;
             string? screenshotPath = options.ScreenshotPath;
+            IReadOnlyList<int> screenshotSeconds = options.ScreenshotAtSeconds;
+            int screenshotIndex = 0;
             bool screenshotCaptured = false;
             string screenshotProblem = string.Empty;
             bool guestStatsSeen = false;
@@ -326,6 +329,31 @@ public static class HeadlessRunner
                 {
                     stop = "frames";
                     break;
+                }
+
+                if (screenshotSeconds.Count > 0 && screenshotIndex < screenshotSeconds.Count
+                    && clock.Elapsed.TotalSeconds >= screenshotSeconds[screenshotIndex])
+                {
+                    _ = session.Playback?.TrySetPaused(true, out _);
+                    Thread.Sleep(50);
+                    string framePath = ScreenshotPathForFrame(
+                        baseScreenshotPath!, screenshotSeconds[screenshotIndex]);
+                    if (TryCaptureScreenshot(
+                            session, sink, launch, framePath,
+                            out screenshotProblem))
+                    {
+                        screenshotCaptured = true;
+                        screenshotPath = framePath;
+                        screenshotIndex++;
+                    }
+
+                    if (screenshotIndex >= screenshotSeconds.Count)
+                    {
+                        stop = "screenshot-seconds";
+                        break;
+                    }
+
+                    _ = session.Playback?.TrySetPaused(false, out _);
                 }
 
                 if (guestFrameLimit > 0)
@@ -380,14 +408,37 @@ public static class HeadlessRunner
                 Thread.Sleep(delay);
             }
 
-            if (screenshotPath is not null && !screenshotCaptured
+            if (screenshotPath is not null
                 && !string.Equals(stop, "core", StringComparison.Ordinal)
                 && !string.Equals(stop, "guest-frames-unavailable", StringComparison.Ordinal))
             {
-                _ = session.Playback?.TrySetPaused(true, out _);
-                Thread.Sleep(50);
-                screenshotCaptured = TryCaptureScreenshot(
-                    session, sink, launch, screenshotPath, out screenshotProblem);
+                if (screenshotSeconds.Count > 0)
+                {
+                    while (screenshotIndex < screenshotSeconds.Count)
+                    {
+                        _ = session.Playback?.TrySetPaused(true, out _);
+                        Thread.Sleep(50);
+                        string framePath = ScreenshotPathForFrame(
+                            baseScreenshotPath!, screenshotSeconds[screenshotIndex]);
+                        if (!TryCaptureScreenshot(
+                                session, sink, launch, framePath,
+                                out screenshotProblem))
+                        {
+                            break;
+                        }
+
+                        screenshotCaptured = true;
+                        screenshotPath = framePath;
+                        screenshotIndex++;
+                    }
+                }
+                else if (!screenshotCaptured)
+                {
+                    _ = session.Playback?.TrySetPaused(true, out _);
+                    Thread.Sleep(50);
+                    screenshotCaptured = TryCaptureScreenshot(
+                        session, sink, launch, screenshotPath, out screenshotProblem);
+                }
             }
 
             if (session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics snapshot))
@@ -527,6 +578,19 @@ public static class HeadlessRunner
 
             Thread.Sleep(5);
         }
+    }
+
+    private static string ScreenshotPathForFrame(string basePath, int seconds)
+    {
+        string directory = Path.GetDirectoryName(basePath) ?? string.Empty;
+        string name = Path.GetFileNameWithoutExtension(basePath);
+        string extension = Path.GetExtension(basePath);
+        if (string.IsNullOrEmpty(extension))
+        {
+            extension = ".png";
+        }
+
+        return Path.Combine(directory, $"{name}-{seconds}s{extension}");
     }
 
     private static bool TryCaptureScreenshot(

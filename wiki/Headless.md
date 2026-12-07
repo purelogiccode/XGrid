@@ -71,7 +71,7 @@ spaces is reassembled first. A `.bin` uses the firmware configured in
 | `--filtering <linear\|nearest>` | Core texture filtering. |
 | `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `--aspect`, `--fit`, `--ram`, `--audio`, `--audio-device` | Display, memory and audio overrides. |
-| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` | Headless controls. |
+| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--summary` | Headless controls. |
 | `-h`, `--help`, `--version` | Reference and version. |
 
 Use `--` to stop parsing and pass the rest to Avalonia. Overrides are not saved to

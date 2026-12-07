@@ -498,7 +498,35 @@ public sealed class LaunchArgumentsTests
         Assert.True(LaunchArguments.Parse(["--frames", "1"]).Headless);
         Assert.True(LaunchArguments.Parse(["--guest-frames", "1"]).Headless);
         Assert.True(LaunchArguments.Parse(["--screenshot", "frame.png"]).Headless);
+        Assert.True(LaunchArguments.Parse(["--screenshot", "frame.png", "--screenshot-at", "1200"]).Headless);
         Assert.True(LaunchArguments.Parse(["--summary", "run.json"]).Headless);
+    }
+
+    [Fact]
+    public void Parse_SortsAndDeduplicatesScreenshotFrames()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--screenshot", "frame.png", "--screenshot-at", "1800,1200,1800"]);
+
+        Assert.False(options.HasErrors);
+        Assert.Equal(2, options.ScreenshotAtSeconds.Count);
+        Assert.Equal(1200, options.ScreenshotAtSeconds[0]);
+        Assert.Equal(1800, options.ScreenshotAtSeconds[1]);
+    }
+
+    [Fact]
+    public void Parse_ScreenshotFramesNeedABasePath()
+    {
+        Assert.True(LaunchArguments.Parse(["--screenshot-at", "1200"]).HasErrors);
+    }
+
+    [Fact]
+    public void Parse_RejectsInvalidScreenshotFrames()
+    {
+        Assert.True(LaunchArguments.Parse(
+            ["--screenshot", "frame.png", "--screenshot-at", "0"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(
+            ["--screenshot", "frame.png", "--screenshot-at", "1200,nope"]).HasErrors);
     }
 
     [Fact]
