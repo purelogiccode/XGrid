@@ -1,0 +1,96 @@
+diff --git a/xemu/ui/xemu.c b/xemu/ui/xemu.c
+index e57f8e6c..fe241ea4 100644
+--- a/xemu/ui/xemu.c
++++ b/xemu/ui/xemu.c
+@@ -1024,31 +1024,81 @@ static void mouse_warp(DisplayChangeListener *dcl,
+     guest_x = x, guest_y = y;
+ }
+ 
++/*
++ * SDL3 3.4.20 can fault in its color-surface conversion when the guest
++ * defines certain cursors. Build a monochrome mask from the QEMU RGBA image
++ * instead: it keeps the pointer silhouette and hotspot without entering the
++ * crashing color-cursor path.
++ */
++static SDL_Cursor *create_guest_cursor(const QEMUCursor *c)
++{
++    if (c->width == 0 || c->height == 0 || c->width > 128 || c->height > 128) {
++        return NULL;
++    }
++
++    size_t stride = ((size_t)c->width + 7) / 8;
++    size_t bytes = stride * (size_t)c->height;
++    Uint8 *data = SDL_calloc(1, bytes);
++    Uint8 *mask = SDL_calloc(1, bytes);
++    if (data == NULL || mask == NULL) {
++        SDL_free(data);
++        SDL_free(mask);
++        return NULL;
++    }
++
++    for (int y = 0; y < c->height; y++) {
++        for (int x = 0; x < c->width; x++) {
++            uint32_t pixel = c->data[(size_t)y * c->width + x];
++            uint8_t r = (uint8_t)(pixel & 0xff);
++            uint8_t g = (uint8_t)((pixel >> 8) & 0xff);
++            uint8_t b = (uint8_t)((pixel >> 16) & 0xff);
++            uint8_t a = (uint8_t)((pixel >> 24) & 0xff);
++            if (a < 64) {
++                continue;
++            }
++
++            size_t bit = (size_t)y * stride + (size_t)(x / 8);
++            uint8_t value = (uint8_t)(1u << (7 - (x % 8)));
++            mask[bit] |= value;
++            unsigned int luminance =
++                (unsigned int)r * 299u + (unsigned int)g * 587u
++                + (unsigned int)b * 114u;
++            if (luminance >= 128000u) {
++                data[bit] |= value;
++            }
++        }
++    }
++
++    SDL_Cursor *cursor = SDL_CreateCursor(
++        data, mask, c->width, c->height, c->hot_x, c->hot_y);
++    SDL_free(data);
++    SDL_free(mask);
++    return cursor;
++}
++
+ static void mouse_define(DisplayChangeListener *dcl,
+                              QEMUCursor *c)
+ {
+ 
+     if (guest_sprite) {
+         SDL_DestroyCursor(guest_sprite);
++        guest_sprite = NULL;
+     }
+ 
+     if (guest_sprite_surface) {
+         SDL_DestroySurface(guest_sprite_surface);
++        guest_sprite_surface = NULL;
+     }
+ 
+-    guest_sprite_surface =
+-        SDL_CreateSurfaceFrom(c->width, c->height, SDL_PIXELFORMAT_ARGB8888, c->data, c->width * 4);
+-
+-    if (!guest_sprite_surface) {
+-        fprintf(stderr, "Failed to make rgb surface from %p\n", c);
+-        return;
++    guest_sprite = create_guest_cursor(c);
++    if (guest_sprite == NULL) {
++        guest_sprite = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+     }
+-    guest_sprite = SDL_CreateColorCursor(guest_sprite_surface,
+-                                         c->hot_x, c->hot_y);
+-    if (!guest_sprite) {
+-        fprintf(stderr, "Failed to make color cursor from %p\n", c);
++    if (guest_sprite == NULL) {
++        fprintf(stderr, "Failed to make cursor from %p\n", c);
+         return;
+     }
++
+     if (guest_cursor &&
+         (gui_grab || qemu_input_is_absolute(dcl->con) || absolute_enabled)) {
+         SDL_SetCursor(guest_sprite);
