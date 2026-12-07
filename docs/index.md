@@ -11,6 +11,10 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
+> **New in 0.5.0:** HDR10/scRGB and VRR presentation, one core process on every
+> host, faster OpenGL presentation, a maximum-performance preset and a safer FSR
+> path. Read [What's new](whatsnew.md).
+
 ## New to XGrid?
 
 Start with the five-minute setup, then read the page for whatever you want to
@@ -43,7 +47,7 @@ change next.
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check with verified download |
-| **Automation** | Session overrides and headless runs with JSON reports |
+| **Automation** | Bundled `XGrid.Cli.exe` for headless runs, media identity and JSON reports; session overrides |
 
 ## Highlights
 

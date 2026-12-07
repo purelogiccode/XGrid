@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.4.0.md"><img alt="Version: 0.4.0 alpha" src="https://img.shields.io/badge/version-0.4.0-blue"></a>
+  <a href="docs/release-notes/v0.5.0.md"><img alt="Version: 0.5.0 alpha" src="https://img.shields.io/badge/version-0.5.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
 </p>
@@ -87,7 +87,34 @@ application.
 - **Per-title settings.** Guest memory, renderer, texture filtering and the
   presentation filter can differ for each game.
 - **Built for tinkering.** Command-line overrides, headless runs, JSON reports,
-  rolling logs and a searchable Activity page.
+  rolling logs and a searchable Activity page. The portable bundle and installer
+  include `XGrid.Cli.exe` beside the shell.
+
+## What's new in 0.5.0
+
+- **HDR10, scRGB and VRR** on Vulkan, with paper-white, peak-white and clip/soft
+  tone-mapping controls. The selected presentation mode is reported after
+  fallback.
+- **One core process on every host.** The Windows in-process DLL is gone. The
+  shell launches one core process with its own game window and an authenticated
+  loopback control channel for playback, snapshots, discs, memory units,
+  recording and diagnostics.
+- **Faster presentation.** The OpenGL path caches unchanged uniforms and draw
+  state, binds only the texture stages a shader samples, and renders compatible
+  surface regions directly into textures.
+- **A maximum-performance preset** for 1x resolution, nearest filtering,
+  unlimited frames, no VSync, no overlays and Immediate Vulkan presentation,
+  plus an optional high-priority core.
+- **Safer FSR and a verified filter chain.** FSR falls back to the nearest
+  single-pass picture if its intermediate target cannot be created, and a
+  headless check now exercises all 13 filters on OpenGL and Vulkan.
+- **Cleaner capture and session handling.** Screenshots are available from the
+  main toolbar and the F8 key, expected startup/shutdown control-channel races
+  no longer produce warnings, and instant replay was removed; F9 video
+  recording remains.
+
+See [What's new](docs/whatsnew.md) and the
+[0.5.0 release notes](docs/release-notes/v0.5.0.md).
 
 ## At a glance
 
@@ -95,10 +122,10 @@ application.
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 desktop app: Library, automatic game view, Settings, Activity, About |
-| **Hosting** | In-process `xgrid_core.dll` on Windows; separate process on Linux and as the Windows fallback, with a local control channel for playback, save states and disc changes |
+| **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
-| **Display** | Core-owned top-level game window on every host, nearest/bilinear/scanline/CRT filters, colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
+| **Display** | Core-owned top-level game window on every host, 13 GPU presentation filters (nearest through FSR 1.0), colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
@@ -106,7 +133,7 @@ application.
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check with verified download |
-| **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks |
+| **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks; `XGrid.Cli.exe` ships beside the shell in the same portable bundle, installer and version |
 | **Platforms** | Windows 10/11 x64 and ARM64 (installer and portable), Linux x64 and ARM64 (archives and AppImages), macOS Apple Silicon (DMG). |
 
 ## The XGrid core
@@ -120,19 +147,19 @@ areas:
 
 | Area | Stock xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
-| **Hosting** | Standalone `xemu` with its own SDL window | Same standalone binary **plus** an in-process `xgrid_core.dll` with a C ABI for start/stop, picture settings, playback, disc changes and snapshots; a token-authenticated loopback control channel gives the standalone process the same playback/snapshot/disc operations |
+| **Hosting** | Standalone `xemu` with its own SDL window | The same standalone core, launched by the shell as a separate process with its own game window on every host; a token-authenticated loopback control channel carries playback, snapshots, disc changes, memory units, recording, input and diagnostics |
 | **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
 | **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together |
-| **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the ABI; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
+| **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the control channel; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
 | **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), final-blit brightness/contrast/saturation/gamma, integer scaling and overscan, FPS overlay, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording, and a headless frame sink |
 | **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink with a rumble return path for the shell; Chihiro JVS, light guns, card readers and force feedback |
-| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the ABI and control channel; `[input.peripherals.*]` restores cards at launch |
-| **Tooling** | No host memory API | RAM-only guest memory read/write and a polling change hash through the in-process ABI |
+| **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the control channel; `[input.peripherals.*]` restores cards at launch |
+| **Tooling** | No host memory API | RAM-only guest memory read/write and a polling change hash through the control channel |
 | **Machines** | Xbox | Xbox plus the Sega Chihiro media board, DIMM, JVS, card readers, drive boards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to the existing EEPROM; the shell resolves auto region from the disc's XBE certificate |
 | **Renderers** | OpenGL, Vulkan and NULL | Same three renderers; XGrid owns the presentation filters, the DAC palette and the frame pacer |
 | **Audio** | QEMU audio backends | Plus a WASAPI backend, DirectSound device GUID selection and an `-audio-drivers` probe |
-| **Build** | Upstream Meson options | `xgrid_vulkan`, the in-process DLL target, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
+| **Build** | Upstream Meson options | `xgrid_vulkan`, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
 The delta is recorded in
 [`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
@@ -149,7 +176,7 @@ release-for-release.
 ## Requirements
 
 XGrid ships a per-user Windows installer, portable archives for Windows and
-Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.4.0 release bundles
+Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.5.0 release bundles
 a native core on every supported platform.
 
 ### Host
@@ -286,9 +313,9 @@ notes.
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64 and ARM64** | Full shell integration: in-process core, separate game window, save states, pause/step, fast-forward, live disc swap through the local control channel, mapped pads |
-| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core presents in its own window; shell save states, pause/step and disc swap are not available |
-| **macOS Apple Silicon** | DMG with the standalone core in its own SDL window; shell save states, pause/step and disc swap are not available |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: separate core process with its own game window, save states, pause/step, fast-forward, live disc swap through the local control channel and shell-mapped pads |
+| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core opens its own game window on X11 and Wayland; save states, pause/step and disc swap use the control channel |
+| **macOS Apple Silicon** | DMG with a native shell and core; the core runs in its own SDL window. macOS Intel is not produced |
 
 XGrid is **alpha software**. The core is mature; the shell, media drivers and
 compatibility work are still evolving. Read
@@ -311,7 +338,7 @@ The full manual is a multi-page Docsify site in [`docs/`](docs/index.md). Open
 | **Reference** | [Architecture](docs/reference/architecture.md) · [xemu baseline differences](docs/reference/upstream-differences.md) · [Configuration](docs/reference/configuration.md) · [Shortcuts](docs/reference/shortcuts.md) · [Compatibility](docs/reference/compatibility.md) · [Troubleshooting](docs/reference/troubleshooting.md) · [FAQ](docs/reference/faq.md) |
 | **Development** | [Building](docs/development/building.md) · [Repository layout](docs/development/repository-layout.md) · [Native core](docs/development/core.md) · [Core lineage and upstream](docs/development/xemu-upstream.md) · [Updating from upstream](docs/development/xemu-upgrade.md) · [Native dependencies](docs/development/dependencies.md) · [Quality gates](docs/development/quality-gates.md) · [Contributing](docs/development/contributing.md) |
 | **Legal** | [Licensing](docs/legal/licensing.md) · [Privacy](docs/legal/privacy.md) · [Porting](docs/legal/porting-policy.md) |
-| **Project** | [Release notes](docs/release-notes/index.md) · [Security policy](SECURITY.md) · [Issues](https://github.com/purelogiccode/XGrid/issues) |
+| **Project** | [What's new](docs/whatsnew.md) · [Release notes](docs/release-notes/index.md) · [Security policy](SECURITY.md) · [Issues](https://github.com/purelogiccode/XGrid/issues) |
 
 Preview the documentation locally with any static server:
 
@@ -340,8 +367,8 @@ bash scripts/build-native-xemu.sh
 dotnet run --project src/XGrid.Frontend.Avalonia
 ```
 
-The Windows core build produces `xemu/dist/XGridCore.exe`, `xgrid_core.dll` and the
-runtime DLLs. Linux produces `xemu/dist/XGridCore` and `xgrid-core.json`. The `xemu/`
+The Windows core build produces `xemu/dist/XGridCore.exe` and the runtime DLLs.
+Linux produces `xemu/dist/XGridCore` and `xgrid-core.json`. The `xemu/`
 path is retained for provenance; this is the XGrid-maintained core. See
 [Building from source](docs/development/building.md) for the toolchain and
 [Quality gates](docs/development/quality-gates.md) for the checks.

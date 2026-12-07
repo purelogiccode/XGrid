@@ -74,6 +74,7 @@
   - [Source availability](legal/source-availability.md)
 
 - **Project**
+  - [What's new](whatsnew.md)
   - [Release notes](release-notes/index.md)
   - [Wiki](https://github.com/purelogiccode/XGrid/tree/master/wiki)
   - [Security policy](https://github.com/purelogiccode/XGrid/blob/master/SECURITY.md)

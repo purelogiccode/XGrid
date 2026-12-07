@@ -4,6 +4,11 @@
 without opening the shell window. The core still boots and renders off-screen;
 the run counts published frames for scripts and benchmarks.
 
+The portable bundle and installer include `XGrid.Cli.exe` beside `XGrid.exe`.
+It shares the same core and version and provides `boot`, `disc title|browse`,
+`fatx`, `xdvdfs`, `xbe`, `sector` and the Chihiro converters for automation and
+media checks.
+
 ## Examples
 
 Boot a disc for 30 seconds:

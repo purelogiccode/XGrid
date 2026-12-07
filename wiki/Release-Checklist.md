@@ -27,6 +27,8 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 - [ ] Formatting clean.
 - [ ] Managed InspectCode warnings zero.
 - [ ] Native smoke/headless check passes.
+- [ ] All presentation filters produce a picture on OpenGL and Vulkan
+      (`scripts/present-filter-check.ps1`).
 
 ## Product smoke
 

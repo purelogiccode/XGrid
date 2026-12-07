@@ -39,6 +39,7 @@
   * [Release checklist](Release-Checklist)
   * [Licensing](Licensing)
 * **Repository**
+  * [What's new](Whats-New)
   * [Documentation](https://github.com/purelogiccode/XGrid/tree/master/docs)
   * [Source](https://github.com/purelogiccode/XGrid)
   * [Releases](https://github.com/purelogiccode/XGrid/releases)

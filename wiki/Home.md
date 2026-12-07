@@ -12,6 +12,7 @@ display/input plumbing, screenshots and packaging.
 
 | Page | What it covers |
 | --- | --- |
+| [What's new](Whats-New) | The 0.5.0 highlights, downloads and upgrade notes. |
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
 | [Updating](Updating) | Automatic/manual update, rollback and portable data. |
 | [Game library](Game-Library) | Scan folders, search, favorites, play time and covers. |

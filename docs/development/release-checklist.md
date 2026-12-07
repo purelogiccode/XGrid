@@ -65,6 +65,8 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 - [ ] Formatting is clean.
 - [ ] InspectCode has no warnings in managed projects.
 - [ ] Native core smoke or headless check passes for the changed platform.
+- [ ] Presentation filters produce a picture on OpenGL and Vulkan:
+      `pwsh -File scripts/present-filter-check.ps1`.
 - [ ] The [compatibility matrix](../reference/compatibility-matrix.md) is run on
       the native hosts and its results are recorded.
 

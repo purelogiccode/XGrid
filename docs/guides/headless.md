@@ -9,6 +9,13 @@ The same command line can override settings for one session without changing
 `settings.json`. Use `--locale <code>` to choose the interface language for one
 run, for example `--locale de`, `--locale ja` or `--locale pt-br`.
 
+The release bundle and installer ship two executables: `XGrid.exe` for the
+desktop shell and `XGrid.Cli.exe` for scripted work. The CLI shares the same
+core and version and exposes `boot`, `testrom`, `fatx`, `xdvdfs`, `xbe`,
+`disc title|browse`, `sector`, the Chihiro converters and the diagnostics
+probes. Keep it beside `XGrid.exe`; it is the supported surface for automation,
+media identity checks, benchmarks and headless runs.
+
 ## Quick start
 
 Boot a disc for 30 seconds and write a JSON report:
