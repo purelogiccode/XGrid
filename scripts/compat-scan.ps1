@@ -31,6 +31,8 @@ param(
     [string]$MsysPath = "C:\msys64\mingw64\bin",
     [int]$FirstCaptureSeconds = 20,
     [int]$SecondCaptureSeconds = 30,
+    [int]$RetryFirstSeconds = 45,
+    [int]$RetrySecondSeconds = 60,
     [int]$TimeoutSeconds = 240,
     [int]$DashboardDistance = 8,
     [int]$MaxGames = 0,
@@ -104,6 +106,8 @@ if (-not (Test-Path $eepromBase)) {
     Copy-Item $eepromSource $eepromBase -Force
 }
 
+$allCaptureSeconds = @($FirstCaptureSeconds, $SecondCaptureSeconds, $RetryFirstSeconds, $RetrySecondSeconds)
+
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
@@ -151,6 +155,8 @@ function New-State {
             audio = "none"
             firstCaptureSeconds = $FirstCaptureSeconds
             secondCaptureSeconds = $SecondCaptureSeconds
+            retryFirstSeconds = $RetryFirstSeconds
+            retrySecondSeconds = $RetrySecondSeconds
             timeoutSeconds = $TimeoutSeconds
         }
         games = [ordered]@{}
@@ -478,12 +484,18 @@ function Write-CompatibilityPage($State) {
             render = [bool]$game.render
             render20 = [bool]$game.render20
             render30 = [bool]$game.render30
+            render45 = [bool]$game.render45
+            render60 = [bool]$game.render60
             phase = $game.phase
             phase20 = $game.phase20
             phase30 = $game.phase30
+            phase45 = $game.phase45
+            phase60 = $game.phase60
             screenshot = $game.screenshot
             screenshot20 = $game.screenshot20
             screenshot30 = $game.screenshot30
+            screenshot45 = $game.screenshot45
+            screenshot60 = $game.screenshot60
             average = $game.average
             average20 = $game.average20
             average30 = $game.average30
@@ -577,7 +589,7 @@ footer a { color:var(--green); }
 </div>
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
-Generated __GENERATED__. Render means at least one of the 20s or 30s frames is a non-black game picture; the Xbox boot animation does not count. Not render means both frames are black, still at the boot animation, timed out or failed. This is not a playability rating. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+Generated __GENERATED__. Render means at least one of the 20s, 30s, 45s or 60s frames is a non-black game picture; the Xbox boot animation and the EvolutionX dashboard do not count. The scan retries at 45s and 60s only when the first two frames are black or the dashboard. The 45s/60s retry may be skipped for titles that already rendered. Not render means every captured frame is black, boot, dashboard, timed out or missing. This is not a playability rating. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <script>
 const DATA = __DATA__;
@@ -608,7 +620,16 @@ function shot(game, key, label) {
   return `<a href="${esc(path)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(path)}" alt="${esc(game.name)} ${label}"><span>${label}</span></a>`;
 }
 function shots(game) {
-  return `<div class="shots">${shot(game, "screenshot20", "20s")}${shot(game, "screenshot30", "30s")}</div>`;
+  const items = [["screenshot20", "20s"], ["screenshot30", "30s"],
+                 ["screenshot45", "45s"], ["screenshot60", "60s"]]
+    .filter(([key]) => game[key]);
+  return `<div class="shots">${items.map(([key, label]) => shot(game, key, label)).join("")}</div>`;
+}
+function phaseText(game) {
+  const items = [["20s", game.phase20], ["30s", game.phase30],
+                 ["45s", game.phase45], ["60s", game.phase60]]
+    .filter(([_, phase]) => phase && phase !== "not run");
+  return items.map(([label, phase]) => `${label}: ${esc(phase)}`).join(" | ");
 }
 function render() {
   const query = search.value.trim().toLowerCase();
@@ -627,7 +648,7 @@ function render() {
     card.innerHTML = `${shots(game)}<div class="body">
       <h2>${esc(game.titleName || game.name)}</h2>
       <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` | region ${game.region}` : ""}${game.discNumber ? ` | disc ${game.discNumber}` : ""}</div>
-      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">20s: ${esc(game.phase20 || game.phase)} | 30s: ${esc(game.phase30 || game.phase)}</span></div>
+      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">${phaseText(game)}</span></div>
       ${game.error ? `<div class="meta" style="margin-top:.35rem">${esc(game.error)}</div>` : ""}
     </div>`;
     grid.appendChild(card);
@@ -671,6 +692,8 @@ try {
     $state.settings.audio = "none"
     $state.settings.firstCaptureSeconds = $FirstCaptureSeconds
     $state.settings.secondCaptureSeconds = $SecondCaptureSeconds
+    $state.settings.retryFirstSeconds = $RetryFirstSeconds
+    $state.settings.retrySecondSeconds = $RetrySecondSeconds
     $state.settings.timeoutSeconds = $TimeoutSeconds
     foreach ($legacy in @("skipBootSeconds", "captureSeconds", "captureAfterSeconds", "guestFrames", "bootRetries", "firstFrames", "secondFrames")) {
         if ($state.settings.Contains($legacy)) { $state.settings.Remove($legacy) }
@@ -699,12 +722,18 @@ try {
                 render = $false
                 render20 = $false
                 render30 = $false
+                render45 = $false
+                render60 = $false
                 phase = "pending"
                 phase20 = "pending"
                 phase30 = "pending"
+                phase45 = "pending"
+                phase60 = "pending"
                 screenshot = ""
                 screenshot20 = ""
                 screenshot30 = ""
+                screenshot45 = ""
+                screenshot60 = ""
                 png = ""
                 titleId = ""
                 titleName = ""
@@ -769,8 +798,8 @@ try {
         $dashLog = Join-Path $logsDir "dashboard.log"
         Remove-Item $dashBase, $dashSummary, $dashLog -Force -ErrorAction SilentlyContinue
         Write-Log "Capturing the dashboard baseline..."
-        $dash = Invoke-Sequence "" @($FirstCaptureSeconds, $SecondCaptureSeconds) $dashBase $dashSummary $dashLog $dashHdd $dashEeprom
-        foreach ($second in @($FirstCaptureSeconds, $SecondCaptureSeconds)) {
+        $dash = Invoke-Sequence "" $allCaptureSeconds $dashBase $dashSummary $dashLog $dashHdd $dashEeprom
+        foreach ($second in $allCaptureSeconds) {
             $capture = $dash.Captures["$second"]
             if ($capture.Ok) {
                 $dashboardHashes[$second] = $capture.Hash
@@ -780,7 +809,7 @@ try {
             Remove-Item $dashHdd -Force -ErrorAction SilentlyContinue
         }
         Remove-Item $dashEeprom -Force -ErrorAction SilentlyContinue
-        if ($dashboardHashes.Count -lt 2) {
+        if ($dashboardHashes.Count -lt $allCaptureSeconds.Count) {
             Write-Warning "The dashboard baseline is incomplete; dashboard frames will be counted as render."
         }
     }
@@ -870,6 +899,76 @@ try {
             ((Get-Hamming $c30.Hash $dashboardHashes[$SecondCaptureSeconds]) -le $DashboardDistance)
         $valid20 = [bool]($c20.Valid -and -not $dashboard20)
         $valid30 = [bool]($c30.Valid -and -not $dashboard30)
+        $valid45 = $false
+        $valid60 = $false
+        $dashboard45 = $false
+        $dashboard60 = $false
+        $c45 = $null
+        $c60 = $null
+        $png45 = ""
+        $png60 = ""
+
+        if (-not $valid20 -and -not $valid30) {
+            Write-Log "  retrying at $RetryFirstSeconds s and $RetrySecondSeconds s ..."
+            $retryBase = Join-Path $screensDir "$($game.slug)-retry.png"
+            $retrySummary = Join-Path $logsDir "$($game.slug)-retry.json"
+            $retryLog = Join-Path $logsDir "$($game.slug)-retry.log"
+            Remove-Item $retryBase, $retrySummary, $retryLog -Force -ErrorAction SilentlyContinue
+            Remove-Item $runHdd, $runEeprom -Force -ErrorAction SilentlyContinue
+            if (-not $NoIsolatedHdd) {
+                & $qemuImgPath create -f qcow2 -F qcow2 -b $hddBase $runHdd | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    $game.status = "failed"
+                    $game.render = $false
+                    $game.phase = "overlay failed"
+                    $game.error = "qemu-img could not create the retry HDD overlay"
+                    Save-State $state
+                    if (-not $NoPage) { Write-CompatibilityPage $state }
+                    continue
+                }
+            }
+            else {
+                $runHdd = $hddBase
+            }
+            Copy-Item $eepromBase $runEeprom -Force
+            $retry = Invoke-Sequence $file.FullName @($RetryFirstSeconds, $RetrySecondSeconds) $retryBase $retrySummary $retryLog $runHdd $runEeprom
+            if (-not $NoIsolatedHdd) {
+                Remove-Item $runHdd -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item $runEeprom -Force -ErrorAction SilentlyContinue
+            $c45 = $retry.Captures["$RetryFirstSeconds"]
+            $c60 = $retry.Captures["$RetrySecondSeconds"]
+            $png45 = Get-FramePng $retryBase $RetryFirstSeconds
+            $png60 = Get-FramePng $retryBase $RetrySecondSeconds
+            $dashboard45 = $c45.Ok -and $dashboardHashes.ContainsKey($RetryFirstSeconds) -and
+                ((Get-Hamming $c45.Hash $dashboardHashes[$RetryFirstSeconds]) -le $DashboardDistance)
+            $dashboard60 = $c60.Ok -and $dashboardHashes.ContainsKey($RetrySecondSeconds) -and
+                ((Get-Hamming $c60.Hash $dashboardHashes[$RetrySecondSeconds]) -le $DashboardDistance)
+            $valid45 = [bool]($c45.Valid -and -not $dashboard45)
+            $valid60 = [bool]($c60.Valid -and -not $dashboard60)
+            $game.render45 = $valid45
+            $game.render60 = $valid60
+            $game.phase45 = if (-not $c45.Ok) { "no capture" } elseif ($dashboard45) { "dashboard" } elseif ($c45.Boot) { "boot" } elseif ($valid45) { "game" } else { "black" }
+            $game.phase60 = if (-not $c60.Ok) { "no capture" } elseif ($dashboard60) { "dashboard" } elseif ($c60.Boot) { "boot" } elseif ($valid60) { "game" } else { "black" }
+            if ($c45.Ok) {
+                try {
+                    Save-Thumbnail $png45 (Join-Path $assetsDir "$($game.slug)-45s.jpg")
+                    $game.screenshot45 = "assets/compatibility/$($game.slug)-45s.jpg"
+                }
+                catch {
+                    $game.error = "thumbnail conversion failed: $($_.Exception.Message)"
+                }
+            }
+            if ($c60.Ok) {
+                try {
+                    Save-Thumbnail $png60 (Join-Path $assetsDir "$($game.slug)-60s.jpg")
+                    $game.screenshot60 = "assets/compatibility/$($game.slug)-60s.jpg"
+                }
+                catch {
+                    $game.error = "thumbnail conversion failed: $($_.Exception.Message)"
+                }
+            }
+        }
         $game.durationSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
         $game.frames = 0
         $game.render20 = $valid20
@@ -911,26 +1010,32 @@ try {
                 $game.error = "thumbnail conversion failed: $($_.Exception.Message)"
             }
         }
-        $game.screenshot = if ($game.screenshot30) { $game.screenshot30 } elseif ($game.screenshot20) { $game.screenshot20 } else { "" }
+        if ($null -eq $c45) { $game.phase45 = "not run" }
+        if ($null -eq $c60) { $game.phase60 = "not run" }
 
-        $game.render = [bool]($valid20 -or $valid30)
-        $game.phase = if ($valid30) { "game" } elseif ($valid20) { "game at 20s" } elseif ($dashboard20 -or $dashboard30) { "dashboard" } elseif ($game.phase30 -eq "boot" -or $game.phase20 -eq "boot") { "boot" } else { "black" }
+        $game.screenshot = if ($game.screenshot20) { $game.screenshot20 } elseif ($game.screenshot30) { $game.screenshot30 } elseif ($game.screenshot45) { $game.screenshot45 } elseif ($game.screenshot60) { $game.screenshot60 } else { "" }
 
-        if ($game.render -and ($game.screenshot20 -or $game.screenshot30)) {
+        $game.render = [bool]($valid20 -or $valid30 -or $valid45 -or $valid60)
+        $game.phase = if ($valid20) { "game at 20s" } elseif ($valid30) { "game at 30s" } elseif ($valid45) { "game at 45s" } elseif ($valid60) { "game at 60s" } elseif ($dashboard20 -or $dashboard30 -or $dashboard45 -or $dashboard60) { "dashboard" } elseif ($game.phase20 -eq "boot" -or $game.phase30 -eq "boot" -or $game.phase45 -eq "boot" -or $game.phase60 -eq "boot") { "boot" } else { "black" }
+
+        if ($game.render -and ($game.screenshot20 -or $game.screenshot30 -or $game.screenshot45 -or $game.screenshot60)) {
             $game.status = "rendered"
             $game.error = ""
         }
         else {
             $game.status = "failed"
             $game.render = $false
-            $game.error = "20s: $($game.phase20); 30s: $($game.phase30)"
+            $phases = @("20s: $($game.phase20)", "30s: $($game.phase30)")
+            if ($null -ne $c45) { $phases += "45s: $($game.phase45)" }
+            if ($null -ne $c60) { $phases += "60s: $($game.phase60)" }
+            $game.error = $phases -join "; "
         }
 
         $game.updatedAt = [DateTime]::UtcNow.ToString("o")
         Save-State $state
-        Write-Log ("  {0}: 20s={1}, 30s={2} ({3}s, avg20 {4}/{5}, avg30 {6}/{7})" -f `
-            $game.status, $game.phase20, $game.phase30, $game.durationSeconds, `
-            $game.average20, $game.max20, $game.average30, $game.max30)
+        $phaseText = "20s=$($game.phase20), 30s=$($game.phase30)"
+        if ($null -ne $c45) { $phaseText += ", 45s=$($game.phase45), 60s=$($game.phase60)" }
+        Write-Log ("  {0}: {1} ({2}s)" -f $game.status, $phaseText, $game.durationSeconds)
 
         if (-not $NoPage) {
             Write-CompatibilityPage $state

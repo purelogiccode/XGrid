@@ -56,11 +56,11 @@ footer a { color:var(--green); }
 </div>
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
-Generated 2026-12-07 15:06 UTC. Render means at least one of the 20s or 30s frames is a non-black game picture; the Xbox boot animation does not count. Not render means both frames are black, still at the boot animation, timed out or failed. This is not a playability rating. OpenGL 1x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+Generated 2026-12-07 15:17 UTC. Render means at least one of the 20s, 30s, 45s or 60s frames is a non-black game picture; the Xbox boot animation and the EvolutionX dashboard do not count. The scan retries at 45s and 60s only when the first two frames are black or the dashboard. The 45s/60s retry may be skipped for titles that already rendered. Not render means every captured frame is black, boot, dashboard, timed out or missing. This is not a playability rating. OpenGL 1x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <script>
 const DATA = {
-  "generatedAt": "2026-12-07T15:06:16.5655286Z",
+  "generatedAt": "2026-12-07T15:17:04.4794960Z",
   "settings": {
     "renderer": "OPENGL",
     "scale": 1,
@@ -68,44 +68,52 @@ const DATA = {
     "audio": "none",
     "firstCaptureSeconds": 20,
     "secondCaptureSeconds": 30,
+    "retryFirstSeconds": 45,
+    "retrySecondSeconds": 60,
     "timeoutSeconds": 240
   },
   "summary": {
     "total": 945,
     "tested": 1,
-    "rendered": 1,
-    "noRender": 0,
+    "rendered": 0,
+    "noRender": 1,
     "pending": 944
   },
   "games": [
     {
-      "name": "Dead to Rights II (USA)",
-      "relativePath": "Dead to Rights II (USA).chd",
-      "titleId": "0x4E4D0015",
-      "titleName": "Dead to Rights 2",
-      "region": 7,
+      "name": "Arx Fatalis (USA, Europe) (En,Fr,De,Es,It)",
+      "relativePath": "Arx Fatalis (USA, Europe) (En,Fr,De,Es,It).chd",
+      "titleId": "0x44430002",
+      "titleName": "Arx Fatalis",
+      "region": 5,
       "discNumber": 0,
-      "status": "rendered",
-      "render": true,
+      "status": "failed",
+      "render": false,
       "render20": false,
-      "render30": true,
-      "phase": "game",
-      "phase20": "black",
-      "phase30": "game",
-      "screenshot": "assets/compatibility/dead-to-rights-ii-usa-b8755a28-30s.jpg",
-      "screenshot20": "assets/compatibility/dead-to-rights-ii-usa-b8755a28-20s.jpg",
-      "screenshot30": "assets/compatibility/dead-to-rights-ii-usa-b8755a28-30s.jpg",
-      "average": 37.5,
-      "average20": 0.0,
-      "average30": 37.5,
-      "brightFraction": 0.3739,
-      "maximum": 251,
-      "max20": 0,
-      "max30": 251,
-      "durationSeconds": 31.8,
+      "render30": false,
+      "render45": false,
+      "render60": false,
+      "phase": "dashboard",
+      "phase20": "dashboard",
+      "phase30": "dashboard",
+      "phase45": "dashboard",
+      "phase60": "dashboard",
+      "screenshot": "assets/compatibility/arx-fatalis-usa-europe-en-fr-de-es-it-803bcf0b-20s.jpg",
+      "screenshot20": "assets/compatibility/arx-fatalis-usa-europe-en-fr-de-es-it-803bcf0b-20s.jpg",
+      "screenshot30": "assets/compatibility/arx-fatalis-usa-europe-en-fr-de-es-it-803bcf0b-30s.jpg",
+      "screenshot45": "assets/compatibility/arx-fatalis-usa-europe-en-fr-de-es-it-803bcf0b-45s.jpg",
+      "screenshot60": "assets/compatibility/arx-fatalis-usa-europe-en-fr-de-es-it-803bcf0b-60s.jpg",
+      "average": 108.4,
+      "average20": 108.8,
+      "average30": 108.4,
+      "brightFraction": 0.9987,
+      "maximum": 255,
+      "max20": 255,
+      "max30": 255,
+      "durationSeconds": 93.5,
       "frames": 0,
-      "error": "",
-      "updatedAt": "2026-12-07T15:06:16.4893667Z"
+      "error": "20s: dashboard; 30s: dashboard; 45s: dashboard; 60s: dashboard",
+      "updatedAt": "2026-12-07T15:17:04.4012980Z"
     }
   ]
 };
@@ -136,7 +144,16 @@ function shot(game, key, label) {
   return `<a href="${esc(path)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(path)}" alt="${esc(game.name)} ${label}"><span>${label}</span></a>`;
 }
 function shots(game) {
-  return `<div class="shots">${shot(game, "screenshot20", "20s")}${shot(game, "screenshot30", "30s")}</div>`;
+  const items = [["screenshot20", "20s"], ["screenshot30", "30s"],
+                 ["screenshot45", "45s"], ["screenshot60", "60s"]]
+    .filter(([key]) => game[key]);
+  return `<div class="shots">${items.map(([key, label]) => shot(game, key, label)).join("")}</div>`;
+}
+function phaseText(game) {
+  const items = [["20s", game.phase20], ["30s", game.phase30],
+                 ["45s", game.phase45], ["60s", game.phase60]]
+    .filter(([_, phase]) => phase && phase !== "not run");
+  return items.map(([label, phase]) => `${label}: ${esc(phase)}`).join(" | ");
 }
 function render() {
   const query = search.value.trim().toLowerCase();
@@ -155,7 +172,7 @@ function render() {
     card.innerHTML = `${shots(game)}<div class="body">
       <h2>${esc(game.titleName || game.name)}</h2>
       <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` | region ${game.region}` : ""}${game.discNumber ? ` | disc ${game.discNumber}` : ""}</div>
-      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">20s: ${esc(game.phase20 || game.phase)} | 30s: ${esc(game.phase30 || game.phase)}</span></div>
+      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">${phaseText(game)}</span></div>
       ${game.error ? `<div class="meta" style="margin-top:.35rem">${esc(game.error)}</div>` : ""}
     </div>`;
     grid.appendChild(card);
