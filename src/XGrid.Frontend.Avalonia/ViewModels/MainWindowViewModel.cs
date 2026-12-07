@@ -111,6 +111,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _inputRecordingPath = string.Empty;
     private bool _inputFinishedReported;
     private string _lastInputError = string.Empty;
+    private bool _instantReplayPending;
+    private long _instantReplayRetryDeadline;
+    private long _instantReplayNextAttempt;
     private bool _replayCanSave;
     private IReadOnlyList<TitlePatch> _pendingPatches = [];
     private uint _pendingPatchTitleId;
@@ -824,6 +827,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _shuttingDown = true;
         _closeWhenStopped = false;
         _stopRequested = false;
+        _instantReplayPending = false;
         _sessionSavePending = false;
         _sessionAutoSave?.Stop();
         _sessionAutoSave = null;
@@ -1700,6 +1704,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _activeCoreBuild = capabilities?.Build ?? string.Empty;
         _activeHddPath = launch.HddPath;
         BeginTitlePatches(game, effective);
+        _instantReplayPending = false;
         ApplyInstantReplaySetting();
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
@@ -2396,12 +2401,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ICoreRecorder? recorder = _core.Recorder;
         if (recorder is null)
         {
+            _instantReplayPending = false;
             return;
         }
 
         if (!Config.Recording.InstantReplay)
         {
             recorder.StopReplay();
+            _instantReplayPending = false;
             ReplayFrameCount = 0;
             OnPropertyChanged(nameof(InstantReplayStatus));
             return;
@@ -2413,16 +2420,67 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 Config.Recording.Quality,
                 out string problem))
         {
+            _instantReplayPending = false;
             ReplayFrameCount = 0;
             OnPropertyChanged(nameof(InstantReplayStatus));
             AddLog(
                 LogLevel.Info,
                 $"Instant replay keeps the last {Config.Recording.ReplaySeconds} seconds "
                 + $"({Config.Recording.Fps} fps) in the core.");
+            return;
         }
-        else
+
+        /*
+         * The replay ring is configured immediately after the core process is
+         * started; its control port usually appears a few seconds later. Retry
+         * that startup window instead of reporting a warning and a bug for a
+         * normal race. A real refusal still becomes a non-reported warning.
+         */
+        long now = Environment.TickCount64;
+        if (_core.IsRunning && IsControlChannelStartupProblem(problem))
         {
-            AddLog(LogLevel.Warning, "Could not start instant replay: " + problem);
+            if (!_instantReplayPending)
+            {
+                _instantReplayPending = true;
+                _instantReplayRetryDeadline = now + 30000;
+            }
+
+            if (now < _instantReplayRetryDeadline)
+            {
+                _instantReplayNextAttempt = now + 500;
+                return;
+            }
+        }
+
+        _instantReplayPending = false;
+        AddLog(LogLevel.Warning, "Could not start instant replay: " + problem, reportBug: false);
+    }
+
+    /// <summary>Returns true when a replay start failed only because the core channel is still opening.</summary>
+    private static bool IsControlChannelStartupProblem(string problem)
+    {
+        return problem.Contains("control channel is not ready", StringComparison.OrdinalIgnoreCase)
+               || problem.Contains("control channel is unavailable", StringComparison.OrdinalIgnoreCase)
+               || problem.Contains("did not accept the connection", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Retries the replay start while the core control channel opens.</summary>
+    private void PollInstantReplayStart()
+    {
+        if (!_instantReplayPending)
+        {
+            return;
+        }
+
+        if (!_core.IsRunning)
+        {
+            _instantReplayPending = false;
+            return;
+        }
+
+        if (Environment.TickCount64 >= _instantReplayNextAttempt)
+        {
+            ApplyInstantReplaySetting();
         }
     }
 
@@ -2658,7 +2716,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 string error = recorder?.Error ?? string.Empty;
                 if (!string.IsNullOrEmpty(_recordingPath) && error.Length > 0)
                 {
-                    AddLog(LogLevel.Warning, "Recording stopped: " + error);
+                    AddLog(LogLevel.Warning, "Recording stopped: " + error, reportBug: false);
                 }
 
                 _recordingPath = string.Empty;
@@ -2725,7 +2783,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _lastInputError = error;
             if (!string.IsNullOrEmpty(error))
             {
-                AddLog(LogLevel.Warning, "Input recording/replay stopped: " + error);
+                AddLog(
+                    LogLevel.Warning,
+                    "Input recording/replay stopped: " + error,
+                    reportBug: false);
             }
         }
     }
@@ -3394,6 +3455,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _stopRequested = true;
+        _instantReplayPending = false;
         _sessionAutoSave?.Stop();
         OnPropertyChanged(nameof(RunStateLabel));
 
@@ -3470,7 +3532,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
             else
             {
-                AddLog(LogLevel.Warning, "Input recording stopped: " + error);
+                AddLog(LogLevel.Warning, "Input recording stopped: " + error, reportBug: false);
             }
         }
 
@@ -4270,6 +4332,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollSessionAutoSave();
         PollDiscChange();
         PollRecording();
+        PollInstantReplayStart();
         PollInputRecording();
         SyncFastForwardFromCore();
         string? status = _netplay?.StatusText ?? _chihiroLink?.StatusText;

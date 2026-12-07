@@ -32,10 +32,16 @@ internal sealed class RemoteInputRecording : ICoreInputRecording
         _client.TryGetInt("INPUT PLAY STATE", out int state, out _) && state == 2;
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A closed or not-yet-open control channel is a session lifecycle state,
+    /// not an input recording failure. The core liveness poll reports an
+    /// unexpected exit; returning the channel problem here would surface a
+    /// bogus "recording stopped" warning during startup and shutdown.
+    /// </remarks>
     public string Error =>
-        _client.TryGetString("INPUT ERROR", out string error, out string problem)
+        _client.TryGetString("INPUT ERROR", out string error, out _)
             ? error
-            : problem;
+            : string.Empty;
 
     /// <inheritdoc />
     public bool TryStartRecording(string path, out string problem)

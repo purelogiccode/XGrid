@@ -50,7 +50,20 @@ internal sealed class CoreControlClient : IDisposable
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            /*
+             * A session stop disposes the client while the UI tick may still
+             * poll recording state. Report the closed channel instead of
+             * throwing from a background dispatcher operation.
+             */
+            if (_disposed)
+            {
+                return new ControlResponse(
+                    false,
+                    -1,
+                    string.Empty,
+                    "The core control channel is closed.");
+            }
+
             if (!EnsureConnectedLocked(out string problem))
             {
                 return new ControlResponse(false, -1, string.Empty, problem);

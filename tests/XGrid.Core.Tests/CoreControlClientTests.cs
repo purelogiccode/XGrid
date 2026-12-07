@@ -495,6 +495,30 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
+    public void SendingAfterDisposeReturnsAClosedChannelResponse()
+    {
+        var client = new CoreControlClient(Path.Combine(_root, "missing.port"), "token");
+        client.Dispose();
+
+        ControlResponse response = client.Send("PING");
+
+        Assert.False(response.Ok);
+        Assert.Equal(-1, response.Status);
+        Assert.Contains("closed", response.Problem, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ChannelFailuresAreNotReportedAsRecordingErrors()
+    {
+        using var client = new CoreControlClient(Path.Combine(_root, "missing.port"), "token");
+        var recorder = new RemoteRecorder(client);
+        var input = new RemoteInputRecording(client);
+
+        Assert.Equal(string.Empty, recorder.Error);
+        Assert.Equal(string.Empty, input.Error);
+    }
+
+    [Fact]
     public void Base64RoundTripsPathsAndNames()
     {
         const string text = "save slot / é / 日本";

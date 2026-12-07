@@ -49,10 +49,16 @@ internal sealed class RemoteRecorder : ICoreRecorder
         _client.TryGetInt("REPLAY COUNT", out int count, out _) ? count : 0;
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A closed or not-yet-open control channel is a session lifecycle state,
+    /// not a recording failure. The core liveness poll reports an unexpected
+    /// exit; returning the channel problem here would surface a bogus
+    /// "recording stopped" warning during startup and shutdown.
+    /// </remarks>
     public string Error =>
-        _client.TryGetString("RECORD ERROR", out string error, out string problem)
+        _client.TryGetString("RECORD ERROR", out string error, out _)
             ? error
-            : problem;
+            : string.Empty;
 
     /// <inheritdoc />
     public bool TryStart(string path, int fps, int quality, out string problem)
