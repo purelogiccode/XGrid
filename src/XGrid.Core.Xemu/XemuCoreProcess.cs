@@ -606,6 +606,21 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                 _lifetimeJob = CoreProcessJob.TryAssign(started);
             }
 
+            if (OperatingSystem.IsWindows() && _settings.HighPriorityCore)
+            {
+                try
+                {
+                    started.PriorityClass = ProcessPriorityClass.High;
+                    Log.Information("The core runs at high process priority.");
+                }
+                catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
+                                                      or InvalidOperationException
+                                                      or NotSupportedException)
+                {
+                    Log.Warning(exception, "The core process priority could not be raised");
+                }
+            }
+
             // Record the code from the exit event: a Process handle can be
             // released between a wait and a later read, and the shell reports
             // the code in its log.

@@ -221,6 +221,7 @@ public static class XemuLaunchPlan
             PresentationFilter = XemuPresentationFilter.Normalize(settings.Filter),
             FpsOverlay = settings.ShowFpsOverlay,
             DiagnosticOverlay = settings.ShowDiagnosticOverlay,
+            HighPriorityCore = settings.HighPriorityCore,
             FrameRateLimit = settings.Graphics.FrameRateLimit,
             FrameSkip = settings.Graphics.FrameSkip,
             WorkingDirectory = workingDirectory,

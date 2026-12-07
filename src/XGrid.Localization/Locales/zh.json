@@ -844,6 +844,13 @@
     "ui.open_disk_image": "打开磁盘映像",
     "ui.show_download_folder": "显示下载文件夹",
     "ui.open_download": "打开下载",
-    "ui.close": "关闭"
+    "ui.close": "关闭",
+    "ui.maximum_performance": "最高性能",
+    "ui.maximum_performance_hint": "1x 缩放、nearest 过滤、无限帧、无 VSync/HDR/叠加层、无即时回放，并使用高优先级核心。",
+    "ui.apply": "应用",
+    "ui.apply_maximum_performance_values_to_this_settings_draft": "将最高性能值应用到此设置草稿",
+    "ui.high_priority_core": "高优先级核心",
+    "ui.high_priority_core_hint": "以高优先级运行模拟器进程。最适合 XGrid 是唯一高负载应用时。",
+    "ui.raise_the_core_process_priority_when_a_game_starts": "游戏启动时提高核心进程优先级"
   }
 }

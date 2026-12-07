@@ -786,6 +786,18 @@
                 <Border Classes="divider" />
 
                 <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Maximum performance" Classes="label" />
+                    <TextBlock Text="1x scale, nearest filtering, unlimited frames, no VSync, HDR or overlays, no instant replay and a high-priority core."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="ghost" Content="Apply"
+                          Command="{Binding ApplyMaximumPerformanceCommand}"
+                          VerticalAlignment="Center"
+                          ToolTip.Tip="Apply the maximum-performance values to this settings draft" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Renderer" Classes="label" />
                     <TextBlock Text="{Binding RendererHint}" Classes="hint" />
@@ -859,6 +871,16 @@
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding GraphicsVSync, Mode=TwoWay}"
                                 OnContent="" OffContent="" VerticalAlignment="Center"
                                 ToolTip.Tip="Wait for the display refresh to avoid tearing" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="High-priority core" Classes="label" />
+                    <TextBlock Text="Runs the emulator process at high priority. Best when XGrid is the only heavy application." Classes="hint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding HighPriorityCore, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Raise the core process priority when a game starts" />
                 </Grid>
 
                 <Grid ColumnDefinitions="*,Auto">

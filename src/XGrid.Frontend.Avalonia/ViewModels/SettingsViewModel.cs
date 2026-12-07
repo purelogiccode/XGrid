@@ -771,6 +771,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _instantReplay = true;
 
     [ObservableProperty]
+    private bool _highPriorityCore;
+
+    [ObservableProperty]
     private int _recordingFps = RecordingSettings.DefaultFps;
 
     [ObservableProperty]
@@ -1488,6 +1491,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 StringComparison.OrdinalIgnoreCase))
             ?? PresentModeOptions[0];
         GraphicsHdr = settings.Graphics.Hdr;
+        HighPriorityCore = settings.HighPriorityCore;
         UpdateHdrStatus();
         SelectedHdrFormat = HdrFormatOptions.FirstOrDefault(
             option => string.Equals(
@@ -1702,6 +1706,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             },
             Audio = BuildAudioSettings(),
             XemuCorePath = XemuCorePath.Trim(),
+            HighPriorityCore = HighPriorityCore,
             PowerOnAtStartup = PowerOnAtStartup,
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,
@@ -2010,6 +2015,36 @@ public sealed partial class SettingsViewModel : PageViewModel
         };
         audio.Normalize();
         return audio;
+    }
+
+    /// <summary>
+    /// Public command: applies the settings that give the core the most host
+    /// resources for gameplay. The user still saves the page to persist them.
+    /// </summary>
+    [RelayCommand]
+    private void ApplyMaximumPerformance()
+    {
+        SelectedRenderer = RendererOptions.FirstOrDefault(option =>
+            string.Equals(option.Key, GraphicsSettings.RendererVulkan, StringComparison.OrdinalIgnoreCase))
+            ?? SelectedRenderer;
+        SurfaceScale = 1;
+        SelectedFiltering = FilteringOptions.FirstOrDefault(option =>
+            string.Equals(option.Key, GraphicsSettings.FilterNearest, StringComparison.OrdinalIgnoreCase))
+            ?? SelectedFiltering;
+        GraphicsVSync = false;
+        SelectedPresentMode = PresentModeOptions.FirstOrDefault(option =>
+            string.Equals(option.Key, GraphicsSettings.PresentModeImmediate, StringComparison.OrdinalIgnoreCase))
+            ?? SelectedPresentMode;
+        GraphicsHdr = false;
+        SelectedFrameRateLimit = FrameRateLimitOptions.FirstOrDefault(option =>
+            string.Equals(option.Key, "0", StringComparison.Ordinal))
+            ?? SelectedFrameRateLimit;
+        FrameSkip = true;
+        HighPriorityCore = true;
+        InstantReplay = false;
+        Shell.ShowFpsOverlay = false;
+        Shell.ShowDiagnosticOverlay = false;
+        Shell.ShowToast("Maximum performance settings applied - save to keep them.");
     }
 
     /// <summary>Public command: restores the shipped keyboard and gamepad defaults.</summary>

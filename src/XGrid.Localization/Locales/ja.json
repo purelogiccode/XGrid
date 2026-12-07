@@ -844,6 +844,13 @@
     "ui.open_disk_image": "ディスクイメージを開く",
     "ui.show_download_folder": "ダウンロードフォルダーを表示",
     "ui.open_download": "ダウンロードを開く",
-    "ui.close": "閉じる"
+    "ui.close": "閉じる",
+    "ui.maximum_performance": "最大パフォーマンス",
+    "ui.maximum_performance_hint": "1x スケール、nearest フィルター、フレーム無制限、VSync・HDR・オーバーレイなし、インスタントリプレイなし、コアを高優先度で実行。",
+    "ui.apply": "適用",
+    "ui.apply_maximum_performance_values_to_this_settings_draft": "この設定案に最大パフォーマンスの値を適用",
+    "ui.high_priority_core": "高優先度コア",
+    "ui.high_priority_core_hint": "エミュレータプロセスを高優先度で実行します。XGrid が唯一の高負荷アプリのときに最適です。",
+    "ui.raise_the_core_process_priority_when_a_game_starts": "ゲーム開始時にコアプロセスの優先度を上げる"
   }
 }

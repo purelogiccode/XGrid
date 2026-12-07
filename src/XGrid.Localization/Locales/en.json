@@ -844,6 +844,13 @@
     "ui.open_disk_image": "Open disk image",
     "ui.show_download_folder": "Show download folder",
     "ui.open_download": "Open download",
-    "ui.close": "Close"
+    "ui.close": "Close",
+    "ui.maximum_performance": "Maximum performance",
+    "ui.maximum_performance_hint": "1x scale, nearest filtering, unlimited frames, no VSync, HDR or overlays, no instant replay and a high-priority core.",
+    "ui.apply": "Apply",
+    "ui.apply_maximum_performance_values_to_this_settings_draft": "Apply the maximum-performance values to this settings draft",
+    "ui.high_priority_core": "High-priority core",
+    "ui.high_priority_core_hint": "Runs the emulator process at high priority. Best when XGrid is the only heavy application.",
+    "ui.raise_the_core_process_priority_when_a_game_starts": "Raise the core process priority when a game starts"
   }
 }

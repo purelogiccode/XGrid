@@ -71,6 +71,13 @@ public sealed class EmulatorSettings
     public bool ShowDiagnosticOverlay { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the core process runs at high
+    /// priority. The shell applies this on Windows; an unsupported or denied
+    /// request leaves the normal priority in place.
+    /// </summary>
+    public bool HighPriorityCore { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the console powers on when the
     /// shell opens. A command-line autostart still wins.
     /// </summary>
@@ -363,6 +370,7 @@ public sealed class EmulatorSettings
             XemuCorePath = XemuCorePath,
             ShowFpsOverlay = ShowFpsOverlay,
             ShowDiagnosticOverlay = ShowDiagnosticOverlay,
+            HighPriorityCore = HighPriorityCore,
             PowerOnAtStartup = PowerOnAtStartup,
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
             SaveStateOnExit = SaveStateOnExit,

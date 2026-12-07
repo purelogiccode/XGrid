@@ -44,6 +44,7 @@ public sealed class EmulatorSettingsTests
             ResumeStateOnStart = true,
             AutoSaveStateOnPause = true,
             AutoSaveStateIntervalMinutes = 15,
+            HighPriorityCore = true,
         };
 
         EmulatorSettings copy = settings.Clone();
@@ -54,6 +55,7 @@ public sealed class EmulatorSettingsTests
         Assert.True(copy.ResumeStateOnStart);
         Assert.True(copy.AutoSaveStateOnPause);
         Assert.Equal(15, copy.AutoSaveStateIntervalMinutes);
+        Assert.True(copy.HighPriorityCore);
     }
 
     [Theory]

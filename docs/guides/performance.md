@@ -24,6 +24,22 @@ draws an overlay over the picture.
 
 The overlay is a core feature. It is not a shell overlay and adds no frame copy.
 
+## Maximum performance preset
+
+**Settings → Graphics → Maximum performance** applies the highest-throughput
+configuration in one step:
+
+- 1x internal resolution and nearest texture filtering;
+- unlimited presented frame rate, frame skip on and vertical sync off;
+- Immediate Vulkan presentation when the core offers Vulkan;
+- SDR output and both core overlays off;
+- instant replay off and the core process at high priority.
+
+Choose **Apply**, then **Save settings**. The preset only creates a draft; you
+can change any field afterwards. **High-priority core** is also a separate
+toggle, so you can keep the normal priority when XGrid shares the machine with
+other heavy applications.
+
 ## Renderer
 
 | Renderer | When to use it |
@@ -99,7 +115,8 @@ H.264 encoding runs on the core's render loop and costs CPU and memory. Instant
 replay keeps the last 30 seconds encoded in memory by default, so it also has a
 steady background cost while a machine runs.
 
-- Turn **Settings > Graphics > Instant replay** off when you do not need it.
+- Turn **Settings > Graphics > Instant replay** off when you do not need it;
+  the **Maximum performance** preset does this for you.
 - Lower the frame rate or video quality before lowering the internal resolution
   when recording itself is the bottleneck.
 - `F9` live recording writes to disk; keep the recordings folder on local

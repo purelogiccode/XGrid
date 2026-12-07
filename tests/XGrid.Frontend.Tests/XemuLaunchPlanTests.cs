@@ -44,10 +44,12 @@ public sealed class XemuLaunchPlanTests : IDisposable
     public void Create_CopiesTheConfiguredFirmwareAndRam()
     {
         EmulatorSettings settings = Settings();
+        settings.HighPriorityCore = true;
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             settings, null, 640, 480, Path.Combine(_root, "work"));
 
+        Assert.True(launch.HighPriorityCore);
         Assert.Equal(Path.Combine(_root, "firmware", "XGridCore.exe"), launch.CorePath);
         Assert.Equal(Path.Combine(_root, "firmware", "Complex_4627.bin"), launch.FlashRomPath);
         Assert.Equal(Path.Combine(_root, "media", "game.iso"), launch.DvdPath);

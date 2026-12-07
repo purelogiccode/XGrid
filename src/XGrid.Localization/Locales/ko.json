@@ -844,6 +844,13 @@
     "ui.open_disk_image": "디스크 이미지 열기",
     "ui.show_download_folder": "다운로드 폴더 표시",
     "ui.open_download": "다운로드 열기",
-    "ui.close": "닫기"
+    "ui.close": "닫기",
+    "ui.maximum_performance": "최대 성능",
+    "ui.maximum_performance_hint": "1x 배율, nearest 필터, 무제한 프레임, VSync/HDR/오버레이 없음, 즉시 리플레이 없음, 코어 높은 우선순위.",
+    "ui.apply": "적용",
+    "ui.apply_maximum_performance_values_to_this_settings_draft": "이 설정 초안에 최대 성능 값을 적용",
+    "ui.high_priority_core": "높은 우선순위 코어",
+    "ui.high_priority_core_hint": "에뮬레이터 프로세스를 높은 우선순위로 실행합니다. XGrid가 유일한 고부하 앱일 때 가장 좋습니다.",
+    "ui.raise_the_core_process_priority_when_a_game_starts": "게임 시작 시 코어 프로세스 우선순위 높이기"
   }
 }

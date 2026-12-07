@@ -13,6 +13,13 @@ counters. A low guest rate
 with high frame time means the renderer or host is the bottleneck. A good guest
 rate with stutter suggests pacing or storage.
 
+## Maximum performance preset
+
+**Settings → Graphics → Maximum performance** applies 1x resolution, nearest
+filtering, unlimited frames, no vertical sync, HDR or overlays, Immediate Vulkan
+presentation, no instant replay and a high-priority core. Choose **Apply**, then
+**Save settings**. **High-priority core** is also a separate toggle.
+
 ## Renderer
 
 Use **OpenGL** first. **Vulkan** is offered only when the

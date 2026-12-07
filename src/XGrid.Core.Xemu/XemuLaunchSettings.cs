@@ -372,6 +372,13 @@ public sealed record XemuLaunchSettings
     public bool DiagnosticOverlay { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the core process should run at high
+    /// priority. The shell applies this on Windows and leaves the default
+    /// priority when the host rejects the request.
+    /// </summary>
+    public bool HighPriorityCore { get; init; }
+
+    /// <summary>
     /// Gets the presented frame-rate limit. 0 is unlimited (the historical
     /// behavior); 1..1000 caps how often the core presents the latest frame.
     /// </summary>
