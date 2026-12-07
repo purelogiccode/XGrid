@@ -768,9 +768,6 @@ public sealed partial class SettingsViewModel : PageViewModel
     private KeyedOption? _selectedAvPack;
 
     [ObservableProperty]
-    private bool _instantReplay = true;
-
-    [ObservableProperty]
     private bool _highPriorityCore;
 
     [ObservableProperty]
@@ -778,9 +775,6 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private int _recordingQuality = RecordingSettings.DefaultQuality;
-
-    [ObservableProperty]
-    private int _replaySeconds = RecordingSettings.DefaultReplaySeconds;
 
     [ObservableProperty]
     private KeyedOption? _selectedEepromRegion;
@@ -1535,10 +1529,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedAvPack = AvPackOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Graphics.AvPack, StringComparison.Ordinal))
             ?? AvPackOptions[0];
-        InstantReplay = settings.Recording.InstantReplay;
         RecordingFps = settings.Recording.Fps;
         RecordingQuality = settings.Recording.Quality;
-        ReplaySeconds = settings.Recording.ReplaySeconds;
         SelectedEepromRegion = EepromRegionOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Eeprom.Region, StringComparison.Ordinal))
             ?? EepromRegionOptions[0];
@@ -1693,10 +1685,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             Graphics = BuildGraphicsSettings(),
             Recording = new RecordingSettings
             {
-                InstantReplay = InstantReplay,
                 Fps = RecordingFps,
                 Quality = RecordingQuality,
-                ReplaySeconds = ReplaySeconds,
             },
             Eeprom = new EepromSettings
             {
@@ -2041,7 +2031,6 @@ public sealed partial class SettingsViewModel : PageViewModel
             ?? SelectedFrameRateLimit;
         FrameSkip = true;
         HighPriorityCore = true;
-        InstantReplay = false;
         Shell.ShowFpsOverlay = false;
         Shell.ShowDiagnosticOverlay = false;
         Shell.ShowToast("Maximum performance settings applied - save to keep them.");

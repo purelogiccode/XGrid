@@ -935,40 +935,6 @@ int xgrid_internal_record_is_active(void)
     return xgrid_record_is_active() ? 1 : 0;
 }
 
-int xgrid_internal_replay_start(int seconds, int fps, int quality)
-{
-    if (!qatomic_read(&g_running)) {
-        return -1;
-    }
-
-    if (seconds < 1 || seconds > 120 || fps < 1 || fps > 120 ||
-        quality < 1 || quality > 100) {
-        return -2;
-    }
-
-    return xgrid_replay_start(seconds, fps, quality) ? 0 : -1;
-}
-
-void xgrid_internal_replay_stop(void)
-{
-    xgrid_replay_stop();
-}
-
-int xgrid_internal_replay_is_active(void)
-{
-    return xgrid_replay_is_active() ? 1 : 0;
-}
-
-int xgrid_internal_replay_frame_count(void)
-{
-    return xgrid_replay_frame_count();
-}
-
-int xgrid_internal_replay_save(const char *path)
-{
-    return xgrid_replay_save(path) ? 0 : -1;
-}
-
 const char *xgrid_internal_record_error(void)
 {
     return xgrid_record_last_error();

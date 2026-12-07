@@ -40,8 +40,8 @@ xemu/
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
-| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and the in-memory instant-replay ring. |
-| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the replay ring used when x264 is not available. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and one bounded encode worker. |
+| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the  used when x264 is not available. |
 | `record/xgrid-record-queue.c`, `.h` | Bounded encode queue and one worker; the render thread only copies the frame. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. The loopback and HTTP transports share the command dispatcher. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
@@ -176,7 +176,7 @@ after writing the line. A command declares CALLER or MAIN; a MAIN command is
 scheduled on the core main loop when the caller is another thread. A MAIN
 command called after the machine has stopped returns `not running` instead of
 queueing work with no loop to run it. The channel covers playback, snapshot,
-disc, memory-card, media, statistics, recording, replay, input-recording and
+disc, memory-card, media, statistics, recording, input-recording and
 presentation operations. Fullscreen is a command-only operation: it sets an
 atomic request that the window loop applies on the window thread, so SDL is
 never called off-thread.
@@ -466,20 +466,18 @@ writes the filled size and layout version. The
 endpoint is written to the core log. The Activity page and the headless reports
 read the same snapshot. Compiles over 16 ms also emit a core warning.
 
-Recording and instant replay use the same core-owned picture. After
-presentation, when `xgrid_record_wants_frame()` is due, the render loop asks the
-frame sink for a top-down RGB copy (`xgrid_frame_sink_read_rgb`) and passes it
-to `xgrid_record_add_frame()`. That call copies the frame into a bounded encode
+Recording uses the core-owned picture. After presentation, when
+`xgrid_record_wants_frame()` is due, the render loop asks the frame sink for a
+top-down RGB copy (`xgrid_frame_sink_read_rgb`) and passes it to
+`xgrid_record_add_frame()`. That call copies the frame into a bounded encode
 queue and returns; one worker encodes and writes the container, so x264/JPEG
 work and disk writes never block presentation. GL reads through
-`xemu_present_read_rgb()`
-(`RenderFramebufferToRgb`); Vulkan reads the display image through
-`xemu_vk_present_read_rgb()`. The shell never receives a pixel. A build with
-x264 converts the frame to I420, encodes H.264 and appends the sample to an
-MP4; a build without x264 encodes JPEG with stb_image_write and appends it to an
-MJPEG AVI. Stop drains the queue before finalizing; a full queue drops the
-newest frame and increments the dropped counter in `STATS`. The replay ring
-stores encoded samples from the same encoder:
+`xemu_present_read_rgb()` (`RenderFramebufferToRgb`); Vulkan reads the display
+image through `xemu_vk_present_read_rgb()`. The shell never receives a pixel. A
+build with x264 converts the frame to I420, encodes H.264 and appends the sample
+to an MP4; a build without x264 encodes JPEG with stb_image_write and appends it
+to an MJPEG AVI. Stop drains the queue before finalizing; a full queue drops the
+newest frame and increments the dropped counter in `STATS`.
 
 | Command | Arguments / text | Result |
 | --- | --- | --- |
@@ -488,23 +486,16 @@ stores encoded samples from the same encoder:
 | `RECORD_STATUS` | - | 1 while recording |
 | `RECORD_ERROR` | - | last error text |
 | `RECORD_EXTENSION` | - | `mp4` or `avi` |
-| `REPLAY_START` | seconds, fps, quality | 0 started |
-| `REPLAY_STOP` | - | drops the ring |
-| `REPLAY_STATUS` | - | 1 while collecting |
-| `REPLAY_COUNT` | - | buffered frames |
-| `REPLAY_SAVE` | text path | 0 written |
 
 MP4 stores 64-bit chunk offsets, so the container is not limited by the AVI
 1.0 4 GiB boundary. The AVI fallback keeps its 32-bit size limit and stops a
-file cleanly. The replay ring keeps encoded samples, not raw pictures, and caps
-at 7,200 frames. The shell only supplies paths and options.
+file cleanly. The shell only supplies paths and options.
 
 The APU's mixed frame buffer feeds the recorder as 48 kHz stereo S16LE. Live
 audio is spooled beside the video and resampled while it is muxed, so long
-recordings do not need a full copy in memory. The replay ring keeps its audio
-alongside the encoded frames. MP4 writes a QuickTime `sowt` PCM track; AVI
-writes an `auds` PCM stream. `scripts/recording-audio-check.ps1` verifies the
-track and A/V duration against a booted core.
+recordings do not need a full copy in memory. MP4 writes a QuickTime `sowt` PCM
+track; AVI writes an `auds` PCM stream. `scripts/recording-audio-check.ps1`
+verifies the track and A/V duration against a booted core.
 
 Input recording and replay are separate from the picture and use the `INPUT`
 command family: `INPUT_RECORD_START` (text path), `INPUT_RECORD_STOP`,

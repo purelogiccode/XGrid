@@ -300,12 +300,6 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (e.Key == Key.F9)
-            {
-                ExecuteShellCommand(static viewModel => viewModel.SaveInstantReplayCommand.Execute(null));
-                e.Handled = true;
-                return;
-            }
         }
 
         if (IsTypingTarget())

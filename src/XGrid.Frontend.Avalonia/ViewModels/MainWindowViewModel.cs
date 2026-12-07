@@ -111,10 +111,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _inputRecordingPath = string.Empty;
     private bool _inputFinishedReported;
     private string _lastInputError = string.Empty;
-    private bool _instantReplayPending;
-    private long _instantReplayRetryDeadline;
-    private long _instantReplayNextAttempt;
-    private bool _replayCanSave;
     private IReadOnlyList<TitlePatch> _pendingPatches = [];
     private uint _pendingPatchTitleId;
     private uint _pendingPatchVersion;
@@ -142,9 +138,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isInputPlaying;
-
-    [ObservableProperty]
-    private int _replayFrameCount;
 
     [ObservableProperty]
     private string _coreStatsText = string.Empty;
@@ -827,7 +820,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _shuttingDown = true;
         _closeWhenStopped = false;
         _stopRequested = false;
-        _instantReplayPending = false;
         _sessionSavePending = false;
         _sessionAutoSave?.Stop();
         _sessionAutoSave = null;
@@ -1152,7 +1144,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int previousGamma = Config.Graphics.Gamma;
         bool previousIntegerScale = Config.Graphics.IntegerScale;
         int previousOverscan = Config.Graphics.Overscan;
-        RecordingSettings previousRecording = Config.Recording.Clone();
         string[] previousLibraryFolders = [.. Config.LibraryFolders];
         CoverSettings previousCovers = Config.Covers.Clone();
         string previousLanguage = Config.Language;
@@ -1254,15 +1245,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 Config.Graphics.Overscan))
         {
             AddLog(LogLevel.Info, "Picture geometry applies on the next launch for a separate core process.");
-        }
-
-        if (IsRunning && _core.Recorder is not null
-            && (previousRecording.InstantReplay != Config.Recording.InstantReplay
-                || previousRecording.Fps != Config.Recording.Fps
-                || previousRecording.Quality != Config.Recording.Quality
-                || previousRecording.ReplaySeconds != Config.Recording.ReplaySeconds))
-        {
-            ApplyInstantReplaySetting();
         }
 
         try
@@ -1704,8 +1686,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _activeCoreBuild = capabilities?.Build ?? string.Empty;
         _activeHddPath = launch.HddPath;
         BeginTitlePatches(game, effective);
-        _instantReplayPending = false;
-        ApplyInstantReplaySetting();
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
         _saveStateRefreshFailures = 0;
@@ -2112,10 +2092,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ? "Stop and finalize the current core-side video recording (F9)."
         : "Record the console picture to a video file in the recordings folder (F9).";
 
-    /// <summary>Gets the hint for saving the instant replay.</summary>
-    public string SaveReplayHint =>
-        $"Write the last {Config.Recording.ReplaySeconds} seconds from the core's replay buffer to a video file (Ctrl+F9).";
-
     /// <summary>Gets a value indicating whether the running core can record input.</summary>
     public bool SupportsInputRecording => IsRunning && _core.InputRecording is not null;
 
@@ -2139,11 +2115,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the diagnostics counters are available.</summary>
     public bool HasCoreStats => CoreStatsText.Length != 0;
-
-    /// <summary>Gets a one-line description of the replay buffer state.</summary>
-    public string InstantReplayStatus => _core.Recorder?.IsReplayActive == true
-        ? $"{ReplayFrameCount:N0} replay frames buffered"
-        : "Instant replay is off";
 
     /// <summary>Public command: starts or stops the core-side live recording.</summary>
     [RelayCommand(CanExecute = nameof(CanToggleRecording))]
@@ -2349,139 +2320,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool CanToggleInputPlayback()
     {
         return IsRunning && _core.InputRecording is not null;
-    }
-
-    /// <summary>Public command: writes the core's replay buffer using its container.</summary>
-    [RelayCommand(CanExecute = nameof(CanSaveInstantReplay))]
-    private void SaveInstantReplay()
-    {
-        ICoreRecorder? recorder = _core.Recorder;
-        if (!IsRunning || recorder is null || !recorder.IsReplayActive)
-        {
-            ShowToast("Instant replay is off. Enable it under Settings > Graphics.");
-            return;
-        }
-
-        try
-        {
-            string directory = RecordingNaming.Directory(SettingsStore.ResolveDirectory());
-            _ = Directory.CreateDirectory(directory);
-            string path = RecordingNaming.NextReplayPath(
-                directory,
-                DateTimeOffset.Now,
-                recorder.FileExtension);
-            if (!recorder.TrySaveReplay(path, out string problem))
-            {
-                AddLog(LogLevel.Warning, "Could not save the instant replay: " + problem);
-                ShowToast("Could not save the instant replay: " + problem);
-                return;
-            }
-
-            AddLog(LogLevel.Info, $"Instant replay saved to {path}.");
-            ShowToast("Instant replay saved: " + Path.GetFileName(path));
-        }
-        catch (Exception exception) when (exception is IOException
-                                              or UnauthorizedAccessException
-                                              or NotSupportedException
-                                              or InvalidOperationException)
-        {
-            AddLog(LogLevel.Error, "Could not save the instant replay: " + exception.Message);
-            ShowToast("Could not save the instant replay.");
-        }
-    }
-
-    private bool CanSaveInstantReplay()
-    {
-        return IsRunning && _replayCanSave;
-    }
-
-    /// <summary>Starts or stops the core's replay ring to match the settings.</summary>
-    private void ApplyInstantReplaySetting()
-    {
-        ICoreRecorder? recorder = _core.Recorder;
-        if (recorder is null)
-        {
-            _instantReplayPending = false;
-            return;
-        }
-
-        if (!Config.Recording.InstantReplay)
-        {
-            recorder.StopReplay();
-            _instantReplayPending = false;
-            ReplayFrameCount = 0;
-            OnPropertyChanged(nameof(InstantReplayStatus));
-            return;
-        }
-
-        if (recorder.TryStartReplay(
-                Config.Recording.ReplaySeconds,
-                Config.Recording.Fps,
-                Config.Recording.Quality,
-                out string problem))
-        {
-            _instantReplayPending = false;
-            ReplayFrameCount = 0;
-            OnPropertyChanged(nameof(InstantReplayStatus));
-            AddLog(
-                LogLevel.Info,
-                $"Instant replay keeps the last {Config.Recording.ReplaySeconds} seconds "
-                + $"({Config.Recording.Fps} fps) in the core.");
-            return;
-        }
-
-        /*
-         * The replay ring is configured immediately after the core process is
-         * started; its control port usually appears a few seconds later. Retry
-         * that startup window instead of reporting a warning and a bug for a
-         * normal race. A real refusal still becomes a non-reported warning.
-         */
-        long now = Environment.TickCount64;
-        if (_core.IsRunning && IsControlChannelStartupProblem(problem))
-        {
-            if (!_instantReplayPending)
-            {
-                _instantReplayPending = true;
-                _instantReplayRetryDeadline = now + 30000;
-            }
-
-            if (now < _instantReplayRetryDeadline)
-            {
-                _instantReplayNextAttempt = now + 500;
-                return;
-            }
-        }
-
-        _instantReplayPending = false;
-        AddLog(LogLevel.Warning, "Could not start instant replay: " + problem, reportBug: false);
-    }
-
-    /// <summary>Returns true when a replay start failed only because the core channel is still opening.</summary>
-    private static bool IsControlChannelStartupProblem(string problem)
-    {
-        return problem.Contains("control channel is not ready", StringComparison.OrdinalIgnoreCase)
-               || problem.Contains("control channel is unavailable", StringComparison.OrdinalIgnoreCase)
-               || problem.Contains("did not accept the connection", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Retries the replay start while the core control channel opens.</summary>
-    private void PollInstantReplayStart()
-    {
-        if (!_instantReplayPending)
-        {
-            return;
-        }
-
-        if (!_core.IsRunning)
-        {
-            _instantReplayPending = false;
-            return;
-        }
-
-        if (Environment.TickCount64 >= _instantReplayNextAttempt)
-        {
-            ApplyInstantReplaySetting();
-        }
     }
 
     /// <summary>
@@ -2703,7 +2541,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Mirrors the core's recording and replay counters into the shell.</summary>
+    /// <summary>Mirrors the core's recording state into the shell.</summary>
     private void PollRecording()
     {
         ICoreRecorder? recorder = _core.Recorder;
@@ -2721,20 +2559,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
                 _recordingPath = string.Empty;
             }
-        }
-
-        int frames = recorder?.ReplayFrameCount ?? 0;
-        if (ReplayFrameCount != frames)
-        {
-            ReplayFrameCount = frames;
-            OnPropertyChanged(nameof(InstantReplayStatus));
-        }
-
-        bool canSave = recorder is { IsReplayActive: true } && frames > 0;
-        if (_replayCanSave != canSave)
-        {
-            _replayCanSave = canSave;
-            SaveInstantReplayCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -2798,10 +2622,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RecordingMenuText));
         OnPropertyChanged(nameof(RecordingButtonText));
         OnPropertyChanged(nameof(RecordingHint));
-        OnPropertyChanged(nameof(SaveReplayHint));
-        OnPropertyChanged(nameof(InstantReplayStatus));
         ToggleRecordingCommand.NotifyCanExecuteChanged();
-        SaveInstantReplayCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsRecordingChanged(bool value)
@@ -2834,7 +2655,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         NotifyInputRecordingState();
     }
 
-    /// <summary>Public command: opens the folder that holds recordings and replays.</summary>
+    /// <summary>Public command: opens the folder that holds recordings.</summary>
     [RelayCommand]
     private void OpenRecordingsFolder()
     {
@@ -3455,7 +3276,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _stopRequested = true;
-        _instantReplayPending = false;
         _sessionAutoSave?.Stop();
         OnPropertyChanged(nameof(RunStateLabel));
 
@@ -4332,7 +4152,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollSessionAutoSave();
         PollDiscChange();
         PollRecording();
-        PollInstantReplayStart();
         PollInputRecording();
         SyncFastForwardFromCore();
         string? status = _netplay?.StatusText ?? _chihiroLink?.StatusText;

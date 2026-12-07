@@ -123,17 +123,15 @@ the core is announced by the shell and appears in **Gallery** immediately.
 Open the folder with **View → Open screenshots folder** or **File → Open
 Screenshots Folder**.
 
-## Video recording and instant replay
+## Video recording
 
 Press `F9` or use **View → Record Video** to start a core-side MP4 video
-recording (MJPEG AVI without x264); the same command stops it. Press `Ctrl+F9`
-or use **View → Save Instant Replay** to write the last 30 seconds from the
-core's replay buffer. Files go to `<data>/recordings/`.
+recording (MJPEG AVI without x264); the same command stops it. Files go to
+`<data>/recordings/`.
 
-Recording and instant replay work through the control channel because the core
-samples its own picture; the shell never receives it. The recording includes
-the core's mixed audio. See
-[Video recording and instant replay](recording.md).
+Recording works through the control channel because the core samples its own
+picture; the shell never receives it. The recording includes the core's mixed
+audio. See [Video recording](recording.md).
 
 Use **Emulation > Record Input...** to capture the pad stream for replay over a
 save state. See [Input recording and replay](input-recording.md).

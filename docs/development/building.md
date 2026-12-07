@@ -275,7 +275,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   the portable input sink where supported (Windows and Linux X11); Wayland and
   macOS use the core's SDL input. The shell still owns
   the library, settings and diagnostics. Pause/step, speed, save states, disc
-  changes, screenshots, recording, instant replay, input recording and guest
+  changes, screenshots, recording, input recording and guest
   memory use the loopback control channel on every host. Headless runs use the
   POSIX display sink on Linux and macOS.
 - On Apple Silicon, build the native core with

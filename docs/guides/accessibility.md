@@ -27,7 +27,7 @@ important shortcuts are:
 | `F10` | Step one frame while paused |
 | `F6` / `F7` | Quick save / quick load |
 | `F8` | Save a screenshot |
-| `F9` / `Ctrl+F9` | Start or stop recording / save instant replay |
+| `F9` | Start or stop recording |
 | `F11` | Toggle fullscreen on the running game's window, or the shell when idle |
 | `Esc` | Pause and leave shell fullscreen; stop the game and show the library; close the shell |
 | `Ctrl+O` / `Ctrl+E` | Open or swap a disc / eject |

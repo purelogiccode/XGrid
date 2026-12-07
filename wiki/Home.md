@@ -21,7 +21,7 @@ display/input plumbing, screenshots and packaging.
 | [Display and filters](Display-and-Filters) | Game window, core filters, frame-rate limit/skip, fullscreen. |
 | [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
 | [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
-| [Video recording and replay](Recording) | F9 MP4 recording (AVI fallback), instant replay and the recordings folder. |
+| [Video recording](Recording) | F9 MP4 recording (AVI fallback) and the recordings folder. |
 | [Input recording and replay](Input-Recording) | `.xgin` pad capture and virtual-time replay over a save state. |
 | [Input](Input) | Keyboard defaults, controller players 1-4, dead zones and shell-pad rumble. |
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
@@ -58,7 +58,7 @@ display/input plumbing, screenshots and packaging.
   (entry form or file tree), raw/qcow2 HDD.
 - **Display:** core-owned picture, presentation filters, colour adjustments,
   integer scaling and overscan, frame-rate limit
-  and skip, screenshots, video recording with instant replay and `.xgin` input
+  and skip, screenshots, video recording and `.xgin` input
   recording/replay.
 - **Console profile:** EEPROM region, language and video standard without hand
   editing; auto region from the disc certificate.

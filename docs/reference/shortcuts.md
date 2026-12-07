@@ -11,7 +11,6 @@
 | `F7` | Quick load from the selected slot |
 | `F8` | Save a screenshot (core picture through the control channel; whole window only with no console) |
 | `F9` | Start or stop a core-side MP4 video recording (MJPEG AVI without x264) |
-| `Ctrl+F9` | Save the last moments from the core's instant-replay buffer |
 | `F11` | Toggle fullscreen: the running game's own window, or the shell when no game is running |
 | `Alt+Enter` | Toggle fullscreen on the core's game window |
 | `Space` | Toggle 4× fast-forward while a game is running |
@@ -20,9 +19,9 @@
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page only) |
 
-`P`, `F10`, `F6`, `F7`, `Space`, fullscreen, live disc swap, recording,
-instant replay, input recording and guest memory work through the control
-channel. Screenshots are written by the core from its own picture.
+`P`, `F10`, `F6`, `F7`, `Space`, fullscreen, live disc swap, recording, input
+recording and guest memory work through the control channel. Screenshots are
+written by the core from its own picture.
 `Space` is ignored while a text field has focus, so it can still type a space.
 
 The core's game window also handles `F11` and `Alt+Enter` itself when it has
@@ -67,10 +66,10 @@ All bindings except **Space** are configurable in **Settings → Input**. See
 | --- | --- |
 | **File** | Open Disc…, Open Chihiro GD-ROM…, Choose Disc Image…, Eject Disc, Open Config Folder, Open Screenshots Folder, Open Recordings Folder, Exit |
 | **Emulation** | Power On / Off, Stop, Pause / Resume, Step One Frame, Record Input / Stop Input Recording, Replay Input / Stop Input Replay, Save State (slot submenu), Load State, Delete State, Fullscreen |
-| **View** | Library, Screenshots, Settings, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Save Instant Replay, Show Log Dock, FPS Overlay, Diagnostics Overlay, Fullscreen |
+| **View** | Library, Screenshots, Settings, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Show Log Dock, FPS Overlay, Diagnostics Overlay, Fullscreen |
 | **Help** | About XGrid |
 
-`Ctrl+O`, `F8`, `F9` and `Ctrl+F9` are also exposed in the File and View menus.
+`Ctrl+O`, `F8` and `F9` are also exposed in the File and View menus.
 
 ## Sega Chihiro
 

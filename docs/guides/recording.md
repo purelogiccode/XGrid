@@ -1,4 +1,4 @@
-# Video recording and instant replay
+# Video recording
 
 XGrid records the emulated picture from inside the core. On a build with x264,
 the core encodes H.264 and writes a standard MP4 file; a build without x264
@@ -7,17 +7,15 @@ it never receives, copies or re-encodes the picture. Encoding and container
 writes run on one core worker, so a recording does not stall the presented
 picture; a full queue drops the newest frame and reports it in `STATS`.
 
-Recording and instant replay work through the control channel. The core always
-captures its own picture; the shell sends only the destination path and
-settings. There is no shell-side
-capture.
+Recording works through the control channel. The core always captures its own
+picture; the shell sends only the destination path and settings. There is no
+shell-side capture.
 
 ## Record a video
 
 | Action | Shortcut | Menu |
 | --- | --- | --- |
 | Start or stop recording | `F9` | **View > Record Video** / **Stop Recording** |
-| Save the instant replay | `Ctrl+F9` | **View > Save Instant Replay** |
 | Open the video folder | - | **File / View > Open Recordings Folder** |
 
 The toolbar also has a **Record** button that changes to **Stop** while a
@@ -31,12 +29,7 @@ power off, close the game or close XGrid.
 Recordings include the core's mixed audio. The APU buffer is captured next to
 the video and muxed as 48 kHz stereo PCM; the shell never touches the samples.
 
-## Instant replay
-
-When **Instant replay** is on (the default), the core keeps the last 30 seconds
-of encoded samples in memory. Press `Ctrl+F9` at any time to write that history
-to a video file. The replay ring keeps collecting after a save; only stopping
-the console or turning the feature off releases it.
+## Settings
 
 The defaults are:
 
@@ -44,14 +37,9 @@ The defaults are:
 | --- | --- | --- |
 | Frame rate | 60 fps | 1-120 fps |
 | Video quality | 80 | 1-100 |
-| Replay length | 30 seconds | 1-120 seconds |
 
-At 60 fps, 30 seconds is 1,800 encoded frames. Higher quality or a longer ring
-uses more memory; the core caps the ring at 7,200 frames.
-
-Change these values under **Settings > Graphics > Video recording and replay**.
-The replay settings apply to the running machine when you save the settings
-page; a new recording uses the current frame rate and quality.
+Change these values under **Settings > Graphics > Video recording**. A new
+recording uses the current frame rate and quality.
 
 ## Where the files go
 
@@ -63,8 +51,7 @@ Videos are written to:
 
 | Kind | Pattern |
 | --- | --- |
-| Live recording | `recording-YYYYMMDD-HHMMSS.mp4` |
-| Saved replay | `replay-YYYYMMDD-HHMMSS.mp4` |
+| Recording | `recording-YYYYMMDD-HHMMSS.mp4` |
 
 Builds without x264 use `.avi` instead. Two files written in the same second get
 `-1`, `-2` and so on. The folder is documented in
@@ -102,9 +89,7 @@ either.
 | **Record** does nothing | Check the Activity log for a recorder error; the core must be running and the destination folder writable. |
 | The button is disabled | No console is running, or the core does not answer the record command. |
 | A recording stops by itself | The game changed resolution, the disk is full, or an AVI fallback build reached its 4 GiB limit. The Activity log names the reason. |
-| `Ctrl+F9` reports an empty replay | Instant replay is off, the console just started (the ring has no frames yet), or the core is paused. |
 | The file plays without sound | The guest may be muted or the title may be silent; the recorder captures the APU mix, not host volume. Check the core log and the game's audio settings. |
-| The replay is shorter than expected | The ring only holds the configured number of frames; a long pause or a slow host produces fewer samples. |
 
 ## Related pages
 

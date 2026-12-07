@@ -567,56 +567,6 @@ static int xgrid_cmd_record_extension(void *opaque,
     return XGRID_STATUS_OK;
 }
 
-static int xgrid_cmd_replay_start(void *opaque, const XGridCommand *command,
-                                  XGridCommandResult *result)
-{
-    (void)opaque;
-    result->value = xgrid_internal_replay_start(
-        command->args[0], command->args[1], command->args[2]);
-    return XGRID_STATUS_OK;
-}
-
-static int xgrid_cmd_replay_stop(void *opaque, const XGridCommand *command,
-                                 XGridCommandResult *result)
-{
-    (void)opaque;
-    (void)command;
-    xgrid_internal_replay_stop();
-    result->value = 0;
-    return XGRID_STATUS_OK;
-}
-
-static int xgrid_cmd_replay_status(void *opaque, const XGridCommand *command,
-                                   XGridCommandResult *result)
-{
-    (void)opaque;
-    (void)command;
-    result->value = xgrid_internal_replay_is_active();
-    return XGRID_STATUS_OK;
-}
-
-static int xgrid_cmd_replay_count(void *opaque, const XGridCommand *command,
-                                  XGridCommandResult *result)
-{
-    (void)opaque;
-    (void)command;
-    result->value = xgrid_internal_replay_frame_count();
-    return XGRID_STATUS_OK;
-}
-
-static int xgrid_cmd_replay_save(void *opaque, const XGridCommand *command,
-                                 XGridCommandResult *result)
-{
-    (void)opaque;
-
-    if (command->text == NULL || command->text[0] == '\0') {
-        result->value = -2;
-    } else {
-        result->value = xgrid_internal_replay_save(command->text);
-    }
-    return XGRID_STATUS_OK;
-}
-
 static int xgrid_cmd_input_record_start(void *opaque,
                                         const XGridCommand *command,
                                         XGridCommandResult *result)
@@ -964,21 +914,6 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_EXTENSION,
                                           "RECORD", 0, 0,
                                           xgrid_cmd_record_extension);
-    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_START,
-                                          "REPLAY", 3, 3,
-                                          xgrid_cmd_replay_start);
-    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_STOP,
-                                          "REPLAY", 0, 0,
-                                          xgrid_cmd_replay_stop);
-    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_STATUS,
-                                          "REPLAY", 0, 0,
-                                          xgrid_cmd_replay_status);
-    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_COUNT,
-                                          "REPLAY", 0, 0,
-                                          xgrid_cmd_replay_count);
-    (void)xgrid_command_registry_register(registry, XGRID_CMD_REPLAY_SAVE,
-                                          "REPLAY", 0, 0,
-                                          xgrid_cmd_replay_save);
     (void)xgrid_command_registry_register(registry,
                                           XGRID_CMD_INPUT_RECORD_START, "INPUT",
                                           0, 0,

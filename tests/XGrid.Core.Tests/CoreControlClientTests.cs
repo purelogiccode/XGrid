@@ -199,11 +199,10 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
-    public void RemoteRecorder_UsesRecordAndReplayCommands()
+    public void RemoteRecorder_UsesRecordCommands()
     {
         const string token = "0123456789abcdef";
         const string recordPath = @"C:\captures\game.mp4";
-        const string replayPath = @"C:\captures\replay.mp4";
         string portFile = Path.Combine(_root, "control.port");
         var received = new ConcurrentQueue<string>();
         using var server = new FakeCoreServer(
@@ -217,15 +216,9 @@ public sealed class CoreControlClientTests : IDisposable
                     return "OK " + CoreControlClient.Encode("mp4");
                 }
 
-                if (string.Equals(line, "RECORD STATUS", StringComparison.Ordinal)
-                    || string.Equals(line, "REPLAY STATUS", StringComparison.Ordinal))
+                if (string.Equals(line, "RECORD STATUS", StringComparison.Ordinal))
                 {
                     return "OK 1";
-                }
-
-                if (string.Equals(line, "REPLAY COUNT", StringComparison.Ordinal))
-                {
-                    return "OK 42";
                 }
 
                 if (string.Equals(line, "RECORD ERROR", StringComparison.Ordinal))
@@ -237,13 +230,7 @@ public sealed class CoreControlClientTests : IDisposable
                         line,
                         "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80",
                         StringComparison.Ordinal)
-                    || string.Equals(line, "RECORD STOP", StringComparison.Ordinal)
-                    || string.Equals(line, "REPLAY START 30 60 90", StringComparison.Ordinal)
-                    || string.Equals(
-                        line,
-                        "REPLAY SAVE " + CoreControlClient.Encode(replayPath),
-                        StringComparison.Ordinal)
-                    || string.Equals(line, "REPLAY STOP", StringComparison.Ordinal))
+                    || string.Equals(line, "RECORD STOP", StringComparison.Ordinal))
                 {
                     return "OK";
                 }
@@ -255,18 +242,12 @@ public sealed class CoreControlClientTests : IDisposable
 
         Assert.Equal("mp4", recorder.FileExtension);
         Assert.True(recorder.IsRecording);
-        Assert.True(recorder.IsReplayActive);
-        Assert.Equal(42, recorder.ReplayFrameCount);
         Assert.True(recorder.TryStart(recordPath, 30, 80, out string startProblem), startProblem);
         recorder.Stop();
-        Assert.True(recorder.TryStartReplay(30, 60, 90, out string replayProblem), replayProblem);
-        Assert.True(recorder.TrySaveReplay(replayPath, out string saveProblem), saveProblem);
-        recorder.StopReplay();
         Assert.Contains(
             "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80",
             received,
             StringComparer.Ordinal);
-        Assert.Contains("REPLAY START 30 60 90", received, StringComparer.Ordinal);
     }
 
     [Fact]

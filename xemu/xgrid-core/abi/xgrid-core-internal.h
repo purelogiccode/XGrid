@@ -43,11 +43,6 @@ const char *xgrid_internal_record_extension(void);
 int xgrid_internal_record_start(const char *path, int fps, int quality);
 void xgrid_internal_record_stop(void);
 int xgrid_internal_record_is_active(void);
-int xgrid_internal_replay_start(int seconds, int fps, int quality);
-void xgrid_internal_replay_stop(void);
-int xgrid_internal_replay_is_active(void);
-int xgrid_internal_replay_frame_count(void);
-int xgrid_internal_replay_save(const char *path);
 const char *xgrid_internal_record_error(void);
 
 int xgrid_internal_input_record_start(const char *path);

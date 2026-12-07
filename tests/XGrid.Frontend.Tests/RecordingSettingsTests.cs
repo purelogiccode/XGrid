@@ -30,14 +30,12 @@ public sealed class RecordingSettingsTests : IDisposable
     }
 
     [Fact]
-    public void DefaultsKeepThirtySecondsOfSixtyFpsReplay()
+    public void DefaultsUseSixtyFpsAndEightyQuality()
     {
         var settings = new RecordingSettings();
 
-        Assert.True(settings.InstantReplay);
         Assert.Equal(60, settings.Fps);
         Assert.Equal(80, settings.Quality);
-        Assert.Equal(30, settings.ReplaySeconds);
     }
 
     [Fact]
@@ -47,25 +45,22 @@ public sealed class RecordingSettingsTests : IDisposable
         {
             Fps = 999,
             Quality = -4,
-            ReplaySeconds = 0,
         };
 
         settings.Normalize();
 
         Assert.Equal(120, settings.Fps);
         Assert.Equal(1, settings.Quality);
-        Assert.Equal(1, settings.ReplaySeconds);
     }
 
     [Fact]
     public void Clone_DoesNotShareState()
     {
-        var settings = new RecordingSettings { InstantReplay = false, Fps = 30, Quality = 50, ReplaySeconds = 10 };
+        var settings = new RecordingSettings { Fps = 30, Quality = 50 };
 
         RecordingSettings clone = settings.Clone();
         clone.Fps = 90;
 
-        Assert.False(settings.InstantReplay);
         Assert.Equal(30, settings.Fps);
         Assert.Equal(90, clone.Fps);
     }
@@ -80,7 +75,6 @@ public sealed class RecordingSettingsTests : IDisposable
         Assert.NotNull(settings.Recording);
         Assert.Equal(RecordingSettings.DefaultFps, settings.Recording.Fps);
         Assert.Equal(RecordingSettings.DefaultQuality, settings.Recording.Quality);
-        Assert.Equal(RecordingSettings.DefaultReplaySeconds, settings.Recording.ReplaySeconds);
     }
 
     [Fact]
@@ -90,17 +84,14 @@ public sealed class RecordingSettingsTests : IDisposable
         {
             Recording = new RecordingSettings
             {
-                InstantReplay = false,
                 Fps = 24,
                 Quality = 65,
-                ReplaySeconds = 12,
             },
         };
 
         EmulatorSettings clone = settings.Clone();
         clone.Recording.Fps = 48;
 
-        Assert.False(settings.Recording.InstantReplay);
         Assert.Equal(24, settings.Recording.Fps);
         Assert.Equal(48, clone.Recording.Fps);
     }
@@ -117,10 +108,8 @@ public sealed class RecordingSettingsTests : IDisposable
         Directory.CreateDirectory(directory);
         File.WriteAllBytes(first, []);
         string second = RecordingNaming.NextRecordingPath(directory, timestamp, "mp4");
-        string replay = RecordingNaming.NextReplayPath(directory, timestamp, "mp4");
 
         Assert.Equal(Path.Combine(directory, "recording-20261130-123456-1.mp4"), second);
-        Assert.Equal(Path.Combine(directory, "replay-20261130-123456.mp4"), replay);
     }
 
     [Fact]
@@ -129,9 +118,9 @@ public sealed class RecordingSettingsTests : IDisposable
         string directory = RecordingNaming.Directory(_root);
         var timestamp = new DateTimeOffset(2026, 11, 30, 12, 34, 56, TimeSpan.Zero);
 
-        string path = RecordingNaming.NextReplayPath(directory, timestamp, ".avi");
+        string path = RecordingNaming.NextRecordingPath(directory, timestamp, ".avi");
 
-        Assert.Equal(Path.Combine(directory, "replay-20261130-123456.avi"), path);
+        Assert.Equal(Path.Combine(directory, "recording-20261130-123456.avi"), path);
     }
 
     [Fact]

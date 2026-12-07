@@ -10,7 +10,7 @@
   * [Display and filters](Display-and-Filters)
   * [Performance and pacing](Performance)
   * [Screenshots](Screenshots)
-  * [Video recording and replay](Recording)
+  * [Video recording](Recording)
   * [Input recording and replay](Input-Recording)
   * [Input](Input)
   * [Audio](Audio)

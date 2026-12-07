@@ -788,7 +788,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Maximum performance" Classes="label" />
-                    <TextBlock Text="1x scale, nearest filtering, unlimited frames, no VSync, HDR or overlays, no instant replay and a high-priority core."
+                    <TextBlock Text="1x scale, nearest filtering, unlimited frames, no VSync, HDR or overlays, and a high-priority core."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <Button Grid.Column="1" Classes="ghost" Content="Apply"
@@ -1260,27 +1260,16 @@
             <Border Classes="card">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
-                  <TextBlock Text="Video recording and replay" Classes="h3" />
+                  <TextBlock Text="Video recording" Classes="h3" />
                   <TextBlock Text="The core captures its final composed picture and writes an MP4 video. The shell never receives or processes the frames."
                              Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
 
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="Instant replay" Classes="label" />
-                    <TextBlock Text="The core keeps the configured seconds of history in memory so Ctrl+F9 can save the last moments."
-                               Classes="hint" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding InstantReplay, Mode=TwoWay}"
-                                OnContent="" OffContent="" VerticalAlignment="Center"
-                                ToolTip.Tip="Keep the replay buffer collecting while a machine runs" />
-                </Grid>
-
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Frame rate" Classes="label" />
-                    <TextBlock Text="Recording and replay sample the picture at this rate." Classes="hint" />
+                    <TextBlock Text="Recording samples the picture at this rate." Classes="hint" />
                   </StackPanel>
                   <Slider Grid.Column="1" Width="220" Minimum="1" Maximum="120"
                           TickFrequency="1" IsSnapToTickEnabled="True"
@@ -1305,34 +1294,12 @@
                              Text="{Binding RecordingQuality, StringFormat={}{0}%}" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="Replay length" Classes="label" />
-                    <TextBlock Text="How much history the replay ring keeps. At 60 fps, 30 seconds is 1,800 encoded frames."
-                               Classes="hint" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <Slider Grid.Column="1" Width="220" Minimum="1" Maximum="120"
-                          TickFrequency="1" IsSnapToTickEnabled="True"
-                          Value="{Binding ReplaySeconds, Mode=TwoWay}"
-                          ToolTip.Tip="Choose how many seconds the replay buffer keeps" />
-                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
-                             VerticalAlignment="Center" TextAlignment="Right"
-                             Text="{Binding ReplaySeconds, StringFormat={}{0} s}" />
-                </Grid>
-
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button Classes="ghost" Command="{Binding Shell.OpenRecordingsFolderCommand}"
-                          ToolTip.Tip="Show the folder that holds recordings and saved replays">
+                          ToolTip.Tip="Show the folder that holds recordings">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <PathIcon Data="{x:Static local:AppIcons.Folder}" Width="13" Height="13" />
                       <TextBlock Text="Recordings folder" />
-                    </StackPanel>
-                  </Button>
-                  <Button Classes="ghost" Command="{Binding Shell.SaveInstantReplayCommand}"
-                          ToolTip.Tip="{Binding Shell.SaveReplayHint}">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                      <PathIcon Data="{x:Static local:AppIcons.Save}" Width="13" Height="13" />
-                      <TextBlock Text="Save last moments" />
                     </StackPanel>
                   </Button>
                 </StackPanel>

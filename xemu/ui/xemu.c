@@ -1622,10 +1622,9 @@ static bool gl_render_frame(struct xemu_console *scon)
     }
 
     /*
-     * Recording and instant replay sample the same core-owned picture as a
-     * screenshot. The BQL is already released and the GL context is current.
-     * The recorder rate-limits the sample, so the readback only happens when a
-     * frame will actually be encoded.
+     * Recording samples the same core-owned picture as a screenshot. The BQL is
+     * already released and the GL context is current. The recorder rate-limits
+     * the sample, so the readback only happens when a frame will be encoded.
      */
     bool capture_noted = false;
     if (xgrid_record_wants_frame()) {

@@ -101,20 +101,10 @@ typedef enum XGridCommandId {
     XGRID_CMD_RECORD_STOP = 71,
     /** value is 1 while a live recording is active. */
     XGRID_CMD_RECORD_STATUS = 72,
-    /** Returns the last recording/replay error in the result text. */
+    /** Returns the last recording error in the result text. */
     XGRID_CMD_RECORD_ERROR = 73,
     /** Returns the container extension ("mp4" or "avi") in the result text. */
     XGRID_CMD_RECORD_EXTENSION = 74,
-    /** args: seconds, fps, quality. */
-    XGRID_CMD_REPLAY_START = 75,
-    /** Drops the replay ring. */
-    XGRID_CMD_REPLAY_STOP = 76,
-    /** value is 1 while the replay ring is collecting frames. */
-    XGRID_CMD_REPLAY_STATUS = 77,
-    /** Returns the number of encoded frames in the ring. */
-    XGRID_CMD_REPLAY_COUNT = 78,
-    /** text: destination path. */
-    XGRID_CMD_REPLAY_SAVE = 79,
     /** text: destination `.xgin` path. */
     XGRID_CMD_INPUT_RECORD_START = 80,
     /** Stops and finalizes input recording. */

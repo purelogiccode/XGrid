@@ -427,59 +427,6 @@ static bool control_parse_record(char **parts, int count,
     return false;
 }
 
-static bool control_parse_replay(char **parts, int count,
-                                 XGridControlRequest *request)
-{
-    if (count == 2 && strcmp(parts[1], "STOP") == 0) {
-        return control_parse_simple(request, XGRID_CMD_REPLAY_STOP,
-                                    XGRID_CONTROL_RESULT_PLAIN);
-    }
-    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
-        return control_parse_simple(request, XGRID_CMD_REPLAY_STATUS,
-                                    XGRID_CONTROL_RESULT_INT);
-    }
-    if (count == 2 && strcmp(parts[1], "COUNT") == 0) {
-        return control_parse_simple(request, XGRID_CMD_REPLAY_COUNT,
-                                    XGRID_CONTROL_RESULT_INT);
-    }
-    if (count == 5 && strcmp(parts[1], "START") == 0) {
-        uint32_t seconds;
-        uint32_t fps;
-        uint32_t quality;
-
-        if (!control_parse_u32(parts[2], XGRID_REPLAY_MAX_SECONDS, &seconds) ||
-            seconds < 1 ||
-            !control_parse_u32(parts[3], XGRID_RECORD_MAX_FPS, &fps) ||
-            fps < 1 || !control_parse_u32(parts[4], 100, &quality) ||
-            quality < 1) {
-            return false;
-        }
-
-        request->id = XGRID_CMD_REPLAY_START;
-        request->argc = 3;
-        request->args[0] = (int32_t)seconds;
-        request->args[1] = (int32_t)fps;
-        request->args[2] = (int32_t)quality;
-        request->result = XGRID_CONTROL_RESULT_PLAIN;
-        return true;
-    }
-    if (count == 3 && strcmp(parts[1], "SAVE") == 0) {
-        char *path = control_decode_path(parts[2]);
-
-        if (path == NULL) {
-            return false;
-        }
-
-        request->id = XGRID_CMD_REPLAY_SAVE;
-        request->argc = 0;
-        request->text = path;
-        request->result = XGRID_CONTROL_RESULT_PLAIN;
-        return true;
-    }
-
-    return false;
-}
-
 static bool control_parse_input(char **parts, int count,
                                 XGridControlRequest *request)
 {
@@ -824,9 +771,6 @@ static bool control_parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "RECORD") == 0) {
         return control_parse_record(parts, count, request);
-    }
-    if (strcmp(parts[0], "REPLAY") == 0) {
-        return control_parse_replay(parts, count, request);
     }
     if (strcmp(parts[0], "INPUT") == 0) {
         return control_parse_input(parts, count, request);

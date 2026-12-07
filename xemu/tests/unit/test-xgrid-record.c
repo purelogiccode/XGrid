@@ -1,5 +1,5 @@
 /*
- * XGrid recording and replay container tests.
+ * XGrid recording container tests.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -349,42 +349,9 @@ static void test_live_recording(void)
     g_assert_cmpint(g_rmdir(directory), ==, 0);
 }
 
-static void test_replay_recording(void)
-{
-    const char *extension = xgrid_record_file_extension();
-    GError *error = NULL;
-    g_autofree char *directory =
-        g_dir_make_tmp("xgrid-replay-XXXXXX", &error);
-    g_autofree char *path = NULL;
-    RecordContainerInfo info;
-
-    g_assert_no_error(error);
-    g_assert_nonnull(directory);
-    path = g_strdup_printf("%s/replay.%s", directory, extension);
-
-    g_assert_true(xgrid_replay_start(5, 30, 80));
-    g_assert_false(xgrid_record_is_active());
-    feed_frames(64, 48, 60);
-    feed_audio(2);
-    g_assert_true(xgrid_replay_is_active());
-    g_assert_true(xgrid_replay_save(path));
-    /* Saving drains the encode queue, so the ring is complete afterwards. */
-    g_assert_cmpint(xgrid_replay_frame_count(), >=, 1);
-    xgrid_replay_stop();
-    g_assert_true(g_file_test(path, G_FILE_TEST_EXISTS));
-
-    g_assert_true(validate_container(path, extension, &info));
-    g_assert_cmpint(info.video_streams, ==, 1);
-    g_assert_cmpint(info.audio_streams, ==, 1);
-
-    g_assert_cmpint(g_remove(path), ==, 0);
-    g_assert_cmpint(g_rmdir(directory), ==, 0);
-}
-
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/xgrid/record/live", test_live_recording);
-    g_test_add_func("/xgrid/record/replay", test_replay_recording);
     return g_test_run();
 }

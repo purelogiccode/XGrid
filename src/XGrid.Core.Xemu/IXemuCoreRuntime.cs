@@ -52,7 +52,7 @@ public interface IXemuCoreRuntime : IDisposable
     ICoreMemoryCards? MemoryCards { get; }
 
     /// <summary>
-    /// Gets the core's recording and instant-replay controls, or null when this
+    /// Gets the core's recording controls, or null when this
     /// hosting mode (or an older core build) cannot reach them.
     /// </summary>
     ICoreRecorder? Recorder { get; }

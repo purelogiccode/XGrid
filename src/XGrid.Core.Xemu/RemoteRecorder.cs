@@ -4,9 +4,9 @@ using System.Globalization;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// Video recording and instant replay for the separate core process. The core
-/// captures its own picture; this type sends only paths and options over the
-/// local control channel.
+/// Video recording for the separate core process. The core captures its own
+/// picture; this type sends only paths and options over the local control
+/// channel.
 /// </summary>
 internal sealed class RemoteRecorder : ICoreRecorder
 {
@@ -39,14 +39,6 @@ internal sealed class RemoteRecorder : ICoreRecorder
     /// <inheritdoc />
     public bool IsRecording =>
         _client.TryGetInt("RECORD STATUS", out int active, out _) && active == 1;
-
-    /// <inheritdoc />
-    public bool IsReplayActive =>
-        _client.TryGetInt("REPLAY STATUS", out int active, out _) && active == 1;
-
-    /// <inheritdoc />
-    public int ReplayFrameCount =>
-        _client.TryGetInt("REPLAY COUNT", out int count, out _) ? count : 0;
 
     /// <inheritdoc />
     /// <remarks>
@@ -83,51 +75,6 @@ internal sealed class RemoteRecorder : ICoreRecorder
     public void Stop()
     {
         _ = _client.Send("RECORD STOP");
-    }
-
-    /// <inheritdoc />
-    public bool TryStartReplay(int seconds, int fps, int quality, out string problem)
-    {
-        if (seconds is < 1 or > 120 || fps is < 1 or > 120 || quality is < 1 or > 100)
-        {
-            problem = "Replay supports 1 to 120 seconds, 1 to 120 frames per second and quality 1 to 100.";
-            return false;
-        }
-
-        return Describe(
-            _client.Send(
-                "REPLAY START " + seconds.ToString(CultureInfo.InvariantCulture) + " "
-                + fps.ToString(CultureInfo.InvariantCulture) + " "
-                + quality.ToString(CultureInfo.InvariantCulture)),
-            "instant replay",
-            out problem);
-    }
-
-    /// <inheritdoc />
-    public void StopReplay()
-    {
-        _ = _client.Send("REPLAY STOP");
-    }
-
-    /// <inheritdoc />
-    public bool TrySaveReplay(string path, out string problem)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        ControlResponse response = _client.Send(
-            "REPLAY SAVE " + CoreControlClient.Encode(path));
-        if (response.Ok)
-        {
-            problem = string.Empty;
-            return true;
-        }
-
-        string error = Error;
-        problem = !string.IsNullOrWhiteSpace(error)
-            ? error
-            : response.Status == -1
-                ? "The core control channel is not ready."
-                : "The core refused the instant-replay save.";
-        return false;
     }
 
     private static bool Describe(ControlResponse response, string operation, out string problem)

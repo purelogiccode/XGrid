@@ -89,5 +89,5 @@ goes backwards later in the file is reported during playback.
 
 - [Controllers and input](Input)
 - [Save states](Save-States)
-- [Video recording and instant replay](Recording)
+- [Video recording](Recording)
 - [Data folders](Data-Folders)

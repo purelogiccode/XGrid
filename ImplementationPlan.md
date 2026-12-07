@@ -64,7 +64,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings, the benchmark script and the win-x64 reference baseline are in; the GL/multi-slot ring remains. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
-| Recording | Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant replay. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
+| Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
 
@@ -133,7 +133,7 @@ selective port is tracked in §3.9.
 - [x] Per-title patch engine: user JSON patch files keyed by XBE title ID and
       certificate version, applied once through the guest memory API in either
       hosting mode.
-- [x] Core-side recording, recording audio muxing and instant replay.
+- [x] Core-side recording and recording audio muxing.
 - [x] Input recording and replay: four-pad `XGDI` stream with virtual-time
       offsets and guest frames in `.xgin` files.
 - [x] XMU manager: attach/detach/list through a queued command, persisted
@@ -157,7 +157,7 @@ selective port is tracked in §3.9.
 These were the red gates and regressions from the previous plan. They are
 recorded here so the remaining work is not confused with them.
 
-- [x] Recording and instant replay restored through the frame sink (2.1).
+- [x] Recording restored through the frame sink (2.1).
 - [x] Dependency-manifest gate green (2.2).
 - [x] Four unprovenanced upstream files recorded in patches `0097`-`0100`
       (2.3).
@@ -703,7 +703,7 @@ Vulkan presents through its own swapchain in the separate game window: the
 display image is published as a `VK_IMAGE`, the filter pass runs in Vulkan and
 the picture never touches the CPU. With vsync off the swapchain uses `IMMEDIATE`
 (`MAILBOX` fallback). The core reads frames back only for screenshots,
-recording/instant replay and headless output.
+recording and headless output.
 
 Remaining work:
 
@@ -845,8 +845,8 @@ than by release. Effort is S (days), M (weeks) or L (months).
 
 ### 5.3 Flagship differentiators
 
-- [x] **Core-side recording and instant replay (M-L)** - frame-sink sampling,
-      MP4/AVI writers, PCM audio and the replay ring.
+- [x] **Core-side recording (M-L)** - frame-sink sampling, MP4/AVI writers,
+      PCM audio and the encode worker.
 - [ ] **Texture pack injection (L)** - hash uploaded textures after unswizzle
       and substitute per-title DDS/PNG packs across GL and Vulkan. Deferred
       until test packs are available.
@@ -1150,7 +1150,7 @@ A change is done when:
 - `docs/development/core.md` - native core map and ABI.
 - `docs/development/threading.md` - thread contract.
 - `docs/development/xemu-upgrade.md` - selective upstream port.
-- `docs/guides/recording.md` - recording and replay behavior.
+- `docs/guides/recording.md` - recording behavior.
 - `docs/legal/` - licensing and provenance.
 - `wiki/` - wiki-ready pages.
 - `References2/xemu-0.8.139` - read-only pristine baseline.

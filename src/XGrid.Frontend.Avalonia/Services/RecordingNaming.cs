@@ -5,8 +5,8 @@ using System.IO;
 namespace XGrid.Frontend.Avalonia.Services;
 
 /// <summary>
-/// Names recording and replay files so they sort chronologically and never
-/// overwrite an earlier file written in the same second.
+/// Names recording files so they sort chronologically and never overwrite an
+/// earlier file written in the same second.
 /// </summary>
 public static class RecordingNaming
 {
@@ -33,16 +33,6 @@ public static class RecordingNaming
     public static string NextRecordingPath(string directory, DateTimeOffset timestamp, string extension)
     {
         return NextPath(directory, "recording-", timestamp, extension);
-    }
-
-    /// <summary>Builds the first free path for a saved instant replay.</summary>
-    /// <param name="directory">Folder that receives the video.</param>
-    /// <param name="timestamp">Save time.</param>
-    /// <param name="extension">Container extension the core writes, without a dot.</param>
-    /// <returns>An absolute or relative path ending in <c>.<paramref name="extension"/></c>.</returns>
-    public static string NextReplayPath(string directory, DateTimeOffset timestamp, string extension)
-    {
-        return NextPath(directory, "replay-", timestamp, extension);
     }
 
     /// <summary>Builds the first free path for an input recording.</summary>

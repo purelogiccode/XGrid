@@ -88,6 +88,6 @@ goes backwards later in the file is reported during playback.
 
 - [Controllers and input](input.md)
 - [Save states](save-states.md)
-- [Video recording and instant replay](recording.md)
+- [Video recording](recording.md)
 - [Data folders](../reference/data-folders.md)
 - [The native core](../development/core.md)

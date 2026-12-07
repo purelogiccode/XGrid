@@ -65,7 +65,7 @@ The same fields stay available in **Settings → System**:
 | `<data>/xemu/xgrid.log` | Core log (separate-process mode). |
 | `<data>/xemu/audio.wav` | WAV capture. |
 | `<data>/screenshots/` | F8 captures. |
-| `<data>/recordings/` | F9 videos, saved replays and `.xgin` input recordings. |
+| `<data>/recordings/` | F9 videos and `.xgin` input recordings. |
 | `<data>/covers/` | Local cover art. |
 
 Default data folders:

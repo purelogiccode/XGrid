@@ -124,7 +124,7 @@ public sealed class XemuCoreSession : IDisposable
     public ICoreMemoryCards? MemoryCards => _runtime?.MemoryCards;
 
     /// <summary>
-    /// Gets the core's recording and instant-replay controls, or null when the
+    /// Gets the core's recording controls, or null when the
     /// running core cannot reach them (a separate process or an older build).
     /// </summary>
     public ICoreRecorder? Recorder => _runtime?.Recorder;
@@ -452,7 +452,6 @@ public sealed class XemuCoreSession : IDisposable
         // Finalize an active recording before the picture loop stops; otherwise the
         // file header and index would stay unwritten.
         runtime.Recorder?.Stop();
-        runtime.Recorder?.StopReplay();
         runtime.RequestStop();
     }
 
@@ -501,7 +500,6 @@ public sealed class XemuCoreSession : IDisposable
             // the shutdown path, so resume it first.
             _ = runtime.Playback?.TrySetPaused(false, out _);
             runtime.Recorder?.Stop();
-            runtime.Recorder?.StopReplay();
             runtime.RequestStop();
             long deadline = Environment.TickCount64 + 10000;
             while (runtime.IsRunning && Environment.TickCount64 < deadline)
@@ -625,9 +623,8 @@ public sealed class XemuCoreSession : IDisposable
     private void Finish(IXemuCoreRuntime runtime)
     {
         // The guest can power itself off without going through Stop(), so make
-        // sure an active recording is finalized and the replay ring is released.
+        // sure an active recording is finalized.
         runtime.Recorder?.Stop();
-        runtime.Recorder?.StopReplay();
 
         int exitCode;
         bool requested;

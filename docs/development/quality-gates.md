@@ -520,7 +520,7 @@ ninja -C xemu/build tests/unit/test-xgrid-record-queue.exe
 ```
 
 They feed synthetic frames and 48 kHz stereo audio through the live recorder
-and the replay ring, then parse the produced container. Each file must contain
+and the container encoder, then parse the produced file. Each file must contain
 one video and one audio stream, media data and (for MP4) a duration of at least
 one second. The AVI target always builds and covers the MJPEG fallback; the MP4
 target builds when x264 is available. The queue test checks in-order delivery,

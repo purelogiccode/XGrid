@@ -40,8 +40,8 @@ Override the shell folder with `--data-dir <path>` or
     chihiro_snapshots.qcow2
 ```
 
-`screenshots/` holds F8 captures and `recordings/` holds F9 videos, saved
-instant replays and `.xgin` input recordings. `patches/` holds optional
+`screenshots/` holds F8 captures and `recordings/` holds F9 videos and `.xgin`
+input recordings. `patches/` holds optional
 user-supplied per-title JSON patch files. `xgrid-control.port` is a transient
 file that tells the shell which loopback port the separate core is using; it is
 removed on a clean stop. `xgrid-session.json` records the current automatic

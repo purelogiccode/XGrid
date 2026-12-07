@@ -33,7 +33,7 @@ configuration in one step:
 - unlimited presented frame rate, frame skip on and vertical sync off;
 - Immediate Vulkan presentation when the core offers Vulkan;
 - SDR output and both core overlays off;
-- instant replay off and the core process at high priority.
+- the core process at high priority.
 
 Choose **Apply**, then **Save settings**. The preset only creates a draft; you
 can change any field afterwards. **High-priority core** is also a separate
@@ -109,22 +109,16 @@ follows the multiplier.
 If fast-forward feels slow, the host is already at its rendering limit. Lower
 the internal resolution before increasing the multiplier.
 
-## Recording and instant replay
+## Recording
 
-H.264 encoding runs on the core's render loop and costs CPU and memory. Instant
-replay keeps the last 30 seconds encoded in memory by default, so it also has a
-steady background cost while a machine runs.
-
-- Turn **Settings > Graphics > Instant replay** off when you do not need it;
-  the **Maximum performance** preset does this for you.
-- Lower the frame rate or video quality before lowering the internal resolution
-  when recording itself is the bottleneck.
-- `F9` live recording writes to disk; keep the recordings folder on local
-  storage.
+H.264 encoding runs on the core's render loop and costs CPU and memory. Lower
+the frame rate or video quality before lowering the internal resolution when
+recording itself is the bottleneck. `F9` live recording writes to disk; keep the
+recordings folder on local storage.
 
 Video encoding never moves the picture into the shell, so it cannot improve or
 bypass the core's rendering cost. See
-[Video recording and instant replay](recording.md).
+[Video recording](recording.md).
 
 ## Storage
 

@@ -26,8 +26,8 @@ is a patch rebase, not a re-port.
 | `input/xgrid-input-record.c` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
 | `control/xgrid-control.c` | Token-authenticated loopback control channel for the separate-process host. |
-| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer, PCM audio track and in-memory instant-replay ring; samples the core's composed picture and encodes through x264. |
-| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer, PCM audio stream and replay ring, used when x264 is not available. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer with a PCM audio track; samples the core's composed picture and encodes through x264. |
+| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with a PCM audio stream, used when x264 is not available. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
 | `abi-baseline.json` | Version and upstream commit checked by `scripts/core-baseline.ps1`. |
 | `thirdparty/libchdr/` | libchdr 0.3.0 (BSD-3-Clause, Copyright Romain Tisserand) and its small LZMA decoder, vendored so the build never fetches the network. |
@@ -94,7 +94,7 @@ the monitor that owns the game window. In VRR mode the presenter enables
 two frames in flight; a 100 ms wait timeout falls back to the driver's own
 pacing.
 
-### Recording and instant replay
+### Recording
 
 `xgrid_record_start(path, fps, quality)` starts a live recording;
 `xgrid_record_add_frame` receives an RGB frame from `xemu_hud_render` on the
@@ -106,19 +106,12 @@ index to an AVI 1.0 file. `xgrid_record_stop` finalizes the file.
 writes. MP4 uses 64-bit chunk offsets; the AVI fallback stops cleanly before its
 4 GiB limit.
 
-`xgrid_replay_start(seconds, fps, quality)` keeps encoded samples in a `GQueue`
-ring capped at 7,200 frames; `xgrid_replay_save` writes the ring in the same
-container without clearing it. Live recording and the ring share one encode when
-both are due. For MP4, the ring is trimmed to its first keyframe when saved. The
-shell never receives the pixels; it only chooses paths and options.
-
 The APU's mixed frame buffer (`hw/xbox/mcpx/apu/monitor.c`) feeds
 `xgrid_record_audio_write()` with 48 kHz stereo S16LE samples. Live audio is
-buffered next to the output file; the replay ring keeps the same audio alongside
-its encoded frames. At finalization the recorder resamples the captured audio
-to the video duration in bounded blocks and writes a PCM track: QuickTime
-`sowt` in MP4 and an `auds` PCM stream in AVI. The monitor hook is patch-recorded
-in `xemu-patches/0041-core-recording-audio.patch`.
+buffered next to the output file. At finalization the recorder resamples the
+captured audio to the video duration in bounded blocks and writes a PCM track:
+QuickTime `sowt` in MP4 and an `auds` PCM stream in AVI. The monitor hook is
+patch-recorded in `xemu-patches/0041-core-recording-audio.patch`.
 
 The render hook is in `ui/xemu.c`: after presentation, when
 `xgrid_record_wants_frame()` is due, the render loop asks the frame sink for a

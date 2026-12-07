@@ -99,7 +99,7 @@ application.
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
 | **Display** | Core-owned top-level game window on every host, nearest/bilinear/scanline/CRT filters, colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
-| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), in-memory instant replay and `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
+| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
@@ -124,7 +124,7 @@ areas:
 | **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
 | **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together |
 | **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the ABI; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
-| **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), final-blit brightness/contrast/saturation/gamma, integer scaling and overscan, FPS overlay, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording with instant replay, and a headless frame sink |
+| **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), final-blit brightness/contrast/saturation/gamma, integer scaling and overscan, FPS overlay, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording, and a headless frame sink |
 | **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink with a rumble return path for the shell; Chihiro JVS, light guns, card readers and force feedback |
 | **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the ABI and control channel; `[input.peripherals.*]` restores cards at launch |
 | **Tooling** | No host memory API | RAM-only guest memory read/write and a polling change hash through the in-process ABI |
@@ -254,7 +254,6 @@ Full walkthrough: [Quick start](docs/getting-started/quick-start.md) ·
 | `F6` / `F7` | Quick save / quick load |
 | `F8` | Screenshot |
 | `F9` | Start / stop video recording |
-| `Ctrl+F9` | Save instant replay |
 | `F11` | Toggle fullscreen |
 | `Space` | Toggle 4× fast-forward |
 | `Ctrl+O` | Open or swap a disc |

@@ -41,7 +41,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `xemu/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `xemu/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
 - `xemu/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,
-  the instant-replay ring and one bounded encode worker.
+  the recording encoder and one bounded encode worker.
 - `xemu/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1 and
   stb_image_write 1.16.
 - host `x264` - optional H.264 encoder for MP4 recording; without it the core
@@ -81,7 +81,7 @@ The patch record is `xemu/xemu-patches/0007`-`0142`:
 | 0028 | Windows ARM64 link line and AArch64 context path |
 | 0029 | Windows ARM64 CRT `setjmp`/`longjmp` |
 | 0030 | Omit the compatibility reporter on Windows ARM64 |
-| 0031 | Core picture sampling for H.264 MP4 / MJPEG AVI recording and instant replay |
+| 0031 | Core picture sampling for H.264 MP4 / MJPEG AVI recording and  |
 | 0032 | Configurable EEPROM region, language and video-standard profile |
 | 0033 | Keep fast-forward working through the Chihiro input hook |
 | 0034 | Return XID rumble from shell-bound pads through the input sink |

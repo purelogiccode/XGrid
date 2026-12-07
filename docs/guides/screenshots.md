@@ -96,7 +96,7 @@ never contains screenshots or game data.
 ## Related pages
 
 - [Display and filters](display.md)
-- [Video recording and instant replay](recording.md)
+- [Video recording](recording.md)
 - [Data folders](../reference/data-folders.md)
 - [Playing games](playing-games.md)
 - [Logs and diagnostics](diagnostics.md)

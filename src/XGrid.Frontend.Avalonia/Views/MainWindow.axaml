@@ -39,7 +39,7 @@
                   ToolTip.Tip="Show the folder that F8 writes captures to." />
         <MenuItem Header="Open Recordings Folder"
                   Command="{Binding OpenRecordingsFolderCommand}"
-                  ToolTip.Tip="Show the folder that holds video recordings and saved instant replays." />
+                  ToolTip.Tip="Show the folder that holds recordings" />
         <Separator />
         <MenuItem Header="Exit" Click="OnMenuExit" ToolTip.Tip="Close XGrid." />
       </MenuItem>
@@ -141,10 +141,6 @@
                   InputGesture="F9"
                   Command="{Binding ToggleRecordingCommand}"
                   ToolTip.Tip="{Binding RecordingHint}" />
-        <MenuItem Header="Save Instant Replay"
-                  InputGesture="Ctrl+F9"
-                  Command="{Binding SaveInstantReplayCommand}"
-                  ToolTip.Tip="{Binding SaveReplayHint}" />
         <MenuItem Header="Show Log Dock" ToggleType="CheckBox" IsChecked="{Binding ShowLogDock}"
                   Click="OnMenuToggleLogDock"
                   ToolTip.Tip="Show or hide the log dock at the bottom" />

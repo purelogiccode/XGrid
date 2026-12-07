@@ -68,16 +68,15 @@ shortcut.
   its own window.
 - Screenshots go to `<data>/screenshots/` and appear in **Gallery**.
 
-## Video recording and instant replay
+## Video recording
 
 - **F9** starts or stops a core-side MP4 video recording (MJPEG AVI without x264).
-- **Ctrl+F9** saves the last 30 seconds from the core's replay buffer.
 - Videos go to `<data>/recordings/` and include the core's mixed audio.
-- The shell drives both through the core's local control channel.
+- The shell drives recording through the core's local control channel.
 - **Emulation > Record Input...** captures the pad stream for replay over a save
   state.
 
-See [Video recording and replay](Recording) and
+See [Video recording](Recording) and
 [Input recording and replay](Input-Recording).
 
 ## Fullscreen

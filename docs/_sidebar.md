@@ -16,7 +16,7 @@
   - [Display and filters](guides/display.md)
   - [Performance and pacing](guides/performance.md)
   - [Screenshots](guides/screenshots.md)
-  - [Video recording and replay](guides/recording.md)
+  - [Video recording](guides/recording.md)
   - [Input recording and replay](guides/input-recording.md)
   - [Controllers and input](guides/input.md)
   - [Audio](guides/audio.md)

@@ -17,8 +17,8 @@ rate with stutter suggests pacing or storage.
 
 **Settings → Graphics → Maximum performance** applies 1x resolution, nearest
 filtering, unlimited frames, no vertical sync, HDR or overlays, Immediate Vulkan
-presentation, no instant replay and a high-priority core. Choose **Apply**, then
-**Save settings**. **High-priority core** is also a separate toggle.
+presentation and a high-priority core. Choose **Apply**, then **Save settings**.
+**High-priority core** is also a separate toggle.
 
 ## Renderer
 
@@ -52,13 +52,11 @@ Lower **Internal resolution scale** first when frames are slow:
 
 The core applies pacing live through the control channel.
 
-## Recording and instant replay
+## Recording
 
-H.264 encoding runs on the core's render loop and costs CPU and memory. The
-instant replay ring keeps encoded samples in memory while a machine runs; turn
-**Settings → Graphics → Instant replay** off when you do not need it. Lower the
-recording frame rate or video quality when encoding itself is the bottleneck.
-See [Video recording and replay](Recording).
+H.264 encoding runs on the core's render loop and costs CPU and memory. Lower
+the recording frame rate or video quality when encoding itself is the
+bottleneck. See [Video recording](Recording).
 
 ## Storage and network
 
@@ -76,7 +74,7 @@ when only a session stutters.
 | Tearing | Enable vertical sync. |
 | Slow dashboard/save loads | Move the HDD image to an SSD. |
 | Fast-forward slow | Host is GPU-bound; lower resolution. |
-| Frame rate drops after enabling replay | Lower the replay frame rate, video quality or length, or turn instant replay off. |
+| Frame rate drops after enabling replay | Lower the replay frame rate, video quality or length, or turn  off. |
 
 ## More
 

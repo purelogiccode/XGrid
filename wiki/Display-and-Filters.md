@@ -118,10 +118,9 @@ p95/p99/1% low, present lateness, draw calls, cache counters, VRAM, the renderer
 and audio statistics. If both overlays are on, the diagnostics panel replaces
 the one-line FPS overlay.
 
-**F9** records the core picture to an MP4 video (MJPEG AVI without x264), and
-**Ctrl+F9** saves the last moments from the in-memory replay buffer. The picture
-path is the same as a screenshot: the core samples its composed frame and writes
-the file. See [Video recording and replay](Recording).
+**F9** records the core picture to an MP4 video (MJPEG AVI without x264). The
+picture path is the same as a screenshot: the core samples its composed frame
+and writes the file. See [Video recording](Recording).
 
 **Settings → Graphics → Frame-rate overlay** (also **View → FPS Overlay**) draws
 present rate and average frame time. The same tab sets the presented frame-rate

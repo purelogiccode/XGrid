@@ -55,7 +55,7 @@ Immediate or VRR explicitly; **Auto** follows the Vertical sync toggle. VRR uses
 immediate presentation and leaves the refresh variation to the GPU driver and
 Windows; `VK_KHR_present_wait`, when available, keeps two frames in flight so
 the core does not run ahead of the display. The image is read back only for
-screenshots, recording/instant replay and headless output; headless runs deliver
+screenshots, recording and headless output; headless runs deliver
 it through the shared-section sink.
 If the Vulkan device cannot be initialized, the shell relaunches the title with
 OpenGL instead of leaving a failed launch. macOS MoltenVK is experimental: the
@@ -218,10 +218,9 @@ Click a picture to open it, right-click for **Open folder**, **Open** and
 **Delete**, use **Refresh** to re-read the folder, or **Open folder** to browse
 the PNGs.
 
-**F9** records the core picture to an MP4 video (MJPEG AVI without x264) and
-**Ctrl+F9** saves the last moments from the replay buffer. The core samples the
-same composed texture; the shell never receives frames. See
-[Video recording and instant replay](recording.md).
+**F9** records the core picture to an MP4 video (MJPEG AVI without x264). The
+core samples the same composed texture; the shell never receives frames. See
+[Video recording](recording.md).
 
 ## Pause, frame step and fast-forward
 

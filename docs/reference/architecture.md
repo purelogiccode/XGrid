@@ -53,7 +53,7 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
-| `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks, the instant-replay ring and one bounded encode worker. |
+| `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and one bounded encode worker. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 JPEG encoder (public domain or MIT), used by the AVI fallback. |
@@ -103,7 +103,7 @@ a **reference oracle** for validation. They are not the product path.
 - The shell assigns the core process to a Windows job that kills it when the
   shell exits, so closing or crashing XGrid also closes the game window.
 - The core writes `xgrid.log` in its working directory.
-- Video/input recording, instant replay and guest memory also work over the
+- Video/input recording and guest memory also work over the
   control channel: the core captures its own picture and pad stream, and memory
   reads/writes are chunked and validated by the core. The channel carries no
   picture. The window command only queues a request; the core's window loop
@@ -132,7 +132,7 @@ core. The shell keeps the library, settings, logs, screenshots and recordings.
 Separate-window presentation covers Windows, Linux X11, Wayland and macOS. The
 Vulkan sink creates its surface from the SDL window for each host: Win32, X11,
 Wayland or a MoltenVK Metal layer. Pause/step, save states, speed, fullscreen,
-disc changes, recording, instant replay, input recording and guest memory work
+disc changes, recording, input recording and guest memory work
 through the control channel on Linux and macOS too. The macOS app uses the same
 separate-process path.
 
@@ -309,7 +309,7 @@ connection. Commands are LF-terminated lines; snapshot names, disc paths and
 error text use base64 so any path can be carried without escaping. The channel
 covers pause/resume, frame step, speed, snapshot save/load/delete/refresh/list,
 disc load/eject/status, media probe/browse, memory-unit attach/detach/status/path,
-recording, instant replay, input recording and guest memory, and screenshot
+recording, input recording and guest memory, and screenshot
 requests. It never carries the picture; recording and screenshots ask the core
 to sample its own frame, and memory transfers are chunked and range-checked by
 the core. The

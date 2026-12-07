@@ -99,9 +99,8 @@ See [Network play](Network-Play).
 - **AV pack** - HDTV, Composite, S-Video, SCART, VGA, RFU, None.
 - **Presentation filter** - Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0; applied by
   the core.
-- **Video recording and replay** - instant replay on/off, recording frame rate
-  (1-120), video quality (1-100) and replay length (1-120 seconds). The core
-  encodes the picture; see [Video recording and replay](Recording).
+- **Video recording** - recording frame rate (1-120) and video quality
+  (1-100). The core encodes the picture; see [Video recording](Recording).
 
 ## Audio
 

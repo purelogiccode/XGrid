@@ -34,16 +34,15 @@ supply your own legally obtained files.
 Windows 10/11 x64 and ARM64 have the full shell integration. The Linux x64 and
 ARM64 archives/AppImages and the macOS Apple Silicon DMG bundle the standalone
 core. The core opens its own game window on every platform. Save states,
-pause/step, speed, disc swap, screenshots, video/input recording, instant replay
-and guest memory all reach it through the local control channel.
+pause/step, speed, disc swap, screenshots, video/input recording and guest
+memory all reach it through the local control channel.
 
-## Can I record video or save an instant replay?
+## Can I record video?
 
-Yes, through the control channel. Press `F9` to start or stop an MP4 video recording
-(MJPEG AVI without x264) and `Ctrl+F9` to save the last moments from the core's
-replay buffer. Files go to `<data>/recordings/`. Recording includes the core's
-audio; the core samples its own picture and the shell never receives it. See
-[Video recording and instant replay](../guides/recording.md).
+Yes, through the control channel. Press `F9` to start or stop an MP4 video
+recording (MJPEG AVI without x264). Files go to `<data>/recordings/`.
+Recording includes the core's audio; the core samples its own picture and the
+shell never receives it. See [Video recording](../guides/recording.md).
 
 Input recording is separate: **Emulation > Record Input...** captures the pad
 stream, and **Replay Input...** applies it after you load a save state. See
@@ -155,8 +154,8 @@ default with a warning in **Activity**.
 ## Do save states work in the separate process?
 
 Yes. The shell reaches the same snapshot store through the core's local control
-channel on Windows, Linux and macOS. Recording, instant replay, input recording
-and guest memory also travel over the same channel.
+channel on Windows, Linux and macOS. Recording, input recording and guest
+memory also travel over the same channel.
 
 ## Where are save states stored?
 

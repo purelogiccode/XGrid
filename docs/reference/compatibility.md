@@ -50,7 +50,7 @@ and renderers.
 | Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
 | Console screenshots | Core-side on every host through the control channel; the shell captures its whole window only when no console is running |
-| Video recording, instant replay and input recording | Core-side H.264 MP4 (MJPEG AVI fallback), replay ring and `.xgin` input capture through the control channel; video recordings include the core's mixed audio |
+| Video recording and input recording | Core-side H.264 MP4 (MJPEG AVI fallback) and `.xgin` input capture through the control channel; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
 | macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, fan draws are converted to triangle lists, and texture component swizzles use the pixel shader when image-view remapping is unavailable. The sampler cap still limits the 3D path |
@@ -78,7 +78,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | Limitation | Detail |
 | --- | --- |
 | **Windows is the fully integrated host** | The separate process is the product path on every host. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
-| **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, instant replay, input recording and guest memory work through the separate process's local control channel. |
+| **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, input recording and guest memory work through the separate process's local control channel. |
 | **Presentation settings** | Presentation filters, colour/geometry and pacing apply live; the initial values also come from the generated configuration. |
 | **QEMU state is single-use per core process** | Every product session starts a fresh core process. The shell never hosts a second machine. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |

@@ -111,7 +111,7 @@ The console output and JSON report are documented in
   settings.json.bak      previous file after a corrupt load
   settings.json.newer    file from a newer schema, kept for a newer XGrid
   screenshots/           F8 captures
-  recordings/            F9 videos and saved instant replays
+  recordings/            F9 videos
   covers/                local game cover art
   covers-cache/          online catalog and downloaded covers (safe to delete)
   chihiro-cache/         prepared Chihiro GD-ROM FATX images (safe to delete)
@@ -156,7 +156,7 @@ The shell writes indented JSON. The main fields are:
 | `ApplyPatches` | Apply matching user-supplied JSON patch files from `patches/` after a game starts. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
-| `Recording` | Instant-replay switch, recording/replay frame rate, video quality and replay length. |
+| `Recording` | recording frame rate and video quality. |
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
 | `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
 | `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
@@ -356,23 +356,21 @@ screenshot-YYYYMMDD-HHMMSS.png
 
 Shell captures get `-1`, `-2`, and so on when two land in the same second.
 
-## Recording and instant replay
+## Recording
 
-**F9** starts or stops an MP4 video recording (MJPEG AVI without x264);
-**Ctrl+F9** saves the replay buffer. Both run inside the core and work in both
-hosting modes; the separate process is the default:
+**F9** starts or stops an MP4 video recording (MJPEG AVI without x264). It runs
+inside the core and works in both hosting modes; the separate process is the
+default:
 
 ```text
 <data>/recordings/
   recording-YYYYMMDD-HHMMSS.mp4
-  replay-YYYYMMDD-HHMMSS.mp4
 ```
 
-`Recording` in `settings.json` holds the frame rate (1-120), video quality
-(1-100), replay length (1-120 seconds) and the instant-replay switch. MP4 uses
-64-bit chunk offsets; the AVI fallback stops at the AVI 1.0 4 GiB limit. Audio
-is not included. See
-[Video recording and instant replay](../guides/recording.md).
+`Recording` in `settings.json` holds the frame rate (1-120) and video quality
+(1-100). MP4 uses 64-bit chunk offsets; the AVI fallback stops at the AVI 1.0
+4 GiB limit. Recording includes the core's mixed 48 kHz stereo audio. See
+[Video recording](../guides/recording.md).
 
 ## EEPROM profile
 

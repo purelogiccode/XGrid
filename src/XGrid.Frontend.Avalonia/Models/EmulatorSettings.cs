@@ -135,7 +135,7 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the graphics configuration.</summary>
     public GraphicsSettings Graphics { get; set; } = new();
 
-    /// <summary>Gets or sets the core-side recording and instant-replay options.</summary>
+    /// <summary>Gets or sets the core-side recording options.</summary>
     public RecordingSettings Recording { get; set; } = new();
 
     /// <summary>Gets or sets the EEPROM region, language and video-standard profile.</summary>

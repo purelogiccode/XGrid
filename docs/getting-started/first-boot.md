@@ -33,7 +33,7 @@ Click **Save settings** at the top of the page (or press `Ctrl+S` while the
 Settings page is open).
 
 > **The core runs as a separate process.** Core-side screenshots, video/input
-> recording, instant replay and guest memory travel over the local control
+> recording and guest memory travel over the local control
 > channel, as do save states, pause/step, speed and live disc changes. On Linux
 > and macOS the core always runs as a separate process with its own window.
 
@@ -94,7 +94,7 @@ the data files from the shell.
 | `<data>/covers/` | Local cover art. |
 | `<data>/covers-cache/` | Online catalog cache and downloaded covers (safe to delete). |
 | `<data>/screenshots/` | `F8` captures. |
-| `<data>/recordings/` | `F9` videos, saved instant replays and `.xgin` input recordings. |
+| `<data>/recordings/` | `F9` videos and `.xgin` input recordings. |
 | `<data>/xemu/xemu.toml` | Generated core configuration for the current launch. |
 | `<data>/xemu/xgrid.log` | Core log in separate-process mode. |
 | `<data>/xemu/audio.wav` | Audio capture when the WAV backend is selected. |

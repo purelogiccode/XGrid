@@ -45,7 +45,7 @@ hooks.
 | Capability | Upstream xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
 | **Process model** | Standalone `XGridCore.exe` / `xemu` | Standalone `XGridCore.exe` / `xemu`; the shell launches one process per session |
-| **Shell integration** | None | Separate game-window focus, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback) and instant replay, playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
+| **Shell integration** | None | Separate game-window focus, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback), playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
@@ -94,7 +94,7 @@ read the current location from the map at the end of this page.
 | `0028-build-winarm64.patch` | Move the MinGW system libraries to the link line and add the AArch64 context save/restore path | `build.sh`, `util/oslib-win32.c` |
 | `0029-winarm64-setjmp.patch` | Use the MinGW-w64 CRT `setjmp`/`longjmp` pair on AArch64 | `include/system/os-win32.h`, `util/oslib-win32.c` |
 | `0030-winarm64-disable-compat-reporter.patch` | Omit the compatibility reporter from the Windows ARM64 build | `ui/xui/compat.cc`, `ui/xui/compat.hh`, `ui/xui/main.cc`, `ui/xui/menubar.cc` |
-| `0031-ui-recording-hook.patch` | Sample the core's composed picture for H.264 MP4 / MJPEG AVI recording and instant replay | `ui/xui/gl-helpers.cc`, `ui/xui/gl-helpers.hh`, `ui/xui/main.cc` |
+| `0031-ui-recording-hook.patch` | Sample the core's composed picture for H.264 MP4 / MJPEG AVI recording | `ui/xui/gl-helpers.cc`, `ui/xui/gl-helpers.hh`, `ui/xui/main.cc` |
 | `0032-core-eeprom-profile.patch` | Apply a configurable EEPROM region/language/video-standard profile without changing the file's keys | `config_spec.yml`, `hw/xbox/eeprom_generation.c`, `hw/xbox/eeprom_generation.h`, `system/vl.c` |
 | `0033-ui-fast-forward-hooks.patch` | Keep the shell's fast-forward message working through the Chihiro raw-input hook and apply the pace on the core loop | `ui/xemu.c`, `ui/xemu-run.h`, `ui/xemu-input.c` |
 | `0034-ui-shell-rumble.patch` | Return XID rumble from shell-bound pads through the input sink and stop it when a pad is unbound | `ui/xemu-input.c` |
@@ -136,7 +136,7 @@ read the current location from the map at the end of this page.
 | `0100-build-remove-imgui.patch` | Drop the removed ImGui/ImPlot subprojects from the source archive | `scripts/archive-source.sh` |
 | `0101-nv2a-upstream-fixes.patch` | Set `DIRTY_MEMORY_NV2A` on blit and surface downloads, fix the R6G5B5 conversion, download dirty surfaces before vertex fetch and remove the point-sprite linear-texture assert | `hw/xbox/nv2a/pgraph/gl/blit.c`, `gl/surface.c`, `gl/constants.h`, `gl/vertex.c`, `glsl/psh.c`, `pgraph/texture.c`, `vk/blit.c`, `vk/surface.c`, `vk/constants.h`, `vk/texture.c` |
 | `0102-ui-remove-snapshot-thumbnails.patch` | Remove the GL-only save-state thumbnail path; new snapshots write an empty thumbnail field and old ones are skipped without a GL context | `ui/xemu-thumbnail.cc`, `ui/xemu-snapshots.c`, `ui/xemu-snapshots.h`, `ui/xemu.c`, `ui/meson.build` |
-| `0103-core-recording-frame-sink.patch` | Sample the frame sink after present for recording and instant replay, and keep the recording read independent of the backend | `ui/xemu.c` |
+| `0103-core-recording-frame-sink.patch` | Sample the frame sink after present for recording, and keep the recording read independent of the backend | `ui/xemu.c` |
 | `0104-nv2a-two-sided-lighting.patch` | Two-sided fixed-function lighting with back material/ambient/diffuse/specular sources and the back-light methods, plus `rgba` swizzles in the generated vertex and pixel shaders | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/pgraph/glsl/psh.c`, `psh.h`, `vsh.c`, `vsh.h`, `vsh-ff.c`, `pgraph/methods.h.inc`, `pgraph/pgraph.c`, `pgraph/pgraph.h` |
 | `0105-nv2a-shader-cache-bounds.patch` | Reject corrupt or legacy shader-cache files by bounding the metadata and program lengths against the file size and fixed limits, then delete the entry | `hw/xbox/nv2a/pgraph/gl/shaders.c` |
 | `0106-nv2a-rcp-rounding.patch` | Round generated vertex-shader RCP/RCC results towards zero to match hardware and avoid geometry drift | `hw/xbox/nv2a/pgraph/glsl/vsh-prog.c` |
@@ -207,7 +207,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `memory/xgrid-memory.c`, `.h` | RAM-only guest physical memory read/write and a polling hash for tools. |
-| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and the in-memory instant-replay ring. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and one bounded encode worker. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 and its LZMA decoder (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI 0.1, built against the host LZ4 (GPL-2.0-or-later). |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 baseline JPEG encoder (public domain or MIT). |
