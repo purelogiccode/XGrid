@@ -54,6 +54,32 @@ public sealed class ScreenshotNamingTests
     }
 
     [Fact]
+    public void TryParseSavedNotice_AcceptsTheCoreFileName()
+    {
+        bool parsed = ScreenshotNaming.TryParseSavedNotice(
+            "Screenshot Saved: xemu-2026-12-06-21-20-06.png",
+            out string fileName);
+
+        Assert.True(parsed);
+        Assert.Equal("xemu-2026-12-06-21-20-06.png", fileName);
+    }
+
+    [Theory]
+    [InlineData("Saved: xemu.png")]
+    [InlineData("Screenshot Saved: xemu.jpg")]
+    [InlineData("Screenshot Saved: ")]
+    [InlineData("Screenshot Saved: ../xemu.png")]
+    [InlineData("Screenshot Saved: ..\\xemu.png")]
+    [InlineData("Screenshot Saved: C:\\shots\\xemu.png")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void TryParseSavedNotice_RejectsAnythingElse(string? notice)
+    {
+        Assert.False(ScreenshotNaming.TryParseSavedNotice(notice, out string fileName));
+        Assert.Equal(string.Empty, fileName);
+    }
+
+    [Fact]
     public void Directory_RejectsAnEmptyDataFolder()
     {
         Assert.Throws<ArgumentException>(() => ScreenshotNaming.Directory(" "));

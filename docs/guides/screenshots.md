@@ -13,14 +13,22 @@ Either way the file is a normal PNG that opens in any image viewer.
 
 | Action | Shortcut | Menu |
 | --- | --- | --- |
-| Save a screenshot | `F8` | **View → Save Screenshot** |
+| Save a screenshot | `F8` | **Shot** in the main toolbar, or **View → Save Screenshot** |
+| Browse saved captures | - | **Gallery** in the main toolbar, or **View → Screenshots** |
 | Open the screenshots folder | - | **View → Open Screenshots Folder** |
 | Open the folder from Settings | - | **Settings → System → Open** beside the data folder |
 
-`F8` works while a game is running. With no console powered on, the shell
-captures the window so the library, settings and Activity pages can be included
-in a bug report. If the core does not answer the screenshot request, the shell
-falls back to the window capture and records the saved path in Activity.
+`F8` works while a game is running, in either the shell window or the core's
+own game window. With no console powered on, the shell captures the window so
+the library, settings and Activity pages can be included in a bug report. If
+the core does not answer the screenshot request, the shell falls back to the
+window capture and records the saved path in Activity.
+
+The **Shot** toolbar button is available without switching to the game page.
+When the core's game window has focus, `F8` is handled by the core; the shell
+announces the saved file, plays the shutter and refreshes **Gallery** if it is
+open. If the shell is behind the game window, the notification is waiting on
+the shell and the capture is already listed in **Gallery**.
 
 Open **View → Screenshots** to browse captures in the dedicated gallery page.
 Click a picture to open it, right-click for **Open folder**, **Open** and
@@ -78,7 +86,8 @@ never contains screenshots or game data.
 
 | Symptom | Check |
 | --- | --- |
-| `F8` does nothing | A dialog may have focus. Close it and press `F8` again. |
+| `F8` does nothing | A dialog may have focus. Close it and press `F8` again, or use **Shot** in the toolbar. |
+| No notification while playing | The game window has focus, so the notification is drawn in the shell window; the shutter plays and the file is in **Gallery**. |
 | The file is the whole window | The console is off, or the core did not answer the screenshot request; both use the window fallback. |
 | The folder is empty | Check **View → Open Screenshots Folder**; the data folder may be overridden by `XGRID_FRONTEND_DATA_DIR` or `--data-dir`. |
 | The capture is black | Check the core's renderer and the game view first. A black game view produces a black capture. |

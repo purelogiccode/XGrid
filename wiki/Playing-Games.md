@@ -61,10 +61,12 @@ shortcut.
 ## Save states and screenshots
 
 - **F6** / **F7** quick save / quick load the selected slot.
-- **F8** saves a PNG. The core captures its own picture.
-  With no console running, or if the core does not answer, the shell captures
+- **F8** saves a PNG. The core captures its own picture. `F8` works in the
+  shell and in the core's own game window; use **Shot** in the main toolbar if
+  the shell has focus.
+- With no console running, or if the core does not answer, the shell captures
   its own window.
-- Screenshots go to `<data>/screenshots/`.
+- Screenshots go to `<data>/screenshots/` and appear in **Gallery**.
 
 ## Video recording and instant replay
 

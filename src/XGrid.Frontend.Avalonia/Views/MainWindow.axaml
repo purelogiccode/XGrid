@@ -228,6 +228,14 @@
               <TextBlock Text="{Binding RecordingButtonText}" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Button Classes="toolbar"
+                  Command="{Binding SaveScreenshotCommand}"
+                  ToolTip.Tip="Save a screenshot of the console picture (F8)">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Camera}" />
+              <TextBlock Text="Shot" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
 
           <Border Width="1" Margin="7,6" Background="{DynamicResource XgBorderBrush}" />
 
@@ -251,8 +259,8 @@
           </Button>
           <Button Classes="toolbar" Click="OnMenuScreenshots" ToolTip.Tip="Browse saved screenshots">
             <StackPanel Spacing="2">
-              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Camera}" />
-              <TextBlock Text="Shots" FontSize="10.5" HorizontalAlignment="Center" />
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Gallery}" />
+              <TextBlock Text="Gallery" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
 

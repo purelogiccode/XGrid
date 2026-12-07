@@ -9,11 +9,14 @@ it, **Refresh** to re-read the folder, or **Open folder** to browse the PNGs.
 
 | Action | Shortcut | Menu |
 | --- | --- | --- |
-| Save a screenshot | `F8` | **View → Save Screenshot** |
+| Save a screenshot | `F8` | **Shot** in the main toolbar, or **View → Save Screenshot** |
+| Browse saved captures | - | **Gallery** in the main toolbar, or **View → Screenshots** |
 | Open the folder | - | **View → Open Screenshots Folder** |
 
-In fullscreen the toolbar is hidden, so the confirmation toast is not visible;
-the file is still written to the screenshots folder.
+`F8` works in the shell and in the core's own game window. A capture served by
+the core is announced by the shell and appears in **Gallery** immediately. In
+fullscreen the toolbar is hidden, so the confirmation toast is not visible; the
+file is still written to the screenshots folder.
 
 The core captures its own picture and writes
 `xemu-YYYY-MM-DD-HH-MM-SS.png`. When no console is running, or if the core does
@@ -35,7 +38,8 @@ to publish.
 
 | Symptom | Check |
 | --- | --- |
-| `F8` does nothing | Close dialogs and try again. |
+| `F8` does nothing | Close dialogs and try again, or use **Shot** in the toolbar. |
+| No notification while playing | The game window has focus, so the notification is in the shell window; the shutter plays and **Gallery** lists the file. |
 | The whole window is captured | The console is off or the core did not answer the screenshot request; this is the fallback. |
 | The folder is empty | Check the data folder override (`--data-dir` or `XGRID_FRONTEND_DATA_DIR`). |
 | The capture is black | Check the game view first. |

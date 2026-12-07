@@ -88,6 +88,11 @@ public static class AppIcons
         "M9 3l-1.83 2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17" +
         "L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z");
 
+    /// <summary>Gallery glyph (stacked pictures).</summary>
+    public static Geometry Gallery { get; } = Geometry.Parse(
+        "M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4" +
+        "l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z");
+
     /// <summary>Recording glyph (a filled circle).</summary>
     public static Geometry Record { get; } = Geometry.Parse(
         "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z");

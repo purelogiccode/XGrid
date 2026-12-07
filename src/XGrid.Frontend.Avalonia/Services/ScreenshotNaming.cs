@@ -22,6 +22,36 @@ public static class ScreenshotNaming
         return Path.Combine(dataDirectory, FolderName);
     }
 
+    /// <summary>
+    /// Reads the file name from the core's <c>Screenshot Saved: name</c>
+    /// notice. The core writes into the shared screenshots folder, so only a
+    /// bare PNG name is accepted and the shell resolves the folder itself.
+    /// </summary>
+    /// <param name="notice">Core event message.</param>
+    /// <param name="fileName">Receives the bare file name when parsing succeeds.</param>
+    /// <returns>True when the notice names one screenshot in the shared folder.</returns>
+    public static bool TryParseSavedNotice(string? notice, out string fileName)
+    {
+        fileName = string.Empty;
+        const string prefix = "Screenshot Saved: ";
+        if (string.IsNullOrWhiteSpace(notice)
+            || !notice.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string candidate = notice[prefix.Length..].Trim();
+        if (candidate.Length == 0
+            || candidate.IndexOfAny(['/', '\\']) >= 0
+            || !candidate.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        fileName = candidate;
+        return true;
+    }
+
     /// <summary>Builds the first free path for a capture taken at <paramref name="timestamp"/>.</summary>
     /// <param name="directory">Folder that receives the capture.</param>
     /// <param name="timestamp">Capture time.</param>

@@ -91,6 +91,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _activeHddPath = string.Empty;
     private bool _safeModeActive;
     private bool _windowReady;
+    private string? _lastScreenshotNotificationPath;
+    private long _lastScreenshotNotificationTicks;
     private SaveStateRunner? _saveStates;
     private PlaybackController? _playback;
     private DiscChangeRunner? _discs;
@@ -254,7 +256,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         [
             new NavigationItem(PageKind.Library, "Library", AppIcons.Library, Library),
             new NavigationItem(PageKind.Game, "Game", AppIcons.Home, Game),
-            new NavigationItem(PageKind.Screenshots, "Screenshots", AppIcons.Camera, Screenshots),
+            new NavigationItem(PageKind.Screenshots, "Screenshots", AppIcons.Gallery, Screenshots),
             new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
             new NavigationItem(PageKind.Logs, "Activity", AppIcons.Logs, Logs),
@@ -915,10 +917,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _toastTimer.Start();
     }
 
-    /// <summary>Shows the screenshot overlay and plays the shutter sound.</summary>
+    /// <summary>
+    /// Shows the screenshot overlay and plays the shutter sound. A capture
+    /// requested by the shell is also reported by the core, so the same file
+    /// can arrive from the event ring and from the folder poll; announce it
+    /// only once.
+    /// </summary>
     /// <param name="path">The saved PNG.</param>
     private void ShowScreenshotNotification(string path)
     {
+        long now = Environment.TickCount64;
+        if (string.Equals(_lastScreenshotNotificationPath, path, StringComparison.OrdinalIgnoreCase)
+            && now - _lastScreenshotNotificationTicks < 5000)
+        {
+            return;
+        }
+
+        _lastScreenshotNotificationPath = path;
+        _lastScreenshotNotificationTicks = now;
         ShowAppNotification(
             Localizer.Translate("ui.screenshot_saved"),
             Path.GetFileName(path),
@@ -4043,6 +4059,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 PollCoreStatistics();
                 return;
+            }
+
+            /*
+             * F8 is served by the core when its own game window has focus. The
+             * shell never sees that key, so announce the file from the core's
+             * notice and refresh the gallery if it is open.
+             */
+            if (ScreenshotNaming.TryParseSavedNotice(coreEvent.Message, out string screenshotFile))
+            {
+                string path = Path.Combine(
+                    ScreenshotNaming.Directory(SettingsStore.ResolveDirectory()),
+                    screenshotFile);
+                if (File.Exists(path))
+                {
+                    ShowScreenshotNotification(path);
+                    if (Screenshots.IsActive)
+                    {
+                        Screenshots.RefreshScreenshots();
+                    }
+                }
             }
 
             if (coreEvent.Code == CoreEventCode.RendererFallback

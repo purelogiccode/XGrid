@@ -199,12 +199,14 @@ setting. Use `F11` when you only want to leave fullscreen during play.
 
 ## Screenshots
 
-**F8** (or **View → Save Screenshot**) saves a PNG of the console picture to
-`<data>/screenshots/`.
+**F8**, **Shot** in the main toolbar, or **View → Save Screenshot** saves a PNG
+of the console picture to `<data>/screenshots/`.
 
 - The core writes the capture itself (`xemu-YYYY-MM-DD-HH-MM-SS.png`) through
   the control channel. The game window's picture is captured without the shell
   reading frames.
+- `F8` is also handled inside the core's own game window. The shell announces
+  the saved file when the core reports it.
 - Only when no console is running does the shell capture its own window
   (`screenshot-YYYYMMDD-HHMMSS.png`).
 

@@ -112,10 +112,13 @@ the toolbar, or the **Emulation** menu. See [Save states](save-states.md).
 
 ## Screenshots
 
-Press `F8`, use **Shot** in the game view header, or use
+Press `F8`, use **Shot** in the main toolbar, or use
 **View → Save Screenshot**. The core writes a PNG of the console picture to
 `<data>/screenshots/` through the control channel. With no running console, or if the
 core does not answer, the shell captures its own window instead.
+
+`F8` works in the shell and in the core's own game window. A capture served by
+the core is announced by the shell and appears in **Gallery** immediately.
 
 Open the folder with **View → Open screenshots folder** or **File → Open
 Screenshots Folder**.

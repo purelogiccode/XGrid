@@ -104,11 +104,12 @@ it.
 
 ## Screenshots and statistics
 
-**F8** saves a PNG to `<data>/screenshots/`. The core captures its own picture
-and the shell requests it through the control channel. Only when no console is
-running does the shell capture its own window. Use **View → Screenshots** to
-browse the gallery page; click a capture
-to open it or use **Refresh** to re-read the folder.
+**F8** or **Shot** in the main toolbar saves a PNG to `<data>/screenshots/`.
+The core captures its own picture and the shell requests it through the control
+channel. `F8` also works in the core's own game window; the shell announces the
+saved file. Only when no console is running does the shell capture its own
+window. Use **Gallery** or **View → Screenshots** to browse the gallery page;
+click a capture to open it or use **Refresh** to re-read the folder.
 
 **Settings → Graphics → Diagnostics Overlay** (or **View → Diagnostics Overlay**)
 draws a larger core-side panel with guest and output frame rates, the display
