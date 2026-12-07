@@ -1,0 +1,41 @@
+{
+  "generatedAt": "2026-12-07T06:01:32.4221016Z",
+  "settings": {
+    "renderer": "OPENGL",
+    "scale": 1,
+    "filter": "nearest",
+    "audio": "none",
+    "guestFrames": 600,
+    "timeoutSeconds": 240,
+    "captureAfterSeconds": 10,
+    "bootRetries": 1
+  },
+  "summary": {
+    "total": 945,
+    "tested": 1,
+    "rendered": 1,
+    "noRender": 0,
+    "pending": 944
+  },
+  "games": [
+    {
+      "name": "4x4 Evo 2 (USA)",
+      "relativePath": "4x4 Evo 2 (USA).chd",
+      "titleId": "0x54540001",
+      "titleName": "4x4 Evolution 2",
+      "region": 7,
+      "discNumber": 0,
+      "status": "rendered",
+      "render": true,
+      "phase": "game",
+      "screenshot": "assets/compatibility/4x4-evo-2-usa-00164afb.jpg",
+      "average": 102.7,
+      "brightFraction": 0.9999,
+      "maximum": 173,
+      "durationSeconds": 22.3,
+      "frames": 600,
+      "error": "",
+      "updatedAt": "2026-12-07T06:00:22.7120997Z"
+    }
+  ]
+}

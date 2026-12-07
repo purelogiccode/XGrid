@@ -9,6 +9,10 @@ titles and the packaged bundles:
 - Linux ARM64: **3/3** (the tested subset)
 - macOS Apple Silicon: **3/3** (the tested subset)
 
+The [render gallery](https://purelogiccode.github.io/XGrid/compatibility.html)
+shows the local CHD library with a screenshot and a render/not-render result for
+each tested disc.
+
 The Windows tests also covered `START`/`A` input, and save-state slot 1
 save/load passed on both Windows architectures. Every host uses the
 separate-process core and reaches save states, pause/step, speed, disc changes,

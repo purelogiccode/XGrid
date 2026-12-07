@@ -10,7 +10,10 @@ supported surface, not a guarantee for every disc.
 For core-level status, xemu's own compatibility database is a useful starting
 point, but XGrid's patches and media drivers can change the result. The
 [0.3.0 boot matrix](compatibility-matrix.md) records the tested titles, hosts
-and renderers.
+and renderers. A generated
+<a href="../compatibility.html" target="_blank">render gallery</a> shows the
+local CHD library with a screenshot and a render/not-render result for each
+tested disc.
 
 ## Supported today
 

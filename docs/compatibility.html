@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XGrid compatibility gallery</title>
+<style>
+:root { color-scheme: dark; --bg:#0b1110; --panel:#131d1b; --line:#263b36; --ink:#e8f2ef; --muted:#9bb3ad; --green:#39d98a; --red:#ff6b6b; --amber:#f6c453; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+header { padding:2.5rem 1.5rem 1.5rem; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#10201d,#0b1110); }
+.wrap { max-width:1180px; margin:0 auto; }
+h1 { margin:0 0 .4rem; font-size:clamp(1.7rem,3vw,2.5rem); letter-spacing:-.02em; }
+p.lead { margin:.2rem 0; color:var(--muted); max-width:72ch; }
+.chips { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1.2rem; }
+.chip { padding:.35rem .7rem; border:1px solid var(--line); border-radius:999px; background:var(--panel); color:var(--muted); font-size:.85rem; }
+.chip b { color:var(--ink); }
+.controls { display:flex; flex-wrap:wrap; gap:.7rem; padding:1.2rem 1.5rem; max-width:1180px; margin:0 auto; }
+input, select { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:.65rem .8rem; font:inherit; }
+input { flex:1 1 260px; }
+select { flex:0 1 190px; }
+main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:1rem; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+.card img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
+.card .body { padding:.8rem .9rem 1rem; }
+.card h2 { font-size:1rem; margin:0 0 .35rem; line-height:1.3; }
+.meta { color:var(--muted); font-size:.8rem; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-top:.55rem; }
+.badge { display:inline-block; padding:.15rem .5rem; border-radius:999px; font-size:.75rem; font-weight:600; }
+.yes { background:rgba(57,217,138,.15); color:var(--green); }
+.no { background:rgba(255,107,107,.15); color:var(--red); }
+.pending { background:rgba(155,179,173,.15); color:var(--muted); }
+.empty { border:1px dashed var(--line); border-radius:12px; padding:2rem; text-align:center; color:var(--muted); }
+footer { border-top:1px solid var(--line); color:var(--muted); padding:1.5rem; font-size:.85rem; }
+footer a { color:var(--green); }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>XGrid compatibility gallery</h1>
+<p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. Each render card is a screenshot the core wrote after the Xbox boot animation, using the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays.</p>
+<div class="chips" id="chips"></div>
+</div></header>
+<div class="controls">
+<input id="search" type="search" placeholder="Search a title, title ID or file name..." autocomplete="off">
+<select id="status">
+<option value="all">All tested games</option>
+<option value="rendered">Render</option>
+<option value="failed">Not render</option>
+</select>
+</div>
+<main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
+<footer><div class="wrap">
+Generated 2026-12-07 06:01 UTC. Render means the core produced a non-black game picture after a 10-second wait; if the Xbox boot animation is still on screen, the scan automatically retries with a longer wait. Not render means it produced a black screen, stayed at the boot animation, timed out or failed. This is not a playability rating. OpenGL 1x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+</div></footer>
+<script>
+const DATA = {
+  "generatedAt": "2026-12-07T06:01:32.4221016Z",
+  "settings": {
+    "renderer": "OPENGL",
+    "scale": 1,
+    "filter": "nearest",
+    "audio": "none",
+    "guestFrames": 600,
+    "timeoutSeconds": 240,
+    "captureAfterSeconds": 10,
+    "bootRetries": 1
+  },
+  "summary": {
+    "total": 945,
+    "tested": 1,
+    "rendered": 1,
+    "noRender": 0,
+    "pending": 944
+  },
+  "games": [
+    {
+      "name": "4x4 Evo 2 (USA)",
+      "relativePath": "4x4 Evo 2 (USA).chd",
+      "titleId": "0x54540001",
+      "titleName": "4x4 Evolution 2",
+      "region": 7,
+      "discNumber": 0,
+      "status": "rendered",
+      "render": true,
+      "phase": "game",
+      "screenshot": "assets/compatibility/4x4-evo-2-usa-00164afb.jpg",
+      "average": 102.7,
+      "brightFraction": 0.9999,
+      "maximum": 173,
+      "durationSeconds": 22.3,
+      "frames": 600,
+      "error": "",
+      "updatedAt": "2026-12-07T06:00:22.7120997Z"
+    }
+  ]
+};
+const grid = document.getElementById("grid");
+const empty = document.getElementById("empty");
+const search = document.getElementById("search");
+const status = document.getElementById("status");
+const chips = document.getElementById("chips");
+function esc(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isPending(game) { return game.status === "pending" || game.status === "running"; }
+function isRender(game) { return game.status === "rendered"; }
+function label(game) {
+  if (isRender(game)) return ["Render", "yes"];
+  if (isPending(game)) return ["Pending", "pending"];
+  return ["Not render", "no"];
+}
+function chipsHtml() {
+  const s = DATA.summary;
+  return `<span class="chip"><b>${s.tested}</b> tested</span>
+    <span class="chip"><b>${s.rendered}</b> render</span>
+    <span class="chip"><b>${s.noRender}</b> not render</span>
+    <span class="chip"><b>${s.pending}</b> untested</span>
+    <span class="chip"><b>${s.total}</b> CHD files</span>`;
+}
+function render() {
+  const query = search.value.trim().toLowerCase();
+  const wanted = status.value;
+  let shown = 0;
+  grid.innerHTML = "";
+  for (const game of DATA.games) {
+    const [text, cls] = label(game);
+    const haystack = `${game.name} ${game.titleName} ${game.titleId} ${game.relativePath}`.toLowerCase();
+    if (query && !haystack.includes(query)) continue;
+    if (wanted === "rendered" && !isRender(game)) continue;
+    if (wanted === "failed" && isRender(game) || wanted === "failed" && isPending(game)) continue;
+    shown++;
+    const card = document.createElement("article");
+    card.className = "card";
+    const image = game.screenshot
+      ? `<a href="${esc(game.screenshot)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(game.screenshot)}" alt="${esc(game.name)} screenshot"></a>`
+      : `<div style="aspect-ratio:4/3;background:#000;display:grid;place-items:center;color:#52645f;font-size:.8rem">no screenshot</div>`;
+    card.innerHTML = `${image}<div class="body">
+      <h2>${esc(game.titleName || game.name)}</h2>
+      <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` · region ${game.region}` : ""}${game.discNumber ? ` · disc ${game.discNumber}` : ""}</div>
+      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">${esc(game.phase)}${game.durationSeconds ? ` · ${game.durationSeconds}s` : ""}</span></div>
+      ${game.error ? `<div class="meta" style="margin-top:.35rem">${esc(game.error)}</div>` : ""}
+    </div>`;
+    grid.appendChild(card);
+  }
+  empty.hidden = shown !== 0;
+}
+chips.innerHTML = chipsHtml();
+search.addEventListener("input", render);
+status.addEventListener("change", render);
+render();
+</script>
+</body>
+</html>
