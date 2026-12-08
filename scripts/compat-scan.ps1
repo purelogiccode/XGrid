@@ -566,6 +566,9 @@ body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui
 header { padding:2.5rem 1.5rem 1.5rem; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#10201d,#0b1110); }
 .wrap { max-width:1180px; margin:0 auto; }
 h1 { margin:0 0 .4rem; font-size:clamp(1.7rem,3vw,2.5rem); letter-spacing:-.02em; }
+.crumbs { display:flex; align-items:center; gap:.45rem; margin-bottom:.9rem; color:var(--muted); font-size:.85rem; }
+.crumbs a { color:var(--green); text-decoration:none; }
+.crumbs a:hover { text-decoration:underline; }
 p.lead { margin:.2rem 0; color:var(--muted); max-width:72ch; }
 .chips { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1.2rem; }
 .chip { padding:.35rem .7rem; border:1px solid var(--line); border-radius:999px; background:var(--panel); color:var(--muted); font-size:.85rem; }
@@ -604,6 +607,7 @@ footer a { color:var(--green); }
 </head>
 <body>
 <header><div class="wrap">
+<nav class="crumbs"><a href="index.html">XGrid</a><span>/</span><span>Render gallery</span></nav>
 <h1>XGrid render gallery</h1>
 <p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. This is a <b>render smoke test, not a playability or compatibility rating</b>. A render can be a publisher logo, title screen, menu or FMV; the scan does not confirm that gameplay was reached.</p>
 <p class="lead">Captures use the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. Frames are checked at <b>20s</b> and <b>30s</b>, with a retry at <b>45s</b> and <b>60s</b> when the first two are black or the dashboard. The Xbox boot animation and the EvolutionX dashboard are not counted.</p>
@@ -632,6 +636,7 @@ footer a { color:var(--green); }
 </div>
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
+<p><a href="index.html">← Back to XGrid</a></p>
 Generated __GENERATED__. <b>This is not a playability or compatibility rating.</b> Render means at least one of the 20s, 30s, 45s or 60s frames is a non-black, non-boot, non-dashboard picture. It may be a publisher logo, title screen, menu or FMV; the scan does not confirm gameplay, input, audio, stability or completion. Not render means every captured frame was black, boot, dashboard, timed out or missing. The scan retries at 45s and 60s only when the first two frames are black or the dashboard; the retry may be skipped for titles that already rendered. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <script>

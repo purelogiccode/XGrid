@@ -14,6 +14,7 @@
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
   <a href="docs/release-notes/v0.5.0.md"><img alt="Version: 0.5.0 alpha" src="https://img.shields.io/badge/version-0.5.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
+  <a href="https://purelogiccode.github.io/XGrid/compatibility.html"><img alt="Render gallery" src="https://img.shields.io/badge/gallery-render%20proofs-2E7D32"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
 </p>
 
@@ -329,6 +330,9 @@ banner disappears after a confirmed donation; see
 
 The full manual is a multi-page Docsify site in [`docs/`](docs/index.md). Open
 [`docs/index.html`](docs/index.html) or serve the folder with a static server.
+
+The live render gallery is at
+[purelogiccode.github.io/XGrid/compatibility.html](https://purelogiccode.github.io/XGrid/compatibility.html).
 
 | Section | Start here |
 | --- | --- |
