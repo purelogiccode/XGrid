@@ -62,7 +62,7 @@
                     Command="{Binding OpenCommand}"
                     ToolTip.Tip="{Binding FileName}">
               <Button.ContextMenu>
-                <ContextMenu x:CompileBindings="False"
+                <ContextMenu x:DataType="vm:ScreenshotItem"
                              DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
                              Opening="OnScreenshotContextMenuOpening">
                   <MenuItem Header="Open folder"
