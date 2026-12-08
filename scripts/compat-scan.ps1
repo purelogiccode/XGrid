@@ -730,11 +730,20 @@ main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:1rem; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
 .shots { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; background:#000; }
-.shots a { position:relative; display:block; }
+.shots a { position:relative; display:block; cursor:zoom-in; }
 .shots img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
+.shots a:hover img { opacity:.82; }
 .shots span { position:absolute; left:4px; bottom:4px; padding:1px 4px; border-radius:4px; background:rgba(0,0,0,.65); color:#dce; font-size:.65rem; }
 .shots .missing { aspect-ratio:4/3; display:grid; place-items:center; color:#52645f; font-size:.7rem; background:#000; }
 @media (max-width:560px) { .shots { grid-template-columns:repeat(2,1fr); } }
+.lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center; padding:1.5rem; background:rgba(4,8,7,.9); }
+.lightbox[hidden] { display:none; }
+.lightbox-panel { position:relative; display:flex; flex-direction:column; align-items:center; gap:.6rem; max-width:94vw; max-height:92vh; }
+.lightbox img { display:block; width:auto; height:auto; max-width:94vw; max-height:82vh; object-fit:contain; border:1px solid var(--line); border-radius:10px; background:#000; box-shadow:0 24px 70px rgba(0,0,0,.6); }
+.lightbox-caption { color:var(--ink); font-size:.9rem; text-align:center; }
+.lightbox-close { position:absolute; top:-.65rem; right:-.65rem; width:2.2rem; height:2.2rem; border:1px solid var(--line); border-radius:999px; background:var(--panel); color:var(--ink); font-size:1.35rem; line-height:1; cursor:pointer; }
+.lightbox-close:hover, .lightbox-close:focus-visible { border-color:var(--green); color:var(--green); outline:none; }
+@media (max-width:560px) { .lightbox { padding:.75rem; } .lightbox-close { top:-.4rem; right:-.4rem; } }
 .card .body { padding:.8rem .9rem 1rem; }
 .card h2 { font-size:1rem; margin:0 0 .35rem; line-height:1.3; }
 .meta { color:var(--muted); font-size:.8rem; }
@@ -755,7 +764,7 @@ footer a { color:var(--green); }
 <nav class="crumbs"><a href="index.html">XGrid</a><span>/</span><span>Render gallery</span></nav>
 <h1>XGrid render gallery</h1>
 <p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. This is a <b>render smoke test, not a playability or compatibility rating</b>. A render can be a publisher logo, title screen, menu or FMV; the scan does not confirm that gameplay was reached.</p>
-<p class="lead">Captures use the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. Frames are checked at <b>20s</b> and <b>30s</b>, with a retry at <b>45s</b> and <b>60s</b> when the first two are black or the dashboard. A second pass adds four more frames at <b>__EXTRA_TIMES__</b> for every title; when all four are black, invalid or the dashboard, it adds one more at <b>__EXTRA_FINAL__</b>. The Xbox boot animation and the EvolutionX dashboard are not counted.</p>
+<p class="lead">Captures use the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. Frames are checked at <b>20s</b> and <b>30s</b>, with a retry at <b>45s</b> and <b>60s</b> when the first two are black or the dashboard. A second pass adds four more frames at <b>__EXTRA_TIMES__</b> for every title; when all four are black, invalid or the dashboard, it adds one more at <b>__EXTRA_FINAL__</b>. The Xbox boot animation and the EvolutionX dashboard are not counted. Click any screenshot to open it larger in the page.</p>
 <div class="chips" id="chips"></div>
 </div></header>
 <section class="note wrap">
@@ -784,6 +793,13 @@ footer a { color:var(--green); }
 <p><a href="index.html">← Back to XGrid</a></p>
 Generated __GENERATED__. <b>This is not a playability or compatibility rating.</b> Render means at least one captured frame (20s/30s, the 45s/60s retry, or the extra pass at __EXTRA_TIMES__) is a non-black, non-boot, non-dashboard picture. It may be a publisher logo, title screen, menu or FMV; the scan does not confirm gameplay, input, audio, stability or completion. Not render means every captured frame was black, boot, dashboard, timed out or missing. The first pass retries at 45s and 60s only when the first two frames are black or the dashboard. The extra pass adds four frames at __EXTRA_TIMES__ for every title and one more at __EXTRA_FINAL__ only when all four are invalid. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
+<div id="lightbox" class="lightbox" hidden>
+<div class="lightbox-panel" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+<button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close screenshot preview">&times;</button>
+<img id="lightbox-image" alt="">
+<div id="lightbox-caption" class="lightbox-caption"></div>
+</div>
+</div>
 <script>
 const DATA = __DATA__;
 const grid = document.getElementById("grid");
@@ -853,7 +869,8 @@ function extraFrames(game) {
 }
 function shot(path, name, label) {
   if (!path) return `<div class="missing">${label}</div>`;
-  return `<a href="${esc(path)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(path)}" alt="${esc(name)} ${label}"><span>${label}</span></a>`;
+  const caption = `${name} - ${label}`;
+  return `<a href="${esc(path)}" class="shot" data-src="${esc(path)}" data-caption="${esc(caption)}"><img loading="lazy" src="${esc(path)}" alt="${esc(caption)}"><span>${label}</span></a>`;
 }
 function shots(game) {
   const items = [["screenshot20", "20s"], ["screenshot30", "30s"],
@@ -925,6 +942,46 @@ chips.innerHTML = chipsHtml();
 search.addEventListener("input", render);
 status.addEventListener("change", render);
 render();
+
+const lightbox = document.getElementById("lightbox");
+const lightboxImage = document.getElementById("lightbox-image");
+const lightboxCaption = document.getElementById("lightbox-caption");
+const lightboxClose = document.getElementById("lightbox-close");
+let lightboxReturnFocus = null;
+function closeLightbox() {
+  lightbox.hidden = true;
+  lightboxImage.removeAttribute("src");
+  document.body.style.overflow = "";
+  if (lightboxReturnFocus) {
+    lightboxReturnFocus.focus();
+    lightboxReturnFocus = null;
+  }
+}
+function openLightbox(link) {
+  const src = link.getAttribute("data-src");
+  if (!src) return;
+  const caption = link.getAttribute("data-caption") || "";
+  lightboxReturnFocus = link;
+  lightboxImage.src = src;
+  lightboxImage.alt = caption;
+  lightboxCaption.textContent = caption;
+  lightbox.hidden = false;
+  document.body.style.overflow = "hidden";
+  lightboxClose.focus();
+}
+grid.addEventListener("click", event => {
+  const link = event.target.closest(".shots a");
+  if (!link) return;
+  event.preventDefault();
+  openLightbox(link);
+});
+lightboxClose.addEventListener("click", closeLightbox);
+lightbox.addEventListener("click", event => {
+  if (event.target === lightbox) closeLightbox();
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !lightbox.hidden) closeLightbox();
+});
 </script>
 </body>
 </html>
