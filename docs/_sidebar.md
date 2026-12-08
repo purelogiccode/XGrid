@@ -39,7 +39,7 @@
   - [Error and status codes](reference/error-codes.md)
   - [Keyboard shortcuts](reference/shortcuts.md)
   - [Compatibility](reference/compatibility.md)
-  - [Compatibility gallery](compatibility.html ':ignore')
+  - [Render gallery](compatibility.html ':ignore')
   - [Compatibility matrix](reference/compatibility-matrix.md)
   - [Troubleshooting](reference/troubleshooting.md)
   - [FAQ](reference/faq.md)

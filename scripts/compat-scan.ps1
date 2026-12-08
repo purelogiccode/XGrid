@@ -447,7 +447,8 @@ function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
 }
 
 # ---------------------------------------------------------------------------
-# GitHub Pages writer. A tested game is either render or not render.
+# GitHub Pages writer. A tested game is render, or one of the not-render
+# buckets (dashboard, black, no capture, boot, unknown).
 # ---------------------------------------------------------------------------
 
 function Write-CompatibilityPage($State) {
@@ -455,6 +456,12 @@ function Write-CompatibilityPage($State) {
     $pending = 0
     $rendered = 0
     $noRender = 0
+    $dashboard = 0
+    $black = 0
+    $noCapture = 0
+    $boot = 0
+    $unknown = 0
+    $unidentified = 0
 
     foreach ($key in $State.games.Keys) {
         $game = $State.games[$key]
@@ -471,7 +478,16 @@ function Write-CompatibilityPage($State) {
         else {
             $noRender++
             $status = "failed"
+            $phase = [string]$game.phase
+            $noCaptureFrame = @($game.phase20, $game.phase30, $game.phase45, $game.phase60) -contains "no capture"
+            if ($phase -eq "dashboard") { $dashboard++ }
+            elseif ($noCaptureFrame) { $noCapture++ }
+            elseif ($phase -eq "boot") { $boot++ }
+            elseif ($phase -eq "black") { $black++ }
+            else { $unknown++ }
         }
+
+        if ([string]::IsNullOrWhiteSpace([string]$game.titleId)) { $unidentified++ }
 
         $entries.Add([ordered]@{
             name = $game.name
@@ -516,6 +532,12 @@ function Write-CompatibilityPage($State) {
         tested = $rendered + $noRender
         rendered = $rendered
         noRender = $noRender
+        dashboard = $dashboard
+        black = $black
+        noCapture = $noCapture
+        boot = $boot
+        unknown = $unknown
+        unidentified = $unidentified
         pending = $pending
     }
     $payload = [ordered]@{
@@ -536,7 +558,7 @@ function Write-CompatibilityPage($State) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XGrid compatibility gallery</title>
+<title>XGrid render gallery</title>
 <style>
 :root { color-scheme: dark; --bg:#0b1110; --panel:#131d1b; --line:#263b36; --ink:#e8f2ef; --muted:#9bb3ad; --green:#39d98a; --red:#ff6b6b; --amber:#f6c453; }
 * { box-sizing:border-box; }
@@ -551,8 +573,13 @@ p.lead { margin:.2rem 0; color:var(--muted); max-width:72ch; }
 .controls { display:flex; flex-wrap:wrap; gap:.7rem; padding:1.2rem 1.5rem; max-width:1180px; margin:0 auto; }
 input, select { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:.65rem .8rem; font:inherit; }
 input { flex:1 1 260px; }
-select { flex:0 1 190px; }
+select { flex:0 1 230px; }
 main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
+.note { margin:1.2rem auto 0; padding:1rem 1.2rem; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+.note h2 { margin:0 0 .5rem; font-size:1rem; }
+.note-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:1rem; }
+.note h3 { margin:0 0 .25rem; font-size:.9rem; }
+.note p { margin:0; color:var(--muted); font-size:.85rem; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:1rem; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
 .shots { display:grid; grid-template-columns:1fr 1fr; gap:2px; background:#000; }
@@ -567,6 +594,8 @@ main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
 .badge { display:inline-block; padding:.15rem .5rem; border-radius:999px; font-size:.75rem; font-weight:600; }
 .yes { background:rgba(57,217,138,.15); color:var(--green); }
 .no { background:rgba(255,107,107,.15); color:var(--red); }
+.warn { background:rgba(246,196,83,.15); color:var(--amber); }
+.warn-text { color:var(--amber); }
 .pending { background:rgba(155,179,173,.15); color:var(--muted); }
 .empty { border:1px dashed var(--line); border-radius:12px; padding:2rem; text-align:center; color:var(--muted); }
 footer { border-top:1px solid var(--line); color:var(--muted); padding:1.5rem; font-size:.85rem; }
@@ -575,21 +604,35 @@ footer a { color:var(--green); }
 </head>
 <body>
 <header><div class="wrap">
-<h1>XGrid compatibility gallery</h1>
-<p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. Each card shows the core's screenshots at <b>20s</b> and <b>30s</b>, using the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. The Xbox boot animation is not counted as a render.</p>
+<h1>XGrid render gallery</h1>
+<p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. This is a <b>render smoke test, not a playability or compatibility rating</b>. A render can be a publisher logo, title screen, menu or FMV; the scan does not confirm that gameplay was reached.</p>
+<p class="lead">Captures use the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. Frames are checked at <b>20s</b> and <b>30s</b>, with a retry at <b>45s</b> and <b>60s</b> when the first two are black or the dashboard. The Xbox boot animation and the EvolutionX dashboard are not counted.</p>
 <div class="chips" id="chips"></div>
 </div></header>
+<section class="note wrap">
+<h2>What this page says — and does not say</h2>
+<div class="note-grid">
+<div><h3>Render</h3><p>A non-black, non-boot, non-dashboard frame appeared. It may be a logo, menu or FMV. It does not prove input, audio, stability or completion.</p></div>
+<div><h3>Not render</h3><p>No valid frame was captured. The filter separates <b>did not launch (dashboard)</b>, <b>black frame</b> and <b>no capture</b>. A dashboard result is usually a launch or disc-image issue, not a renderer verdict.</p></div>
+</div>
+<p style="margin-top:.75rem">xemu's compatibility list is a separate, volunteer playability snapshot. Its percentages are not comparable to this render count. The <b>No title ID</b> filter is an identification check, not a render outcome.</p>
+</section>
 <div class="controls">
 <input id="search" type="search" placeholder="Search a title, title ID or file name..." autocomplete="off">
 <select id="status">
-<option value="all">All tested games</option>
+<option value="all">All tested files</option>
 <option value="rendered">Render</option>
-<option value="failed">Not render</option>
+<option value="failed">All not render</option>
+<option value="dashboard">Did not launch (dashboard)</option>
+<option value="black">Black frame</option>
+<option value="nocapture">No capture / timeout</option>
+<option value="boot">Boot animation only</option>
+<option value="unidentified">No title ID (identification)</option>
 </select>
 </div>
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
-Generated __GENERATED__. Render means at least one of the 20s, 30s, 45s or 60s frames is a non-black game picture; the Xbox boot animation and the EvolutionX dashboard do not count. The scan retries at 45s and 60s only when the first two frames are black or the dashboard. The 45s/60s retry may be skipped for titles that already rendered. Not render means every captured frame is black, boot, dashboard, timed out or missing. This is not a playability rating. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+Generated __GENERATED__. <b>This is not a playability or compatibility rating.</b> Render means at least one of the 20s, 30s, 45s or 60s frames is a non-black, non-boot, non-dashboard picture. It may be a publisher logo, title screen, menu or FMV; the scan does not confirm gameplay, input, audio, stability or completion. Not render means every captured frame was black, boot, dashboard, timed out or missing. The scan retries at 45s and 60s only when the first two frames are black or the dashboard; the retry may be skipped for titles that already rendered. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <script>
 const DATA = __DATA__;
@@ -601,18 +644,56 @@ const chips = document.getElementById("chips");
 function esc(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function isPending(game) { return game.status === "pending" || game.status === "running"; }
 function isRender(game) { return game.status === "rendered"; }
-function label(game) {
-  if (isRender(game)) return ["Render", "yes"];
-  if (isPending(game)) return ["Pending", "pending"];
-  return ["Not render", "no"];
+function bucket(game) {
+  if (isPending(game)) return "pending";
+  if (isRender(game)) return "rendered";
+  if (game.phase === "dashboard") return "dashboard";
+  if ([game.phase20, game.phase30, game.phase45, game.phase60].includes("no capture")) return "nocapture";
+  if (game.phase === "boot") return "boot";
+  if (game.phase === "black") return "black";
+  return "unknown";
 }
+function label(game) {
+  switch (bucket(game)) {
+    case "rendered": return ["Render", "yes"];
+    case "dashboard": return ["No launch", "warn"];
+    case "black": return ["Black frame", "no"];
+    case "nocapture": return ["No capture", "warn"];
+    case "boot": return ["Boot only", "warn"];
+    case "pending": return ["Pending", "pending"];
+    default: return ["No result", "pending"];
+  }
+}
+function bucketHint(game) {
+  switch (bucket(game)) {
+    case "dashboard": return "The scan stayed on the EvolutionX dashboard; the disc did not launch.";
+    case "black": return "The core produced only black frames.";
+    case "nocapture": return "No screenshot was captured; the run timed out or the capture failed.";
+    case "boot": return "Only the Xbox boot animation was seen.";
+    default: return "";
+  }
+}
+function countBucket(name) { return DATA.games.filter(game => bucket(game) === name).length; }
 function chipsHtml() {
   const s = DATA.summary;
-  return `<span class="chip"><b>${s.tested}</b> tested</span>
+  const dashboard = s.dashboard ?? countBucket("dashboard");
+  const black = s.black ?? countBucket("black");
+  const noCapture = s.noCapture ?? countBucket("nocapture");
+  const boot = s.boot ?? countBucket("boot");
+  const unknown = s.unknown ?? countBucket("unknown");
+  const unidentified = s.unidentified ?? DATA.games.filter(game => !game.titleId).length;
+  let chips = `<span class="chip"><b>${s.tested}</b> tested</span>
     <span class="chip"><b>${s.rendered}</b> render</span>
     <span class="chip"><b>${s.noRender}</b> not render</span>
-    <span class="chip"><b>${s.pending}</b> untested</span>
+    <span class="chip"><b>${dashboard}</b> no launch</span>
+    <span class="chip"><b>${black}</b> black</span>
+    <span class="chip"><b>${noCapture}</b> no capture</span>`;
+  if (boot) chips += `<span class="chip"><b>${boot}</b> boot only</span>`;
+  if (unknown) chips += `<span class="chip"><b>${unknown}</b> no result</span>`;
+  if (unidentified) chips += `<span class="chip"><b>${unidentified}</b> no title ID</span>`;
+  chips += `<span class="chip"><b>${s.pending}</b> untested</span>
     <span class="chip"><b>${s.total}</b> CHD files</span>`;
+  return chips;
 }
 function shot(game, key, label) {
   const path = game[key];
@@ -631,6 +712,27 @@ function phaseText(game) {
     .filter(([_, phase]) => phase && phase !== "not run");
   return items.map(([label, phase]) => `${label}: ${esc(phase)}`).join(" | ");
 }
+function testedText(game) {
+  const parts = [];
+  if (game.updatedAt) {
+    const d = new Date(game.updatedAt);
+    if (!Number.isNaN(d.getTime())) parts.push(`tested ${d.toISOString().slice(0, 10)}`);
+  }
+  if (game.durationSeconds) parts.push(`${Number(game.durationSeconds).toFixed(1)}s run`);
+  return parts.join(" | ");
+}
+function detailText(game) {
+  const error = String(game.error || "").trim();
+  if (!error) return "";
+  const normalize = value => String(value || "").replace(/\s+/g, "").replace(/\|/g, ";");
+  return normalize(error) === normalize(phaseText(game)) ? "" : error;
+}
+function matchesFilter(game, wanted) {
+  if (wanted === "all") return true;
+  if (wanted === "unidentified") return !game.titleId;
+  if (wanted === "failed") return !isRender(game) && !isPending(game);
+  return bucket(game) === wanted;
+}
 function render() {
   const query = search.value.trim().toLowerCase();
   const wanted = status.value;
@@ -640,16 +742,18 @@ function render() {
     const [text, cls] = label(game);
     const haystack = `${game.name} ${game.titleName} ${game.titleId} ${game.relativePath}`.toLowerCase();
     if (query && !haystack.includes(query)) continue;
-    if (wanted === "rendered" && !isRender(game)) continue;
-    if (wanted === "failed" && isRender(game) || wanted === "failed" && isPending(game)) continue;
+    if (!matchesFilter(game, wanted)) continue;
     shown++;
+    const tested = testedText(game);
+    const detail = detailText(game);
     const card = document.createElement("article");
     card.className = "card";
     card.innerHTML = `${shots(game)}<div class="body">
       <h2>${esc(game.titleName || game.name)}</h2>
-      <div class="meta">${esc(game.titleId || "unknown title ID")}${game.region ? ` | region ${game.region}` : ""}${game.discNumber ? ` | disc ${game.discNumber}` : ""}</div>
-      <div class="row"><span class="badge ${cls}">${text}</span><span class="meta">${phaseText(game)}</span></div>
-      ${game.error ? `<div class="meta" style="margin-top:.35rem">${esc(game.error)}</div>` : ""}
+      <div class="meta">${esc(game.titleId || "No title ID")}${game.region ? ` | region ${game.region}` : ""}${game.discNumber ? ` | disc ${game.discNumber}` : ""}${tested ? ` | ${esc(tested)}` : ""}</div>
+      <div class="row"><span class="badge ${cls}" title="${esc(bucketHint(game))}">${text}</span><span class="meta">${phaseText(game)}</span></div>
+      ${!game.titleId ? `<div class="meta warn-text">The disc reported no title ID; XGrid could not identify the title.</div>` : ""}
+      ${detail ? `<div class="meta" style="margin-top:.35rem">${esc(detail)}</div>` : ""}
     </div>`;
     grid.appendChild(card);
   }

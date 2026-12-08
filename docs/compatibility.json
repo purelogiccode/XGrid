@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T02:28:10.9171306Z",
+  "generatedAt": "2026-12-08T04:13:28.8332274Z",
   "settings": {
     "renderer": "OPENGL",
     "scale": 1,
@@ -16,6 +16,12 @@
     "tested": 945,
     "rendered": 925,
     "noRender": 20,
+    "dashboard": 12,
+    "black": 6,
+    "noCapture": 2,
+    "boot": 0,
+    "unknown": 0,
+    "unidentified": 4,
     "pending": 0
   },
   "games": [

@@ -13,7 +13,9 @@ point, but XGrid's patches and media drivers can change the result. The
 and renderers. A generated
 <a href="../compatibility.html" target="_blank">render gallery</a> shows the
 local CHD library with a screenshot and a render/not-render result for each
-tested disc.
+tested disc. It is a render smoke test, not a playability rating: a render can
+be a publisher logo, title screen, menu or FMV, and the gallery separates
+did-not-launch, black-frame and no-capture outcomes.
 
 ## Supported today
 
