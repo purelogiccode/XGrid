@@ -739,7 +739,7 @@ main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
 .lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center; padding:1.5rem; background:rgba(4,8,7,.9); }
 .lightbox[hidden] { display:none; }
 .lightbox-panel { position:relative; display:flex; flex-direction:column; align-items:center; gap:.6rem; max-width:94vw; max-height:92vh; }
-.lightbox img { display:block; width:auto; height:auto; max-width:94vw; max-height:82vh; object-fit:contain; border:1px solid var(--line); border-radius:10px; background:#000; box-shadow:0 24px 70px rgba(0,0,0,.6); }
+.lightbox img { display:block; width:min(92vw, 820px); height:auto; max-height:82vh; object-fit:contain; border:1px solid var(--line); border-radius:10px; background:#000; box-shadow:0 24px 70px rgba(0,0,0,.6); }
 .lightbox-caption { color:var(--ink); font-size:.9rem; text-align:center; }
 .lightbox-close { position:absolute; top:-.65rem; right:-.65rem; width:2.2rem; height:2.2rem; border:1px solid var(--line); border-radius:999px; background:var(--panel); color:var(--ink); font-size:1.35rem; line-height:1; cursor:pointer; }
 .lightbox-close:hover, .lightbox-close:focus-visible { border-color:var(--green); color:var(--green); outline:none; }

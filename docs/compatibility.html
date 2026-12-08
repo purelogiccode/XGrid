@@ -40,7 +40,7 @@ main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
 .lightbox { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center; padding:1.5rem; background:rgba(4,8,7,.9); }
 .lightbox[hidden] { display:none; }
 .lightbox-panel { position:relative; display:flex; flex-direction:column; align-items:center; gap:.6rem; max-width:94vw; max-height:92vh; }
-.lightbox img { display:block; width:auto; height:auto; max-width:94vw; max-height:82vh; object-fit:contain; border:1px solid var(--line); border-radius:10px; background:#000; box-shadow:0 24px 70px rgba(0,0,0,.6); }
+.lightbox img { display:block; width:min(92vw, 820px); height:auto; max-height:82vh; object-fit:contain; border:1px solid var(--line); border-radius:10px; background:#000; box-shadow:0 24px 70px rgba(0,0,0,.6); }
 .lightbox-caption { color:var(--ink); font-size:.9rem; text-align:center; }
 .lightbox-close { position:absolute; top:-.65rem; right:-.65rem; width:2.2rem; height:2.2rem; border:1px solid var(--line); border-radius:999px; background:var(--panel); color:var(--ink); font-size:1.35rem; line-height:1; cursor:pointer; }
 .lightbox-close:hover, .lightbox-close:focus-visible { border-color:var(--green); color:var(--green); outline:none; }
@@ -92,7 +92,7 @@ footer a { color:var(--green); }
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
 <p><a href="index.html">← Back to XGrid</a></p>
-Generated 2026-12-08 23:48 UTC. <b>This is not a playability or compatibility rating.</b> Render means at least one captured frame (20s/30s, the 45s/60s retry, or the extra pass at 25, 40, 50, 55) is a non-black, non-boot, non-dashboard picture. It may be a publisher logo, title screen, menu or FMV; the scan does not confirm gameplay, input, audio, stability or completion. Not render means every captured frame was black, boot, dashboard, timed out or missing. The first pass retries at 45s and 60s only when the first two frames are black or the dashboard. The extra pass adds four frames at 25, 40, 50, 55 for every title and one more at 60 only when all four are invalid. OpenGL 1x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+Generated 2026-12-08 23:57 UTC. <b>This is not a playability or compatibility rating.</b> Render means at least one captured frame (20s/30s, the 45s/60s retry, or the extra pass at 25, 40, 50, 55) is a non-black, non-boot, non-dashboard picture. It may be a publisher logo, title screen, menu or FMV; the scan does not confirm gameplay, input, audio, stability or completion. Not render means every captured frame was black, boot, dashboard, timed out or missing. The first pass retries at 45s and 60s only when the first two frames are black or the dashboard. The extra pass adds four frames at 25, 40, 50, 55 for every title and one more at 60 only when all four are invalid. OpenGL 1x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <div id="lightbox" class="lightbox" hidden>
 <div class="lightbox-panel" role="dialog" aria-modal="true" aria-label="Screenshot preview">
@@ -103,7 +103,7 @@ Generated 2026-12-08 23:48 UTC. <b>This is not a playability or compatibility ra
 </div>
 <script>
 const DATA = {
-  "generatedAt": "2026-12-08T23:48:09.6453608Z",
+  "generatedAt": "2026-12-08T23:57:06.6973706Z",
   "settings": {
     "renderer": "OPENGL",
     "scale": 1,
