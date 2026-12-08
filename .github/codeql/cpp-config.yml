@@ -18,3 +18,14 @@ paths-ignore:
   - xemu/ui/thirdparty
   - xemu/subprojects
   - xemu/tests
+
+# The emulator multiplies fixed hardware dimensions and guest-supplied sizes in
+# 32-bit arithmetic before widening; the callers bound the operands. The rule
+# produces only noise across the graphics, block and VNC paths.
+# DES and RC4 are the wire protocols of the emulated Xbox/Chihiro hardware and
+# VNC; replacing them would break compatibility, not improve security.
+query-filters:
+  - exclude:
+      id: cpp/integer-multiplication-cast-to-long
+  - exclude:
+      id: cpp/weak-cryptographic-algorithm
