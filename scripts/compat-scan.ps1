@@ -7,10 +7,17 @@
 # the Xbox boot animation is not counted as a render. Results live in a
 # resumable state file, so a stopped scan continues where it left off.
 #
+# -ExtraPass runs a second, resumable boot per title and appends four new frames
+# at 25s, 40s, 50s and 55s. The original 20s/30s/45s/60s record is kept. When all
+# four new frames are black, invalid or the dashboard, the pass adds one more
+# frame at 60s. Every title gets the four new frames; 60s is only used if needed.
+#
 # Usage (from the repository root):
 #   pwsh -File scripts/compat-scan.ps1
 #   pwsh -File scripts/compat-scan.ps1 -MaxGames 3 -Only '*Halo*'
 #   pwsh -File scripts/compat-scan.ps1 -RetryFailed
+#   pwsh -File scripts/compat-scan.ps1 -ExtraPass
+#   pwsh -File scripts/compat-scan.ps1 -ExtraPass -MaxGames 3 -Only '*Halo*'
 #   pwsh -File scripts/compat-scan.ps1 -Reset
 #   pwsh -File scripts/compat-scan.ps1 -PageOnly
 #
@@ -33,11 +40,14 @@ param(
     [int]$SecondCaptureSeconds = 30,
     [int]$RetryFirstSeconds = 45,
     [int]$RetrySecondSeconds = 60,
+    [int[]]$ExtraCaptureSeconds = @(25, 40, 50, 55),
+    [int]$ExtraFinalSeconds = 60,
     [int]$TimeoutSeconds = 240,
     [int]$DashboardDistance = 8,
     [int]$MaxGames = 0,
     [string]$Only = "",
     [switch]$RetryFailed,
+    [switch]$ExtraPass,
     [switch]$Force,
     [switch]$Reset,
     [switch]$NoTitleProbe,
@@ -106,7 +116,17 @@ if (-not (Test-Path $eepromBase)) {
     Copy-Item $eepromSource $eepromBase -Force
 }
 
-$allCaptureSeconds = @($FirstCaptureSeconds, $SecondCaptureSeconds, $RetryFirstSeconds, $RetrySecondSeconds)
+$extraSeconds = @($ExtraCaptureSeconds | Where-Object { $_ -gt 0 } | Sort-Object -Unique)
+if ($ExtraPass -and $extraSeconds.Count -eq 0) {
+    throw "The extra pass needs at least one positive -ExtraCaptureSeconds value."
+}
+$extraFinalSeconds = if ($ExtraFinalSeconds -gt 0) { $ExtraFinalSeconds } else { 0 }
+$allCaptureSeconds = if ($ExtraPass) {
+    @(@($extraSeconds) + @($extraFinalSeconds) | Where-Object { $_ -gt 0 } | Sort-Object -Unique)
+}
+else {
+    @($FirstCaptureSeconds, $SecondCaptureSeconds, $RetryFirstSeconds, $RetrySecondSeconds)
+}
 
 # ---------------------------------------------------------------------------
 # Small helpers
@@ -157,6 +177,8 @@ function New-State {
             secondCaptureSeconds = $SecondCaptureSeconds
             retryFirstSeconds = $RetryFirstSeconds
             retrySecondSeconds = $RetrySecondSeconds
+            extraCaptureSeconds = $extraSeconds
+            extraFinalSeconds = $extraFinalSeconds
             timeoutSeconds = $TimeoutSeconds
         }
         games = [ordered]@{}
@@ -171,6 +193,116 @@ function Load-State {
     if ($null -eq $loaded.games) { $loaded.games = [ordered]@{} }
     if ($null -eq $loaded.settings) { $loaded.settings = (New-State).settings }
     return $loaded
+}
+
+function Get-ExtraRecord($Game) {
+    if (-not $Game.Contains("extra") -or $null -eq $Game["extra"]) {
+        $Game["extra"] = [ordered]@{
+            status = "pending"
+            done = $false
+            seconds = @()
+            captures = @()
+            updatedAt = ""
+            error = ""
+        }
+    }
+    $extra = $Game["extra"]
+    if (-not $extra.Contains("seconds") -or $null -eq $extra["seconds"]) { $extra["seconds"] = @() }
+    if (-not $extra.Contains("captures") -or $null -eq $extra["captures"]) { $extra["captures"] = @() }
+    return $extra
+}
+
+function Update-GameRenderState($Game) {
+    $extraCaptures = @()
+    if ($Game.Contains("extra") -and $null -ne $Game["extra"]) {
+        $extra = $Game["extra"]
+        if ($extra.Contains("captures") -and $null -ne $extra["captures"]) {
+            $extraCaptures = @($extra["captures"])
+        }
+    }
+    $extraValid = @($extraCaptures | Where-Object { $_.render } | ForEach-Object { [int]$_.seconds })
+    $Game.render = [bool]($Game.render20 -or $Game.render30 -or $Game.render45 -or $Game.render60 -or $extraValid.Count -gt 0)
+
+    $shot = ""
+    foreach ($candidate in @($Game.screenshot20, $Game.screenshot30, $Game.screenshot45, $Game.screenshot60)) {
+        if ($candidate) { $shot = $candidate; break }
+    }
+    if (-not $shot) {
+        foreach ($capture in $extraCaptures) {
+            if ($capture.screenshot) { $shot = $capture.screenshot; break }
+        }
+    }
+    $Game.screenshot = $shot
+
+    $Game.phase = if ($Game.render20) { "game at 20s" }
+        elseif ($Game.render30) { "game at 30s" }
+        elseif ($Game.render45) { "game at 45s" }
+        elseif ($Game.render60) { "game at 60s" }
+        elseif ($extraValid.Count -gt 0) { "game at $($extraValid[0])s" }
+        elseif ($Game.phase20 -eq "dashboard" -or $Game.phase30 -eq "dashboard" -or
+                $Game.phase45 -eq "dashboard" -or $Game.phase60 -eq "dashboard" -or
+                @($extraCaptures | Where-Object { $_.phase -eq "dashboard" }).Count -gt 0) { "dashboard" }
+        elseif ($Game.phase20 -eq "boot" -or $Game.phase30 -eq "boot" -or
+                $Game.phase45 -eq "boot" -or $Game.phase60 -eq "boot" -or
+                @($extraCaptures | Where-Object { $_.phase -eq "boot" }).Count -gt 0) { "boot" }
+        else { "black" }
+
+    if ($Game.render -and $Game.screenshot) {
+        $Game.status = "rendered"
+        $Game.error = ""
+        return
+    }
+
+    $Game.status = "failed"
+    $phases = @()
+    foreach ($pair in @(@("20s", $Game.phase20), @("30s", $Game.phase30),
+                        @("45s", $Game.phase45), @("60s", $Game.phase60))) {
+        if ($pair[1] -and $pair[1] -notin @("pending", "not run")) {
+            $phases += "$($pair[0]): $($pair[1])"
+        }
+    }
+    foreach ($capture in $extraCaptures) {
+        if ($capture.phase) { $phases += "+$($capture.seconds)s: $($capture.phase)" }
+    }
+    $Game.error = $phases -join "; "
+}
+
+function New-ExtraCapture($Game, $Sequence, [int]$Second, [string]$BasePng, $DashboardHashes) {
+    $capture = $Sequence.Captures["$Second"]
+    $dashboard = $capture.Ok -and $DashboardHashes.ContainsKey($Second) -and
+        ((Get-Hamming $capture.Hash $DashboardHashes[$Second]) -le $DashboardDistance)
+    $valid = [bool]($capture.Valid -and -not $dashboard)
+    $phase = if (-not $capture.Ok) { "no capture" }
+        elseif ($dashboard) { "dashboard" }
+        elseif ($capture.Boot) { "boot" }
+        elseif ($valid) { "game" }
+        else { "black" }
+    $shot = ""
+    $errorText = ""
+    if ($capture.Ok) {
+        $framePng = Get-FramePng $BasePng $Second
+        try {
+            $thumbName = "$($Game.slug)-extra-$($Second)s.jpg"
+            Save-Thumbnail $framePng (Join-Path $assetsDir $thumbName)
+            $shot = "assets/compatibility/$thumbName"
+        }
+        catch {
+            $errorText = "thumbnail conversion failed: $($_.Exception.Message)"
+        }
+    }
+    return [pscustomobject]@{
+        Record = [ordered]@{
+            seconds = $Second
+            screenshot = $shot
+            phase = $phase
+            render = $valid
+            average = if ($capture.Ok) { $capture.Stats.Average } else { 0 }
+            brightFraction = if ($capture.Ok) { $capture.Stats.BrightFraction } else { 0 }
+            maximum = if ($capture.Ok) { $capture.Stats.Maximum } else { 0 }
+            capturedAt = [DateTime]::UtcNow.ToString("o")
+        }
+        Error = $errorText
+    }
 }
 
 function Enter-ScanLock {
@@ -462,6 +594,8 @@ function Write-CompatibilityPage($State) {
     $boot = 0
     $unknown = 0
     $unidentified = 0
+    $extraGames = 0
+    $extraCaptures = 0
 
     foreach ($key in $State.games.Keys) {
         $game = $State.games[$key]
@@ -489,6 +623,11 @@ function Write-CompatibilityPage($State) {
 
         if ([string]::IsNullOrWhiteSpace([string]$game.titleId)) { $unidentified++ }
 
+        $extra = Get-ExtraRecord $game
+        $extraFrames = @($extra.captures)
+        if ($extraFrames.Count -gt 0) { $extraGames++ }
+        $extraCaptures += @($extraFrames | Where-Object { $_.screenshot }).Count
+
         $entries.Add([ordered]@{
             name = $game.name
             relativePath = $game.relativePath
@@ -512,6 +651,9 @@ function Write-CompatibilityPage($State) {
             screenshot30 = $game.screenshot30
             screenshot45 = $game.screenshot45
             screenshot60 = $game.screenshot60
+            extra = $extraFrames
+            extraDone = [bool]$extra.done
+            extraUpdatedAt = $extra.updatedAt
             average = $game.average
             average20 = $game.average20
             average30 = $game.average30
@@ -539,6 +681,8 @@ function Write-CompatibilityPage($State) {
         unknown = $unknown
         unidentified = $unidentified
         pending = $pending
+        extraGames = $extraGames
+        extraCaptures = $extraCaptures
     }
     $payload = [ordered]@{
         generatedAt = [DateTime]::UtcNow.ToString("o")
@@ -585,11 +729,12 @@ main { max-width:1180px; margin:0 auto; padding:0 1.5rem 3rem; }
 .note p { margin:0; color:var(--muted); font-size:.85rem; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:1rem; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
-.shots { display:grid; grid-template-columns:1fr 1fr; gap:2px; background:#000; }
+.shots { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; background:#000; }
 .shots a { position:relative; display:block; }
 .shots img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#000; }
 .shots span { position:absolute; left:4px; bottom:4px; padding:1px 4px; border-radius:4px; background:rgba(0,0,0,.65); color:#dce; font-size:.65rem; }
 .shots .missing { aspect-ratio:4/3; display:grid; place-items:center; color:#52645f; font-size:.7rem; background:#000; }
+@media (max-width:560px) { .shots { grid-template-columns:repeat(2,1fr); } }
 .card .body { padding:.8rem .9rem 1rem; }
 .card h2 { font-size:1rem; margin:0 0 .35rem; line-height:1.3; }
 .meta { color:var(--muted); font-size:.8rem; }
@@ -610,7 +755,7 @@ footer a { color:var(--green); }
 <nav class="crumbs"><a href="index.html">XGrid</a><span>/</span><span>Render gallery</span></nav>
 <h1>XGrid render gallery</h1>
 <p class="lead">Every tested CHD has one of two outcomes: <b>render</b> or <b>not render</b>. This is a <b>render smoke test, not a playability or compatibility rating</b>. A render can be a publisher logo, title screen, menu or FMV; the scan does not confirm that gameplay was reached.</p>
-<p class="lead">Captures use the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. Frames are checked at <b>20s</b> and <b>30s</b>, with a retry at <b>45s</b> and <b>60s</b> when the first two are black or the dashboard. The Xbox boot animation and the EvolutionX dashboard are not counted.</p>
+<p class="lead">Captures use the simplest picture configuration: OpenGL, 1x resolution, nearest filtering, no audio and no overlays. Frames are checked at <b>20s</b> and <b>30s</b>, with a retry at <b>45s</b> and <b>60s</b> when the first two are black or the dashboard. A second pass adds four more frames at <b>__EXTRA_TIMES__</b> for every title; when all four are black, invalid or the dashboard, it adds one more at <b>__EXTRA_FINAL__</b>. The Xbox boot animation and the EvolutionX dashboard are not counted.</p>
 <div class="chips" id="chips"></div>
 </div></header>
 <section class="note wrap">
@@ -637,7 +782,7 @@ footer a { color:var(--green); }
 <main><div id="grid" class="grid"></div><div id="empty" class="empty" hidden>No games match this filter yet.</div></main>
 <footer><div class="wrap">
 <p><a href="index.html">← Back to XGrid</a></p>
-Generated __GENERATED__. <b>This is not a playability or compatibility rating.</b> Render means at least one of the 20s, 30s, 45s or 60s frames is a non-black, non-boot, non-dashboard picture. It may be a publisher logo, title screen, menu or FMV; the scan does not confirm gameplay, input, audio, stability or completion. Not render means every captured frame was black, boot, dashboard, timed out or missing. The scan retries at 45s and 60s only when the first two frames are black or the dashboard; the retry may be skipped for titles that already rendered. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
+Generated __GENERATED__. <b>This is not a playability or compatibility rating.</b> Render means at least one captured frame (20s/30s, the 45s/60s retry, or the extra pass at __EXTRA_TIMES__) is a non-black, non-boot, non-dashboard picture. It may be a publisher logo, title screen, menu or FMV; the scan does not confirm gameplay, input, audio, stability or completion. Not render means every captured frame was black, boot, dashboard, timed out or missing. The first pass retries at 45s and 60s only when the first two frames are black or the dashboard. The extra pass adds four frames at __EXTRA_TIMES__ for every title and one more at __EXTRA_FINAL__ only when all four are invalid. OpenGL __SCALE__x, nearest filter, no audio. The scan is resumable with <code>scripts/compat-scan.ps1</code>.
 </div></footer>
 <script>
 const DATA = __DATA__;
@@ -687,12 +832,14 @@ function chipsHtml() {
   const boot = s.boot ?? countBucket("boot");
   const unknown = s.unknown ?? countBucket("unknown");
   const unidentified = s.unidentified ?? DATA.games.filter(game => !game.titleId).length;
+  const extraCaptures = s.extraCaptures ?? 0;
   let chips = `<span class="chip"><b>${s.tested}</b> tested</span>
     <span class="chip"><b>${s.rendered}</b> render</span>
     <span class="chip"><b>${s.noRender}</b> not render</span>
     <span class="chip"><b>${dashboard}</b> no launch</span>
     <span class="chip"><b>${black}</b> black</span>
     <span class="chip"><b>${noCapture}</b> no capture</span>`;
+  if (extraCaptures) chips += `<span class="chip"><b>${extraCaptures}</b> extra frames</span>`;
   if (boot) chips += `<span class="chip"><b>${boot}</b> boot only</span>`;
   if (unknown) chips += `<span class="chip"><b>${unknown}</b> no result</span>`;
   if (unidentified) chips += `<span class="chip"><b>${unidentified}</b> no title ID</span>`;
@@ -700,21 +847,31 @@ function chipsHtml() {
     <span class="chip"><b>${s.total}</b> CHD files</span>`;
   return chips;
 }
-function shot(game, key, label) {
-  const path = game[key];
+function extraFrames(game) {
+  if (!game.extra) return [];
+  return Array.isArray(game.extra) ? game.extra : [game.extra];
+}
+function shot(path, name, label) {
   if (!path) return `<div class="missing">${label}</div>`;
-  return `<a href="${esc(path)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(path)}" alt="${esc(game.name)} ${label}"><span>${label}</span></a>`;
+  return `<a href="${esc(path)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(path)}" alt="${esc(name)} ${label}"><span>${label}</span></a>`;
 }
 function shots(game) {
   const items = [["screenshot20", "20s"], ["screenshot30", "30s"],
                  ["screenshot45", "45s"], ["screenshot60", "60s"]]
-    .filter(([key]) => game[key]);
-  return `<div class="shots">${items.map(([key, label]) => shot(game, key, label)).join("")}</div>`;
+    .filter(([key]) => game[key])
+    .map(([key, label]) => [game[key], label]);
+  for (const capture of extraFrames(game)) {
+    if (capture && capture.screenshot) items.push([capture.screenshot, `+${capture.seconds}s`]);
+  }
+  return `<div class="shots">${items.map(([path, label]) => shot(path, game.name, label)).join("")}</div>`;
 }
 function phaseText(game) {
   const items = [["20s", game.phase20], ["30s", game.phase30],
                  ["45s", game.phase45], ["60s", game.phase60]]
     .filter(([_, phase]) => phase && phase !== "not run");
+  for (const capture of extraFrames(game)) {
+    if (capture && capture.phase) items.push([`+${capture.seconds}s`, capture.phase]);
+  }
   return items.map(([label, phase]) => `${label}: ${esc(phase)}`).join(" | ");
 }
 function testedText(game) {
@@ -729,7 +886,7 @@ function testedText(game) {
 function detailText(game) {
   const error = String(game.error || "").trim();
   if (!error) return "";
-  const normalize = value => String(value || "").replace(/\s+/g, "").replace(/\|/g, ";");
+  const normalize = value => String(value || "").replace(/\s+/g, "").replace(/\|/g, ";").replace(/\+/g, "");
   return normalize(error) === normalize(phaseText(game)) ? "" : error;
 }
 function matchesFilter(game, wanted) {
@@ -772,8 +929,14 @@ render();
 </body>
 </html>
 '@
+    $extraTimesText = @($settings.extraCaptureSeconds) -join ", "
+    if ([string]::IsNullOrWhiteSpace($extraTimesText)) { $extraTimesText = "25, 40, 50, 55" }
+    $extraFinalText = [string]$settings.extraFinalSeconds
+    if ([string]::IsNullOrWhiteSpace($extraFinalText) -or $extraFinalText -eq "0") { $extraFinalText = "60" }
     $html = $html.Replace("__GENERATED__", $generated).
         Replace("__SCALE__", [string]$settings.scale).
+        Replace("__EXTRA_TIMES__", $extraTimesText).
+        Replace("__EXTRA_FINAL__", $extraFinalText).
         Replace("__DATA__", $jsonForScript)
     $html | Set-Content -Path $pagePath -Encoding utf8
     Write-Log "Page: $pagePath ($($entries.Count) entries, $($summary.total) CHDs, $($summary.pending) pending)"
@@ -803,6 +966,8 @@ try {
     $state.settings.secondCaptureSeconds = $SecondCaptureSeconds
     $state.settings.retryFirstSeconds = $RetryFirstSeconds
     $state.settings.retrySecondSeconds = $RetrySecondSeconds
+    $state.settings.extraCaptureSeconds = $extraSeconds
+    $state.settings.extraFinalSeconds = $extraFinalSeconds
     $state.settings.timeoutSeconds = $TimeoutSeconds
     foreach ($legacy in @("skipBootSeconds", "captureSeconds", "captureAfterSeconds", "guestFrames", "bootRetries", "firstFrames", "secondFrames")) {
         if ($state.settings.Contains($legacy)) { $state.settings.Remove($legacy) }
@@ -872,6 +1037,7 @@ try {
                 $state.games[$relative].slug = (Get-Slug $state.games[$relative].name) + "-" + (Get-ShortHash $relative)
             }
         }
+        Get-ExtraRecord $state.games[$relative] | Out-Null
     }
 
     foreach ($key in @($state.games.Keys)) {
@@ -883,6 +1049,10 @@ try {
         elseif ($game.status -in @("boot", "black", "timeout")) {
             $game.status = "failed"
             $game.render = $false
+        }
+        $extra = Get-ExtraRecord $game
+        if ($extra.status -eq "running") {
+            $extra.status = "pending"
         }
     }
     Save-State $state
@@ -938,16 +1108,35 @@ try {
         $game = $state.games[$relative]
         if ($null -eq $game) { continue }
 
-        if (-not $Force) {
+        $extra = Get-ExtraRecord $game
+        $extraKey = (($extraSeconds -join ",") + "|" + $extraFinalSeconds)
+        if ($ExtraPass) {
+            if (-not $Force -and $extra.done -and [string]$extra.key -eq $extraKey) {
+                continue
+            }
+        }
+        elseif (-not $Force) {
             if ($game.status -eq "rendered") { continue }
             if (-not $RetryFailed -and $game.status -eq "failed") { continue }
         }
 
         $runCount++
-        Write-Log "[$runCount] $($game.name)"
-        $game.status = "running"
-        $game.error = ""
-        $game.updatedAt = [DateTime]::UtcNow.ToString("o")
+        $runLabel = if ($ExtraPass) { " (extra pass)" } else { "" }
+        Write-Log "[$runCount] $($game.name)$runLabel"
+        if ($ExtraPass) {
+            $extra.status = "running"
+            $extra.error = ""
+            $extra.captures = @()
+            $extra.seconds = @($extraSeconds)
+            $extra.key = $extraKey
+            $extra.done = $false
+            $extra.updatedAt = [DateTime]::UtcNow.ToString("o")
+        }
+        else {
+            $game.status = "running"
+            $game.error = ""
+            $game.updatedAt = [DateTime]::UtcNow.ToString("o")
+        }
         Save-State $state
 
         $started = Get-Date
@@ -965,6 +1154,101 @@ try {
             catch {
                 Write-Warning "Title probe failed for $($game.name): $($_.Exception.Message)"
             }
+        }
+
+        if ($ExtraPass) {
+            # Four new frames per title at 25s, 40s, 50s and 55s. If none of them
+            # is a valid picture, one more frame is taken at 60s. Each capture is
+            # appended to the existing record.
+            $aborted = $false
+            $extraBasePng = Join-Path $screensDir "$($game.slug)-extra.png"
+            $extraSummary = Join-Path $logsDir "$($game.slug)-extra.json"
+            $extraLog = Join-Path $logsDir "$($game.slug)-extra.log"
+            Remove-Item $extraBasePng, $extraSummary, $extraLog -Force -ErrorAction SilentlyContinue
+            foreach ($second in $allCaptureSeconds) {
+                Remove-Item (Get-FramePng $extraBasePng $second) -Force -ErrorAction SilentlyContinue
+            }
+
+            $runHdd = Join-Path $work "hdd-run.qcow2"
+            $runEeprom = Join-Path $work "eeprom-run.bin"
+            Remove-Item $runHdd, $runEeprom -Force -ErrorAction SilentlyContinue
+            if (-not $NoIsolatedHdd) {
+                & $qemuImgPath create -f qcow2 -F qcow2 -b $hddBase $runHdd | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    $extra.status = "failed"
+                    $extra.error = "qemu-img could not create the extra-pass HDD overlay"
+                    $aborted = $true
+                }
+            }
+            else {
+                $runHdd = $hddBase
+            }
+
+            if (-not $aborted) {
+                Copy-Item $eepromBase $runEeprom -Force
+                Write-Log "  extra capture at $($extraSeconds -join ', ') s ..."
+                $sequence = Invoke-Sequence $file.FullName $extraSeconds $extraBasePng $extraSummary $extraLog $runHdd $runEeprom
+                $captures = @()
+                foreach ($second in $extraSeconds) {
+                    $result = New-ExtraCapture $game $sequence $second $extraBasePng $dashboardHashes
+                    if ($result.Error) { $extra.error = $result.Error }
+                    $captures += $result.Record
+                }
+                $extra.captures = $captures
+                $extra.seconds = @($extraSeconds)
+                $extra.updatedAt = [DateTime]::UtcNow.ToString("o")
+                Save-State $state
+
+                $validBase = @($captures | Where-Object { $_.render }).Count -gt 0
+                if (-not $validBase -and $extraFinalSeconds -gt 0 -and $extraFinalSeconds -notin $extraSeconds) {
+                    Write-Log "  extra final capture at $extraFinalSeconds s ..."
+                    Remove-Item $runHdd, $runEeprom -Force -ErrorAction SilentlyContinue
+                    if (-not $NoIsolatedHdd) {
+                        & $qemuImgPath create -f qcow2 -F qcow2 -b $hddBase $runHdd | Out-Null
+                        if ($LASTEXITCODE -ne 0) {
+                            $extra.status = "failed"
+                            $extra.error = "qemu-img could not create the extra-final HDD overlay"
+                            $aborted = $true
+                        }
+                    }
+                    else {
+                        $runHdd = $hddBase
+                    }
+                    if (-not $aborted) {
+                        Copy-Item $eepromBase $runEeprom -Force
+                        $finalSummary = Join-Path $logsDir "$($game.slug)-extra-$($extraFinalSeconds)s.json"
+                        $finalLog = Join-Path $logsDir "$($game.slug)-extra-$($extraFinalSeconds)s.log"
+                        Remove-Item $finalSummary, $finalLog -Force -ErrorAction SilentlyContinue
+                        $finalSequence = Invoke-Sequence $file.FullName @($extraFinalSeconds) $extraBasePng $finalSummary $finalLog $runHdd $runEeprom
+                        $result = New-ExtraCapture $game $finalSequence $extraFinalSeconds $extraBasePng $dashboardHashes
+                        if ($result.Error) { $extra.error = $result.Error }
+                        $extra.captures = @($extra.captures) + @($result.Record)
+                        $extra.updatedAt = [DateTime]::UtcNow.ToString("o")
+                        Save-State $state
+                    }
+                }
+            }
+
+            if (-not $NoIsolatedHdd) {
+                Remove-Item $runHdd -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item $runEeprom -Force -ErrorAction SilentlyContinue
+
+            if (-not $aborted) {
+                $extra.seconds = @($extra.captures | ForEach-Object { [int]$_.seconds })
+                $extra.done = $true
+                $extra.status = "done"
+                $extra.key = $extraKey
+                $extra.updatedAt = [DateTime]::UtcNow.ToString("o")
+                $game.updatedAt = [DateTime]::UtcNow.ToString("o")
+                Update-GameRenderState $game
+            }
+            Save-State $state
+            if (-not $NoPage) { Write-CompatibilityPage $state }
+            $captureText = (@($extra.captures) | ForEach-Object { "$($_.seconds)s=$($_.phase)" }) -join ", "
+            Write-Log ("  {0}: {1} ({2}s)" -f $game.status, $captureText,
+                [math]::Round(((Get-Date) - $started).TotalSeconds, 1))
+            continue
         }
 
         $basePng = Join-Path $screensDir "$($game.slug).png"
@@ -1122,23 +1406,7 @@ try {
         if ($null -eq $c45) { $game.phase45 = "not run" }
         if ($null -eq $c60) { $game.phase60 = "not run" }
 
-        $game.screenshot = if ($game.screenshot20) { $game.screenshot20 } elseif ($game.screenshot30) { $game.screenshot30 } elseif ($game.screenshot45) { $game.screenshot45 } elseif ($game.screenshot60) { $game.screenshot60 } else { "" }
-
-        $game.render = [bool]($valid20 -or $valid30 -or $valid45 -or $valid60)
-        $game.phase = if ($valid20) { "game at 20s" } elseif ($valid30) { "game at 30s" } elseif ($valid45) { "game at 45s" } elseif ($valid60) { "game at 60s" } elseif ($dashboard20 -or $dashboard30 -or $dashboard45 -or $dashboard60) { "dashboard" } elseif ($game.phase20 -eq "boot" -or $game.phase30 -eq "boot" -or $game.phase45 -eq "boot" -or $game.phase60 -eq "boot") { "boot" } else { "black" }
-
-        if ($game.render -and ($game.screenshot20 -or $game.screenshot30 -or $game.screenshot45 -or $game.screenshot60)) {
-            $game.status = "rendered"
-            $game.error = ""
-        }
-        else {
-            $game.status = "failed"
-            $game.render = $false
-            $phases = @("20s: $($game.phase20)", "30s: $($game.phase30)")
-            if ($null -ne $c45) { $phases += "45s: $($game.phase45)" }
-            if ($null -ne $c60) { $phases += "60s: $($game.phase60)" }
-            $game.error = $phases -join "; "
-        }
+        Update-GameRenderState $game
 
         $game.updatedAt = [DateTime]::UtcNow.ToString("o")
         Save-State $state
