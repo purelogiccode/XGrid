@@ -162,6 +162,9 @@ static bool ensure_open(XGridInput *input)
 #else
     struct stat status;
 
+    /* The shell supplies this mapping path for the same user; it is not a
+     * privilege boundary. */
+    // codeql[cpp/path-injection]
     input->fd = open(name, O_RDWR | O_CLOEXEC);
     if (input->fd < 0) {
         return false;

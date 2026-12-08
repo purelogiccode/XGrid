@@ -25,6 +25,21 @@ typedef struct XGridMp4SampleInfo {
     bool keyframe;
 } XGridMp4SampleInfo;
 
+/* Recordings can contain game audio and video; keep them owner-only. */
+static FILE *mp4_open_private(const char *path)
+{
+    int fd = qemu_open_old(path, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
+    if (fd < 0) {
+        return NULL;
+    }
+
+    FILE *file = fdopen(fd, "wb");
+    if (file == NULL) {
+        close(fd);
+    }
+    return file;
+}
+
 typedef struct XGridMp4AudioChunk {
     uint32_t frames;
     uint32_t size;
@@ -543,7 +558,7 @@ XGridMp4Writer *xgrid_mp4_writer_open(const char *path, int width, int height,
     writer->samples = g_array_new(FALSE, FALSE, sizeof(XGridMp4SampleInfo));
     writer->audio_chunks =
         g_array_new(FALSE, FALSE, sizeof(XGridMp4AudioChunk));
-    writer->file = fopen(path, "wb");
+    writer->file = mp4_open_private(path);
     if (writer->file == NULL) {
         set_error(error, error_size, "could not open %s for writing", path);
         goto fail;

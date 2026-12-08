@@ -43,6 +43,21 @@ _Static_assert(XGRID_INPUT_RECORD_HEADER_SIZE == 64,
                "input recording header layout");
 _Static_assert(XGRID_INPUT_RECORD_ENTRY_SIZE == 144,
                "input recording sample layout");
+
+/* Recordings can contain controller input; keep them owner-only on POSIX. */
+static FILE *input_record_open(const char *path)
+{
+    int fd = qemu_open_old(path, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
+    if (fd < 0) {
+        return NULL;
+    }
+
+    FILE *file = fdopen(fd, "wb");
+    if (file == NULL) {
+        close(fd);
+    }
+    return file;
+}
 _Static_assert(XGRID_INPUT_RECORD_PADS == 4, "input recording pad count");
 
 G_LOCK_DEFINE_STATIC(g_input_record_lock);
@@ -194,7 +209,7 @@ bool xgrid_input_record_start(const char *path, uint32_t title_id)
         return false;
     }
 
-    file = fopen(path, "wb");
+    file = input_record_open(path);
     if (file == NULL) {
         input_record_set_error("Cannot open the input recording: %s",
                                strerror(errno));

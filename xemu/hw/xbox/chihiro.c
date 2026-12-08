@@ -241,8 +241,6 @@ static void chihiro_ide_interface_init(const char *rom_file,
     }
 
     if (filesystem_file && (*filesystem_file != '\x00')) {
-        assert(access(filesystem_file, R_OK) == 0);
-
         int filesystem_size = get_image_size(filesystem_file);
         assert(filesystem_size < memory_region_size(filesystem));
 

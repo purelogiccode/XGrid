@@ -116,16 +116,23 @@ static void i2c_select_device(AN2131State *s, uint8_t addr7)
         s->i2c.addr_bytes_needed = 1;   /* ic11, the baseboard settings EEPROM */
     } else if (addr7 == 0x32) {
         time_t now = time(NULL);
-        struct tm *t = localtime(&now);
-        #define TO_BCD(v) (uint8_t)(((v)/10 << 4) | ((v)%10))
-        s->rtc_regs[0] = TO_BCD(t->tm_sec);
-        s->rtc_regs[1] = TO_BCD(t->tm_min);
-        s->rtc_regs[2] = TO_BCD(t->tm_hour);
-        s->rtc_regs[3] = t->tm_wday + 1;
-        s->rtc_regs[4] = TO_BCD(t->tm_mday);
-        s->rtc_regs[5] = TO_BCD(t->tm_mon + 1);
-        s->rtc_regs[6] = TO_BCD(t->tm_year % 100);
-        #undef TO_BCD
+        struct tm tm_buf;
+#ifdef _WIN32
+        struct tm *t = localtime_s(&tm_buf, &now) == 0 ? &tm_buf : NULL;
+#else
+        struct tm *t = localtime_r(&now, &tm_buf);
+#endif
+        if (t != NULL) {
+#define TO_BCD(v) (uint8_t)(((v) / 10 << 4) | ((v) % 10))
+            s->rtc_regs[0] = TO_BCD(t->tm_sec);
+            s->rtc_regs[1] = TO_BCD(t->tm_min);
+            s->rtc_regs[2] = TO_BCD(t->tm_hour);
+            s->rtc_regs[3] = t->tm_wday + 1;
+            s->rtc_regs[4] = TO_BCD(t->tm_mday);
+            s->rtc_regs[5] = TO_BCD(t->tm_mon + 1);
+            s->rtc_regs[6] = TO_BCD(t->tm_year % 100);
+#undef TO_BCD
+        }
         s->i2c.eeprom = s->rtc_regs;
         s->i2c.eeprom_size = 16;
         s->i2c.addr_bytes_needed = 1;

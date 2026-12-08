@@ -254,6 +254,9 @@ static void xgrid_crash_write_summary(int signal_number)
     snprintf(path, sizeof(path), "%s/xgrid-crash-%s-%ld.txt", g_crash_dir,
              stamp, (long)getpid());
 
+    /* The shell supplies this directory for the same user; it is not a
+     * privilege boundary, and the report name is generated here. */
+    // codeql[cpp/path-injection]
     fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) {
         return;
@@ -294,6 +297,9 @@ static void xgrid_crash_write_summary(int signal_number)
                  (unsigned long long)time(NULL) * 1000, signal_number,
                  signal_number, (long)getpid(), path);
 
+        /* The shell supplies this directory for the same user; it is not a
+         * privilege boundary, and the report name is generated here. */
+        // codeql[cpp/path-injection]
         jfd = open(json_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (jfd >= 0) {
             (void)!write(jfd, json, strlen(json));

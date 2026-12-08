@@ -1,0 +1,27 @@
+diff --git a/xemu/ui/xemu-present.cc b/xemu/ui/xemu-present.cc
+index 3c861c9f..ddede4a9 100644
+--- a/xemu/ui/xemu-present.cc
++++ b/xemu/ui/xemu-present.cc
+@@ -209,7 +209,6 @@ static DecalShader *NewDecalShader(void)
+ {
+     // Allocate shader wrapper object
+     DecalShader *s = new DecalShader;
+-    assert(s != NULL);
+     s->flip = 0;
+     s->scale = 1.4;
+     s->time = 0;
+@@ -1453,7 +1452,13 @@ static void WriteScreenshotPng(std::vector<uint8_t> &png)
+     char fname[128];
+ 
+     time_t t = time(NULL);
+-    struct tm *tmp = localtime(&t);
++    struct tm tm_buf;
++    struct tm *tmp;
++#ifdef _WIN32
++    tmp = localtime_s(&tm_buf, &t) == 0 ? &tm_buf : nullptr;
++#else
++    tmp = localtime_r(&t, &tm_buf);
++#endif
+     if (tmp) {
+         strftime(fname, sizeof(fname), "xemu-%Y-%m-%d-%H-%M-%S.png", tmp);
+     } else {

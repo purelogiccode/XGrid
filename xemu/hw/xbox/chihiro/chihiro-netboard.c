@@ -1070,11 +1070,19 @@ void chihiro_netboard_host_ring(void)
         if (cmd != 0x0607 && cmd != 0x0001) {   /* not the heartbeats */
             char args[64];
             size_t n = 0;
-            for (int a = 1; a < 8; a++) {
-                n += snprintf(args + n, sizeof(args) - n, " %02X%02X%02X%02X",
-                              p[a * 4 + 3], p[a * 4 + 2], p[a * 4 + 1],
-                              p[a * 4]);
+            for (int a = 1; a < 8 && n < sizeof(args) - 1; a++) {
+                int written = snprintf(args + n, sizeof(args) - n,
+                                       " %02X%02X%02X%02X", p[a * 4 + 3],
+                                       p[a * 4 + 2], p[a * 4 + 1], p[a * 4]);
+                if (written < 0) {
+                    break;
+                }
+                n += (size_t)written;
             }
+            if (n >= sizeof(args)) {
+                n = sizeof(args) - 1;
+            }
+            args[n] = '\0';
             CHIHIRO_LOGF(NET, "netboard: host cmd %04X seq %02X%02X args%s\n",
                          cmd, p[1], p[0], args);
         }
