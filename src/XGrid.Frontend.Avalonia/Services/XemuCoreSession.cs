@@ -37,11 +37,15 @@ public sealed class XemuCoreStoppedEventArgs(bool faulted, string message, int e
 /// </summary>
 public sealed class XemuCoreSession : IDisposable
 {
+    private const long FocusRetryMilliseconds = 10_000;
+
     private readonly Lock _gate = new();
     private IXemuCoreRuntime? _runtime;
     private XemuInputSink? _input;
     private Timer? _monitor;
-    private bool _separateWindowShown;
+    private volatile bool _gameWindowReported;
+    private volatile bool _gameWindowFocused;
+    private long _gameWindowFocusDeadline;
     private long _stopDeadline;
     private bool _stopping;
     private bool _stopDeadlineReported;
@@ -220,9 +224,16 @@ public sealed class XemuCoreSession : IDisposable
             return false;
         }
 
-        _separateWindowShown = true;
-        _ = XemuHostWindow.TryFocus(window);
-        return true;
+        _gameWindowReported = true;
+        _gameWindowFocusDeadline = Environment.TickCount64 + FocusRetryMilliseconds;
+        _gameWindowFocused = false;
+        if (XemuHostWindow.TryFocus(window))
+        {
+            _gameWindowFocused = true;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Starts the core and its separate top-level game window.</summary>
@@ -236,7 +247,9 @@ public sealed class XemuCoreSession : IDisposable
             throw new InvalidOperationException("The core is already running.");
         }
 
-        _separateWindowShown = false;
+        _gameWindowReported = false;
+        _gameWindowFocused = false;
+        _gameWindowFocusDeadline = 0;
 
         // The core owns the picture. The shell never creates a frame reader;
         // filters and the overlay are selected through the core command channel/env.
@@ -537,7 +550,16 @@ public sealed class XemuCoreSession : IDisposable
 
     private void FocusGameWindow(IXemuCoreRuntime runtime)
     {
-        if (_separateWindowShown)
+        if (_gameWindowFocused)
+        {
+            return;
+        }
+
+        // A window that was found but refused the foreground gets another
+        // chance while it finishes creating. The retry window is bounded so a
+        // later click on the shell is not stolen back on every poll.
+        if (_gameWindowReported
+            && Environment.TickCount64 > _gameWindowFocusDeadline)
         {
             return;
         }
@@ -560,10 +582,19 @@ public sealed class XemuCoreSession : IDisposable
             return;
         }
 
-        _separateWindowShown = true;
-        _ = XemuHostWindow.TryFocus(window);
-        FrontendTrace.Write($"core window 0x{window.ToInt64():X} found");
-        Log?.Invoke(this, "The game is running in its own window.");
+        if (!_gameWindowReported)
+        {
+            _gameWindowReported = true;
+            _gameWindowFocusDeadline = Environment.TickCount64 + FocusRetryMilliseconds;
+            FrontendTrace.Write($"core window 0x{window.ToInt64():X} found");
+            Log?.Invoke(this, "The game is running in its own window.");
+        }
+
+        if (XemuHostWindow.TryFocus(window))
+        {
+            _gameWindowFocused = true;
+            FrontendTrace.Write($"core window 0x{window.ToInt64():X} focused");
+        }
     }
 
     private void Poll()
@@ -591,7 +622,7 @@ public sealed class XemuCoreSession : IDisposable
                 }
 
                 if (!_startWaitReported
-                    && !_separateWindowShown
+                    && !_gameWindowReported
                     && runtime.Uptime > TimeSpan.FromSeconds(15))
                 {
                     // A window normally appears in one to three seconds. This is

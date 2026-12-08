@@ -31,7 +31,7 @@ platform.
 | Argument | Meaning |
 | --- | --- |
 | `--autostart` | Power on the console as soon as the shell is ready. |
-| `-fullscreen`, `--fullscreen`, `-f` | Open the shell in fullscreen. |
+| `-fullscreen`, `--fullscreen`, `-f` | Start the launched game fullscreen when a console powers on; otherwise open the shell fullscreen. |
 | `--disc <path>` | Insert this ISO/XISO, CHD, CCI or ZAR image, or a Chihiro netboot `.bin`, and power on. |
 | `--core <path>` | Use this emulator binary for the session. |
 | `--data-dir <path>` | Use this shell data folder for the session. |
@@ -69,6 +69,11 @@ A positional argument that ends in `.iso`, `.xiso`, `.chd`, `.cci`, `.zar` or
 ```text
 XGrid.exe -f "D:\Games\Halo.iso"
 ```
+
+`-f` follows the picture. With a disc or `--autostart`, the core's own game
+window starts fullscreen and the shell stays windowed behind it; without an
+autostart the shell opens fullscreen. It is a session override of the
+**Start fullscreen** graphics setting and is never saved.
 
 An unquoted disc path that a launcher split at spaces is reassembled before it
 is inserted.

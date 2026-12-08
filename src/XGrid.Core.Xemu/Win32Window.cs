@@ -36,6 +36,34 @@ internal static partial class Win32Window
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetForegroundWindow(IntPtr hWnd);
 
+    /// <summary>Returns the window that currently has the foreground.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetForegroundWindow();
+
+    /// <summary>Gets the identifier of the calling thread.</summary>
+    [LibraryImport("kernel32.dll")]
+    internal static partial uint GetCurrentThreadId();
+
+    /// <summary>
+    /// Joins the calling thread to another thread's input queue, which lets a
+    /// background process hand the foreground to its own child window.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool AttachThreadInput(
+        uint idAttach,
+        uint idAttachTo,
+        [MarshalAs(UnmanagedType.Bool)] bool attach);
+
+    /// <summary>Raises a window to the top of the non-topmost z-order.</summary>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool BringWindowToTop(IntPtr hWnd);
+
+    /// <summary>Sets keyboard focus to a window in the calling input queue.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr SetFocus(IntPtr hWnd);
+
     /// <summary>Reads a window style value.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial int GetWindowLongW(IntPtr hWnd, int index);
@@ -105,5 +133,61 @@ internal static partial class Win32Window
     internal static bool IsTopLevel(uint style)
     {
         return (style & WsVisible) != 0 && (style & WsChild) == 0;
+    }
+
+    /// <summary>
+    /// Brings an existing top-level window to the foreground. Windows refuses
+    /// the request when a background process calls it directly, so the caller
+    /// joins the current foreground thread's input queue for the duration of
+    /// the call. The original queue state is restored afterwards.
+    /// </summary>
+    /// <param name="window">Window handle to activate.</param>
+    /// <returns>True when the window is the foreground window afterwards.</returns>
+    internal static bool TryBringToForeground(IntPtr window)
+    {
+        if (!IsWindow(window))
+        {
+            return false;
+        }
+
+        if (GetForegroundWindow() == window)
+        {
+            return true;
+        }
+
+        _ = ShowWindow(window, SwShow);
+        IntPtr foreground = GetForegroundWindow();
+        uint foregroundThread = foreground == IntPtr.Zero
+            ? 0
+            : GetWindowThreadProcessId(foreground, out _);
+        uint currentThread = GetCurrentThreadId();
+        bool attached = foregroundThread != 0
+                        && foregroundThread != currentThread
+                        && AttachThreadInput(currentThread, foregroundThread, attach: true);
+        try
+        {
+            _ = BringWindowToTop(window);
+            _ = SetForegroundWindow(window);
+            _ = SetFocus(window);
+            if (GetForegroundWindow() == window)
+            {
+                return true;
+            }
+
+            // A window that is still restoring may reject the first request.
+            // Repeat without changing its size or window state.
+            _ = ShowWindow(window, SwShow);
+            _ = BringWindowToTop(window);
+            _ = SetForegroundWindow(window);
+            _ = SetFocus(window);
+            return GetForegroundWindow() == window;
+        }
+        finally
+        {
+            if (attached)
+            {
+                _ = AttachThreadInput(currentThread, foregroundThread, attach: false);
+            }
+        }
     }
 }

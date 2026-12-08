@@ -82,6 +82,17 @@ public partial class MainWindow : Window
             ToggleFullscreen();
         }
 
+        if (string.Equals(e.PropertyName, nameof(MainWindowViewModel.IsRunning), StringComparison.Ordinal)
+            && _subscribedViewModel is { IsRunning: true }
+            && WindowState == WindowState.FullScreen)
+        {
+            // The picture lives in the core's own top-level window. Leaving
+            // the fullscreen shell now releases its topmost flag before that
+            // window appears, so the game can take the foreground instead of
+            // opening behind the frontend.
+            ToggleFullscreen();
+        }
+
         if (!string.Equals(e.PropertyName, nameof(MainWindowViewModel.LogDockText), StringComparison.Ordinal))
         {
             return;

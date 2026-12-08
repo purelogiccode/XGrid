@@ -89,6 +89,10 @@ fullscreen; the next **Esc** stops the game and shows the library, and the next
 closes XGrid. With no game running, **Esc** leaves fullscreen outside the
 library and closes XGrid from the library.
 
+Start XGrid with `-f`, `-fullscreen` or `--fullscreen` and a disc or
+`--autostart` to open the game window fullscreen and keep the shell windowed
+behind it. With no console autostart, the switch opens the shell fullscreen.
+
 ## Overlay
 
 **View → FPS Overlay** draws the core's present rate and average frame time over

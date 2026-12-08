@@ -33,7 +33,11 @@ public sealed record LaunchArguments
     /// <summary>Gets a value indicating whether the console powers on at startup.</summary>
     public bool Autostart { get; init; }
 
-    /// <summary>Gets a value indicating whether the shell opens fullscreen.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the launched content opens fullscreen:
+    /// the game's own window when a disc or autostart starts the console, or
+    /// the shell when it opens on its own.
+    /// </summary>
     public bool Fullscreen { get; init; }
 
     /// <summary>Gets a value indicating whether the run is headless (no shell window).</summary>
@@ -136,7 +140,8 @@ public sealed record LaunchArguments
 
     /// <summary>Gets a value indicating whether a session override is present.</summary>
     public bool HasOverrides =>
-        BiosPath is not null
+        Fullscreen
+        || BiosPath is not null
         || McpxRomPath is not null
         || EepromPath is not null
         || HddPath is not null
@@ -160,7 +165,9 @@ public sealed record LaunchArguments
 
         Session:
           --autostart                 Power on as soon as the shell is ready.
-          -f, -fullscreen, --fullscreen  Open the shell fullscreen.
+          -f, -fullscreen, --fullscreen
+                                      Start a launched game fullscreen; otherwise
+                                      open the shell fullscreen.
           --disc <path>               Insert this ISO/XISO, CHD or ZAR and power on.
           --core <path>               Use this emulator binary for this run.
           --data-dir <path>           Use this shell data folder for this run.
@@ -274,6 +281,14 @@ public sealed record LaunchArguments
         if (Renderer is not null)
         {
             settings.Graphics.Renderer = Renderer;
+        }
+
+        if (Fullscreen)
+        {
+            // The shell is only a manager in the separate-window design. The
+            // fullscreen switch follows the picture: the core's game window
+            // starts fullscreen for every launch in this session.
+            settings.Graphics.FullscreenOnStartup = true;
         }
 
         if (SurfaceScale is { } scale)

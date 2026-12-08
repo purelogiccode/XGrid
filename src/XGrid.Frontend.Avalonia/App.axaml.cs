@@ -30,8 +30,10 @@ public class App : Application
     public static bool Autostart => LaunchOptions.Autostart;
 
     /// <summary>
-    /// Gets a value indicating whether the shell should enter fullscreen after
-    /// it opens (<c>-fullscreen</c> or <c>-f</c>).
+    /// Gets a value indicating whether the launched content should start
+    /// fullscreen (<c>-fullscreen</c> or <c>-f</c>). A console that autostarts
+    /// applies it to the core's game window; otherwise the shell opens
+    /// fullscreen.
     /// </summary>
     public static bool Fullscreen => LaunchOptions.Fullscreen;
 
@@ -97,7 +99,14 @@ public class App : Application
                             Log.Debug("The fullscreen shell did not receive the foreground");
                         }
 
-                        window.EnterFullscreen();
+                        // With a console autostart, fullscreen belongs to the
+                        // core's own game window. A fullscreen shell here would
+                        // stay topmost above it and keep the picture behind the
+                        // frontend. The launch applies the switch to the core.
+                        if (!Autostart)
+                        {
+                            window.EnterFullscreen();
+                        }
                     };
                 }
 

@@ -492,6 +492,28 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void ApplyTo_MapsTheFullscreenSwitchToTheCoreWindow()
+    {
+        var settings = new EmulatorSettings();
+        settings.Graphics.FullscreenOnStartup = false;
+
+        LaunchArguments.Parse(["-f", "--autostart"]).ApplyTo(settings);
+
+        Assert.True(settings.Graphics.FullscreenOnStartup);
+    }
+
+    [Fact]
+    public void ApplyTo_LeavesTheCoreWindowModeAloneWithoutTheSwitch()
+    {
+        var settings = new EmulatorSettings();
+        settings.Graphics.FullscreenOnStartup = false;
+
+        LaunchArguments.Parse(["--autostart"]).ApplyTo(settings);
+
+        Assert.False(settings.Graphics.FullscreenOnStartup);
+    }
+
+    [Fact]
     public void Parse_HeadlessControlsSelectHeadlessMode()
     {
         Assert.True(LaunchArguments.Parse(["--seconds", "10"]).Headless);

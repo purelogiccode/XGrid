@@ -104,6 +104,10 @@ fullscreen outside the library and closes XGrid from the library. On Windows the
 active fullscreen shell covers the taskbar; switching to another window releases
 it.
 
+Start XGrid with `-f`, `-fullscreen` or `--fullscreen` and a disc or
+`--autostart` to open the **game window** fullscreen with the shell windowed
+behind it. With no console autostart, the switch opens the shell fullscreen.
+
 ## Screenshots and statistics
 
 **F8** or **Shot** in the main toolbar saves a PNG to `<data>/screenshots/`.

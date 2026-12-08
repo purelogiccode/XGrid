@@ -26,14 +26,7 @@ public static class XemuHostWindow
 
         if (OperatingSystem.IsWindows())
         {
-            if (!Win32Window.IsWindow(window))
-            {
-                return false;
-            }
-
-            _ = Win32Window.ShowWindow(window, Win32Window.SwShow);
-            _ = Win32Window.SetForegroundWindow(window);
-            return true;
+            return Win32Window.TryBringToForeground(window);
         }
 
         if (X11Window.IsSupported)

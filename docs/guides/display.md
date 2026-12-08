@@ -199,6 +199,12 @@ the windowed presentation only.
 The shell fullscreen mode is separate from the core's **Start fullscreen**
 setting. Use `F11` when you only want to leave fullscreen during play.
 
+Starting XGrid with `-f`, `-fullscreen` or `--fullscreen` and a disc or
+`--autostart` opens the **game window** fullscreen and keeps the shell windowed
+behind it, so the game takes the foreground. With no console autostart, the same
+switch opens the shell fullscreen. The switch is a session override of **Start
+fullscreen** and is not saved.
+
 ## Screenshots
 
 **F8**, **Shot** in the main toolbar, or **View → Save Screenshot** saves a PNG
