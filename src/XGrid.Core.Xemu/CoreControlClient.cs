@@ -7,7 +7,6 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace XGrid.Core.Xemu;
 
@@ -302,15 +301,28 @@ internal sealed class CoreControlClient : IDisposable
         var client = new TcpClient();
         try
         {
-            Task connect = client.ConnectAsync(IPAddress.Loopback, port);
-            if (!connect.Wait(TimeSpan.FromMilliseconds(750)))
+            /*
+             * Await the connect with a cancellation token instead of disposing
+             * a timed-out Task. The old Wait/Dispose path left the aborted
+             * socket operation unobserved, so its SocketException surfaced on
+             * the finalizer thread as an AggregateException.
+             */
+            using var connectTimeout = new CancellationTokenSource(
+                TimeSpan.FromMilliseconds(750));
+            try
+            {
+                client.ConnectAsync(IPAddress.Loopback, port, connectTimeout.Token)
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult();
+            }
+            catch (OperationCanceledException)
             {
                 client.Dispose();
                 problem = "The core control channel did not accept the connection.";
                 return false;
             }
 
-            connect.GetAwaiter().GetResult();
             client.ReceiveTimeout = 2000;
             client.SendTimeout = 2000;
             NetworkStream stream = client.GetStream();
