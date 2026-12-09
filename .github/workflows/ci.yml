@@ -171,7 +171,12 @@ jobs:
         run: python3 .github/scripts/xemu_upstream_report.py --check
 
       - name: Check the upstream edit record
-        run: python3 .github/scripts/tree_provenance_check.py
+        run: |
+          if [ -d References2/xemu-0.8.139 ]; then
+            python3 .github/scripts/tree_provenance_check.py
+          else
+            echo "References2/xemu-0.8.139 is not present; skipping the local-only oracle check."
+          fi
 
       - name: Test and check the host include boundary
         run: |

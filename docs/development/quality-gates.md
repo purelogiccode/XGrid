@@ -138,7 +138,8 @@ Every file that differs from `References2/xemu-0.8.139` must be named in a
 `xemu/xemu-patches/*.patch` record or listed in
 `scripts/xemu-owned-paths.txt`. The check is read-only and ignores line-ending
 differences, build outputs and downloaded subprojects. The `native-core` CI job
-runs it.
+runs it when the local-only oracle is present; run it on a workstation with
+`References2/` before a release.
 
 The portable core trees are checked for host SDK includes before the native
 build:
