@@ -597,8 +597,8 @@ gate. Effort **M**; risk **low-medium**.
 The lineage baseline is xemu 0.8.139 (`aa54c34c`); upstream has released
 **v0.8.140** (`04ff7fb4a750`) and the dependency report (issue #24) also lists
 dsp56300 1.0.0, SDL3 3.4.22 and libchdr miniz/zstd updates. The tree has been
-selectively ported through `04ff7fb4a7`; the next review is a deliberate
-0.8.140 rebase plus the dependency refresh, not another one-off port.
+selectively ported through `04ff7fb4a7`. The 0.8.140 source review is complete;
+the remaining step is the version/dependency rebase, not another one-off port.
 
 Ported: `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`, `49bfab07a5`,
 `97ef814361`, `04ff7fb4a7` and `8593a61ae7`, recorded in
@@ -615,10 +615,17 @@ Xbox point-size, point-sprite and swizzle tests pass. `XEMU_REVIEWED_COMMIT` is
 now `04ff7fb4a750496e311498550bfb8ce5f54b7534` (the newest ported upstream
 commit), and `docs/reference/upstream-differences.md` records it.
 
-The remaining upstream work is the next review window; do not replay the
-historical patch files, they are records, not a script.
+The 0.8.140 review found that the nv2a source changes were already present. The
+review added the swizzle test hardening (`0151`) and the macOS library-index
+gzip fix (`0152`). The Vulkan display-UUID device selection and the GL
+surface-texture release change are intentionally not ported: XGrid's Vulkan
+path is GL-free and its framebuffer mailbox claims the surface before
+acquisition. `docs/reference/upstream-differences.md` records both decisions.
 
-**Next review.** Rebase to v0.8.140 and refresh dsp56300 0.1.3 -> 1.0.0, SDL3
+The remaining upstream work is the version and dependency rebase; do not replay
+the historical patch files, they are records, not a script.
+
+**Next step.** Rebase to v0.8.140 and refresh dsp56300 0.1.3 -> 1.0.0, SDL3
 3.4.20 -> 3.4.22 and the libchdr deps. Run the 21 render outliers and the full
 954-title gallery before and after the refresh. The DSP update is the first
 lead for the Pro Fishing Challenge illegal-instruction crash.
