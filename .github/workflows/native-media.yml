@@ -329,6 +329,17 @@ jobs:
           rm -rf src/*/bin src/*/obj
           dotnet nuget locals all --clear || true
           rm -rf "$HOME/.cache" "$HOME/Library/Caches/Homebrew" || true
+          # The hosted macOS image carries multi-gigabyte simulator runtimes
+          # that the DMG build does not need.
+          sudo rm -rf /Applications/Xcode_*.app/Contents/Developer/Platforms/iPhoneOS.platform/Library/Developer/CoreSimulator/Profiles/Runtimes || true
+          sudo rm -rf /Applications/Xcode_*.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Library/Developer/CoreSimulator/Profiles/Runtimes || true
+          sudo rm -rf /Applications/Xcode_*.app/Contents/Developer/Platforms/WatchOS.platform/Library/Developer/CoreSimulator/Profiles/Runtimes || true
+          sudo rm -rf /Applications/Xcode_*.app/Contents/Developer/Platforms/WatchSimulator.platform/Library/Developer/CoreSimulator/Profiles/Runtimes || true
+          sudo rm -rf /Applications/Xcode_*.app/Contents/Developer/Platforms/tvOS.platform/Library/Developer/CoreSimulator/Profiles/Runtimes || true
+          sudo rm -rf /Applications/Xcode_*.app/Contents/Developer/Platforms/tvOSSimulator.platform/Library/Developer/CoreSimulator/Profiles/Runtimes || true
+          rm -rf "$HOME/Library/Developer/CoreSimulator" \
+            "$HOME/Library/Developer/Xcode/DerivedData" \
+            "$HOME/Library/Developer/Xcode/Archives" || true
           df -h /
 
       - name: Build the DMG
