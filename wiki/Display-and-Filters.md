@@ -13,8 +13,8 @@ swapchain; the shell never copies, filters or redraws a frame.
   Wayland or MoltenVK Metal surface from that window.
 - **Vulkan:** a Vulkan launch creates no OpenGL context. VGA/2D frames are
   uploaded into the Vulkan display image; the 3D path stays zero-copy. If the
-  Vulkan device cannot be initialized, the shell restarts the title with
-  OpenGL. macOS MoltenVK is experimental: the Metal surface, VGA frame and
+  Vulkan device cannot be initialized or is lost later, the shell restarts the
+  title with OpenGL. macOS MoltenVK is experimental: the Metal surface, VGA frame and
   triangle-list fan conversion work, and texture component swizzles use the
   pixel shader when image-view remapping is unavailable. The descriptor sampler
   cap still blocks the 3D path; use OpenGL on macOS.

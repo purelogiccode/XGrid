@@ -12,6 +12,8 @@ public sealed class RendererFallbackTests
     [InlineData("Failed to initialize Vulkan renderer: Failed to find a suitable GPU")]
     [InlineData("Available physical devices:\nFailed to create logical device (-3)")]
     [InlineData("vk_result = -9 at ../hw/xbox/nv2a/pgraph/vk/buffer.c:32")]
+    [InlineData("vk_result = -4 at ../hw/xbox/nv2a/pgraph/vk/command.c:106")]
+    [InlineData("VK_ERROR_DEVICE_LOST")]
     [InlineData("VK_ERROR_INCOMPATIBLE_DRIVER")]
     [InlineData("Failed to create main window: Installed Vulkan doesn't implement the VK_KHR_surface extension")]
     public void ShouldRestartWithOpenGl_RecognizesVulkanStartupFailures(string tail)

@@ -134,6 +134,7 @@ The patch record is `xemu/xemu-patches/0007`-`0142`:
 | 0141 | Bind only texture stages the pixel shader samples |
 | 0142 | Publish the ZPASS report block atomically and set done |
 | 0148 | Fall back to nearest when the FSR intermediate target cannot be created |
+| 0154 | Turn a lost Vulkan device into a renderer event and clean exit so the shell restarts with OpenGL |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

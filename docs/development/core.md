@@ -228,7 +228,7 @@ event is written beside the dump because the ring dies with the process.
 | Code | Meaning |
 | --- | --- |
 | 0 | none |
-| 1 | renderer device lost |
+| 1 | renderer device lost (the core exits for an OpenGL restart) |
 | 2 | renderer fallback |
 | 3 | firmware missing |
 | 4 | disc invalid |

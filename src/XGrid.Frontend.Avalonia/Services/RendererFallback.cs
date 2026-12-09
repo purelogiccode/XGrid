@@ -26,6 +26,8 @@ internal static class RendererFallback
         "required device extension not found",
         "required texture format not supported",
         "vk_result = -",
+        "vk_result = -4",
+        "VK_ERROR_DEVICE_LOST",
         "VK_ERROR_INCOMPATIBLE_DRIVER",
         "VK_ERROR_INITIALIZATION_FAILED",
     ];

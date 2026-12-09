@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
 | Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0153`; 147 files) |
+| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0154`; 148 files) |
 | Ported arcade machine | `xemu/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 100 |
-| Patch files in the current record | 147 |
+| Patch files in the current record | 148 |
 | New Sega Chihiro files | 34 |
 | Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -183,8 +183,9 @@ read the current location from the map at the end of this page.
 | `0151-nv2a-swizzle-tests.patch` | Port the xemu 0.8.140 swizzle test hardening: known-answer layout, NDEBUG-proof checks, complement-filled output buffers and `--no-bench` test wiring | `tests/xbox/swizzle/swizzle-test.c`, `tests/xbox/swizzle/meson.build` |
 | `0152-macos-libs-gzip.patch` | Accept a gzip-encoded macOS package index from the library mirror before parsing it | `scripts/download-macos-libs.py` |
 | `0153-sdl3-3.4.22.patch` | Move the SDL3 fallback wrap from 3.4.20 to the 3.4.22 release tag | `subprojects/sdl3.wrap` |
+| `0154-vk-device-lost.patch` | Turn `VK_ERROR_DEVICE_LOST` into a renderer event and clean exit instead of a Vulkan assertion, so the shell can restart with OpenGL | `hw/xbox/nv2a/pgraph/vk/debug.h` |
 
-Later patch records 0056-0153 are kept in the same directory; this table is
+Later patch records 0056-0154 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

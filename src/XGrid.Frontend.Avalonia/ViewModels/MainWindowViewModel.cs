@@ -3963,7 +3963,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 }
             }
 
-            if (coreEvent.Code == CoreEventCode.RendererFallback
+            if ((coreEvent.Code == CoreEventCode.RendererFallback
+                 || coreEvent.Code == CoreEventCode.RendererDeviceLost)
                 && string.Equals(
                     _activeRenderer,
                     GraphicsSettings.RendererVulkan,

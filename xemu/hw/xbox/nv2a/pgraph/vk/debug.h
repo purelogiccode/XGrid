@@ -20,6 +20,10 @@
 #ifndef HW_XBOX_NV2A_PGRAPH_VK_DEBUG_H
 #define HW_XBOX_NV2A_PGRAPH_VK_DEBUG_H
 
+#include <stdio.h>
+#include <stdlib.h>
+#include "xgrid-core/events/xgrid-events.h"
+
 #define DEBUG_VK 0
 
 extern int nv2a_vk_dgroup_indent;
@@ -52,6 +56,15 @@ extern int nv2a_vk_dgroup_indent;
         if (vk_result != VK_SUCCESS) {                        \
             fprintf(stderr, "vk_result = %d at %s:%d\n",      \
                     vk_result, __FILE__, __LINE__);           \
+            if (vk_result == VK_ERROR_DEVICE_LOST) {          \
+                xgrid_event_emit_code(                        \
+                    XGRID_EVENT_RENDERER, XGRID_EVENT_ERROR,  \
+                    XGRID_EVENT_CODE_RENDERER_DEVICE_LOST,    \
+                    "vulkan", (int32_t)vk_result,             \
+                    "Vulkan device lost; restarting with OpenGL"); \
+                fflush(stderr);                               \
+                _Exit(1);                                     \
+            }                                                 \
         }                                                     \
         assert(vk_result == VK_SUCCESS && "vk check failed"); \
     } while (0)
