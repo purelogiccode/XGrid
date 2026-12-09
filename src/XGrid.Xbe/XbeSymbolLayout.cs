@@ -78,7 +78,10 @@ public sealed class XbeSymbolLayout
             }
         }
 
-        XbeLoadedSection text = firstExecutable ?? namedText ?? sections[0];
+        // Prefer the section actually named .text. A few images mark another
+        // executable section before it, and loading the symbol file at that
+        // section would place every function at the wrong address.
+        XbeLoadedSection text = namedText ?? firstExecutable ?? sections[0];
         return new XbeSymbolLayout(image.BaseAddress, image.EntryPoint, text, sections);
     }
 

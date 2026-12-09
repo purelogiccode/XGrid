@@ -374,6 +374,13 @@ public static class HeadlessRunner
                         screenshotPath = framePath;
                         screenshotIndex++;
                     }
+                    else
+                    {
+                        // The frame is past; retrying the same second would spin
+                        // without waiting for the next scheduled capture.
+                        stop = "screenshot-failed";
+                        break;
+                    }
 
                     if (screenshotIndex >= screenshotSeconds.Count)
                     {
