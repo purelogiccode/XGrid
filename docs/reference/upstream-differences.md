@@ -433,6 +433,16 @@ uses a renderbuffer that keeps NVIDIA's native flip presentation active. These
 do not change emulation, but they prevent exits/crashes and a slow copy path on
 Windows.
 
+### Vulkan device selection
+
+Upstream xemu 0.8.140 chooses the Vulkan physical device by matching the OpenGL
+display device UUID, with `display.vulkan.force_physical_device` as an override.
+XGrid's Vulkan path is GL-free: the core owns the window, the Vulkan presenter
+uses the renderer's selected device, and no GL context exists to provide a
+display UUID. XGrid keeps the name-based
+`display.vulkan.preferred_physical_device` override instead. This is an
+intentional divergence, not a missing port.
+
 ## Existing upstream files changed
 
 The following table is the complete source/build file list for the comparison,
@@ -512,8 +522,13 @@ because they carry more than one feature.
 - The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, IDE/ATAPI, USB/OHCI, SMBus and
   the retail boot chain remain the upstream implementation except for the
   Chihiro hooks listed above.
-- The OpenGL and Vulkan renderers keep their upstream rendering paths.
+- The OpenGL and Vulkan renderers keep their upstream rendering paths. Vulkan is
   an additional backend, not a replacement.
+- The xemu 0.8.140 GL `release_surface_texture` change is not ported: XGrid's
+  framebuffer mailbox claims the framebuffer before surface acquisition, so the
+  release remains required when the temporary texture is deleted.
+- The xemu 0.8.140 Vulkan display-UUID selection is not ported; see the Vulkan
+  device selection note above.
 - The XBE, XDVDFS and FATX readers and the upstream snapshot format are
   unchanged.
 - The standalone `XGridCore.exe` still exists and still uses the upstream UI. The
