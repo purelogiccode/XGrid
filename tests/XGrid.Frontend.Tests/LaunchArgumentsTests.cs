@@ -256,6 +256,16 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_ReadsThePressAtTime()
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--headless", "--press-at", "15"]);
+
+        Assert.True(options.Headless);
+        Assert.Equal(15, options.PressAtSeconds);
+        Assert.False(options.HasErrors);
+    }
+
+    [Fact]
     public void Parse_BenchmarkImpliesHeadlessAndDefaultsToAFixedFrameCount()
     {
         LaunchArguments options = LaunchArguments.Parse(["--benchmark"]);
@@ -285,6 +295,7 @@ public sealed class LaunchArgumentsTests
     public void Usage_DocumentsTheBenchmarkSwitch()
     {
         Assert.Contains("--benchmark", LaunchArguments.Usage, StringComparison.Ordinal);
+        Assert.Contains("--press-at", LaunchArguments.Usage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -311,6 +322,7 @@ public sealed class LaunchArgumentsTests
     [InlineData("--seconds", "0")]
     [InlineData("--frames", "0")]
     [InlineData("--guest-frames", "0")]
+    [InlineData("--press-at", "0")]
     public void Parse_RejectsABadValue(string name, string value)
     {
         LaunchArguments options = LaunchArguments.Parse([name, value]);
@@ -414,6 +426,16 @@ public sealed class LaunchArgumentsTests
         Assert.True(LaunchArguments.Parse(["--seconds", "86401"]).HasErrors);
         Assert.True(LaunchArguments.Parse(["--frames", "100000001"]).HasErrors);
         Assert.True(LaunchArguments.Parse(["--guest-frames", "100000001"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--headless", "--press-at", "86401"]).HasErrors);
+    }
+
+    [Fact]
+    public void Parse_RejectsPressAtOutsideAHeadlessRun()
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--press-at", "15"]);
+
+        Assert.True(options.HasErrors);
+        Assert.Contains("--press-at", options.Errors[0], StringComparison.Ordinal);
     }
 
     [Fact]

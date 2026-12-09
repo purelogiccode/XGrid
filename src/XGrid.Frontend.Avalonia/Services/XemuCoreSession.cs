@@ -90,6 +90,14 @@ public sealed class XemuCoreSession : IDisposable
         return _input?.ReadRumble(port) ?? default;
     }
 
+    /// <summary>Publishes one pad's button state to the core's input sink.</summary>
+    /// <param name="port">Xbox port index, 0 to 3.</param>
+    /// <param name="buttons">xemu's XID button mask.</param>
+    public void WritePadButtons(int port, uint buttons)
+    {
+        _input?.Write(port, buttons, 0, 0, 0, 0, 0, 0);
+    }
+
     /// <summary>
     /// Gets a value indicating whether the shell publishes pads to this launch.
     /// A Chihiro launch reads its cabinet controls through the core's SDL

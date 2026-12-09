@@ -107,7 +107,9 @@ public static class HeadlessRunner
             // publishes the header without reading back or copying pixels.
             DisplaySinkName = XemuDisplaySink.CreateName(),
             DisplaySinkCountersOnly = true,
-            InputSinkName = string.Empty,
+            InputSinkName = options.PressAtSeconds is not null && XemuInputSink.IsSupported
+                ? XemuInputSink.CreateName()
+                : string.Empty,
             VSync = false,
             FullscreenOnStartup = false,
             FullscreenExclusive = false,
@@ -316,6 +318,7 @@ public static class HeadlessRunner
             string screenshotProblem = string.Empty;
             bool guestStatsSeen = false;
             DateTime guestStatsDeadline = DateTime.UtcNow.AddSeconds(10);
+            bool pressSent = false;
             while (!exitSignal.Task.IsCompleted)
             {
                 CountFrames(sink, clock, ref frames, ref lastCounter, ref firstFrameSeconds, ref lastFrameSeconds);
@@ -329,6 +332,26 @@ public static class HeadlessRunner
                 {
                     stop = "frames";
                     break;
+                }
+
+                if (!pressSent && options.PressAtSeconds is int pressAt
+                    && clock.Elapsed.TotalSeconds >= pressAt)
+                {
+                    pressSent = true;
+                    // The EvolutionX dashboard selects "Launch DVD" by default.
+                    // The keyboard controller owns port 1, so press A on every
+                    // sink pad to reach whichever port the dashboard reads.
+                    const uint XboxA = 0x0001;
+                    for (int pad = 0; pad < XemuInputSink.PadCount; pad++)
+                    {
+                        session.WritePadButtons(pad, XboxA);
+                    }
+
+                    Thread.Sleep(150);
+                    for (int pad = 0; pad < XemuInputSink.PadCount; pad++)
+                    {
+                        session.WritePadButtons(pad, 0);
+                    }
                 }
 
                 if (screenshotSeconds.Count > 0 && screenshotIndex < screenshotSeconds.Count

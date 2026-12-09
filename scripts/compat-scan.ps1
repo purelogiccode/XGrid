@@ -18,6 +18,7 @@
 #   pwsh -File scripts/compat-scan.ps1 -RetryFailed
 #   pwsh -File scripts/compat-scan.ps1 -ExtraPass
 #   pwsh -File scripts/compat-scan.ps1 -ExtraPass -MaxGames 3 -Only '*Halo*'
+#   pwsh -File scripts/compat-scan.ps1 -Only '*Arx*' -Force -PressAtSeconds 22
 #   pwsh -File scripts/compat-scan.ps1 -Reset
 #   pwsh -File scripts/compat-scan.ps1 -PageOnly
 #
@@ -44,6 +45,7 @@ param(
     [int]$ExtraFinalSeconds = 60,
     [int]$TimeoutSeconds = 240,
     [int]$DashboardDistance = 8,
+    [int]$PressAtSeconds = 0,
     [int]$MaxGames = 0,
     [string]$Only = "",
     [switch]$RetryFailed,
@@ -520,7 +522,7 @@ function Get-FramePng([string]$Base, [int]$Seconds) {
 
 function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
                          [string]$Summary, [string]$Log, [string]$Hdd,
-                         [string]$Eeprom) {
+                         [string]$Eeprom, [int]$PressAt = 0) {
     $arguments = @(
         "--headless",
         "--seconds", "$TimeoutSeconds",
@@ -537,6 +539,9 @@ function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
         "--summary", $Summary,
         "--data-dir", $dataDir
     )
+    if ($PressAt -gt 0) {
+        $arguments += @("--press-at", "$PressAt")
+    }
     if (-not [string]::IsNullOrWhiteSpace($File)) {
         $arguments += @("--disc", $File)
     }
@@ -1244,7 +1249,7 @@ try {
             if (-not $aborted) {
                 Copy-Item $eepromBase $runEeprom -Force
                 Write-Log "  extra capture at $($extraSeconds -join ', ') s ..."
-                $sequence = Invoke-Sequence $file.FullName $extraSeconds $extraBasePng $extraSummary $extraLog $runHdd $runEeprom
+                $sequence = Invoke-Sequence $file.FullName $extraSeconds $extraBasePng $extraSummary $extraLog $runHdd $runEeprom $PressAtSeconds
                 $captures = @()
                 foreach ($second in $extraSeconds) {
                     $result = New-ExtraCapture $game $sequence $second $extraBasePng $dashboardHashes
@@ -1276,7 +1281,7 @@ try {
                         $finalSummary = Join-Path $logsDir "$($game.slug)-extra-$($extraFinalSeconds)s.json"
                         $finalLog = Join-Path $logsDir "$($game.slug)-extra-$($extraFinalSeconds)s.log"
                         Remove-Item $finalSummary, $finalLog -Force -ErrorAction SilentlyContinue
-                        $finalSequence = Invoke-Sequence $file.FullName @($extraFinalSeconds) $extraBasePng $finalSummary $finalLog $runHdd $runEeprom
+                        $finalSequence = Invoke-Sequence $file.FullName @($extraFinalSeconds) $extraBasePng $finalSummary $finalLog $runHdd $runEeprom $PressAtSeconds
                         $result = New-ExtraCapture $game $finalSequence $extraFinalSeconds $extraBasePng $dashboardHashes
                         if ($result.Error) { $extra.error = $result.Error }
                         $extra.captures = @($extra.captures) + @($result.Record)
@@ -1336,7 +1341,7 @@ try {
             $runHdd = $hddBase
         }
         Copy-Item $eepromBase $runEeprom -Force
-        $sequence = Invoke-Sequence $file.FullName @($FirstCaptureSeconds, $SecondCaptureSeconds) $basePng $summary $runLog $runHdd $runEeprom
+        $sequence = Invoke-Sequence $file.FullName @($FirstCaptureSeconds, $SecondCaptureSeconds) $basePng $summary $runLog $runHdd $runEeprom $PressAtSeconds
         if (-not $NoIsolatedHdd) {
             Remove-Item $runHdd -Force -ErrorAction SilentlyContinue
         }
@@ -1381,7 +1386,7 @@ try {
                 $runHdd = $hddBase
             }
             Copy-Item $eepromBase $runEeprom -Force
-            $retry = Invoke-Sequence $file.FullName @($RetryFirstSeconds, $RetrySecondSeconds) $retryBase $retrySummary $retryLog $runHdd $runEeprom
+            $retry = Invoke-Sequence $file.FullName @($RetryFirstSeconds, $RetrySecondSeconds) $retryBase $retrySummary $retryLog $runHdd $runEeprom $PressAtSeconds
             if (-not $NoIsolatedHdd) {
                 Remove-Item $runHdd -Force -ErrorAction SilentlyContinue
             }

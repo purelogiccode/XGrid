@@ -675,12 +675,13 @@ per-user Windows installers and the Apple Silicon DMG.
 - [~] **Make the gallery a release regression gate.** Run the scan for each
       release, diff the render result against the previous release and publish
       fixed/regressed/unchanged. The 21 outliers are the first baseline.
-- [ ] **Direct-launch the 12 dashboard results.** The headless scan does not
-      send a dashboard launch input; the logs show the dashboard, not a launch
-      error. Boot the disc directly or send the launch input, then re-test Arx
-      Fatalis, Dr. Seuss, Ed Edd n Eddy, Evil Dead, Freestyle Street Soccer,
-      Godzilla, Harry Potter and the Prisoner of Azkaban, Otogi, Star Wars -
-      The Clone Wars & Tetris Worlds, Tao Feng, Xbox Music Mixer and XIII.
+- [~] **Investigate the 12 dashboard results.** The CHDs are not corrupt:
+      CHDSharp verified every hunk for Arx Fatalis and 007, and 11 of the 12
+      expose a readable `default.xbe`. The dashboard shows **“Tray: Game”** and
+      **“Disk: N/A”**, and pressing A on all shell pads at 15s and 22s does not
+      launch Arx. The remaining suspect is the 4627 dashboard/kernel path, not
+      the CHD. Compare a failing disc with a newer BIOS/dashboard and a direct
+      XBE path.
 - [ ] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) asserts
       at `nv2a/pgraph/gl/texture.c:252` when `texture_vram_offset + length`
       passes the VRAM region; Pro Fishing Challenge asserts on an illegal DSP

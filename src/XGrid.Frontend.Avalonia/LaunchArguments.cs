@@ -78,6 +78,13 @@ public sealed record LaunchArguments
     /// </summary>
     public IReadOnlyList<int> ScreenshotAtSeconds { get; init; } = [];
 
+    /// <summary>
+    /// Gets the headless elapsed second at which to press the A button once,
+    /// or null to leave the pads neutral. Used to launch a disc from a
+    /// dashboard that shows an unrecognized disc.
+    /// </summary>
+    public int? PressAtSeconds { get; init; }
+
     /// <summary>Gets the path of the JSON run report to write, or null.</summary>
     public string? SummaryPath { get; init; }
 
@@ -198,6 +205,7 @@ public sealed record LaunchArguments
           --guest-frames <n>          Pause and stop after n guest flips.
           --screenshot <path>         Capture the last frame as a PNG.
           --screenshot-at <seconds>   Capture additional PNGs at comma-separated elapsed seconds.
+          --press-at <seconds>        Press A once at this headless elapsed time.
           --summary <path>            Write a JSON run report.
 
         Other:
@@ -348,6 +356,7 @@ public sealed record LaunchArguments
         private long? _guestFrames;
         private string? _screenshotPath;
         private List<int>? _screenshotAtSeconds;
+        private int? _pressAtSeconds;
         private string? _summaryPath;
         private string? _dataDirectory;
         private string? _locale;
@@ -425,6 +434,8 @@ public sealed record LaunchArguments
                     return ReadPath(args, ref index, inline, "--screenshot", path => _screenshotPath = path);
                 case "--screenshot-at":
                     return ReadScreenshotAt(args, ref index, inline);
+                case "--press-at":
+                    return ReadPressAt(args, ref index, inline);
                 case "--summary":
                     return ReadPath(args, ref index, inline, "--summary", path => _summaryPath = path);
                 case "--data-dir":
@@ -493,6 +504,10 @@ public sealed record LaunchArguments
             {
                 Errors.Add("--screenshot-at needs --screenshot <path> as the base file name.");
             }
+            if (_pressAtSeconds is not null && !headless)
+            {
+                Errors.Add("--press-at is only meaningful in a headless run.");
+            }
             long? frames = _frames;
             if (_benchmark && frames is null && _seconds is null
                 && _guestFrames is null)
@@ -518,6 +533,7 @@ public sealed record LaunchArguments
                 GuestFrames = _guestFrames,
                 ScreenshotPath = _screenshotPath,
                 ScreenshotAtSeconds = _screenshotAtSeconds ?? [],
+                PressAtSeconds = _pressAtSeconds,
                 SummaryPath = _summaryPath,
                 DataDirectory = _dataDirectory,
                 Locale = _locale,
@@ -669,6 +685,24 @@ public sealed record LaunchArguments
             }
 
             _seconds = seconds;
+            return true;
+        }
+
+        private bool ReadPressAt(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--press-at", out string value))
+            {
+                return true;
+            }
+
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int seconds)
+                || seconds is < 1 or > 86400)
+            {
+                Errors.Add($"--press-at needs a whole number from 1 to 86400, not '{value}'.");
+                return true;
+            }
+
+            _pressAtSeconds = seconds;
             return true;
         }
 
