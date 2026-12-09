@@ -675,18 +675,10 @@ per-user Windows installers and the Apple Silicon DMG.
 - [~] **Make the gallery a release regression gate.** Run the scan for each
       release, diff the render result against the previous release and publish
       fixed/regressed/unchanged. The 21 outliers are the first baseline.
-- [~] **Investigate the 12 dashboard results.** The CHDs are not corrupt:
-      CHDSharp verified every hunk for Arx Fatalis and 007, and 11 of the 12
-      expose a readable `default.xbe`. The dashboard shows **“Tray: Game”** and
-      **“Disk: N/A”**; pressing A on all shell pads at 15s and 22s does not
-      launch Arx. The 5838 kernel, the 4627 debug BIOS and the user’s second
-      HDD also leave Arx on the dashboard. The 5838 image is a 256 KB 1.6
-      kernel while the scan uses MCPX 1.0, and the 5713/5530/5101 images are
-      also 256 KB rather than the 1 MiB 1.4 BIOS, so the firmware result is
-      inconclusive. The remaining suspect is the EvolutionX dashboard’s disc
-      launcher, not the CHD. Next: a different dashboard (UnleashX/EvolutionX
-      2.5 installed on the HDD), a full matching 1.4/1.6 BIOS and MCPX image,
-      or a direct XBE path.
+- [~] **Investigate the 12 dashboard results.** The discs are valid but the
+      EvolutionX dashboard does not launch them. The A press, the 5838/4627
+      debug BIOS tests and the user’s second HDD did not change the result; see
+      **Dashboard launch investigation** below for the evidence and next options.
 - [ ] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) asserts
       at `nv2a/pgraph/gl/texture.c:252` when `texture_vram_offset + length`
       passes the VRAM region; Pro Fishing Challenge asserts on an illegal DSP
@@ -723,6 +715,35 @@ per-user Windows installers and the Apple Silicon DMG.
 - [~] Add the Vulkan-default matrix from §3.3 and the HDR/VRR checks from §3.5.
       HDR10 and scRGB swapchains reached the display on ten titles each; VRR and
       Vulkan validation are clean. Visual HDR colour calibration remains.
+
+#### Dashboard launch investigation (12 titles)
+
+The 12 dashboard results are not a CHD corruption issue and are not fixed by the
+headless dashboard launch input. The evidence:
+
+| Test | Result |
+| --- | --- |
+| CHD hunk verification (CHDSharp) | **0 bad hunks** for Arx Fatalis and 007 |
+| XDVDFS / `default.xbe` | **11 of 12** read a valid `default.xbe`; Harry Potter is the outlier |
+| Dashboard state | **“Tray: Game”**, **“Disk: N/A”**, “Launch DVD” |
+| Headless A press, all four pads, 15s and 22s | No launch; Arx returns to the dashboard |
+| 5838 kernel | 256 KB 1.6 kernel; tested with MCPX 1.0, inconclusive |
+| 4627 debug BIOS | No change |
+| User’s second HDD (`D:\Emulators\XemuOld\files\xbox_hdd.qcow2`) | No change |
+| 5713 / 5530 / 5101 images | 256 KB kernels, not the 1 MiB 1.4 BIOS |
+
+**Conclusion.** The discs are structurally valid; the remaining suspect is the
+**EvolutionX dashboard’s disc launcher**, not the CHD or the current kernel.
+
+**Next options**, in preference order:
+
+1. Install **UnleashX** or **EvolutionX 2.5** on the HDD and re-test the 12.
+2. Test a **full matching 1.4/1.6 BIOS with its matching MCPX image**.
+3. Add a **direct XBE boot** path that bypasses the dashboard.
+
+The diagnostic input is `--press-at <seconds>` on the headless runner and
+`-PressAtSeconds` on `scripts/compat-scan.ps1`; the option is committed in
+`601f2ce4`.
 
 ### 4.3 Separate game window
 
