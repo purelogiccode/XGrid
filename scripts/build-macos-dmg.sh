@@ -8,7 +8,7 @@
 #
 # Usage:
 #   bash scripts/build-macos-dmg.sh --source publish/frontend/osx-arm64 \
-#       --core cores/osx-arm64 --output dist/XGrid-osx-arm64.dmg --version 0.5.0
+#       --core cores/osx-arm64 --output dist/XGrid-osx-arm64.dmg --version 0.6.0
 set -euo pipefail
 
 source_dir=''

@@ -67,7 +67,8 @@ core performs it on its own main loop.
 ## Symbols
 
 An XBE is not an ELF, so gdb needs a symbol file from the homebrew build (the
-linked ELF/COFF or its `.sym`/PDB equivalent). XBE section headers store
+linked ELF or COFF, or a symbol file converted to a format gdb can load; gdb
+does not read a raw PDB). XBE section headers store
 **absolute virtual addresses**, usually the image base plus the section RVA. The
 runtime address of a section is therefore the value in its header, not the base
 plus that value again:

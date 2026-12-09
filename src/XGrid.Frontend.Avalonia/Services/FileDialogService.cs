@@ -122,7 +122,7 @@ public sealed class FileDialogService
     [
         new FilePickerFileType("Symbol files")
         {
-            Patterns = ["*.elf", "*.coff", "*.obj", "*.pdb", "*.sym", "*.map", "*.out"],
+            Patterns = ["*.elf", "*.coff", "*.obj", "*.sym", "*.map", "*.out"],
         },
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];

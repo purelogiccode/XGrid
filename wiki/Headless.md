@@ -71,8 +71,12 @@ spaces is reassembled first. A `.bin` uses the firmware configured in
 | `--filtering <linear\|nearest>` | Core texture filtering. |
 | `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `--aspect`, `--fit`, `--ram`, `--audio`, `--audio-device` | Display, memory and audio overrides. |
-| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--summary` | Headless controls. |
+| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--press-at`, `--summary` | Headless controls. |
 | `-h`, `--help`, `--version` | Reference and version. |
+
+`--screenshot-at 20,30` writes `<base>-20s.png` and `<base>-30s.png` and stops
+after the last capture; `--press-at 22` presses A once for the dashboard. The
+gdbstub switches are listed in [Developer mode](Developer-Mode).
 
 Use `--` to stop parsing and pass the rest to Avalonia. Overrides are not saved to
 `settings.json`. `--seconds`, `--frames`, `--guest-frames`, `--screenshot`,

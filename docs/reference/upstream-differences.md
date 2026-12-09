@@ -180,6 +180,8 @@ read the current location from the map at the end of this page.
 | `0144-surface-to-texture-regions.patch` | Render compatible surface regions directly into the texture, widen safe same-family format pairs and let Vulkan copy the covered sub-rectangle | `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/vk/texture.c` |
 | `0145-vk-resolved-present-mode.patch` | Report the Vulkan presentation mode actually selected after fallback in `STATS`, not the requested mode | `ui/xemu-vk-present.cc` |
 | `0148-ui-fsr-fallback.patch` | Fall back to the nearest single-pass present when the FSR intermediate target cannot be created, wait for the device before resizing a Vulkan FSR target, and release partially created targets | `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
+| `0149-ui-localtime.patch` | Use thread-safe `localtime` variants for screenshot timestamps and the Chihiro AN2131 RTC | `ui/xemu-present.cc`, `hw/xbox/chihiro/chihiro-an2131.c` |
+| `0150-chihiro-access.patch` | Remove the redundant filesystem `access()` check; the following `open()` still validates the image | `hw/xbox/chihiro.c` |
 | `0151-nv2a-swizzle-tests.patch` | Port the xemu 0.8.140 swizzle test hardening: known-answer layout, NDEBUG-proof checks, complement-filled output buffers and `--no-bench` test wiring | `tests/xbox/swizzle/swizzle-test.c`, `tests/xbox/swizzle/meson.build` |
 | `0152-macos-libs-gzip.patch` | Accept a gzip-encoded macOS package index from the library mirror before parsing it | `scripts/download-macos-libs.py` |
 | `0153-sdl3-3.4.22.patch` | Move the SDL3 fallback wrap from 3.4.20 to the 3.4.22 release tag | `subprojects/sdl3.wrap` |

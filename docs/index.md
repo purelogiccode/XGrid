@@ -11,9 +11,9 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
-> **New in 0.5.0:** HDR10/scRGB and VRR presentation, one core process on every
-> host, faster OpenGL presentation, a maximum-performance preset and a safer FSR
-> path. Read [What's new](whatsnew.md).
+> **New in 0.6.0:** developer mode with the QEMU gdbstub, an expanded
+> compatibility gallery, timed headless screenshots, fullscreen focus fixes and
+> Vulkan device-loss recovery. Read [What's new](whatsnew.md).
 
 ## New to XGrid?
 

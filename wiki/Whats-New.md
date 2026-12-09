@@ -1,37 +1,49 @@
-# What's new in XGrid 0.5.0
+# What's new in XGrid 0.6.0
 
-XGrid 0.5.0 is the fifth alpha release. The core now runs in its own process on
-every host, Vulkan gains HDR and variable-refresh presentation, rendering and
-capture are faster, and the presentation filter chain is safer.
+XGrid 0.6.0 is the sixth alpha release. It adds developer mode with the QEMU
+gdbstub, a larger compatibility gallery and timed headless captures, and fixes
+Vulkan device loss, control-channel timeouts and recording file permissions.
 
 ## Highlights
 
-- **HDR10, scRGB and VRR** — Vulkan output with paper-white, peak-white and
-  clip/soft tone-mapping controls. VSync, Mailbox, Immediate and VRR presentation
-  modes are selectable, and the mode actually selected after fallback is shown in
-  `STATS` and the Activity page.
-- **One core process on every host** — the Windows in-process DLL is gone. The
-  shell launches a separate core with its own game window and drives it over an
-  authenticated loopback control channel for playback, save states, discs,
-  memory units, recording, input recording and diagnostics.
-- **Faster presentation** — the OpenGL path skips unchanged uniforms, applies
-  only changed draw-state groups, binds only sampled texture stages and renders
-  compatible surface regions directly into textures.
-- **Maximum-performance preset** — 1x resolution, nearest filtering, unlimited
-  frames, no VSync, no HDR and no overlays, with Immediate Vulkan presentation.
-  An optional high-priority core is available.
-- **Safer FSR** — if the FSR intermediate target cannot be created, the core
-  presents the nearest single-pass picture with a warning instead of a black
-  window. Vulkan waits for the device before resizing an FSR target.
-- **Capture and session fixes** — the main toolbar **Shot** button and `F8`
-  capture the core picture; expected control-channel races no longer produce
-  warnings; instant replay was removed and `F9` recording remains.
+- **Developer mode and gdbstub** - **Settings → Developer** starts the core with
+  QEMU's gdbstub, off by default and bound to `127.0.0.1`. Choose the port, start
+  paused or allow remote debuggers. The page shows whether the stub is listening
+  or attached. Headless runs use `--gdb`, `--gdb-port`, `--gdb-wait` and
+  `--gdb-remote`. See [Developer mode](Developer-Mode).
+- **XBE symbols** - choose an XBE and a symbol file from the same build. XGrid
+  maps the XBE's absolute section addresses and generates the gdb
+  `add-symbol-file` script for `.text`. A raw PDB is not a gdb symbol file; use
+  the linked ELF or COFF, or a converted symbol file.
+- **Compatibility gallery** - more titles, captures at 20, 30, 45 and 60
+  seconds, resumable second-pass scans, a lightbox, and dashboard-only captures
+  rejected instead of shown as gameplay. The gallery is a render record, not a
+  compatibility rating.
+- **Timed headless captures** - `--screenshot-at 20,30` writes
+  `<base>-20s.png` and `<base>-30s.png` in one run and stops after the last
+  scheduled capture. `--press-at 22` presses A once for the dashboard's disc
+  launch.
+- **Reliability** - a lost Vulkan device exits cleanly so the shell can restart
+  the title with OpenGL; the control-channel connect timeout is observed; the
+  Chihiro RTC and screenshot timestamps use thread-safe `localtime`; SDL3 is
+  3.4.22; input recordings and MP4 files are owner-only on POSIX.
+- **Fullscreen and focus** - `--fullscreen` now follows the core's separate game
+  window instead of keeping the shell above it. Managed dependencies were
+  refreshed to Meziantou.Analyzer 3.0.346 and Microsoft.NET.Test.Sdk 18.13.0.
+
+## Upgrade notes
+
+- Existing settings load with developer mode disabled and port `1234`.
+- `--screenshot-at` requires `--screenshot` as the base path and stops after the
+  last scheduled capture.
+- A title that lost its Vulkan device is retried once with OpenGL. Select Vulkan
+  explicitly to test that device again.
 
 ## Downloads
 
 The Windows portable bundle and installer include `XGrid.Cli.exe` beside
-`XGrid.exe`. The CLI uses the same core and version and is the supported surface
-for headless runs, media browsing, benchmarks and scripts.
+`XGrid.exe`. Windows installers are per-user and unsigned unless signing secrets
+are configured; the macOS application is ad-hoc signed and not notarized.
 
-See the [documentation What's new](https://github.com/purelogiccode/XGrid/blob/master/docs/whatsnew.md)
-and the [0.5.0 release notes](https://github.com/purelogiccode/XGrid/blob/master/docs/release-notes/v0.5.0.md).
+See the [0.6.0 release notes](https://github.com/purelogiccode/XGrid/blob/master/docs/release-notes/v0.6.0.md)
+and the [documentation What's new](https://github.com/purelogiccode/XGrid/blob/master/docs/whatsnew.md).

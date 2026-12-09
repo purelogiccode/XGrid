@@ -54,7 +54,8 @@ platform.
 | `--frames <n>` | Stop a headless run after `n` published frames (1–100,000,000). |
 | `--guest-frames <n>` | Pause and stop a headless run after `n` guest flips (1–100,000,000). |
 | `--screenshot <path>` | Capture the final headless frame as a PNG through the core's screenshot path. |
-| `--screenshot-at <seconds>` | Capture extra PNGs at comma-separated elapsed seconds; writes `<base>-<seconds>s.png` from the `--screenshot` base path. |
+| `--screenshot-at <seconds>` | Capture extra PNGs at comma-separated elapsed seconds; writes `<base>-<seconds>s.png` from the `--screenshot` base path and stops after the last capture. |
+| `--press-at <seconds>` | Press A once at this headless elapsed second (1-86400); useful for the dashboard's disc launch. |
 | `--gdb` | Open the QEMU gdbstub in a headless run. |
 | `--gdb-port <n>` | gdbstub TCP port (1-65535, default 1234); implies `--gdb`. |
 | `--gdb-wait` | Start the guest paused for a debugger (`-S`); implies `--gdb`. |

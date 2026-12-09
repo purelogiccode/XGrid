@@ -9,7 +9,7 @@
 #
 # Usage:
 #   bash scripts/stage-release-bundle.sh \
-#       --rid linux-x64 --core cores/linux-x64 --version 0.5.0 \
+#       --rid linux-x64 --core cores/linux-x64 --version 0.6.0 \
 #       --output stage/linux-x64
 set -euo pipefail
 

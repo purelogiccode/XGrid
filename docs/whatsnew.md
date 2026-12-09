@@ -1,91 +1,102 @@
-# What's new in XGrid 0.5.0
+# What's new in XGrid 0.6.0
 
-XGrid 0.5.0 is the fifth alpha release. It moves the core into its own process on
-every host, adds HDR and variable-refresh presentation, improves rendering and
-capture, and makes the presentation filter chain easier to trust.
+XGrid 0.6.0 is the sixth alpha release. It adds developer mode with the QEMU
+gdbstub, a much larger compatibility gallery and timed headless captures, and
+fixes Vulkan device loss, control-channel timeouts and recording file
+permissions.
 
 ## Highlights
 
-### HDR10, scRGB and VRR
+### Developer mode and the QEMU gdbstub
 
-Vulkan output can use HDR10 (BT.2020 PQ) or scRGB, with paper-white, peak-white
-and clip/soft tone-mapping controls. Automatic paper white follows the Windows
-desktop SDR white level. Explicit VSync, Mailbox, Immediate and VRR presentation
-modes use `VK_KHR_present_wait` where the driver supports it. `STATS`, the
-diagnostics overlay and the Activity page report the mode actually selected
-after fallback.
+**Settings → Developer** can start the core with QEMU's gdbstub. The stub is off
+by default, listens on `127.0.0.1` and uses port `1234` unless changed. Options
+are available for a paused start and for remote debuggers; remote access binds
+all interfaces and is off by default. The Developer page shows whether the port
+is listening or a debugger is attached by reading the host TCP table; the shell
+never connects to the stub.
 
-SDR screenshots and recordings are unchanged.
+The same controls are available to headless runs:
 
-### One core process on every host
+```powershell
+XGrid.exe --headless --gdb --gdb-port 1234 --gdb-wait --seconds 60 `
+  --screenshot shot.png --disc "D:\Games\Halo.iso"
+```
 
-The Windows in-process core DLL has been removed. The shell now launches one core
-process per session on Windows, Linux and macOS. The core owns its game window,
-swapchain and picture, and the shell drives it over an authenticated loopback
-control channel for playback, save states, disc changes, memory units, recording,
-input recording and diagnostics.
+The guest is a 32-bit x86 target. See
+[Developer mode and the gdbstub](guides/developer-mode.md) for gdb, Ghidra and
+IDA notes.
 
-Expected startup and shutdown control-channel races no longer surface as
-warnings, bug reports or unobserved task exceptions.
+### XBE symbol mapping
 
-### Faster presentation
+The Developer page also maps an XBE to a symbol file from the same build. XGrid
+reads the XBE's absolute section addresses and generates a gdb script that
+attaches to the stub and loads the `.text` symbols at the correct runtime
+address. The script is generated locally; it does not modify the core or the
+image.
 
-The OpenGL path now skips unchanged uniform uploads, applies only the
-fixed-function draw-state groups that changed, binds only the texture stages a
-shader samples, and renders compatible surface regions directly into textures.
-The deterministic GL/Vulkan still scene remains byte-identical.
+A raw PDB is not a gdb symbol file. Use the linked ELF or COFF, or convert the
+build's symbols to a format gdb can load.
 
-**Settings → Graphics → Maximum performance** selects 1x resolution, nearest
-filtering, unlimited frames, no VSync, no HDR and no overlays, with Immediate
-Vulkan presentation. The core can also run at high process priority.
+### Compatibility gallery
 
-### A safer presentation filter chain
+The documentation site carries a larger render gallery with captures at 20, 30,
+45 and 60 seconds. The scan is resumable, supports a second pass and opens
+screenshots in a lightbox. Captures that only reach the dashboard are rejected
+instead of being shown as gameplay.
 
-FSR 1.0 renders EASU into a full-size intermediate texture and then runs RCAS.
-If that target cannot be created, the core now presents the nearest single-pass
-picture with a one-time warning instead of leaving a black window. Vulkan waits
-for the device before resizing an FSR target and releases partially created
-targets.
+The gallery is a render record, not a compatibility rating. It shows that a
+title produced a picture at a point in time; it does not prove that every scene,
+control or save path works. See [Compatibility](compatibility.html).
 
-A headless filter check now exercises all 13 filters on OpenGL and Vulkan and
-fails on a black or empty capture. See
-[Quality gates](development/quality-gates.md).
+### Timed headless captures
 
-### Capture and session handling
+`--screenshot-at 20,30` keeps one core run and writes `<base>-20s.png` and
+`<base>-30s.png`. `--press-at 22` presses A once at 22 elapsed seconds, which is
+useful for the dashboard's disc launch. The run stops after the last scheduled
+screenshot; `--seconds` remains the upper bound if a capture is missed.
 
-- Screenshots are available from the main toolbar **Shot** button and the `F8`
-  key, and are announced and added to the gallery.
-- Instant replay was removed. `F9` video recording remains.
-- Guest cursors use a monochrome host-cursor path, avoiding a crash in SDL3's
-  colour-cursor conversion on some titles.
+### Reliability and core fixes
+
+- A lost Vulkan device now emits a renderer event, flushes the core log and
+  exits cleanly. The shell records the failure for AUTO and restarts the title
+  with OpenGL instead of asserting in the Vulkan command path.
+- The loopback control-channel connect timeout is observed through a
+  cancellation token. An aborted socket operation no longer resurfaces as an
+  unobserved `SocketException`.
+- The Chihiro RTC and screenshot timestamps use thread-safe `localtime`
+  variants; the macOS library downloader accepts gzip-encoded indexes; SDL3 is
+  updated to 3.4.22; the swizzle tests and actionable CodeQL findings were
+  hardened.
+- Input recordings and MP4 files are created owner-only on POSIX systems.
+
+### Fullscreen, focus and dependencies
+
+The launched game window opens fullscreen and receives the foreground when
+`--fullscreen` is used. The shell no longer stays above the core's separate game
+window, and a bounded retry handles a window that is still being created.
+
+Managed dependencies were refreshed to Meziantou.Analyzer 3.0.346 and
+Microsoft.NET.Test.Sdk 18.13.0, with the matching `Microsoft.NET.ILLink.Tasks`
+pin.
 
 ## Upgrade notes
 
-- Existing settings are read normally. Instant replay settings and shortcuts are
-  ignored because the feature was removed.
-- The Windows installer remains per-user and unsigned unless signing secrets are
-  configured. The macOS application is ad-hoc signed and not notarized.
-- HDR10/scRGB and VRR need a compatible Vulkan device and display. The core falls
-  back to SDR or the next usable presentation mode when a mode is unavailable.
+- The developer tab is new. Existing settings files load with developer mode
+  disabled and port `1234`.
+- `--screenshot-at` requires `--screenshot` as the base path and stops after the
+  last scheduled capture.
+- A title that lost its Vulkan device is retried once with OpenGL. Select Vulkan
+  explicitly if you want to test that device again.
 
 ## Downloads
 
-| Package | Runtime |
-| --- | --- |
-| `XGrid-Setup-win-x64.exe` | Windows 10/11 x64 installer |
-| `XGrid-Setup-win-arm64.exe` | Windows 11 ARM64 installer |
-| `XGrid-win-x64.zip` | Windows 10/11 x64 portable bundle |
-| `XGrid-win-arm64.zip` | Windows 11 ARM64 portable bundle |
-| `XGrid-linux-x64.tar.gz` | Linux x64 portable bundle |
-| `XGrid-linux-arm64.tar.gz` | Linux ARM64 portable bundle |
-| `XGrid-linux-x64.AppImage` | Linux x64 single-file application |
-| `XGrid-linux-arm64.AppImage` | Linux ARM64 single-file application |
-| `XGrid-osx-arm64.dmg` | macOS Apple Silicon application |
-| `XGrid-osx-arm64.tar.gz` | macOS Apple Silicon portable bundle |
+The Windows portable bundle and installer include `XGrid.Cli.exe` beside
+`XGrid.exe`. The CLI uses the same core and version and is the supported surface
+for headless runs, media browsing, benchmarks and scripts.
 
-The portable Windows bundle and installer include `XGrid.Cli.exe` beside
-`XGrid.exe`. The CLI shares the same core and version and remains the supported
-surface for headless runs, media identity, benchmarks and scripts.
+Windows installers are per-user and unsigned unless signing secrets are
+configured; the macOS application is ad-hoc signed and not notarized.
 
-Read the full [0.5.0 release notes](release-notes/v0.5.0.md) for the complete
-change list and known limitations.
+See the [0.6.0 release notes](release-notes/v0.6.0.md) for the complete package
+list and known limitations.

@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.5.0.md"><img alt="Version: 0.5.0 alpha" src="https://img.shields.io/badge/version-0.5.0-blue"></a>
+  <a href="docs/release-notes/v0.6.0.md"><img alt="Version: 0.6.0 alpha" src="https://img.shields.io/badge/version-0.6.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <a href="https://purelogiccode.github.io/XGrid/compatibility.html"><img alt="Render gallery" src="https://img.shields.io/badge/gallery-render%20proofs-2E7D32"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
@@ -91,31 +91,28 @@ application.
   rolling logs and a searchable Activity page. The portable bundle and installer
   include `XGrid.Cli.exe` beside the shell.
 
-## What's new in 0.5.0
+## What's new in 0.6.0
 
-- **HDR10, scRGB and VRR** on Vulkan, with paper-white, peak-white and clip/soft
-  tone-mapping controls. The selected presentation mode is reported after
-  fallback.
-- **One core process on every host.** The Windows in-process DLL is gone. The
-  shell launches one core process with its own game window and an authenticated
-  loopback control channel for playback, snapshots, discs, memory units,
-  recording and diagnostics.
-- **Faster presentation.** The OpenGL path caches unchanged uniforms and draw
-  state, binds only the texture stages a shader samples, and renders compatible
-  surface regions directly into textures.
-- **A maximum-performance preset** for 1x resolution, nearest filtering,
-  unlimited frames, no VSync, no overlays and Immediate Vulkan presentation,
-  plus an optional high-priority core.
-- **Safer FSR and a verified filter chain.** FSR falls back to the nearest
-  single-pass picture if its intermediate target cannot be created, and a
-  headless check now exercises all 13 filters on OpenGL and Vulkan.
-- **Cleaner capture and session handling.** Screenshots are available from the
-  main toolbar and the F8 key, expected startup/shutdown control-channel races
-  no longer produce warnings, and instant replay was removed; F9 video
-  recording remains.
+- **Developer mode and the QEMU gdbstub** from **Settings → Developer**, with a
+  loopback-only default, optional paused start and remote debuggers. The same
+  controls are available to headless runs as `--gdb`, `--gdb-port`, `--gdb-wait`
+  and `--gdb-remote`.
+- **XBE symbol mapping** builds a gdb script from the XBE's absolute section
+  addresses and a symbol file from the same build. The Developer page also shows
+  whether the stub is listening or a debugger is attached.
+- **A larger compatibility gallery** with timed 20/30/45/60-second captures,
+  resumable second-pass scans, a lightbox and dashboard-only captures rejected
+  instead of being presented as gameplay.
+- **Timed headless capture** with `--screenshot-at` and `--press-at`, so one run
+  can capture several frames and press A at the dashboard.
+- **Reliability fixes**: a lost Vulkan device exits cleanly for the OpenGL
+  restart, the control-channel connect timeout is observed, and recording files
+  are owner-only on POSIX.
+- **Fullscreen and focus** follow the core's game window, and managed
+  dependencies were refreshed (SDL3 3.4.22, analyzers and test SDK).
 
 See [What's new](docs/whatsnew.md) and the
-[0.5.0 release notes](docs/release-notes/v0.5.0.md).
+[0.6.0 release notes](docs/release-notes/v0.6.0.md).
 
 ## At a glance
 
@@ -177,7 +174,7 @@ release-for-release.
 ## Requirements
 
 XGrid ships a per-user Windows installer, portable archives for Windows and
-Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.5.0 release bundles
+Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.6.0 release bundles
 a native core on every supported platform.
 
 ### Host

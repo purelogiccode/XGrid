@@ -134,6 +134,11 @@ The patch record is `xemu/xemu-patches/0007`-`0142`:
 | 0141 | Bind only texture stages the pixel shader samples |
 | 0142 | Publish the ZPASS report block atomically and set done |
 | 0148 | Fall back to nearest when the FSR intermediate target cannot be created |
+| 0149 | Use thread-safe `localtime` for screenshot timestamps and the Chihiro RTC |
+| 0150 | Remove the redundant Chihiro filesystem access check |
+| 0151 | Port the xemu 0.8.140 swizzle test hardening |
+| 0152 | Accept gzip-encoded macOS library indexes |
+| 0153 | Move the SDL3 fallback wrap to 3.4.22 |
 | 0154 | Turn a lost Vulkan device into a renderer event and clean exit so the shell restarts with OpenGL |
 
 One hundred existing source/build files are changed; `ui/xemu-input.c` carries
