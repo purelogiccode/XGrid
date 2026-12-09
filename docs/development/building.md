@@ -73,7 +73,7 @@ sudo apt install build-essential ninja-build pkg-config cmake \
 The core needs SDL3 3.4.x. Ubuntu 22.04 does not package it, so build it once:
 
 ```bash
-cmake -S SDL3-3.4.20 -B SDL3-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cmake -S SDL3-3.4.22 -B SDL3-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr/local -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
   -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF -DSDL_X11=ON
 sudo cmake --build SDL3-build --target install -j"$(nproc)"
@@ -180,7 +180,7 @@ The Linux build is the standalone core. The shell launches it as a separate
 process on every host. The core keeps its own top-level game window on every
 host, and host pad input uses the portable shared input sink where supported.
 `--headless` uses the POSIX display sink. The recipe is tested on Ubuntu 22.04
-with SDL3 3.4.20, also under WSL2/WSLg.
+with SDL3 3.4.22, also under WSL2/WSLg.
 
 ### Core output
 
