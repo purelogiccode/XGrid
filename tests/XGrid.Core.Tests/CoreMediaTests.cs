@@ -123,22 +123,19 @@ public sealed class CoreMediaTests : IDisposable
         Assert.Equal(123456789ul, listing.StreamSize);
         Assert.Equal(2u, listing.Count);
         Assert.False(listing.Truncated);
-        Assert.Collection(
-            listing.Entries,
-            entry =>
-            {
-                Assert.Equal("Media", entry.Name);
-                Assert.True(entry.Directory);
-                Assert.Equal(44u, entry.Start);
-                Assert.Equal(2048ul, entry.Size);
-                Assert.Equal(16u, entry.Attributes);
-            },
-            entry =>
-            {
-                Assert.Equal("default.xbe", entry.Name);
-                Assert.False(entry.Directory);
-                Assert.Equal(40u, entry.Start);
-                Assert.Equal(4096ul, entry.Size);
-            });
+        Assert.Equal(2, listing.Entries.Count);
+
+        CoreMediaEntry media = listing.Entries[0];
+        Assert.Equal("Media", media.Name);
+        Assert.True(media.Directory);
+        Assert.Equal(44u, media.Start);
+        Assert.Equal(2048ul, media.Size);
+        Assert.Equal(16u, media.Attributes);
+
+        CoreMediaEntry defaultXbe = listing.Entries[1];
+        Assert.Equal("default.xbe", defaultXbe.Name);
+        Assert.False(defaultXbe.Directory);
+        Assert.Equal(40u, defaultXbe.Start);
+        Assert.Equal(4096ul, defaultXbe.Size);
     }
 }
