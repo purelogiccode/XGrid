@@ -2182,6 +2182,84 @@
         </ScrollViewer>
       </TabItem>
 
+      <!-- ===================== Developer ===================== -->
+      <TabItem Header="Developer" ToolTip.Tip="QEMU gdbstub and developer tools">
+        <ScrollViewer>
+          <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Developer mode" Classes="h3" />
+                  <TextBlock Text="Open the QEMU gdbstub for homebrew XBEs and running titles. It is off by default and listens on loopback unless remote access is explicitly enabled."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+                <CheckBox Content="Enable the QEMU gdbstub"
+                          IsChecked="{Binding GdbEnabled, Mode=TwoWay}"
+                          ToolTip.Tip="Start the core with a gdbstub on the configured port." />
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Port" Classes="label" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1" Width="160" HorizontalAlignment="Left"
+                           Text="{Binding GdbPort, Mode=TwoWay}"
+                           PlaceholderText="1234"
+                           IsEnabled="{Binding GdbEnabled}"
+                           ToolTip.Tip="TCP port for the gdbstub (1-65535)." />
+                  <TextBlock Grid.Column="2" Text="1-65535" Classes="hint" VerticalAlignment="Center" />
+                </Grid>
+                <CheckBox Content="Start the guest paused and wait for a debugger"
+                          IsChecked="{Binding GdbStartPaused, Mode=TwoWay}"
+                          IsEnabled="{Binding GdbEnabled}"
+                          ToolTip.Tip="Passes -S to QEMU. The guest does not run until gdb continues it." />
+                <CheckBox Content="Allow remote debuggers (listen on all interfaces)"
+                          IsChecked="{Binding GdbAllowRemote, Mode=TwoWay}"
+                          IsEnabled="{Binding GdbEnabled}"
+                          ToolTip.Tip="By default the stub only accepts loopback connections." />
+                <TextBlock Text="{Binding GdbRemoteNote}" Classes="hint" TextWrapping="Wrap" />
+                <Border Classes="divider" />
+                <TextBlock Text="{Binding GdbStatusText}" Classes="hint" TextWrapping="Wrap" />
+                <TextBox Text="{Binding GdbCommand}" IsReadOnly="True" Classes="mono" TextWrapping="Wrap"
+                         ToolTip.Tip="The gdb command that connects to this stub." />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Content="Copy gdb command" Click="OnCopyGdbCommand" IsEnabled="{Binding GdbEnabled}"
+                          ToolTip.Tip="Copy the gdb connection command." />
+                  <TextBlock Text="Save settings, then power on to apply." Classes="hint" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border Classes="divider" />
+                <StackPanel Spacing="3">
+                  <TextBlock Text="XBE symbols" Classes="h3" />
+                  <TextBlock Text="Choose the XBE and the symbol file from the same build. The generated script attaches to the stub and loads symbols at the section's runtime address."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="XBE file" Classes="label" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1" Text="{Binding SymbolXbePath, Mode=TwoWay}"
+                           ToolTip.Tip="The XBE whose section table supplies the runtime addresses." />
+                  <Button Grid.Column="2" Content="Browse..." Command="{Binding BrowseSymbolXbeCommand}"
+                          ToolTip.Tip="Choose the XBE to map." />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Symbol file" Classes="label" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1" Text="{Binding SymbolFilePath, Mode=TwoWay}"
+                           ToolTip.Tip="The ELF, COFF or symbol file from the same build." />
+                  <Button Grid.Column="2" Content="Browse..." Command="{Binding BrowseSymbolFileCommand}"
+                          ToolTip.Tip="Choose the build's symbol file." />
+                </Grid>
+                <TextBlock Text="{Binding SymbolStatusText}" Classes="hint" TextWrapping="Wrap" />
+                <TextBox Text="{Binding SymbolScript}" IsReadOnly="True" Classes="mono" TextWrapping="Wrap"
+                         ToolTip.Tip="The generated attach and add-symbol-file commands." />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Content="Build gdb script" Command="{Binding BuildSymbolScriptCommand}"
+                          ToolTip.Tip="Rebuild the script from the selected XBE and symbol file." />
+                  <Button Content="Copy gdb script" Command="{Binding CopySymbolScriptCommand}"
+                          ToolTip.Tip="Copy the generated attach and symbol commands." />
+                  <TextBlock Text="The script is generated from the XBE section table; it does not modify the core." Classes="hint" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
       <!-- ===================== Appearance ===================== -->
       <TabItem Header="Appearance" ToolTip.Tip="Accent color and theme options">
         <ScrollViewer>

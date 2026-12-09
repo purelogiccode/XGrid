@@ -55,6 +55,10 @@ platform.
 | `--guest-frames <n>` | Pause and stop a headless run after `n` guest flips (1–100,000,000). |
 | `--screenshot <path>` | Capture the final headless frame as a PNG through the core's screenshot path. |
 | `--screenshot-at <seconds>` | Capture extra PNGs at comma-separated elapsed seconds; writes `<base>-<seconds>s.png` from the `--screenshot` base path. |
+| `--gdb` | Open the QEMU gdbstub in a headless run. |
+| `--gdb-port <n>` | gdbstub TCP port (1-65535, default 1234); implies `--gdb`. |
+| `--gdb-wait` | Start the guest paused for a debugger (`-S`); implies `--gdb`. |
+| `--gdb-remote` | Listen on all interfaces instead of loopback; implies `--gdb`. |
 | `--summary <path>` | Write the headless JSON report to this path. |
 | `-h`, `--help`, `-?` | Print the command-line reference. |
 | `--version` | Print the application version. |
@@ -150,6 +154,7 @@ The shell writes indented JSON. The main fields are:
 | `HddPath` | Raw or qcow2 HDD image. |
 | `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
+| `Developer` | QEMU gdbstub switch, port, start-paused and remote-access opt-in, plus the XBE and symbol paths for the gdb script builder. |
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |

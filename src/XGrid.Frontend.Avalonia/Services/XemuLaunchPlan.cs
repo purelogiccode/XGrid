@@ -167,6 +167,10 @@ public static class XemuLaunchPlan
             NetplayBindPort = netplay?.CorePort ?? 0,
             NetplayBridgePort = netplay?.BridgePort ?? 0,
             RamMb = chihiro ? 128 : settings.RamMb,
+            GdbEnabled = settings.Developer.GdbEnabled,
+            GdbPort = settings.Developer.GdbPort,
+            GdbStartPaused = settings.Developer.GdbStartPaused,
+            GdbAllowRemote = settings.Developer.GdbAllowRemote,
             // The display control publishes 1x1 before its first layout pass.
             WindowWidth = Math.Max(64, width),
             WindowHeight = Math.Max(64, height),

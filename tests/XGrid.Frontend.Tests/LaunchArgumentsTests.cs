@@ -266,6 +266,25 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_ReadsTheGdbOptions()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--gdb", "--gdb-port", "2345", "--gdb-wait", "--gdb-remote"]);
+
+        Assert.True(options.Headless);
+        Assert.True(options.GdbEnabled);
+        Assert.Equal(2345, options.GdbPort);
+        Assert.True(options.GdbWait);
+        Assert.True(options.GdbRemote);
+        Assert.False(options.HasErrors);
+
+        LaunchArguments implied = LaunchArguments.Parse(["--gdb-port", "2347"]);
+        Assert.True(implied.Headless);
+        Assert.True(implied.GdbEnabled);
+        Assert.Equal(2347, implied.GdbPort);
+    }
+
+    [Fact]
     public void Parse_BenchmarkImpliesHeadlessAndDefaultsToAFixedFrameCount()
     {
         LaunchArguments options = LaunchArguments.Parse(["--benchmark"]);
@@ -296,6 +315,7 @@ public sealed class LaunchArgumentsTests
     {
         Assert.Contains("--benchmark", LaunchArguments.Usage, StringComparison.Ordinal);
         Assert.Contains("--press-at", LaunchArguments.Usage, StringComparison.Ordinal);
+        Assert.Contains("--gdb", LaunchArguments.Usage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -323,6 +343,8 @@ public sealed class LaunchArgumentsTests
     [InlineData("--frames", "0")]
     [InlineData("--guest-frames", "0")]
     [InlineData("--press-at", "0")]
+    [InlineData("--gdb-port", "0")]
+    [InlineData("--gdb-port", "65536")]
     public void Parse_RejectsABadValue(string name, string value)
     {
         LaunchArguments options = LaunchArguments.Parse([name, value]);
@@ -427,15 +449,6 @@ public sealed class LaunchArgumentsTests
         Assert.True(LaunchArguments.Parse(["--frames", "100000001"]).HasErrors);
         Assert.True(LaunchArguments.Parse(["--guest-frames", "100000001"]).HasErrors);
         Assert.True(LaunchArguments.Parse(["--headless", "--press-at", "86401"]).HasErrors);
-    }
-
-    [Fact]
-    public void Parse_RejectsPressAtOutsideAHeadlessRun()
-    {
-        LaunchArguments options = LaunchArguments.Parse(["--press-at", "15"]);
-
-        Assert.True(options.HasErrors);
-        Assert.Contains("--press-at", options.Errors[0], StringComparison.Ordinal);
     }
 
     [Fact]

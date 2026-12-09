@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
@@ -102,6 +103,55 @@ public sealed class XemuCoreHostingTests : IDisposable
     public void BuildExtraArguments_LeavesAutoToTheCore()
     {
         Assert.Empty(XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings()));
+    }
+
+    [Fact]
+    public void BuildExtraArguments_OpensTheGdbStubOnLoopback()
+    {
+        Assert.Equal(
+            ["-gdb", "tcp:127.0.0.1:2345"],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                GdbEnabled = true,
+                GdbPort = 2345,
+            }));
+    }
+
+    [Fact]
+    public void BuildExtraArguments_StartsPausedAndCanExposeTheGdbStub()
+    {
+        Assert.Equal(
+            ["-gdb", "tcp:0.0.0.0:2346", "-S"],
+            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+            {
+                GdbEnabled = true,
+                GdbPort = 2346,
+                GdbStartPaused = true,
+                GdbAllowRemote = true,
+            }));
+    }
+
+    [Fact]
+    public void BuildExtraArguments_LeavesTheGdbStubOffByDefault()
+    {
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings());
+
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "-gdb", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "-S", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_RejectsAnInvalidGdbPort()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            GdbEnabled = true,
+            GdbPort = 0,
+        };
+
+        Assert.Contains(
+            settings.Validate(),
+            error => error.Contains("gdbstub", StringComparison.Ordinal));
     }
 
     [Fact]

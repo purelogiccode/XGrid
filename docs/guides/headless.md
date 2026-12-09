@@ -138,6 +138,14 @@ settings, so a normal launch afterwards uses the configured values again.
 If `--disc` is omitted, a configured default disc is used. With no disc at all,
 the core boots the dashboard from the hard-disk image.
 
+## Debugger
+
+`--gdb` opens the QEMU gdbstub on loopback, `--gdb-port` changes its port,
+`--gdb-wait` starts the guest paused and `--gdb-remote` listens on all
+interfaces instead of loopback. See
+[Developer mode and the gdbstub](developer-mode.md) for the gdb, Ghidra and IDA
+workflow.
+
 ## What the run prints
 
 ```text
@@ -243,7 +251,7 @@ case-insensitive and accept both `--name value` and `--name=value`.
 | Launch | `--disc`, `--core`, `--data-dir`, `--bios`, `--mcpx`, `--eeprom`, `--hdd` |
 | Graphics | `--renderer`, `--scale`, `--filtering`, `--filter`, `--aspect`, `--fit` |
 | Machine | `--ram`, `--audio`, `--audio-device` |
-| Headless | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--summary` |
+| Headless | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--summary`, `--gdb`, `--gdb-port`, `--gdb-wait`, `--gdb-remote` |
 
 `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` and
 `--benchmark` select headless mode even when `--headless` is omitted. A

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using XGrid.Frontend.Avalonia.ViewModels;
 
@@ -37,6 +38,15 @@ public partial class SettingsView : UserControl
         if (DataContext is SettingsViewModel viewModel && viewModel.CaptureKey(e.Key, e.PhysicalKey))
         {
             e.Handled = true;
+        }
+    }
+
+    private async void OnCopyGdbCommand(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is SettingsViewModel viewModel
+            && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetValueAsync(DataFormat.Text, viewModel.GdbCommand).ConfigureAwait(true);
         }
     }
 }

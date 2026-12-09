@@ -110,6 +110,23 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>XBE images for the Developer symbol mapper.</summary>
+    public static IReadOnlyList<FilePickerFileType> XbeTypes { get; } =
+    [
+        new FilePickerFileType("Xbox executables") { Patterns = ["*.xbe"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
+    /// <summary>Symbol files that gdb can load for a homebrew build.</summary>
+    public static IReadOnlyList<FilePickerFileType> SymbolTypes { get; } =
+    [
+        new FilePickerFileType("Symbol files")
+        {
+            Patterns = ["*.elf", "*.coff", "*.obj", "*.pdb", "*.sym", "*.map", "*.out"],
+        },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Xbox memory-unit images.</summary>
     public static IReadOnlyList<FilePickerFileType> MemoryCardTypes { get; } =
     [

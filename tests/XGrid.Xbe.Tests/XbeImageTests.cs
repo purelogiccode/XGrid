@@ -152,6 +152,51 @@ public sealed class XbeImageTests
         Assert.Throws<InvalidDataException>(() => XbeImage.Load(image));
     }
 
+    [Fact]
+    public void SymbolLayout_UsesTheAbsoluteSectionAddressAndBuildsGdbCommands()
+    {
+        byte[] image = BuildImage(XbeImage.ImageType.Retail, out uint entry, out _);
+        var xbe = XbeImage.Load(image);
+
+        XbeSymbolLayout layout = XbeSymbolLayout.FromImage(xbe);
+        string script = layout.CreateGdbScript(@"C:\symbols\app.elf");
+
+        Assert.Equal(0x00010000u, layout.ImageBase);
+        Assert.Equal(entry, layout.EntryPoint);
+        Assert.Equal(".text", layout.Text.Name);
+        Assert.Equal(0x00011000u, layout.Text.RuntimeAddress);
+        Assert.Contains("target remote 127.0.0.1:1234", script, StringComparison.Ordinal);
+        Assert.Contains(
+            "add-symbol-file \"C:/symbols/app.elf\" 0x00011000",
+            script,
+            StringComparison.Ordinal);
+        Assert.Contains("entry point 0x", script, StringComparison.Ordinal);
+        Assert.Contains("0x00011000", layout.Describe(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SymbolLayout_PrefersAnExecutableSectionWhenTextIsNotNamed()
+    {
+        byte[] image = BuildImage(XbeImage.ImageType.Retail, out _, out _);
+        WriteAscii(image, 0x240, "code");
+        WriteU32(image, 0x300 + 0x14, Base + 0x240);
+        WriteU32(image, 0x300 + 0x00, 0x4u);
+
+        XbeSymbolLayout layout = XbeSymbolLayout.FromImage(XbeImage.Load(image));
+
+        Assert.Equal("code", layout.Text.Name);
+        Assert.True(layout.Text.IsExecutable);
+    }
+
+    [Fact]
+    public void SymbolLayout_RejectsAnEmptySymbolPath()
+    {
+        byte[] image = BuildImage(XbeImage.ImageType.Retail, out _, out _);
+        XbeSymbolLayout layout = XbeSymbolLayout.FromImage(XbeImage.Load(image));
+
+        Assert.Throws<ArgumentException>(() => layout.CreateGdbScript(" "));
+    }
+
     private static byte[] BuildImage(XbeImage.ImageType type, out uint entry, out uint thunk)
     {
         const int headersSize = 0x688;

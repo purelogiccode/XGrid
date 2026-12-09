@@ -68,6 +68,28 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_CopiesTheDeveloperGdbOptions()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Developer = new DeveloperSettings
+        {
+            GdbEnabled = true,
+            GdbPort = 2345,
+            GdbStartPaused = true,
+            GdbAllowRemote = true,
+        };
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.True(launch.GdbEnabled);
+        Assert.Equal(2345, launch.GdbPort);
+        Assert.True(launch.GdbStartPaused);
+        Assert.True(launch.GdbAllowRemote);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
     public void Create_NamespacesTheShaderCacheByTitleId()
     {
         XemuLaunchSettings launch = XemuLaunchPlan.Create(

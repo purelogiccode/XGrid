@@ -249,6 +249,25 @@ Choose an accent palette for highlights and controls: **Blue**, **Emerald**,
 **Aqua**, **Violet**, **Amber** or **Crimson**. The dark theme is shared by all
 platforms. **Save settings** persists the choice.
 
+## Developer
+
+The **Developer** tab is off by default. It opens QEMU's gdbstub for homebrew
+XBEs and running titles:
+
+| Control | Effect |
+| --- | --- |
+| **Enable the QEMU gdbstub** | Passes `-gdb tcp:<host>:<port>` to the next power-on. |
+| **Port** | gdbstub TCP port; default `1234`. |
+| **Start the guest paused and wait for a debugger** | Passes `-S`; the guest waits at reset until gdb continues it. |
+| **Allow remote debuggers** | Binds `0.0.0.0` instead of loopback `127.0.0.1`. |
+
+The page shows the stub endpoint, whether the port is listening and whether a
+debugger is attached, and a copyable gdb command. **XBE symbols** reads a
+homebrew XBE's section table and generates the `add-symbol-file` command at the
+executable section's absolute runtime address. See
+[Developer mode and the QEMU gdbstub](developer-mode.md) for the complete gdb,
+Ghidra and IDA workflow.
+
 ## Saving and repairing settings
 
 - **Save settings** writes `settings.json` in the data folder.

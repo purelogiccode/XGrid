@@ -34,6 +34,7 @@
 * **Development**
   * [Building from source](Building-from-Source)
   * [xemu baseline differences](Upstream-Differences)
+  * [Developer mode and gdbstub](Developer-Mode)
   * [Testing](Testing)
   * [Test matrix](Test-Matrix)
   * [Release checklist](Release-Checklist)

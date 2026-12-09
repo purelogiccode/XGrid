@@ -1216,7 +1216,7 @@ core-native Chihiro GD-ROM mounting and CPU clock control stay in §3.7 and
 | HDD manager | Shell + offline FATX writer | L | `[ ]` |
 | Four-console System Link rooms | Shell/lobby | M | `[ ]` |
 | Patch and recommended-settings catalog | Shell + service | M | `[ ]` |
-| Developer mode with gdbstub | Shell + core launch | S-M | `[ ]` |
+| Developer mode with gdbstub | Shell + core launch | S-M | `[x]` |
 | Memory/cheat workbench | Shell (+ optional core freeze) | M | `[ ]` |
 | TAS studio | Shell | M-L | `[ ]` |
 | Cloud save sync | Shell service | M | `[ ]` |
@@ -1357,16 +1357,34 @@ workflow. This is a cheap, high-leverage addition for homebrew developers.
 
 **Work.**
 
-1. [ ] Add a Developer page and launch options: enable the stub, choose the
+1. [x] Add a Developer page and launch options: enable the stub, choose the
    port, start paused and wait for a debugger, and keep the control channel
-   usable while the guest is stopped.
-2. [ ] Add an XBE symbol loader for homebrew builds and document the gdb,
-   Ghidra and IDA commands, including the address layout.
-3. [ ] Show the stub address, connection state and a copyable command in the
-   shell; never expose the stub on a non-loopback interface by default.
-4. [ ] Cover start-paused, attach, detach, resume, save state while stopped and
-   shutdown with a debugger attached.
-5. [ ] Document that the stub is a development tool and is off by default.
+   usable while the guest is stopped. A **Settings → Developer** tab and the
+   headless `--gdb`, `--gdb-port`, `--gdb-wait` and `--gdb-remote` options are
+   in; the shell control channel is independent of the guest CPU.
+2. [x] Add an XBE symbol loader for homebrew builds and document the gdb,
+   Ghidra and IDA commands, including the address layout. The Developer page
+   picks an XBE and a symbol file and generates `add-symbol-file` at the
+   executable section's absolute runtime address; the docs cover gdb, Ghidra
+   and IDA.
+3. [x] Show the stub address, connection state and a copyable command in the
+   shell; never expose the stub on a non-loopback interface by default. The
+   address, listening/attached probe and copy command are in.
+4. [x] Cover start-paused, attach, detach, resume, save state while stopped and
+   shutdown with a debugger attached. Headless attach, reset-vector breakpoint,
+   SIGTRAP, detach and resume are validated; a save state requested with the
+   guest stopped by `-S` completed, and the core stopped while gdb was attached.
+5. [x] Document that the stub is a development tool and is off by default.
+   `docs/guides/developer-mode.md` and the wiki page are in.
+
+**Validated (2026-12-08).** A headless 007 run opened
+`tcp:127.0.0.1:12345`; gdb read `eip=0xfff0`/`cs=0xf000`, detached, and the
+guest resumed to the 20 s capture. A second run set a breakpoint at
+`*0xfffffff0`, received SIGTRAP, detached, and completed the 15 s capture. A
+third run requested a snapshot while `-S` held the guest stopped; the control
+channel accepted it and the core completed it. Powering off returned while gdb
+was attached to `tcp:127.0.0.1:12348`; the debugger itself may keep waiting on
+the closed remote and can be quit.
 
 **Acceptance.** gdb attaches to a running title, sets a breakpoint, resumes and
 detaches without corrupting the session; the shell remains responsive; the stub

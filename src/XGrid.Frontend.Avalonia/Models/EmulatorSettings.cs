@@ -150,6 +150,9 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the Xbox System Link network-play options.</summary>
     public NetplaySettings Netplay { get; set; } = new();
 
+    /// <summary>Gets or sets the developer-only debugger options.</summary>
+    public DeveloperSettings Developer { get; set; } = new();
+
     /// <summary>Gets or sets the accent palette key.</summary>
     public string Accent { get; set; } = "Blue";
 
@@ -387,6 +390,7 @@ public sealed class EmulatorSettings
             Audio = NullSafe.Value(Audio, new AudioSettings()).Clone(),
             Chihiro = NullSafe.Value(Chihiro, new ChihiroSettings()).Clone(),
             Netplay = NullSafe.Value(Netplay, new NetplaySettings()).Clone(),
+            Developer = NullSafe.Value(Developer, new DeveloperSettings()).Clone(),
             LibraryFolders = [.. NullSafe.Value(LibraryFolders, new List<string>())],
             LibraryGridView = LibraryGridView,
             LibraryIconSize = LibraryIconSize,
@@ -470,6 +474,8 @@ public sealed class EmulatorSettings
         Chihiro.Normalize();
         Netplay = NullSafe.Value(Netplay, new NetplaySettings());
         Netplay.Normalize();
+        Developer = NullSafe.Value(Developer, new DeveloperSettings());
+        Developer.Normalize();
         if (string.IsNullOrWhiteSpace(Accent))
         {
             Accent = "Blue";

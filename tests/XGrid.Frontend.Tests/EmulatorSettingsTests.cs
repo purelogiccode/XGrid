@@ -31,6 +31,52 @@ public sealed class EmulatorSettingsTests
         Assert.False(settings.AutoSaveStateOnPause);
         Assert.Equal(0, settings.AutoSaveStateIntervalMinutes);
         Assert.True(settings.StayOpenAfterPowerOff);
+        Assert.False(settings.Developer.GdbEnabled);
+        Assert.Equal(DeveloperSettings.DefaultGdbPort, settings.Developer.GdbPort);
+        Assert.False(settings.Developer.GdbStartPaused);
+        Assert.False(settings.Developer.GdbAllowRemote);
+        Assert.Empty(settings.Developer.SymbolXbePath);
+        Assert.Empty(settings.Developer.SymbolFilePath);
+    }
+
+    [Fact]
+    public void CloneCopiesTheDeveloperOptions()
+    {
+        var settings = new EmulatorSettings
+        {
+            Developer = new DeveloperSettings
+            {
+                GdbEnabled = true,
+                GdbPort = 2345,
+                GdbStartPaused = true,
+                GdbAllowRemote = true,
+                SymbolXbePath = @"C:\build\default.xbe",
+                SymbolFilePath = @"C:\build\app.elf",
+            },
+        };
+
+        EmulatorSettings copy = settings.Clone();
+
+        Assert.True(copy.Developer.GdbEnabled);
+        Assert.Equal(2345, copy.Developer.GdbPort);
+        Assert.True(copy.Developer.GdbStartPaused);
+        Assert.True(copy.Developer.GdbAllowRemote);
+        Assert.Equal(@"C:\build\default.xbe", copy.Developer.SymbolXbePath);
+        Assert.Equal(@"C:\build\app.elf", copy.Developer.SymbolFilePath);
+        Assert.NotSame(settings.Developer, copy.Developer);
+    }
+
+    [Fact]
+    public void NormalizeRepairsAnInvalidGdbPort()
+    {
+        var settings = new EmulatorSettings
+        {
+            Developer = new DeveloperSettings { GdbPort = 0 },
+        };
+
+        settings.Normalize();
+
+        Assert.Equal(DeveloperSettings.DefaultGdbPort, settings.Developer.GdbPort);
     }
 
     [Fact]

@@ -80,10 +80,21 @@ public sealed record LaunchArguments
 
     /// <summary>
     /// Gets the headless elapsed second at which to press the A button once,
-    /// or null to leave the pads neutral. Used to launch a disc from a
-    /// dashboard that shows an unrecognized disc.
+    /// or null to leave the pads neutral.
     /// </summary>
     public int? PressAtSeconds { get; init; }
+
+    /// <summary>Gets a value indicating whether the headless core opens the QEMU gdbstub.</summary>
+    public bool GdbEnabled { get; init; }
+
+    /// <summary>Gets the gdbstub TCP port, or null for the configured/default port.</summary>
+    public int? GdbPort { get; init; }
+
+    /// <summary>Gets a value indicating whether the headless guest starts paused for a debugger.</summary>
+    public bool GdbWait { get; init; }
+
+    /// <summary>Gets a value indicating whether the headless gdbstub may listen on all interfaces.</summary>
+    public bool GdbRemote { get; init; }
 
     /// <summary>Gets the path of the JSON run report to write, or null.</summary>
     public string? SummaryPath { get; init; }
@@ -206,6 +217,10 @@ public sealed record LaunchArguments
           --screenshot <path>         Capture the last frame as a PNG.
           --screenshot-at <seconds>   Capture additional PNGs at comma-separated elapsed seconds.
           --press-at <seconds>        Press A once at this headless elapsed time.
+          --gdb                       Open the QEMU gdbstub (headless).
+          --gdb-port <n>              gdbstub TCP port (default 1234).
+          --gdb-wait                  Start the guest paused for a debugger.
+          --gdb-remote                Listen on all interfaces instead of loopback.
           --summary <path>            Write a JSON run report.
 
         Other:
@@ -357,6 +372,10 @@ public sealed record LaunchArguments
         private string? _screenshotPath;
         private List<int>? _screenshotAtSeconds;
         private int? _pressAtSeconds;
+        private bool _gdbEnabled;
+        private int? _gdbPort;
+        private bool _gdbWait;
+        private bool _gdbRemote;
         private string? _summaryPath;
         private string? _dataDirectory;
         private string? _locale;
@@ -436,6 +455,19 @@ public sealed record LaunchArguments
                     return ReadScreenshotAt(args, ref index, inline);
                 case "--press-at":
                     return ReadPressAt(args, ref index, inline);
+                case "--gdb":
+                    _gdbEnabled = true;
+                    return true;
+                case "--gdb-port":
+                    return ReadGdbPort(args, ref index, inline);
+                case "--gdb-wait":
+                    _gdbEnabled = true;
+                    _gdbWait = true;
+                    return true;
+                case "--gdb-remote":
+                    _gdbEnabled = true;
+                    _gdbRemote = true;
+                    return true;
                 case "--summary":
                     return ReadPath(args, ref index, inline, "--summary", path => _summaryPath = path);
                 case "--data-dir":
@@ -499,14 +531,15 @@ public sealed record LaunchArguments
                             || _guestFrames is not null
                             || _screenshotPath is not null
                             || _screenshotAtSeconds is { Count: > 0 }
+                            || _pressAtSeconds is not null
+                            || _gdbEnabled
+                            || _gdbPort is not null
+                            || _gdbWait
+                            || _gdbRemote
                             || _summaryPath is not null;
             if (_screenshotAtSeconds is { Count: > 0 } && _screenshotPath is null)
             {
                 Errors.Add("--screenshot-at needs --screenshot <path> as the base file name.");
-            }
-            if (_pressAtSeconds is not null && !headless)
-            {
-                Errors.Add("--press-at is only meaningful in a headless run.");
             }
             long? frames = _frames;
             if (_benchmark && frames is null && _seconds is null
@@ -534,6 +567,10 @@ public sealed record LaunchArguments
                 ScreenshotPath = _screenshotPath,
                 ScreenshotAtSeconds = _screenshotAtSeconds ?? [],
                 PressAtSeconds = _pressAtSeconds,
+                GdbEnabled = _gdbEnabled,
+                GdbPort = _gdbPort,
+                GdbWait = _gdbWait,
+                GdbRemote = _gdbRemote,
                 SummaryPath = _summaryPath,
                 DataDirectory = _dataDirectory,
                 Locale = _locale,
@@ -703,6 +740,25 @@ public sealed record LaunchArguments
             }
 
             _pressAtSeconds = seconds;
+            return true;
+        }
+
+        private bool ReadGdbPort(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--gdb-port", out string value))
+            {
+                return true;
+            }
+
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port)
+                || port is < 1 or > 65535)
+            {
+                Errors.Add($"--gdb-port needs a whole number from 1 to 65535, not '{value}'.");
+                return true;
+            }
+
+            _gdbPort = port;
+            _gdbEnabled = true;
             return true;
         }
 

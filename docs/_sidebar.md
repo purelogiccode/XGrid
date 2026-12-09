@@ -26,6 +26,7 @@
   - [Sega Chihiro](guides/chihiro.md)
   - [Chihiro controls](guides/chihiro-controls.md)
   - [Command line and headless](guides/headless.md)
+  - [Developer mode and gdbstub](guides/developer-mode.md)
   - [Logs and diagnostics](guides/diagnostics.md)
   - [Accessibility](guides/accessibility.md)
   - [Supporting XGrid](guides/donations.md)

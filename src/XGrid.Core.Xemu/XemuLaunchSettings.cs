@@ -70,6 +70,9 @@ public sealed record XemuLaunchSettings
     /// <summary>The Sega Chihiro machine key.</summary>
     public const string MachineChihiro = "chihiro";
 
+    /// <summary>The default QEMU gdbstub TCP port.</summary>
+    public const int DefaultGdbPort = 1234;
+
     /// <summary>Gets a value indicating whether this launch boots a Chihiro.</summary>
     public bool IsChihiro => string.Equals(Machine, MachineChihiro, StringComparison.Ordinal);
 
@@ -186,6 +189,27 @@ public sealed record XemuLaunchSettings
 
     /// <summary>Gets the initial window height in physical pixels.</summary>
     public int WindowHeight { get; init; } = 480;
+
+    /// <summary>
+    /// Gets a value indicating whether the core opens the QEMU gdbstub for
+    /// this launch. Off by default.
+    /// </summary>
+    public bool GdbEnabled { get; init; }
+
+    /// <summary>Gets the TCP port the gdbstub listens on.</summary>
+    public int GdbPort { get; init; } = DefaultGdbPort;
+
+    /// <summary>
+    /// Gets a value indicating whether the guest starts paused and waits for
+    /// a debugger to continue it.
+    /// </summary>
+    public bool GdbStartPaused { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the gdbstub may listen on non-loopback
+    /// interfaces. Off by default.
+    /// </summary>
+    public bool GdbAllowRemote { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the core waits for vertical sync.
@@ -536,6 +560,11 @@ public sealed record XemuLaunchSettings
         if (WindowWidth < 64 || WindowHeight < 64)
         {
             errors.Add($"The window must be at least 64x64 pixels (got {WindowWidth}x{WindowHeight}).");
+        }
+
+        if (GdbEnabled && (GdbPort is < 1 or > 65535))
+        {
+            errors.Add($"The gdbstub port must be 1 to 65535, not {GdbPort}.");
         }
 
         if (NetplayEnabled)

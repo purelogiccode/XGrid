@@ -7,6 +7,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Avalonia.Input;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
@@ -15,6 +16,7 @@ using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
 using XGrid.Localization;
+using XGrid.Xbe;
 using XGrid.XboxFs;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
@@ -588,6 +590,210 @@ public sealed partial class SettingsViewModel : PageViewModel
     private int _ramMb = 64;
 
     [ObservableProperty]
+    private bool _gdbEnabled;
+
+    [ObservableProperty]
+    private int _gdbPort = DeveloperSettings.DefaultGdbPort;
+
+    [ObservableProperty]
+    private bool _gdbStartPaused;
+
+    [ObservableProperty]
+    private bool _gdbAllowRemote;
+
+    [ObservableProperty]
+    private string _symbolXbePath = string.Empty;
+
+    [ObservableProperty]
+    private string _symbolFilePath = string.Empty;
+
+    [ObservableProperty]
+    private string _symbolStatusText = "Choose an XBE and a symbol file.";
+
+    [ObservableProperty]
+    private string _symbolScript = string.Empty;
+
+    [ObservableProperty]
+    private string _gdbConnectionState = "Core is not running.";
+
+    private readonly DispatcherTimer _gdbStatusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    /// <summary>Gets the bind address shown in the Developer settings.</summary>
+    public string GdbBindAddress => GdbAllowRemote ? "0.0.0.0" : "127.0.0.1";
+
+    /// <summary>Gets the stub endpoint shown in the Developer settings.</summary>
+    public string GdbEndpoint => GdbBindAddress + ":" + GdbPort.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Gets the configured stub status.</summary>
+    public string GdbStatusText => !GdbEnabled
+        ? "Disabled. The core does not open a debugger port."
+        : $"Configured for {GdbEndpoint}. {GdbConnectionState}";
+
+    /// <summary>Gets the gdb command that connects to the configured stub.</summary>
+    public string GdbCommand => "gdb -ex \"target remote "
+        + (GdbAllowRemote ? "<this-host>" : "127.0.0.1")
+        + ":" + GdbPort.ToString(CultureInfo.InvariantCulture) + "\"";
+
+    /// <summary>Gets the loopback or remote-access warning.</summary>
+    public string GdbRemoteNote => GdbAllowRemote
+        ? "Remote access is enabled. The stub is reachable from the local network; use it only on a trusted network."
+        : "Loopback only. Enable remote access only when a debugger on another machine needs it.";
+
+    partial void OnGdbEnabledChanged(bool value)
+    {
+        _ = value;
+        NotifyGdbTextChanged();
+    }
+
+    partial void OnGdbPortChanged(int value)
+    {
+        _ = value;
+        NotifyGdbTextChanged();
+        if (SymbolXbePath.Length > 0 && SymbolFilePath.Length > 0)
+        {
+            BuildSymbolScript();
+        }
+    }
+
+    partial void OnGdbStartPausedChanged(bool value)
+    {
+        _ = value;
+        NotifyGdbTextChanged();
+    }
+
+    partial void OnGdbAllowRemoteChanged(bool value)
+    {
+        _ = value;
+        NotifyGdbTextChanged();
+    }
+
+    partial void OnGdbConnectionStateChanged(string value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(GdbStatusText));
+    }
+
+    private void NotifyGdbTextChanged()
+    {
+        OnPropertyChanged(nameof(GdbBindAddress));
+        OnPropertyChanged(nameof(GdbEndpoint));
+        OnPropertyChanged(nameof(GdbStatusText));
+        OnPropertyChanged(nameof(GdbCommand));
+        OnPropertyChanged(nameof(GdbRemoteNote));
+        RefreshGdbConnectionState();
+    }
+
+    private void RefreshGdbConnectionState()
+    {
+        if (!GdbEnabled)
+        {
+            GdbConnectionState = "Core is not running.";
+            return;
+        }
+
+        if (!Shell.IsRunning)
+        {
+            GdbConnectionState = "Core is not running.";
+            return;
+        }
+
+        GdbConnectionState = GdbStubProbe.Probe(GdbPort) switch
+        {
+            GdbStubState.Attached => "Debugger attached.",
+            GdbStubState.Listening => "Listening; no debugger attached.",
+            _ => "Core is starting or the port is closed.",
+        };
+    }
+
+    /// <summary>Reads the selected XBE and builds the symbol-loading script.</summary>
+    [RelayCommand]
+    private void BuildSymbolScript()
+    {
+        SymbolScript = string.Empty;
+        if (string.IsNullOrWhiteSpace(SymbolXbePath))
+        {
+            SymbolStatusText = "Choose an XBE file.";
+            return;
+        }
+
+        XbeSymbolLayout layout;
+        try
+        {
+            layout = XbeSymbolLayout.Load(SymbolXbePath);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidDataException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            SymbolStatusText = "The XBE could not be read: " + exception.Message;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(SymbolFilePath))
+        {
+            SymbolStatusText = layout.Describe() + " Choose the symbol file.";
+            return;
+        }
+
+        if (!File.Exists(SymbolFilePath))
+        {
+            SymbolStatusText = layout.Describe() + " The symbol file does not exist.";
+            return;
+        }
+
+        SymbolScript = layout.CreateGdbScript(SymbolFilePath, "127.0.0.1", GdbPort);
+        SymbolStatusText = layout.Describe() + " The script targets 127.0.0.1:"
+            + GdbPort.ToString(CultureInfo.InvariantCulture) + ".";
+    }
+
+    /// <summary>Picks the XBE whose section addresses feed the gdb script.</summary>
+    [RelayCommand]
+    private async Task BrowseSymbolXbeAsync()
+    {
+        string? path = await Shell.Dialogs.PickFileAsync(
+            "Choose the XBE to map",
+            FileDialogService.XbeTypes);
+        if (path is null)
+        {
+            return;
+        }
+
+        SymbolXbePath = path;
+        BuildSymbolScript();
+    }
+
+    /// <summary>Picks the symbol file from the same build as the XBE.</summary>
+    [RelayCommand]
+    private async Task BrowseSymbolFileAsync()
+    {
+        string? path = await Shell.Dialogs.PickFileAsync(
+            "Choose the homebrew build's symbol file",
+            FileDialogService.SymbolTypes);
+        if (path is null)
+        {
+            return;
+        }
+
+        SymbolFilePath = path;
+        BuildSymbolScript();
+    }
+
+    /// <summary>Copies the generated gdb script to the clipboard.</summary>
+    [RelayCommand]
+    private async Task CopySymbolScriptAsync()
+    {
+        if (SymbolScript.Length == 0)
+        {
+            return;
+        }
+
+        await Shell.Dialogs.CopyTextAsync(SymbolScript);
+        SymbolStatusText = "Symbol script copied to the clipboard.";
+    }
+
+    [ObservableProperty]
     private bool _powerOnAtStartup;
 
     [ObservableProperty]
@@ -861,6 +1067,15 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         LoadFrom(shell.Config);
         TitleOverrides.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTitleOverrides));
+        _gdbStatusTimer.Tick += (_, _) =>
+        {
+            if (IsActive)
+            {
+                RefreshGdbConnectionState();
+            }
+        };
+        _gdbStatusTimer.Start();
+        BuildSymbolScript();
     }
 
     /// <summary>Gets the guest RAM choices.</summary>
@@ -1341,6 +1556,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         RefreshControllers();
         UpdateShaderCacheText();
+        RefreshGdbConnectionState();
+        BuildSymbolScript();
     }
 
     /// <summary>Re-enumerates the controllers the active host backend can see.</summary>
@@ -1454,6 +1671,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             option => string.Equals(option.Key, settings.Chihiro.BoardType, StringComparison.Ordinal))
             ?? ChihiroBoardTypeOptions[0];
         RamMb = settings.RamMb;
+        GdbEnabled = settings.Developer.GdbEnabled;
+        GdbPort = settings.Developer.GdbPort;
+        GdbStartPaused = settings.Developer.GdbStartPaused;
+        GdbAllowRemote = settings.Developer.GdbAllowRemote;
+        SymbolXbePath = settings.Developer.SymbolXbePath;
+        SymbolFilePath = settings.Developer.SymbolFilePath;
         LoadInput(settings.Input);
 
         // The core binary decides which renderers can be offered, so capabilities
@@ -1622,6 +1845,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     [RelayCommand]
     private void Save()
     {
+        GdbPort = Math.Clamp(GdbPort, DeveloperSettings.MinGdbPort, DeveloperSettings.MaxGdbPort);
         ChihiroP2AimSpeed = Math.Clamp(ChihiroP2AimSpeed, 0, 400);
         ChihiroWheelWeight = Math.Clamp(ChihiroWheelWeight, 0, 100);
         ChihiroWheelAutocenterStrength = Math.Clamp(ChihiroWheelAutocenterStrength, 0, 100);
@@ -1681,6 +1905,15 @@ public sealed partial class SettingsViewModel : PageViewModel
                 PointerP2 = SelectedChihiroPointerP2?.Key ?? string.Empty,
             },
             RamMb = RamMb,
+            Developer = new DeveloperSettings
+            {
+                GdbEnabled = GdbEnabled,
+                GdbPort = GdbPort,
+                GdbStartPaused = GdbStartPaused,
+                GdbAllowRemote = GdbAllowRemote,
+                SymbolXbePath = SymbolXbePath,
+                SymbolFilePath = SymbolFilePath,
+            },
             Input = BuildInputSettings(),
             Graphics = BuildGraphicsSettings(),
             Recording = new RecordingSettings

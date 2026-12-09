@@ -55,6 +55,15 @@ public sealed class SettingsStoreTests : IDisposable
             ResumeStateOnStart = true,
             AutoSaveStateOnPause = true,
             AutoSaveStateIntervalMinutes = 20,
+            Developer = new DeveloperSettings
+            {
+                GdbEnabled = true,
+                GdbPort = 2345,
+                GdbStartPaused = true,
+                GdbAllowRemote = true,
+                SymbolXbePath = Path.Combine(_directory, "app.xbe"),
+                SymbolFilePath = Path.Combine(_directory, "app.elf"),
+            },
             Audio = new AudioSettings
             {
                 Backend = AudioBackends.Wav,
@@ -78,6 +87,12 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(loaded.ResumeStateOnStart);
         Assert.True(loaded.AutoSaveStateOnPause);
         Assert.Equal(20, loaded.AutoSaveStateIntervalMinutes);
+        Assert.True(loaded.Developer.GdbEnabled);
+        Assert.Equal(2345, loaded.Developer.GdbPort);
+        Assert.True(loaded.Developer.GdbStartPaused);
+        Assert.True(loaded.Developer.GdbAllowRemote);
+        Assert.Equal(Path.Combine(_directory, "app.xbe"), loaded.Developer.SymbolXbePath);
+        Assert.Equal(Path.Combine(_directory, "app.elf"), loaded.Developer.SymbolFilePath);
         Assert.Equal(AudioBackends.Wav, loaded.Audio.Backend);
         Assert.Equal("test-device", loaded.Audio.Device);
     }

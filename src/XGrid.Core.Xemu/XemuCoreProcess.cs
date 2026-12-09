@@ -132,6 +132,19 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add("present.sink-mode=1");
         }
 
+        if (settings.GdbEnabled)
+        {
+            string host = settings.GdbAllowRemote ? "0.0.0.0" : "127.0.0.1";
+            arguments.Add("-gdb");
+            arguments.Add(
+                "tcp:" + host + ":"
+                + settings.GdbPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (settings.GdbStartPaused)
+            {
+                arguments.Add("-S");
+            }
+        }
+
         if (!string.Equals(settings.PresentMode, "auto", StringComparison.Ordinal))
         {
             arguments.Add("-xgrid-config");

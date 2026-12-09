@@ -110,6 +110,11 @@ public static class HeadlessRunner
             InputSinkName = options.PressAtSeconds is not null && XemuInputSink.IsSupported
                 ? XemuInputSink.CreateName()
                 : string.Empty,
+            GdbEnabled = options.GdbEnabled || settings.Developer.GdbEnabled,
+            GdbPort = options.GdbPort
+                ?? settings.Developer.GdbPort,
+            GdbStartPaused = options.GdbWait || settings.Developer.GdbStartPaused,
+            GdbAllowRemote = options.GdbRemote || settings.Developer.GdbAllowRemote,
             VSync = false,
             FullscreenOnStartup = false,
             FullscreenExclusive = false,
@@ -334,7 +339,7 @@ public static class HeadlessRunner
                     break;
                 }
 
-                if (!pressSent && options.PressAtSeconds is int pressAt
+                if (!pressSent && options.PressAtSeconds is { } pressAt
                     && clock.Elapsed.TotalSeconds >= pressAt)
                 {
                     pressSent = true;
