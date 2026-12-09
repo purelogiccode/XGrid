@@ -63,7 +63,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs select the counters-only sink, so benchmarks publish only the header. The multi-slot Vulkan readback ring, the GL capture framebuffer/PBO ring, the capture timings, the benchmark script and the win-x64 reference baseline are in; screenshots and recordings use the rings. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
-| Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux X11, core SDL on Wayland/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
+| Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
 | Compatibility | 954-title render gallery: **933 render / 21 not render**, 5,792 proof images including 3,821 second-pass frames. Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
@@ -85,9 +85,9 @@ regression suite for that refresh.
 - [x] Library scan of ISO/XISO, CHD, CCI, ZAR and XBE with title parsing,
       multiple roots, recently played, optional online cover catalog, local
       covers and multi-disc `.m3u` playlists.
-- [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux X11;
-      core SDL input on Wayland and macOS) with capture, dead zones and trigger
-      thresholds; controller assignment for players 1-4.
+- [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux and
+      macOS) with capture, dead zones and trigger thresholds; controller
+      assignment for players 1-4.
 - [x] Per-title overrides (memory, renderer, texture filtering, presentation
       filter) keyed by title ID or path.
 - [x] Pause, resume, single-frame stepping and 4x fast-forward.
@@ -148,9 +148,9 @@ regression suite for that refresh.
 - [x] ISO/XISO, compressed CHD, CCI and entry-form ZAR discs; XDVDFS synthesis
       for file-tree ZArchive discs.
 - [x] `win-x64` frontend archive carries the core under `core/xgrid/`.
-- [x] Package gate: licenses, archive contents, checksums, manifest and CLI
-      smoke verified for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64` and
-      `osx-arm64`.
+- [x] Package gate: licenses, archive contents, checksums and manifest verified
+      for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64` and `osx-arm64`;
+      the Windows and macOS CLI smoke and the Linux AppImage smoke pass.
 - [x] Unsigned archives with documented SmartScreen/Gatekeeper behavior.
 - [x] Dependency license texts in `licenses/`; ABI, version and upstream-commit
       baseline check; GPL-2.0-or-later license set and third-party notices.
@@ -174,7 +174,10 @@ recorded here so the remaining work is not confused with them.
 - [x] GL context helper is embed-safe and does not exit the host (2.9).
 - [x] Dead picture paths removed; core-drawn overlays restored (2.10).
 - [x] Tree-level provenance gate added (2.11).
-- [x] Docs that described removed code corrected (2.12).
+- [~] Docs that described removed code corrected; stale in-process references
+      remain in `docs/index.md`, the performance and configuration guides, the
+      wiki FAQ/display pages and the Settings patch hint, and the input
+      guide/compatibility page still describe macOS core-SDL input.
 - [x] Vulkan letterbox bars no longer show a clamped edge or the blit
       triangle's hypotenuse; the overlay stays inside the picture.
 
@@ -294,15 +297,19 @@ the core has no native host ABI.
    session. Remove the shell's in-process host, the hosting setting, the UI
    choice and the DLL build/package. Record the chosen host in the launch plan
    and logs.
-2. [x] **Feature parity.** Exercise every command over the control channel:
-   snapshots, disc load/eject, XMU, recording, replay, input recording, guest
+2. [~] **Feature parity.** Exercise every command over the control channel:
+   snapshots, disc load/eject, XMU, recording, input recording/replay, guest
    memory, presentation, fullscreen, screenshots, statistics, events and CONFIG.
-   `scripts/remote-control-check.ps1 -Relaunch` covers the repeated
-   start/stop/start test; the crash path stays in `crash-report-check.ps1`.
+   The repeated start/stop/start part is covered by
+   `scripts/remote-control-check.ps1 -Relaunch`; that script still sends the
+   removed video `REPLAY` commands and does not exercise live XMU
+   attach/detach/path, so the full green run remains. The crash path stays in
+   `crash-report-check.ps1`.
 3. **Supervisor.** One `XemuCoreProcess` owns the child: job-object kill on
    shell exit, startup handshake with timeout, port/token cleanup, log capture,
-   graceful `STOP`, crash detection and safe-mode offer. No orphaned core
-   process after a shell crash.
+   graceful `STOP`, crash detection and safe-mode offer. The Windows job object
+   prevents an orphaned core after a shell crash; the POSIX path relies on the
+   normal stop path.
 4. **Guest memory.** Keep the chunked `MEMORY` command as the contract. If the
    per-title patch engine or tools need lower latency, add a validated
    shared-memory window with the same range checks, not a DLL.
@@ -375,9 +382,10 @@ it; OpenGL is the compatibility fallback.
 **Current state.** `config_spec.yml` defaults to `OPENGL` and
 `GraphicsSettings.Renderer` defaults to `OpenGL`. `AUTO` resolves to Vulkan when
 the core manifest lists it and the last Vulkan launch for the host did not fail;
-the resolved choice is persisted in `renderer-state.json` and the shell logs the
-reason when AUTO stays on OpenGL. A failed device still restarts with OpenGL.
-B11 (MoltenVK sampler cap) and B12 (Linux/macOS anchors) are still open.
+the failure marker and reason are persisted in `renderer-state.json`, and AUTO
+recomputes the choice from them. The shell logs the reason when AUTO stays on
+OpenGL. A failed device still restarts with OpenGL. B11 (MoltenVK sampler cap)
+and B12 (Linux/macOS anchors) are still open.
 
 **Status:** `[~]` auto selection and persistence are in; the default switch and
 the matrix remain.
@@ -387,13 +395,13 @@ the matrix remain.
 1. Close B11 and B12.
 2. [x] Add `renderer = auto`: select Vulkan when the manifest lists it and the
    last Vulkan launch for that host succeeded; otherwise OpenGL. Persist the
-   decision and the reason.
+   Vulkan failure marker and the reason; AUTO recomputes the choice.
 3. Record a ten-title matrix on Windows x64, Linux x64 and macOS arm64:
    boot/2D, 3D, screenshots, save state, recording, disc swap and exit.
 4. Change the defaults in the core config, the shell settings and the settings
    UI. Keep OpenGL as an explicit choice and as the fallback.
-5. [x] Emit one `renderer` event and one toast when the fallback happens, with
-   the core log tail; the shell records the reason for the next AUTO decision.
+5. [x] Emit one `renderer` event and one toast when the fallback happens; the
+   shell records the core's fallback message for the next AUTO decision.
 
 **Acceptance.** A fresh install uses Vulkan on a capable host; an unsupported
 device falls back once with a clear event; the matrix passes; GL/Vulkan parity
@@ -536,16 +544,18 @@ DirectSound are unchanged; the soak passes. Effort **M**; risk **medium**.
 **Current state.** `xgrid_record_add_frame()` copies each due frame into a
 bounded queue; one worker runs x264 or JPEG encoding and the container writes.
 The render thread never waits for the encoder. The queue depth and dropped
-frames are in `STATS`. The capture ring from §3.2 feeds the queue without a
-per-frame target allocation; the hardware encoder path remains.
+frames are in `STATS`. The capture ring from §3.2 reuses the GPU capture target,
+but the synchronous read API still returns a freshly allocated CPU buffer and
+waits for the copy on each sampled frame; the hardware encoder path remains.
 
 **Work.**
 
 1. [x] Add a bounded encode queue and one worker thread. Move H.264/JPEG
    encoding and container writes off the render thread, preserve timestamps and
    order, drain on stop and expose queue depth/dropped frames in `STATS`.
-2. [x] Use the capture ring from §3.2 so a recording does not allocate or wait
-   per frame. The queue and the ring are in.
+2. [~] Use the capture ring from §3.2 so a recording does not allocate or wait
+   per frame. The queue and GPU ring are in, but the synchronous readback still
+   allocates a CPU buffer and waits per sampled frame.
 3. Phase 2: hardware H.264/AV1 through NVENC, AMF, QSV or VideoToolbox behind a
    runtime probe, with x264/AVI fallback and SDR tone-mapping for captures.
 4. Tests: container tests cover the muxers; `recording-audio-check.ps1` covers
@@ -584,10 +594,10 @@ with recorded reasons. PGO remains an optional release experiment.
    touched `ui/xemu*` files, with an accepted-findings baseline.
 5. [x] Add native coverage (`llvm-cov`/gcov) for the native unit tests; report
    first, gate later.
-6. [x] Add LTO release builds, an optional PGO profile and the fixed-scene
-   benchmark gate from §3.2. LTO is built and tested nightly, and the
-   `native-benchmark` job applies the win-x64 baseline. PGO remains an optional
-   experiment.
+6. [x] Add LTO release builds and the fixed-scene benchmark gate from §3.2.
+   LTO is built and tested nightly, and the `native-benchmark` job applies the
+   win-x64 baseline. PGO remains an optional experiment; no profile pipeline is
+   implemented.
 
 **Acceptance.** The sanitizer jobs are green on the native suite; CodeQL is
 clean for first-party paths; format/tidy have a recorded baseline; LTO builds
@@ -761,8 +771,8 @@ and the core opens its own top-level game window with its own swapchain.
 - [~] macOS uses the same separate window. MoltenVK presents VGA/2D, fan draws
       are triangle lists and texture swizzles use the pixel-shader fallback, but
       the 96-sampler cap keeps the product on OpenGL for 3D. B11 closes this.
-- [x] Fullscreen and focus shortcuts target the game window; F11, Alt+Enter, F8
-      and Esc work from either window.
+- [x] Fullscreen and focus shortcuts target the game window; F11, F8 and Esc
+      work from either window, while Alt+Enter is handled by the game window.
 - [x] Audio selection reaches the running core through `AUDIO`.
 - [x] Shell pad input and rumble with the separate window; the physical rumble
       check remains in §4.7.
@@ -847,8 +857,9 @@ portability gaps and the deterministic parity scene pass.
 
 - [x] `wasapi` driver on `IMMDeviceEnumerator`, `IAudioClient` and
       `IAudioRenderClient`, with shared and opt-in exclusive mode.
-- [x] Shared mode accepts the core's 48 kHz S16 stereo mix; exclusive falls
-      back on unsupported format, disallowed mode or period mismatch.
+- [~] Shared mode accepts the core's 48 kHz S16 stereo mix; exclusive falls
+      back on unsupported format or disallowed mode. Period-mismatch fallback
+      remains.
 - [x] Register the driver, add it to the `-audio-drivers` probe, and put it
       before DirectSound in the priority list.
 - [x] Select endpoints by endpoint ID; enumerate friendly names; refresh and
@@ -871,9 +882,8 @@ portability gaps and the deterministic parity scene pass.
 
 #### Cross-platform shell pad input
 
-- [x] XInput on Windows and SDL3 on Linux X11 behind one shell host-pad
-      interface; stable IDs, friendly names and hot-plug. Wayland and macOS use
-      the core's SDL input.
+- [x] XInput on Windows and SDL3 on Linux/macOS behind one shell host-pad
+      interface; stable IDs, friendly names and hot-plug.
 - [x] Select exactly one input path per launch: shell pads when the input sink
       is active, SDL pads for Chihiro and hosts without the sink.
 - [ ] Test players 1-4, keyboard merge, rumble, disconnect/reconnect and a
@@ -1096,8 +1106,8 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
       their warnings.
 - [x] `xemu_upstream_report.py --check`, `host_include_check.py`,
       `core-baseline.ps1`, `package-verify.ps1` and `git-audit.ps1` are green in
-      the same run. `scripts/release-gates.ps1` runs the set in order and fails
-      on the first reported problem; the win-x64 tree passes.
+      the same run. `scripts/release-gates.ps1` runs the set in order and
+      reports every failing gate; the win-x64 tree passes.
 
 ### 6.6 Native hardening and performance gates
 
@@ -1320,8 +1330,9 @@ raw Ethernet frames.
    lobby contract supports it.
 4. [ ] Cover four peers over loopback, one peer leaving and rejoining, and a
    relay-only run.
-5. [ ] Keep three- and four-cabinet Chihiro links on LAN/direct until the
-   cabinet relay is extended; document the difference.
+5. [x] Keep three- and four-cabinet Chihiro links on LAN/direct until the
+   cabinet relay is extended; document the difference. The direct cabinet-link
+   settings support 2-4 cabinets, and the network-play guide records the limit.
 
 **Acceptance.** Four XGrid consoles join one System Link session and a
 four-console title sees all of them; a two-console room still works; the relay
