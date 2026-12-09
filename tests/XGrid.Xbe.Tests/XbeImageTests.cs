@@ -159,7 +159,13 @@ public sealed class XbeImageTests
         var xbe = XbeImage.Load(image);
 
         XbeSymbolLayout layout = XbeSymbolLayout.FromImage(xbe);
-        string script = layout.CreateGdbScript(@"C:\symbols\app.elf");
+        string symbolPath = OperatingSystem.IsWindows()
+            ? @"C:\symbols\app.elf"
+            : "/symbols/app.elf";
+        string expectedSymbolPath = OperatingSystem.IsWindows()
+            ? "C:/symbols/app.elf"
+            : "/symbols/app.elf";
+        string script = layout.CreateGdbScript(symbolPath);
 
         Assert.Equal(0x00010000u, layout.ImageBase);
         Assert.Equal(entry, layout.EntryPoint);
@@ -167,7 +173,7 @@ public sealed class XbeImageTests
         Assert.Equal(0x00011000u, layout.Text.RuntimeAddress);
         Assert.Contains("target remote 127.0.0.1:1234", script, StringComparison.Ordinal);
         Assert.Contains(
-            "add-symbol-file \"C:/symbols/app.elf\" 0x00011000",
+            $"add-symbol-file \"{expectedSymbolPath}\" 0x00011000",
             script,
             StringComparison.Ordinal);
         Assert.Contains("entry point 0x", script, StringComparison.Ordinal);
