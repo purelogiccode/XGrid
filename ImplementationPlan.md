@@ -680,10 +680,13 @@ per-user Windows installers and the Apple Silicon DMG.
       expose a readable `default.xbe`. The dashboard shows **“Tray: Game”** and
       **“Disk: N/A”**; pressing A on all shell pads at 15s and 22s does not
       launch Arx. The 5838 kernel, the 4627 debug BIOS and the user’s second
-      HDD also leave Arx on the dashboard. The remaining suspect is the
-      EvolutionX dashboard’s disc launcher, not the CHD or kernel version.
-      Next: try a different dashboard (UnleashX/EvolutionX 2.5 installed on
-      the HDD) or a direct XBE path.
+      HDD also leave Arx on the dashboard. The 5838 image is a 256 KB 1.6
+      kernel while the scan uses MCPX 1.0, and the 5713/5530/5101 images are
+      also 256 KB rather than the 1 MiB 1.4 BIOS, so the firmware result is
+      inconclusive. The remaining suspect is the EvolutionX dashboard’s disc
+      launcher, not the CHD. Next: a different dashboard (UnleashX/EvolutionX
+      2.5 installed on the HDD), a full matching 1.4/1.6 BIOS and MCPX image,
+      or a direct XBE path.
 - [ ] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) asserts
       at `nv2a/pgraph/gl/texture.c:252` when `texture_vram_offset + length`
       passes the VRAM region; Pro Fishing Challenge asserts on an illegal DSP
