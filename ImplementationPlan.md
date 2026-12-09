@@ -13,12 +13,13 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > published: **933 render, 21 not render**, 5,792 proof images including the
 > second pass. The next cycle turns that gallery into a release regression
 > gate, fixes the two core crashes, re-tests the 12 dashboard results with a
-> real disc launch, classifies the 7 black titles against upstream and adds a
-> curated playability matrix. In parallel: the xemu 0.8.140 review and SDL3
-> 3.4.22, the remaining ARM64/macOS matrices, installer signing/notarization
-> and HDR colour calibration. Vulkan-default stays blocked on B11/B12; rewind
-> remains deferred by product decision. Texture packs, core-native Chihiro
-> GD-ROM and hardware encode wait on their prerequisites.
+> different dashboard, a matching BIOS/MCPX image or a direct XBE path,
+> classifies the 7 black titles against upstream and adds a curated playability
+> matrix. In parallel: the xemu 0.8.140 lineage rebase and
+> the dsp56300/libchdr evaluation, the remaining ARM64/macOS matrices, installer
+> signing/notarization and HDR colour calibration. Vulkan-default stays blocked
+> on B11/B12; rewind remains deferred by product decision. Texture packs,
+> core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
 
 ## 0. How the product is put together
 
@@ -60,18 +61,19 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
 | Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, the DLL build/packaging and the flat exports are gone, and the core has no native host ABI. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
-| Capture | Headless runs always publish full pixels even when the runner only reads the 32-byte counter. The counter-only sink, the persistent Vulkan readback buffer, the capture timings, the benchmark script and the win-x64 reference baseline are in; the GL/multi-slot ring remains. |
+| Capture | Headless runs select the counters-only sink, so benchmarks publish only the header. The multi-slot Vulkan readback ring, the GL capture framebuffer/PBO ring, the capture timings, the benchmark script and the win-x64 reference baseline are in; screenshots and recordings use the rings. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
-| Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
+| Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux X11, core SDL on Wayland/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
 | Compatibility | 954-title render gallery: **933 render / 21 not render**, 5,792 proof images including 3,821 second-pass frames. Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. Windows signing/notarization and CI parity remain. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). Upstream **v0.8.140**
-is available (`04ff7fb4a750`); the next review is a deliberate rebase plus the
-dsp56300 1.0.0, SDL3 3.4.22 and libchdr refresh tracked in §3.9. The render
-gallery is the regression suite for that refresh.
+is available (`04ff7fb4a750`). The 0.8.140 source review is complete and SDL3 is
+on 3.4.22; the remaining upstream work is the deliberate lineage rebase plus the
+dsp56300 1.0.0 and libchdr evaluation tracked in §3.9. The render gallery is the
+regression suite for that refresh.
 
 ## 1. Shipped
 
@@ -80,12 +82,12 @@ gallery is the regression suite for that refresh.
 - [x] Avalonia desktop shell: Game, Library, Settings, Memory cards, Activity
       and About; dark theme with accent palettes, menu, toolbar, log dock,
       status bar and toasts.
-- [x] Library scan of ISO/CHD/ZAR/XBE with title parsing, multiple roots,
-      recently played, optional online cover catalog, local covers and
-      multi-disc `.m3u` playlists.
-- [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux and
-      macOS) with capture, dead zones and trigger thresholds; controller
-      assignment for players 1-4.
+- [x] Library scan of ISO/XISO, CHD, CCI, ZAR and XBE with title parsing,
+      multiple roots, recently played, optional online cover catalog, local
+      covers and multi-disc `.m3u` playlists.
+- [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux X11;
+      core SDL input on Wayland and macOS) with capture, dead zones and trigger
+      thresholds; controller assignment for players 1-4.
 - [x] Per-title overrides (memory, renderer, texture filtering, presentation
       filter) keyed by title ID or path.
 - [x] Pause, resume, single-frame stepping and 4x fast-forward.
@@ -93,8 +95,8 @@ gallery is the regression suite for that refresh.
       and F8 saves a core-side screenshot.
 - [x] Command-line launch switches, settings overrides, `--autostart`,
       `-fullscreen`, `--benchmark` and headless runs with console/JSON reports.
-- [x] Disc swap and eject in both hosting modes; core-side screenshots in both
-      modes; dedicated Screenshots page.
+- [x] Disc swap and eject through the control channel; core-side screenshots;
+      dedicated Screenshots page.
 - [x] First-run wizard, shortcut sheet and tooltips on every interactive
       control.
 - [x] Serilog rolling logs, warning/error bug reports with environment and
@@ -132,8 +134,8 @@ gallery is the regression suite for that refresh.
       through the command dispatcher or the control channel, a 1 MiB transfer
       limit and range validation.
 - [x] Per-title patch engine: user JSON patch files keyed by XBE title ID and
-      certificate version, applied once through the guest memory API in either
-      hosting mode.
+      certificate version, applied once through the guest memory API over the
+      separate-process control channel.
 - [x] Core-side recording and recording audio muxing.
 - [x] Input recording and replay: four-pad `XGDI` stream with virtual-time
       offsets and guest frames in `.xgin` files.
@@ -329,9 +331,9 @@ timings, the benchmark script and the win-x64 reference baseline are in.
 
 **Current state.**
 
-- `HeadlessRunner` always sets a display sink name, and `ui/xemu.c` publishes
-  full pixels. The runner reads only the 32-byte header with
-  `TryReadCounter()`.
+- `HeadlessRunner` sets a display sink name and selects the counters-only sink,
+  so `ui/xemu.c` publishes only the 32-byte header. The runner reads that header
+  with `TryReadCounter()`; full pixels are published only on the pixel path.
 - `xgrid_display_publish_rgba()` converts RGBA to BGRA pixel by pixel.
 - Vulkan `read_display_pixels()` uses a three-slot ring of host-visible
   buffers, command buffers and fences; GL `RenderFramebufferToRgb()` reuses one
@@ -869,8 +871,9 @@ portability gaps and the deterministic parity scene pass.
 
 #### Cross-platform shell pad input
 
-- [x] XInput on Windows and SDL3 on Linux/macOS behind one host-pad interface;
-      stable IDs, friendly names and hot-plug.
+- [x] XInput on Windows and SDL3 on Linux X11 behind one shell host-pad
+      interface; stable IDs, friendly names and hot-plug. Wayland and macOS use
+      the core's SDL input.
 - [x] Select exactly one input path per launch: shell pads when the input sink
       is active, SDL pads for Chihiro and hosts without the sink.
 - [ ] Test players 1-4, keyboard merge, rumble, disconnect/reconnect and a
@@ -878,8 +881,9 @@ portability gaps and the deterministic parity scene pass.
 
 ### 4.8 Recording and capture
 
-- [x] Core-side H.264 MP4 with PCM audio, MJPEG AVI fallback and instant
-      replay; the render loop samples the frame sink after present.
+- [x] Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback; F9 video
+      recording remains, while instant replay was removed in 0.5.0. The render
+      loop samples the frame sink after present.
 - [x] Recording audio muxing; MP4 `sowt` and AVI `auds` tracks; long captures
       spool audio beside the file. `recording-audio-check.ps1` checks the A/V
       start offset and end drift from packet timestamps in addition to duration.
@@ -1000,14 +1004,14 @@ without a matching win.
 
 ### 5.6 Backlog order
 
-Before new features, close the remaining Vulkan gaps (B11/B12) and the
-separate-process retirement (§3.1). Then run the capture/benchmark path
-(§3.2), the hardening gates (§3.8), Vulkan-default and async compilation
-(§3.3/§3.4), audio and encode work (§3.6/§3.7), and HDR/VRR (§3.5). For frame
-time, diagnostics v2 is shipped and the surface-to-texture/state-pruning work
-is in. The next validation target is HDR output on the enabled HDR display.
-Deferred ZPASS and cache hygiene are in; async pipeline compilation and the two
-research items wait for measurements.
+Before new features, close the remaining Vulkan gaps (B11/B12) and decide the
+Vulkan-default switch (§3.3). The separate-process retirement, capture/benchmark
+path, hardening gates, low-latency audio, encode worker and HDR/VRR presentation
+are in; async pipeline compilation is deferred by the sub-millisecond
+measurements and the two research items wait for title-driven evidence. For
+frame time, diagnostics v2 and the surface-to-texture/state-pruning work are in.
+The next validation target is visual HDR colour calibration on the enabled HDR
+display.
 
 1. Texture packs when test packs exist.
 2. Core-native Chihiro GD-ROM mount.
@@ -1060,8 +1064,8 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
 
 ### 6.3 Settings and memory-card data safety
 
-- [x] Settings schema version and migration chain; refuse a newer schema with
-      a readable message.
+- [x] Settings schema version and newer-schema refusal with a readable message;
+      older files are normalized and stamped with the current schema.
 - [x] Back up a memory-card image before a rewrite and offer Restore; edits use
       temp + verify + rename.
 - [x] The same temp + rename discipline for cache writes, including GL shader
@@ -1080,7 +1084,9 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
 - [x] Split the control-line parser and fuzz 50,000 mutated lines per run.
 - [x] Short corpus in CI and a longer nightly pass; crashes become regression
       inputs under `tests/`.
-- [ ] Run the corpus under ASan/UBSan in the hardening job (§3.8).
+- [x] Run the short corpus under ASan/UBSan in the native-sanitize job; the
+      sanitized native suite includes `test-xgrid-fuzz` and
+      `test-xgrid-fuzz-block`.
 
 ### 6.5 Build and provenance gates
 
@@ -1185,13 +1191,15 @@ one logical change with tests, docs and provenance.
 
 ### Phase 8 - Compatibility and confidence (0.6.0)
 
-28. [ ] Re-test the 12 dashboard results with a direct disc launch or the
-    dashboard launch input (§4.2).
+28. [x] Re-test the 12 dashboard results with the dashboard launch input
+    (§4.2). The A press was exercised; the dashboard still did not launch the
+    discs, and the remaining options are recorded in §4.2.
 29. [ ] Fix the Hitman 2 texture VRAM assertion and the Pro Fishing Challenge
     DSP illegal instruction; classify the 7 black titles against upstream
     (§4.2).
-30. [ ] Rebase to xemu 0.8.140 and refresh dsp56300, SDL3 and libchdr; run the
-    full gallery before and after (§3.9).
+30. [~] Rebase to xemu 0.8.140 and refresh dsp56300 and libchdr; SDL3 is
+    already on 3.4.22 and the 0.8.140 source review is done. Run the full
+    gallery before and after (§3.9).
 31. [ ] Publish the release-to-release gallery diff and the curated playability
     matrix (§4.2).
 32. [ ] Close the remaining ARM64/macOS matrices, sign the Windows installers
@@ -1529,15 +1537,15 @@ security work.
 ### 8.12 Suggested order
 
 The compatibility and confidence work in §4.2 and §7 Phase 8 comes before
-these candidates. After that, the cheapest useful sequence is:
+these candidates. Developer mode (8.5) is shipped. The cheapest useful sequence
+after the compatibility work is:
 
-1. Developer mode (8.5) - small, self-contained, immediate value to homebrew.
-2. Insignia mode (8.1) - shell/network only, the largest online unlock.
-3. Patch catalog (8.4) - builds on the existing engine and UI.
-4. Memory/cheat workbench (8.6) - shares UI with the catalog.
-5. Four-console rooms (8.3) - lobby and bridge work.
-6. HDD manager (8.2) - the largest safety-sensitive shell feature.
-7. TAS studio, cloud sync, couch navigation and remote play after those.
+1. Insignia mode (8.1) - shell/network only, the largest online unlock.
+2. Patch catalog (8.4) - builds on the existing engine and UI.
+3. Memory/cheat workbench (8.6) - shares UI with the catalog.
+4. Four-console rooms (8.3) - lobby and bridge work.
+5. HDD manager (8.2) - the largest safety-sensitive shell feature.
+6. TAS studio, cloud sync, couch navigation and remote play after those.
 
 ## 9. Definition of done
 
