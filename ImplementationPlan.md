@@ -7,19 +7,18 @@ modernization program. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus:** the in-process cleanup, win-x64 capture benchmark
-> baseline, native hardening gates, compile-time measurement, automatic
-> renderer choice, encode worker, WASAPI low-latency path and HDR/VRR
-> presentation are in. The async compile queue is deferred by the
-> sub-millisecond measurements. E3 media probes are done: a machine-less media
-> service and the running core supply identity and browsing across the shell
-> and CLI. Surface-to-texture is region-aware and the OpenGL draw state now
-> applies only changed register groups. The automated HDR10/scRGB check passes
-> on the enabled HDR display, netplay has deterministic loopback coverage and
-> the release gate set runs in one command. Remaining: visual HDR colour
-> calibration with a colorimeter; Vulkan-default stays blocked on B11/B12.
-> Texture packs, core-native Chihiro GD-ROM and hardware encode wait on their
-> prerequisites; rewind is deferred by product decision.
+> **Current focus (0.6.0): compatibility and confidence.** 0.5.0 shipped the
+> separate-process core on every host, HDR10/scRGB/VRR presentation, the
+> capture path and the renderer work. The 954-title render gallery is
+> published: **933 render, 21 not render**, 5,792 proof images including the
+> second pass. The next cycle turns that gallery into a release regression
+> gate, fixes the two core crashes, re-tests the 12 dashboard results with a
+> real disc launch, classifies the 7 black titles against upstream and adds a
+> curated playability matrix. In parallel: the xemu 0.8.140 and dsp56300 1.0.0
+> refresh, the remaining ARM64/macOS matrices, installer signing/notarization
+> and HDR colour calibration. Vulkan-default stays blocked on B11/B12; rewind
+> remains deferred by product decision. Texture packs, core-native Chihiro
+> GD-ROM and hardware encode wait on their prerequisites.
 
 ## 0. How the product is put together
 
@@ -65,12 +64,14 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
-| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. |
-| Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; Windows signing and CI parity remain. |
+| Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
+| Compatibility | 954-title render gallery: **933 render / 21 not render**, 5,792 proof images including 3,821 second-pass frames. Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
+| Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. Windows signing/notarization and CI parity remain. |
 
-The core is **xemu 0.8.139** (`aa54c34c`, October 2026). There is no newer
-upstream release, but upstream `master` has 32 commits since the baseline; the
-selective port is tracked in §3.9.
+The core is **xemu 0.8.139** (`aa54c34c`, October 2026). Upstream **v0.8.140**
+is available (`04ff7fb4a750`); the next review is a deliberate rebase plus the
+dsp56300 1.0.0, SDL3 3.4.22 and libchdr refresh tracked in §3.9. The render
+gallery is the regression suite for that refresh.
 
 ## 1. Shipped
 
@@ -562,8 +563,9 @@ performance regressions.
 **Current state.** The native CI has warnings, unit/Xbox tests, fuzzing, a
 Linux ASan/UBSan job, a scoped nightly TSan job, C/C++ CodeQL, a nightly
 coverage report, a nightly LTO build, the win-x64 benchmark gate, a
-clang-format ratchet, a nightly clang-tidy gate and provenance gates. PGO
-remains an optional release experiment.
+clang-format ratchet, a nightly clang-tidy gate and provenance gates. CodeQL
+has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed
+with recorded reasons. PGO remains an optional release experiment.
 
 **Status:** `[x]` the native hardening gate set is in place.
 
@@ -592,9 +594,11 @@ gate. Effort **M**; risk **low-medium**.
 
 ### 3.9 Upstream sync
 
-The baseline is xemu 0.8.139 (`aa54c34c`); upstream `master` has 32 commits
-since that point. The tree evolves separately, so this is a selective port, not
-a release rebase.
+The lineage baseline is xemu 0.8.139 (`aa54c34c`); upstream has released
+**v0.8.140** (`04ff7fb4a750`) and the dependency report (issue #24) also lists
+dsp56300 1.0.0, SDL3 3.4.22 and libchdr miniz/zstd updates. The tree has been
+selectively ported through `04ff7fb4a7`; the next review is a deliberate
+0.8.140 rebase plus the dependency refresh, not another one-off port.
 
 Ported: `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`, `49bfab07a5`,
 `97ef814361`, `04ff7fb4a7` and `8593a61ae7`, recorded in
@@ -614,9 +618,14 @@ commit), and `docs/reference/upstream-differences.md` records it.
 The remaining upstream work is the next review window; do not replay the
 historical patch files, they are records, not a script.
 
+**Next review.** Rebase to v0.8.140 and refresh dsp56300 0.1.3 -> 1.0.0, SDL3
+3.4.20 -> 3.4.22 and the libchdr deps. Run the 21 render outliers and the full
+954-title gallery before and after the refresh. The DSP update is the first
+lead for the Pro Fishing Challenge illegal-instruction crash.
+
 **Acceptance.** The upstream report is green, the provenance check reports no
-unrecorded edit, the native suite passes against the new headers, and the
-reviewed commit is current.
+unrecorded edit, the native suite passes against the new headers, the reviewed
+commit is current, and the 954-title gallery has no new not-render result.
 
 ## 4. Product roadmap
 
@@ -637,12 +646,44 @@ per-user Windows installers and the Apple Silicon DMG.
 - [x] Ship 0.4.0 with the false bug-report fix, the compatibility matrix, the
       release-workflow fixes and the installer/DMG follow-ups.
 - [x] Automate the ARM64 installer smoke.
-- [~] Ship the separate-process-only release; the DLL is already removed from
-      the installer and manifest, so the next package gate verifies the archives
-      contain no `xgrid_core.dll`.
+- [x] Ship 0.5.0: separate-process-only core on five RIDs, HDR10/scRGB/VRR,
+      the capture path, the renderer work and the render gallery.
+- [ ] Sign the Windows installers with a production certificate and notarize
+      the macOS DMG for 0.6.0 (H2).
+- [ ] Complete CI parity: Windows GPU/null runners and a Linux ARM64 runner
+      (H4).
 
 ### 4.2 Validation and compatibility
 
+- [x] **Publish the 954-title render gallery.** `docs/compatibility.html` shows
+      the 20s/30s frames, the 45s/60s retry and the second pass at 25s, 40s,
+      50s and 55s, plus a 60s frame when all four are invalid. The current
+      result is **933 render / 21 not render** across 5,792 proof images
+      (3,821 second-pass frames). The page has root navigation and an in-page
+      lightbox; `scripts/compat-scan.ps1` is resumable and the state carries
+      the exact scan settings.
+- [~] **Make the gallery a release regression gate.** Run the scan for each
+      release, diff the render result against the previous release and publish
+      fixed/regressed/unchanged. The 21 outliers are the first baseline.
+- [ ] **Direct-launch the 12 dashboard results.** The headless scan does not
+      send a dashboard launch input; the logs show the dashboard, not a launch
+      error. Boot the disc directly or send the launch input, then re-test Arx
+      Fatalis, Dr. Seuss, Ed Edd n Eddy, Evil Dead, Freestyle Street Soccer,
+      Godzilla, Harry Potter and the Prisoner of Azkaban, Otogi, Star Wars -
+      The Clone Wars & Tetris Worlds, Tao Feng, Xbox Music Mixer and XIII.
+- [ ] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) asserts
+      at `nv2a/pgraph/gl/texture.c:252` when `texture_vram_offset + length`
+      passes the VRAM region; Pro Fishing Challenge asserts on an illegal DSP
+      instruction at `mcpx/apu/dsp/interp/dsp_emu.c.inc:35`. The dsp56300
+      1.0.0 update is the first lead for the second one.
+- [ ] **Classify the 7 black titles** by running the same images in upstream
+      xemu: XGrid regression, upstream limitation or bad dump. The titles are
+      Gravity Games Bike, Lara Croft Tomb Raider - Legend, Marvel vs. Capcom 2,
+      Metal Gear Solid 2 - Subsistence beta, Monster Garage, NFL Fever 2004 and
+      Sneak King.
+- [ ] **Add a curated playability matrix** for 50-100 titles: title screen,
+      gameplay, input and audio. The render gallery explicitly is not a
+      playability rating; this is the next user-facing compatibility level.
 - [~] **Vulkan validation.** The Khronos layer loads on the Windows test host
       with explicit synchronization validation. Zero-extent swapchain creation
       on a minimized window and the uninitialized overlay placeholder layout
@@ -1057,9 +1098,9 @@ one logical change with tests, docs and provenance.
 
 ### Phase 2 - Honest capture
 
-8. Add the counter-only sink and `present.sink-mode` (§3.2, steps 1-2).
+8. [x] Add the counter-only sink and `present.sink-mode` (§3.2, steps 1-2).
 9. [x] Add the Vulkan/GL capture ring (§3.2, step 3).
-10. Switch headless benchmarks to counters-only and verify the frame count
+10. [x] Switch headless benchmarks to counters-only and verify the frame count
     (§3.2, acceptance).
 
 ### Phase 3 - Hardening
@@ -1091,18 +1132,33 @@ one logical change with tests, docs and provenance.
 
 ### Phase 6 - Modern display
 
-22. Add HDR10/scRGB swapchain and tone mapping (§3.5, steps 1-2).
-23. Add VRR/present-mode controls and the capture tone-map (§3.5, steps 3-4).
-24. Add the shell capability/settings UI and the safe fallback (§3.5, step 5).
+22. [x] Add HDR10/scRGB swapchain and tone mapping (§3.5, steps 1-2).
+23. [x] Add VRR/present-mode controls and the capture tone-map (§3.5, steps 3-4).
+24. [x] Add the shell capability/settings UI and the safe fallback (§3.5, step 5).
 
 ### Phase 7 - Product closure
 
-25. Run the full boot matrix, the netplay check and the performance budget
-    (§4.2).
-26. Package the separate-process-only release and verify the installers,
-    AppImages and DMG (§4.1).
-27. Update `docs/`, `wiki/`, the architecture diagrams and the
+25. [~] Run the full boot matrix, the netplay check and the performance budget
+    (§4.2). Netplay and the win-x64 budget are in; the ARM64/macOS columns and
+    the other runner budgets remain.
+26. [x] Package the separate-process-only release and verify the installers,
+    AppImages and DMG (§4.1). 0.5.0 shipped.
+27. [~] Update `docs/`, `wiki/`, the architecture diagrams and the
     `ImplementationPlan.md` status table.
+
+### Phase 8 - Compatibility and confidence (0.6.0)
+
+28. [ ] Re-test the 12 dashboard results with a direct disc launch or the
+    dashboard launch input (§4.2).
+29. [ ] Fix the Hitman 2 texture VRAM assertion and the Pro Fishing Challenge
+    DSP illegal instruction; classify the 7 black titles against upstream
+    (§4.2).
+30. [ ] Rebase to xemu 0.8.140 and refresh dsp56300, SDL3 and libchdr; run the
+    full gallery before and after (§3.9).
+31. [ ] Publish the release-to-release gallery diff and the curated playability
+    matrix (§4.2).
+32. [ ] Close the remaining ARM64/macOS matrices, sign the Windows installers
+    and notarize the macOS DMG (§4.1, §4.2).
 
 ## 8. New feature candidates
 
@@ -1417,7 +1473,8 @@ security work.
 
 ### 8.12 Suggested order
 
-If the current focus closes first, the cheapest useful sequence is:
+The compatibility and confidence work in §4.2 and §7 Phase 8 comes before
+these candidates. After that, the cheapest useful sequence is:
 
 1. Developer mode (8.5) - small, self-contained, immediate value to homebrew.
 2. Insignia mode (8.1) - shell/network only, the largest online unlock.
@@ -1439,6 +1496,8 @@ A change is done when:
 - native changes pass the ASan/UBSan gate and the scoped TSan gate where the
   change touches shared state;
 - C/C++ CodeQL is clean for the first-party paths the change touches;
+- a rendering-affecting core change is checked against the 21 known render
+  outliers and, for release changes, the full 954-title gallery diff;
 - the ABI, manifest or schema baselines are updated in the same change;
 - the separate-process control channel covers any new host operation;
 - `docs/` and `wiki/` describe the behavior;
@@ -1467,6 +1526,9 @@ A change is done when:
 ## 11. References
 
 - `docs/index.md` - user documentation home.
+- `docs/compatibility.html` - published render gallery and its
+  `compatibility.json` data; `scripts/compat-scan.ps1` is the resumable scan
+  and page writer.
 - `docs/reference/architecture.md` - shell/core split.
 - `docs/development/building.md` - toolchain.
 - `docs/development/quality-gates.md` - checks.
