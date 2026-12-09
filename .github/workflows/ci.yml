@@ -68,6 +68,7 @@ jobs:
         run: >
           dotnet test XGrid.sln -c Release --no-build --no-restore --nologo
           --collect:"XPlat Code Coverage"
+          --settings coverlet.runsettings
           --logger "trx"
           --results-directory TestResults
           --blame-hang --blame-hang-timeout 20m
@@ -164,6 +165,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: ./.github/actions/setup-meson
+
       - name: Check the native dependency manifest
         run: python3 .github/scripts/xemu_upstream_report.py --check
 
@@ -240,6 +243,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: ./.github/actions/setup-meson
+
       - name: Build the core
         run: bash scripts/build-native-xemu.sh -j"$(nproc)"
 
@@ -275,6 +280,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-meson
 
       - name: Build the sanitized core
         run: |
@@ -316,6 +323,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: ./.github/actions/setup-meson
+
       - name: Build the TSan core
         run: |
           set -o pipefail
@@ -347,6 +356,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-meson
 
       - name: Build the coverage core
         run: |
@@ -385,6 +396,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-meson
 
       - name: Build the LTO core
         run: |

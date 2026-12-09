@@ -91,7 +91,7 @@ branches is not useful.
 
 ```powershell
 dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
-  -c Release --collect:"XPlat Code Coverage" --results-directory artifacts/coverage
+  -c Release --collect:"XPlat Code Coverage" --settings coverlet.runsettings --results-directory artifacts/coverage
 ```
 
 ## Adding tests

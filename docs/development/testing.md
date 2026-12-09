@@ -85,7 +85,7 @@ Collect coverage for a focused project:
 
 ```powershell
 dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
-  -c Release --collect:"XPlat Code Coverage" --results-directory artifacts/coverage
+  -c Release --collect:"XPlat Code Coverage" --settings coverlet.runsettings --results-directory artifacts/coverage
 ```
 
 CI enforces a 60% line / 50% branch floor on the Linux leg. Coverage is a review

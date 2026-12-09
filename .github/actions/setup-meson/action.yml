@@ -1,0 +1,14 @@
+name: Setup Meson
+description: Install Meson 1.5+ for the native build scripts.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Meson
+      shell: bash
+      run: |
+        target="$RUNNER_TEMP/meson"
+        rm -rf "$target"
+        python3 -m pip install --target "$target" 'meson>=1.5' pyyaml tomli
+        echo "$target/bin" >> "$GITHUB_PATH"
+        echo "PYTHONPATH=$target${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
