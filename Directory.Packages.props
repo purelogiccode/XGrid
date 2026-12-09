@@ -4,7 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Iced" Version="1.22.0" />
-    <PackageVersion Include="Microsoft.NET.ILLink.Tasks" Version="11.0.1" />
     <PackageVersion Include="NAudio" Version="3.3.0" />
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.346" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
