@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace XGrid.Frontend.Avalonia.Services.Covers;
 
@@ -77,6 +78,9 @@ public sealed record CoverResolution(
 /// <param name="Total">Total items.</param>
 /// <param name="Bytes">Bytes written.</param>
 /// <param name="CurrentName">Current cover name.</param>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed record CoverDownloadProgress(
     int Completed,
     int Total,
@@ -87,6 +91,9 @@ public sealed record CoverDownloadProgress(
 /// <param name="EntryPath">Disc path, or empty for a catalog-wide download.</param>
 /// <param name="CoverId">Catalog image identifier.</param>
 /// <param name="Message">Failure detail.</param>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed record CoverDownloadFailure(string EntryPath, string CoverId, string Message);
 
 /// <summary>Result of a batch cover download.</summary>
@@ -96,6 +103,9 @@ public sealed record CoverDownloadFailure(string EntryPath, string CoverId, stri
 /// <param name="Bytes">Bytes written.</param>
 /// <param name="Failures">Failed items.</param>
 /// <param name="CoverPaths">Resolved cover paths keyed by disc path.</param>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed record CoverDownloadResult(
     int Downloaded,
     int Skipped,
@@ -111,6 +121,9 @@ public sealed record CoverDownloadResult(
 /// <param name="PackVersion">Catalog pack version.</param>
 /// <param name="CoverCount">Number of cover entries.</param>
 /// <param name="Error">Optional failure detail.</param>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed record CoverCatalogRefreshResult(
     bool Success,
     bool FromCache,
@@ -182,6 +195,9 @@ public sealed class CoverCatalog
 }
 
 /// <summary>One cover image in the online catalog.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed class CoverCatalogEntry
 {
     /// <summary>Gets or sets the SHA-256 identifier of the encoded WebP image.</summary>

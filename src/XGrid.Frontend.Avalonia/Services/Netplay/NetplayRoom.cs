@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
@@ -7,6 +8,9 @@ namespace XGrid.Frontend.Avalonia.Services.Netplay;
 /// One side of a lobby room, reduced to the values the Ethernet bridge needs.
 /// The host token is kept only by the host so it can close the room.
 /// </summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed record NetplayRoom
 {
     /// <summary>Gets the lobby base URI.</summary>

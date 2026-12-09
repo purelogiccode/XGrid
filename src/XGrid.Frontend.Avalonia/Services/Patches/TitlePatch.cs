@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using XGrid.Core.Xemu;
 
 namespace XGrid.Frontend.Avalonia.Services.Patches;
@@ -19,6 +20,9 @@ internal sealed class TitlePatchWrite
 /// <c>patches</c> folder. Patches only write guest RAM through the core's
 /// memory command; they are not emulator settings or bundled game data.
 /// </summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed class TitlePatch
 {
     /// <summary>Gets the source file path.</summary>

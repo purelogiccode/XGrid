@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -19,6 +20,9 @@ namespace XGrid.XboxFs;
 /// <param name="FromCache">True when an existing cached image was reused.</param>
 /// <param name="KeyPath">MAME key archive used for a GD-ROM, or null.</param>
 /// <param name="ImageBytes">Size of the FATX image.</param>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed record ChihiroDiscImage(
     string SourcePath,
     string ImagePath,

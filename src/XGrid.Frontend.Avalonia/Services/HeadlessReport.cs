@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 
@@ -11,6 +12,9 @@ namespace XGrid.Frontend.Avalonia.Services;
 /// form is written when <c>--summary</c> is given, so automation does not have
 /// to parse log lines.
 /// </summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed record HeadlessReport
 {
     private static readonly JsonSerializerOptions JsonOptions = new()

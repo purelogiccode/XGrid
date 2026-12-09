@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
@@ -639,6 +640,9 @@ public static class CoverMatcher
 /// <param name="TokenKey">Sorted-token form.</param>
 /// <param name="NoSpaceKey">Space-free form.</param>
 /// <param name="NormalizedAliases">Normalized full and subtitle aliases.</param>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed record CoverNameKeys(
     string Alias,
     string Normalized,

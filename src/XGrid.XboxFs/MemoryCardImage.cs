@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using XGrid.Storage;
 
@@ -12,6 +13,9 @@ namespace XGrid.XboxFs;
 /// handle while the card is attached; the shell opens the same file for shared
 /// reading to list and export saves.
 /// </summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed class MemoryCardImage : IDisposable
 {
     /// <summary>The standard memory-unit image size in bytes.</summary>

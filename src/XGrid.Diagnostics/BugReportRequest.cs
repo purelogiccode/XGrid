@@ -1,8 +1,13 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 
 namespace XGrid.Diagnostics;
 
 /// <summary>The JSON body accepted by the centralized bug-report endpoint.</summary>
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are populated by the JSON serializer.")]
 internal sealed record BugReportRequest
 {
     /// <summary>Gets the report message, including environment and error sections.</summary>

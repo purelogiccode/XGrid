@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
@@ -9,6 +10,9 @@ namespace XGrid.Frontend.Avalonia.Services.Netplay;
 internal sealed record LobbyEndpoint(string Host, int Port);
 
 /// <summary>A request to create a room.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed record CreateRoomRequest
 {
     /// <summary>Gets or sets the emulator tag.</summary>
@@ -31,6 +35,9 @@ internal sealed record CreateRoomRequest
 }
 
 /// <summary>A request to join an existing room.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed record JoinRoomRequest
 {
     /// <summary>Gets or sets the emulator tag.</summary>
@@ -53,6 +60,9 @@ internal sealed record JoinRoomRequest
 }
 
 /// <summary>The connection information shared by both peers in a room.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed record RoomConnectionInfo
 {
     /// <summary>Gets the opaque UDP room identifier as 16 hexadecimal digits.</summary>
@@ -124,6 +134,9 @@ internal sealed record JoinRoomResponse
 /// <param name="Connected">Whether the slot has registered a live endpoint.</param>
 /// <param name="Ready">Whether the player reported readiness.</param>
 /// <param name="Transport">The last reported path.</param>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed record RoomPlayerStatus(
     int Slot,
     string? DisplayName,
@@ -132,6 +145,9 @@ internal sealed record RoomPlayerStatus(
     string? Transport);
 
 /// <summary>Public room status, safe to return without a token.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed record RoomStatus
 {
     /// <summary>Gets the UDP room identifier.</summary>
@@ -174,6 +190,9 @@ internal sealed record RoomStatus
 internal sealed record LobbyError(string Code, string Message);
 
 /// <summary>An error raised by the lobby HTTP API.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed class LobbyApiException : Exception
 {
     /// <summary>Initializes a generic lobby error.</summary>

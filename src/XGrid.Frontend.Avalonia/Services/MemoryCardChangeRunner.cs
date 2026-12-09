@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using XGrid.Core.Xemu;
 
 namespace XGrid.Frontend.Avalonia.Services;
@@ -17,6 +18,9 @@ public enum MemoryCardOperation
 }
 
 /// <summary>The outcome of one memory-unit request the shell waited on.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed class MemoryCardChangeResult
 {
     /// <summary>Creates a result.</summary>

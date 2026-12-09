@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -39,6 +40,9 @@ public static class ChihiroNetbootBuilder
     /// <param name="ImageBytes">Size of the written FATX netboot image (the game area).</param>
     /// <param name="DimmBytes">DIMM size the image is formatted for (game area + 16 MiB system area).</param>
     /// <param name="FileCount">Number of files copied.</param>
+    [SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+    [SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+    [SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
     public sealed record Result(
         string OutputPath,
         string Executable,

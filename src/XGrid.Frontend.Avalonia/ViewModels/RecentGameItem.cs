@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using XGrid.Frontend.Avalonia.Models;
@@ -6,6 +7,9 @@ using XGrid.Frontend.Avalonia.Models;
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
 /// <summary>A recently played game with a launch command bound to the library.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 public sealed class RecentGameItem
 {
     /// <summary>Creates a recent-game card.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -9,6 +10,9 @@ using Serilog;
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
 /// <summary>Options for one side of a lobby-assisted UDP transport.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 internal sealed record LobbyTransportOptions
 {
     /// <summary>Gets the lobby rendezvous host.</summary>
