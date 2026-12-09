@@ -90,6 +90,12 @@ Rules:
   pins the release archive SHA-256 for every supported target; when the version
   moves, update the version and the whole hash map together.
 
+Current status: SDL3 follows the 3.4.22 release tag. The dsp56300 1.0.0 release
+is not adopted yet: upstream xemu still pins 0.1.3, and the 1.0.0 archive
+changes the JIT and its third-party license set. Evaluate it with a dedicated
+DSP test pass. The libchdr miniz/zstd updates remain independent third-party
+evaluations with CHD media tests.
+
 ## SBOM and vulnerability scan
 
 `.github/scripts/native_sbom.py` produces a deterministic CycloneDX 1.5 SBOM

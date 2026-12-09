@@ -14,8 +14,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > second pass. The next cycle turns that gallery into a release regression
 > gate, fixes the two core crashes, re-tests the 12 dashboard results with a
 > real disc launch, classifies the 7 black titles against upstream and adds a
-> curated playability matrix. In parallel: the xemu 0.8.140 and dsp56300 1.0.0
-> refresh, the remaining ARM64/macOS matrices, installer signing/notarization
+> curated playability matrix. In parallel: the xemu 0.8.140 review and SDL3
+> 3.4.22, the remaining ARM64/macOS matrices, installer signing/notarization
 > and HDR colour calibration. Vulkan-default stays blocked on B11/B12; rewind
 > remains deferred by product decision. Texture packs, core-native Chihiro
 > GD-ROM and hardware encode wait on their prerequisites.
@@ -622,13 +622,16 @@ surface-texture release change are intentionally not ported: XGrid's Vulkan
 path is GL-free and its framebuffer mailbox claims the surface before
 acquisition. `docs/reference/upstream-differences.md` records both decisions.
 
-The remaining upstream work is the version and dependency rebase; do not replay
-the historical patch files, they are records, not a script.
+The remaining upstream work is the version baseline decision and the
+dsp56300/libchdr evaluation; do not replay the historical patch files, they are
+records, not a script.
 
-**Next step.** Rebase to v0.8.140 and refresh dsp56300 0.1.3 -> 1.0.0, SDL3
-3.4.20 -> 3.4.22 and the libchdr deps. Run the 21 render outliers and the full
-954-title gallery before and after the refresh. The DSP update is the first
-lead for the Pro Fishing Challenge illegal-instruction crash.
+**Next step.** The SDL3 fallback wrap is on 3.4.22. The version baseline stays
+at 0.8.139 until a deliberate full lineage rebase; the reviewed commit is
+0.8.140. The dsp56300 1.0.0 library and the libchdr miniz/zstd updates are
+separate compatibility tasks: upstream xemu still pins dsp56300 0.1.3, and the
+1.0.0 archive changes the JIT and its third-party license set. Evaluate them
+with a dedicated DSP/CHD test pass before adopting either.
 
 **Acceptance.** The upstream report is green, the provenance check reports no
 unrecorded edit, the native suite passes against the new headers, the reviewed
