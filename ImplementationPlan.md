@@ -678,10 +678,12 @@ per-user Windows installers and the Apple Silicon DMG.
 - [~] **Investigate the 12 dashboard results.** The CHDs are not corrupt:
       CHDSharp verified every hunk for Arx Fatalis and 007, and 11 of the 12
       expose a readable `default.xbe`. The dashboard shows **“Tray: Game”** and
-      **“Disk: N/A”**, and pressing A on all shell pads at 15s and 22s does not
-      launch Arx. The remaining suspect is the 4627 dashboard/kernel path, not
-      the CHD. Compare a failing disc with a newer BIOS/dashboard and a direct
-      XBE path.
+      **“Disk: N/A”**; pressing A on all shell pads at 15s and 22s does not
+      launch Arx. The 5838 kernel, the 4627 debug BIOS and the user’s second
+      HDD also leave Arx on the dashboard. The remaining suspect is the
+      EvolutionX dashboard’s disc launcher, not the CHD or kernel version.
+      Next: try a different dashboard (UnleashX/EvolutionX 2.5 installed on
+      the HDD) or a direct XBE path.
 - [ ] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) asserts
       at `nv2a/pgraph/gl/texture.c:252` when `texture_vram_offset + length`
       passes the VRAM region; Pro Fishing Challenge asserts on an illegal DSP
