@@ -14,7 +14,7 @@ is a host-side tool: the signal handler itself never spawns a symbolizer.
 
 Usage:
     python scripts/symbolize-crash.py dumps/xgrid-crash-*.txt
-    python scripts/symbolize-crash.py --core xemu/dist/XGridCore report.txt
+    python scripts/symbolize-crash.py --core core/dist/XGridCore report.txt
     python scripts/symbolize-crash.py --tool llvm-symbolizer report.txt
 """
 
@@ -40,7 +40,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("report", help="crash summary text file")
     parser.add_argument(
         "--core",
-        default="xemu/dist/XGridCore",
+        default="core/dist/XGridCore",
         help="core binary used to produce the report (default: %(default)s)",
     )
     parser.add_argument(

@@ -3,7 +3,7 @@
 # Included from the xemu tree with `subdir('../xgrid-core')` after the block
 # subsystem and the zlib/zstd dependencies exist. Everything here is ours and is
 # tracked in this repository; the xemu baseline stays untouched except for the
-# patch set in xemu/xemu-patches/.
+# patch set in core/xemu-patches/.
 
 libchdr_sources = files(
   'thirdparty/libchdr/src/libchdr_bitstream.c',

@@ -35,7 +35,7 @@ param(
     [string]$Mcpx = "data\xemu\mcpx_1.0.bin",
     [string]$Eeprom = "data\xemu\eeprom.bin",
     [string]$Hdd = "data\xemu\xbox_hdd.qcow2",
-    [string]$QemuImg = "xemu\build\qemu-img.exe",
+    [string]$QemuImg = "core\build\qemu-img.exe",
     [string]$MsysPath = "C:\msys64\mingw64\bin",
     [int]$FirstCaptureSeconds = 20,
     [int]$SecondCaptureSeconds = 30,

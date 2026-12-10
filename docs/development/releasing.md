@@ -83,17 +83,17 @@ bash scripts/build-native-xemu.sh          # Linux
 bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
-The default lookup is `xemu/dist`, which matches the host's RID. To package
+The default lookup is `core/dist`, which matches the host's RID. To package
 several RIDs from one host, build each core on its platform and collect the
 outputs in per-RID folders, then pass the parent directory:
 
 ```text
 cores/
-  win-x64/       # xemu/dist from Windows x64
-  win-arm64/     # xemu/dist from Windows ARM64
-  linux-x64/     # xemu/dist from Linux x64
-  linux-arm64/   # xemu/dist from Linux ARM64
-  osx-arm64/     # xemu/dist from macOS Apple Silicon
+  win-x64/       # core/dist from Windows x64
+  win-arm64/     # core/dist from Windows ARM64
+  linux-x64/     # core/dist from Linux x64
+  linux-arm64/   # core/dist from Linux ARM64
+  osx-arm64/     # core/dist from macOS Apple Silicon
 ```
 
 ```powershell
@@ -255,7 +255,7 @@ It uploads:
 
 ```text
 xgrid-cores/
-  win-x64/       # xemu/dist: XGridCore.exe, xgrid-core.json, DLLs
+  win-x64/       # core/dist: XGridCore.exe, xgrid-core.json, DLLs
   win-arm64/     # same layout
   linux-x64/     # XGridCore, xgrid-core.json, LICENSE.txt
   linux-arm64/   # same layout
@@ -296,7 +296,7 @@ checked on their native runners before the release job can run.
 - `COPYING` is the GPL-2.0 text.
 - `LICENSE` is the project notice.
 - `THIRD_PARTY_NOTICES.md` covers every redistributed component and ported file.
-- The core source and `xemu/xemu-patches/` are available with the release.
+- The core source and `core/xemu-patches/` are available with the release.
 - `licenses/` carries the dependency license texts; the gate checks every text
   in every archive.
 - No firmware or game data is included.

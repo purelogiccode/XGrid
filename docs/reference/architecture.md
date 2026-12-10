@@ -24,7 +24,7 @@ the shell owns everything the user touches.
 
 ## The core
 
-The emulator is the **XGrid core** in `xemu/`. It began from **xemu 0.8.139**
+The emulator is the **XGrid core** in `core/`. It began from **xemu 0.8.139**
 and its QEMU 10.2 base, but it is now a custom enhanced and patched core that
 evolves separately from the original xemu codebase. It is the native emulator,
 not a managed port. It provides:
@@ -35,7 +35,7 @@ not a managed port. It provides:
 - the retail boot chain (MCPX ROM → 1BL → 2BL → kernel → dashboard);
 - xemu's own configuration, snapshot and input infrastructure.
 
-XGrid's additions live in `xemu/xgrid-core/`:
+XGrid's additions live in `core/xgrid-core/`:
 
 | Path | Purpose |
 | --- | --- |
@@ -59,8 +59,8 @@ XGrid's additions live in `xemu/xgrid-core/`:
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 JPEG encoder (public domain or MIT), used by the AVI fallback. |
 | host `x264` | Optional GPL-2.0-or-later H.264 encoder; the MP4 recorder is built when pkg-config finds it. |
 
-Original edit provenance is recorded in `xemu/xemu-patches/`; XGrid-native
-additions live in `xemu/xgrid-core/`. The original xemu tree is a reference
+Original edit provenance is recorded in `core/xemu-patches/`; XGrid-native
+additions live in `core/xgrid-core/`. The original xemu tree is a reference
 point, not a required merge target. See
 [Core lineage and upstream](../development/xemu-upstream.md).
 

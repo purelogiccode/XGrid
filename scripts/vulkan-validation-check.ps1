@@ -19,7 +19,7 @@ param(
     [string]$HdrMode = 'off',
     [string]$FirmwareDir = 'data/xemu',
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
-    [string]$Core = 'xemu/dist/XGridCore.exe',
+    [string]$Core = 'core/dist/XGridCore.exe',
     [string]$WorkDir = 'wt-data/vulkan-validation',
     [string]$LayerPath = 'wt-data/vk-layer'
 )
@@ -40,7 +40,7 @@ if (-not (Test-Path $Hdd)) {
 
 $work = Join-Path $root $WorkDir
 New-Item -ItemType Directory -Force $work | Out-Null
-Copy-Item (Join-Path $root 'xemu/dist/*.dll') $work -Force
+Copy-Item (Join-Path $root 'core/dist/*.dll') $work -Force
 Copy-Item (Join-Path $root $Core) (Join-Path $work 'XGridCore.exe') -Force
 Remove-Item -Recurse -Force (Join-Path $work 'shader-cache') -ErrorAction SilentlyContinue
 

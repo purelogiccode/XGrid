@@ -106,8 +106,8 @@ try {
         }
     }
 
-    $expectedCore = if (Test-Path (Join-Path $repo 'xemu/XEMU_VERSION')) {
-        (Get-Content (Join-Path $repo 'xemu/XEMU_VERSION') -TotalCount 1).Trim()
+    $expectedCore = if (Test-Path (Join-Path $repo 'core/XEMU_VERSION')) {
+        (Get-Content (Join-Path $repo 'core/XEMU_VERSION') -TotalCount 1).Trim()
     }
     else { '' }
     $coreRids = @()

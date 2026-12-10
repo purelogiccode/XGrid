@@ -4,20 +4,20 @@ name: "XGrid native C/C++"
 # tests, not by a C/C++ CodeQL database.
 
 paths:
-  - xemu/xgrid-core
-  - xemu/hw/xbox
-  - xemu/ui
-  - xemu/block
-  - xemu/audio
-  - xemu/system
-  - xemu/include/block
+  - core/xgrid-core
+  - core/hw/xbox
+  - core/ui
+  - core/block
+  - core/audio
+  - core/system
+  - core/include/block
 
 paths-ignore:
-  - xemu/xgrid-core/thirdparty
-  - xemu/hw/xbox/nv2a/thirdparty
-  - xemu/ui/thirdparty
-  - xemu/subprojects
-  - xemu/tests
+  - core/xgrid-core/thirdparty
+  - core/hw/xbox/nv2a/thirdparty
+  - core/ui/thirdparty
+  - core/subprojects
+  - core/tests
 
 # The emulator multiplies fixed hardware dimensions and guest-supplied sizes in
 # 32-bit arithmetic before widening; the callers bound the operands. The rule

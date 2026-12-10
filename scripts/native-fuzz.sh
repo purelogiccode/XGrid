@@ -14,7 +14,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-build=${XGRID_NATIVE_BUILD:-$root/xemu/build}
+build=${XGRID_NATIVE_BUILD:-$root/core/build}
 media_iterations=${XGRID_FUZZ_ITERATIONS:-20000}
 container_iterations=${XGRID_FUZZ_BLOCK_ITERATIONS:-2000}
 

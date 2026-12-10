@@ -10,14 +10,14 @@ with a short name, for example:
 
 ```powershell
 Copy-Item (Join-Path $env:TEMP 'xgrid-fuzz-current.bin') `
-    xemu/tests/unit/fuzz-corpus/2026-12-xdvdfs-tree.bin
+    core/tests/unit/fuzz-corpus/2026-12-xdvdfs-tree.bin
 ```
 
 Run the single input directly with:
 
 ```powershell
-$env:XGRID_FUZZ_REPLAY = 'xemu/tests/unit/fuzz-corpus/2026-12-xdvdfs-tree.bin'
-xemu/build/tests/unit/test-xgrid-fuzz.exe --tap -k
+$env:XGRID_FUZZ_REPLAY = 'core/tests/unit/fuzz-corpus/2026-12-xdvdfs-tree.bin'
+core/build/tests/unit/test-xgrid-fuzz.exe --tap -k
 ```
 
 Never store firmware, disc images or other game data here; a fuzz input is a

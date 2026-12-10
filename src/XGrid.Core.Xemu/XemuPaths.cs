@@ -7,7 +7,7 @@ namespace XGrid.Core.Xemu;
 /// Locates the XGrid core executable and its default firmware images. The
 /// packaged layout puts the core beside the application
 /// (<c>core/xgrid/XGridCore.exe</c>); the development layout keeps the built
-/// core under <c>xemu/dist</c> and a prebuilt core under <c>data/xemu</c>.
+/// core under <c>core/dist</c> and a prebuilt core under <c>data/xemu</c>.
 /// Legacy xemu-named paths are still accepted so an older package starts.
 /// </summary>
 public static class XemuPaths
@@ -24,10 +24,10 @@ public static class XemuPaths
         get { return Path.Combine("core", "xgrid", CoreExecutableName); }
     }
 
-    /// <summary>Relative path of the core built from the tracked <c>xemu/</c> tree.</summary>
+    /// <summary>Relative path of the core built from the tracked <c>core/</c> tree.</summary>
     public static string BuiltCoreRelativePath
     {
-        get { return Path.Combine("xemu", "dist", CoreExecutableName); }
+        get { return Path.Combine("core", "dist", CoreExecutableName); }
     }
 
     /// <summary>Relative path of the development core (repository layout).</summary>
@@ -47,7 +47,7 @@ public static class XemuPaths
 
     private static string LegacyBuiltCoreRelativePath
     {
-        get { return Path.Combine("xemu", "dist", LegacyCoreExecutableName); }
+        get { return Path.Combine("core", "dist", LegacyCoreExecutableName); }
     }
 
     private static string LegacyDevelopmentCoreRelativePath
@@ -88,7 +88,7 @@ public static class XemuPaths
             return Path.GetFullPath(legacyPackaged);
         }
 
-        // The maintained core is built from the tracked xemu/ tree; prefer it
+        // The maintained core is built from the tracked core/ tree; prefer it
         // over the prebuilt reference so a development run exercises the tree
         // the solution actually edits.
         string? built = FindFirstUpwards(BuiltCoreRelativePath, LegacyBuiltCoreRelativePath);

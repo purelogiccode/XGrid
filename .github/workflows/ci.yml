@@ -210,9 +210,9 @@ jobs:
         run: |
           set -euo pipefail
           if command -v pwsh >/dev/null 2>&1; then
-            pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/XGridCore -AudioDriversOnly
+            pwsh -File scripts/core-smoke.ps1 -Exe core/dist/XGridCore -AudioDriversOnly
           else
-            ./xemu/dist/XGridCore -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
+            ./core/dist/XGridCore -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
             grep -qx none "$RUNNER_TEMP/audio.txt"
             grep -qx wav "$RUNNER_TEMP/audio.txt"
           fi
@@ -267,7 +267,7 @@ jobs:
         run: |
           set -o pipefail
           python3 .github/scripts/clang_tidy_gate.py \
-            --build xemu/build \
+            --build core/build \
             --clang-tidy wt-data/clang-tidy/clang_tidy/data/bin/clang-tidy \
             2>&1 | tee wt-data/native-tidy.log
 
@@ -325,7 +325,7 @@ jobs:
           name: native-sanitize-logs
           path: |
             wt-data/xemu-sanitize-build.log
-            xemu/build/meson-logs/testlog.txt
+            core/build/meson-logs/testlog.txt
           if-no-files-found: ignore
           retention-days: 3
 
@@ -373,7 +373,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # Native coverage report. Nightly and manual only: coverage instrumentation
   # slows the fuzz pass, and the report is informational until a baseline is
-  # stable. The report covers xemu/xgrid-core, excluding vendored code.
+  # stable. The report covers core/xgrid-core, excluding vendored code.
   # ---------------------------------------------------------------------------
   native-coverage:
     name: Native coverage (Linux)
@@ -458,7 +458,7 @@ jobs:
           name: native-lto-logs
           path: |
             wt-data/xemu-lto-build.log
-            xemu/build/meson-logs/testlog.txt
+            core/build/meson-logs/testlog.txt
           if-no-files-found: ignore
           retention-days: 3
 
@@ -516,7 +516,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force native-core | Out-Null
-          Get-ChildItem xemu/dist -File |
+          Get-ChildItem core/dist -File |
             Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' -and $_.Name -notin 'xemu.exe', 'xemu' } |
             Copy-Item -Destination native-core
 
@@ -559,8 +559,8 @@ jobs:
 
       - name: Probe the renderers and audio drivers
         run: |
-          ./xemu/dist/XGridCore -renderers
-          ./xemu/dist/XGridCore -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
+          ./core/dist/XGridCore -renderers
+          ./core/dist/XGridCore -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
           grep -qx none "$RUNNER_TEMP/audio.txt"
           grep -qx wav "$RUNNER_TEMP/audio.txt"
 
@@ -569,9 +569,9 @@ jobs:
         with:
           name: native-core-macos-arm64
           path: |
-            xemu/dist/XGridCore
-            xemu/dist/xgrid-core.json
-            xemu/dist/LICENSE.txt
+            core/dist/XGridCore
+            core/dist/xgrid-core.json
+            core/dist/LICENSE.txt
           if-no-files-found: error
           retention-days: 3
 
@@ -643,7 +643,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: native-core-win-x64
-          path: xemu/dist
+          path: core/dist
 
       - name: Compare the recorded scene and anchors
         shell: pwsh
@@ -706,7 +706,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: native-core-win-x64
-          path: xemu/dist
+          path: core/dist
 
       - name: Run the recorded benchmark
         shell: pwsh
@@ -884,6 +884,6 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Packaging is not a CI job: the win-x64 archive carries the emulator core,
-  # which is built on the Windows development host (xemu/dist is not tracked).
+  # which is built on the Windows development host (core/dist is not tracked).
   # Run scripts/package.ps1 there; release.yml covers tagged releases.
   # ---------------------------------------------------------------------------

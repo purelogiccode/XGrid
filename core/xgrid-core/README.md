@@ -2,11 +2,11 @@
 
 These are the files we own inside the emulation core. They are **tracked in this
 repository** and wired into the xemu build by `meson.build` and the patch record
-in `xemu/xemu-patches/`. The build adds one `subdir('xgrid-core')` call after the
+in `core/xemu-patches/`. The build adds one `subdir('xgrid-core')` call after the
 block subsystem is initialised.
 
-`References2/xemu-0.8.139` is the pristine upstream baseline. `xemu/` is the
-tracked tree: 0.8.139 + this folder + `xemu/xemu-patches/`. A new xemu release
+`References2/xemu-0.8.139` is the pristine upstream baseline. `core/` is the
+tracked tree: 0.8.139 + this folder + `core/xemu-patches/`. A new xemu release
 is a patch rebase, not a re-port.
 
 ## Layout
@@ -303,9 +303,9 @@ alone for a headless or diagnostic launch.
 
 ## Dependency inventory
 
-`xemu/dependencies.json` records the version, upstream and license of every
+`core/dependencies.json` records the version, upstream and license of every
 native component, including the vendored libchdr/libCCI and stb_image_write
-trees and their nested codecs. `xemu/msys2-packages.lock` records the Windows build-host package set.
+trees and their nested codecs. `core/msys2-packages.lock` records the Windows build-host package set.
 `scripts/package.ps1` copies each shipped DLL's name, version and SHA-256 into
 `package-manifest.json`. Verify the records with:
 
@@ -319,10 +319,10 @@ See [Native dependencies](../../docs/development/dependencies.md) for the policy
 ## Build
 
 ```powershell
-pwsh -File scripts/build-native-xemu.ps1     # MSYS2 MINGW64 build, produces xemu/dist/XGridCore.exe
+pwsh -File scripts/build-native-xemu.ps1     # MSYS2 MINGW64 build, produces core/dist/XGridCore.exe
 ```
 
-The solution also carries `xemu/XGrid.Xemu.Tree.csproj`; the native build is
+The solution also carries `core/XGrid.Xemu.Tree.csproj`; the native build is
 opt-in with `dotnet build -p:BuildXemuCore=true`.
 
 ## Licensing
@@ -331,4 +331,4 @@ The XGrid additions are GPL-2.0-or-later (this project). libchdr is
 BSD-3-Clause and is recorded in `THIRD_PARTY_NOTICES.md`; its licence text ships
 in `thirdparty/libchdr/LICENSE.txt`. stb_image_write is public domain or MIT;
 `THIRD_PARTY_NOTICES.md` and `licenses/MIT.txt` record the MIT option. The
-release ships the core source, our additions and `xemu/xemu-patches/`.
+release ships the core source, our additions and `core/xemu-patches/`.

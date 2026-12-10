@@ -14,7 +14,7 @@ namespace XGrid.Core.Xemu;
 /// shell owns presentation (no SDL window).
 /// </summary>
 /// <remarks>
-/// Layout is defined in <c>xemu/xgrid-core/input/xgrid-input.h</c>: a 16-byte
+/// Layout is defined in <c>core/xgrid-core/input/xgrid-input.h</c>: a 16-byte
 /// header (magic, version, pad count and the core's speed multiplier) followed
 /// by four 48-byte pad records. Each record has a 32-byte shell-to-core input
 /// part (button mask, four stick axes, two triggers and a sequence word) and a

@@ -2,7 +2,7 @@
 # Check that new native files are clang-formatted.
 #
 # The baseline lists the files that predate the gate. They are accepted as-is;
-# new files under xemu/xgrid-core (excluding thirdparty) and new ui/xemu* files
+# new files under core/xgrid-core (excluding thirdparty) and new ui/xemu* files
 # must be clang-format clean. Reformat a baseline file and remove it from the
 # list to tighten the gate.
 #
@@ -30,13 +30,13 @@ files=()
 while IFS= read -r -d '' path; do
     relative=${path#"$root/"}
     case "$relative" in
-        xemu/xgrid-core/thirdparty/*) continue ;;
+        core/xgrid-core/thirdparty/*) continue ;;
     esac
     files+=("$relative")
-done < <(find "$root/xemu/xgrid-core" -type f \( -name '*.c' -o -name '*.h' \) -print0)
+done < <(find "$root/core/xgrid-core" -type f \( -name '*.c' -o -name '*.h' \) -print0)
 while IFS= read -r -d '' path; do
     files+=("${path#"$root/"}")
-done < <(find "$root/xemu/ui" -maxdepth 1 -type f \
+done < <(find "$root/core/ui" -maxdepth 1 -type f \
     \( -name 'xemu*.c' -o -name 'xemu*.h' -o -name 'xemu*.cc' -o -name 'xemu*.hh' \) -print0)
 
 if [ ${#files[@]} -eq 0 ]; then

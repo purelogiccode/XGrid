@@ -51,7 +51,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
   SDK. Windows, macOS, X11 and Wayland code lives behind the `host/window`,
   `host/audio`, `host/input` and `host/gl` interfaces.
 - **Upstream edits are patches.** Every edit to an existing upstream file is
-  recorded in `xemu/xemu-patches/`; `References2/xemu-0.8.139` is the
+  recorded in `core/xemu-patches/`; `References2/xemu-0.8.139` is the
   read-only baseline. New XGrid-native files are ordinary tracked files.
 
 ### 0.1 Current state
@@ -109,7 +109,7 @@ regression suite for that refresh.
 
 ### 1.2 Core integration
 
-- [x] Core built from the tracked `xemu/` tree.
+- [x] Core built from the tracked `core/` tree.
 - [x] Core-owned frame sink and shell pad input sink; generated `xemu.toml` per
       launch.
 - [x] Firmware, storage, RAM, AV pack, renderer, scale, filtering, aspect,
@@ -1575,7 +1575,7 @@ A change is done when:
 - the ABI, manifest or schema baselines are updated in the same change;
 - the separate-process control channel covers any new host operation;
 - `docs/` and `wiki/` describe the behavior;
-- upstream edits have a patch record in `xemu/xemu-patches/`;
+- upstream edits have a patch record in `core/xemu-patches/`;
 - data-format changes include backup and recovery coverage;
 - the package gate passes for release-affecting changes;
 - `scripts/git-audit.ps1` prints `CLEAN` and the change is pushed to `origin`.
@@ -1613,7 +1613,7 @@ A change is done when:
 - `docs/legal/` - licensing and provenance.
 - `wiki/` - wiki-ready pages.
 - `References2/xemu-0.8.139` - read-only pristine baseline.
-- `xemu/xemu-patches/` - upstream edit record.
+- `core/xemu-patches/` - upstream edit record.
 - `scripts/xemu-owned-paths.txt` - XGrid-owned native paths.
 
 Historical session logs and wave notes are intentionally not part of the

@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 if ([string]::IsNullOrWhiteSpace($Exe)) {
-    $Exe = Join-Path $root 'xemu/dist/XGridCore.exe'
+    $Exe = Join-Path $root 'core/dist/XGridCore.exe'
 }
 elseif (-not [System.IO.Path]::IsPathRooted($Exe)) {
     $Exe = Join-Path $root $Exe

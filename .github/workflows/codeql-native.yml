@@ -3,18 +3,18 @@ name: CodeQL Native
 # C/C++ analysis for the first-party native paths. Build-free extraction keeps
 # the job independent of the MSYS2/GLib toolchain; the native-core and
 # native-sanitize jobs still compile and test the same tree. Runs weekly and on
-# changes under xemu/.
+# changes under core/.
 on:
   push:
     branches: [master]
     paths:
-      - "xemu/**"
+      - "core/**"
       - ".github/codeql/cpp-config.yml"
       - ".github/workflows/codeql-native.yml"
   pull_request:
     branches: [master]
     paths:
-      - "xemu/**"
+      - "core/**"
       - ".github/codeql/cpp-config.yml"
       - ".github/workflows/codeql-native.yml"
   schedule:

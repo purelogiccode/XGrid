@@ -21,7 +21,7 @@ DEFAULT_LOG = ROOT / "wt-data" / "xemu-build.log"
 
 # A warning line looks like:
 #   ../xgrid-core/command/xgrid-command.c:123:9: warning: ...
-#   D:/repo/xemu/ui/xemu.c:456:5: warning: ...
+#   D:/repo/core/ui/xemu.c:456:5: warning: ...
 WARNING_RE = re.compile(
     r"^(?P<path>.+?):(?P<line>\d+):(?:\d+:)?\s+warning:\s+(?P<message>.*)$"
 )
@@ -43,7 +43,7 @@ def normalize(path: str) -> str:
         value = value[3:]
     if ":" in value[:3]:
         value = value.split(":", 1)[1].lstrip("/")
-    marker = "xemu/"
+    marker = "core/"
     index = value.find(marker)
     if index >= 0:
         value = value[index + len(marker):]

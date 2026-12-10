@@ -38,7 +38,7 @@ if ([string]::IsNullOrWhiteSpace($Frontend)) {
     $Frontend = Join-Path $root 'src\XGrid.Frontend.Avalonia\bin\Release\net11.0\XGrid.exe'
 }
 if ([string]::IsNullOrWhiteSpace($Core)) {
-    $Core = Join-Path $root 'xemu\dist\XGridCore.exe'
+    $Core = Join-Path $root 'core\dist\XGridCore.exe'
 }
 if ([string]::IsNullOrWhiteSpace($FirmwareDir)) {
     $FirmwareDir = Join-Path $root 'data\xemu'

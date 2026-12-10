@@ -78,7 +78,7 @@ jobs:
           name: native-core-log-${{ matrix.rid }}
           path: |
             wt-data/xemu-build.log
-            xemu/build/meson-logs/meson-log.txt
+            core/build/meson-logs/meson-log.txt
           if-no-files-found: ignore
           retention-days: 3
 
@@ -86,7 +86,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "cores/${{ matrix.rid }}" | Out-Null
-          Get-ChildItem xemu/dist -File |
+          Get-ChildItem core/dist -File |
             Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' -and $_.Name -notin 'xemu.exe', 'xemu' } |
             Copy-Item -Destination "cores/${{ matrix.rid }}"
 
@@ -123,13 +123,13 @@ jobs:
         run: bash scripts/build-native-xemu.sh -j"$(nproc)"
 
       - name: Probe the audio drivers
-        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/XGridCore -AudioDriversOnly
+        run: pwsh -File scripts/core-smoke.ps1 -Exe core/dist/XGridCore -AudioDriversOnly
 
       - name: Stage the core
         run: |
           set -euo pipefail
           mkdir -p "cores/${{ matrix.rid }}"
-          cp xemu/dist/XGridCore xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
+          cp core/dist/XGridCore core/dist/xgrid-core.json core/dist/LICENSE.txt \
             "cores/${{ matrix.rid }}/"
 
       - uses: actions/upload-artifact@v7
@@ -158,15 +158,15 @@ jobs:
         run: bash scripts/build-native-xemu-macos.sh
 
       - name: Probe the audio drivers
-        run: pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/XGridCore -AudioDriversOnly
+        run: pwsh -File scripts/core-smoke.ps1 -Exe core/dist/XGridCore -AudioDriversOnly
 
       - name: Stage the core
         run: |
           set -euo pipefail
           mkdir -p cores/osx-arm64
-          cp xemu/dist/XGridCore xemu/dist/xgrid-core.json xemu/dist/LICENSE.txt \
+          cp core/dist/XGridCore core/dist/xgrid-core.json core/dist/LICENSE.txt \
             cores/osx-arm64/
-          cp xemu/dist/*.dylib cores/osx-arm64/ 2>/dev/null || true
+          cp core/dist/*.dylib cores/osx-arm64/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@v7
         with:

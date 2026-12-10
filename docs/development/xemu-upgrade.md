@@ -1,7 +1,7 @@
 # Updating from upstream xemu
 
 XGrid uses a **selective port** when xemu publishes a new release. The tracked
-`xemu/` tree is XGrid's core source, not a submodule and not a pristine upstream
+`core/` tree is XGrid's core source, not a submodule and not a pristine upstream
 checkout. An upstream release is therefore a reviewed porting task, not a
 dependency bump.
 
@@ -10,13 +10,14 @@ dependency lock exists. This page is the runbook for acting on that issue.
 
 ## Ground rules
 
-- `xemu/` is the source of truth. Builds compile it directly.
+- `core/` is the source of truth. Builds compile it directly.
 - `References2/` is a read-only oracle. Never edit it.
-- `xemu/xemu-patches/` is a **historical provenance record**. Do not replay it
-  against the current tree.
-- `xemu/XEMU_COMMIT` and `xemu/XEMU_VERSION` record the release the core lineage
+- `core/xemu-patches/` is a **historical provenance record**. Do not replay it
+  against the current tree. Records written before the tree rename use the
+  historical `a/xemu/` path prefix; strip that prefix when reading them.
+- `core/XEMU_COMMIT` and `core/XEMU_VERSION` record the release the core lineage
   began from.
-- `xemu/XEMU_REVIEWED_COMMIT` records the newest upstream commit that has been
+- `core/XEMU_REVIEWED_COMMIT` records the newest upstream commit that has been
   reviewed for a selective port. The weekly report and the audit script compare
   from this commit, not from the original lineage base.
 - A selective port never replaces the whole tree. If a deliberate full lineage
@@ -45,7 +46,7 @@ pwsh -File scripts/xemu-upstream-audit.ps1 `
   -Report wt-data/xemu-v0.9.0-audit.md
 ```
 
-- `-From` defaults to `xemu/XEMU_REVIEWED_COMMIT` (falling back to
+- `-From` defaults to `core/XEMU_REVIEWED_COMMIT` (falling back to
   `XEMU_COMMIT`).
 - Pass `-RefreshUpstream` to fetch new tags and branches.
 - Pass `-UpstreamRepo <path>` to use an existing clone instead of the cache.
@@ -94,7 +95,7 @@ The audit report can be attached to the upstream issue; generated reports under
 ## 4. Port the selected changes
 
 Run these commands from the repository root. Extract the upstream diff into a
-patch file, then apply it **under `xemu/`**:
+patch file, then apply it **under `core/`**:
 
 ```powershell
 $patch = Join-Path $PWD 'wt-data/port-xemu-ui.patch'
@@ -102,12 +103,12 @@ git -C wt-data/xemu-upstream diff `
   --output=$patch `
   <from-commit>..<to-commit> -- ui/xemu.c
 
-git apply --check --directory=xemu $patch
-git apply --directory=xemu $patch
+git apply --check --directory=core $patch
+git apply --directory=core $patch
 ```
 
-The `--directory=xemu` option is required because upstream patch paths start at
-the repository root (`ui/xemu.c`), while the tracked tree is under `xemu/`.
+The `--directory=core` option is required because upstream patch paths start at
+the repository root (`ui/xemu.c`), while the tracked tree is under `core/`.
 
 To port one upstream commit at a time:
 
@@ -116,8 +117,8 @@ $port = Join-Path $PWD 'wt-data/port'
 git -C wt-data/xemu-upstream format-patch -1 <upstream-commit> -o $port
 $patch = Get-ChildItem $port -Filter '0001-*.patch' |
     Select-Object -First 1 -ExpandProperty FullName
-git apply --check --directory=xemu $patch
-git apply --directory=xemu $patch
+git apply --check --directory=core $patch
+git apply --directory=core $patch
 ```
 
 If a patch does not apply cleanly:
@@ -135,7 +136,7 @@ in upstream order instead of cherry-picking isolated hunks.
 After each port, check whether an upstream API or structure changed under a
 native area:
 
-- `xemu/xgrid-core/` and its Meson hooks;
+- `core/xgrid-core/` and its Meson hooks;
 - the command dispatcher and shell-facing status codes;
 - presentation filters, frame-rate limit and frame skipping;
 - fast-forward clock scaling and the vblank pace;
@@ -152,7 +153,7 @@ before deciding that a port is complete.
 After the release has been reviewed as a whole, update:
 
 ```text
-xemu/XEMU_REVIEWED_COMMIT
+core/XEMU_REVIEWED_COMMIT
 ```
 
 Use the upstream release commit. This tells the weekly report and the next audit
@@ -171,14 +172,14 @@ rebase is a separate decision:
   lineage, not as a replay script.
 
 When a `.wrap` dependency is adopted, update its `revision=` line and the
-matching `xemu/dependencies.json` pin, version and source hash in the same
+matching `core/dependencies.json` pin, version and source hash in the same
 change, and confirm the build still resolves it without network surprises. If
-the Windows host packages changed, refresh `xemu/msys2-packages.lock` after
+the Windows host packages changed, refresh `core/msys2-packages.lock` after
 reviewing the package diff.
 
 `dsp56300` is downloaded by its own `meson.build`, not a wrap. When its version
 moves, update the version and every archive SHA-256 in
-`xemu/subprojects/dsp56300/meson.build` together.
+`core/subprojects/dsp56300/meson.build` together.
 
 ## 7. Build and gates
 

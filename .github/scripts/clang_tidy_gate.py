@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Run the scoped clang-tidy gate over the first-party native files.
 
-The gate uses the clang static analyzer checks on xemu/xgrid-core and the
+The gate uses the clang static analyzer checks on core/xgrid-core and the
 ui/xemu* files. Existing findings are recorded in
 .github/scripts/clang-tidy-baseline.json as "<path>|<check>": count; a file may
 keep its accepted findings but the count may not grow. Run with --write to
 accept the current report in a reviewed change.
 
 Usage:
-  python3 .github/scripts/clang_tidy_gate.py --build xemu/build \
+  python3 .github/scripts/clang_tidy_gate.py --build core/build \
       --clang-tidy <path-to-clang-tidy>
-  python3 .github/scripts/clang_tidy_gate.py --build xemu/build \
+  python3 .github/scripts/clang_tidy_gate.py --build core/build \
       --clang-tidy <path-to-clang-tidy> --write
 """
 from __future__ import annotations
@@ -37,7 +37,7 @@ DIAGNOSTIC = re.compile(
 
 def target_files() -> list[Path]:
     files: list[Path] = []
-    core = ROOT / "xemu" / "xgrid-core"
+    core = ROOT / "core" / "xgrid-core"
     for path in core.rglob("*"):
         if not path.is_file() or path.suffix not in {".c", ".h"}:
             continue
@@ -45,7 +45,7 @@ def target_files() -> list[Path]:
         if "thirdparty" in relative.parts:
             continue
         files.append(path)
-    ui = ROOT / "xemu" / "ui"
+    ui = ROOT / "core" / "ui"
     for path in ui.iterdir():
         if path.is_file() and path.name.startswith("xemu") and path.suffix in {
             ".c",
@@ -75,15 +75,15 @@ def diagnostic_key(path: str) -> str:
     normalized = path.replace("\\", "/")
     marker = "/xgrid-core/"
     if marker in normalized:
-        return "xemu/xgrid-core/" + normalized.split(marker, 1)[1]
+        return "core/xgrid-core/" + normalized.split(marker, 1)[1]
     marker = "/ui/"
     if marker in normalized:
-        return "xemu/ui/" + normalized.split(marker, 1)[1]
+        return "core/ui/" + normalized.split(marker, 1)[1]
     return normalized
 
 
 def first_party(path: str) -> bool:
-    return path.startswith("xemu/xgrid-core/") or path.startswith("xemu/ui/xemu")
+    return path.startswith("core/xgrid-core/") or path.startswith("core/ui/xemu")
 
 
 def run_tidy(clang_tidy: Path, build: Path, path: Path) -> Counter[tuple[str, str]]:
@@ -143,7 +143,7 @@ def describe(findings: Counter[tuple[str, str]]) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, default=ROOT / "xemu" / "build")
+    parser.add_argument("--build", type=Path, default=ROOT / "core" / "build")
     parser.add_argument("--clang-tidy", required=True, type=Path)
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     parser.add_argument("--write", action="store_true")

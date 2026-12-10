@@ -49,9 +49,9 @@ on the nightly and manual schedules.
 After a native build, one test can also be run directly:
 
 ```powershell
-xemu/build/tests/unit/test-xgrid-fuzz.exe --tap -k
-xemu/build/tests/unit/test-xgrid-fuzz-block.exe --tap -k
-xemu/build/tests/unit/test-xgrid-control-parse.exe --tap -k
+core/build/tests/unit/test-xgrid-fuzz.exe --tap -k
+core/build/tests/unit/test-xgrid-fuzz-block.exe --tap -k
+core/build/tests/unit/test-xgrid-control-parse.exe --tap -k
 ```
 
 ## Controls
@@ -71,19 +71,19 @@ xemu/build/tests/unit/test-xgrid-control-parse.exe --tap -k
 The input that was running is written to the system temp folder:
 `xgrid-fuzz-current.bin` for the media pass, `xgrid-fuzz-block-current.bin` for
 the container pass. The matching `*-last.txt` records the seed, iteration,
-size and container target. Copy the input to `xemu/tests/unit/fuzz-corpus/`
+size and container target. Copy the input to `core/tests/unit/fuzz-corpus/`
 with a `.bin` name; the media pass replays every saved input before it mutates,
 so the crash becomes a regression case.
 
 Replay one file directly:
 
 ```powershell
-$env:XGRID_FUZZ_REPLAY = 'xemu/tests/unit/fuzz-corpus/2026-12-xdvdfs-tree.bin'
-xemu/build/tests/unit/test-xgrid-fuzz.exe --tap -k
+$env:XGRID_FUZZ_REPLAY = 'core/tests/unit/fuzz-corpus/2026-12-xdvdfs-tree.bin'
+core/build/tests/unit/test-xgrid-fuzz.exe --tap -k
 
-$env:XGRID_FUZZ_BLOCK_REPLAY = 'xemu/tests/unit/fuzz-corpus/2026-12-zar-tree.bin'
+$env:XGRID_FUZZ_BLOCK_REPLAY = 'core/tests/unit/fuzz-corpus/2026-12-zar-tree.bin'
 $env:XGRID_FUZZ_BLOCK_TARGET = 'zar-tree'
-xemu/build/tests/unit/test-xgrid-fuzz-block.exe --tap -k
+core/build/tests/unit/test-xgrid-fuzz-block.exe --tap -k
 ```
 
 The container pass generates its seeds at run time, so the repository stores no

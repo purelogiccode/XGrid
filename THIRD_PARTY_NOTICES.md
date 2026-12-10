@@ -2,7 +2,7 @@
 
 XGrid's own source is distributed under the GNU General Public License,
 version 2 or later (`COPYING`, `LICENSE`).  The vendored xemu tree under
-`xemu/` keeps its own per-file GPL-2.0, LGPL-2.0-or-later, LGPL-2.1-or-later
+`core/` keeps its own per-file GPL-2.0, LGPL-2.0-or-later, LGPL-2.1-or-later
 and MIT notices.  This file records the reference projects used for facts and
 for ported source code, and the license of each.  A ported file carries its own
 SPDX identifier and the original copyright notice at the top of the file.
@@ -11,23 +11,23 @@ SPDX identifier and the original copyright notice at the top of the file.
 XGrid build and is not redistributed with XGrid.
 
 The version and provenance inventory for the native tree is
-`xemu/dependencies.json`; the Windows build-host package set is
-`xemu/msys2-packages.lock`.  Keep this file and those records in sync when a
+`core/dependencies.json`; the Windows build-host package set is
+`core/msys2-packages.lock`.  Keep this file and those records in sync when a
 dependency or its license changes.
 
 ## Reference projects
 
 | Project | Version / snapshot | Upstream | License | Use in XGrid |
 |---|---|---|---|---|
-| xemu | **0.8.139 (vendored at `xemu/`)** | https://github.com/xemu-project/xemu | GPL-2.0 overall; per-file LGPL-2+, MIT, GPL-2+ | The maintained emulation core, tracked in `xemu/`. XGrid additions are in `xemu/xgrid-core/`; upstream edits are recorded in `xemu/xemu-patches/`. The APU DSP port is derived from `hw/xbox/mcpx/apu/dsp/` (GPL-2+). |
-| QEMU (xemu base) | 10.2.0 (via xemu 0.8.139) | https://www.qemu.org | GPL-2.0; some files GPL-2.0-or-later | The xemu codebase, including its QEMU 10.2.0 base, is the maintained emulation core and is built from `xemu/`. QEMU is not linked as a separate library. |
-| xemu-Playtest-v2 | local snapshot, QEMU 10.2.0 base | no upstream URL recorded | GPL-2.0 overall; per-file LGPL-2+, MIT, GPL-2+ | The Sega Chihiro machine under `xemu/hw/xbox/chihiro/`, the memory-backed block driver (`xemu/block/blkmemory.c`) and their integration are ported from this snapshot. Original copyright and license notices are kept per file; the edits to upstream xemu files are recorded in `xemu/xemu-patches/0018-core-chihiro.patch`. |
+| xemu | **0.8.139 (vendored at `core/`)** | https://github.com/xemu-project/xemu | GPL-2.0 overall; per-file LGPL-2+, MIT, GPL-2+ | The maintained emulation core, tracked in `core/`. XGrid additions are in `core/xgrid-core/`; upstream edits are recorded in `core/xemu-patches/`. The APU DSP port is derived from `hw/xbox/mcpx/apu/dsp/` (GPL-2+). |
+| QEMU (xemu base) | 10.2.0 (via xemu 0.8.139) | https://www.qemu.org | GPL-2.0; some files GPL-2.0-or-later | The xemu codebase, including its QEMU 10.2.0 base, is the maintained emulation core and is built from `core/`. QEMU is not linked as a separate library. |
+| xemu-Playtest-v2 | local snapshot, QEMU 10.2.0 base | no upstream URL recorded | GPL-2.0 overall; per-file LGPL-2+, MIT, GPL-2+ | The Sega Chihiro machine under `core/hw/xbox/chihiro/`, the memory-backed block driver (`core/block/blkmemory.c`) and their integration are ported from this snapshot. Original copyright and license notices are kept per file; the edits to upstream xemu files are recorded in `core/xemu-patches/0018-core-chihiro.patch`. |
 | XPSemu-Chihiro | alpha 2 | https://github.com/ZiZc3/XPSemu (unofficial fork) | GPL-2.0 overall; per-file LGPL-2+, BSD-3-Clause (MAME DES routines) | Cross-check and later Chihiro fixes; the ported files carry the notices of their original authors, including Réda Chérif-Touil and the MAME `naomigd.cpp` DES routines. |
 | Cxbx-Reloaded | master | https://github.com/Cxbx-Reloaded/Cxbx-Reloaded | GPL-2.0 (some files LGPL-2) | Facts and, where useful, ported source. |
 | xqemu | master | https://github.com/xqemu/xqemu | GPL-2.0 (mixed per-file) | Facts and, where useful, ported source. |
 | xbased | 1.2.3 | https://github.com/crazyriddler/xbased | **GPL-3.0** | Facts and UI/architecture cross-check. Code may be ported only when the combined build is GPL-3.0-compatible; the build-scoped audit is pending, so no code is ported yet. |
 | envytools | master | https://github.com/envytools/envytools | MIT | Facts, register/method tables, GPU docs. |
-| AMD FidelityFX Super Resolution 1.0 | v1.20210629 | https://github.com/GPUOpen-Effects/FidelityFX-FSR | MIT | EASU/RCAS shader algorithms adapted for the core's GPU final blit; the implementation is recorded in `xemu/xemu-patches/0027-ui-more-gpu-filters.patch`. |
+| AMD FidelityFX Super Resolution 1.0 | v1.20210629 | https://github.com/GPUOpen-Effects/FidelityFX-FSR | MIT | EASU/RCAS shader algorithms adapted for the core's GPU final blit; the implementation is recorded in `core/xemu-patches/0027-ui-more-gpu-filters.patch`. |
 | nv2a-trace | master | https://github.com/XboxDev/nv2a-trace | MIT | Facts, pushbuffer decoder, texture-format tables. |
 | XboxDevWiki | offline dump 2026-10-12 | https://xboxdevwiki.net | No license declared | Facts only. |
 | Copetti, "Xbox Architecture" | local snapshot | https://www.copetti.org/writings/consoles/xbox/ | CC BY 4.0 (attribution required) | Documentation orientation only. |
@@ -42,24 +42,24 @@ dependency or its license changes.
 ## The emulation core (decision A, 2026-11-23)
 
 XGrid runs the **xemu 0.8.139 codebase** (QEMU 10.2.0 base, GPL-2.0) as its
-emulation core. The tree is committed under `xemu/`; XGrid's own core
-additions live in `xemu/xgrid-core/` and the edits to upstream files are
-recorded in `xemu/xemu-patches/`. `References2/xemu-0.8.139` remains the
+emulation core. The tree is committed under `core/`; XGrid's own core
+additions live in `core/xgrid-core/` and the edits to upstream files are
+recorded in `core/xemu-patches/`. `References2/xemu-0.8.139` remains the
 pristine, read-only oracle and is never modified. The tree builds through
-`xemu/build.sh` (MSYS2/meson), driven by `scripts/build-native-xemu.ps1`; the
-solution carries `xemu/XGrid.Xemu.Tree.csproj` as the build anchor. The
+`core/build.sh` (MSYS2/meson), driven by `scripts/build-native-xemu.ps1`; the
+solution carries `core/XGrid.Xemu.Tree.csproj` as the build anchor. The
 release ships the core source and the patches.
 
 ### Sega Chihiro machine
 
-The Sega Chihiro emulation in `xemu/hw/xbox/chihiro/` is ported from the
+The Sega Chihiro emulation in `core/hw/xbox/chihiro/` is ported from the
 xemu-Playtest-v2 / XPSemu-Chihiro snapshots. It is GPL-2.0-compatible:
 most files are LGPL-2.0-or-later, `chihiro-pic.*` is LGPL-2.1-or-later
 (MAME's `naomi.cpp` tables), and `chihiro-des.*` is BSD-3-Clause
 (Olivier Galibert's MAME `naomigd.cpp` DES routines, ported by Réda
 Chérif-Touil). Each file keeps its original copyright and SPDX header. The
-memory-backed block driver `xemu/block/blkmemory.c` is GPL-2.0-or-later and
-comes from the same lineage (originally espes / IBM). `xemu/xemu-patches/0018-core-chihiro.patch`
+memory-backed block driver `core/block/blkmemory.c` is GPL-2.0-or-later and
+comes from the same lineage (originally espes / IBM). `core/xemu-patches/0018-core-chihiro.patch`
 records the changes to the vendored xemu tree.
 
 The Chihiro netboot converters are part of XGrid. The Redump GD-ROM

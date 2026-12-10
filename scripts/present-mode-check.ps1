@@ -14,7 +14,7 @@ param(
     [string]$FirmwareDir = 'data/xemu',
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$WorkDir = 'wt-data/present-mode',
-    [string]$Core = 'xemu/dist/XGridCore.exe',
+    [string]$Core = 'core/dist/XGridCore.exe',
     [int]$Seconds = 4,
     [switch]$KeepHdd
 )

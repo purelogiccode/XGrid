@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent $PSScriptRoot
-$core = Join-Path $root 'xemu/dist/XGridCore.exe'
+$core = Join-Path $root 'core/dist/XGridCore.exe'
 if (-not (Test-Path $core)) { throw "Missing core: $core (build it with scripts/build-native-xemu.ps1)" }
 $fw = Join-Path $root 'data/xemu'
 $dir = Join-Path $root 'wt-data/display-sink'
@@ -51,7 +51,7 @@ dvd_path = '$Disc'
 "@
 $configPath = Join-Path $dir 'xemu.toml'
 Set-Content $configPath $config -NoNewline
-Get-ChildItem (Join-Path $root 'xemu/dist') -Filter *.dll | ForEach-Object {
+Get-ChildItem (Join-Path $root 'core/dist') -Filter *.dll | ForEach-Object {
     Copy-Item $_.FullName $dir -Force
 }
 Copy-Item $core (Join-Path $dir 'XGridCore.exe') -Force

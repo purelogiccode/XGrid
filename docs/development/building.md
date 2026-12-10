@@ -41,7 +41,7 @@ tree may still let meson fetch its own subprojects on the first build. x264 is
 optional: when pkg-config finds it the core writes H.264 MP4, otherwise it falls
 back to MJPEG AVI.
 
-The Windows runtime package set is recorded in `xemu/msys2-packages.lock`.
+The Windows runtime package set is recorded in `core/msys2-packages.lock`.
 After updating MSYS2, verify it with `pwsh -File scripts/msys2-lock.ps1`; refresh
 the lock with `-Write` only after reviewing the package changes. See
 [Native dependencies](dependencies.md).
@@ -112,8 +112,8 @@ The script:
 - runs xemu's `build.sh` with a local `make`→`ninja` shim;
 - builds `XGridCore.exe`;
 - builds `qemu-img`/`qemu-io` for media checks;
-- copies runtime DLLs into `xemu/dist/`;
-- writes `xemu/dist/xgrid-core.json` with the compiled renderers, audio
+- copies runtime DLLs into `core/dist/`;
+- writes `core/dist/xgrid-core.json` with the compiled renderers, audio
   drivers and source commit.
 
 A clean rebuild:
@@ -187,7 +187,7 @@ with SDL3 3.4.22, also under WSL2/WSLg.
 Windows:
 
 ```text
-xemu/dist/
+core/dist/
   XGridCore.exe
   xgrid-core.json
   <runtime DLLs>
@@ -196,13 +196,13 @@ xemu/dist/
 Linux:
 
 ```text
-xemu/dist/
+core/dist/
   XGridCore
   xgrid-core.json
   LICENSE.txt
 ```
 
-`qemu-img` and `qemu-io` are built in `xemu/build/` for the media checks; they
+`qemu-img` and `qemu-io` are built in `core/build/` for the media checks; they
 are not part of the packaged core.
 
 ## Run the shell
@@ -216,7 +216,7 @@ dotnet run --project src/XGrid.Frontend.Avalonia
 1. the explicit **Emulator binary** setting;
 2. `XGRID_CORE`;
 3. `core/xgrid/` beside the application (packaged layout);
-4. `xemu/dist/` found by walking up from the application or current directory;
+4. `core/dist/` found by walking up from the application or current directory;
 5. `data/xemu/` found the same way (development layout).
 
 Firmware left empty in Settings resolves beside the found core, then in
@@ -262,7 +262,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 
 - The Avalonia shell builds normally with the .NET SDK on both platforms.
 - On Linux, build the core with `bash scripts/build-native-xemu.sh`. The shell
-  finds `xemu/dist/XGridCore` automatically, or point it there with
+  finds `core/dist/XGridCore` automatically, or point it there with
   `XGRID_CORE` or **Emulator binary**.
 - The `linux-x64` and `linux-arm64` release archives carry the Linux core under
   `core/xgrid/`. The shell runs it as a separate process with its own window.
@@ -295,7 +295,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   image views. The 3D path is still limited by the descriptor sampler cap. The
   default OpenGL build is the supported macOS path.
 
-  The script writes `xemu/dist/XGridCore`, `xgrid-core.json` and `LICENSE.txt`.
+  The script writes `core/dist/XGridCore`, `xgrid-core.json` and `LICENSE.txt`.
   `scripts/build-macos-dmg.sh` then bundles the Homebrew dylibs, assembles
   `XGrid.app`, ad-hoc signs it and writes `XGrid-osx-arm64.dmg`. macOS Intel is
   not built.

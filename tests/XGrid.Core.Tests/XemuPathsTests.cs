@@ -12,7 +12,7 @@ public sealed class XemuPathsTests
     public void BuiltCoreRelativePath_PointsAtTheTrackedTreeOutput()
     {
         string expected = Path.Combine(
-            "xemu",
+            "core",
             "dist",
             OperatingSystem.IsWindows() ? "XGridCore.exe" : "XGridCore");
 

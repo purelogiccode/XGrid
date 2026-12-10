@@ -9,9 +9,9 @@ For a release tag:
 
 - the Avalonia shell and integration projects in `src/`;
 - the managed validation projects and tests (they are part of the repository);
-- the tracked core in `xemu/`;
-- XGrid's native additions in `xemu/xgrid-core/`;
-- upstream edits in `xemu/xemu-patches/`;
+- the tracked core in `core/`;
+- XGrid's native additions in `core/xgrid-core/`;
+- upstream edits in `core/xemu-patches/`;
 - the build, packaging and test scripts in `scripts/`;
 - the license and notice files.
 
@@ -34,7 +34,7 @@ See [Building from source](../development/building.md) and
 ## Why the source is in the same repository
 
 The core is not a separate download or an opaque prebuilt library. It is tracked
-in `xemu/`, built by the repository's scripts, and shipped with the shell. That
+in `core/`, built by the repository's scripts, and shipped with the shell. That
 makes the GPL source obligation concrete: the release tag contains everything
 needed to rebuild the binaries.
 
@@ -42,8 +42,8 @@ needed to rebuild the binaries.
 
 Third-party components keep their own upstream sources and licenses. The notices
 record where each one comes from. libchdr is vendored; its license text ships in
-`xemu/xgrid-core/thirdparty/libchdr/LICENSE.txt`. libCCI is vendored under
-`xemu/xgrid-core/thirdparty/libcci/` with its GPL-2.0 license text.
+`core/xgrid-core/thirdparty/libchdr/LICENSE.txt`. libCCI is vendored under
+`core/xgrid-core/thirdparty/libcci/` with its GPL-2.0 license text.
 
 ## No firmware or games
 

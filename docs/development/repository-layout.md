@@ -21,7 +21,7 @@ src/
   XGrid.GpuGl/                managed GL oracle
   XGrid.Graphics/             managed graphics helpers
   XGrid.Audio/                managed audio oracle
-xemu/
+core/
   xgrid-core/                 XGrid's native additions
   hw/xbox/chihiro/            ported Sega Chihiro machine
   block/blkmemory.c           Chihiro DIMM memory-backed block driver
@@ -53,7 +53,7 @@ data/                         local firmware/media (git-ignored)
 - `src/XGrid.Diagnostics` — Serilog configuration, the warning/error bug-report
   queue, the startup statistics call, the GitHub update check, the verified update download and the donation
   verification client.
-- `xemu/` — the native core tree.
+- `core/` — the native core tree.
 - `scripts/build-native-xemu.ps1` — core build (Windows/MSYS2).
 - `scripts/build-native-xemu.sh` — core build (Linux).
 - `scripts/xemu-upstream-audit.ps1` — classify an upstream release against
@@ -89,7 +89,7 @@ game data. See [Testing](testing.md).
 - `data/`, `dist/`, `publish/`, `cores/` (per-RID core staging) and native build
   trees are git-ignored.
 - Never commit firmware, BIOS images, EEPROMs, HDD images or game data.
-- Core edits belong in `xemu/xgrid-core/`; upstream file edits are recorded in
-  `xemu/xemu-patches/`.
+- Core edits belong in `core/xgrid-core/`; upstream file edits are recorded in
+  `core/xemu-patches/`.
 - Keep documentation next to the behavior it describes.
 - `References2/`, when present, is a read-only oracle. Do not modify it.

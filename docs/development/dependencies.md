@@ -4,9 +4,9 @@ The core has three dependency surfaces, and each has one record:
 
 | Surface | Record | Covers |
 | --- | --- | --- |
-| Upstream lineage | `xemu/XEMU_VERSION`, `xemu/XEMU_COMMIT`, `xemu/XEMU_REVIEWED_COMMIT` | The xemu/QEMU release the core started from and the newest reviewed upstream commit. |
-| Third-party source | `xemu/dependencies.json` and `xemu/subprojects/*.wrap` | Meson git and file wraps, the downloaded `dsp56300` library, vendored libchdr/libCCI, stb_image_write, the host x264 entry and their nested codecs. |
-| Windows build host | `xemu/msys2-packages.lock` | The MSYS2 MINGW64 toolchain and runtime DLLs the release links and ships. |
+| Upstream lineage | `core/XEMU_VERSION`, `core/XEMU_COMMIT`, `core/XEMU_REVIEWED_COMMIT` | The xemu/QEMU release the core started from and the newest reviewed upstream commit. |
+| Third-party source | `core/dependencies.json` and `core/subprojects/*.wrap` | Meson git and file wraps, the downloaded `dsp56300` library, vendored libchdr/libCCI, stb_image_write, the host x264 entry and their nested codecs. |
+| Windows build host | `core/msys2-packages.lock` | The MSYS2 MINGW64 toolchain and runtime DLLs the release links and ships. |
 
 `THIRD_PARTY_NOTICES.md` remains the canonical license record, and `licenses/`
 holds the shipped license texts. The records above answer "which version is
@@ -14,7 +14,7 @@ this and where does it come from", not "under which license is it shipped".
 
 ## The manifest
 
-`xemu/dependencies.json` lists every native component with:
+`core/dependencies.json` lists every native component with:
 
 | Field | Meaning |
 | --- | --- |
@@ -29,8 +29,8 @@ this and where does it come from", not "under which license is it shipped".
 | `location` | The file or directory in this repository. |
 | `notes` | Why the dependency is here and anything an update must preserve. |
 
-Every `xemu/subprojects/*.wrap` must have one entry. Vendored directories under
-`xemu/xgrid-core/thirdparty/` and the tracked subprojects (`dsp56300`,
+Every `core/subprojects/*.wrap` must have one entry. Vendored directories under
+`core/xgrid-core/thirdparty/` and the tracked subprojects (`dsp56300`,
 `libvduse`, `libvhost-user`) must be covered by at least one `location`.
 
 ## Checks
@@ -46,7 +46,7 @@ downloaded `dsp56300` version matches its `meson.build`, and that the host lock
 exists. The weekly workflow runs it before the network report.
 
 `scripts/msys2-lock.ps1` compares the installed MSYS2 packages with
-`xemu/msys2-packages.lock`. Run it on the Windows build host after updating
+`core/msys2-packages.lock`. Run it on the Windows build host after updating
 MSYS2. Refresh the lock with `-Write` only after reviewing the package changes;
 a lock refresh changes the shipped DLL set and may change the license table.
 

@@ -9,7 +9,7 @@
 #   pwsh -File scripts/media-service-check.ps1 -Disc 'D:\Games\Halo.iso'
 
 param(
-    [string]$Core = 'xemu/dist/XGridCore.exe',
+    [string]$Core = 'core/dist/XGridCore.exe',
     [string]$Disc = 'data/test-samples/corpus/xgu-distance_fog_ffp.iso',
     [string]$WorkDir = 'wt-data/media-service-check'
 )

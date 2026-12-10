@@ -37,7 +37,7 @@ The `linux-x64` archive also redistributes:
 The core links the host's system libraries (SDL3, GLib, libepoxy, zstd, LZ4 and
 the rest) rather than bundling them, so those libraries are not redistributed
 with the archive and keep their own upstream licenses on the host. The core
-source is the same tracked `xemu/` tree.
+source is the same tracked `core/` tree.
 
 ## The Linux AppImage
 
@@ -59,9 +59,9 @@ The bundle is ad-hoc signed and not notarized.
 The corresponding source is this repository at the released tag:
 
 - the Avalonia shell and integration projects under `src/`;
-- the tracked core under `xemu/`;
-- XGrid's native additions under `xemu/xgrid-core/`;
-- the upstream edit record under `xemu/xemu-patches/`;
+- the tracked core under `core/`;
+- XGrid's native additions under `core/xgrid-core/`;
+- the upstream edit record under `core/xemu-patches/`;
 - the build scripts under `scripts/`.
 
 See [Source availability](source-availability.md).

@@ -1,26 +1,26 @@
 # XGrid core vs the xemu 0.8.139 baseline
 
 This page documents the historical starting delta between the XGrid core in
-`xemu/` and the pristine **xemu 0.8.139** baseline in
+`core/` and the pristine **xemu 0.8.139** baseline in
 `References2/xemu-0.8.139`. XGrid's core now evolves separately from xemu, so
 this is a baseline record rather than a commitment to track upstream releases.
 It is a developer and advanced-user reference; the user-facing behavior is
 described in the guides.
 
 > `References2/` is a read-only oracle. Compare against it, but never edit,
-> move or clean it. The product source is the tracked `xemu/` tree.
+> move or clean it. The product source is the tracked `core/` tree.
 
 ## Baseline and provenance
 
 | Item | Value |
 | --- | --- |
 | Upstream baseline | xemu 0.8.139 in `References2/xemu-0.8.139` |
-| XGrid core | xemu 0.8.139 lineage + XGrid changes in `xemu/`, now evolving separately |
-| Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`xemu/XEMU_COMMIT`) |
-| Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`xemu/XEMU_REVIEWED_COMMIT`) |
-| XGrid-native code | `xemu/xgrid-core/` |
-| Upstream edit record | `xemu/xemu-patches/` (retained patches `0007`-`0154`; 148 files) |
-| Ported arcade machine | `xemu/hw/xbox/chihiro/` |
+| XGrid core | xemu 0.8.139 lineage + XGrid changes in `core/`, now evolving separately |
+| Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
+| Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`core/XEMU_REVIEWED_COMMIT`) |
+| XGrid-native code | `core/xgrid-core/` |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0154`; 148 files) |
+| Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
 The comparison below ignores build outputs (`build/`, `dist/`), downloaded Meson
@@ -34,7 +34,7 @@ comparison, not a claim that every changed line is listed.
 | Existing upstream source/build files changed | 100 |
 | Patch files in the current record | 148 |
 | New Sega Chihiro files | 34 |
-| Files under `xemu/xgrid-core/` (including vendored libraries) | 142 |
+| Files under `core/xgrid-core/` (including vendored libraries) | 142 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -196,7 +196,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 
 ## New native modules
 
-### `xemu/xgrid-core/`
+### `core/xgrid-core/`
 
 | Path | What it adds |
 | --- | --- |
@@ -229,7 +229,7 @@ image produce the same guest view: the game starts at LBA 0.
 
 ### Sega Chihiro
 
-`xemu/hw/xbox/chihiro/` is a 34-file port of the xemu-Playtest-v2 /
+`core/hw/xbox/chihiro/` is a 34-file port of the xemu-Playtest-v2 /
 XPSemu-Chihiro machine. It adds:
 
 - the Chihiro machine and media board (`chihiro.c`, `chihiro-asic`, `chihiro-spd`);
@@ -248,13 +248,13 @@ HDD.
 
 Chihiro source keeps its original licenses (LGPL-2.0-or-later, with the PIC
 LGPL-2.1-or-later and DES BSD-3-Clause); provenance is in
-`xemu/xemu-patches/0018-core-chihiro.patch`,
-`xemu/xemu-patches/0025-core-chihiro-gamepad-map.patch` and
+`core/xemu-patches/0018-core-chihiro.patch`,
+`core/xemu-patches/0025-core-chihiro-gamepad-map.patch` and
 `THIRD_PARTY_NOTICES.md`.
 
 ### Direct3D 11 (removed)
 
-A native Direct3D 11 renderer lived in `xemu/hw/xbox/nv2a/pgraph/d3d11/` and
+A native Direct3D 11 renderer lived in `core/hw/xbox/nv2a/pgraph/d3d11/` and
 `pgraph/hlsl/` while the core was Windows-first. It was never enabled in a
 release. It has been removed so the core keeps two portable GPU paths (OpenGL
 and Vulkan) instead of maintaining a Windows-only third one; patch
@@ -558,7 +558,7 @@ pwsh -File scripts/core-baseline.ps1
 Compare a file against the pristine baseline without changing either tree:
 
 ```powershell
-git diff --no-index -- References2/xemu-0.8.139/hw/xbox/xbox.c xemu/hw/xbox/xbox.c
+git diff --no-index -- References2/xemu-0.8.139/hw/xbox/xbox.c core/hw/xbox/xbox.c
 ```
 
 The pristine tree is an oracle, not a working copy. The current upstream

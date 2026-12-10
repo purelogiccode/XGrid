@@ -41,14 +41,14 @@ Outputs:
 
 ```text
 # Windows
-xemu/dist/XGridCore.exe
-xemu/dist/xgrid-core.json
+core/dist/XGridCore.exe
+core/dist/xgrid-core.json
 <runtime DLLs>
 
 # Linux
-xemu/dist/XGridCore
-xemu/dist/xgrid-core.json
-xemu/dist/LICENSE.txt
+core/dist/XGridCore
+core/dist/xgrid-core.json
+core/dist/LICENSE.txt
 ```
 
 Vulkan is built by default on Windows and Linux; pass `-NoVulkan` or
@@ -65,7 +65,7 @@ dotnet run --project src/XGrid.Frontend.Avalonia
 ```
 
 The shell finds the core in this order: explicit **Emulator binary**,
-`XGRID_CORE`, `core/xgrid/`, `xemu/dist/` walking up, then `data/xemu/`.
+`XGRID_CORE`, `core/xgrid/`, `core/dist/` walking up, then `data/xemu/`.
 
 ## Development firmware
 

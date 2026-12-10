@@ -1,6 +1,6 @@
 # XGrid — agent notes
 
-XGrid is one product: the native **xemu 0.8.139** core in `xemu/` plus the
+XGrid is one product: the native **xemu 0.8.139** core in `core/` plus the
 **Avalonia** shell in `src/XGrid.Frontend.Avalonia`. The managed validation
 projects in `src/XGrid.Core`, `src/XGrid.Cpu`, `src/XGrid.Nv2a`, etc. are a
 **validation oracle**, not the product path.
@@ -16,7 +16,7 @@ Read:
 ## Product rules
 
 1. **Do not re-implement the emulator in the shell.** New emulation behavior
-   belongs in `xemu/xgrid-core/` or an upstream patch.
+   belongs in `core/xgrid-core/` or an upstream patch.
 2. **The core owns every emulated pixel.** The shell must never receive, copy,
    filter, overlay, scale or redraw the console picture. Presentation filters
    and the frame-rate/diagnostics overlays are core features selected through
@@ -24,7 +24,7 @@ Read:
    no menus, dialogs or other user interface. Do not add a
    `WriteableBitmap`/`Image` frame canvas, a shell frame sink, a shell-drawn
    overlay, or any per-frame Avalonia dependency on the picture.
-3. **Upstream edits are patches.** Record them in `xemu/xemu-patches/`; keep the
+3. **Upstream edits are patches.** Record them in `core/xemu-patches/`; keep the
    original copyright/license notices.
 4. **C# first for the shell.** P/Invoke is only for host APIs/OS facilities.
 5. **No firmware or game data in git.** `data/`, HDD images, BIOS, EEPROM and
@@ -64,8 +64,8 @@ Warnings are errors; nullable is enabled; implicit usings are disabled.
 | `src/XGrid.Diagnostics/` | Serilog, bug reports, usage statistics and update checks. |
 | `src/XGrid.Input/` | Pad model and mapping. |
 | `src/XGrid.Xbe/`, `src/XGrid.XboxFs/` | XBE/FATX/XDVDFS readers. |
-| `xemu/xgrid-core/` | XGrid native additions. |
-| `xemu/xemu-patches/` | Upstream edit record. |
+| `core/xgrid-core/` | XGrid native additions. |
+| `core/xemu-patches/` | Upstream edit record. |
 | `tests/` | Unit/integration tests. |
 | `docs/` | User documentation and reference. |
 | `wiki/` | Wiki-ready pages. |

@@ -5,7 +5,7 @@
 #
 # Usage:
 #   pwsh -File scripts/native-test.ps1
-#   pwsh -File scripts/native-test.ps1 -Build xemu/build
+#   pwsh -File scripts/native-test.ps1 -Build core/build
 
 param(
     [string]$Build = ''
@@ -17,7 +17,7 @@ if ([string]::IsNullOrWhiteSpace($Build)) {
     $Build = if ($env:XGRID_NATIVE_BUILD) {
         $env:XGRID_NATIVE_BUILD
     } else {
-        Join-Path $root 'xemu/build'
+        Join-Path $root 'core/build'
     }
 }
 if (-not (Test-Path (Join-Path $Build 'build.ninja'))) {

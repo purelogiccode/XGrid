@@ -7,7 +7,7 @@
 #
 # Usage:
 #   pwsh -File scripts/crash-report-check.ps1
-#   pwsh -File scripts/crash-report-check.ps1 -Exe xemu/dist/XGridCore.exe
+#   pwsh -File scripts/crash-report-check.ps1 -Exe core/dist/XGridCore.exe
 param(
     [string]$Exe = '',
     [string]$WorkDir = 'wt-data/crash-report'
@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 if ([string]::IsNullOrWhiteSpace($Exe)) {
-    $Exe = if ($IsWindows) { Join-Path $root 'xemu/dist/XGridCore.exe' } else { Join-Path $root 'xemu/dist/XGridCore' }
+    $Exe = if ($IsWindows) { Join-Path $root 'core/dist/XGridCore.exe' } else { Join-Path $root 'core/dist/XGridCore' }
 }
 elseif (-not [System.IO.Path]::IsPathRooted($Exe)) {
     $Exe = Join-Path $root $Exe

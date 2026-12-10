@@ -11,8 +11,8 @@ XGrid's own source is **GPL-2.0-or-later**.
 
 The core began as **xemu 0.8.139** on a **QEMU 10.2** base and is now maintained
 as part of XGrid. Files keep their original GPL-2.0, LGPL-2.0/2.1-or-later and
-MIT notices. XGrid's additions in `xemu/xgrid-core/` are GPL-2.0-or-later;
-original edit provenance is recorded in `xemu/xemu-patches/`.
+MIT notices. XGrid's additions in `core/xgrid-core/` are GPL-2.0-or-later;
+original edit provenance is recorded in `core/xemu-patches/`.
 
 ## Third parties
 
@@ -51,7 +51,7 @@ content.
 ## Redistribution
 
 Include `COPYING`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and `licenses/`; provide
-the corresponding source including `xemu/` and `xemu/xemu-patches/`; do not add
+the corresponding source including `core/` and `core/xemu-patches/`; do not add
 firmware or game data.
 
 Full page: [Licensing](https://github.com/purelogiccode/XGrid/blob/master/docs/legal/licensing.md)

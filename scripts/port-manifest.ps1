@@ -43,7 +43,7 @@ function Invoke-Check {
         "THIRD_PARTY_NOTICES.md",
         "docs/legal/licensing.md",
         "docs/legal/porting-policy.md",
-        "xemu/xgrid-core/thirdparty/libchdr/LICENSE.txt"
+        "core/xgrid-core/thirdparty/libchdr/LICENSE.txt"
     )
     foreach ($relative in $required) {
         Require-File $relative
@@ -68,7 +68,7 @@ function Invoke-Check {
         Write-Host "ported C# files checked: $($ported.Count)"
     }
 
-    $nativeFiles = Get-ChildItem (Join-Path $root "xemu/xgrid-core") -Recurse -File -Include "*.c", "*.h" |
+    $nativeFiles = Get-ChildItem (Join-Path $root "core/xgrid-core") -Recurse -File -Include "*.c", "*.h" |
         Where-Object { $_.FullName -notlike "*\thirdparty\*" }
     foreach ($file in $nativeFiles) {
         if (-not (Select-String -Path $file.FullName -Pattern "SPDX-License-Identifier" -Quiet)) {

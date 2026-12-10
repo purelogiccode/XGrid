@@ -27,7 +27,7 @@ $settings = [ordered]@{
     DvdPath      = $Iso
     RamMb        = 64
     Core         = 'xemu'
-    XemuCorePath = (Join-Path $root 'xemu/dist/XGridCore.exe')
+    XemuCorePath = (Join-Path $root 'core/dist/XGridCore.exe')
 }
 $settings | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $data 'settings.json')
 

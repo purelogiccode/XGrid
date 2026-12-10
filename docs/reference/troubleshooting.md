@@ -25,7 +25,7 @@ per-user local application-data folder elsewhere). See
 | Message | Cause | Fix |
 | --- | --- | --- |
 | “Choose a BIOS image first.” | No BIOS path, or the file is missing. | Set **Settings → System → BIOS image**. |
-| “The emulator binary was not found.” | The packaged core is missing and no path is set. | Set **Emulator binary**, set `XGRID_CORE`, or build `xemu/dist`. |
+| “The emulator binary was not found.” | The packaged core is missing and no path is set. | Set **Emulator binary**, set `XGRID_CORE`, or build `core/dist`. |
 | “Power-on failed: …” | Validation or process-start error. | Read the full message and the Activity log. |
 | The core opens its own window | The core always owns a top-level game window. | Use the game window; headless runs use the shared-memory sink instead. |
 | Save-state entries disabled | The core control channel did not start (older core or blocked loopback port). | Use a matching core build; check Activity for the control-channel error. |

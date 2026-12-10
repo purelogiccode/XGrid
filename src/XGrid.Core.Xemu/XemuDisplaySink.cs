@@ -33,7 +33,7 @@ internal sealed class XemuDisplayFrame
 /// core recreates it after a geometry change.
 /// </summary>
 /// <remarks>
-/// Layout is defined in <c>xemu/xgrid-core/display/xgrid-display.h</c>: a
+/// Layout is defined in <c>core/xgrid-core/display/xgrid-display.h</c>: a
 /// 32-byte header (magic, width, height, stride, frame counter) followed by
 /// top-down BGRA pixels. Windows uses a named file mapping; Unix hosts use a
 /// POSIX shared-memory object with the same layout. The latter backs the

@@ -19,8 +19,8 @@ notices:
 - LGPL-2.1-or-later;
 - MIT.
 
-XGrid's additions in `xemu/xgrid-core/` are GPL-2.0-or-later. Edits to upstream
-files are recorded in `xemu/xemu-patches/`.
+XGrid's additions in `core/xgrid-core/` are GPL-2.0-or-later. Edits to upstream
+files are recorded in `core/xemu-patches/`.
 
 ## Third-party components
 
@@ -66,15 +66,15 @@ licenses; the combined distribution remains GPL-2.0-or-later.
 The Linux archive redistributes the standalone `XGrid.Cli` validation CLI, the
 `xemu` core and its generated `LICENSE.txt`. The core links the host's system libraries rather than
 bundling them, so those libraries are not part of the archive. The core source is
-the tracked `xemu/` tree; the GPL-2.0-or-later terms cover XGrid's additions and
+the tracked `core/` tree; the GPL-2.0-or-later terms cover XGrid's additions and
 the xemu/QEMU files keep their per-file notices.
 
 If you redistribute XGrid binaries:
 
 - include `COPYING`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and the `licenses/`
   texts;
-- provide the corresponding source, including `xemu/` and
-  `xemu/xemu-patches/` (see [Source availability](source-availability.md));
+- provide the corresponding source, including `core/` and
+  `core/xemu-patches/` (see [Source availability](source-availability.md));
 - do not add firmware, BIOS images, EEPROMs or game data.
 
 ## Firmware and game data

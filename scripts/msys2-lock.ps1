@@ -21,7 +21,7 @@ Set-StrictMode -Version Latest
 
 $root = Split-Path -Parent $PSScriptRoot
 $lockPath = if ([string]::IsNullOrWhiteSpace($Lock)) {
-    Join-Path $root 'xemu/msys2-packages.lock'
+    Join-Path $root 'core/msys2-packages.lock'
 }
 elseif ([System.IO.Path]::IsPathRooted($Lock)) {
     $Lock

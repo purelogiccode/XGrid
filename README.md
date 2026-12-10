@@ -21,7 +21,7 @@
 <p align="center">
   <img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4">
   <img alt="Avalonia 12.2" src="https://img.shields.io/badge/Avalonia-12.2-8B44AC">
-  <a href="xemu/XEMU_VERSION"><img alt="Core: XGrid custom / xemu 0.8.139 lineage" src="https://img.shields.io/badge/core-XGrid%20custom%20%2F%20xemu%200.8.139%20lineage-2E7D32"></a>
+  <a href="core/XEMU_VERSION"><img alt="Core: XGrid custom / xemu 0.8.139 lineage" src="https://img.shields.io/badge/core-XGrid%20custom%20%2F%20xemu%200.8.139%20lineage-2E7D32"></a>
   <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey">
 </p>
 
@@ -136,7 +136,7 @@ See [What's new](docs/whatsnew.md) and the
 
 ## The XGrid core
 
-The core lives under [`xemu/`](xemu/), a directory name kept for provenance. It
+The core lives under [`core/`](core/), the XGrid-maintained core tree. It
 is **not a pristine upstream checkout**: it is the XGrid-maintained core, and it
 is free to evolve independently from xemu from this point forward.
 
@@ -160,8 +160,8 @@ areas:
 | **Build** | Upstream Meson options | `xgrid_vulkan`, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
 The delta is recorded in
-[`xemu/xemu-patches/`](xemu/xemu-patches/); XGrid-native modules live in
-[`xemu/xgrid-core/`](xemu/xgrid-core/). The patch series also removes upstream
+[`core/xemu-patches/`](core/xemu-patches/); XGrid-native modules live in
+[`core/xgrid-core/`](core/xgrid-core/). The patch series also removes upstream
 code XGrid does not use (the ImGui frontend, the Direct3D 11 backend) and adds
 the Chihiro machine, the vendored libchdr/libCCI trees and the core-side
 recording, stats, input and presentation modules.
@@ -368,9 +368,9 @@ bash scripts/build-native-xemu.sh
 dotnet run --project src/XGrid.Frontend.Avalonia
 ```
 
-The Windows core build produces `xemu/dist/XGridCore.exe` and the runtime DLLs.
-Linux produces `xemu/dist/XGridCore` and `xgrid-core.json`. The `xemu/`
-path is retained for provenance; this is the XGrid-maintained core. See
+The Windows core build produces `core/dist/XGridCore.exe` and the runtime DLLs.
+Linux produces `core/dist/XGridCore` and `xgrid-core.json`. The `core/`
+directory is the XGrid-maintained core. See
 [Building from source](docs/development/building.md) for the toolchain and
 [Quality gates](docs/development/quality-gates.md) for the checks.
 

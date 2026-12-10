@@ -146,7 +146,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "rm -rf xemu/build"
+        "rm -rf core/build"
       ],
       "windows": {
         "command": "pwsh",
@@ -167,7 +167,7 @@
         "command": "bash",
         "args": [
           "-c",
-          "rm -rf xemu/build"
+          "rm -rf core/build"
         ]
       },
       "problemMatcher": [],

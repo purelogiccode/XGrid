@@ -12,7 +12,7 @@
 # Usage:
 #   pwsh -File scripts/core-smoke.ps1
 #   pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly
-#   pwsh -File scripts/core-smoke.ps1 -Exe xemu/dist/XGridCore -TimeoutSeconds 60
+#   pwsh -File scripts/core-smoke.ps1 -Exe core/dist/XGridCore -TimeoutSeconds 60
 param(
     [string]$Exe = '',
     [switch]$AudioDriversOnly,
@@ -24,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 if ([string]::IsNullOrWhiteSpace($Exe)) {
-    $Exe = if ($IsWindows) { Join-Path $root 'xemu/dist/XGridCore.exe' } else { Join-Path $root 'xemu/dist/XGridCore' }
+    $Exe = if ($IsWindows) { Join-Path $root 'core/dist/XGridCore.exe' } else { Join-Path $root 'core/dist/XGridCore' }
 }
 elseif (-not [System.IO.Path]::IsPathRooted($Exe)) {
     $Exe = Join-Path $root $Exe

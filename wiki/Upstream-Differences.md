@@ -2,7 +2,7 @@
 
 XGrid's core began as **xemu 0.8.139** and is now a custom enhanced and patched
 core that evolves separately. The pristine baseline is
-`References2/xemu-0.8.139`; the product source is `xemu/`. `References2/` is
+`References2/xemu-0.8.139`; the product source is `core/`. `References2/` is
 read-only. This page is the historical baseline, not a commitment to track
 upstream.
 
@@ -29,31 +29,31 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Native additions
 
-- `xemu/xgrid-core/abi/` - core operations behind the command handlers: playback,
+- `core/xgrid-core/abi/` - core operations behind the command handlers: playback,
   save states, discs, memory units, host audio, guest memory and statistics;
   there is no exported C entry point.
-- `xemu/xgrid-core/block/` - `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar`, the
+- `core/xgrid-core/block/` - `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar`, the
   shared ZArchive decoder and shared XDVDFS/XGD detection.
-- `xemu/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
+- `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
   parsing, the one-thread media worker and the probe cache.
-- `xemu/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments and the headless `XGDS` frame sink.
-- `xemu/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and virtual-time replayer.
-- `xemu/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
-- `xemu/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
-- `xemu/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,
+- `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments and the headless `XGDS` frame sink.
+- `core/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and virtual-time replayer.
+- `core/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
+- `core/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
+- `core/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,
   the recording encoder and one bounded encode worker.
-- `xemu/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1 and
+- `core/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1 and
   stb_image_write 1.16.
 - host `x264` - optional H.264 encoder for MP4 recording; without it the core
   writes MJPEG AVI.
-- `xemu/hw/xbox/chihiro/` — 34-file Chihiro port: machine, media board, DIMM,
+- `core/hw/xbox/chihiro/` — 34-file Chihiro port: machine, media board, DIMM,
   JVS, card readers, drive boards, netboard, 8051/MIPS/V850/PIC/AN2131/DES.
-- `xemu/hw/xbox/nv2a/pgraph/vk/cache.c` - verified on-disk Vulkan pipeline and SPIR-V cache.
+- `core/hw/xbox/nv2a/pgraph/vk/cache.c` - verified on-disk Vulkan pipeline and SPIR-V cache.
 - `block/blkmemory.c` — Chihiro DIMM memory-backed block driver.
 
 ## Upstream files changed
 
-The patch record is `xemu/xemu-patches/0007`-`0142`:
+The patch record is `core/xemu-patches/0007`-`0142`:
 
 | Patch | Area |
 | --- | --- |
@@ -162,5 +162,5 @@ the largest share because of Chihiro JVS, gun, card and force-feedback input.
 Compare a file without touching either tree:
 
 ```powershell
-git diff --no-index -- References2/xemu-0.8.139/hw/xbox/xbox.c xemu/hw/xbox/xbox.c
+git diff --no-index -- References2/xemu-0.8.139/hw/xbox/xbox.c core/hw/xbox/xbox.c
 ```

@@ -1,8 +1,8 @@
-# Build the XGrid core from the vendored, tracked tree (xemu/).
+# Build the XGrid core from the vendored, tracked tree (core/).
 #
-# The tree at xemu/ is the source of truth: xemu 0.8.139 plus the XGrid
-# additions in xemu/xgrid-core and the patch record in xemu/xemu-patches.
-# The output is xemu/dist/XGridCore.exe, which the shell launches as its core.
+# The tree at core/ is the source of truth: xemu 0.8.139 plus the XGrid
+# additions in core/xgrid-core and the patch record in core/xemu-patches.
+# The output is core/dist/XGridCore.exe, which the shell launches as its core.
 #
 # Usage:
 #   pwsh -File scripts/build-native-xemu.ps1
@@ -19,7 +19,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$tree = Join-Path $root 'xemu'
+$tree = Join-Path $root 'core'
 $log = Join-Path $root 'wt-data/xemu-build.log'
 if (-not (Test-Path $tree)) {
     throw "Missing $tree; the vendored tree is part of this repository."
@@ -95,7 +95,7 @@ mkdir -p $rootPosix/wt-data/bin
 printf '#!/bin/sh\nexec $makeCommand -C build "`$@"\n' > $rootPosix/wt-data/bin/make
 chmod +x $rootPosix/wt-data/bin/make
 export PATH=$rootPosix/wt-data/bin:${hostTools}${toolchainBin}:/usr/bin:`$PATH
-cd $rootPosix/xemu
+cd $rootPosix/core
 $cleanStep
 echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.log)"
 # QEMU's optional Rust components are not part of XGrid; keep them disabled so

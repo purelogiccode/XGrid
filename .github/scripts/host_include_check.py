@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the portable core does not include a host platform SDK.
 
-``xemu/hw`` and ``xemu/system`` are compiled on every host. A direct
+``core/hw`` and ``core/system`` are compiled on every host. A direct
 ``<windows.h>``, X11, Cocoa or SDL include in one of those trees makes the
 source depend on one host SDK and bypasses the host boundary the roadmap calls
 for. Platform code belongs behind a host interface instead.
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCAN_DIRS = ("xemu/hw", "xemu/system")
+SCAN_DIRS = ("core/hw", "core/system")
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".inc"}
 BASELINE_VERSION = 1
 

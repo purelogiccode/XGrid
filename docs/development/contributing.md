@@ -61,8 +61,8 @@ See [Building from source](building.md).
 
 ## Core changes
 
-- New native code goes in `xemu/xgrid-core/`.
-- Upstream edits are recorded in `xemu/xemu-patches/`.
+- New native code goes in `core/xgrid-core/`.
+- Upstream edits are recorded in `core/xemu-patches/`.
 - Preserve original copyright/license notices; add SPDX and `Ported from` lines.
 - Update `THIRD_PARTY_NOTICES.md` and the legal pages.
 - Rebuild the core and run the shell tests.

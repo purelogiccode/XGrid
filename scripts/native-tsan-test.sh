@@ -8,12 +8,12 @@
 #
 # Usage:
 #   bash scripts/native-tsan-test.sh
-#   XGRID_NATIVE_BUILD=/path/to/xemu/build bash scripts/native-tsan-test.sh
+#   XGRID_NATIVE_BUILD=/path/to/core/build bash scripts/native-tsan-test.sh
 
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-build=${XGRID_NATIVE_BUILD:-$root/xemu/build}
+build=${XGRID_NATIVE_BUILD:-$root/core/build}
 tests=(
     test-xgrid-context
     test-xgrid-events

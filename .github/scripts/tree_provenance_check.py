@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Check that every upstream edit is recorded in the XGrid patch record.
 
-``xemu/xemu-patches`` is the provenance record for edits to files that exist in
+``core/xemu-patches`` is the provenance record for edits to files that exist in
 the pristine 0.8.139 baseline. A file can drift silently when an edit is made
 without a patch record, so this check compares the tracked tree with the
 read-only baseline and requires every changed upstream file to be either:
 
-* named in a ``xemu/xemu-patches/*.patch`` record, or
+* named in a ``core/xemu-patches/*.patch`` record, or
 * under a path declared in ``scripts/xemu-owned-paths.txt``.
 
 New XGrid-native files and download/build directories are ignored. Only files
 that exist in both trees are compared, so a new file is not a violation.
 
-The check is read-only. It never edits ``xemu/`` or ``References2/``.
+The check is read-only. It never edits ``core/`` or ``References2/``.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "References2" / "xemu-0.8.139"
-TRACKED = ROOT / "xemu"
+TRACKED = ROOT / "core"
 PATCHES = TRACKED / "xemu-patches"
 OWNED = ROOT / "scripts" / "xemu-owned-paths.txt"
 
@@ -76,7 +76,7 @@ TEXT_SUFFIXES = {
     ".s",
     ".S",
 }
-PATCH_PATH_RE = re.compile(r"^diff --git a/(?:xemu/)?(.+?) b/", re.MULTILINE)
+PATCH_PATH_RE = re.compile(r"^diff --git a/(?:xemu/|core/)?(.+?) b/", re.MULTILINE)
 
 
 def ignored(relative: Path) -> bool:
@@ -175,7 +175,7 @@ def main() -> int:
         "--tracked",
         type=Path,
         default=TRACKED,
-        help="tracked XGrid tree (default: xemu)",
+        help="tracked XGrid tree (default: core)",
     )
     parser.add_argument(
         "--json",

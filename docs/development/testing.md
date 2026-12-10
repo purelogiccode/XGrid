@@ -107,7 +107,7 @@ leg behaves the same way:
   wait when a background worker must be observed;
 - do not modify process-wide environment variables in parallel tests.
 
-The native core tests may need a built `xemu/dist/XGridCore` binary. They are skipped
+The native core tests may need a built `core/dist/XGridCore` binary. They are skipped
 or isolated where the core is unavailable; the shell and diagnostics tests do
 not need the core.
 

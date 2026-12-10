@@ -36,22 +36,22 @@ if ([string]::IsNullOrWhiteSpace($WorkDir)) {
     $WorkDir = Join-Path $root 'wt-data/save-state-check'
 }
 
-$core = Join-Path $root 'xemu/dist/XGridCore.exe'
+$core = Join-Path $root 'core/dist/XGridCore.exe'
 # The build leaves the QEMU tools in the object tree; older layouts shipped
 # them beside the core.
 $qemuImg = @(
-    (Join-Path $root 'xemu/dist/qemu-img.exe'),
-    (Join-Path $root 'xemu/build/qemu-img.exe')
+    (Join-Path $root 'core/dist/qemu-img.exe'),
+    (Join-Path $root 'core/build/qemu-img.exe')
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 $frontend = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.exe'
 $firmware = Join-Path $root 'data/xemu'
 
 if ($null -eq $qemuImg) {
-    throw 'qemu-img.exe was not found; build it with: ninja -C xemu/build qemu-img.exe'
+    throw 'qemu-img.exe was not found; build it with: ninja -C core/build qemu-img.exe'
 }
 
 # qemu-img links the same runtime DLLs as the core; they sit beside the core.
-$env:PATH = (Join-Path $root 'xemu/dist') + ';' + $env:PATH
+$env:PATH = (Join-Path $root 'core/dist') + ';' + $env:PATH
 
 foreach ($required in @($core, $qemuImg, $frontend)) {
     if (-not (Test-Path $required)) {

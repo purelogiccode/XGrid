@@ -7,14 +7,14 @@
 # Then run:
 #   bash scripts/native-coverage.sh
 #
-# The report covers xemu/xgrid-core (excluding vendored third-party code) and
+# The report covers core/xgrid-core (excluding vendored third-party code) and
 # is written to wt-data/native-coverage/coverage.txt. Coverage is reported, not
 # gated, until the baseline is stable.
 
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-build=${XGRID_NATIVE_BUILD:-$root/xemu/build}
+build=${XGRID_NATIVE_BUILD:-$root/core/build}
 out=${XGRID_COVERAGE_DIR:-$root/wt-data/native-coverage}
 timeout_multiplier=${XGRID_TEST_TIMEOUT_MULTIPLIER:-3}
 
@@ -66,9 +66,9 @@ else
 fi
 
 "${gcovr[@]}" \
-    --root "$root/xemu" \
-    --filter "$root/xemu/xgrid-core/" \
-    --exclude "$root/xemu/xgrid-core/thirdparty/" \
+    --root "$root/core" \
+    --filter "$root/core/xgrid-core/" \
+    --exclude "$root/core/xgrid-core/thirdparty/" \
     --txt --output "$out/coverage.txt" \
     --print-summary
 

@@ -30,7 +30,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$core = Join-Path $root 'xemu/dist/XGridCore.exe'
+$core = Join-Path $root 'core/dist/XGridCore.exe'
 $fw = if ([System.IO.Path]::IsPathRooted($Firmware)) { $Firmware } else { Join-Path $root $Firmware }
 $discPath = if ([System.IO.Path]::IsPathRooted($Disc)) { $Disc } else { Join-Path $root $Disc }
 $dir = Join-Path $root 'wt-data/recording-audio'

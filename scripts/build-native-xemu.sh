@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build the XGrid core from the vendored, tracked tree (xemu/) on Linux.
-# The tree at xemu/ is the source of truth: xemu 0.8.139 plus the XGrid
-# additions in xemu/xgrid-core and the patch record in xemu/xemu-patches.
+# Build the XGrid core from the vendored, tracked tree (core/) on Linux.
+# The tree at core/ is the source of truth: xemu 0.8.139 plus the XGrid
+# additions in core/xgrid-core and the patch record in core/xemu-patches.
 #
-# Output: xemu/dist/XGridCore and xemu/dist/xgrid-core.json. The shell looks in
-# xemu/dist/ automatically, so a source checkout is ready to run the shell
+# Output: core/dist/XGridCore and core/dist/xgrid-core.json. The shell looks in
+# core/dist/ automatically, so a source checkout is ready to run the shell
 # without setting XGRID_CORE.
 #
 # Usage: bash scripts/build-native-xemu.sh [-j N] [--clean] [--no-vulkan]
@@ -89,7 +89,7 @@ case "$jobs" in
 esac
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-tree=$root/xemu
+tree=$root/core
 if [ ! -d "$tree" ]; then
     echo "missing $tree; the vendored tree is part of this repository" >&2
     exit 1

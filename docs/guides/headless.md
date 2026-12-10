@@ -125,7 +125,7 @@ folder:
 ```text
 XGrid.exe --headless --seconds 20 ^
   --data-dir D:\Bench\data ^
-  --core xemu\dist\XGridCore.exe ^
+  --core core\dist\XGridCore.exe ^
   --bios data\xemu\Complex_4627.bin ^
   --mcpx data\xemu\mcpx_1.0.bin ^
   --eeprom data\xemu\eeprom.bin ^
@@ -151,7 +151,7 @@ workflow.
 ## What the run prints
 
 ```text
-xgrid: core=D:\repo\xemu\dist\XGridCore.exe
+xgrid: core=D:\repo\core\dist\XGridCore.exe
 xgrid: disc=D:\Games\Halo.iso
 xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=1280x960
 xgrid: audio=none
@@ -195,7 +195,7 @@ larger share of its wall time in the boot path.
 
 ```json
 {
-  "core": "D:\\repo\\xemu\\dist\\XGridCore.exe",
+  "core": "D:\\repo\\core\\dist\\XGridCore.exe",
   "disc": "D:\\Games\\Halo.iso",
   "renderer": "OPENGL",
   "surfaceScale": 1,

@@ -20,7 +20,7 @@ Separate-process mode also writes `<data>/xemu/xgrid.log`.
 | Message | Fix |
 | --- | --- |
 | "Choose a BIOS image first." | Set **Settings → System → BIOS image**. |
-| "The emulator binary was not found." | Set **Emulator binary**, `XGRID_CORE`, or build `xemu/dist`. |
+| "The emulator binary was not found." | Set **Emulator binary**, `XGRID_CORE`, or build `core/dist`. |
 | The core opens its own window | The core always owns a top-level game window. |
 | Save-state entries disabled | The core control channel did not start; use a matching core build and check Activity. |
 | A core crash closes the whole app | The core runs in its own process; a core crash is isolated. |

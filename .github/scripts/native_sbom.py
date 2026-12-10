@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate a CycloneDX SBOM for the native XGrid core.
 
-The source inventory comes from ``xemu/dependencies.json`` and the Windows
-build-host lock (``xemu/msys2-packages.lock``). When a package manifest is
+The source inventory comes from ``core/dependencies.json`` and the Windows
+build-host lock (``core/msys2-packages.lock``). When a package manifest is
 passed, every shipped ``core/xemu`` DLL is added as a file component with its
 recorded SHA-256.
 
@@ -27,7 +27,7 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-XEMU = ROOT / "xemu"
+XEMU = ROOT / "core"
 MANIFEST = XEMU / "dependencies.json"
 HOST_LOCK = XEMU / "msys2-packages.lock"
 BUILD_PROPS = ROOT / "Directory.Build.props"

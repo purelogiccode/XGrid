@@ -44,10 +44,10 @@ Release-tree directory, relative to the repository root (default `dist`).
 Intermediate publish directory (default `publish`, already git-ignored).
 
 .PARAMETER CoreRoot
-Directory that holds per-RID core build folders (`win-x64/`, `win-arm64/`, `linux-x64/`, `linux-arm64/`, `osx-arm64/`). A Windows, Linux or macOS folder is that host's `xemu/dist`
+Directory that holds per-RID core build folders (`win-x64/`, `win-arm64/`, `linux-x64/`, `linux-arm64/`, `osx-arm64/`). A Windows, Linux or macOS folder is that host's `core/dist`
 output; a macOS folder must be a flat `XGridCore` binary with `xgrid-core.json` and
 `LICENSE.txt`. Use it when one host packages several RIDs and the cores were
-built on their own platforms. Without it, the host's `xemu/dist` is used when
+built on their own platforms. Without it, the host's `core/dist` is used when
 it matches the RID being packaged.
 
 .PARAMETER AppImageRoot
@@ -283,12 +283,12 @@ try {
 
     # `XemuPaths` looks for the core at `core/xgrid/` beside the application. A
     # core build output is per platform, so packaging selects it by RID; without
-    # `-CoreRoot` the host's own `xemu/dist` is used when it matches.
-    $coreVersion = if (Test-Path (Join-Path $repo 'xemu/XEMU_VERSION')) {
-        (Get-Content (Join-Path $repo 'xemu/XEMU_VERSION') -TotalCount 1).Trim()
+    # `-CoreRoot` the host's own `core/dist` is used when it matches.
+    $coreVersion = if (Test-Path (Join-Path $repo 'core/XEMU_VERSION')) {
+        (Get-Content (Join-Path $repo 'core/XEMU_VERSION') -TotalCount 1).Trim()
     }
     else { '' }
-    $defaultCoreDist = Join-Path $repo 'xemu/dist'
+    $defaultCoreDist = Join-Path $repo 'core/dist'
     $coreRootPath = if ([string]::IsNullOrWhiteSpace($CoreRoot)) {
         ''
     }
@@ -658,8 +658,8 @@ try {
             [ordered]@{
                 name = 'xgrid'
                 version = $coreVersion
-                commit = if (Test-Path (Join-Path $repo 'xemu/XEMU_COMMIT')) {
-                    (Get-Content (Join-Path $repo 'xemu/XEMU_COMMIT') -TotalCount 1).Trim()
+                commit = if (Test-Path (Join-Path $repo 'core/XEMU_COMMIT')) {
+                    (Get-Content (Join-Path $repo 'core/XEMU_COMMIT') -TotalCount 1).Trim()
                 }
                 else { '' }
                 path = 'core/xgrid'

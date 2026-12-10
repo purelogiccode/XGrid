@@ -2,7 +2,7 @@
 
 **XGrid is a custom enhanced and patched Xbox emulator core with a modern
 Avalonia desktop shell.** The core began as **xemu 0.8.139**, but it now lives in
-`xemu/` as part of XGrid and **will evolve separately from the original xemu
+`core/` as part of XGrid and **will evolve separately from the original xemu
 codebase**. XGrid adds the application around it: a game library, tabbed
 settings, per-title overrides, real-time compressed media, save states, display
 and input plumbing, diagnostics and packaging.

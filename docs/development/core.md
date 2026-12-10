@@ -1,14 +1,14 @@
 # The native core
 
 The XGrid core began from xemu 0.8.139 and is now maintained directly in
-`xemu/`. It is a custom enhanced and patched core that **evolves separately from
+`core/`. It is a custom enhanced and patched core that **evolves separately from
 the original xemu codebase**. For the historical comparison with pristine xemu,
 see [xemu baseline differences](../reference/upstream-differences.md).
 
 ## Tree structure
 
 ```text
-xemu/
+core/
   <xemu 0.8.139 lineage and its QEMU base, maintained as XGrid's core>
   xgrid-core/          XGrid-owned native code
   hw/xbox/chihiro/     ported Sega Chihiro machine and cabinet devices
@@ -52,7 +52,7 @@ xemu/
 
 ### `xemu-patches/`
 
-`xemu/xemu-patches/` is the provenance record for upstream edits. It includes
+`core/xemu-patches/` is the provenance record for upstream edits. It includes
 the shell-pad binding in `ui/xemu-input.c` that gives players 1–4 a controller
 to feed, the core-side presentation filter/overlay, the exit-time GL guard in
 the Windows DXGI presenter, the WGL interop attachment fix, the guest-clock part
@@ -62,7 +62,7 @@ its Xbox integration. The historical in-process DLL record is retained, but the
 tree it described has been reverted: the Windows `sigsetjmp` shim, the
 configurable QEMU thread stack and the library-mode run entry point are gone.
 
-XGrid-native additions live in `xemu/xgrid-core/`; new changes are ordinary
+XGrid-native additions live in `core/xgrid-core/`; new changes are ordinary
 commits in this repository. Upstream xemu is a reference and a source of
 selective fixes, not a release-for-release merge obligation. See
 [Core lineage and upstream](xemu-upstream.md) for the upstream revision markers
@@ -429,7 +429,7 @@ process:
 
 ```powershell
 python scripts/symbolize-crash.py dumps/xgrid-crash-*.txt
-python scripts/symbolize-crash.py --core xemu/dist/XGridCore --tool llvm-symbolizer report.txt
+python scripts/symbolize-crash.py --core core/dist/XGridCore --tool llvm-symbolizer report.txt
 ```
 
 It extracts the module-relative `+0x...` offsets from the `XGridCore` frames,
@@ -587,7 +587,7 @@ Windows:
 pwsh -File scripts/build-native-xemu.ps1
 ```
 
-Output: `xemu/dist/XGridCore.exe`, `xemu/dist/xgrid-core.json` and the runtime
+Output: `core/dist/XGridCore.exe`, `core/dist/xgrid-core.json` and the runtime
 DLLs. The core's `-renderers` probe supplies the renderer list and
 `-audio-drivers` the audio list; the shell offers only those backends.
 
@@ -597,8 +597,8 @@ Linux:
 bash scripts/build-native-xemu.sh
 ```
 
-Output: `xemu/dist/XGridCore`, `xemu/dist/xgrid-core.json` and
-`xemu/dist/LICENSE.txt`. This is the standalone core; there is no separate
+Output: `core/dist/XGridCore`, `core/dist/xgrid-core.json` and
+`core/dist/LICENSE.txt`. This is the standalone core; there is no separate
 validation library.
 
 For the sanitizer gate, build in a separate checkout or worktree:
@@ -631,8 +631,8 @@ Each deliberate upstream re-base is checked against a tracked baseline:
 pwsh -File scripts/core-baseline.ps1
 ```
 
-It compares `xemu/XEMU_VERSION` and `xemu/XEMU_COMMIT` with
-`xemu/xgrid-core/abi-baseline.json` and checks the staged manifest version.
+It compares `core/XEMU_VERSION` and `core/XEMU_COMMIT` with
+`core/xgrid-core/abi-baseline.json` and checks the staged manifest version.
 There is no export list: the core has no native host ABI. A deliberate upstream
 re-base updates the baseline with `-Refresh`, then re-runs the media boot checks
 and the test suite.
@@ -661,9 +661,9 @@ the source ISO.
 
 ## Adding an enhancement
 
-1. Prefer `xemu/xgrid-core/` for new files.
+1. Prefer `core/xgrid-core/` for new files.
 2. If an upstream file must change, keep the change minimal and record it in
-   `xemu/xemu-patches/`.
+   `core/xemu-patches/`.
 3. Keep the original copyright/license notice on derived files; add SPDX and a
    `Ported from` line when porting.
 4. Update `THIRD_PARTY_NOTICES.md` and `docs/legal/licensing.md`.

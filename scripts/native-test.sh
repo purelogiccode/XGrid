@@ -6,12 +6,12 @@
 #
 # Usage:
 #   bash scripts/native-test.sh
-#   XGRID_NATIVE_BUILD=/path/to/xemu/build bash scripts/native-test.sh
+#   XGRID_NATIVE_BUILD=/path/to/core/build bash scripts/native-test.sh
 
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-build=${XGRID_NATIVE_BUILD:-$root/xemu/build}
+build=${XGRID_NATIVE_BUILD:-$root/core/build}
 if [ ! -f "$build/build.ninja" ]; then
     echo "missing native build at $build; run scripts/build-native-xemu.sh first" >&2
     exit 1

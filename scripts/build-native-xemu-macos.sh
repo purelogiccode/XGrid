@@ -2,7 +2,7 @@
 # Build the native Apple Silicon XGrid core on macOS.
 #
 # Prerequisites: Xcode command-line tools, Homebrew, and the packages named in
-# docs/development/building.md. The script writes xemu/dist/XGridCore, its
+# docs/development/building.md. The script writes core/dist/XGridCore, its
 # capability manifest and LICENSE.txt; use scripts/build-macos-dmg.sh to make
 # the .app and bundle the Homebrew dylibs.
 #
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-tree=$root/xemu
+tree=$root/core
 jobs=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 vulkan=0
 

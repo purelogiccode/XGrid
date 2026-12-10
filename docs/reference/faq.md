@@ -9,8 +9,8 @@ as part of XGrid and evolves separately from the original xemu codebase.
 ## Is XGrid a fork of xemu?
 
 It began as an in-tree xemu 0.8.139 core. It is now the **XGrid core**: maintained
-in `xemu/`, enhanced in `xemu/xgrid-core/`, with the original edit provenance in
-`xemu/xemu-patches/`. It is no longer a stock xemu checkout and is not obliged
+in `core/`, enhanced in `core/xgrid-core/`, with the original edit provenance in
+`core/xemu-patches/`. It is no longer a stock xemu checkout and is not obliged
 to follow upstream releases one-for-one.
 
 ## What language is the emulator written in?

@@ -78,7 +78,7 @@ lines from the source tree:
 python scripts/symbolize-crash.py ~/.local/share/XGrid/xemu/dumps/xgrid-crash-*.txt
 ```
 
-Pass `--core` when the core is not at `xemu/dist/XGridCore` and `--tool` to
+Pass `--core` when the core is not at `core/dist/XGridCore` and `--tool` to
 choose `llvm-symbolizer` instead of `addr2line`. A Windows minidump can be
 opened in a debugger; the text summary is already symbolized by the operating
 system.

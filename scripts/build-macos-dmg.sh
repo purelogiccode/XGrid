@@ -2,7 +2,7 @@
 # Assemble the Apple Silicon XGrid.app and its DMG.
 #
 # Run this on macOS. The source directory is the published osx-arm64 frontend
-# (XGrid plus licenses), and the core directory is the flat xemu/dist tree from
+# (XGrid plus licenses), and the core directory is the flat core/dist tree from
 # the native macOS core build. The script bundles the core's Homebrew dylibs,
 # signs the app ad-hoc and writes a compressed DMG.
 #

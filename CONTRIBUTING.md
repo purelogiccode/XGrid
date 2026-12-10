@@ -42,8 +42,8 @@ and macOS. See [Building from source](docs/development/building.md).
 
 ## Core changes
 
-- New native code belongs in `xemu/xgrid-core/`.
-- Upstream edits must be recorded in `xemu/xemu-patches/`.
+- New native code belongs in `core/xgrid-core/`.
+- Upstream edits must be recorded in `core/xemu-patches/`.
 - Preserve original copyright/license notices, add SPDX and a `Ported from` line.
 - Update `THIRD_PARTY_NOTICES.md` and the legal pages.
 

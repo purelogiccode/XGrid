@@ -76,11 +76,11 @@ __pycache__/
 # Vendored xemu tree: tracked source, build output excluded. The negation must
 # follow the media rules above so pc-bios and test data (which the
 # repository-wide *.bin/*.iso rules would drop) are committed.
-!xemu/**
-xemu/build/
-xemu/dist/
-xemu/obj/
-xemu/bin/
+!core/**
+core/build/
+core/dist/
+core/obj/
+core/bin/
 
 # Meson subproject bookkeeping (generated when wrap dependencies are fetched)
 .meson-subproject-wrap-hash.txt

@@ -2,7 +2,7 @@
 #
 # The script compares two upstream commits and classifies every changed file
 # against the files XGrid has modified (the xemu-patches record) and the paths
-# declared in scripts/xemu-owned-paths.txt. It never edits xemu/ or References2.
+# declared in scripts/xemu-owned-paths.txt. It never edits core/ or References2.
 #
 # The first run clones xemu into wt-data/xemu-upstream (git-ignored). Later runs
 # reuse that clone; pass -RefreshUpstream to fetch new tags and branches.
@@ -21,11 +21,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$xemu = Join-Path $root 'xemu'
-$patchDirectory = Join-Path $xemu 'xemu-patches'
-$versionPath = Join-Path $xemu 'XEMU_VERSION'
-$commitPath = Join-Path $xemu 'XEMU_COMMIT'
-$reviewedPath = Join-Path $xemu 'XEMU_REVIEWED_COMMIT'
+$coreTree = Join-Path $root 'core'
+$patchDirectory = Join-Path $coreTree 'xemu-patches'
+$versionPath = Join-Path $coreTree 'XEMU_VERSION'
+$commitPath = Join-Path $coreTree 'XEMU_COMMIT'
+$reviewedPath = Join-Path $coreTree 'XEMU_REVIEWED_COMMIT'
 
 function Invoke-Git {
     param(
@@ -190,10 +190,11 @@ $owned = @(
 $patched = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($patch in Get-ChildItem $patchDirectory -Filter '*.patch') {
     foreach ($line in Get-Content $patch.FullName) {
-        # Older records use paths relative to the tracked xemu tree
+        # Older records use paths relative to the tracked core tree
         # (a/ui/xemu.c); newer records use paths relative to the XGrid
-        # repository (a/xemu/ui/xemu.c). Both name a file under xemu/.
-        if ($line -match '^diff --git a/(?:xemu/)?(.+?) b/') {
+        # repository (a/core/ui/xemu.c or the historical a/xemu/ui/xemu.c).
+        # Both name a file under core/.
+        if ($line -match '^diff --git a/(?:xemu/|core/)?(.+?) b/') {
             [void]$patched.Add($Matches[1])
         }
     }

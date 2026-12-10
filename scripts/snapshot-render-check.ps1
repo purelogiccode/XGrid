@@ -38,7 +38,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$core = if ($IsWindows) { 'xemu/dist/XGridCore.exe' } else { 'xemu/dist/XGridCore' }
+$core = if ($IsWindows) { 'core/dist/XGridCore.exe' } else { 'core/dist/XGridCore' }
 $firmware = (Resolve-Path $FirmwareDir).Path
 $hddSource = (Resolve-Path $Hdd).Path
 $discPath = if ($Disc) { (Resolve-Path $Disc).Path } else { '' }

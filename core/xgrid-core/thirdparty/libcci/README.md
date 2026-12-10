@@ -67,8 +67,8 @@ Format derived from Team-Resurgent's
 
 ## Vendored in XGrid
 
-This copy is tracked under `xemu/xgrid-core/thirdparty/libcci` and is built by
-`xemu/xgrid-core/meson.build` against the host `liblz4`, not the submodule. The
+This copy is tracked under `core/xgrid-core/thirdparty/libcci` and is built by
+`core/xgrid-core/meson.build` against the host `liblz4`, not the submodule. The
 only local change is in `src/cci_file.c`: split-part discovery accepts any
 number of digits (the upstream reader recognized only `name.1.cci` through
 `name.9.cci`). The upstream source and license are otherwise unchanged.

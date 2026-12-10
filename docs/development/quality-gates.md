@@ -56,7 +56,7 @@ manual dispatch:
 - Full test suite on Linux and Windows. Linux collects coverage and enforces a
   60% line / 50% branch floor. A hosted Apple Silicon macOS build/test job runs
   on manual and nightly dispatch.
-- Native core build on Linux from the tracked `xemu/` tree, with the
+- Native core build on Linux from the tracked `core/` tree, with the
   `-audio-drivers` probe.
 - Native format ratchet: new `xgrid-core` and `ui/xemu*` files must be
   clang-format clean; existing files are listed in the baseline.
@@ -66,10 +66,10 @@ manual dispatch:
   pass; the logs are uploaded with the job.
 - Scoped TSan gate on Linux for the shared input section, seqlock/rumble,
   mailbox and event ring, nightly and on manual dispatch.
-- Nightly native coverage report for `xemu/xgrid-core` (excluding vendored
+- Nightly native coverage report for `core/xgrid-core` (excluding vendored
   code), uploaded as an artifact.
 - Nightly link-time-optimized native build and test run.
-- Host include boundary: `xemu/hw/` and `xemu/system/` may not include a
+- Host include boundary: `core/hw/` and `core/system/` may not include a
   platform SDK directly; the gate fails on a new include and on a stale
   baseline entry.
 - Native core build on Windows x64 and ARM64 under MSYS2 (MINGW64 and
@@ -125,7 +125,7 @@ pwsh -File scripts/msys2-lock.ps1          # Windows build host
 ```
 
 The first command is offline and verifies the manifest against the tree. The
-second compares the installed MSYS2 packages with `xemu/msys2-packages.lock`.
+second compares the installed MSYS2 packages with `core/msys2-packages.lock`.
 See [Native dependencies](dependencies.md).
 
 The upstream edit record is checked against the pristine baseline:
@@ -135,7 +135,7 @@ python .github/scripts/tree_provenance_check.py
 ```
 
 Every file that differs from `References2/xemu-0.8.139` must be named in a
-`xemu/xemu-patches/*.patch` record or listed in
+`core/xemu-patches/*.patch` record or listed in
 `scripts/xemu-owned-paths.txt`. The check is read-only and ignores line-ending
 differences, build outputs and downloaded subprojects. The `native-core` CI job
 runs it when the local-only oracle is present; run it on a workstation with
@@ -149,7 +149,7 @@ python .github/scripts/host_include_check.py
 python .github/scripts/test_host_include_check.py
 ```
 
-`xemu/hw/` and `xemu/system/` are compiled on every host, so a direct
+`core/hw/` and `core/system/` are compiled on every host, so a direct
 `<windows.h>`, `<X11/...>`, `<Cocoa/...>` or SDL include there belongs behind a
 host interface instead. The gate fails on a new include and on a baseline entry
 that has become stale; `.github/scripts/host-include-baseline.json` is empty, so
@@ -180,8 +180,8 @@ The native build is checked for first-party warnings:
 python .github/scripts/native_warning_check.py --log wt-data/xemu-build.log
 ```
 
-It fails on a warning in `xemu/xgrid-core/` (excluding vendored `thirdparty/`)
-or in the modified `xemu/ui/xemu*` host files. Warnings in vendored code and
+It fails on a warning in `core/xgrid-core/` (excluding vendored `thirdparty/`)
+or in the modified `core/ui/xemu*` host files. Warnings in vendored code and
 downloaded Meson subprojects are ignored, so the gate tracks our own regressions
 without forcing changes to third-party code. Both native CI jobs run it.
 
@@ -353,7 +353,7 @@ bash scripts/native-coverage.sh
 ```
 
 The script runs the `test-xgrid-*` unit tests and writes
-`wt-data/native-coverage/coverage.txt`; it filters to `xemu/xgrid-core` and
+`wt-data/native-coverage/coverage.txt`; it filters to `core/xgrid-core` and
 excludes `thirdparty/`. The current reference report is about 49% lines, 45%
 functions and 40% branches. Raise the floor only after the report has been
 stable for a few runs.
@@ -377,7 +377,7 @@ XGRID_CLANG_FORMAT=wt-data/clang-format/clang_format/data/bin/clang-format \
 ```
 
 `.github/scripts/clang-format-baseline.txt` accepts the files that predate the
-gate. New files under `xemu/xgrid-core` (excluding `thirdparty`) and `ui/xemu*`
+gate. New files under `core/xgrid-core` (excluding `thirdparty`) and `ui/xemu*`
 must be clean. Format a baseline file and remove it from the list to tighten the
 gate; `--write` accepts the current file set in a reviewed change.
 
@@ -388,7 +388,7 @@ files and accepts the current report in
 ```bash
 python3 -m pip install --target wt-data/clang-tidy clang-tidy==23.1.6
 python3 .github/scripts/clang_tidy_gate.py \
-  --build xemu/build \
+  --build core/build \
   --clang-tidy wt-data/clang-tidy/clang_tidy/data/bin/clang-tidy
 ```
 
@@ -410,8 +410,8 @@ grammar. The unit pass is short; `scripts/native-fuzz.ps1` and
 The command dispatcher has a native unit test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-command.exe
-xemu/build/tests/unit/test-xgrid-command.exe
+ninja -C core/build tests/unit/test-xgrid-command.exe
+core/build/tests/unit/test-xgrid-command.exe
 ```
 
 It covers version and argument validation, unknown ids, handler execution,
@@ -420,8 +420,8 @@ duplicate registration and independent registries.
 Runtime settings have their own native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-settings.exe
-xemu/build/tests/unit/test-xgrid-settings.exe
+ninja -C core/build tests/unit/test-xgrid-settings.exe
+core/build/tests/unit/test-xgrid-settings.exe
 ```
 
 It pins the launch > command > environment > TOML > default order, the
@@ -431,8 +431,8 @@ read-only layers, value ranges, assignment parsing, the JSON report, the
 The media probe and browser have a native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-media.exe
-xemu/build/tests/unit/test-xgrid-media.exe
+ninja -C core/build tests/unit/test-xgrid-media.exe
+core/build/tests/unit/test-xgrid-media.exe
 ```
 
 It covers a synthetic XISO, the retail XGD game-partition offset, AVL and
@@ -445,8 +445,8 @@ superblock rejection, and both filesystems opened by path.
 The media worker has its own native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-media-worker.exe
-xemu/build/tests/unit/test-xgrid-media-worker.exe
+ninja -C core/build tests/unit/test-xgrid-media-worker.exe
+core/build/tests/unit/test-xgrid-media-worker.exe
 ```
 
 It probes and browses ISO, XBE and a synthetic entry-form ZArchive from a
@@ -468,8 +468,8 @@ depends on.
 The probe cache has its own native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-media-cache.exe
-xemu/build/tests/unit/test-xgrid-media-cache.exe
+ninja -C core/build tests/unit/test-xgrid-media-cache.exe
+core/build/tests/unit/test-xgrid-media-cache.exe
 ```
 
 It checks a hit, invalidation after a same-size header change, invalidation
@@ -479,8 +479,8 @@ cache directory.
 The event ring has a native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-events.exe
-xemu/build/tests/unit/test-xgrid-events.exe
+ninja -C core/build tests/unit/test-xgrid-events.exe
+core/build/tests/unit/test-xgrid-events.exe
 ```
 
 It covers the stable code, the callback, the sequence lookup, the JSON
@@ -489,8 +489,8 @@ encoding, the log helper and independent rings.
 The context policy has a native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-context.exe
-xemu/build/tests/unit/test-xgrid-context.exe
+ninja -C core/build tests/unit/test-xgrid-context.exe
+core/build/tests/unit/test-xgrid-context.exe
 ```
 
 It checks one context per process, one machine per process across context
@@ -503,8 +503,8 @@ odd sequence or counter regression.
 The lifecycle has a native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-lifecycle.exe
-xemu/build/tests/unit/test-xgrid-lifecycle.exe
+ninja -C core/build tests/unit/test-xgrid-lifecycle.exe
+core/build/tests/unit/test-xgrid-lifecycle.exe
 ```
 
 It checks phase order, stop-on-failure, the code 10 event, and the required
@@ -513,8 +513,8 @@ step set.
 The fixed-function shader generator has a native test:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-shaders.exe
-xemu/build/tests/unit/test-xgrid-shaders.exe
+ninja -C core/build tests/unit/test-xgrid-shaders.exe
+core/build/tests/unit/test-xgrid-shaders.exe
 ```
 
 It checks that two-sided lighting emits the back ambient, diffuse and specular
@@ -527,9 +527,9 @@ the identity no-op and the depth-texture format markers.
 Recording has container-level native tests:
 
 ```powershell
-ninja -C xemu/build tests/unit/test-xgrid-record-avi.exe
-ninja -C xemu/build tests/unit/test-xgrid-record-mp4.exe
-ninja -C xemu/build tests/unit/test-xgrid-record-queue.exe
+ninja -C core/build tests/unit/test-xgrid-record-avi.exe
+ninja -C core/build tests/unit/test-xgrid-record-mp4.exe
+ninja -C core/build tests/unit/test-xgrid-record-queue.exe
 ```
 
 They feed synthetic frames and 48 kHz stereo audio through the live recorder

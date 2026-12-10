@@ -21,8 +21,8 @@ class HostIncludeCheckTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        (self.root / "xemu" / "hw").mkdir(parents=True)
-        (self.root / "xemu" / "system").mkdir(parents=True)
+        (self.root / "core" / "hw").mkdir(parents=True)
+        (self.root / "core" / "system").mkdir(parents=True)
         self.baseline = self.root / "baseline.json"
 
     def tearDown(self) -> None:
@@ -52,7 +52,7 @@ class HostIncludeCheckTests(unittest.TestCase):
         return code, output.getvalue()
 
     def test_portable_include_passes(self) -> None:
-        self.write("xemu/hw/device.c", '#include <stdint.h>\n#include "local.h"\n')
+        self.write("core/hw/device.c", '#include <stdint.h>\n#include "local.h"\n')
 
         code, output = self.run_gate()
 
@@ -60,17 +60,17 @@ class HostIncludeCheckTests(unittest.TestCase):
         self.assertIn("OK: no new platform includes", output)
 
     def test_new_platform_include_fails_with_line(self) -> None:
-        self.write("xemu/hw/device.c", "/* SPDX-License-Identifier: GPL-2.0 */\n\n#include <windows.h>\n")
+        self.write("core/hw/device.c", "/* SPDX-License-Identifier: GPL-2.0 */\n\n#include <windows.h>\n")
 
         code, output = self.run_gate()
 
         self.assertEqual(code, 1)
-        self.assertIn("xemu/hw/device.c:3 <windows.h>", output)
+        self.assertIn("core/hw/device.c:3 <windows.h>", output)
         self.assertIn("FAILED: 1 new include, 0 stale baseline entries", output)
 
     def test_commented_includes_are_ignored(self) -> None:
         self.write(
-            "xemu/system/entry.c",
+            "core/system/entry.c",
             "// #include <windows.h>\n/* #include <X11/Xlib.h> */\nint main(void);\n",
         )
 
@@ -80,9 +80,9 @@ class HostIncludeCheckTests(unittest.TestCase):
         self.assertIn("OK: no new platform includes", output)
 
     def test_known_exception_passes(self) -> None:
-        self.write("xemu/hw/audio.c", "#include <SDL3/SDL.h>\n")
+        self.write("core/hw/audio.c", "#include <SDL3/SDL.h>\n")
         self.write_baseline(
-            [{"path": "xemu/hw/audio.c", "include": "SDL3/SDL.h"}]
+            [{"path": "core/hw/audio.c", "include": "SDL3/SDL.h"}]
         )
 
         code, output = self.run_gate()
@@ -91,18 +91,18 @@ class HostIncludeCheckTests(unittest.TestCase):
         self.assertIn("1 recorded exception(s) remain", output)
 
     def test_stale_baseline_entry_fails(self) -> None:
-        self.write("xemu/hw/device.c", '#include <stdint.h>\n')
+        self.write("core/hw/device.c", '#include <stdint.h>\n')
         self.write_baseline(
-            [{"path": "xemu/hw/removed.c", "include": "windows.h"}]
+            [{"path": "core/hw/removed.c", "include": "windows.h"}]
         )
 
         code, output = self.run_gate()
 
         self.assertEqual(code, 1)
-        self.assertIn("stale baseline entry: xemu/hw/removed.c <windows.h>", output)
+        self.assertIn("stale baseline entry: core/hw/removed.c <windows.h>", output)
 
     def test_malformed_baseline_is_a_configuration_error(self) -> None:
-        self.write("xemu/hw/device.c", '#include <stdint.h>\n')
+        self.write("core/hw/device.c", '#include <stdint.h>\n')
         self.baseline.write_text("[]", encoding="utf-8")
 
         code, _ = self.run_gate()
@@ -119,7 +119,7 @@ class HostIncludeCheckTests(unittest.TestCase):
             "SDL.h",
         ]
         for index, include in enumerate(includes):
-            self.write(f"xemu/hw/device{index}.c", f"#include <{include}>\n")
+            self.write(f"core/hw/device{index}.c", f"#include <{include}>\n")
 
         code, output = self.run_gate()
 

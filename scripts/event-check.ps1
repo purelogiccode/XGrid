@@ -31,7 +31,7 @@ if ([string]::IsNullOrWhiteSpace($Shell)) {
     $Shell = Join-Path $root 'src/XGrid.Frontend.Avalonia/bin/Release/net11.0/XGrid.exe'
 }
 if ([string]::IsNullOrWhiteSpace($Core)) {
-    $Core = Join-Path $root 'xemu/dist/XGridCore.exe'
+    $Core = Join-Path $root 'core/dist/XGridCore.exe'
 }
 
 $shellPath = Resolve-RepoPath $Shell 'shell'

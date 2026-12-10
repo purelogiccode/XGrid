@@ -21,7 +21,7 @@
 #   pwsh -File scripts/core-soak.ps1 -Minutes 2 -CyclesPerSegment 2 -WarmupCycles 0 -Keep
 #   pwsh -File scripts/core-soak.ps1 -Cycles 100 -Renderers OPENGL -NoDiscChanges
 #
-# The core path is xemu/dist/XGridCore.exe on Windows and xemu/dist/XGridCore
+# The core path is core/dist/XGridCore.exe on Windows and core/dist/XGridCore
 # elsewhere. Run scripts/build-native-xemu.* first.
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
@@ -71,7 +71,7 @@ foreach ($renderer in $rendererList) {
     }
 }
 
-$core = if ($IsWindows) { 'xemu/dist/XGridCore.exe' } else { 'xemu/dist/XGridCore' }
+$core = if ($IsWindows) { 'core/dist/XGridCore.exe' } else { 'core/dist/XGridCore' }
 if (-not (Test-Path $core)) {
     throw "Missing core: $core. Build it first with scripts/build-native-xemu.*."
 }

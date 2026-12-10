@@ -52,7 +52,7 @@ Reports under `wt-data/` are local artifacts and are not committed.
 ## Scope
 
 The managed gate covers the projects under `src/` and `tests/`. The vendored
-`xemu/` C tree has upstream QEMU headers and macros that the C++ analysis cannot
+`core/` C tree has upstream QEMU headers and macros that the C++ analysis cannot
 resolve without the full native build; those findings are handled in the core
 tree, not by the shell gate. Run the inspection from the solution so the shared
 project settings and naming rules apply consistently.

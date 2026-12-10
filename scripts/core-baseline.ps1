@@ -11,11 +11,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$xemu = Join-Path $root 'xemu'
-$baselinePath = Join-Path $xemu 'xgrid-core/abi-baseline.json'
-$versionPath = Join-Path $xemu 'XEMU_VERSION'
-$commitPath = Join-Path $xemu 'XEMU_COMMIT'
-$manifestPath = Join-Path $xemu 'dist/xgrid-core.json'
+$coreTree = Join-Path $root 'core'
+$baselinePath = Join-Path $coreTree 'xgrid-core/abi-baseline.json'
+$versionPath = Join-Path $coreTree 'XEMU_VERSION'
+$commitPath = Join-Path $coreTree 'XEMU_COMMIT'
+$manifestPath = Join-Path $coreTree 'dist/xgrid-core.json'
 
 foreach ($required in $versionPath, $commitPath) {
     if (-not (Test-Path $required)) { throw "missing $required" }

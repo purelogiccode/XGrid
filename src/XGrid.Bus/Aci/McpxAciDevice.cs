@@ -9,7 +9,7 @@ namespace XGrid.Bus.Aci;
 /// <summary>
 /// MCPX ACI (AC'97 audio codec interface) register window: PCI 0:6.0 BAR2 at 0xFEC00000,
 /// 4 KB (XboxDevWiki "Memory" and "PCI" pages). Layout and semantics follow xemu's QEMU
-/// AC'97 core (hw/audio/ac97.c, used by xemu/hw/xbox/mcpx/aci.c): the NAM codec register
+/// AC'97 core (hw/audio/ac97.c, used by core/hw/xbox/mcpx/aci.c): the NAM codec register
 /// file at 0x000-0x0FF and the NABM bus-master block at 0x100-0x17F.
 /// Audio voices and DMA playback are not modeled yet; the register interface is.
 /// </summary>

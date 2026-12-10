@@ -3,7 +3,7 @@
 
 The XGrid tree carries xemu as normal tracked source. This script compares the
 reviewed upstream commit, the native dependency manifest
-(``xemu/dependencies.json``) and every Meson ``subprojects/*.wrap`` pin with the
+(``core/dependencies.json``) and every Meson ``subprojects/*.wrap`` pin with the
 upstream repositories. It also prints the Windows build-host package lock.
 
 It prints a Markdown report and, when ``--publish`` is passed on GitHub Actions,
@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-XEMU = ROOT / "xemu"
+XEMU = ROOT / "core"
 MANIFEST = XEMU / "dependencies.json"
 HOST_LOCK = XEMU / "msys2-packages.lock"
 UPSTREAM = "xemu-project/xemu"
@@ -85,7 +85,7 @@ def read_wraps() -> list[dict[str, str]]:
         text = path.read_text(encoding="utf-8")
         entry = {
             "wrap": path.name,
-            "path": f"xemu/subprojects/{path.name}",
+            "path": f"core/subprojects/{path.name}",
         }
         if re.search(r"^\s*\[wrap-git\]\s*$", text, re.MULTILINE):
             url_match = re.search(r"^\s*url\s*=\s*(\S+)\s*$", text, re.MULTILINE)
@@ -238,7 +238,7 @@ def upstream_report() -> tuple[list[str], bool, int]:
     commit_path = XEMU / "XEMU_COMMIT"
     reviewed_path = XEMU / "XEMU_REVIEWED_COMMIT"
     if not version_path.exists() or not commit_path.exists():
-        return ["Could not read `xemu/XEMU_VERSION` or `xemu/XEMU_COMMIT`."], False, 1
+        return ["Could not read `core/XEMU_VERSION` or `core/XEMU_COMMIT`."], False, 1
     current_version = version_path.read_text(encoding="utf-8").strip()
     current_commit = commit_path.read_text(encoding="utf-8").strip()
     reviewed_commit = (
@@ -356,7 +356,7 @@ def component_report(manifest: dict) -> tuple[list[str], int, int, int, list[str
     for path, wrap in wraps.items():
         if path in declared:
             continue
-        problems.append(f"{path} is not listed in xemu/dependencies.json")
+        problems.append(f"{path} is not listed in core/dependencies.json")
         lines.append(f"| `{wrap['wrap']}` | {wrap['kind']} | - | - | unlisted in manifest |")
 
     if len(lines) == 2:
@@ -366,7 +366,7 @@ def component_report(manifest: dict) -> tuple[list[str], int, int, int, list[str
 
 def host_report() -> list[str]:
     if not HOST_LOCK.exists():
-        return ["Host lock: **missing** (`xemu/msys2-packages.lock`). "
+        return ["Host lock: **missing** (`core/msys2-packages.lock`). "
                 "Run `pwsh -File scripts/msys2-lock.ps1 -Write` on the build host."]
     rows: list[tuple[str, str]] = []
     generated = ""
@@ -432,7 +432,7 @@ def manifest_check() -> tuple[list[str], str]:
 
     for path in wraps:
         if path not in seen_locations:
-            problems.append(f"{path} is not listed in xemu/dependencies.json")
+            problems.append(f"{path} is not listed in core/dependencies.json")
 
     thirdparty = XEMU / "xgrid-core" / "thirdparty"
     if thirdparty.exists():
@@ -440,7 +440,7 @@ def manifest_check() -> tuple[list[str], str]:
             relative = child.relative_to(ROOT).as_posix()
             if not any(location == relative or location.startswith(relative + "/")
                        for location in seen_locations):
-                problems.append(f"{relative} is not covered by xemu/dependencies.json")
+                problems.append(f"{relative} is not covered by core/dependencies.json")
 
     for name in ("dsp56300", "libvduse", "libvhost-user"):
         path = XEMU / "subprojects" / name
@@ -448,7 +448,7 @@ def manifest_check() -> tuple[list[str], str]:
             relative = path.relative_to(ROOT).as_posix()
             if not any(location == relative or location.startswith(relative + "/")
                        for location in seen_locations):
-                problems.append(f"{relative} is not covered by xemu/dependencies.json")
+                problems.append(f"{relative} is not covered by core/dependencies.json")
 
     lock = manifest.get("host", {}).get("lockFile", "")
     if not lock:
@@ -548,7 +548,7 @@ def main() -> int:
         "",
         "## Native dependencies",
         "",
-        "The versions below come from `xemu/dependencies.json`; every Meson wrap "
+        "The versions below come from `core/dependencies.json`; every Meson wrap "
         "must have an entry there. `tags` rows compare the latest release tag "
         "with the pinned version, `commits` rows compare the latest upstream "
         "commit with the pin, and `not checked` rows follow the xemu/QEMU "
@@ -566,11 +566,11 @@ def main() -> int:
         "package changes.",
         "",
         "Apply upstream changes selectively; this report only notifies. "
-        "After reviewing a release, update `xemu/XEMU_REVIEWED_COMMIT` to the "
+        "After reviewing a release, update `core/XEMU_REVIEWED_COMMIT` to the "
         "reviewed upstream commit. Update `XEMU_VERSION` and `XEMU_COMMIT` only "
         "for a deliberate full lineage rebase, refresh the relevant `.wrap` "
-        "revision when its dependency is adopted, and keep `xemu/dependencies.json` "
-        "and `xemu/msys2-packages.lock` in sync. See "
+        "revision when its dependency is adopted, and keep `core/dependencies.json` "
+        "and `core/msys2-packages.lock` in sync. See "
         "`docs/development/xemu-upgrade.md` and `docs/development/dependencies.md`.",
     ]
     if problems:
