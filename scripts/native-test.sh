@@ -25,6 +25,7 @@ tests=(
     test-xgrid-command
     test-xgrid-control-parse
     test-xgrid-context
+    test-xgrid-diagnostics
     test-xgrid-events
     test-xgrid-mailbox
     test-xgrid-frame

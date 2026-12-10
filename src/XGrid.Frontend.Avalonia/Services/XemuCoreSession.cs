@@ -499,6 +499,15 @@ public sealed class XemuCoreSession : IDisposable
         }
     }
 
+    /// <summary>Reads the core's diagnostics snapshot when the control channel is ready.</summary>
+    /// <param name="diagnostics">Receives the snapshot when the call succeeds.</param>
+    public bool TryGetDiagnostics(out CoreDiagnostics diagnostics)
+    {
+        diagnostics = null!;
+        IXemuCoreRuntime? runtime = _runtime;
+        return runtime is not null && runtime.TryGetDiagnostics(out diagnostics);
+    }
+
     /// <summary>Stops the core and releases the process and display handles.</summary>
     public void Dispose()
     {
@@ -682,7 +691,13 @@ public sealed class XemuCoreSession : IDisposable
         }
 
         // The runtime is detached from the session above, so read the tail
-        // through this local before it is disposed.
+        // through this local before it is disposed. The output readers may
+        // still be flushing the crash handler's last lines.
+        if (runtime is XemuCoreProcess process)
+        {
+            process.WaitForOutput();
+        }
+
         string tail = runtime.ReadLogTail(2048);
         bool faulted = !requested && exitCode != 0;
         string message = requested

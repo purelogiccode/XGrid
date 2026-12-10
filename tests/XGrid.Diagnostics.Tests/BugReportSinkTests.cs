@@ -110,6 +110,28 @@ public sealed class BugReportSinkTests
     }
 
     [Fact]
+    public async Task Emit_ForwardsNativeCoreDetailsAsync()
+    {
+        var delivered = new List<BugReportRequest>();
+        var gate = new SemaphoreSlim(0);
+        using var sink = CreateSink(delivered, gate);
+
+        sink.Emit(CreateEvent(
+            LogEventLevel.Error,
+            properties:
+            [
+                new LogEventProperty(DiagnosticsOptions.NativeSummaryProperty, new ScalarValue("core identity")),
+                new LogEventProperty(DiagnosticsOptions.NativeStackTraceProperty, new ScalarValue("native trace")),
+            ]));
+
+        Assert.True(await gate.WaitAsync(TimeSpan.FromSeconds(5)));
+        BugReportRequest report = Assert.Single(delivered);
+        Assert.Contains("=== Core Details ===", report.Message, StringComparison.Ordinal);
+        Assert.Contains("core identity", report.Message, StringComparison.Ordinal);
+        Assert.Contains("native trace", report.StackTrace, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Emit_RejectsANullEvent()
     {
         using var sink = CreateSink([]);

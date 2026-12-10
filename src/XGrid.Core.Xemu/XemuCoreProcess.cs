@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Serilog;
 
 namespace XGrid.Core.Xemu;
@@ -36,6 +37,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     private int? _exitCode;
     private bool _disposed;
     private bool _stopRequested;
+    private readonly Lock _logGate = new();
 
     /// <summary>Creates a host for one core launch.</summary>
     /// <param name="settings">Validated launch settings.</param>
@@ -533,6 +535,33 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <summary>
+    /// Reads the core's diagnostics snapshot. The DIAGNOSTICS command is
+    /// available on current core builds; an older build returns false.
+    /// </summary>
+    /// <param name="diagnostics">Receives the snapshot when the call succeeds.</param>
+    /// <returns>True when the core answered with a valid snapshot.</returns>
+    public bool TryGetDiagnostics(out CoreDiagnostics diagnostics)
+    {
+        diagnostics = null!;
+        if (!_control.TryGetString("DIAGNOSTICS", out string json, out _))
+        {
+            return false;
+        }
+
+        try
+        {
+            diagnostics = CoreDiagnostics.Parse(json);
+            return true;
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException
+                                              or ArgumentException)
+        {
+            Log.Debug(exception, "The core sent an invalid diagnostics payload");
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Writes the configuration and starts the core. The core opens its own
     /// top-level game window; <see cref="TryFindWindow"/> locates it for focus
     /// and close requests.
@@ -572,7 +601,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             Arguments = arguments,
             WorkingDirectory = _settings.WorkingDirectory,
             UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
         };
+
+        ResetLogFile();
 
         if (!string.IsNullOrWhiteSpace(_settings.DisplaySinkName))
         {
@@ -612,6 +645,10 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             _exitCode = null;
             _stopRequested = false;
             Process started = _process;
+            started.OutputDataReceived += (_, args) => AppendLogLine(args.Data);
+            started.ErrorDataReceived += (_, args) => AppendLogLine(args.Data);
+            started.BeginOutputReadLine();
+            started.BeginErrorReadLine();
             if (OperatingSystem.IsWindows())
             {
                 // Tie the core to this process: a shell crash must not leave an
@@ -756,6 +793,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         {
             process.Kill(entireProcessTree: true);
             _ = process.WaitForExit(TimeSpan.FromSeconds(5));
+            DrainOutput(process);
         }
         catch (InvalidOperationException exception)
         {
@@ -785,6 +823,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         if (process.HasExited)
         {
             RecordExit(process);
+            DrainOutput(process);
             return true;
         }
 
@@ -795,6 +834,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             if (process.WaitForExit(grace))
             {
                 RecordExit(process);
+                DrainOutput(process);
                 _stoppedAt = Stopwatch.GetTimestamp();
                 return true;
             }
@@ -802,6 +842,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             process.Kill(entireProcessTree: true);
             bool killed = process.WaitForExit(TimeSpan.FromSeconds(5));
             RecordExit(process);
+            DrainOutput(process);
             _stoppedAt = Stopwatch.GetTimestamp();
             return killed;
         }
@@ -829,6 +870,73 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         catch (InvalidOperationException exception)
         {
             Log.Debug(exception, "The core exit code could not be recorded yet");
+        }
+    }
+
+    /// <summary>
+    /// Waits for the redirected output readers to finish. Call after the
+    /// process has exited and before reading the log tail, so the crash
+    /// handler's last lines reach the file.
+    /// </summary>
+    public void WaitForOutput()
+    {
+        Process? process = _process;
+        if (process is not null)
+        {
+            DrainOutput(process);
+        }
+    }
+
+    private static void DrainOutput(Process process)
+    {
+        try
+        {
+            // WaitForExit() without a timeout also waits for redirected output
+            // readers, so the final crash lines are on disk before ReadLogTail.
+            process.WaitForExit();
+        }
+        catch (InvalidOperationException exception)
+        {
+            Log.Debug(exception, "The core process was already released");
+        }
+    }
+
+    private void ResetLogFile()
+    {
+        try
+        {
+            Directory.CreateDirectory(_settings.WorkingDirectory);
+            File.WriteAllText(LogPath, string.Empty);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not reset the core log file");
+        }
+    }
+
+    private void AppendLogLine(string? line)
+    {
+        if (string.IsNullOrEmpty(line))
+        {
+            return;
+        }
+
+        lock (_logGate)
+        {
+            try
+            {
+                File.AppendAllText(LogPath, line + Environment.NewLine);
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or ArgumentException
+                                                  or NotSupportedException)
+            {
+                Log.Debug(exception, "Could not append to the core log file");
+            }
         }
     }
 
@@ -872,10 +980,24 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         _disposed = true;
         _ = Stop(TimeSpan.FromSeconds(5));
+        Process? process = _process;
+        if (process is not null)
+        {
+            try
+            {
+                process.CancelOutputRead();
+                process.CancelErrorRead();
+            }
+            catch (InvalidOperationException exception)
+            {
+                Log.Debug(exception, "The core output readers were already closed");
+            }
+        }
+
         _lifetimeJob?.Dispose();
         _lifetimeJob = null;
         _control.Dispose();
-        _process?.Dispose();
+        process?.Dispose();
         _process = null;
     }
 

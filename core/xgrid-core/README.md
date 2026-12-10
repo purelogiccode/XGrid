@@ -78,8 +78,12 @@ Precedence is fixed:
 the built-in default. Each layer keeps its own value, so clearing a command
 override falls back to the environment or TOML instead of a stale copy.
 `CONFIG` returns the effective JSON with the winning source and every key emits
-one `config` event. `tests/unit/test-xgrid-settings.c` pins the order and the
-range checks.
+one `config` event. `DIAGNOSTICS` returns build identity, OS/CPU, renderer and
+graphics device strings, the recent structured events and the newest crash
+report path. It is the snapshot the shell attaches to a native-fault bug report;
+the core never sends the report itself. `tests/unit/test-xgrid-settings.c` pins
+the order and the range checks; `tests/unit/test-xgrid-diagnostics.c` pins the
+snapshot shape.
 
 The Vulkan presenter also reads the launch-only `present.mode`,
 `present.hdr-mode`, `present.paper-white`, `present.peak-white` and

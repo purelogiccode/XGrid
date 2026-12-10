@@ -55,8 +55,22 @@ internal sealed class BugReportSink : ILogEventSink, IDisposable
             message = context + ": " + message;
         }
 
-        BugReportRequest request = BugReportText.CreateRequest(message, logEvent.Exception, _options);
+        BugReportRequest request = BugReportText.CreateRequest(
+            message,
+            logEvent.Exception,
+            _options,
+            nativeSummary: GetString(logEvent, DiagnosticsOptions.NativeSummaryProperty),
+            nativeStackTrace: GetString(logEvent, DiagnosticsOptions.NativeStackTraceProperty));
         _queue.Enqueue(request);
+    }
+
+    private static string? GetString(LogEvent logEvent, string propertyName)
+    {
+        return logEvent.Properties.TryGetValue(propertyName, out LogEventPropertyValue? value)
+               && value is ScalarValue { Value: string text }
+               && !string.IsNullOrWhiteSpace(text)
+            ? text
+            : null;
     }
 
     /// <inheritdoc />

@@ -223,6 +223,13 @@ that command and mirrors events into Serilog and Activity. Warning and error
 events also become shell toasts; the event level and code decide both. A crash
 event is written beside the dump because the ring dies with the process.
 
+`DIAGNOSTICS` returns one JSON snapshot for host bug reports: core version,
+commit and date; OS and CPU; the active renderer and graphics backend/device
+strings; the recent structured events; and the newest crash-report path. The
+core does not open a network connection or submit reports itself. The shell
+adds its .NET environment details and sends the single report through the
+existing Serilog bug-report sink.
+
 `code` is a stable wire value; `value` carries the code-specific integer:
 
 | Code | Meaning |
@@ -520,8 +527,9 @@ Commands are LF-terminated text lines; string arguments and error text use
 base64 so paths and names need no escaping. The channel decodes each line into
 the shared command dispatcher for pause/resume, frame step, speed, snapshot
 save/load/delete/refresh/status/list, disc load/eject/status, `MEDIA PROBE`/
-`MEDIA BROWSE`, `RECORD`, `REPLAY`, `INPUT`, `MEMORY`, `DISPLAY`, `CONFIG` and
-`EVENTS`. It is not a second emulation path and never carries the picture;
+`MEDIA BROWSE`, `RECORD`, `REPLAY`, `INPUT`, `MEMORY`, `DISPLAY`, `CONFIG`,
+`DIAGNOSTICS` and `EVENTS`. It is not a second emulation path and never carries
+the picture;
 recording and screenshots sample the core's own frame, and guest-memory reads
 and writes are chunked into 8 KiB requests. `CONFIG` returns the effective
 settings JSON; `CONFIG SET key=value` selects the command layer and

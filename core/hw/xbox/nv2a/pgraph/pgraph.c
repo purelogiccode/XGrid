@@ -386,6 +386,10 @@ static void init_renderer(PGRAPHState *pg)
     // FIXME: Try others
 
     fprintf(stderr, "Fatal error: cannot initialize renderer\n");
+    xgrid_event_emit_code(XGRID_EVENT_RENDERER, XGRID_EVENT_ERROR,
+                          XGRID_EVENT_CODE_NONE, "renderer",
+                          g_config.display.renderer,
+                          "cannot initialize the configured renderer");
     exit(1);
 }
 

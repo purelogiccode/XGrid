@@ -49,7 +49,15 @@ Files are named `xgrid-YYYYMMDD.log`; the last 14 days are kept. Set
 game-window diagnostics.
 
 The core writes its own log to `<data>/xemu/xgrid.log`, and the shell mirrors
-the core's events into Activity and the rolling log.
+the core's events into Activity and the rolling log. The shell captures the
+core process's stdout and stderr on every host, so raw QEMU output is in that
+file on Linux and macOS as well as Windows.
+
+The core's `DIAGNOSTICS` command returns a JSON snapshot (build identity, OS,
+CPU, renderer, graphics device, recent structured events and the newest crash
+report). The shell caches it while the machine runs and includes it in a
+faulted-session bug report. The report carries the crash summary and native
+backtrace text; the minidump file itself stays local.
 
 ## What is logged
 
@@ -130,6 +138,12 @@ Message
 Source
 StackTrace
 ```
+
+A faulted core adds a `=== Core Details ===` block with the core version,
+commit, renderer, graphics device, exit code, uptime and the newest crash
+report path. The exception section then uses `Type: XGridCoreFault`,
+`Source: xgrid-core` and the native backtrace instead of a managed exception.
+The minidump or crash dump file is never uploaded.
 
 Set `XGRID_DISABLE_BUG_REPORTS=1` to disable forwarding. The log file is still
 written.

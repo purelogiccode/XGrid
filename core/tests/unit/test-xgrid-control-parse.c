@@ -74,6 +74,8 @@ static const TestCase valid_cases[] = {
       XGRID_CONTROL_RESULT_DATA, false },
     { "STATS", XGRID_CMD_STATS, 0, { 0 }, NULL,
       XGRID_CONTROL_RESULT_DATA, false },
+    { "DIAGNOSTICS", XGRID_CMD_DIAGNOSTICS, 0, { 0 }, NULL,
+      XGRID_CONTROL_RESULT_STRING, false },
     { "STATS_SUBSCRIBE 100", XGRID_CMD_STATS_SUBSCRIBE, 1, { 100 }, NULL,
       XGRID_CONTROL_RESULT_PLAIN, false },
     { "WINDOW FULLSCREEN 2", XGRID_CMD_WINDOW_FULLSCREEN, 1, { 2 }, NULL,
@@ -113,6 +115,7 @@ static const char *invalid_cases[] = {
     "AUDIO REOPEN x",
     "WINDOW FULLSCREEN 3",
     "WINDOW 2",
+    "DIAGNOSTICS 1",
     "STATS_SUBSCRIBE 60001",
     "EVENTS -1",
 };

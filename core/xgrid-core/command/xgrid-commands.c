@@ -11,6 +11,7 @@
 #include "qemu/osdep.h"
 
 #include "../abi/xgrid-core-internal.h"
+#include "../diagnostics/xgrid-diagnostics.h"
 #include "../events/xgrid-events.h"
 #include "../media/xgrid-media-cache.h"
 #include "../media/xgrid-media-worker.h"
@@ -305,6 +306,23 @@ static int xgrid_cmd_stats(void *opaque, const XGridCommand *command,
     } else {
         g_free(snapshot);
     }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_diagnostics(void *opaque, const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    size_t length = 0;
+    char *json;
+
+    (void)opaque;
+    (void)command;
+
+    json = xgrid_diagnostics_to_json(&length);
+    result->value = 0;
+    result->text = json;
+    result->release = g_free;
+    result->release_opaque = json;
     return XGRID_STATUS_OK;
 }
 
@@ -884,6 +902,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                  xgrid_cmd_xmu_path);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_STATS, "STATS", 0, 0,
                                  xgrid_cmd_stats);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_DIAGNOSTICS,
+                                 "DIAGNOSTICS", 0, 0,
+                                 xgrid_cmd_diagnostics);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_STATS_SUBSCRIBE,
                                  "STATS_SUBSCRIBE", 1, 1,
                                  xgrid_cmd_stats_subscribe);

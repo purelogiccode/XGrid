@@ -53,7 +53,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0142`:
+The patch record is `core/xemu-patches/0007`-`0155`:
 
 | Patch | Area |
 | --- | --- |
@@ -140,8 +140,9 @@ The patch record is `core/xemu-patches/0007`-`0142`:
 | 0152 | Accept gzip-encoded macOS library indexes |
 | 0153 | Move the SDL3 fallback wrap to 3.4.22 |
 | 0154 | Turn a lost Vulkan device into a renderer event and clean exit so the shell restarts with OpenGL |
+| 0155 | Record the active renderer and graphics device for the core diagnostics snapshot |
 
-One hundred existing source/build files are changed; `ui/xemu-input.c` carries
+107 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change

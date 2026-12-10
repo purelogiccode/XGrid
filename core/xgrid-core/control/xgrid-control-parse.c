@@ -812,6 +812,10 @@ static bool control_parse_command(char **parts, int count,
         return control_parse_simple(request, XGRID_CMD_STATS,
                                     XGRID_CONTROL_RESULT_DATA);
     }
+    if (strcmp(parts[0], "DIAGNOSTICS") == 0 && count == 1) {
+        return control_parse_simple(request, XGRID_CMD_DIAGNOSTICS,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
     if (strcmp(parts[0], "STATS_SUBSCRIBE") == 0 && count == 2) {
         char *end = NULL;
         long interval = g_ascii_strtoll(parts[1], &end, 10);

@@ -25,4 +25,10 @@
  */
 void xgrid_crash_handler_install(void);
 
+/**
+ * Returns the directory crash reports are written to. The core calls the
+ * handler install path before using this; a host may also call it directly.
+ */
+const char *xgrid_crash_directory(void);
+
 #endif /* XGRID_CRASH_H */

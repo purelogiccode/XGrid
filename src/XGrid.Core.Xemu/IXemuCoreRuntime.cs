@@ -85,6 +85,15 @@ public interface IXemuCoreRuntime : IDisposable
     bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats);
 
     /// <summary>
+    /// Reads the running machine's diagnostics snapshot: core identity, host
+    /// and renderer strings, recent structured logs and the newest crash report.
+    /// Returns false when this hosting mode or an older core build does not
+    /// expose the command.
+    /// </summary>
+    /// <param name="diagnostics">Receives the snapshot when the call succeeds.</param>
+    bool TryGetDiagnostics(out CoreDiagnostics diagnostics);
+
+    /// <summary>
     /// Selects the core-driven statistics tick interval. Zero disables ticks.
     /// Returns false when this hosting mode or core build does not support
     /// subscriptions.

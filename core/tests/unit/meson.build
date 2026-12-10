@@ -68,6 +68,10 @@ tests = {
     '../../xgrid-core/settings/xgrid-settings.c',
   ],
   'test-xgrid-events': ['../../xgrid-core/events/xgrid-events.c'],
+  'test-xgrid-diagnostics': [
+    '../../xgrid-core/diagnostics/xgrid-diagnostics.c',
+    '../../xgrid-core/events/xgrid-events.c',
+  ],
   'test-xgrid-mailbox': ['../../xgrid-core/display/xgrid-frame-mailbox.c'],
   'test-xgrid-frame': ['../../xgrid-core/display/xgrid-frame.c'],
   'test-xgrid-host-input': [

@@ -57,7 +57,9 @@ only the crashing process can describe its exit:
   applies.
 
 The shell names the folder and logs the newest report after a fault or on the
-next start; it never uploads one. Attach the report to a bug report only after
+next start. A faulted-session bug report includes the newest report's exception
+code, address, summary and native backtrace text, but never the minidump or
+other binary dump contents. The dump stays local; attach it manually only after
 checking that it does not contain guest memory you want to keep private.
 `pwsh -File scripts/crash-report-check.ps1` proves the path works on a build.
 

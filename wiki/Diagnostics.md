@@ -29,7 +29,14 @@ Files are `xgrid-YYYYMMDD.log`; 14 days are kept. Override with
 `Information`, `Warning`, `Error` or `Fatal`. `XGRID_FRONTEND_TRACE=1` enables
 debug-level frontend/native diagnostics.
 
-In separate-process mode the core writes `<data>/xemu/xgrid.log`.
+In separate-process mode the core writes `<data>/xemu/xgrid.log`. The shell
+captures the core process's stdout and stderr on every host, so raw QEMU output
+is in that file on Linux and macOS too.
+
+The core's `DIAGNOSTICS` command returns build identity, OS, CPU, renderer,
+graphics device, recent structured events and the newest crash report. A
+faulted-session bug report includes that snapshot and the native backtrace text;
+the binary dump stays local.
 
 ## Bug reports and statistics
 

@@ -3,8 +3,8 @@
 # Starts XGridCore.exe with a token-authenticated loopback control channel and
 # verifies the operations the shell performs in separate-process mode: pause and
 # frame step, snapshots, disc change, playback, presentation, recording, instant
-# replay, input recording, guest memory, media probe, XMU status, CONFIG and the
-# HTTP transport. The core captures its own picture and input stream; this
+# replay, input recording, guest memory, media probe, XMU status, CONFIG, the
+# diagnostics snapshot and the HTTP transport. The core captures its own picture and input stream; this
 # script only sends paths, options and memory ranges.
 #
 # It uses a private HDD copy. Pass -Relaunch to stop the core and verify a
@@ -145,6 +145,16 @@ try {
 
     if (-not (Send 'PING').Ok) { throw 'PING failed' }
 
+    $diagnostics = Send 'DIAGNOSTICS'
+    if (-not $diagnostics.Ok) { throw 'DIAGNOSTICS failed' }
+    $diagnosticsJson = [Text.Encoding]::UTF8.GetString(
+        [Convert]::FromBase64String($diagnostics.Payload))
+    foreach ($field in @('"coreVersion"', '"coreCommit"', '"os"', '"renderer"', '"events"')) {
+        if (-not $diagnosticsJson.Contains($field)) {
+            throw "DIAGNOSTICS returned no $field"
+        }
+    }
+
     if (-not (Send 'PAUSE 1').Ok) { throw 'PAUSE 1 failed' }
     # The pause bottom half runs on the QEMU main loop, which can be busy for a
     # moment while a fresh HDD image is opened and the BIOS boots.
@@ -223,7 +233,8 @@ try {
     Start-Sleep -Seconds 2
     if (-not (Test-Path $recordPath)) { throw 'the core did not write the recording' }
 
-    if (-not (Send 'REPLAY START 10 30 80').Ok) { throw 'REPLAY START failed' }
+    $replay = Send 'REPLAY START 10 30 80'
+    if (-not $replay.Ok) { throw "REPLAY START failed: $($replay.Payload)" }
     Start-Sleep -Seconds 3
     $count = Send 'REPLAY COUNT'
     if (-not $count.Ok -or [int]$count.Payload -lt 1) { throw "REPLAY COUNT was $($count.Payload)" }

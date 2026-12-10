@@ -91,6 +91,7 @@
 
 #include "../xgrid-core/display/xgrid-display.h"
 #include "../xgrid-core/diagnostics/xgrid-crash.h"
+#include "../xgrid-core/diagnostics/xgrid-diagnostics.h"
 
 #ifndef DEBUG_XEMU_C
 #define DEBUG_XEMU_C 0
@@ -1843,6 +1844,20 @@ static bool xemu_vk_window_requested(void)
     return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN;
 }
 
+static const char *display_renderer_name(void)
+{
+    switch (g_config.display.renderer) {
+    case CONFIG_DISPLAY_RENDERER_OPENGL:
+        return "OPENGL";
+    case CONFIG_DISPLAY_RENDERER_VULKAN:
+        return "VULKAN";
+    case CONFIG_DISPLAY_RENDERER_NULL:
+        return "NULL";
+    default:
+        return "UNKNOWN";
+    }
+}
+
 static bool display_very_early_init(DisplayOptions *o)
 {
     nv2a_context_select_renderer();
@@ -2009,9 +2024,15 @@ static bool display_very_early_init(DisplayOptions *o)
         fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
         fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n",
                 glGetString(GL_SHADING_LANGUAGE_VERSION));
+        xgrid_diagnostics_set_graphics(
+            "opengl", (const char *)glGetString(GL_VENDOR),
+            (const char *)glGetString(GL_RENDERER),
+            (const char *)glGetString(GL_VERSION));
     }
 
-    // Initialize the selected backend's early context now.
+    // Initialize the selected backend's early context now. The name is known
+    // before init so a renderer that fails still appears in diagnostics.
+    xgrid_diagnostics_set_renderer(display_renderer_name());
     nv2a_context_init();
     if (m_context != NULL) {
         SDL_GL_MakeCurrent(NULL, NULL);

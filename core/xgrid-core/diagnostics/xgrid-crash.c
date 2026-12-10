@@ -43,6 +43,12 @@ static void xgrid_crash_resolve_dir(void)
     snprintf(g_crash_dir, sizeof(g_crash_dir), "%s", dir);
 }
 
+const char *xgrid_crash_directory(void)
+{
+    xgrid_crash_resolve_dir();
+    return g_crash_dir;
+}
+
 static void xgrid_crash_stamp(char *buffer, size_t size)
 {
     time_t now = time(NULL);

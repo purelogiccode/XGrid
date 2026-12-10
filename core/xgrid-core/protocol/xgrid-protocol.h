@@ -148,6 +148,8 @@ typedef enum XGridCommandId {
      * running QEMU audio backend cannot be replaced live.
      */
     XGRID_CMD_AUDIO = 110,
+    /** Returns the core diagnostics snapshot as JSON in the result text. */
+    XGRID_CMD_DIAGNOSTICS = 111,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

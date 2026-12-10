@@ -20,6 +20,12 @@ public sealed record DiagnosticsOptions
     /// <summary>Log property that keeps an expected warning out of bug reports.</summary>
     public const string SuppressBugReportProperty = "NoBugReport";
 
+    /// <summary>Log property carrying a native core summary for a bug report.</summary>
+    public const string NativeSummaryProperty = "NativeSummary";
+
+    /// <summary>Log property carrying a native backtrace for a bug report.</summary>
+    public const string NativeStackTraceProperty = "NativeStackTrace";
+
     /// <summary>Gets or sets the display name sent with diagnostics.</summary>
     public string ApplicationName { get; init; } = "XGrid";
 

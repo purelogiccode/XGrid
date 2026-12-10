@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -83,6 +84,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string? _sessionSnapshotName;
     private readonly SessionStateStore _sessionStateStore = new();
     private readonly CrashGuard _crashGuard = new();
+    private CoreDiagnostics? _coreDiagnostics;
+    private int _diagnosticsPollTicks;
+    private int _diagnosticsPollAttempts;
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
         new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
     private string _activeCorePath = string.Empty;
@@ -879,7 +883,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="level">The severity shown in the activity page.</param>
     /// <param name="message">The message text.</param>
     /// <param name="reportBug">Whether a warning or error may become a bug report.</param>
-    public void AddLog(LogLevel level, string message, bool reportBug = true)
+    /// <param name="nativeSummary">Optional native core summary attached to the log event.</param>
+    /// <param name="nativeStackTrace">Optional native backtrace attached to the log event.</param>
+    public void AddLog(LogLevel level, string message, bool reportBug = true,
+                       string? nativeSummary = null, string? nativeStackTrace = null)
     {
         // The activity page keeps the original text, but the log sinks must
         // not receive line breaks that could forge extra entries (CWE-117).
@@ -887,6 +894,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ILogger logger = reportBug
             ? Log.Logger
             : Log.ForContext(DiagnosticsOptions.SuppressBugReportProperty, true);
+        if (!string.IsNullOrWhiteSpace(nativeSummary))
+        {
+            logger = logger.ForContext(DiagnosticsOptions.NativeSummaryProperty, nativeSummary);
+        }
+
+        if (!string.IsNullOrWhiteSpace(nativeStackTrace))
+        {
+            logger = logger.ForContext(DiagnosticsOptions.NativeStackTraceProperty, nativeStackTrace);
+        }
+
         switch (level)
         {
             case LogLevel.Warning:
@@ -3190,6 +3207,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             CurrentGame = game;
+            _coreDiagnostics = null;
+            _diagnosticsPollTicks = 0;
+            _diagnosticsPollAttempts = 0;
             StartCore(game);
             SetPlaylistContext(game, 0);
             if (game is not null)
@@ -3999,7 +4019,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _ => LogLevel.Info,
             };
 
-            AddLog(level, coreEvent.Format());
+            /*
+             * The session already forwards every core event to Serilog at the
+             * matching level, which is the one report for it. Keep the
+             * Activity copy without submitting the same event twice.
+             */
+            AddLog(level, coreEvent.Format(), reportBug: false);
             if (coreEvent.IsError || coreEvent.IsWarning)
             {
                 ShowToast(coreEvent.Message);
@@ -4097,7 +4122,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             EjectDiscCommand.NotifyCanExecuteChanged();
             StatusText = e.Faulted ? "Faulted" : "Powered off";
             StatusDetail = e.Message;
-            AddLog(e.Faulted ? LogLevel.Error : LogLevel.Info, e.Message);
+            CoreCrashDetails? crash = e.Faulted
+                ? CrashReports.ReadNewest(
+                    SettingsStore.ResolveDirectory(),
+                    DateTimeOffset.UtcNow - e.Uptime - TimeSpan.FromSeconds(5))
+                : null;
+            AddLog(
+                e.Faulted ? LogLevel.Error : LogLevel.Info,
+                e.Message,
+                nativeSummary: e.Faulted ? BuildCoreFaultSummary(e, crash) : null,
+                nativeStackTrace: e.Faulted ? crash?.StackTrace : null);
             if (e.Faulted)
             {
                 if (RendererFallback.ShouldRestartWithOpenGl(
@@ -4128,12 +4162,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _crashGuard.RecordCrash(e.Message);
 
                 // The core wrote its own report before it died.
-                string? report = CrashReports.Newest(
-                    SettingsStore.ResolveDirectory(),
-                    DateTimeOffset.UtcNow.AddMinutes(-5));
-                if (report is not null)
+                if (crash is not null)
                 {
-                    AddLog(LogLevel.Info, "Core crash report: " + report, reportBug: false);
+                    AddLog(LogLevel.Info, "Core crash report: " + crash.Path, reportBug: false);
                 }
             }
             else
@@ -4163,6 +4194,65 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void PollCoreDiagnostics()
+    {
+        if (!IsRunning || _coreDiagnostics is not null || _diagnosticsPollAttempts >= 30)
+        {
+            return;
+        }
+
+        // Give the core time to bind its control channel before the first
+        // attempt, so the UI thread does not pay the connect timeout.
+        if (_core.Uptime < TimeSpan.FromSeconds(2))
+        {
+            return;
+        }
+
+        if (++_diagnosticsPollTicks < 10)
+        {
+            return;
+        }
+
+        _diagnosticsPollTicks = 0;
+        _diagnosticsPollAttempts++;
+        if (_core.TryGetDiagnostics(out CoreDiagnostics diagnostics))
+        {
+            _coreDiagnostics = diagnostics;
+        }
+    }
+
+    private string BuildCoreFaultSummary(XemuCoreStoppedEventArgs stop, CoreCrashDetails? crash)
+    {
+        var builder = new StringBuilder();
+        if (_coreDiagnostics is { } diagnostics)
+        {
+            _ = builder.AppendLine(diagnostics.ToReportText());
+        }
+        else
+        {
+            _ = builder.AppendLine("Core diagnostics: not available.");
+        }
+
+        _ = builder.Append("Exit code: ")
+            .AppendLine(stop.ExitCode.ToString(CultureInfo.InvariantCulture));
+        _ = builder.Append("Uptime: ")
+            .Append(stop.Uptime.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture))
+            .AppendLine(" s");
+        if (crash is not null)
+        {
+            _ = builder.AppendLine(crash.Summary);
+        }
+
+        string tail = stop.LogTail.Trim();
+        if (tail.Length > 0)
+        {
+            _ = builder.AppendLine("=== Core log tail ===");
+            _ = builder.AppendLine(tail);
+        }
+
+        return builder.ToString();
+    }
+
     private void OnUiTick(object? sender, EventArgs e)
     {
         PollSaveStates();
@@ -4171,6 +4261,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollDiscChange();
         PollRecording();
         PollInputRecording();
+        PollCoreDiagnostics();
         SyncFastForwardFromCore();
         string? status = _netplay?.StatusText ?? _chihiroLink?.StatusText;
         if (status is not null

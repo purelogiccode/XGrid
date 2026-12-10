@@ -1,0 +1,98 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/pgraph.c b/core/hw/xbox/nv2a/pgraph/pgraph.c
+index 84710bdf..a4b69241 100644
+--- a/core/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/core/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -386,6 +386,10 @@ static void init_renderer(PGRAPHState *pg)
+     // FIXME: Try others
+ 
+     fprintf(stderr, "Fatal error: cannot initialize renderer\n");
++    xgrid_event_emit_code(XGRID_EVENT_RENDERER, XGRID_EVENT_ERROR,
++                          XGRID_EVENT_CODE_NONE, "renderer",
++                          g_config.display.renderer,
++                          "cannot initialize the configured renderer");
+     exit(1);
+ }
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/instance.c b/core/hw/xbox/nv2a/pgraph/vk/instance.c
+index 6eab1167..d9d437f4 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -22,6 +22,7 @@
+ #include "ui/xemu-vk-present.h"
+ #include "renderer.h"
+ #include "xemu-version.h"
++#include "xgrid-core/diagnostics/xgrid-diagnostics.h"
+ 
+ /*
+  * The portability-subset structure lives in vulkan_beta.h, which vulkan.h
+@@ -577,6 +578,20 @@ static bool select_physical_device(PGRAPHState *pg, Error **errp)
+                              r->device_props.deviceName);
+     r->vk_api_version = MIN(r->vk_api_version, r->device_props.apiVersion);
+ 
++    {
++        char vendor[16];
++        char version[48];
++
++        g_snprintf(vendor, sizeof(vendor), "0x%04x",
++                   r->device_props.vendorID);
++        g_snprintf(version, sizeof(version), "%u.%u.%u",
++                   VK_VERSION_MAJOR(r->device_props.driverVersion),
++                   VK_VERSION_MINOR(r->device_props.driverVersion),
++                   VK_VERSION_PATCH(r->device_props.driverVersion));
++        xgrid_diagnostics_set_graphics("vulkan", vendor,
++                                       r->device_props.deviceName, version);
++    }
++
+     fprintf(stderr,
+             "Selected physical device: %s\n"
+             "- Vendor: %x, Device: %x\n"
+diff --git a/core/ui/xemu.c b/core/ui/xemu.c
+index 8b18d6f1..0c0f59a5 100644
+--- a/core/ui/xemu.c
++++ b/core/ui/xemu.c
+@@ -91,6 +91,7 @@
+ 
+ #include "../xgrid-core/display/xgrid-display.h"
+ #include "../xgrid-core/diagnostics/xgrid-crash.h"
++#include "../xgrid-core/diagnostics/xgrid-diagnostics.h"
+ 
+ #ifndef DEBUG_XEMU_C
+ #define DEBUG_XEMU_C 0
+@@ -1843,6 +1844,20 @@ static bool xemu_vk_window_requested(void)
+     return g_config.display.renderer == CONFIG_DISPLAY_RENDERER_VULKAN;
+ }
+ 
++static const char *display_renderer_name(void)
++{
++    switch (g_config.display.renderer) {
++    case CONFIG_DISPLAY_RENDERER_OPENGL:
++        return "OPENGL";
++    case CONFIG_DISPLAY_RENDERER_VULKAN:
++        return "VULKAN";
++    case CONFIG_DISPLAY_RENDERER_NULL:
++        return "NULL";
++    default:
++        return "UNKNOWN";
++    }
++}
++
+ static bool display_very_early_init(DisplayOptions *o)
+ {
+     nv2a_context_select_renderer();
+@@ -2009,9 +2024,15 @@ static bool display_very_early_init(DisplayOptions *o)
+         fprintf(stderr, "GL_VERSION: %s\n", glGetString(GL_VERSION));
+         fprintf(stderr, "GL_SHADING_LANGUAGE_VERSION: %s\n",
+                 glGetString(GL_SHADING_LANGUAGE_VERSION));
++        xgrid_diagnostics_set_graphics(
++            "opengl", (const char *)glGetString(GL_VENDOR),
++            (const char *)glGetString(GL_RENDERER),
++            (const char *)glGetString(GL_VERSION));
+     }
+ 
+-    // Initialize the selected backend's early context now.
++    // Initialize the selected backend's early context now. The name is known
++    // before init so a renderer that fails still appears in diagnostics.
++    xgrid_diagnostics_set_renderer(display_renderer_name());
+     nv2a_context_init();
+     if (m_context != NULL) {
+         SDL_GL_MakeCurrent(NULL, NULL);

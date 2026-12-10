@@ -118,6 +118,9 @@ system_ss.add(files(
 # POSIX. The handler lives in the core because only the crashing process can
 # describe its own exit.
 system_ss.add(files('diagnostics/xgrid-crash.c'))
+# One JSON snapshot for host bug reports: identity, host and renderer strings,
+# recent structured logs and the newest crash report.
+system_ss.add(files('diagnostics/xgrid-diagnostics.c'))
 if host_os == 'windows'
   system_ss.add(declare_dependency(link_args: ['-ldbghelp']))
 endif

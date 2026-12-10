@@ -22,6 +22,7 @@
 #include "ui/xemu-vk-present.h"
 #include "renderer.h"
 #include "xemu-version.h"
+#include "xgrid-core/diagnostics/xgrid-diagnostics.h"
 
 /*
  * The portability-subset structure lives in vulkan_beta.h, which vulkan.h
@@ -576,6 +577,20 @@ static bool select_physical_device(PGRAPHState *pg, Error **errp)
     xemu_settings_set_string(&g_config.display.vulkan.preferred_physical_device,
                              r->device_props.deviceName);
     r->vk_api_version = MIN(r->vk_api_version, r->device_props.apiVersion);
+
+    {
+        char vendor[16];
+        char version[48];
+
+        g_snprintf(vendor, sizeof(vendor), "0x%04x",
+                   r->device_props.vendorID);
+        g_snprintf(version, sizeof(version), "%u.%u.%u",
+                   VK_VERSION_MAJOR(r->device_props.driverVersion),
+                   VK_VERSION_MINOR(r->device_props.driverVersion),
+                   VK_VERSION_PATCH(r->device_props.driverVersion));
+        xgrid_diagnostics_set_graphics("vulkan", vendor,
+                                       r->device_props.deviceName, version);
+    }
 
     fprintf(stderr,
             "Selected physical device: %s\n"

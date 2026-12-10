@@ -34,8 +34,9 @@ marker. A clean stop resets the count.
 
 The core writes its own report before it dies: a minidump and summary under
 `xemu/dumps/` on Windows, a backtrace summary there on Linux and macOS. The
-shell logs the newest report after a fault or on the next start and never
-uploads it.
+shell logs the newest report after a fault or on the next start. A faulted bug
+report includes the report's summary and backtrace text but never the binary
+dump; the dump stays local.
 
 ## Display
 

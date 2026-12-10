@@ -469,10 +469,12 @@ More: [Network play](../guides/network-play.md).
 The shell routes logs through Serilog and keeps rolling files beside its data.
 Reportable warnings and errors go to a bounded background queue that forwards
 environment and exception details to the bug-report service; handled input
-failures stay in the local log. The same diagnostics project owns the startup
-statistics hit, the GitHub release check and the donation verification client.
-None of these calls run on the emulation thread, and every one is best-effort: a
-network failure is logged and ignored.
+failures stay in the local log. A faulted native core adds a `DIAGNOSTICS`
+snapshot and the newest crash report's summary and backtrace text; the binary
+dump stays local. The same diagnostics project owns the startup statistics hit,
+the GitHub release check and the donation verification client. None of these
+calls run on the emulation thread, and every one is best-effort: a network
+failure is logged and ignored.
 
 The donation banner is presentation state: `HasDonated` lives in `settings.json`,
 and only a successful verification response hides the banner.

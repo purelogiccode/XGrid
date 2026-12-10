@@ -83,6 +83,28 @@ public sealed class BugReportTextTests
     }
 
     [Fact]
+    public void CreateRequest_WithNativeFault_IncludesCoreDetailsAndBacktrace()
+    {
+        var options = new DiagnosticsOptions { Version = "1.0.0" };
+
+        BugReportRequest request = BugReportText.CreateRequest(
+            "The emulator exited unexpectedly",
+            null,
+            options,
+            nativeSummary: "Core version: 0.8.139\nRenderer: VULKAN",
+            nativeStackTrace: "frame one\nframe two");
+
+        Assert.Contains("=== Environment Details ===", request.Message, StringComparison.Ordinal);
+        Assert.Contains("=== Error Details ===", request.Message, StringComparison.Ordinal);
+        Assert.Contains("=== Core Details ===", request.Message, StringComparison.Ordinal);
+        Assert.Contains("Core version: 0.8.139", request.Message, StringComparison.Ordinal);
+        Assert.Contains("=== Exception Details ===", request.Message, StringComparison.Ordinal);
+        Assert.Contains("Type: XGridCoreFault", request.Message, StringComparison.Ordinal);
+        Assert.Contains("Source: xgrid-core", request.Message, StringComparison.Ordinal);
+        Assert.Contains("frame one", request.StackTrace, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Request_SerializesWithTheServiceFieldNames()
     {
         var request = new BugReportRequest

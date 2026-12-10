@@ -18,10 +18,12 @@ include third-party analytics SDKs.
 ## Details
 
 - **Usage hit:** application ID and version only.
-- **Bug report:** environment, version, message and exception. No game data,
-  firmware, save states, screenshots or file contents. Paths may appear in an
-  exception. Expected input failures, such as a wrong path, an invalid image or
-  a truncated snapshot, stay local.
+- **Bug report:** environment, version, message and exception. A faulted core
+  also adds the core build, renderer, graphics device, exit code and native
+  backtrace text. No game data, firmware, save states, screenshots, binary
+  crash dumps or file contents. Paths may appear in an exception. Expected input
+  failures, such as a wrong path, an invalid image or a truncated snapshot, stay
+  local.
 - **Donation email:** stored locally; sent only to the verification API; never
   logged or attached to bug reports.
 - **Network play:** sends the emulator tag, game content id, display name, player
