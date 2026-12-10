@@ -872,6 +872,20 @@
     "ui.the_generated_attach_and_add_symbol_file_commands": "生成的连接和 add-symbol-file 命令。",
     "ui.the_script_is_generated_from_the_xbe_section_table_it_does_not_modify_the_core": "脚本根据 XBE 节表生成；它不会修改核心。",
     "ui.xbe_file": "XBE 文件",
-    "ui.xbe_symbols": "XBE 符号"
+    "ui.xbe_symbols": "XBE 符号",
+    "ui.history": "历史",
+    "ui.play_history": "游玩历史",
+    "ui.show_completed_play_sessions": "显示已完成的游玩会话",
+    "ui.completed_console_sessions_newest_first": "已完成的控制台会话，最新的在前。",
+    "ui.delete_every_recorded_play_session": "删除所有已记录的游玩会话",
+    "ui.finished_sessions_appear_here_with_their_start_time_and_duration": "已结束的会话会显示在此处，包括开始时间和时长。",
+    "ui.no_play_sessions_yet": "暂无游玩会话",
+    "ui.playing_now": "正在游玩",
+    "ui.reload_the_play_history": "重新加载游玩历史",
+    "ui.show_the_data_folder_that_holds_play_history_json": "打开包含 play-history.json 的数据文件夹",
+    "ui.total_play_time": "总游玩时间",
+    "ui.stopped": "已停止",
+    "ui.play_history_one_session": "1 个会话",
+    "ui.play_history_many_sessions": "{0} 个会话"
   }
 }

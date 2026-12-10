@@ -9,6 +9,7 @@
 
 - **Using XGrid**
   - [Game library](guides/library.md)
+  - [Play history](guides/play-history.md)
   - [Playing games](guides/playing-games.md)
   - [Network play](guides/network-play.md)
   - [Settings](guides/settings.md)

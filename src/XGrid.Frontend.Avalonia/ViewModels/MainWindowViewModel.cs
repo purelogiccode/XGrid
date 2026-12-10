@@ -238,6 +238,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Library = new LibraryViewModel(this);
         Screenshots = new ScreenshotsViewModel(this);
         Logs = new LogsViewModel(this);
+        History = new PlayHistoryViewModel(this);
         About = new AboutViewModel(this);
 
         if (!string.IsNullOrWhiteSpace(settingsStore.LastLoadProblem))
@@ -252,6 +253,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         [
             new NavigationItem(PageKind.Library, "Library", AppIcons.Library, Library),
             new NavigationItem(PageKind.Game, "Game", AppIcons.Home, Game),
+            new NavigationItem(PageKind.History, "Play history", AppIcons.History, History),
             new NavigationItem(PageKind.Screenshots, "Screenshots", AppIcons.Gallery, Screenshots),
             new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
@@ -277,6 +279,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the library page.</summary>
     public LibraryViewModel Library { get; }
+
+    /// <summary>Gets the completed play-session page.</summary>
+    public PlayHistoryViewModel History { get; }
 
     /// <summary>Gets the screenshots page.</summary>
     public ScreenshotsViewModel Screenshots { get; }
@@ -323,6 +328,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the library page is selected.</summary>
     public bool IsLibraryPage => SelectedNavigationItem?.Kind == PageKind.Library;
+
+    /// <summary>Gets a value indicating whether the play-history page is selected.</summary>
+    public bool IsHistoryPage => SelectedNavigationItem?.Kind == PageKind.History;
 
     /// <summary>Gets a value indicating whether the screenshots page is selected.</summary>
     public bool IsScreenshotsPage => SelectedNavigationItem?.Kind == PageKind.Screenshots;
@@ -833,6 +841,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _appNotificationTimer.Stop();
         EndNetplay();
         StopGamepadVibration();
+        History.CompleteSession(faulted: false);
         _core.Dispose();
         RefreshMediaService();
         Library.Dispose();
@@ -3187,6 +3196,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 RememberRecentGame(game);
                 Library.RecordLaunch(game);
+                History.BeginSession(game);
             }
 
             OnPropertyChanged(nameof(CurrentGameTitle));
@@ -3865,6 +3875,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(IsGamePage));
         OnPropertyChanged(nameof(IsLibraryPage));
+        OnPropertyChanged(nameof(IsHistoryPage));
         OnPropertyChanged(nameof(IsScreenshotsPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(IsMemoryCardsPage));
@@ -3883,6 +3894,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else if (value?.Kind == PageKind.Screenshots)
         {
             Screenshots.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.History)
+        {
+            History.OnNavigatedTo();
         }
     }
 
@@ -3910,6 +3925,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PauseHint));
         OnPropertyChanged(nameof(RunStateLabel));
         Library.RefreshLocalizedText();
+        History.RefreshLocalizedText();
         _ = Library.RefreshAsync(useCache: true);
     }
 
@@ -4043,6 +4059,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Dispatcher.UIThread.Post(() =>
         {
             Library.CompletePlaySession();
+            History.CompleteSession(e.Faulted);
             EndNetplay();
             StopGamepadVibration();
             FinishInputTools();

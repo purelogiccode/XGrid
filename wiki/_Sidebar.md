@@ -3,6 +3,7 @@
   * [Getting started](Getting-Started)
   * [Updating](Updating)
   * [Game library](Game-Library)
+  * [Play history](Play-History)
   * [Playing games](Playing-Games)
   * [Network play](Network-Play)
   * [Settings](Settings)

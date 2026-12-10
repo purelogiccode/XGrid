@@ -33,6 +33,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
   settings.json                 user settings
   settings.json.bak             previous file after a corrupt load
   renderer-state.json           last Vulkan launch result for AUTO
+  play-history.json             completed play sessions
   covers/                       local cover art
   covers-cache/                 online catalog and downloaded covers
     catalog.json
@@ -60,6 +61,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `settings.json` | Yes, resets settings | Back it up before a major update. |
 | `settings.json.bak` | Yes | Kept after a corrupt settings load. |
 | `renderer-state.json` | Yes, AUTO retries Vulkan | Records whether the last Vulkan launch opened; selecting Vulkan explicitly clears a failure. |
+| `play-history.json` | Yes, clears the Play history page | Completed sessions: title, path, start and end UTC times, duration and faulted result. |
 | `covers-cache/` | Yes | Rebuilt on the next catalog refresh. |
 | `covers/` | Only if you have copies | Local cover art is not downloaded again automatically. |
 | `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
@@ -120,6 +122,7 @@ A portable install therefore needs:
 Back up:
 
 - `settings.json` for configuration;
+- `play-history.json` if you want to keep the History page;
 - the HDD image and its snapshot store for save states;
 - `covers/` if you curated local artwork;
 - `patches/` if you want to keep your per-title patch files;

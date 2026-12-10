@@ -872,6 +872,20 @@
     "ui.the_generated_attach_and_add_symbol_file_commands": "Los comandos de conexión y add-symbol-file generados.",
     "ui.the_script_is_generated_from_the_xbe_section_table_it_does_not_modify_the_core": "El script se genera a partir de la tabla de secciones del XBE; no modifica el núcleo.",
     "ui.xbe_file": "Archivo XBE",
-    "ui.xbe_symbols": "Símbolos XBE"
+    "ui.xbe_symbols": "Símbolos XBE",
+    "ui.history": "Historial",
+    "ui.play_history": "Historial de juego",
+    "ui.show_completed_play_sessions": "Mostrar las sesiones de juego completadas",
+    "ui.completed_console_sessions_newest_first": "Sesiones de consola completadas, las más recientes primero.",
+    "ui.delete_every_recorded_play_session": "Eliminar todas las sesiones de juego registradas",
+    "ui.finished_sessions_appear_here_with_their_start_time_and_duration": "Las sesiones terminadas aparecen aquí con su hora de inicio y duración.",
+    "ui.no_play_sessions_yet": "Aún no hay sesiones de juego",
+    "ui.playing_now": "Jugando ahora",
+    "ui.reload_the_play_history": "Recargar el historial de juego",
+    "ui.show_the_data_folder_that_holds_play_history_json": "Mostrar la carpeta de datos que contiene play-history.json",
+    "ui.total_play_time": "Tiempo total de juego",
+    "ui.stopped": "Detenido",
+    "ui.play_history_one_session": "1 sesión",
+    "ui.play_history_many_sessions": "{0} sesiones"
   }
 }

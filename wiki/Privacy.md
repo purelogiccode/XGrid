@@ -13,6 +13,7 @@ include third-party analytics SDKs.
 | Update download | Only when you choose **Download update** | GitHub release assets | Do not download from the dialog |
 | Network-play room | Only when hosting/joining | Lobby and UDP relay | Do not use Network Play |
 | Logs/settings | Local | Data folder | Delete or change level |
+| Play history | When a session ends | Local `play-history.json` | Clear the page or delete the file |
 
 ## Details
 

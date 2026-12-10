@@ -56,6 +56,10 @@ Click the star to favorite a game. XGrid records accumulated play time, launch
 count and last-played time. State is keyed by XBE title ID when known, otherwise
 by image path; the first launch resolves the ID and migrates the entry.
 
+The separate [Play history](Play-History) page lists each completed session with
+its start time, duration and result. Library totals and the recent list remain
+in `settings.json`.
+
 ## Covers
 
 Local covers live in `<data>/covers/` by default. Chihiro `.bin` entries can use

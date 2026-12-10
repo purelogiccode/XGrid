@@ -53,6 +53,18 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
 Live disc insertion goes through the control channel. If the channel is
 unavailable, power off before changing the disc.
 
+## Play history
+
+Every successful game launch starts a history session. It ends when the console
+is stopped, the guest powers off or the core faults, and the **Play history**
+page lists the title, local start and end time, duration and result. Open it
+from **View > Play history** or the toolbar's **History** button.
+
+The page keeps the newest 500 sessions in `<data>/play-history.json`. It is
+separate from the Library's accumulated play time and **Recently played** list,
+which stay in `settings.json`. Dashboard-only sessions and disc swaps do not add
+rows. See [Play history](play-history.md).
+
 ## Network play
 
 **Emulation > Network Play...**, or the toolbar's **Netplay** button, hosts or

@@ -16,6 +16,7 @@ are deliberately small, documented and optional.
 | Network-play room | Only when you host or join | Lobby service and its UDP relay | Do not use Network Play |
 | Log file | Continuously | Local data folder | Delete the file; set `XGRID_LOG_LEVEL` |
 | Settings | When changed | Local `settings.json` | Delete the file |
+| Play history | When a session ends | Local `play-history.json` | Clear the page or delete the file |
 
 ## Usage statistics
 

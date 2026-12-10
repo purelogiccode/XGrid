@@ -119,7 +119,7 @@ See [What's new](docs/whatsnew.md) and the
 | Area | What you get |
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
-| **Shell** | Avalonia 12.2 desktop app: Library, automatic game view, Settings, Activity, About |
+| **Shell** | Avalonia 12.2 desktop app: Library, Play history, automatic game view, Settings, Activity, About |
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
@@ -127,7 +127,7 @@ See [What's new](docs/whatsnew.md) and the
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
-| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
+| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, play history, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check with verified download |

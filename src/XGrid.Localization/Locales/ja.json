@@ -872,6 +872,20 @@
     "ui.the_generated_attach_and_add_symbol_file_commands": "生成された接続コマンドと add-symbol-file コマンド。",
     "ui.the_script_is_generated_from_the_xbe_section_table_it_does_not_modify_the_core": "スクリプトは XBE のセクションテーブルから生成され、コアを変更しません。",
     "ui.xbe_file": "XBE ファイル",
-    "ui.xbe_symbols": "XBE シンボル"
+    "ui.xbe_symbols": "XBE シンボル",
+    "ui.history": "履歴",
+    "ui.play_history": "プレイ履歴",
+    "ui.show_completed_play_sessions": "完了したプレイセッションを表示",
+    "ui.completed_console_sessions_newest_first": "完了したコンソールセッション（新しい順）。",
+    "ui.delete_every_recorded_play_session": "記録されたすべてのプレイセッションを削除",
+    "ui.finished_sessions_appear_here_with_their_start_time_and_duration": "終了したセッションは、開始時刻と再生時間とともにここに表示されます。",
+    "ui.no_play_sessions_yet": "プレイセッションはまだありません",
+    "ui.playing_now": "再生中",
+    "ui.reload_the_play_history": "プレイ履歴を再読み込み",
+    "ui.show_the_data_folder_that_holds_play_history_json": "play-history.json を含むデータフォルダーを開く",
+    "ui.total_play_time": "総プレイ時間",
+    "ui.stopped": "停止",
+    "ui.play_history_one_session": "1 セッション",
+    "ui.play_history_many_sessions": "{0} セッション"
   }
 }

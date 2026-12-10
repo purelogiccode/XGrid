@@ -96,6 +96,10 @@ entry, so renamed or moved images keep their state once XGrid has seen them
 launch. The resolved ID is cached in `LibraryTitleIds` so later scans do not open
 every disc.
 
+The separate [Play history](play-history.md) page lists each completed session
+with its start time, duration and result; the Library totals and recent list stay
+in `settings.json`.
+
 ## Titles and title IDs
 
 - For a **disc image**, the display title comes from the file name. Region,

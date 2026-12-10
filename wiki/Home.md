@@ -16,6 +16,7 @@ display/input plumbing, screenshots and packaging.
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
 | [Updating](Updating) | Automatic/manual update, rollback and portable data. |
 | [Game library](Game-Library) | Scan folders, search, favorites, play time and covers. |
+| [Play history](Play-History) | Completed sessions, their duration and result. |
 | [Playing games](Playing-Games) | Power, pause, fast-forward, disc swap and screenshots. |
 | [Network play](Network-Play) | Two-player Xbox System Link over the internet. |
 | [Settings](Settings) | Every tab and option. |
@@ -52,7 +53,8 @@ display/input plumbing, screenshots and packaging.
 - **Core:** XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386;
   NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI,
   IDE/ATAPI, USB/OHCI, SMBus.
-- **Shell:** Library, automatic game view, Settings, Activity, About.
+- **Shell:** Library, Play history, automatic game view, Settings, Activity,
+  About.
 - **Hosting:** separate core process with its own game window, driven by a local
   control channel for playback, save states, disc changes and memory units.
 - **Media:** ISO/XISO (optimized or full Redump), compressed CHD, CCI, ZArchive

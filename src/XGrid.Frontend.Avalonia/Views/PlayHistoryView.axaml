@@ -1,0 +1,134 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:local="using:XGrid.Frontend.Avalonia"
+             x:Class="XGrid.Frontend.Avalonia.Views.PlayHistoryView"
+             x:DataType="vm:PlayHistoryViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Play history" Classes="h1" />
+        <TextBlock Classes="body"
+                   TextWrapping="Wrap"
+                   Text="Completed console sessions, newest first." />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="ghost"
+              Content="Refresh"
+              Command="{Binding RefreshHistoryCommand}"
+              ToolTip.Tip="Reload the play history" />
+      <Button Grid.Column="2"
+              Classes="ghost"
+              Content="Open folder"
+              Command="{Binding Shell.OpenConfigFolderCommand}"
+              ToolTip.Tip="Show the data folder that holds play-history.json" />
+      <Button Grid.Column="3"
+              Classes="danger"
+              Content="Clear"
+              Command="{Binding ClearHistoryCommand}"
+              IsEnabled="{Binding HasHistory}"
+              ToolTip.Tip="Delete every recorded play session" />
+    </Grid>
+
+    <Border Grid.Row="1"
+            Classes="card"
+            Padding="14"
+            IsVisible="{Binding HasActiveSession}">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <PathIcon Data="{x:Static local:AppIcons.Play}"
+                  Width="18"
+                  Height="18"
+                  Foreground="{DynamicResource XgAccentBrush}" />
+        <StackPanel Spacing="2">
+          <TextBlock Text="Playing now" Classes="caption" />
+          <TextBlock Text="{Binding ActiveSessionTitle}" FontWeight="SemiBold" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="2"
+            Classes="card"
+            Padding="14"
+            IsVisible="{Binding HasHistory}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <StackPanel Spacing="3">
+          <TextBlock Text="{Binding SummaryText}" Classes="h3" />
+          <TextBlock Text="Total play time" Classes="hint" />
+        </StackPanel>
+        <TextBlock Grid.Column="1"
+                   Text="{Binding TotalTimeText}"
+                   Classes="h2"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="3"
+            Classes="card"
+            IsVisible="{Binding IsEmpty}">
+      <StackPanel Spacing="10"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="520">
+        <PathIcon Data="{x:Static local:AppIcons.History}"
+                  Width="34"
+                  Height="34"
+                  Foreground="{DynamicResource XgTextMutedBrush}" />
+        <TextBlock Text="No play sessions yet" Classes="h3" HorizontalAlignment="Center" />
+        <TextBlock Text="Finished sessions appear here with their start time and duration."
+                   Classes="hint"
+                   HorizontalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap" />
+        <Button Classes="ghost"
+                Content="Open folder"
+                Command="{Binding Shell.OpenConfigFolderCommand}"
+                HorizontalAlignment="Center"
+                ToolTip.Tip="Show the data folder that holds play-history.json" />
+      </StackPanel>
+    </Border>
+
+    <ScrollViewer Grid.Row="3"
+                  IsVisible="{Binding HasHistory}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Sessions}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:PlayHistoryItem">
+            <Border Classes="card"
+                    Padding="12"
+                    Margin="0,0,0,8"
+                    ToolTip.Tip="{Binding Path}">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                <Border Width="38"
+                        Height="38"
+                        CornerRadius="6"
+                        Background="{DynamicResource XgSurfaceAltBrush}">
+                  <PathIcon Data="{x:Static local:AppIcons.History}"
+                            Width="18"
+                            Height="18"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource XgAccentBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}"
+                             FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding SessionText}" Classes="hint" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="3" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding DurationText}"
+                             FontWeight="SemiBold"
+                             HorizontalAlignment="Right" />
+                  <TextBlock Text="{Binding ResultText}"
+                             Classes="hint"
+                             HorizontalAlignment="Right" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -872,6 +872,20 @@
     "ui.the_generated_attach_and_add_symbol_file_commands": "Die erzeugten Verbindungs- und add-symbol-file-Befehle.",
     "ui.the_script_is_generated_from_the_xbe_section_table_it_does_not_modify_the_core": "Das Skript wird aus der XBE-Abschnittstabelle erzeugt; es verändert den Kern nicht.",
     "ui.xbe_file": "XBE-Datei",
-    "ui.xbe_symbols": "XBE-Symbole"
+    "ui.xbe_symbols": "XBE-Symbole",
+    "ui.history": "Verlauf",
+    "ui.play_history": "Spielverlauf",
+    "ui.show_completed_play_sessions": "Abgeschlossene Spielsitzungen anzeigen",
+    "ui.completed_console_sessions_newest_first": "Abgeschlossene Konsolensitzungen, neueste zuerst.",
+    "ui.delete_every_recorded_play_session": "Alle aufgezeichneten Spielsitzungen löschen",
+    "ui.finished_sessions_appear_here_with_their_start_time_and_duration": "Abgeschlossene Sitzungen erscheinen hier mit Startzeit und Dauer.",
+    "ui.no_play_sessions_yet": "Noch keine Spielsitzungen",
+    "ui.playing_now": "Läuft jetzt",
+    "ui.reload_the_play_history": "Spielverlauf neu laden",
+    "ui.show_the_data_folder_that_holds_play_history_json": "Datenordner mit play-history.json anzeigen",
+    "ui.total_play_time": "Gesamte Spielzeit",
+    "ui.stopped": "Gestoppt",
+    "ui.play_history_one_session": "1 Sitzung",
+    "ui.play_history_many_sessions": "{0} Sitzungen"
   }
 }

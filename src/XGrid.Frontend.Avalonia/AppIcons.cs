@@ -13,6 +13,10 @@ public static class AppIcons
     public static Geometry Library { get; } = Geometry.Parse(
         "M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z");
 
+    /// <summary>Play-history clock glyph.</summary>
+    public static Geometry History { get; } = Geometry.Parse(
+        "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 5h-2v6l5 3 1-1.73-4-2.27V7z");
+
     /// <summary>Settings gear glyph.</summary>
     public static Geometry Settings { get; } = Geometry.Parse(
         "M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32" +

@@ -872,6 +872,20 @@
     "ui.the_generated_attach_and_add_symbol_file_commands": "The generated attach and add-symbol-file commands.",
     "ui.the_script_is_generated_from_the_xbe_section_table_it_does_not_modify_the_core": "The script is generated from the XBE section table; it does not modify the core.",
     "ui.xbe_file": "XBE file",
-    "ui.xbe_symbols": "XBE symbols"
+    "ui.xbe_symbols": "XBE symbols",
+    "ui.history": "History",
+    "ui.play_history": "Play history",
+    "ui.show_completed_play_sessions": "Show completed play sessions",
+    "ui.completed_console_sessions_newest_first": "Completed console sessions, newest first.",
+    "ui.delete_every_recorded_play_session": "Delete every recorded play session",
+    "ui.finished_sessions_appear_here_with_their_start_time_and_duration": "Finished sessions appear here with their start time and duration.",
+    "ui.no_play_sessions_yet": "No play sessions yet",
+    "ui.playing_now": "Playing now",
+    "ui.reload_the_play_history": "Reload the play history",
+    "ui.show_the_data_folder_that_holds_play_history_json": "Show the data folder that holds play-history.json",
+    "ui.total_play_time": "Total play time",
+    "ui.stopped": "Stopped",
+    "ui.play_history_one_session": "1 session",
+    "ui.play_history_many_sessions": "{0} sessions"
   }
 }

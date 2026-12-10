@@ -872,6 +872,20 @@
     "ui.the_generated_attach_and_add_symbol_file_commands": "Os comandos de conexão e add-symbol-file gerados.",
     "ui.the_script_is_generated_from_the_xbe_section_table_it_does_not_modify_the_core": "O script é gerado a partir da tabela de seções do XBE; ele não modifica o núcleo.",
     "ui.xbe_file": "Arquivo XBE",
-    "ui.xbe_symbols": "Símbolos XBE"
+    "ui.xbe_symbols": "Símbolos XBE",
+    "ui.history": "Histórico",
+    "ui.play_history": "Histórico de jogo",
+    "ui.show_completed_play_sessions": "Mostrar as sessões de jogo concluídas",
+    "ui.completed_console_sessions_newest_first": "Sessões de console concluídas, mais recentes primeiro.",
+    "ui.delete_every_recorded_play_session": "Excluir todas as sessões de jogo registradas",
+    "ui.finished_sessions_appear_here_with_their_start_time_and_duration": "As sessões encerradas aparecem aqui com o horário de início e a duração.",
+    "ui.no_play_sessions_yet": "Ainda não há sessões de jogo",
+    "ui.playing_now": "Jogando agora",
+    "ui.reload_the_play_history": "Recarregar o histórico de jogo",
+    "ui.show_the_data_folder_that_holds_play_history_json": "Mostrar a pasta de dados que contém play-history.json",
+    "ui.total_play_time": "Tempo total de jogo",
+    "ui.stopped": "Parado",
+    "ui.play_history_one_session": "1 sessão",
+    "ui.play_history_many_sessions": "{0} sessões"
   }
 }

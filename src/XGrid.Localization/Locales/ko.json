@@ -872,6 +872,20 @@
     "ui.the_generated_attach_and_add_symbol_file_commands": "생성된 연결 및 add-symbol-file 명령.",
     "ui.the_script_is_generated_from_the_xbe_section_table_it_does_not_modify_the_core": "스크립트는 XBE 섹션 테이블에서 생성되며 코어를 수정하지 않습니다.",
     "ui.xbe_file": "XBE 파일",
-    "ui.xbe_symbols": "XBE 기호"
+    "ui.xbe_symbols": "XBE 기호",
+    "ui.history": "기록",
+    "ui.play_history": "플레이 기록",
+    "ui.show_completed_play_sessions": "완료된 플레이 세션 표시",
+    "ui.completed_console_sessions_newest_first": "완료된 콘솔 세션, 최신순.",
+    "ui.delete_every_recorded_play_session": "기록된 모든 플레이 세션 삭제",
+    "ui.finished_sessions_appear_here_with_their_start_time_and_duration": "종료된 세션은 시작 시간과 재생 시간과 함께 여기에 표시됩니다.",
+    "ui.no_play_sessions_yet": "아직 플레이 세션이 없습니다",
+    "ui.playing_now": "재생 중",
+    "ui.reload_the_play_history": "플레이 기록 다시 불러오기",
+    "ui.show_the_data_folder_that_holds_play_history_json": "play-history.json이 있는 데이터 폴더 열기",
+    "ui.total_play_time": "총 플레이 시간",
+    "ui.stopped": "중지됨",
+    "ui.play_history_one_session": "세션 1개",
+    "ui.play_history_many_sessions": "세션 {0}개"
   }
 }

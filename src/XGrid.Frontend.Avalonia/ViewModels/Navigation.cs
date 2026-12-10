@@ -33,6 +33,9 @@ public enum PageKind
     /// <summary>Game library.</summary>
     Library,
 
+    /// <summary>Completed play sessions.</summary>
+    History,
+
     /// <summary>Saved screenshot captures.</summary>
     Screenshots,
 

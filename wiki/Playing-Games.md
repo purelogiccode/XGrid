@@ -13,6 +13,15 @@ game** button, and saving Settings returns to the running game automatically (or
 to the Library when no game is running). Closing XGrid also closes the game
 window.
 
+## Play history
+
+Each successful game launch starts a session. Stopping, powering off or a core
+fault ends it, and [Play history](Play-History) lists the title, local start and
+end time, duration and result. Open it from **View > Play history** or the
+toolbar's **History** button. The newest 500 sessions live in
+`<data>/play-history.json`, separate from the Library's play time and recent
+list. Dashboard-only sessions and disc swaps do not add rows.
+
 ## Network play
 
 **Emulation > Network Play...**, or the toolbar's **Netplay** button, hosts or

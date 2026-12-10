@@ -22,6 +22,7 @@ Override the shell folder with `--data-dir <path>` or
   settings.json.bak
   settings.json.newer
   renderer-state.json
+  play-history.json
   covers/
   covers-cache/
   chihiro-cache/
@@ -58,7 +59,7 @@ paths are stored in `settings.json`.
 
 ## Backup
 
-Back up `settings.json`, the HDD image and its snapshot store, local covers,
+Back up `settings.json`, `play-history.json`, the HDD image and its snapshot store, local covers,
 screenshots and recordings if you need them. You do not need the caches or
 generated core files.
 
