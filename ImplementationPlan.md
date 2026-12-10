@@ -1545,18 +1545,285 @@ security work.
 - **A new core-accuracy feature** - §5.4 remains first: XDVD security
   responses, PAL50/video timing, open NV2A edge cases and APU/Chihiro audio.
 
-### 8.12 Suggested order
+### 8.12 RPCS3 0.0.44 product and UX backlog
+
+Sections 2-7 cover the core and hosting. This section records the product and
+UX comparison against RPCS3 0.0.44. The renderer-side comparison is already in
+§5.5; do not duplicate it. Inside this subsection, `[x]` means the item is
+already tracked or shipped elsewhere in this plan; it does not mean the work is
+complete. The owning section has the real status. The unchecked items are the
+new work.
+
+**Already covered, do not rebuild**
+
+- [x] Renderer engineering review and the PS3-specific do-not-port list - §5.5.
+- [x] Texture packs - §5.3 and §5.6.
+- [x] HDD manager - §8.2.
+- [x] Signed patch and recommended-settings catalog - §8.4.
+- [x] Memory/cheat workbench (hex viewer, value scans, freezes, watch list) -
+      §8.6.
+- [x] Couch and controller navigation (big-picture layout, focus navigation,
+      handheld preset) - §8.9.
+- [x] Developer mode and the QEMU gdbstub - §8.5.
+- [x] Session snapshot safety and resume sidecar - §6.1.
+
+**Order.** Run 8.12.1-8.12.3 after the compatibility work in §4.2 and §7
+Phase 8. They are mostly shell-only, high daily value and do not block the core
+program. 8.12.4-8.12.7 follow as capacity allows. The existing 8.1-8.9
+candidates keep their own priority.
+
+#### 8.12.1 Library management pack (first)
+
+- [ ] Add a versioned library-state schema for collections, notes,
+      hidden/completed/broken flags, custom titles and custom cover mappings;
+      decide `settings.json` versus `library-state.json`, add migration and a
+      corrupt-file fallback.
+- [ ] Add a context menu to the grid and list rows: Launch/Resume, Set cover,
+      Rename, Notes, Hide, Open folder, Copy title ID, Copy path, Reset play
+      time, Per-title settings, Save states, Manage patches and Clear shader
+      cache.
+- [ ] Add the menu-opening handler that selects the clicked card and keeps
+      keyboard invocation (`Shift+F10` or the Menu key).
+- [ ] Add a game info panel/dialog with title, path, format, size, disc count,
+      title ID, XBE version, region, publisher, developer, genre, year, players,
+      play time, last played, notes, cover provenance and render-test state.
+- [ ] Add custom cover import/remove; copy into the covers folder as
+      `<titleId>.png` or a documented namespace; never modify the game image.
+- [ ] Add user collections: create, rename, delete, reorder, add/remove game,
+      collection filter and an uncategorized view.
+- [ ] Add hidden/completed/broken flags with filters and a **Show hidden**
+      option.
+- [ ] Add per-game notes and a custom display title with reset actions.
+- [ ] Add multi-select and batch actions: add to collection, hide, reset play
+      time, clear shader cache, copy title IDs.
+- [ ] Expand filters/sorts: format, region, collection, hidden/completed, last
+      played, date added and size.
+- [ ] Add **Create desktop shortcut** and **Create Start-menu shortcut** using
+      the existing CLI launch arguments; quote paths and verify spaces,
+      non-ASCII and `--fullscreen`.
+- [ ] Add a render-test badge from `docs/compatibility.json` or a hosted
+      equivalent, with a hover screenshot and an explicit "render smoke test,
+      not playability" label.
+- [ ] Add keyboard focus/navigation polish: `Enter` launches, arrows move,
+      `Home`/`End`, visible focus rings and accessible names for icon buttons.
+- [ ] Add optional lazy hover previews (render-test screenshot or a custom
+      image) with a disable switch.
+- [ ] Add tests for state migration, missing games, custom covers, collection
+      rename/delete, filters, shortcut quoting, render-data matching and
+      keyboard navigation.
+- [ ] Update `docs/guides/library.md`, `docs/reference/shortcuts.md`,
+      `docs/reference/data-folders.md`, `docs/guides/accessibility.md` and the
+      matching wiki pages.
+
+**Files.** `Views/LibraryView.axaml`, `Views/LibraryView.axaml.cs`,
+`ViewModels/LibraryViewModel.cs`, `ViewModels/GameListItem.cs`,
+`Models/EmulatorSettings.cs`, `Services/GameLibraryService.cs`,
+`Services/LibraryCache.cs`, `Services/CoverArtCache.cs`,
+`Services/FolderLauncher.cs`
+
+**Done when.** A user can curate and inspect the library without launching a game
+or touching the image, and all state survives a restart.
+
+#### 8.12.2 State and patch management
+
+- [ ] Decide the slot model: keep `xgrid-slot-1..4` as the global default and add
+      per-title slots, or migrate; document backward compatibility.
+- [ ] Add a versioned `xemu/xgrid-slots.json` sidecar: snapshot name, title ID,
+      title, store fingerprint, core version/build, saved time, preview path and
+      user label.
+- [ ] Validate a load against the sidecar and explain a title/store/core mismatch
+      instead of silently loading.
+- [ ] Capture a small preview through the core screenshot path on save; store it
+      under a documented folder with bounded size and cleanup.
+- [ ] Add a Save-state manager page/dialog: game list, state list, date, size,
+      preview, load/delete/save/open folder/rename label.
+- [ ] Show the automatic session state separately and read-only.
+- [ ] Add **Boot with last save state** and **Choose save state** to the library
+      context menu.
+- [ ] Add a snapshot metadata command only if the sidecar cannot answer; keep the
+      existing refresh/count/name commands working.
+- [ ] Add tests for save/load/delete, corruption, mismatch, preview cleanup and
+      boot-with-state.
+- [ ] Update `docs/guides/save-states.md`, `docs/reference/configuration.md` and
+      the wiki.
+- [ ] Extend the local patch JSON with optional `enabled`, `author`,
+      `description`, `notes` and `order`, keeping existing files compatible.
+- [ ] Add a local patch manager page/dialog: list the user's patches for the
+      selected title, show file/version/author/description/write count, toggle
+      each one, apply now and show the last result in Activity.
+- [ ] Detect duplicate names, identical write sets and overlapping address
+      ranges with different bytes; explain the conflict instead of choosing a
+      winner.
+- [ ] Keep the global **Apply patches** switch and explain how it relates to
+      per-patch toggles.
+- [ ] Add tests for toggle persistence, apply order, conflicts, malformed files
+      and a patch edited after it was disabled.
+- [ ] Update `docs/guides/patches.md` and Settings > Titles.
+
+**Files.** `Services/SaveStateRunner.cs`, new
+`Services/SaveStateMetadataStore.cs`, `Services/SessionStateMetadata.cs`,
+`Services/SessionStateStore.cs`, `Views/GameView.axaml`, a new manager
+view/view model, `Services/Patches/TitlePatch.cs`,
+`Services/Patches/TitlePatchStore.cs`, `ViewModels/MainWindowViewModel.cs`, a
+new patch manager view/view model, and
+`core/xgrid-core/protocol/xgrid-protocol.h` only if needed.
+
+**Done when.** States are discoverable, previewed and matched to a title, and a
+single local patch can be toggled without editing or renaming files.
+
+#### 8.12.3 Per-game tuning
+
+- [ ] Expand `TitleOverride` from the four current fields to a nullable delta
+      over global settings; keep the old fields as shortcuts and migrate.
+- [ ] Add per-field inherit/override/reset, validation against the selected core
+      and an effective-settings summary.
+- [ ] Add **Compare with global**, **Reset all overrides** and **Copy effective
+      settings**.
+- [ ] Add per-title input profiles: bindings, dead zones, trigger threshold,
+      inversion, swap and player-to-port assignment.
+- [ ] Add an input test/visualizer panel: buttons, sticks, triggers, rumble,
+      active slot and backend.
+- [ ] Add tests for migration, inheritance, invalid values, profile switch and
+      input display.
+- [ ] Update Settings > Titles/Input docs and the wiki.
+
+**Files.** `Models/TitleOverride.cs`, `Models/InputSettings.cs`,
+`ViewModels/SettingsViewModel.cs`, `Views/SettingsView.axaml`,
+`Services/InputMapping.cs`, `ViewModels/MainWindowViewModel.cs`
+
+**Done when.** A title can carry its own renderer/AV/input profile without
+changing global settings, and the effective config is explainable.
+
+#### 8.12.4 Comfort and integrations
+
+- [ ] Add **Pause when minimized** and **Pause when neither the shell nor the
+      game window is focused**; add a core focus event or a Windows
+      foreground-window probe for the second option.
+- [ ] Add a configurable shortcut map, Settings > Shortcuts with capture,
+      conflict detection and reset, and core-window forwarding for
+      `F6`/`F7`/`F9`/`P`/`F10`.
+- [ ] Add an optional tray icon with Show/Pause/Power off/Quit and
+      close/minimize-to-tray.
+- [ ] Add opt-in Discord Rich Presence showing title, title ID, elapsed time and
+      pause state; never show paths and do not add a native dependency.
+- [ ] Add an optional Steam shortcut writer with a `shortcuts.vdf` backup,
+      Steam-running refusal and a manual copy-launch-command fallback.
+- [ ] Add a light/system theme and a UI scale option; audit contrast and focus
+      rings.
+- [ ] Add tests for focus transitions, shortcut conflicts, tray lifecycle,
+      Discord payloads and theme resource switching.
+- [ ] Update Settings, shortcuts, privacy, troubleshooting and accessibility
+      docs.
+
+**Files.** `Views/MainWindow.axaml`, `Views/MainWindow.axaml.cs`,
+`ViewModels/MainWindowViewModel.cs`, `Models/EmulatorSettings.cs`,
+`Styles/Theme.axaml`, new `Services/DiscordPresence.cs`, and `core/ui/xemu.c`
+plus the protocol only for focus/key forwarding.
+
+**Done when.** The shell behaves well on a couch, a second monitor and a
+desktop, and every integration is optional.
+
+#### 8.12.5 Diagnostics refinements
+
+- [ ] Add frametime and FPS graphs to the core-drawn overlay; keep it in
+      `core/ui/xemu-overlay.cc`, never in Avalonia.
+- [ ] Add overlay position (corner/margins), scale, opacity, detail level and
+      update interval; add core settings and live commands.
+- [ ] Add host CPU/thread load to Activity and, if cheap, one compact line to the
+      overlay.
+- [ ] Add a per-title shader cache panel: size, file count, last used and clear
+      this title; keep the global budget/trim.
+- [ ] Add Activity severity/category filters, open log folder, copy selected and
+      export diagnostics.
+- [ ] Add string/UTF-16LE search and watch-list persistence to the §8.6
+      workbench.
+- [ ] Add tests for graph buffers, settings ranges, cache enumeration/deletion,
+      filters and memory search.
+- [ ] Update display/performance/diagnostics/developer docs.
+
+**Files.** `core/ui/xemu-overlay.cc`,
+`core/xgrid-core/settings/xgrid-settings.c`,
+`core/xgrid-core/protocol/xgrid-protocol.h`,
+`src/XGrid.Core.Xemu/ExtendedCoreStatistics.cs`,
+`ViewModels/SettingsViewModel.cs`, `Views/LogsView.axaml`,
+`Services/ShaderCacheMaintenance.cs`
+
+**Done when.** A performance problem and a bad cache are visible without
+external tools.
+
+#### 8.12.6 Performance candidates (measure first)
+
+- [ ] Add an **Auto** frame limit that resolves to the active display refresh and
+      re-resolves on display/fullscreen changes.
+- [ ] Measure compressed-media FMV/streaming and add a small multi-hunk decoded
+      cache plus optional sequential read-ahead for CHD/CCI/ZAR; keep seeks
+      correct.
+- [ ] Expose shader/pipeline cache hits, misses, compile ms and evictions in
+      Activity and the per-title panel; add warm-up only if the data justifies
+      it.
+- [ ] Measure slot/session save latency and add a progress/pending state;
+      consider async snapshot writing only if the pause is material.
+- [ ] Make the library scan publish results incrementally and support
+      cancel/progress.
+- [ ] Surface audio buffer/underrun diagnostics in Activity; add a buffer
+      preference only if the backend supports it.
+- [ ] Add tests for frame-limit resolution, media cache behavior, counter
+      overflow, scan cancellation and audio counters.
+- [ ] Update performance, media, audio and save-state docs.
+
+**Files.** `Models/GraphicsSettings.cs`/`EmulatorSettings.cs`,
+`core/xgrid-core/block/xgridchd.c`, `xgridcci.c`, `xgridzar.c`,
+`core/hw/xbox/nv2a/pgraph/gl/shaders.c`,
+`core/xgrid-core/display/xgrid-display.c`,
+`Services/ShaderCacheMaintenance.cs`, `Services/GameLibraryService.cs`
+
+**Done when.** Each change has before/after numbers on the same host, title and
+renderer.
+
+#### 8.12.7 Research and later
+
+- [ ] Local Xbox achievement viewer: research the E:\UDATA/TDATA format, keep it
+      read-only, no Xbox Live/account integration, and use synthetic tests.
+- [ ] Frame capture / RenderDoc integration at the renderer boundary, off by
+      default.
+- [ ] Localization audit for the new library/couch/settings strings; add locales
+      only with a maintenance plan.
+- [ ] Revisit a signed patch/recommended-settings catalog (§8.4) after the local
+      patch manager lands.
+- [ ] Revisit library hover previews/video only if navigation stays smooth.
+
+**Done when.** Each research item has a go/no-go note and a test or data policy.
+
+#### 8.12.8 Order summary
+
+1. [ ] 8.12.1 library management pack.
+2. [ ] 8.12.2 state and patch management.
+3. [ ] 8.12.3 per-game tuning.
+4. [ ] 8.12.4 comfort and integrations.
+5. [ ] 8.12.5 diagnostics refinements.
+6. [ ] 8.12.6 measured performance work.
+7. [ ] 8.12.7 research items.
+
+The library pack is first because it is shell-only, touches no core ABI and is
+used every session. State and patch management is second because per-title
+states and per-patch toggles are the largest remaining RPCS3 parity gap. The
+core program in §3, §5 and §7 keeps its own priority.
+
+### 8.13 Suggested order
 
 The compatibility and confidence work in §4.2 and §7 Phase 8 comes before
-these candidates. Developer mode (8.5) is shipped. The cheapest useful sequence
-after the compatibility work is:
+these candidates. Developer mode (8.5) is shipped. The cheapest visible
+sequence is:
 
-1. Insignia mode (8.1) - shell/network only, the largest online unlock.
-2. Patch catalog (8.4) - builds on the existing engine and UI.
-3. Memory/cheat workbench (8.6) - shares UI with the catalog.
-4. Four-console rooms (8.3) - lobby and bridge work.
-5. HDD manager (8.2) - the largest safety-sensitive shell feature.
-6. TAS studio, cloud sync, couch navigation and remote play after those.
+1. Library management pack (8.12.1) - shell-only and used every session.
+2. State and patch management (8.12.2) - the largest remaining RPCS3 parity gap.
+3. Per-game tuning (8.12.3) - builds on the existing override model.
+4. Insignia mode (8.1) - shell/network only, the largest online unlock.
+5. Patch catalog (8.4) - builds on the existing engine and UI.
+6. Memory/cheat workbench (8.6) - shares UI with the catalog.
+7. Four-console rooms (8.3) - lobby and bridge work.
+8. HDD manager (8.2) - the largest safety-sensitive shell feature.
+9. TAS studio, cloud sync, couch navigation and remote play after those.
 
 ## 9. Definition of done
 
