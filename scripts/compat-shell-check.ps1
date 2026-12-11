@@ -125,12 +125,16 @@ function Save-Screenshot([IntPtr]$handle, [string]$target) {
     if (Test-Path $shotDir) {
         $existing = @(Get-ChildItem $shotDir -Filter *.png | ForEach-Object { $_.Name })
     }
+    $requestedAt = Get-Date
     $deadline = (Get-Date).AddSeconds(30)
     Send-Key $handle 0x77
     while ((Get-Date) -lt $deadline) {
         if (Test-Path $shotDir) {
+            # The core names screenshots by second, so a capture can overwrite
+            # an existing name; treat a file that advanced after the request
+            # as the new capture as well as a new name.
             $new = Get-ChildItem $shotDir -Filter *.png |
-                Where-Object { $existing -notcontains $_.Name } |
+                Where-Object { $existing -notcontains $_.Name -or $_.LastWriteTime -gt $requestedAt } |
                 Sort-Object LastWriteTime | Select-Object -First 1
             if ($new) {
                 Start-Sleep -Milliseconds 400
