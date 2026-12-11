@@ -1374,6 +1374,39 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         SaveLibraryStateFile();
     }
 
+    /// <summary>Public command: restores the scanned display title.</summary>
+    [RelayCommand]
+    private void ResetCustomTitle()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        LibraryGameState state = EnsureState(item);
+        state.CustomTitle = string.Empty;
+        item.SetCustomTitle(null);
+        SaveLibraryStateFile();
+        ApplyView();
+    }
+
+    /// <summary>Public command: clears the selected game's notes.</summary>
+    [RelayCommand]
+    private void ClearNotes()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        LibraryGameState state = EnsureState(item);
+        state.Notes = string.Empty;
+        item.SetNotes(null);
+        SaveLibraryStateFile();
+    }
+
     /// <summary>Public command: toggles the selected game's hidden flag.</summary>
     [RelayCommand]
     private void ToggleHidden()
@@ -1681,11 +1714,23 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         ApplyViewIfNeeded();
     }
 
+    /// <summary>Public command: removes the selection from a collection.</summary>
+    /// <param name="collection">Collection to remove the games from.</param>
+    [RelayCommand]
+    private void RemoveSelectedFromCollection(GameSet? collection)
+    {
+        RemoveFromCollection(collection);
+    }
+
     /// <summary>Public command: removes the selection from the current collection.</summary>
     [RelayCommand]
     private void RemoveSelectedFromCurrentCollection()
     {
-        GameSet? collection = CurrentCollection;
+        RemoveFromCollection(CurrentCollection);
+    }
+
+    private void RemoveFromCollection(GameSet? collection)
+    {
         if (collection is null)
         {
             return;

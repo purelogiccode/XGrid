@@ -197,6 +197,15 @@ public partial class LibraryView : UserControl
             game.HasCustomCover));
         menu.Items.Add(Item("Rename…", viewModel.RenameGameCommand));
         menu.Items.Add(Item("Notes…", viewModel.EditNotesCommand));
+        if (game.HasCustomTitle)
+        {
+            menu.Items.Add(Item("Reset display title", viewModel.ResetCustomTitleCommand));
+        }
+
+        if (game.HasNotes)
+        {
+            menu.Items.Add(Item("Clear notes", viewModel.ClearNotesCommand));
+        }
 
         var collections = new MenuItem { Header = "Add to collection", IsEnabled = viewModel.Collections.Count > 0 };
         foreach (GameSet collection in viewModel.Collections)
@@ -212,8 +221,30 @@ public partial class LibraryView : UserControl
             collections.Items.Add(new MenuItem { Header = "No collections yet", IsEnabled = false });
         }
 
+        var removeCollection = new MenuItem
+        {
+            Header = "Remove from collection",
+            IsEnabled = game.CollectionCount > 0,
+        };
+        foreach (GameSet collection in viewModel.Collections)
+        {
+            if (game.IsInCollection(collection.Id))
+            {
+                removeCollection.Items.Add(Item(
+                    collection.Name,
+                    viewModel.RemoveSelectedFromCollectionCommand,
+                    collection));
+            }
+        }
+
+        if (!removeCollection.IsEnabled)
+        {
+            removeCollection.Items.Add(new MenuItem { Header = "Not in a collection", IsEnabled = false });
+        }
+
         var collectionMenu = new MenuItem { Header = "Collections" };
         collectionMenu.Items.Add(collections);
+        collectionMenu.Items.Add(removeCollection);
         collectionMenu.Items.Add(Item("New collection…", viewModel.NewCollectionCommand));
         if (viewModel.HasCurrentCollection)
         {
