@@ -1,13 +1,14 @@
 # Compatibility
 
 XGrid is alpha software. The 0.3.0 release was boot-tested with ten retail
-titles and the packaged bundles:
+titles on Windows x64 and Linux x64; the ARM64 and macOS columns were extended
+to all ten titles on 0.6.0:
 
 - Windows x64: **10/10**
-- Windows ARM64: **3/3** (the tested subset)
+- Windows ARM64: **10/10**
 - Linux x64: **10/10**
-- Linux ARM64: **3/3** (the tested subset)
-- macOS Apple Silicon: **3/3** (the tested subset)
+- Linux ARM64: **10/10**
+- macOS Apple Silicon: **10/10**
 
 The [render gallery](https://purelogiccode.github.io/XGrid/compatibility.html)
 shows the local CHD library with a screenshot and a render/not-render result for
@@ -16,9 +17,11 @@ can be a publisher logo, title screen, menu or FMV, and the gallery separates
 did-not-launch, black-frame and no-capture outcomes.
 
 The Windows tests also covered `START`/`A` input, and save-state slot 1
-save/load passed on both Windows architectures. Every host uses the
-separate-process core and reaches save states, pause/step, speed, disc changes,
-video/input recording and guest memory through the local control channel.
+save/load passed on both Windows architectures. The ARM64 and macOS runs also
+probed `START`/`A` input and saved and loaded a slot through the control
+channel. Every host uses the separate-process core and reaches save states,
+pause/step, speed, disc changes, video/input recording and guest memory through
+the local control channel.
 
 The full table, host details and reproduction commands are in
 [Compatibility matrix](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md).
@@ -28,6 +31,10 @@ Known platform limits:
 - Windows ARM64 was tested with Mesa llvmpipe because the Azure test VM has no
   hardware OpenGL 4.0 driver. Real ARM64 hardware may differ.
 - The Linux matrix ran under WSL2/llvmpipe (x64) and Xvfb/llvmpipe (ARM64).
+- The macOS run used the portable archive with the Homebrew runtime libraries.
+  The DMG bundles them; the portable archive does not yet.
+- A macOS host without SDL3 needs the 0.6.0 startup fix (deferred gamepad
+  probe); older builds could fail during shell startup.
 - The matrix covers boot and a rendered publisher/title frame, not every scene
   or FMV.
 - No firmware, HDD image or game data is distributed with XGrid.

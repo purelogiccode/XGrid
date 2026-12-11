@@ -15,8 +15,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > gate, fixes the two core crashes, re-tests the 12 dashboard results with a
 > different dashboard, a matching BIOS/MCPX image or a direct XBE path,
 > classifies the 7 black titles against upstream and adds a curated playability
-> matrix. In parallel: the xemu 0.8.140 lineage rebase and
-> the dsp56300/libchdr evaluation, the remaining ARM64/macOS matrices, installer
+> matrix. In parallel: the xemu 0.8.140 diff review and selective assimilation,
+> the dsp56300/libchdr evaluation, the ARM64/macOS matrix extension (now 10/10), installer
 > signing/notarization and HDR colour calibration. Vulkan-default stays blocked
 > on B11/B12; rewind remains deferred by product decision. Texture packs,
 > core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
@@ -66,14 +66,14 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
-| Compatibility | 954-title render gallery: **933 render / 21 not render**, 5,792 proof images including 3,821 second-pass frames. Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
+| Compatibility | 954-title render gallery: **933 render / 21 not render**, 5,792 proof images including 3,821 second-pass frames. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. Windows signing/notarization and CI parity remain. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). Upstream **v0.8.140**
 is available (`04ff7fb4a750`). The 0.8.140 source review is complete and SDL3 is
-on 3.4.22; the remaining upstream work is the deliberate lineage rebase plus the
-dsp56300 1.0.0 and libchdr evaluation tracked in §3.9. The render gallery is the
-regression suite for that refresh.
+on 3.4.22; the remaining upstream work is the diff-driven assimilation of useful
+0.8.140 changes plus the dsp56300 1.0.0 and libchdr evaluation tracked in §3.9.
+The render gallery is the regression suite for that review.
 
 ## 1. Shipped
 
@@ -180,6 +180,9 @@ recorded here so the remaining work is not confused with them.
       guide/compatibility page still describe macOS core-SDL input.
 - [x] Vulkan letterbox bars no longer show a clamped edge or the blit
       triangle's hypotenuse; the overlay stays inside the picture.
+- [x] macOS shell startup without SDL3 no longer throws: the gamepad probe runs
+      after the activity log exists, so a missing SDL3 stays a warning instead of
+      a `NullReferenceException` (found by the 0.6.0 matrix).
 
 ## 2. Architecture checkpoints
 
@@ -610,7 +613,9 @@ The lineage baseline is xemu 0.8.139 (`aa54c34c`); upstream has released
 **v0.8.140** (`04ff7fb4a750`) and the dependency report (issue #24) also lists
 dsp56300 1.0.0, SDL3 3.4.22 and libchdr miniz/zstd updates. The tree has been
 selectively ported through `04ff7fb4a7`. The 0.8.140 source review is complete;
-the remaining step is the version/dependency rebase, not another one-off port.
+the remaining step is the dependency review, not another one-off port. XGrid
+never replaces its tree with an upstream release: each release is diffed and
+only the useful changes are assimilated as patches.
 
 Ported: `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`, `49bfab07a5`,
 `97ef814361`, `04ff7fb4a7` and `8593a61ae7`, recorded in
@@ -634,16 +639,17 @@ surface-texture release change are intentionally not ported: XGrid's Vulkan
 path is GL-free and its framebuffer mailbox claims the surface before
 acquisition. `docs/reference/upstream-differences.md` records both decisions.
 
-The remaining upstream work is the version baseline decision and the
-dsp56300/libchdr evaluation; do not replay the historical patch files, they are
-records, not a script.
+The remaining upstream work is the dsp56300/libchdr evaluation and the
+diff-driven assimilation of any useful 0.8.140 change; do not replay the
+historical patch files, they are records, not a script.
 
-**Next step.** The SDL3 fallback wrap is on 3.4.22. The version baseline stays
-at 0.8.139 until a deliberate full lineage rebase; the reviewed commit is
-0.8.140. The dsp56300 1.0.0 library and the libchdr miniz/zstd updates are
-separate compatibility tasks: upstream xemu still pins dsp56300 0.1.3, and the
-1.0.0 archive changes the JIT and its third-party license set. Evaluate them
-with a dedicated DSP/CHD test pass before adopting either.
+**Next step.** The SDL3 fallback wrap is on 3.4.22. The lineage markers stay at
+0.8.139 and XGrid does not rebase onto an upstream release: the reviewed commit
+is 0.8.140, and useful changes arrive as patches. The dsp56300 1.0.0 library and
+the libchdr miniz/zstd updates are separate compatibility tasks: upstream xemu
+still pins dsp56300 0.1.3, and the 1.0.0 archive changes the JIT and its
+third-party license set. Evaluate them with a dedicated DSP/CHD test pass before
+adopting either.
 
 **Acceptance.** The upstream report is green, the provenance check reports no
 unrecorded edit, the native suite passes against the new headers, the reviewed
@@ -674,6 +680,9 @@ per-user Windows installers and the Apple Silicon DMG.
       the macOS DMG for 0.6.0 (H2).
 - [ ] Complete CI parity: Windows GPU/null runners and a Linux ARM64 runner
       (H4).
+- [ ] Bundle the Homebrew runtime dylibs in the macOS portable archive
+      (`stage-release-bundle.sh`); the DMG path already runs `dylibbundler`, the
+      portable archive does not.
 
 ### 4.2 Validation and compatibility
 
@@ -712,9 +721,12 @@ per-user Windows installers and the Apple Silicon DMG.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows and
       save states on both Windows architectures.
+- [x] Record the 0.6.0 ARM64/macOS matrix: ten titles on Windows ARM64, Linux
+      ARM64 and macOS arm64, input on each host and save-state slot 1 save/load
+      through the control channel. All three columns are **10/10**.
 - [ ] Validate on real Windows ARM64 hardware with a vendor OpenGL 4.x driver
       and a working audio endpoint.
-- [ ] Extend the ARM64 and macOS columns to all ten titles.
+- [x] Extend the ARM64 and macOS columns to all ten titles (0.6.0).
 - [~] Add in-game scene checks, not only publisher/title frames. The
       `render-parity-check.ps1` still 3D sample is in; more title scenes remain.
 - [ ] Reproduce the Linux x64 matrix on a faster GPU/CPU host.
@@ -835,7 +847,8 @@ portability gaps and the deterministic parity scene pass.
 - [~] Separate game window on macOS: the Metal surface presents the VGA/2D
       frame, but the 3D path waits on the sampler cap (B11).
 - [x] Verify Linux save states through the control channel.
-- [ ] Verify save states on macOS through the control channel.
+- [x] Verify save states on macOS through the control channel (Smashing Drive,
+      0.6.0).
 - [x] Quiesce the APU promptly with the DSP enabled.
 - [ ] Validate a handheld/Steam Deck profile on the Linux AppImage (gamescope,
       suspend/resume, shell pads and audio device changes).
@@ -1207,13 +1220,15 @@ one logical change with tests, docs and provenance.
 29. [ ] Fix the Hitman 2 texture VRAM assertion and the Pro Fishing Challenge
     DSP illegal instruction; classify the 7 black titles against upstream
     (§4.2).
-30. [~] Rebase to xemu 0.8.140 and refresh dsp56300 and libchdr; SDL3 is
-    already on 3.4.22 and the 0.8.140 source review is done. Run the full
-    gallery before and after (§3.9).
+30. [~] Review the xemu 0.8.140 diff, assimilate the useful changes and refresh
+    dsp56300 and libchdr; SDL3 is already on 3.4.22 and the 0.8.140 source
+    review is done. Run the full gallery before and after (§3.9).
 31. [ ] Publish the release-to-release gallery diff and the curated playability
     matrix (§4.2).
-32. [ ] Close the remaining ARM64/macOS matrices, sign the Windows installers
-    and notarize the macOS DMG (§4.1, §4.2).
+32. [x] Extend the ARM64 and macOS columns to all ten titles and verify the
+    save-state control channel on macOS (§4.2, §4.6). The 0.6.0 matrix is 10/10
+    on Windows ARM64, Linux ARM64 and macOS arm64.
+33. [ ] Sign the Windows installers and notarize the macOS DMG (§4.1).
 
 ## 8. New feature candidates
 

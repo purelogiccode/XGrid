@@ -1,8 +1,9 @@
 # Compatibility matrix
 
-This page records the release-gate boot matrix for **0.3.0** (2026-11-30). It is
-evidence for the packaged core, not a claim that every scene in every title
-works.
+This page records the release-gate boot matrix. The Windows x64 and Linux x64
+rows are the **0.3.0** pass; the ARM64 and macOS columns were re-run on **0.6.0**
+(2026-12-11). It is evidence for the packaged core, not a claim that every scene
+in every title works.
 
 ## Scope
 
@@ -15,12 +16,20 @@ below. The packaged bundles and the same boot chain are used everywhere:
 | Windows ARM64 | Windows 11 ARM64, Azure Cobalt 100 | OpenGL 4.6 via Mesa llvmpipe 26.3.1 (test only) |
 | Linux x64 | Ubuntu 24.04 under WSL2, Ryzen 9 7900 | OpenGL via Xvfb + llvmpipe |
 | Linux ARM64 | Ubuntu 24.04, Azure Cobalt 100 | OpenGL via Xvfb + llvmpipe |
-| macOS arm64 | macOS 26.6.2, Apple M5 Pro virtual | OpenGL (Apple paravirtual GPU) |
+| macOS arm64 | macOS 26.6.2, Apple M5 Pro virtual | OpenGL 4.1 Apple Software Renderer |
 
-The Azure Windows ARM64 VM has no hardware OpenGL 4.0 driver. Mesa
-llvmpipe is placed beside the packaged app for this test only; the release core
-and its renderer selection are unchanged. Real ARM64 hardware with a vendor
-OpenGL 4.x driver was not available for this pass.
+The Azure Windows ARM64 VM has no hardware OpenGL 4.0 driver. Mesa llvmpipe is
+placed beside the packaged app for this test only; the release core and its
+renderer selection are unchanged. Real ARM64 hardware with a vendor OpenGL 4.x
+driver was not available for this pass.
+
+The 0.6.0 macOS run used the portable archive with the Homebrew runtime
+libraries (`sdl3`, `glib`, `libepoxy`, `x264`, `zstd`, `libpcap`, `libusb`,
+`lz4`, `libsamplerate`) installed on the host. The DMG path bundles those
+libraries with `dylibbundler`; the portable archive does not. The same run also
+used the shell startup fix that defers the gamepad probe until the activity log
+exists, so a host without SDL3 stays up instead of throwing a
+`NullReferenceException`.
 
 Each run uses the same standard boot chain: `Complex_4627.bin`,
 `mcpx_1.0.bin`, `eeprom.bin` and the dashboard HDD image. The title is
@@ -33,33 +42,34 @@ after 45–60 seconds, not a shell canvas or a window thumbnail.
 | --- | --- | --- | --- | --- | --- |
 | Smashing Drive (USA) | Pass | Pass | Pass | Pass | Pass |
 | Ultra Bust-A-Move (USA) | Pass | Pass | Pass | Pass | Pass |
-| AMF Bowling 2004 (USA) | Pass | Not run | Pass | Not run | Not run |
-| Grooverider - Slot Car Thunder (USA) | Pass | Not run | Pass | Not run | Not run |
-| Mojo! (USA) | Pass | Not run | Pass | Not run | Not run |
-| Xbox Live Arcade (USA) | Pass | Not run | Pass | Not run | Not run |
+| AMF Bowling 2004 (USA) | Pass | Pass | Pass | Pass | Pass |
+| Grooverider - Slot Car Thunder (USA) | Pass | Pass | Pass | Pass | Pass |
+| Mojo! (USA) | Pass | Pass | Pass | Pass | Pass |
+| Xbox Live Arcade (USA) | Pass | Pass | Pass | Pass | Pass |
 | Ford Racing 2 (USA) | Pass | Pass | Pass | Pass | Pass |
-| BlowOut (USA) | Pass | Not run | Pass | Not run | Not run |
-| Tom and Jerry in War of the Whiskers (USA) | Pass | Not run | Pass | Not run | Not run |
-| Namco Museum 50th Anniversary (USA) | Pass | Not run | Pass | Not run | Not run |
+| BlowOut (USA) | Pass | Pass | Pass | Pass | Pass |
+| Tom and Jerry in War of the Whiskers (USA) | Pass | Pass | Pass | Pass | Pass |
+| Namco Museum 50th Anniversary (USA) | Pass | Pass | Pass | Pass | Pass |
 
 `Pass` means the packaged core started the title and presented a non-blank
 picture at the publisher logo, title screen or in-game frame. `Not run` is not a
 failure; those rows were outside the smaller ARM and macOS pass.
 
-Totals: Windows x64 **10/10**, Windows ARM64 **3/3**, Linux x64 **10/10**,
-Linux ARM64 **3/3**, macOS arm64 **3/3**.
+Totals: Windows x64 **10/10**, Windows ARM64 **10/10**, Linux x64 **10/10**,
+Linux ARM64 **10/10**, macOS arm64 **10/10**.
 
 ## Input and save states
 
 - **Input:** the `START`/`A` probe changed the presented picture on all ten
-  Windows x64 rows. On the ARM and macOS subset it changed for Smashing Drive
-  and Ford Racing 2; Ultra Bust-A-Move's publisher logo is static.
-- **Save states:** slot 1 save and load passed on Windows x64 and Windows ARM64
-  with Smashing Drive, Ultra Bust-A-Move and Ford Racing 2. The shell reported
-  the core's `save state Save slot 1: ok` and `Load slot 1: ok` messages.
-- Linux and macOS use the separate-process core; the snapshot commands are
-  Windows-only, so save states were not tested there. This is the documented
-  [platform limitation](compatibility.md#known-limitations), not a regression.
+  Windows x64 rows, on six of the ten Windows ARM64 rows (the static frames
+  stayed unchanged), on the Linux ARM64 Smashing Drive row and on the macOS
+  rows where the sampled frame was animated.
+- **Save states:** slot 1 save and load passed on Windows x64 and Windows ARM64,
+  on Linux ARM64 (Smashing Drive probe through the control channel) and on
+  macOS arm64 (Smashing Drive probe through the control channel). The shell
+  reported the core's `save state Save slot 1: ok` and `Load slot 1: ok`
+  messages on every host. Snapshot writes can take tens of seconds on slow
+  storage; the load probe retries while the core is still finishing the save.
 
 ## Reproduce
 
@@ -67,17 +77,21 @@ The harnesses are in `scripts/` and take the packaged bundle, firmware, HDD and
 disc paths:
 
 ```powershell
-pwsh -File scripts/compat-shell-check.ps1 -Disc <chd> -Hdd <qcow2> -InputProbe -SaveState
+pwsh -File scripts/compat-shell-check.ps1 -Disc <chd> -Hdd <qcow2> -FirmwareDir <dir> `
+  -Frontend <bundle>\XGrid.exe -Core <bundle>\core\xgrid\XGridCore.exe `
+  -SettleSeconds 45 -InputProbe -SaveState
 ```
 
 ```bash
 bash scripts/compat-core-check.sh --bundle <bundle> --firmware <dir> \
-  --hdd <qcow2> --disc <chd> --name "<title>" --out <dir> --seconds 45
+  --hdd <qcow2> --disc <chd> --name "<title>" --out <dir> --seconds 45 \
+  --input-keys START,A --save-state
 ```
 
 ```bash
 bash scripts/compat-core-check-macos.sh --bundle <app>/Contents/MacOS \
-  --firmware <dir> --hdd <qcow2> --disc <chd> --name "<title>" --out <dir>
+  --firmware <dir> --hdd <qcow2> --disc <chd> --name "<title>" --out <dir> \
+  --seconds 45 --input-keys START,A --save-state
 ```
 
 The test images and firmware are local user data; they are not part of the

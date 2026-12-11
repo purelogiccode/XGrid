@@ -85,6 +85,7 @@ D:\repos\CSharp_XGrid\References2\rpcs3-0.0.43
 D:\repos\CSharp_XGrid\References2\xbased-1.2.3
 D:\repos\CSharp_XGrid\References2\XboxDevWiki
 D:\repos\CSharp_XGrid\References2\xemu-0.8.139
+D:\repos\CSharp_XGrid\References2\xemu-0.8.140
 D:\repos\CSharp_XGrid\References2\xemu-modern-gui-2.6
 D:\repos\CSharp_XGrid\References2\xemu-Playtest-v2
 D:\repos\CSharp_XGrid\References2\XPSemu-Chihiro-chihiro-alpha-2

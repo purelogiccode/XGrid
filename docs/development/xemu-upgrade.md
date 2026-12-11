@@ -20,8 +20,9 @@ dependency lock exists. This page is the runbook for acting on that issue.
 - `core/XEMU_REVIEWED_COMMIT` records the newest upstream commit that has been
   reviewed for a selective port. The weekly report and the audit script compare
   from this commit, not from the original lineage base.
-- A selective port never replaces the whole tree. If a deliberate full lineage
-  rebase is ever chosen, that is a separate, larger change.
+- A selective port never replaces the whole tree. XGrid does not rebase its
+  core onto an upstream release: the core has evolved separately, and each
+  upstream release is a source of candidate changes, not a new baseline.
 
 ## 1. Freeze a branch
 
@@ -161,15 +162,12 @@ where the review stopped. Updating the watermark does **not** mean every
 upstream change was adopted; skipped and deferred changes are recorded in the
 pull request.
 
-Keep `XEMU_VERSION` and `XEMU_COMMIT` at the original lineage base unless the
-core is deliberately rebased onto the new release as a whole. A full lineage
-rebase is a separate decision:
-
-- update `XEMU_VERSION` and `XEMU_COMMIT`;
-- set `XEMU_REVIEWED_COMMIT` to the same commit;
-- update `docs/reference/upstream-differences.md`;
-- treat the old `xemu-patches` files as historical records of the 0.8.139
-  lineage, not as a replay script.
+Keep `XEMU_VERSION` and `XEMU_COMMIT` at the original lineage base. XGrid does
+not rebase the vendored tree onto a new release; the core has evolved
+separately, and each upstream release is diffed and tapped for useful changes.
+Updating `XEMU_REVIEWED_COMMIT` is enough to record where the review stopped.
+The historical `xemu-patches` files remain records of the 0.8.139 lineage, not
+a replay script.
 
 When a `.wrap` dependency is adopted, update its `revision=` line and the
 matching `core/dependencies.json` pin, version and source hash in the same

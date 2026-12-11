@@ -8,8 +8,8 @@ is **not** a submodule and it has no separate repository.
 - `core/XEMU_VERSION` and `core/XEMU_COMMIT` record the original xemu release
   and commit the core began from.
 - `core/XEMU_REVIEWED_COMMIT` records the newest upstream commit reviewed for a
-  selective port. It can move forward without a full lineage rebase; the weekly
-  report and the local audit compare from this commit.
+  selective port. It moves forward without replacing the tracked tree; the
+  weekly report and the local audit compare from this commit.
 - `core/xemu-patches/` is the historical provenance record for earlier upstream
   edits. New XGrid changes are normal commits in this repository; do not apply
   those patches again.
@@ -57,8 +57,9 @@ A selective port is the default:
 Follow [Updating from upstream xemu](xemu-upgrade.md) for the full runbook,
 including the triage table, the apply commands and the smoke-test checklist.
 
-A full lineage rebase is a separate decision: update `core/XEMU_VERSION`,
-`core/XEMU_COMMIT` and any `.wrap` revisions in the same change.
+The line markers stay at the original 0.8.139 base. XGrid does not rebase onto
+an upstream release: the release is diffed, useful changes are ported under
+`core/` with provenance, and the reviewed watermark advances.
 
 See [xemu baseline differences](../reference/upstream-differences.md) for the
 source-level delta from the pristine 0.8.139 tree that XGrid started from.
