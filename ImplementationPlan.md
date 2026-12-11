@@ -1582,10 +1582,10 @@ new work.
 - [x] Developer mode and the QEMU gdbstub - §8.5.
 - [x] Session snapshot safety and resume sidecar - §6.1.
 
-**Order.** Run 8.12.1-8.12.3 after the compatibility work in §4.2 and §7
-Phase 8. They are mostly shell-only, high daily value and do not block the core
-program. 8.12.4-8.12.7 follow as capacity allows. The existing 8.1-8.9
-candidates keep their own priority.
+**Order.** 8.12.1 is shipped. Run 8.12.2-8.12.3 after the compatibility work in
+§4.2 and §7 Phase 8. They are mostly shell-only, high daily value and do not
+block the core program. 8.12.4-8.12.7 follow as capacity allows. The existing
+8.1-8.9 candidates keep their own priority.
 
 #### 8.12.1 Library management pack (first)
 
@@ -1816,7 +1816,7 @@ renderer.
 
 #### 8.12.8 Order summary
 
-1. [ ] 8.12.1 library management pack.
+1. [x] 8.12.1 library management pack.
 2. [ ] 8.12.2 state and patch management.
 3. [ ] 8.12.3 per-game tuning.
 4. [ ] 8.12.4 comfort and integrations.
@@ -1835,7 +1835,7 @@ The compatibility and confidence work in §4.2 and §7 Phase 8 comes before
 these candidates. Developer mode (8.5) is shipped. The cheapest visible
 sequence is:
 
-1. Library management pack (8.12.1) - shell-only and used every session.
+1. [x] Library management pack (8.12.1) - shipped.
 2. State and patch management (8.12.2) - the largest remaining RPCS3 parity gap.
 3. Per-game tuning (8.12.3) - builds on the existing override model.
 4. Insignia mode (8.1) - shell/network only, the largest online unlock.
