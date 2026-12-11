@@ -16,10 +16,10 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > different dashboard, a matching BIOS/MCPX image or a direct XBE path,
 > classifies the 7 black titles against upstream and adds a curated playability
 > matrix. In parallel: the xemu 0.8.140 diff review and selective assimilation,
-> the dsp56300/libchdr evaluation, the ARM64/macOS matrix extension (now 10/10), installer
-> signing/notarization and HDR colour calibration. Vulkan-default stays blocked
-> on B11/B12; rewind remains deferred by product decision. Texture packs,
-> core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
+> the dsp56300/libchdr evaluation, the ARM64/macOS matrix extension (now 10/10),
+> installer signing/notarization and HDR colour calibration. Vulkan-default
+> stays blocked on B11/B12; rewind remains deferred by product decision. Texture
+> packs, core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
 
 ## 0. How the product is put together
 
