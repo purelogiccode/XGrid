@@ -184,6 +184,12 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the saved platform filter: 0 all, 1 Xbox, 2 Chihiro.</summary>
     public int LibraryPlatformFilter { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether hovering a library card may show
+    /// a lazy render-test screenshot or custom cover preview.
+    /// </summary>
+    public bool LibraryHoverPreviews { get; set; } = true;
+
     /// <summary>Gets or sets local and online cover-art options.</summary>
     public CoverSettings Covers { get; set; } = new();
 
@@ -395,6 +401,7 @@ public sealed class EmulatorSettings
             LibraryGridView = LibraryGridView,
             LibraryIconSize = LibraryIconSize,
             LibraryPlatformFilter = LibraryPlatformFilter,
+            LibraryHoverPreviews = LibraryHoverPreviews,
             Covers = NullSafe.Value(Covers, new CoverSettings()).Clone(),
             LibraryFavorites = [.. NullSafe.Value(LibraryFavorites, new List<string>())],
             RecentGames = CloneRecentGames(),

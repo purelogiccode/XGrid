@@ -74,6 +74,49 @@ internal sealed class ShaderCacheMaintenance
         return freed;
     }
 
+    /// <summary>
+    /// Deletes the cache folders that belong to one title. The namespace is the
+    /// same one <see cref="XemuLaunchPlan.CacheNamespace"/> writes, including
+    /// every timestamp/size variant.
+    /// </summary>
+    /// <param name="titleId">XBE title id, or 0 when unknown.</param>
+    /// <param name="discPath">Image path used for a title-id-less namespace.</param>
+    /// <returns>The number of bytes removed.</returns>
+    internal long ClearTitle(uint titleId, string? discPath)
+    {
+        if (!Directory.Exists(_root))
+        {
+            return 0;
+        }
+
+        string prefix = XemuLaunchPlan.CacheNamespace(titleId, discPath);
+        long freed = 0;
+        try
+        {
+            List<string> directories = [.. Directory.EnumerateDirectories(_root)];
+            foreach (string directory in directories)
+            {
+                string name = Path.GetFileName(directory);
+                if (!name.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+                    && !name.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                freed += DeleteDirectory(directory);
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not enumerate a title shader cache folder");
+        }
+
+        RemoveEmptyDirectories();
+        return freed;
+    }
+
     /// <summary>Trims the cache to the 80% target when it is over budget.</summary>
     /// <param name="budgetBytes">Total budget in bytes.</param>
     /// <returns>The number of bytes removed.</returns>
@@ -164,6 +207,32 @@ internal sealed class ShaderCacheMaintenance
         }
 
         return files;
+    }
+
+    private static long DeleteDirectory(string directory)
+    {
+        long freed = 0;
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                var info = new FileInfo(file);
+                if (info.Exists)
+                {
+                    freed += info.Length;
+                }
+            }
+
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not remove a title shader cache folder");
+        }
+
+        return freed;
     }
 
     private void RemoveEmptyDirectories()
