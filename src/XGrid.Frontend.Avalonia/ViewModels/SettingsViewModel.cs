@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,6 +15,7 @@ using Serilog;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Views;
 using XGrid.Input;
 using XGrid.Localization;
 using XGrid.Xbe;
@@ -45,6 +47,7 @@ public sealed class TitleOverrideItem : ObservableObject
         new("256", "256 MB (experimental)"),
     ];
 
+    private TitleOverride _value;
     private KeyedOption _selectedRam;
     private KeyedOption _selectedRenderer;
     private KeyedOption _selectedFiltering;
@@ -56,23 +59,22 @@ public sealed class TitleOverrideItem : ObservableObject
     /// <param name="remove">Removal callback.</param>
     /// <param name="rendererKeys">Renderers the selected core reports.</param>
     /// <param name="titleName">Certificate title name when the key is a title id.</param>
+    /// <param name="tune">Callback that opens the full per-title tuning window.</param>
     public TitleOverrideItem(
         string key,
         TitleOverride value,
         Action<TitleOverrideItem> remove,
         IReadOnlyList<string> rendererKeys,
-        string? titleName = null)
+        string? titleName = null,
+        Func<TitleOverrideItem, Task>? tune = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(remove);
         ArgumentNullException.ThrowIfNull(rendererKeys);
         Path = key;
         TitleName = titleName ?? string.Empty;
-        _selectedRam = RamChoices.FirstOrDefault(
-            option => option.Key.Length > 0
-                && int.TryParse(option.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ram)
-                && ram == value.RamMb)
-            ?? RamChoices[0];
+        _value = value.Clone();
+        _value.Normalize();
         RendererOptions =
         [
             new KeyedOption(string.Empty, "inherit"),
@@ -89,10 +91,15 @@ public sealed class TitleOverrideItem : ObservableObject
             new KeyedOption(string.Empty, "inherit"),
             .. XemuPresentationFilter.All.Select(filter => new KeyedOption(filter.Key, filter.Label)),
         ];
-        _selectedRenderer = Pick(RendererOptions, value.Renderer);
-        _selectedFiltering = Pick(FilteringOptions, value.Filtering);
-        _selectedFilter = Pick(FilterOptions, value.Filter);
+        _selectedRam = PickRam(_value.RamMb);
+        _selectedRenderer = Pick(RendererOptions, _value.Graphics?.Renderer);
+        _selectedFiltering = Pick(FilteringOptions, _value.Graphics?.Filtering);
+        _selectedFilter = Pick(FilterOptions, _value.Filter);
+        ApplyShortcutSelections();
         RemoveCommand = new RelayCommand(() => remove(this));
+        TuneCommand = tune is null
+            ? new AsyncRelayCommand(static () => Task.CompletedTask)
+            : new AsyncRelayCommand(() => tune(this));
     }
 
     /// <summary>Gets the override key (an image path, or <c>title:XXXXXXXX</c> for a title-id key).</summary>
@@ -119,8 +126,17 @@ public sealed class TitleOverrideItem : ObservableObject
     /// <summary>Gets the muted second line: the image path, or the title-key rule.</summary>
     public string PathText => EmulatorSettings.IsTitleIdKey(Path) ? "applies wherever this title id is launched" : Path;
 
+    /// <summary>Gets a one-line description of the values the title overrides.</summary>
+    public string Summary => _value.Describe();
+
+    /// <summary>Gets a value indicating whether the title carries its own input profile.</summary>
+    public bool HasCustomInput => _value.HasInput;
+
     /// <summary>Gets the command that removes this override.</summary>
     public IRelayCommand RemoveCommand { get; }
+
+    /// <summary>Gets the command that opens the full per-title tuning window.</summary>
+    public IAsyncRelayCommand TuneCommand { get; }
 
     /// <summary>Gets the guest-memory choices this row can pick from ("inherit", "64", "128").</summary>
     public IReadOnlyList<KeyedOption> RamOptions { get; } = RamChoices;
@@ -138,42 +154,112 @@ public sealed class TitleOverrideItem : ObservableObject
     public KeyedOption SelectedRam
     {
         get => _selectedRam;
-        set => SetProperty(ref _selectedRam, value);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!SetProperty(ref _selectedRam, value))
+            {
+                return;
+            }
+
+            _value.RamMb = int.TryParse(
+                               value.Key,
+                               NumberStyles.Integer,
+                               CultureInfo.InvariantCulture,
+                               out int ram)
+                ? ram
+                : null;
+            NotifySummaryChanged();
+        }
     }
 
     /// <summary>Gets or sets the renderer this title uses (the "inherit" row keeps the global one).</summary>
     public KeyedOption SelectedRenderer
     {
         get => _selectedRenderer;
-        set => SetProperty(ref _selectedRenderer, value);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!SetProperty(ref _selectedRenderer, value))
+            {
+                return;
+            }
+
+            SetGraphics(graphics => graphics.Renderer = OptionalKey(value));
+            NotifySummaryChanged();
+        }
     }
 
     /// <summary>Gets or sets the core texture filter this title uses.</summary>
     public KeyedOption SelectedFiltering
     {
         get => _selectedFiltering;
-        set => SetProperty(ref _selectedFiltering, value);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!SetProperty(ref _selectedFiltering, value))
+            {
+                return;
+            }
+
+            SetGraphics(graphics => graphics.Filtering = OptionalKey(value));
+            NotifySummaryChanged();
+        }
     }
 
     /// <summary>Gets or sets the presentation filter this title uses.</summary>
     public KeyedOption SelectedFilter
     {
         get => _selectedFilter;
-        set => SetProperty(ref _selectedFilter, value);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!SetProperty(ref _selectedFilter, value))
+            {
+                return;
+            }
+
+            _value.Filter = OptionalKey(value);
+            NotifySummaryChanged();
+        }
     }
 
     /// <summary>Projects the row back into the persisted model.</summary>
     public TitleOverride ToOverride()
     {
-        return new TitleOverride
-        {
-            RamMb = int.TryParse(_selectedRam.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ram)
-                ? ram
-                : null,
-            Renderer = OptionalKey(_selectedRenderer),
-            Filtering = OptionalKey(_selectedFiltering),
-            Filter = OptionalKey(_selectedFilter),
-        };
+        return _value.Clone();
+    }
+
+    /// <summary>Replaces the row from a tuned value and refreshes the shortcut selectors.</summary>
+    /// <param name="value">New override value.</param>
+    public void LoadFrom(TitleOverride value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        _value = value.Clone();
+        _value.Normalize();
+        _selectedRam = PickRam(_value.RamMb);
+        _selectedRenderer = Pick(RendererOptions, _value.Graphics?.Renderer);
+        _selectedFiltering = Pick(FilteringOptions, _value.Graphics?.Filtering);
+        _selectedFilter = Pick(FilterOptions, _value.Filter);
+        ApplyShortcutSelections();
+        OnPropertyChanged(nameof(SelectedRam));
+        OnPropertyChanged(nameof(SelectedRenderer));
+        OnPropertyChanged(nameof(SelectedFiltering));
+        OnPropertyChanged(nameof(SelectedFilter));
+        NotifySummaryChanged();
+    }
+
+    private static KeyedOption PickRam(int? ram)
+    {
+        return RamChoices.FirstOrDefault(
+                   option => option.Key.Length > 0
+                       && int.TryParse(
+                           option.Key,
+                           NumberStyles.Integer,
+                           CultureInfo.InvariantCulture,
+                           out int candidate)
+                       && candidate == ram)
+               ?? RamChoices[0];
     }
 
     private static KeyedOption Pick(IReadOnlyList<KeyedOption> options, string? key)
@@ -187,6 +273,36 @@ public sealed class TitleOverrideItem : ObservableObject
     private static string? OptionalKey(KeyedOption option)
     {
         return option.Key.Length == 0 ? null : option.Key;
+    }
+
+    private void ApplyShortcutSelections()
+    {
+        _value.RamMb = int.TryParse(
+                           _selectedRam.Key,
+                           NumberStyles.Integer,
+                           CultureInfo.InvariantCulture,
+                           out int ram)
+            ? ram
+            : null;
+        _value.Filter = OptionalKey(_selectedFilter);
+        SetGraphics(graphics => graphics.Renderer = OptionalKey(_selectedRenderer));
+        SetGraphics(graphics => graphics.Filtering = OptionalKey(_selectedFiltering));
+    }
+
+    private void SetGraphics(Action<TitleGraphicsOverride> set)
+    {
+        _value.Graphics ??= new TitleGraphicsOverride();
+        set(_value.Graphics);
+        if (_value.Graphics.IsEmpty)
+        {
+            _value.Graphics = null;
+        }
+    }
+
+    private void NotifySummaryChanged()
+    {
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(HasCustomInput));
     }
 
     private static string ShortRendererLabel(string key)
@@ -617,6 +733,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     private string _gdbConnectionState = "Core is not running.";
 
     private readonly DispatcherTimer _gdbStatusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    private readonly DispatcherTimer _inputTestTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
     /// <summary>Gets the bind address shown in the Developer settings.</summary>
     public string GdbBindAddress => GdbAllowRemote ? "0.0.0.0" : "127.0.0.1";
@@ -1065,6 +1183,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             AccentOptions.Add(new AccentOption(palette));
         }
 
+        InputTest = new InputTestViewModel(shell.ReadInputPreview, shell.TryPulseRumble);
         LoadFrom(shell.Config);
         TitleOverrides.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTitleOverrides));
         _gdbStatusTimer.Tick += (_, _) =>
@@ -1075,6 +1194,14 @@ public sealed partial class SettingsViewModel : PageViewModel
             }
         };
         _gdbStatusTimer.Start();
+        _inputTestTimer.Tick += (_, _) =>
+        {
+            if (IsActive)
+            {
+                InputTest.Refresh(TriggerThreshold);
+            }
+        };
+        _inputTestTimer.Start();
         BuildSymbolScript();
     }
 
@@ -1432,6 +1559,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets a value indicating whether any per-title override exists.</summary>
     public bool HasTitleOverrides => TitleOverrides.Count > 0;
 
+    /// <summary>Gets the live input test panel used by Settings → Input.</summary>
+    public InputTestViewModel InputTest { get; }
+
     /// <summary>Gets the accent swatches.</summary>
     public ObservableCollection<AccentOption> AccentOptions { get; } = [];
 
@@ -1561,6 +1691,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         UpdateShaderCacheText();
         RefreshGdbConnectionState();
         BuildSymbolScript();
+        InputTest.Refresh(TriggerThreshold);
     }
 
     /// <summary>Re-enumerates the controllers the active host backend can see.</summary>
@@ -1802,7 +1933,8 @@ public sealed partial class SettingsViewModel : PageViewModel
                 pair.Key,
                 pair.Value,
                 RemoveTitleOverride,
-                OfferableRenderers()));
+                OfferableRenderers(),
+                tune: item => TuneTitleOverrideAsync(item)));
         }
 
         string accentKey = settings.Accent;
@@ -2668,7 +2800,8 @@ public sealed partial class SettingsViewModel : PageViewModel
                 new TitleOverride { RamMb = RamMb },
                 RemoveTitleOverride,
                 OfferableRenderers(),
-                game.Title));
+                game.Title,
+                item => TuneTitleOverrideAsync(item)));
             Shell.ShowToast("Per-title override row added.");
         }
 
@@ -2723,10 +2856,41 @@ public sealed partial class SettingsViewModel : PageViewModel
             new TitleOverride { RamMb = RamMb },
             RemoveTitleOverride,
             OfferableRenderers(),
-            titleName));
+            titleName,
+            item => TuneTitleOverrideAsync(item)));
         Shell.ShowToast(titleName is null
             ? "Override added for this image (no XBE title id could be read)."
             : "Override added for title " + key);
+    }
+
+    /// <summary>Opens the full per-title tuning surface for one row.</summary>
+    private async Task TuneTitleOverrideAsync(TitleOverrideItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        Window? owner = Shell.Dialogs.Window;
+        if (owner is null)
+        {
+            return;
+        }
+
+        var tuning = new TitleTuningViewModel(
+            item.DisplayName,
+            item.PathText,
+            item.ToOverride(),
+            Shell.Config,
+            OfferableRenderers(),
+            Shell.ReadInputPreview,
+            Shell.TryPulseRumble);
+        bool saved = await TitleTuningWindow.ShowAsync(owner, tuning).ConfigureAwait(true);
+        if (saved)
+        {
+            item.LoadFrom(tuning.Build());
+            Shell.ShowToast("Per-title settings updated - save settings to apply.");
+        }
     }
 
     /// <summary>Public command: removes a per-title override row.</summary>

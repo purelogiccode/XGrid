@@ -50,7 +50,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
 | Core FPS and diagnostics overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |
 | EEPROM region/language/video profile | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
-| Per-title override (memory, renderer, filters) | Supported |
+| Per-title override (memory, graphics delta, input profile) | Supported |
 | Disc swap while running | Supported through the core control channel |
 | Xbox System Link over the internet | Supported for two XGrid instances with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |

@@ -186,7 +186,7 @@ The shell writes indented JSON. The main fields are:
 | `Covers` | Local cover folder, online toggle, automatic download, catalog URL, fuzzy matching, annotation stripping and fuzzy threshold. |
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
-| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path: RAM, renderer, texture filtering and presentation filter. |
+| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: RAM, presentation filter, an expanded `Graphics` object and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
@@ -198,7 +198,9 @@ backup. See [Data folders](data-folders.md).
 
 Invalid values are repaired on load: RAM is 64, 128 or 256, scale is 1–8, unknown
 renderers fall back to OpenGL, unknown filters fall back to nearest, and empty
-override keys or rows are dropped. Cover options are clamped to the supported
+override keys or rows are dropped. A per-title delta is repaired the same way:
+null still means inherit, invalid enum values become null, and numeric values
+are clamped to the ranges above. Cover options are clamped to the supported
 fuzzy range and the catalog URL is normalized to a `catalog.json` URL. Favorite
 and play-state keys are canonicalized; title-ID keys are rebuilt from their
 parsed value and path keys are made absolute.

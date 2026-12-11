@@ -116,6 +116,11 @@ Keyboard and gamepad bindings for players 1-4. Click a key button and press a
 key; **Esc** cancels. Configure stick dead zones, trigger threshold, Y inversion
 and stick swap. **Reset input defaults** restores the shipped map.
 
+**Input test** shows the live buttons, stick axes, trigger travel, rumble,
+backend and active slot for one player. Choose a player and use **Test rumble**
+to pulse the motors. The panel explains when the core window owns input instead
+of opening the device twice.
+
 Input recording and replay are commands in the **Emulation** menu rather than
 settings. See [Input recording and replay](Input-Recording).
 
@@ -126,9 +131,16 @@ See [Memory cards and save data](Memory-Cards).
 
 ## Titles
 
-Per-title overrides for guest memory (64/128/256 experimental/inherit), renderer, texture
-filtering and presentation filter. Keyed by title ID when readable, otherwise by
-image path. Unset values inherit the global configuration.
+Per-title overrides for guest memory (64/128/256 experimental/inherit), renderer,
+texture filtering and presentation filter. Keyed by title ID when readable,
+otherwise by image path. Unset values inherit the global configuration.
+
+The gear button opens **Per-title settings**, where every graphics field can be
+inherited, overridden or reset individually. The **Effective** tab explains the
+configuration the core receives and can compare it with the global one. An
+optional **Input profile** replaces the bindings, player assignment, dead zones,
+trigger threshold, inversion and stick swap for that title. An override the
+selected core cannot honour falls back to inherit.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
 `patches` folder, matched by XBE title ID and optional certificate version. See

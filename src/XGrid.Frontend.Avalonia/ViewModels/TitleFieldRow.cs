@@ -1,0 +1,709 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
+
+namespace XGrid.Frontend.Avalonia.ViewModels;
+
+/// <summary>
+/// One editable per-title setting. A choice row shows the inherited option plus
+/// the supported values; a numeric row is a text box where empty means inherit.
+/// </summary>
+public sealed class TitleFieldRow : ObservableObject
+{
+    private readonly Func<string?> _get;
+    private readonly Action<string?> _set;
+    private KeyedOption _selectedOption;
+    private string _text;
+
+    /// <summary>Creates a row.</summary>
+    /// <param name="key">Stable field key used by tests and summaries.</param>
+    /// <param name="label">Field label.</param>
+    /// <param name="hint">Optional supporting text.</param>
+    /// <param name="options">Choice list; empty makes this a numeric text row.</param>
+    /// <param name="inheritLabel">Text for empty/inherit in a numeric row.</param>
+    /// <param name="get">Reads the current value, or null when inherited.</param>
+    /// <param name="set">Writes a value, or null to inherit.</param>
+    public TitleFieldRow(
+        string key,
+        string label,
+        string hint,
+        IReadOnlyList<KeyedOption> options,
+        string inheritLabel,
+        Func<string?> get,
+        Action<string?> set)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(inheritLabel);
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(set);
+        Key = key;
+        Label = label;
+        Hint = hint;
+        Options = options;
+        InheritLabel = inheritLabel;
+        _get = get;
+        _set = set;
+        string? current = get();
+        _selectedOption = options.Count == 0
+            ? new KeyedOption(string.Empty, inheritLabel)
+            : options.FirstOrDefault(option => string.Equals(option.Key, current, StringComparison.Ordinal))
+              ?? options[0];
+        _text = current ?? string.Empty;
+        ResetCommand = new RelayCommand(Reset);
+    }
+
+    /// <summary>Gets the stable field key.</summary>
+    public string Key { get; }
+
+    /// <summary>Gets the display label.</summary>
+    public string Label { get; }
+
+    /// <summary>Gets the optional supporting text.</summary>
+    public string Hint { get; }
+
+    /// <summary>Gets a value indicating whether this row has supporting text.</summary>
+    public bool HasHint => Hint.Length > 0;
+
+    /// <summary>Gets the choice list; it is empty for a numeric row.</summary>
+    public IReadOnlyList<KeyedOption> Options { get; }
+
+    /// <summary>Gets a value indicating whether this row is a choice list.</summary>
+    public bool HasOptions => Options.Count > 0;
+
+    /// <summary>Gets the inherit watermark for a numeric row.</summary>
+    public string InheritLabel { get; }
+
+    /// <summary>Gets a value indicating whether the title overrides this field.</summary>
+    public bool IsOverridden => _get() is not null;
+
+    /// <summary>Gets or sets the selected choice.</summary>
+    public KeyedOption SelectedOption
+    {
+        get => _selectedOption;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (SetProperty(ref _selectedOption, value))
+            {
+                _set(value.Key.Length == 0 ? null : value.Key);
+                OnPropertyChanged(nameof(IsOverridden));
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the numeric text; an empty value inherits.</summary>
+    public string? Text
+    {
+        get => _text;
+        set
+        {
+            string text = value ?? string.Empty;
+            if (SetProperty(ref _text, text))
+            {
+                _set(string.IsNullOrWhiteSpace(text) ? null : text.Trim());
+                OnPropertyChanged(nameof(IsOverridden));
+            }
+        }
+    }
+
+    /// <summary>Gets the command that clears this field back to inherit.</summary>
+    public IRelayCommand ResetCommand { get; }
+
+    /// <summary>Clears this field back to inherit.</summary>
+    public void Reset()
+    {
+        if (HasOptions)
+        {
+            SelectedOption = Options[0];
+        }
+        else
+        {
+            Text = string.Empty;
+        }
+
+        OnPropertyChanged(nameof(IsOverridden));
+    }
+
+    /// <summary>Re-reads the value after a bulk edit.</summary>
+    public void Refresh()
+    {
+        string? current = _get();
+        if (HasOptions)
+        {
+            KeyedOption match = Options.FirstOrDefault(
+                option => string.Equals(option.Key, current, StringComparison.Ordinal)) ?? Options[0];
+            if (!ReferenceEquals(match, _selectedOption))
+            {
+                _selectedOption = match;
+                OnPropertyChanged(nameof(SelectedOption));
+            }
+        }
+        else
+        {
+            string text = current ?? string.Empty;
+            if (!string.Equals(text, _text, StringComparison.Ordinal))
+            {
+                _text = text;
+                OnPropertyChanged(nameof(Text));
+            }
+        }
+
+        OnPropertyChanged(nameof(IsOverridden));
+    }
+}
+
+/// <summary>A labelled group of per-title setting rows.</summary>
+/// <param name="label">Group heading.</param>
+/// <param name="rows">Rows shown under the heading.</param>
+public sealed class TitleFieldGroup(string label, IReadOnlyList<TitleFieldRow> rows)
+{
+    /// <summary>Gets the group heading.</summary>
+    public string Label { get; } = label;
+
+    /// <summary>Gets the rows shown under the heading.</summary>
+    public IReadOnlyList<TitleFieldRow> Rows { get; } = rows;
+}
+
+/// <summary>
+/// Builds and edits the nullable graphics delta for one title. Every row has an
+/// inline inherit option, and resetting all rows returns the title to the
+/// global configuration.
+/// </summary>
+public sealed class TitleGraphicsEditor
+{
+    private static readonly KeyedOption[] ToggleOptions =
+    [
+        new(string.Empty, "Inherit"),
+        new("true", "On"),
+        new("false", "Off"),
+    ];
+
+    private readonly TitleOverride _value;
+
+    /// <summary>Creates the editor for a title and the saved global settings.</summary>
+    /// <param name="value">Title override being edited.</param>
+    /// <param name="global">Saved global configuration.</param>
+    /// <param name="rendererKeys">Renderer keys the selected core reports.</param>
+    public TitleGraphicsEditor(
+        TitleOverride value,
+        EmulatorSettings global,
+        IReadOnlyList<string> rendererKeys)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(global);
+        ArgumentNullException.ThrowIfNull(rendererKeys);
+        _value = value;
+
+        KeyedOption[] ramOptions =
+        [
+            new(string.Empty, "Inherit (" + global.RamMb.ToString(CultureInfo.InvariantCulture) + " MB)"),
+            new("64", "64 MB"),
+            new("128", "128 MB"),
+            new("256", "256 MB (experimental)"),
+        ];
+        KeyedOption[] filterOptions =
+        [
+            new(string.Empty, "Inherit (" + FilterLabel(global.Filter) + ")"),
+            .. XemuPresentationFilter.All.Select(filter => new KeyedOption(filter.Key, filter.Label)),
+        ];
+        KeyedOption[] rendererOptions =
+        [
+            new(string.Empty, "Inherit (" + RendererLabel(global.Graphics.Renderer) + ")"),
+            .. RendererKeys(rendererKeys).Select(key => new KeyedOption(key, RendererLabel(key))),
+        ];
+        KeyedOption[] presentModeOptions =
+        [
+            new(string.Empty, "Inherit (" + PresentModeLabel(global.Graphics.PresentMode) + ")"),
+            new(GraphicsSettings.PresentModeAuto, "Auto"),
+            new(GraphicsSettings.PresentModeVsync, "VSync"),
+            new(GraphicsSettings.PresentModeMailbox, "Mailbox"),
+            new(GraphicsSettings.PresentModeImmediate, "Immediate"),
+            new(GraphicsSettings.PresentModeVrr, "Variable refresh"),
+        ];
+        KeyedOption[] hdrFormatOptions =
+        [
+            new(string.Empty, "Inherit (" + HdrFormatLabel(global.Graphics.HdrFormat) + ")"),
+            new(GraphicsSettings.HdrFormatHdr10, "HDR10"),
+            new(GraphicsSettings.HdrFormatScRgb, "scRGB"),
+        ];
+        KeyedOption[] toneMapOptions =
+        [
+            new(string.Empty, "Inherit (" + ToneMapLabel(global.Graphics.HdrToneMap) + ")"),
+            new(GraphicsSettings.ToneMapClip, "Clip"),
+            new(GraphicsSettings.ToneMapSoft, "Soft roll-off"),
+        ];
+        KeyedOption[] filteringOptions =
+        [
+            new(string.Empty, "Inherit (" + FilteringLabel(global.Graphics.Filtering) + ")"),
+            new(GraphicsSettings.FilterLinear, "Linear"),
+            new(GraphicsSettings.FilterNearest, "Nearest"),
+        ];
+        KeyedOption[] startupSizeOptions =
+        [
+            new(string.Empty, "Inherit (" + global.Graphics.StartupSize + ")"),
+            .. GraphicsSettings.StartupSizes.Select(size => new KeyedOption(size, size)),
+        ];
+        KeyedOption[] frameRateOptions =
+        [
+            new(string.Empty, "Inherit (" + FrameRateLabel(global.Graphics.FrameRateLimit) + ")"),
+            .. GraphicsSettings.FrameRateLimits.Select(limit => new KeyedOption(
+                limit.ToString(CultureInfo.InvariantCulture),
+                limit == 0 ? "Unlimited" : limit.ToString(CultureInfo.InvariantCulture) + " fps")),
+        ];
+        KeyedOption[] aspectOptions =
+        [
+            new(string.Empty, "Inherit (" + AspectLabel(global.Graphics.AspectRatio) + ")"),
+            new("auto", "Auto"),
+            new("native", "Native"),
+            new("4x3", "4:3"),
+            new("16x9", "16:9"),
+        ];
+        KeyedOption[] fitOptions =
+        [
+            new(string.Empty, "Inherit (" + FitLabel(global.Graphics.Fit) + ")"),
+            new("scale", "Scale"),
+            new("center", "Center"),
+            new("stretch", "Stretch"),
+        ];
+        KeyedOption[] avPackOptions =
+        [
+            new(string.Empty, "Inherit (" + global.Graphics.AvPack + ")"),
+            .. GraphicsSettings.AvPacks.Select(pack => new KeyedOption(pack, pack)),
+        ];
+
+        var groups = new List<TitleFieldGroup>
+        {
+            new(
+                "Memory and presentation",
+                [
+                    ChoiceRow(
+                        "ram",
+                        "Guest memory",
+                        "64 MB is retail; 128 MB matches debug-kit hardware; 256 MB is experimental.",
+                        ramOptions,
+                        () => _value.RamMb?.ToString(CultureInfo.InvariantCulture),
+                        key => _value.RamMb = ParseInt(key)),
+                    ChoiceRow(
+                        "filter",
+                        "Presentation filter",
+                        "The core applies this filter in its final blit.",
+                        filterOptions,
+                        () => _value.Filter,
+                        key => _value.Filter = key),
+                ]),
+            new(
+                "Renderer and frame pacing",
+                [
+                    ChoiceRow(
+                        "renderer",
+                        "Renderer",
+                        "The list follows the selected core's reported renderers.",
+                        rendererOptions,
+                        () => _value.Graphics?.Renderer,
+                        key => SetGraphics(graphics => graphics.Renderer = key)),
+                    ChoiceRow(
+                        "present-mode",
+                        "Present mode",
+                        "Vulkan only. Auto follows the VSync switch.",
+                        presentModeOptions,
+                        () => _value.Graphics?.PresentMode,
+                        key => SetGraphics(graphics => graphics.PresentMode = key)),
+                    ToggleRow(
+                        "vsync",
+                        "VSync",
+                        "Wait for vertical sync when presenting.",
+                        ToggleOptions,
+                        () => _value.Graphics?.VSync,
+                        enabled => SetGraphics(graphics => graphics.VSync = enabled)),
+                    ChoiceRow(
+                        "frame-rate-limit",
+                        "Frame-rate limit",
+                        "Limits presentation only; the guest clock is unaffected.",
+                        frameRateOptions,
+                        () => _value.Graphics?.FrameRateLimit?.ToString(CultureInfo.InvariantCulture),
+                        key => SetGraphics(graphics => graphics.FrameRateLimit = ParseInt(key))),
+                    ToggleRow(
+                        "frame-skip",
+                        "Frame skip",
+                        "Drop missed presentation deadlines instead of bursting them.",
+                        ToggleOptions,
+                        () => _value.Graphics?.FrameSkip,
+                        enabled => SetGraphics(graphics => graphics.FrameSkip = enabled)),
+                    ToggleRow(
+                        "fullscreen",
+                        "Fullscreen on startup",
+                        "The core window starts fullscreen.",
+                        ToggleOptions,
+                        () => _value.Graphics?.FullscreenOnStartup,
+                        enabled => SetGraphics(graphics => graphics.FullscreenOnStartup = enabled)),
+                    ToggleRow(
+                        "exclusive-fullscreen",
+                        "Exclusive fullscreen",
+                        "Use exclusive presentation when fullscreen.",
+                        ToggleOptions,
+                        () => _value.Graphics?.FullscreenExclusive,
+                        enabled => SetGraphics(graphics => graphics.FullscreenExclusive = enabled)),
+                    ChoiceRow(
+                        "startup-size",
+                        "Startup size",
+                        "The core window's initial size.",
+                        startupSizeOptions,
+                        () => _value.Graphics?.StartupSize,
+                        key => SetGraphics(graphics => graphics.StartupSize = key)),
+                    TextRow(
+                        "surface-scale",
+                        "Surface scale",
+                        "1 to 8; higher values render more internal pixels.",
+                        "Inherit (" + global.Graphics.SurfaceScale.ToString(CultureInfo.InvariantCulture) + "x)",
+                        () => Value(_value.Graphics?.SurfaceScale?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.SurfaceScale = ParseInt(text))),
+                ]),
+            new(
+                "Image",
+                [
+                    ChoiceRow(
+                        "filtering",
+                        "Texture filtering",
+                        "Core texture sampling for this title.",
+                        filteringOptions,
+                        () => _value.Graphics?.Filtering,
+                        key => SetGraphics(graphics => graphics.Filtering = key)),
+                    ChoiceRow(
+                        "aspect-ratio",
+                        "Aspect ratio",
+                        "How the console picture is fitted into the window.",
+                        aspectOptions,
+                        () => _value.Graphics?.AspectRatio,
+                        key => SetGraphics(graphics => graphics.AspectRatio = key)),
+                    ChoiceRow(
+                        "fit",
+                        "Fit",
+                        "Scale, center or stretch the console picture.",
+                        fitOptions,
+                        () => _value.Graphics?.Fit,
+                        key => SetGraphics(graphics => graphics.Fit = key)),
+                    TextRow(
+                        "overscan",
+                        "Overscan",
+                        "Percentage cropped from every picture edge (0 to 20).",
+                        "Inherit (" + global.Graphics.Overscan.ToString(CultureInfo.InvariantCulture) + "%)",
+                        () => Value(_value.Graphics?.Overscan?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.Overscan = ParseInt(text))),
+                    ToggleRow(
+                        "integer-scale",
+                        "Integer scale",
+                        "Magnify by whole multiples of the aspect-corrected size.",
+                        ToggleOptions,
+                        () => _value.Graphics?.IntegerScale,
+                        enabled => SetGraphics(graphics => graphics.IntegerScale = enabled)),
+                    TextRow(
+                        "brightness",
+                        "Brightness",
+                        "Final-blit brightness, -100 to 100%.",
+                        "Inherit (" + Percent(global.Graphics.Brightness) + ")",
+                        () => Value(_value.Graphics?.Brightness?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.Brightness = ParseInt(text))),
+                    TextRow(
+                        "contrast",
+                        "Contrast",
+                        "Final-blit contrast, -100 to 100%.",
+                        "Inherit (" + Percent(global.Graphics.Contrast) + ")",
+                        () => Value(_value.Graphics?.Contrast?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.Contrast = ParseInt(text))),
+                    TextRow(
+                        "saturation",
+                        "Saturation",
+                        "Final-blit saturation, -100 to 100%.",
+                        "Inherit (" + Percent(global.Graphics.Saturation) + ")",
+                        () => Value(_value.Graphics?.Saturation?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.Saturation = ParseInt(text))),
+                    TextRow(
+                        "gamma",
+                        "Gamma",
+                        "Display gamma, 50 to 300%; 100% is neutral.",
+                        "Inherit (" + Percent(global.Graphics.Gamma) + ")",
+                        () => Value(_value.Graphics?.Gamma?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.Gamma = ParseInt(text))),
+                ]),
+            new(
+                "HDR",
+                [
+                    ToggleRow(
+                        "hdr",
+                        "HDR output",
+                        "Vulkan only; the display must also have HDR enabled.",
+                        ToggleOptions,
+                        () => _value.Graphics?.Hdr,
+                        enabled => SetGraphics(graphics => graphics.Hdr = enabled)),
+                    ChoiceRow(
+                        "hdr-format",
+                        "HDR format",
+                        "HDR10 or 16-bit float scRGB.",
+                        hdrFormatOptions,
+                        () => _value.Graphics?.HdrFormat,
+                        key => SetGraphics(graphics => graphics.HdrFormat = key)),
+                    TextRow(
+                        "hdr-paper-white",
+                        "Paper white",
+                        "SDR white level in nits; 0 follows the desktop.",
+                        "Inherit (" + global.Graphics.HdrPaperWhiteNits.ToString(CultureInfo.InvariantCulture) + " nits)",
+                        () => Value(_value.Graphics?.HdrPaperWhiteNits?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.HdrPaperWhiteNits = ParseInt(text))),
+                    TextRow(
+                        "hdr-peak",
+                        "Peak white",
+                        "Highlight level in nits, 400 to 4000.",
+                        "Inherit (" + global.Graphics.HdrPeakNits.ToString(CultureInfo.InvariantCulture) + " nits)",
+                        () => Value(_value.Graphics?.HdrPeakNits?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.HdrPeakNits = ParseInt(text))),
+                    ChoiceRow(
+                        "hdr-tone-map",
+                        "Tone map",
+                        "Clip at the peak level or roll highlights off below it.",
+                        toneMapOptions,
+                        () => _value.Graphics?.HdrToneMap,
+                        key => SetGraphics(graphics => graphics.HdrToneMap = key)),
+                ]),
+            new(
+                "Reported output",
+                [
+                    ChoiceRow(
+                        "av-pack",
+                        "AV pack",
+                        "The cable the SMC reports to the game.",
+                        avPackOptions,
+                        () => _value.Graphics?.AvPack,
+                        key => SetGraphics(graphics => graphics.AvPack = key)),
+                ]),
+        };
+
+        Groups = groups;
+    }
+
+    /// <summary>Gets the grouped editor rows.</summary>
+    public IReadOnlyList<TitleFieldGroup> Groups { get; }
+
+    /// <summary>Finds one row by its stable key.</summary>
+    /// <param name="key">Field key.</param>
+    public TitleFieldRow? Find(string key)
+    {
+        foreach (TitleFieldGroup group in Groups)
+        {
+            foreach (TitleFieldRow row in group.Rows)
+            {
+                if (string.Equals(row.Key, key, StringComparison.Ordinal))
+                {
+                    return row;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Resets every row to inherit and removes the empty delta.</summary>
+    public void ResetAll()
+    {
+        foreach (TitleFieldGroup group in Groups)
+        {
+            foreach (TitleFieldRow row in group.Rows)
+            {
+                row.Reset();
+            }
+        }
+
+        _value.Normalize();
+        foreach (TitleFieldGroup group in Groups)
+        {
+            foreach (TitleFieldRow row in group.Rows)
+            {
+                row.Refresh();
+            }
+        }
+    }
+
+    private static TitleFieldRow ChoiceRow(
+        string key,
+        string label,
+        string hint,
+        KeyedOption[] options,
+        Func<string?> get,
+        Action<string?> set)
+    {
+        return new TitleFieldRow(key, label, hint, options, options[0].Label, get, set);
+    }
+
+    private static TitleFieldRow ToggleRow(
+        string key,
+        string label,
+        string hint,
+        KeyedOption[] options,
+        Func<bool?> get,
+        Action<bool?> set)
+    {
+        return new TitleFieldRow(
+            key,
+            label,
+            hint,
+            options,
+            "Inherit",
+            () => get() switch
+            {
+                true => "true",
+                false => "false",
+                null => null,
+            },
+            text => set(text switch
+            {
+                "true" => true,
+                "false" => false,
+                _ => null,
+            }));
+    }
+
+    private static TitleFieldRow TextRow(
+        string key,
+        string label,
+        string hint,
+        string inheritLabel,
+        Func<string?> get,
+        Action<string?> set)
+    {
+        return new TitleFieldRow(key, label, hint, [], inheritLabel, get, set);
+    }
+
+    private void SetGraphics(Action<TitleGraphicsOverride> set)
+    {
+        _value.Graphics ??= new TitleGraphicsOverride();
+        set(_value.Graphics);
+        if (_value.Graphics.IsEmpty)
+        {
+            _value.Graphics = null;
+        }
+    }
+
+    private static string? Value(string? value)
+    {
+        return value;
+    }
+
+    private static int? ParseInt(string? text)
+    {
+        return text is not null
+               && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+            ? value
+            : null;
+    }
+
+    private static IEnumerable<string> RendererKeys(IReadOnlyList<string> rendererKeys)
+    {
+        if (rendererKeys.Count == 0)
+        {
+            return ["OPENGL", "VULKAN", "NULL", "AUTO"];
+        }
+
+        return rendererKeys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Select(key => key.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal);
+    }
+
+    private static string FilterLabel(string key)
+    {
+        foreach ((string candidate, string label) in XemuPresentationFilter.All)
+        {
+            if (string.Equals(candidate, key, StringComparison.Ordinal))
+            {
+                return label;
+            }
+        }
+
+        return key;
+    }
+
+    private static string RendererLabel(string key)
+    {
+        return key switch
+        {
+            GraphicsSettings.RendererAuto => "Auto",
+            GraphicsSettings.RendererOpenGl => "OpenGL",
+            GraphicsSettings.RendererVulkan => "Vulkan",
+            GraphicsSettings.RendererNull => "Null",
+            _ => key,
+        };
+    }
+
+    private static string PresentModeLabel(string key)
+    {
+        return key switch
+        {
+            GraphicsSettings.PresentModeAuto => "Auto",
+            GraphicsSettings.PresentModeVsync => "VSync",
+            GraphicsSettings.PresentModeMailbox => "Mailbox",
+            GraphicsSettings.PresentModeImmediate => "Immediate",
+            GraphicsSettings.PresentModeVrr => "Variable refresh",
+            _ => key,
+        };
+    }
+
+    private static string HdrFormatLabel(string key)
+    {
+        return string.Equals(key, GraphicsSettings.HdrFormatScRgb, StringComparison.Ordinal)
+            ? "scRGB"
+            : "HDR10";
+    }
+
+    private static string ToneMapLabel(string key)
+    {
+        return string.Equals(key, GraphicsSettings.ToneMapSoft, StringComparison.Ordinal)
+            ? "Soft roll-off"
+            : "Clip";
+    }
+
+    private static string FilteringLabel(string key)
+    {
+        return string.Equals(key, GraphicsSettings.FilterNearest, StringComparison.Ordinal)
+            ? "Nearest"
+            : "Linear";
+    }
+
+    private static string AspectLabel(string key)
+    {
+        return key switch
+        {
+            "native" => "Native",
+            "4x3" => "4:3",
+            "16x9" => "16:9",
+            _ => "Auto",
+        };
+    }
+
+    private static string FitLabel(string key)
+    {
+        return key switch
+        {
+            "center" => "Center",
+            "stretch" => "Stretch",
+            _ => "Scale",
+        };
+    }
+
+    private static string FrameRateLabel(int limit)
+    {
+        return limit == 0
+            ? "Unlimited"
+            : limit.ToString(CultureInfo.InvariantCulture) + " fps";
+    }
+
+    private static string Percent(int value)
+    {
+        return value.ToString(CultureInfo.InvariantCulture) + "%";
+    }
+}

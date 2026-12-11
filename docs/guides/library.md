@@ -288,11 +288,17 @@ Open **Settings → Titles → Add override** and choose a disc or XBE image. XG
 keys the override by the XBE certificate title ID when possible, otherwise by the
 image path.
 
-Each row can set guest memory (64, 128 or 256 MB experimental), the renderer,
-texture filtering and the presentation filter. Unset values inherit the global
-configuration. The renderer list follows the core's reported capabilities.
+The row's quick selectors set guest memory (64, 128 or 256 MB experimental), the
+renderer, texture filtering and the presentation filter. The gear button opens
+**Per-title settings**: every graphics field can be inherited, overridden or
+reset individually, the effective configuration can be compared with the global
+one and copied, and an optional input profile can replace the global bindings,
+player assignment and stick options for that title.
 
-Overrides apply when the title is launched from the Library or **Open Disc**.
+Unset values inherit the global configuration. The renderer list follows the
+core's reported capabilities, and an override the selected core cannot honour
+falls back to inherit. Overrides apply when the title is launched from the
+Library or **Open Disc**.
 
 ## Missing games
 

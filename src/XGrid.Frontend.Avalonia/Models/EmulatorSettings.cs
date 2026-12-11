@@ -330,34 +330,18 @@ public sealed class EmulatorSettings
     public EmulatorSettings WithTitleOverride(string? gamePath, uint? titleId = null)
     {
         EmulatorSettings effective = Clone();
-        TitleOverride? title = FindTitleOverride(gamePath, titleId);
-        if (title is null)
+        TitleOverride? stored = FindTitleOverride(gamePath, titleId);
+        if (stored is null)
         {
             return effective;
         }
 
-        if (title.RamMb is { } ram)
-        {
-            effective.RamMb = ram is 128 or 256 ? ram : 64;
-        }
-
-        if (title.Renderer is { } renderer)
-        {
-            effective.Graphics.Renderer = renderer;
-        }
-
-        if (title.Filtering is { } filtering)
-        {
-            effective.Graphics.Filtering = filtering;
-        }
-
-        if (title.Filter is { } filter)
-        {
-            effective.Filter = filter;
-        }
-
-        // The override came from disk or the settings page, so invalid values
-        // fall back to the global ones instead of failing the launch.
+        // The override came from disk or the settings page, so repair a copy
+        // first: invalid values fall back to the global ones instead of
+        // failing the launch, and the persisted row is never mutated.
+        TitleOverride title = stored.Clone();
+        title.Normalize();
+        title.ApplyTo(effective);
         effective.Normalize();
         return effective;
     }

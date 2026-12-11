@@ -1,0 +1,407 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+        xmlns:models="using:XGrid.Frontend.Avalonia.Models"
+        xmlns:local="using:XGrid.Frontend.Avalonia"
+        x:Class="XGrid.Frontend.Avalonia.Views.TitleTuningWindow"
+        x:DataType="vm:TitleTuningViewModel"
+        Title="Per-title settings"
+        Width="980"
+        Height="780"
+        MinWidth="760"
+        MinHeight="600"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource XgBackgroundBrush}">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Grid.Row="0"
+            Padding="20,14"
+            Background="{DynamicResource XgSurfaceBrush}"
+            BorderBrush="{DynamicResource XgBorderBrush}"
+            BorderThickness="0,0,0,1">
+      <StackPanel Spacing="3">
+        <TextBlock Text="Per-title settings" Classes="h2" />
+        <TextBlock Text="{Binding DisplayName}" Classes="label" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding PathText}" Classes="mono" FontSize="10.5"
+                   TextTrimming="CharacterEllipsis"
+                   Foreground="{DynamicResource XgTextMutedBrush}" />
+      </StackPanel>
+    </Border>
+
+    <TabControl Grid.Row="1" Name="TuningTabs">
+      <TabItem Header="Graphics" ToolTip.Tip="Graphics">
+        <ScrollViewer>
+          <StackPanel Margin="20" Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <TextBlock Text="Every field starts as inherit. Choose a value to override only that field for this title."
+                       Classes="hint" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Graphics.Groups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TitleFieldGroup">
+                  <Border Classes="card" Margin="0,0,0,12">
+                    <StackPanel Spacing="12">
+                      <TextBlock Text="{Binding Label}" Classes="h3" />
+                      <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:TitleFieldRow">
+                            <Grid ColumnDefinitions="250,*,Auto" ColumnSpacing="10" Margin="0,0,0,8">
+                              <StackPanel Spacing="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Label}" Classes="label" />
+                                <TextBlock Text="{Binding Hint}"
+                                           Classes="hint"
+                                           FontSize="10.5"
+                                           TextWrapping="Wrap"
+                                           IsVisible="{Binding HasHint}" />
+                              </StackPanel>
+                              <ComboBox Grid.Column="1"
+                                        HorizontalAlignment="Stretch"
+                                        ItemsSource="{Binding Options}"
+                                        SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                        IsVisible="{Binding HasOptions}"
+                                        ToolTip.Tip="Choose the value for this title">
+                                <ComboBox.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:KeyedOption">
+                                    <TextBlock Text="{Binding Label}" />
+                                  </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                              </ComboBox>
+                              <TextBox Grid.Column="1"
+                                       Text="{Binding Text, Mode=TwoWay}"
+                                       PlaceholderText="{Binding InheritLabel}"
+                                       IsVisible="{Binding !HasOptions}"
+                                       ToolTip.Tip="Enter a number, or leave empty to inherit" />
+                              <Button Grid.Column="2"
+                                      Classes="subtle icon"
+                                      Width="32"
+                                      Height="32"
+                                      Command="{Binding ResetCommand}"
+                                      ToolTip.Tip="Reset">
+                                <PathIcon Data="{x:Static local:AppIcons.Refresh}" Width="12" Height="12" />
+                              </Button>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="ghost"
+                    HorizontalAlignment="Left"
+                    Command="{Binding ResetAllCommand}"
+                    Content="Reset all overrides"
+                    ToolTip.Tip="Reset all overrides" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Input" ToolTip.Tip="Input">
+        <ScrollViewer>
+          <StackPanel Margin="20" Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Input profile" Classes="h3" />
+                  <TextBlock Text="{Binding Input.ProfileHint}" Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding Input.ProfileState}" Classes="label" VerticalAlignment="Center" />
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding Input.UseProfile, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent=""
+                                ToolTip.Tip="Use a different input configuration for this title" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <StackPanel Spacing="16" IsEnabled="{Binding Input.IsProfileEnabled}">
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Keyboard" Classes="label" />
+                  <ItemsControl ItemsSource="{Binding Input.KeyboardBindings}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:KeyboardBindingItem">
+                        <Grid ColumnDefinitions="170,*,Auto" ColumnSpacing="10" Margin="0,0,0,6">
+                          <TextBlock Text="{Binding ActionName}" Classes="caption" VerticalAlignment="Center" />
+                          <Button Grid.Column="1"
+                                  Classes="ghost"
+                                  HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Left"
+                                  Command="{Binding CaptureCommand}"
+                                  Content="{Binding KeysDisplay}"
+                                  ToolTip.Tip="Click, then press the new key; Esc cancels" />
+                          <Button Grid.Column="2"
+                                  Classes="subtle icon"
+                                  Width="32"
+                                  Height="32"
+                                  Command="{Binding ClearCommand}"
+                                  ToolTip.Tip="Clear binding">
+                            <PathIcon Data="{x:Static local:AppIcons.Close}" Width="12" Height="12" />
+                          </Button>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <Border Classes="divider" />
+
+                  <TextBlock Text="Gamepad" Classes="label" />
+                  <ItemsControl ItemsSource="{Binding Input.GamepadBindings}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:GamepadBindingItem">
+                        <Grid ColumnDefinitions="170,*" ColumnSpacing="10" Margin="0,0,0,6">
+                          <TextBlock Text="{Binding ActionName}" Classes="caption" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding Sources}"
+                                    SelectedItem="{Binding SelectedSource, Mode=TwoWay}"
+                                    ToolTip.Tip="Choose the gamepad input for this action">
+                            <ComboBox.ItemTemplate>
+                              <DataTemplate x:DataType="vm:KeyedOption">
+                                <TextBlock Text="{Binding Label}" />
+                              </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                          </ComboBox>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <Border Classes="divider" />
+
+                  <TextBlock Text="Players" Classes="label" />
+                  <ItemsControl ItemsSource="{Binding Input.PlayerPads}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PlayerPadItem">
+                        <Grid ColumnDefinitions="170,*" ColumnSpacing="10" Margin="0,0,0,6">
+                          <TextBlock Text="{Binding Label}" Classes="caption" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1"
+                                    Width="200"
+                                    HorizontalAlignment="Left"
+                                    ItemsSource="{Binding Options}"
+                                    SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                    ToolTip.Tip="Choose the controller slot for this player">
+                            <ComboBox.ItemTemplate>
+                              <DataTemplate x:DataType="vm:KeyedOption">
+                                <TextBlock Text="{Binding Label}" />
+                              </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                          </ComboBox>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Left stick dead zone" Classes="label" />
+                      <TextBlock Text="Radial dead zone applied before the report is published." Classes="hint" />
+                    </StackPanel>
+                    <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="50" TickFrequency="1"
+                            IsSnapToTickEnabled="True" Value="{Binding Input.LeftDeadZone, Mode=TwoWay}"
+                            ToolTip.Tip="Set the left stick dead zone" />
+                    <TextBlock Grid.Column="2" Width="44" Classes="mono" FontSize="11"
+                               VerticalAlignment="Center" TextAlignment="Right"
+                               Text="{Binding Input.LeftDeadZone, StringFormat={}{0:0}%}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Right stick dead zone" Classes="label" />
+                      <TextBlock Text="Radial dead zone applied before the report is published." Classes="hint" />
+                    </StackPanel>
+                    <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="50" TickFrequency="1"
+                            IsSnapToTickEnabled="True" Value="{Binding Input.RightDeadZone, Mode=TwoWay}"
+                            ToolTip.Tip="Set the right stick dead zone" />
+                    <TextBlock Grid.Column="2" Width="44" Classes="mono" FontSize="11"
+                               VerticalAlignment="Center" TextAlignment="Right"
+                               Text="{Binding Input.RightDeadZone, StringFormat={}{0:0}%}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Trigger threshold" Classes="label" />
+                      <TextBlock Text="Values below this are reported as released." Classes="hint" />
+                    </StackPanel>
+                    <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="100" TickFrequency="1"
+                            IsSnapToTickEnabled="True" Value="{Binding Input.TriggerThreshold, Mode=TwoWay}"
+                            ToolTip.Tip="Set the trigger press threshold" />
+                    <TextBlock Grid.Column="2" Width="44" Classes="mono" FontSize="11"
+                               VerticalAlignment="Center" TextAlignment="Right"
+                               Text="{Binding Input.TriggerThreshold, StringFormat={}{0:0}%}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Invert left stick Y" Classes="label" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding Input.InvertLeftY, Mode=TwoWay}"
+                                  OnContent="" OffContent=""
+                                  ToolTip.Tip="Invert the left stick vertical axis" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Invert right stick Y" Classes="label" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding Input.InvertRightY, Mode=TwoWay}"
+                                  OnContent="" OffContent=""
+                                  ToolTip.Tip="Invert the right stick vertical axis" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Swap left and right sticks" Classes="label" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding Input.SwapSticks, Mode=TwoWay}"
+                                  OnContent="" OffContent=""
+                                  ToolTip.Tip="Swap the left and right stick axes" />
+                  </Grid>
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Classes="ghost"
+                            Command="{Binding Input.CopyGlobalCommand}"
+                            Content="Copy global input"
+                            ToolTip.Tip="Copy the global input configuration into this profile" />
+                    <Button Classes="ghost"
+                            Command="{Binding Input.ResetDefaultsCommand}"
+                            Content="Reset input defaults"
+                            ToolTip.Tip="Restore the default keyboard and gamepad bindings" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Input test" Classes="h3" />
+                  <TextBlock Text="{Binding Test.StatusText}" Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <TextBlock Text="Player" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1"
+                            Width="180"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding Test.Players}"
+                            SelectedItem="{Binding Test.SelectedPlayer, Mode=TwoWay}"
+                            ToolTip.Tip="Choose the player to preview">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="110,*" ColumnSpacing="10">
+                  <TextBlock Text="Backend" Classes="label" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Test.BackendText}" Classes="mono" FontSize="11" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*" ColumnSpacing="10">
+                  <TextBlock Text="Device" Classes="label" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Test.DeviceText}" Classes="mono" FontSize="11" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding Test.Snapshot.Buttons}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:InputTestButton">
+                      <ToggleButton Content="{Binding Label}"
+                                    IsChecked="{Binding Pressed, Mode=OneWay}"
+                                    IsHitTestVisible="False"
+                                    Margin="0,0,6,6"
+                                    MinWidth="56" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Left stick" Classes="label" VerticalAlignment="Center" />
+                  <ProgressBar Grid.Column="1" Minimum="-1" Maximum="1"
+                               Value="{Binding Test.Snapshot.LeftStickX}" Height="10" />
+                  <TextBlock Grid.Column="2" Width="132" Classes="mono" FontSize="11"
+                             Text="{Binding Test.Snapshot.LeftStickText}" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Right stick" Classes="label" VerticalAlignment="Center" />
+                  <ProgressBar Grid.Column="1" Minimum="-1" Maximum="1"
+                               Value="{Binding Test.Snapshot.RightStickX}" Height="10" />
+                  <TextBlock Grid.Column="2" Width="132" Classes="mono" FontSize="11"
+                             Text="{Binding Test.Snapshot.RightStickText}" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*,40" ColumnSpacing="10">
+                  <TextBlock Text="Triggers" Classes="label" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Test.LeftTriggerPercent}" Height="8" />
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Test.RightTriggerPercent}" Height="8" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Classes="mono" FontSize="10.5"
+                             Text="{Binding Test.LeftTriggerPercent, StringFormat={}{0:0}%}" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Rumble" Classes="label" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Test.RumbleLeftPercent}" Height="8" />
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Test.RumbleRightPercent}" Height="8" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="ghost" Command="{Binding Test.PulseRumbleCommand}"
+                          Content="Test rumble"
+                          ToolTip.Tip="Pulse both rumble motors on the selected controller" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Effective" ToolTip.Tip="Effective">
+        <ScrollViewer>
+          <StackPanel Margin="20" Spacing="14" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="3">
+                <TextBlock Text="{Binding SummaryHeading}" Classes="h3" />
+                <TextBlock Text="The values below are what the core receives for this title."
+                           Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1"
+                            IsChecked="{Binding ShowComparison, Mode=TwoWay}"
+                            OnContent=""
+                            OffContent=""
+                            ToolTip.Tip="Compare with global" />
+              <TextBlock Grid.Column="2" Text="Compare with global" Classes="label"
+                         VerticalAlignment="Center" />
+            </Grid>
+            <TextBox Text="{Binding EffectiveSummary, Mode=OneWay}"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="420"
+                     Classes="mono"
+                     FontSize="11.5"
+                     ToolTip.Tip="Read-only effective configuration" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="ghost"
+                      Click="OnCopyEffective"
+                      Content="Copy effective settings"
+                      ToolTip.Tip="Copy effective settings" />
+              <TextBlock x:Name="CopyStatus" Classes="hint" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+    <Border Grid.Row="2"
+            Padding="20,12"
+            Background="{DynamicResource XgSurfaceBrush}"
+            BorderBrush="{DynamicResource XgBorderBrush}"
+            BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <TextBlock Text="Save settings to apply these changes."
+                   Classes="hint"
+                   VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="ghost" Content="Cancel" Click="OnCancel" IsCancel="True"
+                ToolTip.Tip="Cancel" />
+        <Button Grid.Column="2" Content="Apply" Click="OnApply" IsDefault="True"
+                ToolTip.Tip="Apply the value" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

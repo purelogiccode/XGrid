@@ -432,8 +432,11 @@ public sealed class EmulatorSettingsTests
         settings.Normalize();
 
         TitleOverride row = Assert.Single(settings.TitleOverrides).Value;
-        Assert.Equal(GraphicsSettings.RendererVulkan, row.Renderer);
-        Assert.Equal(GraphicsSettings.FilterNearest, row.Filtering);
+        Assert.Null(row.Renderer);
+        Assert.Null(row.Filtering);
+        Assert.NotNull(row.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, row.Graphics.Renderer);
+        Assert.Equal(GraphicsSettings.FilterNearest, row.Graphics.Filtering);
         Assert.Equal("crt", row.Filter);
     }
 

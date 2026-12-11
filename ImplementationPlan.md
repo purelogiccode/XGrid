@@ -1706,23 +1706,28 @@ single local patch can be toggled without editing or renaming files.
 
 #### 8.12.3 Per-game tuning
 
-- [ ] Expand `TitleOverride` from the four current fields to a nullable delta
+- [x] Expand `TitleOverride` from the four current fields to a nullable delta
       over global settings; keep the old fields as shortcuts and migrate.
-- [ ] Add per-field inherit/override/reset, validation against the selected core
+- [x] Add per-field inherit/override/reset, validation against the selected core
       and an effective-settings summary.
-- [ ] Add **Compare with global**, **Reset all overrides** and **Copy effective
+- [x] Add **Compare with global**, **Reset all overrides** and **Copy effective
       settings**.
-- [ ] Add per-title input profiles: bindings, dead zones, trigger threshold,
+- [x] Add per-title input profiles: bindings, dead zones, trigger threshold,
       inversion, swap and player-to-port assignment.
-- [ ] Add an input test/visualizer panel: buttons, sticks, triggers, rumble,
+- [x] Add an input test/visualizer panel: buttons, sticks, triggers, rumble,
       active slot and backend.
-- [ ] Add tests for migration, inheritance, invalid values, profile switch and
+- [x] Add tests for migration, inheritance, invalid values, profile switch and
       input display.
-- [ ] Update Settings > Titles/Input docs and the wiki.
+- [x] Update Settings > Titles/Input docs and the wiki.
 
-**Files.** `Models/TitleOverride.cs`, `Models/InputSettings.cs`,
-`ViewModels/SettingsViewModel.cs`, `Views/SettingsView.axaml`,
-`Services/InputMapping.cs`, `ViewModels/MainWindowViewModel.cs`
+**Files.** `Models/TitleOverride.cs`, new `Models/TitleGraphicsOverride.cs`,
+`Models/TitleOverrideDescription.cs`, `Models/InputPreview.cs`,
+`Models/InputTestSnapshot.cs`, `Models/InputSettings.cs`,
+`ViewModels/SettingsViewModel.cs`, new `ViewModels/TitleFieldRow.cs`,
+`ViewModels/TitleInputEditorViewModel.cs`, `ViewModels/TitleTuningViewModel.cs`,
+`ViewModels/InputTestViewModel.cs`, `Views/SettingsView.axaml`,
+new `Views/TitleTuningWindow.axaml`, `Services/InputMapping.cs`,
+`ViewModels/MainWindowViewModel.cs`
 
 **Done when.** A title can carry its own renderer/AV/input profile without
 changing global settings, and the effective config is explainable.
@@ -1831,7 +1836,7 @@ renderer.
 
 1. [x] 8.12.1 library management pack.
 2. [ ] 8.12.2 state and patch management.
-3. [ ] 8.12.3 per-game tuning.
+3. [x] 8.12.3 per-game tuning.
 4. [ ] 8.12.4 comfort and integrations.
 5. [ ] 8.12.5 diagnostics refinements.
 6. [ ] 8.12.6 measured performance work.
