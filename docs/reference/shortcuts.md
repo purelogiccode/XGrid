@@ -41,6 +41,22 @@ game window after it changes the mode.
 | No game, other page | Leave fullscreen | - | - |
 | Console cannot pause | Leave fullscreen | Stop the game and show the library | Close XGrid |
 
+## Library
+
+| Shortcut | Action |
+| --- | --- |
+| `Enter` | Launch or resume the selected game |
+| Arrow keys | Move the selection through the grid or list |
+| `Home` / `End` | Jump to the first or last visible game |
+| `Shift+F10` or the Menu key | Open the selected game's context menu |
+| `Ctrl`-click | Add or remove a game from the multi-selection |
+| `Esc` | Close the context menu, dialog or panel |
+
+The focused card keeps a visible accent ring. The context menu is the keyboard
+path to covers, notes, collection membership, flags, save states, shader-cache
+cleanup and shortcut creation; every entry also has a tooltip and an accessible
+label.
+
 ## Default player-1 controls
 
 | Xbox control | Keyboard |

@@ -1589,52 +1589,57 @@ candidates keep their own priority.
 
 #### 8.12.1 Library management pack (first)
 
-- [ ] Add a versioned library-state schema for collections, notes,
+- [x] Add a versioned library-state schema for collections, notes,
       hidden/completed/broken flags, custom titles and custom cover mappings;
       decide `settings.json` versus `library-state.json`, add migration and a
       corrupt-file fallback.
-- [ ] Add a context menu to the grid and list rows: Launch/Resume, Set cover,
+- [x] Add a context menu to the grid and list rows: Launch/Resume, Set cover,
       Rename, Notes, Hide, Open folder, Copy title ID, Copy path, Reset play
       time, Per-title settings, Save states, Manage patches and Clear shader
       cache.
-- [ ] Add the menu-opening handler that selects the clicked card and keeps
+- [x] Add the menu-opening handler that selects the clicked card and keeps
       keyboard invocation (`Shift+F10` or the Menu key).
-- [ ] Add a game info panel/dialog with title, path, format, size, disc count,
+- [x] Add a game info panel/dialog with title, path, format, size, disc count,
       title ID, XBE version, region, publisher, developer, genre, year, players,
       play time, last played, notes, cover provenance and render-test state.
-- [ ] Add custom cover import/remove; copy into the covers folder as
+- [x] Add custom cover import/remove; copy into the covers folder as
       `<titleId>.png` or a documented namespace; never modify the game image.
-- [ ] Add user collections: create, rename, delete, reorder, add/remove game,
+- [x] Add user collections: create, rename, delete, reorder, add/remove game,
       collection filter and an uncategorized view.
-- [ ] Add hidden/completed/broken flags with filters and a **Show hidden**
+- [x] Add hidden/completed/broken flags with filters and a **Show hidden**
       option.
-- [ ] Add per-game notes and a custom display title with reset actions.
-- [ ] Add multi-select and batch actions: add to collection, hide, reset play
+- [x] Add per-game notes and a custom display title with reset actions.
+- [x] Add multi-select and batch actions: add to collection, hide, reset play
       time, clear shader cache, copy title IDs.
-- [ ] Expand filters/sorts: format, region, collection, hidden/completed, last
+- [x] Expand filters/sorts: format, region, collection, hidden/completed, last
       played, date added and size.
-- [ ] Add **Create desktop shortcut** and **Create Start-menu shortcut** using
+- [x] Add **Create desktop shortcut** and **Create Start-menu shortcut** using
       the existing CLI launch arguments; quote paths and verify spaces,
       non-ASCII and `--fullscreen`.
-- [ ] Add a render-test badge from `docs/compatibility.json` or a hosted
+- [x] Add a render-test badge from `docs/compatibility.json` or a hosted
       equivalent, with a hover screenshot and an explicit "render smoke test,
       not playability" label.
-- [ ] Add keyboard focus/navigation polish: `Enter` launches, arrows move,
+- [x] Add keyboard focus/navigation polish: `Enter` launches, arrows move,
       `Home`/`End`, visible focus rings and accessible names for icon buttons.
-- [ ] Add optional lazy hover previews (render-test screenshot or a custom
+- [x] Add optional lazy hover previews (render-test screenshot or a custom
       image) with a disable switch.
-- [ ] Add tests for state migration, missing games, custom covers, collection
+- [x] Add tests for state migration, missing games, custom covers, collection
       rename/delete, filters, shortcut quoting, render-data matching and
       keyboard navigation.
-- [ ] Update `docs/guides/library.md`, `docs/reference/shortcuts.md`,
+- [x] Update `docs/guides/library.md`, `docs/reference/shortcuts.md`,
       `docs/reference/data-folders.md`, `docs/guides/accessibility.md` and the
       matching wiki pages.
 
 **Files.** `Views/LibraryView.axaml`, `Views/LibraryView.axaml.cs`,
 `ViewModels/LibraryViewModel.cs`, `ViewModels/GameListItem.cs`,
+`ViewModels/LibraryQuery.cs`, `ViewModels/LibraryKeyboard.cs`,
+`Models/LibraryState.cs`, `Models/RenderTestResult.cs`,
 `Models/EmulatorSettings.cs`, `Services/GameLibraryService.cs`,
+`Services/LibraryStateStore.cs`, `Services/CustomCoverStore.cs`,
+`Services/RenderTestCatalog.cs`, `Services/ShortcutService.cs`,
 `Services/LibraryCache.cs`, `Services/CoverArtCache.cs`,
-`Services/FolderLauncher.cs`
+`Services/FolderLauncher.cs`, `Views/GameInfoWindow.axaml`,
+`Views/TextPromptWindow.axaml`, `Views/ConfirmWindow.axaml`
 
 **Done when.** A user can curate and inspect the library without launching a game
 or touching the image, and all state survives a restart.

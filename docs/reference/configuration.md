@@ -179,6 +179,7 @@ The shell writes indented JSON. The main fields are:
 | `LibraryGridView` | `true` for tiles, `false` for the detailed list. |
 | `LibraryIconSize` | Tile width in pixels (128–384). |
 | `LibraryPlatformFilter` | `0` all platforms, `1` Xbox only, `2` Chihiro only. |
+| `LibraryHoverPreviews` | `true` to show the lazy render-test or custom-cover preview when a card is hovered. |
 | `LibraryFavorites` | Favorite keys: `title:XXXXXXXX` or image path. |
 | `LibraryPlayState` | Accumulated seconds, last-played UTC time and launch count per key. |
 | `LibraryTitleIds` | Cached XBE title IDs keyed by image path, populated on launch. |
@@ -189,6 +190,11 @@ The shell writes indented JSON. The main fields are:
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
+
+Collections, notes, hidden/completed/broken flags, custom titles, custom cover
+paths, date added and the saved library filters are stored separately in
+`library-state.json`; that file has its own schema version and corrupt-file
+backup. See [Data folders](data-folders.md).
 
 Invalid values are repaired on load: RAM is 64, 128 or 256, scale is 1–8, unknown
 renderers fall back to OpenGL, unknown filters fall back to nearest, and empty

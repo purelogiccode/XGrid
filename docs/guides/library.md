@@ -62,10 +62,15 @@ The Library header contains:
   (cue/bin, CHD, ZIP, XBOXOG ISO) launch from **File → Open Chihiro GD-ROM...**
   and cache a prepared image.
 - **Search games…** filters as you type by title, path, format, title ID, region,
-  year, publisher, developer, genre and description.
-- **All games / Favorites / Played / Unplayed** filters the collection.
-- **Title / Recently played / Most played / Release year / Publisher** sorts it.
-  Recently played and Most played use the play time XGrid records.
+  year, publisher, developer, genre, description and notes.
+- **All games / Favorites / Played / Unplayed / Completed / Broken / Hidden**
+  filters the collection. Hidden games stay out of every normal filter until
+  **Show hidden** is enabled or the **Hidden** filter is selected.
+- **Title / Recently played / Most played / Release year / Publisher / Format /
+  Region / Date added / Size** sorts it. Recently played and Date added are
+  newest first; Size is largest first.
+- **Collection** filters to all games, uncategorized games or one user
+  collection. **Format** and **Region** narrow the list further.
 - **Icon size** changes the tile size from 128 to 384 pixels.
 
 The main toolbar's **List** and **Grid** buttons switch between the cover grid
@@ -78,9 +83,82 @@ Cards are loaded in pages and covers are decoded only for the cards in view, so
 a large collection does not decode every cover at startup.
 
 Double-click a card, or select it and press `Enter`, to launch. A single click
-only selects it. The chosen view, platform filter and icon size are saved in
-`settings.json`. Stopping the console returns to the Library automatically;
-**Return to game** in the Library header goes back to a running title.
+only selects it. The chosen view, platform filter, curation filters, icon size
+and hover-preview switch are saved. Stopping the console returns to the Library
+automatically; **Return to game** in the Library header goes back to a running
+title.
+
+## Selection, context menu and batch actions
+
+- Right-click a card or row, or select it and press `Shift+F10` or the Menu key,
+  to open the game menu. The click selects the card first.
+- `Enter` launches the selected game. Arrow keys, `Home` and `End` move through
+  the grid or list. The focused card keeps a visible accent ring.
+- `Ctrl`-click (and `Shift`-click where the platform supports it) selects several
+  games. When two or more are selected, the batch bar appears above the list.
+- The game menu contains: **Launch / Resume**, **Game info…**, **Set cover…**,
+  **Remove custom cover**, **Rename…**, **Notes…**, **Collections**,
+  **Mark completed**, **Mark broken**, **Hide from library**, **Open folder**,
+  **Copy title ID**, **Copy path**, **Reset play time**, **Per-title settings**,
+  **Save states** (slots 1-4), **Manage patches**, **Clear shader cache**,
+  **Create desktop shortcut** and **Create Start-menu shortcut**.
+- Batch actions add the selection to a collection, hide it, reset play time,
+  clear each title's shader cache or copy the resolved title IDs.
+
+## Game information panel
+
+**Game info…** opens a read-only panel with the title, custom title, path,
+folder, format, size, disc count, title ID, XBE version, certificate region,
+regions from the file name, publisher, developer, genre, year, players, play
+time, last played, date added, notes, cover provenance and render-test state.
+It never opens the game image for writing.
+
+## Notes, custom titles and flags
+
+- **Rename…** sets a display title. Leave the field empty to restore the scanned
+  title. The image file is not renamed.
+- **Notes…** stores free-form notes for the title.
+- **Mark completed**, **Mark broken** and **Hide from library** toggle the three
+  curation flags. The **Completed**, **Broken** and **Hidden** filters show each
+  group; **Show hidden** includes hidden games in the other filters.
+- The **Game info** panel and the card tooltip show the flags and notes.
+
+## Collections
+
+- **New** creates a collection from the curation bar. **Rename** and **Delete**
+  act on the collection selected in the **Collection** box; deleting a
+  collection keeps the games, notes and play time.
+- The arrow buttons reorder collections. The order is saved.
+- **Add to collection** in the game menu adds the selected game (or the whole
+  batch selection) to a collection.
+- **Uncategorized** shows games that belong to no collection. A game may belong
+  to several collections.
+
+## Library state
+
+Curation state is stored in `library-state.json`, not `settings.json`:
+collections, notes, hidden/completed/broken flags, custom titles, imported cover
+paths, date added and the saved filters. Favorites and play statistics stay in
+`settings.json` so an older XGrid still understands them. The file has a schema
+version; a missing version is migrated in place, a newer schema or corrupt JSON
+is backed up as `library-state.json.newer` or `.bak` and an empty state is used.
+Entries for games that disappear from the folders are kept, so moving a drive
+back restores the notes and flags.
+
+## Shortcuts and render-test badges
+
+- **Create desktop shortcut** and **Create Start-menu shortcut** write a Windows
+  `.lnk` that runs `XGrid --disc "<path>" --fullscreen` (Linux writes a
+  `.desktop` file; macOS writes a desktop `.command` script). The path is
+  quoted, so spaces and non-ASCII names work. The game image is only referenced.
+- When `docs/compatibility.json` (or a cached copy from the published gallery) is
+  available, a **Render OK** badge marks a title whose render smoke test
+  produced a frame. The badge tooltip says **render smoke test, not
+  playability**. The catalog is matched by title ID first, then image file name,
+  then display name.
+- **Hover previews** shows the render-test screenshot (or the imported custom
+  cover) over a card after a short pointer hover. The image is decoded only when
+  the card is first hovered. Disable it in the curation bar or Settings.
 
 ## Favorites and play time
 
@@ -152,6 +230,15 @@ year from the image file name break ties. Annotation stripping ignores `(USA)`,
 `(Europe)`, `(En,Fr,De)`, `[!]`, `(Rev 1)` and similar groups.
 
 PNG, JPEG, WebP and BMP are supported.
+
+### Custom covers
+
+**Set cover…** in the game menu copies the chosen image into
+`<covers>/xgrid-custom/` as `<titleId>.<ext>` when the XBE title ID is known, or
+`xgrid-<hash>.<ext>` for a title without a certificate ID. **Remove custom
+cover** deletes only that managed file and restores the matched cover. The
+imported image is decoded from the managed folder; the game image is never
+modified or touched.
 
 ### Online covers
 

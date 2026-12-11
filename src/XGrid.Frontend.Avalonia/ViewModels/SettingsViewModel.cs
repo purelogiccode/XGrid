@@ -1454,6 +1454,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _autoDownloadCovers = true;
 
     [ObservableProperty]
+    private bool _libraryHoverPreviews = true;
+
+    [ObservableProperty]
     private string _coverCatalogUrl = CoverDefaults.CatalogUrl;
 
     [ObservableProperty]
@@ -1826,6 +1829,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         ChihiroCoverDirectory = settings.Covers.ChihiroDirectory;
         UseOnlineCovers = settings.Covers.UseOnline;
         AutoDownloadCovers = settings.Covers.AutoDownload;
+        LibraryHoverPreviews = settings.LibraryHoverPreviews;
         CoverCatalogUrl = settings.Covers.CatalogUrl;
         CoverFuzzyMatching = settings.Covers.FuzzyMatching;
         CoverStripAnnotations = settings.Covers.StripAnnotations;
@@ -1942,6 +1946,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             Language = SelectedLanguage?.Key ?? Localizer.SystemLocale,
             MemoryCards = [.. Shell.Config.MemoryCards],
             LibraryFolders = [.. LibraryFolders.Select(item => item.Path)],
+            LibraryHoverPreviews = LibraryHoverPreviews,
             Covers = BuildCoverSettings(),
         };
         CopyDonationState(next, Shell.Config);
@@ -2640,6 +2645,34 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(CapturingBinding));
         OnPropertyChanged(nameof(IsCapturingKey));
         return true;
+    }
+
+    /// <summary>Adds or selects the per-title override row for a library game.</summary>
+    /// <param name="game">Library entry to configure.</param>
+    public void OpenTitleSettings(GameEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        game.ResolveTitleId(Shell.TryProbeGameIdentity);
+        string key = game.HasDistinctTitleId
+            ? EmulatorSettings.TitleIdKey(game.TitleId)
+            : EmulatorSettings.NormalizeTitleKey(game.Path);
+        key = EmulatorSettings.CanonicalTitleKey(key);
+        bool exists = TitleOverrides.Any(item => string.Equals(
+            EmulatorSettings.CanonicalTitleKey(item.Path),
+            key,
+            StringComparison.OrdinalIgnoreCase));
+        if (!exists)
+        {
+            TitleOverrides.Add(new TitleOverrideItem(
+                key,
+                new TitleOverride { RamMb = RamMb },
+                RemoveTitleOverride,
+                OfferableRenderers(),
+                game.Title));
+            Shell.ShowToast("Per-title override row added.");
+        }
+
+        Shell.NavigateTo(PageKind.Settings);
     }
 
     /// <summary>Public command: adds a per-title override for a disc or XBE image.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -18,6 +19,15 @@ public enum LibraryFilter
 
     /// <summary>Show games that have never been played.</summary>
     Unplayed,
+
+    /// <summary>Show games marked completed.</summary>
+    Completed,
+
+    /// <summary>Show games marked broken.</summary>
+    Broken,
+
+    /// <summary>Show hidden games only.</summary>
+    Hidden,
 }
 
 /// <summary>Machine platform filter shown above the game list.</summary>
@@ -50,6 +60,37 @@ public enum LibrarySort
 
     /// <summary>Sort by publisher, then title.</summary>
     Publisher,
+
+    /// <summary>Sort by container format, then title.</summary>
+    Format,
+
+    /// <summary>Sort by region annotation, then title.</summary>
+    Region,
+
+    /// <summary>Sort by the date the game first appeared in the library.</summary>
+    DateAdded,
+
+    /// <summary>Sort by image size, largest first.</summary>
+    Size,
+}
+
+/// <summary>Optional curation filters applied after search and collection.</summary>
+public sealed class LibraryQueryOptions
+{
+    /// <summary>Gets or sets a value indicating whether hidden games are shown.</summary>
+    public bool ShowHidden { get; init; }
+
+    /// <summary>Gets or sets the collection id to show, or null/empty for all.</summary>
+    public string? CollectionId { get; init; }
+
+    /// <summary>Gets or sets a value indicating whether only uncategorized games are shown.</summary>
+    public bool UncategorizedOnly { get; init; }
+
+    /// <summary>Gets or sets the required container format, or null for all formats.</summary>
+    public GameFormat? Format { get; init; }
+
+    /// <summary>Gets or sets the required region label, or empty for all regions.</summary>
+    public string Region { get; init; } = string.Empty;
 }
 
 /// <summary>Search, filter and sort rules shared by the library page and tests.</summary>
@@ -67,8 +108,29 @@ public static class LibraryQuery
         LibraryFilter filter,
         LibraryPlatform platform = LibraryPlatform.All)
     {
+        return Matches(item, query, filter, platform, options: null);
+    }
+
+    /// <summary>Returns whether an item matches every active library filter.</summary>
+    /// <param name="item">Library item.</param>
+    /// <param name="query">Search text; empty matches everything.</param>
+    /// <param name="filter">Collection filter.</param>
+    /// <param name="platform">Machine platform filter.</param>
+    /// <param name="options">Curation filters, or null for the defaults.</param>
+    /// <returns><see langword="true"/> when the item should be visible.</returns>
+    public static bool Matches(
+        GameListItem item,
+        string? query,
+        LibraryFilter filter,
+        LibraryPlatform platform,
+        LibraryQueryOptions? options)
+    {
         ArgumentNullException.ThrowIfNull(item);
-        if (!MatchesFilter(item, filter) || !MatchesPlatform(item, platform))
+        if (!MatchesFilter(item, filter, options)
+            || !MatchesPlatform(item, platform)
+            || !MatchesCollection(item, options)
+            || !MatchesFormat(item, options)
+            || !MatchesRegion(item, options))
         {
             return false;
         }
@@ -80,6 +142,7 @@ public static class LibraryQuery
 
         string text = query.Trim();
         return Contains(item.Title, text)
+               || Contains(item.BaseTitle, text)
                || Contains(item.Path, text)
                || Contains(item.Folder, text)
                || Contains(item.FormatText, text)
@@ -90,7 +153,8 @@ public static class LibraryQuery
                || Contains(item.Genre, text)
                || Contains(item.Regions, text)
                || Contains(item.Year, text)
-               || Contains(item.Description, text);
+               || Contains(item.Description, text)
+               || Contains(item.Notes, text);
     }
 
     /// <summary>Compares two items for the requested sort order.</summary>
@@ -116,6 +180,18 @@ public static class LibraryQuery
             LibrarySort.Publisher => CompareText(left.Publisher, right.Publisher) is var publisherOrder and not 0
                 ? publisherOrder
                 : CompareTitles(left, right),
+            LibrarySort.Format => CompareText(left.FormatText, right.FormatText) is var formatOrder and not 0
+                ? formatOrder
+                : CompareTitles(left, right),
+            LibrarySort.Region => CompareText(left.Regions, right.Regions) is var regionOrder and not 0
+                ? regionOrder
+                : CompareTitles(left, right),
+            LibrarySort.DateAdded => CompareDateAdded(left, right) is var addedOrder and not 0
+                ? addedOrder
+                : CompareTitles(left, right),
+            LibrarySort.Size => right.SizeBytes.CompareTo(left.SizeBytes) is var sizeOrder and not 0
+                ? sizeOrder
+                : CompareTitles(left, right),
             _ => CompareTitles(left, right),
         };
     }
@@ -126,19 +202,21 @@ public static class LibraryQuery
     /// <param name="filter">Collection filter.</param>
     /// <param name="sort">Sort order.</param>
     /// <param name="platform">Machine platform filter.</param>
+    /// <param name="options">Curation filters, or null for the defaults.</param>
     /// <returns>A new, sorted list.</returns>
     public static List<GameListItem> Apply(
         IEnumerable<GameListItem> items,
         string? query,
         LibraryFilter filter,
         LibrarySort sort,
-        LibraryPlatform platform = LibraryPlatform.All)
+        LibraryPlatform platform = LibraryPlatform.All,
+        LibraryQueryOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         var result = new List<GameListItem>();
         foreach (GameListItem item in items)
         {
-            if (Matches(item, query, filter, platform))
+            if (Matches(item, query, filter, platform, options))
             {
                 result.Add(item);
             }
@@ -148,14 +226,77 @@ public static class LibraryQuery
         return result;
     }
 
-    private static bool MatchesFilter(GameListItem item, LibraryFilter filter)
+    private static bool MatchesFilter(
+        GameListItem item,
+        LibraryFilter filter,
+        LibraryQueryOptions? options)
     {
+        if (filter == LibraryFilter.Hidden)
+        {
+            return item.IsHidden;
+        }
+
+        if (item.IsHidden && options?.ShowHidden != true)
+        {
+            return false;
+        }
+
         return filter switch
         {
             LibraryFilter.Favorites => item.IsFavorite,
             LibraryFilter.Played => item.PlaytimeSeconds > 0 || item.LastPlayedUtc is not null,
             LibraryFilter.Unplayed => item.PlaytimeSeconds <= 0 && item.LastPlayedUtc is null,
+            LibraryFilter.Completed => item.IsCompleted,
+            LibraryFilter.Broken => item.IsBroken,
             _ => true,
+        };
+    }
+
+    private static bool MatchesCollection(GameListItem item, LibraryQueryOptions? options)
+    {
+        if (options is null)
+        {
+            return true;
+        }
+
+        if (options.UncategorizedOnly)
+        {
+            return item.IsUncategorized;
+        }
+
+        return string.IsNullOrWhiteSpace(options.CollectionId)
+               || item.IsInCollection(options.CollectionId);
+    }
+
+    private static bool MatchesFormat(GameListItem item, LibraryQueryOptions? options)
+    {
+        return options?.Format is not { } format || item.Game.Format == format;
+    }
+
+    private static bool MatchesRegion(GameListItem item, LibraryQueryOptions? options)
+    {
+        string region = options?.Region.Trim() ?? string.Empty;
+        if (region.Length == 0)
+        {
+            return true;
+        }
+
+        string regions = item.Regions + " " + item.CertificateRegionText;
+        if (string.Equals(region, "Other", StringComparison.OrdinalIgnoreCase))
+        {
+            return item.Regions.Length > 0
+                   && !Contains(regions, "USA")
+                   && !Contains(regions, "Europe")
+                   && !Contains(regions, "Japan");
+        }
+
+        return region switch
+        {
+            "USA" => Contains(regions, "USA") || Contains(regions, "NTSC-U")
+                     || Contains(regions, "North America"),
+            "Europe" => Contains(regions, "Europe") || Contains(regions, "PAL"),
+            "Japan" => Contains(regions, "Japan") || Contains(regions, "NTSC-J"),
+            _ => Contains(regions, region),
         };
     }
 
@@ -187,19 +328,27 @@ public static class LibraryQuery
 
     private static int CompareRecentlyPlayed(GameListItem left, GameListItem right)
     {
-        DateTime? leftDate = left.LastPlayedUtc;
-        DateTime? rightDate = right.LastPlayedUtc;
-        if (leftDate is null && rightDate is null)
+        return CompareDatesDescending(left.LastPlayedUtc, right.LastPlayedUtc);
+    }
+
+    private static int CompareDateAdded(GameListItem left, GameListItem right)
+    {
+        return CompareDatesDescending(left.DateAddedUtc, right.DateAddedUtc);
+    }
+
+    private static int CompareDatesDescending(DateTime? left, DateTime? right)
+    {
+        if (left is null && right is null)
         {
             return 0;
         }
 
-        if (leftDate is null)
+        if (left is null)
         {
             return 1;
         }
 
-        return rightDate is null ? -1 : rightDate.Value.CompareTo(leftDate.Value);
+        return right is null ? -1 : right.Value.CompareTo(left.Value);
     }
 
     private static int CompareYears(string left, string right)

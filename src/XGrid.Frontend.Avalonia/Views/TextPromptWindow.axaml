@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="XGrid.Frontend.Avalonia.Views.TextPromptWindow"
+        Title="XGrid"
+        Width="560"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource XgBackgroundBrush}">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock x:Name="PromptText" Classes="label" TextWrapping="Wrap" />
+    <TextBox x:Name="ValueBox"
+             MinHeight="34"
+             MaxLength="4096"
+             ToolTip.Tip="Enter the new value; the game image is never changed" />
+    <TextBlock x:Name="HintText"
+               Classes="hint"
+               TextWrapping="Wrap"
+               IsVisible="False" />
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+      <TextBlock Classes="hint"
+                 VerticalAlignment="Center"
+                 Text="Library metadata is stored in library-state.json."
+                 TextWrapping="Wrap" />
+      <Button Grid.Column="1" Classes="ghost" Content="Cancel" Click="OnCancel" IsCancel="True"
+              ToolTip.Tip="Close without saving" />
+      <Button Grid.Column="2" Classes="primary" Content="Save" Click="OnSave" IsDefault="True"
+              ToolTip.Tip="Apply the value" />
+    </Grid>
+  </StackPanel>
+</Window>

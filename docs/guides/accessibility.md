@@ -41,6 +41,18 @@ handler ignores input while a text control has focus.
 - `Tab` / `Shift+Tab` move through the current page in visual order.
 - `Enter` activates the focused button; `Space` also activates it when a game is
   not running (while running, Space is fast-forward). `Esc` closes dialogs.
+- In the Library, `Enter` launches the selected game, arrow keys move through
+  the grid or list, `Home` / `End` jump to the first or last game, and
+  `Shift+F10` or the Menu key opens the game context menu. The focused card has
+  a visible accent ring.
+- The Library supports multi-selection with `Ctrl`-click. The batch bar appears
+  above the list and its buttons have text labels and tooltips.
+- Every icon-only library control (favorite star, collection reorder arrows)
+  carries an accessible name in addition to its tooltip.
+- **Hover previews** is only a pointer aid: the card tooltip, the game info
+  panel and the context menu expose the same information from the keyboard.
+  Turn the preview switch off under **Settings → Library** or in the library
+  curation bar.
 - Menus are reachable with `Alt` and the arrow keys.
 - The first-run wizard, donation dialog and update prompt are modal, so focus
   stays inside them until they are closed.

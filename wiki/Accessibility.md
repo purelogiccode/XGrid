@@ -29,6 +29,14 @@ control to read what it does.
 - `Tab` / `Shift+Tab` move through the page.
 - `Enter` activates; `Space` activates when a game is not running (while running
   it is fast-forward). `Esc` closes dialogs.
+- In the Library, `Enter` launches the selected game, arrow keys move through the
+  grid or list, `Home` / `End` jump to the ends, and `Shift+F10` or the Menu key
+  opens the game menu. The focused card has an accent ring.
+- The Library supports `Ctrl`-click multi-selection; the batch bar uses labelled
+  buttons. Icon-only controls have accessible names.
+- **Hover previews** is optional and pointer-only; the same information is in
+  the card tooltip, game info panel and context menu. Disable it in Settings or
+  the library curation bar.
 - Menus support `Alt` and the arrow keys.
 - Modal dialogs keep focus until closed.
 

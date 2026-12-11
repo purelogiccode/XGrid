@@ -3,28 +3,40 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Views;
 using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
-/// <summary>Library page: scans folders, matches cover art, and launches games.</summary>
+/// <summary>Library page: scans folders, matches cover art, curates the list and launches games.</summary>
 public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageViewModel(shell), IDisposable
 {
     /// <summary>How many cards or rows to add to the visible list at a time.</summary>
     private const int LibraryPageSize = 80;
 
+    /// <summary>Sentinel id for the uncategorized collection filter.</summary>
+    private const string UncategorizedId = "__uncategorized";
+
     private readonly List<GameListItem> _all = [];
     private readonly List<GameListItem> _visible = [];
     private readonly CoverArtCache _covers = new();
     private readonly LibraryCache _cache = new();
+    private readonly LibraryStateStore _libraryState = new();
+    private readonly List<GameListItem> _selected = [];
     private int _loadedCount;
+    private bool _loadingView;
+    private bool _stateProblemLogged;
+    private bool _hostedCatalogRefreshTried;
+    private RenderTestCatalog _renderTests = RenderTestCatalog.Empty;
 
     private CancellationTokenSource? _scanCts;
     private CancellationTokenSource? _iconSaveCts;
@@ -45,6 +57,21 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     [ObservableProperty]
     private int _sortIndex;
+
+    [ObservableProperty]
+    private int _collectionFilterIndex;
+
+    [ObservableProperty]
+    private int _formatFilterIndex;
+
+    [ObservableProperty]
+    private int _regionFilterIndex;
+
+    [ObservableProperty]
+    private bool _showHidden;
+
+    [ObservableProperty]
+    private GameSet? _batchCollection;
 
     [ObservableProperty]
     private double _iconSize = Math.Clamp(shell.Config.LibraryIconSize, 128, 384);
@@ -71,6 +98,66 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     /// <summary>Gets the currently visible games.</summary>
     public ObservableCollection<GameListItem> Games { get; } = [];
+
+    /// <summary>Gets the games selected for batch actions.</summary>
+    public ObservableCollection<GameListItem> SelectedGames { get; } = [];
+
+    /// <summary>Gets the collection filter choices: all, uncategorized and user collections.</summary>
+    public ObservableCollection<LibraryCollectionChoice> CollectionChoices { get; } = [];
+
+    /// <summary>Gets the user collections in display order.</summary>
+    public ObservableCollection<GameSet> Collections { get; } = [];
+
+    /// <summary>Gets a value indicating whether at least one user collection exists.</summary>
+    public bool HasCollections => Collections.Count > 0;
+
+    /// <summary>Gets a value indicating whether a single game is selected.</summary>
+    public bool HasSelectedGame => SelectedGame is not null;
+
+    /// <summary>Gets a value indicating whether more than one game is selected.</summary>
+    public bool HasMultiSelection => SelectedGames.Count > 1;
+
+    /// <summary>Gets a value indicating whether the current filter is a user collection.</summary>
+    public bool HasCurrentCollection => CurrentCollection is not null;
+
+    /// <summary>Gets the collection selected in the filter, or null for all/uncategorized.</summary>
+    public GameSet? CurrentCollection =>
+        CollectionFilterIndex >= 2 && CollectionFilterIndex < CollectionChoices.Count
+            ? _libraryState.State.FindCollection(CollectionChoices[CollectionFilterIndex].Id)
+            : null;
+
+    /// <summary>Gets the batch selection label.</summary>
+    public string SelectionText => SelectedGames.Count switch
+    {
+        0 => string.Empty,
+        1 => "1 selected",
+        _ => SelectedGames.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " selected",
+    };
+
+    /// <summary>Gets a value indicating whether the batch action bar should be visible.</summary>
+    public bool ShowBatchActions => SelectedGames.Count > 1;
+
+    /// <summary>Gets or sets a value indicating whether card hover previews are enabled.</summary>
+    public bool HoverPreviews
+    {
+        get => Shell.Config.LibraryHoverPreviews;
+        set
+        {
+            if (Shell.Config.LibraryHoverPreviews == value)
+            {
+                return;
+            }
+
+            Shell.Config.LibraryHoverPreviews = value;
+            foreach (GameListItem item in _all)
+            {
+                item.SetHoverPreviews(value);
+            }
+
+            Shell.SaveLibraryState();
+            OnPropertyChanged();
+        }
+    }
 
     /// <summary>Gets a value indicating whether the detailed row list is shown.</summary>
     public bool IsListView => !IsGridView;
@@ -161,6 +248,10 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             NotifyViewState();
             return;
         }
+
+        LogStateProblem();
+        LoadSavedView();
+        await EnsureRenderCatalogAsync(cts.Token).ConfigureAwait(true);
 
         IsScanning = true;
         StatusText = Localizer.Translate(
@@ -367,6 +458,21 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         SelectedGame?.LaunchCommand.Execute(null);
     }
 
+    /// <summary>Public command: shows the full information panel for the selected game.</summary>
+    [RelayCommand]
+    private async Task ShowGameInfoAsync()
+    {
+        GameListItem? item = SelectedGame;
+        Window? owner = Shell.Dialogs.Window;
+        if (item is null || owner is null)
+        {
+            return;
+        }
+
+        var window = new GameInfoWindow(item);
+        await window.ShowDialog(owner).ConfigureAwait(true);
+    }
+
     /// <summary>Public command: returns to the running game or focuses its window.</summary>
     [RelayCommand]
     private void ShowGame()
@@ -403,6 +509,15 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             item.Game.SetTitleId(game.TitleId);
         }
 
+        _libraryState.State.MigrateGameKey(pathKey, key);
+        LibraryGameState curation = _libraryState.State.EnsureGame(key, DateTime.UtcNow);
+        if (item is not null)
+        {
+            item.ApplyLibraryState(curation);
+            ApplyCollectionsToItem(item);
+        }
+
+        SaveLibraryStateFile();
         item?.NotifyIdentityResolved();
         item?.SetFavorite(IsFavorite(key));
         item?.SetPlayState(record);
@@ -484,12 +599,18 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnFilterIndexChanged(int value)
     {
-        if (value is < 0 or > 3)
+        if (_loadingView)
+        {
+            return;
+        }
+
+        if (value is < 0 or > 6)
         {
             FilterIndex = 0;
             return;
         }
 
+        PersistViewState();
         ApplyView();
     }
 
@@ -510,13 +631,99 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnSortIndexChanged(int value)
     {
-        if (value is < 0 or > 4)
+        if (_loadingView)
+        {
+            return;
+        }
+
+        if (value is < 0 or > 8)
         {
             SortIndex = 0;
             return;
         }
 
+        PersistViewState();
         ApplyView();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnCollectionFilterIndexChanged(int value)
+    {
+        if (_loadingView)
+        {
+            return;
+        }
+
+        if (value < 0 || value >= CollectionChoices.Count)
+        {
+            CollectionFilterIndex = 0;
+            return;
+        }
+
+        PersistViewState();
+        OnPropertyChanged(nameof(HasCurrentCollection));
+        ApplyView();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnFormatFilterIndexChanged(int value)
+    {
+        if (_loadingView)
+        {
+            return;
+        }
+
+        if (value is < 0 or > 7)
+        {
+            FormatFilterIndex = 0;
+            return;
+        }
+
+        PersistViewState();
+        ApplyView();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnRegionFilterIndexChanged(int value)
+    {
+        if (_loadingView)
+        {
+            return;
+        }
+
+        if (value is < 0 or > 4)
+        {
+            RegionFilterIndex = 0;
+            return;
+        }
+
+        PersistViewState();
+        ApplyView();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnShowHiddenChanged(bool value)
+    {
+        if (_loadingView)
+        {
+            return;
+        }
+
+        PersistViewState();
+        ApplyView();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnSelectedGameChanged(GameListItem? value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(HasSelectedGame));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnBatchCollectionChanged(GameSet? value)
+    {
+        _ = value;
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -544,6 +751,8 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         OnPropertyChanged(nameof(IsListView));
         NotifyViewState();
         Shell.SetLibraryView(value);
+        SelectedGame = null;
+        SetSelection([]);
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -742,6 +951,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         var favorites = new HashSet<string>(
             Shell.Config.LibraryFavorites,
             StringComparer.OrdinalIgnoreCase);
+        int previousStateCount = _libraryState.State.Games.Count;
         foreach (GameEntry entry in entries)
         {
             if (entry.TitleId == 0
@@ -759,7 +969,18 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 item.SetPlayState(record);
             }
 
+            LibraryGameState curation = _libraryState.State.EnsureGame(item.LibraryKey, DateTime.UtcNow);
+            item.ApplyLibraryState(curation);
+            ApplyCollectionsToItem(item);
+            item.SetRenderTest(
+                _renderTests.Find(entry.TitleId, entry.Path, item.BaseTitle),
+                Shell.Config.LibraryHoverPreviews);
             _all.Add(item);
+        }
+
+        if (_libraryState.State.Games.Count != previousStateCount)
+        {
+            SaveLibraryStateFile();
         }
 
         OnPropertyChanged(nameof(CountText));
@@ -907,13 +1128,44 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private void ApplyView()
     {
         GameListItem? selected = SelectedGame;
+        _selected.Clear();
+        SelectedGames.Clear();
+        OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(HasMultiSelection));
+        OnPropertyChanged(nameof(ShowBatchActions));
         _visible.Clear();
+        var options = new LibraryQueryOptions
+        {
+            ShowHidden = ShowHidden,
+            CollectionId = CurrentCollection?.Id,
+            UncategorizedOnly = CollectionFilterIndex == 1,
+            Format = FormatFilterIndex switch
+            {
+                1 => GameFormat.Iso,
+                2 => GameFormat.Chd,
+                3 => GameFormat.Cci,
+                4 => GameFormat.Zar,
+                5 => GameFormat.Bin,
+                6 => GameFormat.M3u,
+                7 => GameFormat.Xbe,
+                _ => null,
+            },
+            Region = RegionFilterIndex switch
+            {
+                1 => "USA",
+                2 => "Europe",
+                3 => "Japan",
+                4 => "Other",
+                _ => string.Empty,
+            },
+        };
         _visible.AddRange(LibraryQuery.Apply(
             _all,
             SearchText,
             (LibraryFilter)FilterIndex,
             (LibrarySort)SortIndex,
-            (LibraryPlatform)PlatformFilterIndex));
+            (LibraryPlatform)PlatformFilterIndex,
+            options));
         Games.Clear();
         _loadedCount = 0;
         LoadNextPage();
@@ -928,13 +1180,994 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     private void ApplyViewIfNeeded()
     {
-        if (FilterIndex is (int)LibraryFilter.Favorites
-                or (int)LibraryFilter.Played
-                or (int)LibraryFilter.Unplayed
-            || SortIndex is (int)LibrarySort.RecentlyPlayed or (int)LibrarySort.MostPlayed)
+        if (FilterIndex != (int)LibraryFilter.All || SearchText.Length > 0)
         {
             ApplyView();
         }
+    }
+
+    /// <summary>Replaces the batch selection from the list control.</summary>
+    /// <param name="items">Items currently selected in the grid or list.</param>
+    public void SetSelection(IEnumerable<GameListItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        _selected.Clear();
+        SelectedGames.Clear();
+        foreach (GameListItem item in items)
+        {
+            _selected.Add(item);
+            SelectedGames.Add(item);
+        }
+
+        if (SelectedGame is null && _selected.Count > 0)
+        {
+            SelectedGame = _selected[0];
+        }
+
+        OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(HasMultiSelection));
+        OnPropertyChanged(nameof(ShowBatchActions));
+    }
+
+    /// <summary>Selects the card that opened a context menu.</summary>
+    /// <param name="item">Clicked card.</param>
+    public void SelectForContext(GameListItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (!_selected.Contains(item))
+        {
+            _selected.Clear();
+            SelectedGames.Clear();
+            _selected.Add(item);
+            SelectedGames.Add(item);
+        }
+
+        SelectedGame = item;
+        OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(HasMultiSelection));
+        OnPropertyChanged(nameof(ShowBatchActions));
+    }
+
+    /// <summary>Saves the running game to a quick slot.</summary>
+    /// <param name="slot">Slot number, 1 to 4.</param>
+    public void SaveGameStateToSlot(int slot)
+    {
+        Shell.SaveStateToSlot(slot);
+    }
+
+    /// <summary>Loads a quick slot into the running game.</summary>
+    /// <param name="slot">Slot number, 1 to 4.</param>
+    public void LoadGameStateFromSlot(int slot)
+    {
+        Shell.LoadStateFromSlot(slot);
+    }
+
+    /// <summary>Deletes a quick slot.</summary>
+    /// <param name="slot">Slot number, 1 to 4.</param>
+    public void DeleteGameStateInSlot(int slot)
+    {
+        Shell.DeleteStateInSlot(slot);
+    }
+
+    /// <summary>Public command: imports a custom cover for the selected game.</summary>
+    [RelayCommand]
+    private async Task SetCoverAsync()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        string? source = await Shell.Dialogs.PickFileAsync(
+            "Choose a cover image",
+            FileDialogService.CoverImageTypes).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return;
+        }
+
+        try
+        {
+            string previousKey = item.LibraryKey;
+            item.Game.ResolveTitleId(Shell.TryProbeGameIdentity);
+            _libraryState.State.MigrateGameKey(previousKey, item.LibraryKey);
+            item.NotifyIdentityResolved();
+            string target = CustomCoverStore.Import(
+                source,
+                ResolveCoverDirectory(),
+                item.Game.TitleId,
+                item.LibraryKey);
+            LibraryGameState state = EnsureState(item);
+            state.CustomCoverPath = target;
+            item.SetCustomCoverPath(target);
+            SaveLibraryStateFile();
+            Shell.ShowToast("Custom cover imported. The game image was not modified.");
+            Shell.AddLog(LogLevel.Info, "Custom cover imported for " + item.Title + ": " + target);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            Shell.AddLog(LogLevel.Warning, "Could not import the cover: " + exception.Message);
+            Shell.ShowToast(exception.Message);
+        }
+    }
+
+    /// <summary>Public command: removes the imported cover and restores the matched cover.</summary>
+    [RelayCommand]
+    private void RemoveCustomCover()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null || !item.HasCustomCover)
+        {
+            return;
+        }
+
+        string? path = item.CustomCoverPath;
+        _ = CustomCoverStore.Remove(path, ResolveCoverDirectory());
+        LibraryGameState state = EnsureState(item);
+        state.CustomCoverPath = string.Empty;
+        item.SetCustomCoverPath(null);
+        SaveLibraryStateFile();
+        Shell.ShowToast("Custom cover removed.");
+    }
+
+    /// <summary>Public command: renames the selected game for display.</summary>
+    [RelayCommand]
+    private async Task RenameGameAsync()
+    {
+        GameListItem? item = SelectedGame;
+        Window? owner = Shell.Dialogs.Window;
+        if (item is null || owner is null)
+        {
+            return;
+        }
+
+        string? title = await TextPromptWindow.ShowAsync(
+            owner,
+            "Rename game",
+            "Display title",
+            item.HasCustomTitle ? item.CustomTitle : item.BaseTitle,
+            multiline: false,
+            hint: "Leave empty to restore the scanned title. The image file is not renamed.").ConfigureAwait(true);
+        if (title is null)
+        {
+            return;
+        }
+
+        string value = title.Trim();
+        LibraryGameState state = EnsureState(item);
+        state.CustomTitle = value;
+        item.SetCustomTitle(value);
+        SaveLibraryStateFile();
+        ApplyView();
+    }
+
+    /// <summary>Public command: edits the selected game's notes.</summary>
+    [RelayCommand]
+    private async Task EditNotesAsync()
+    {
+        GameListItem? item = SelectedGame;
+        Window? owner = Shell.Dialogs.Window;
+        if (item is null || owner is null)
+        {
+            return;
+        }
+
+        string? notes = await TextPromptWindow.ShowAsync(
+            owner,
+            "Notes",
+            "Notes for " + item.Title,
+            item.Notes,
+            multiline: true,
+            hint: "Notes are stored in library-state.json and never written to the game image.").ConfigureAwait(true);
+        if (notes is null)
+        {
+            return;
+        }
+
+        LibraryGameState state = EnsureState(item);
+        state.Notes = notes.Trim();
+        item.SetNotes(state.Notes);
+        SaveLibraryStateFile();
+    }
+
+    /// <summary>Public command: restores the scanned display title.</summary>
+    [RelayCommand]
+    private void ResetCustomTitle()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        LibraryGameState state = EnsureState(item);
+        state.CustomTitle = string.Empty;
+        item.SetCustomTitle(null);
+        SaveLibraryStateFile();
+        ApplyView();
+    }
+
+    /// <summary>Public command: clears the selected game's notes.</summary>
+    [RelayCommand]
+    private void ClearNotes()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        LibraryGameState state = EnsureState(item);
+        state.Notes = string.Empty;
+        item.SetNotes(null);
+        SaveLibraryStateFile();
+    }
+
+    /// <summary>Public command: toggles the selected game's hidden flag.</summary>
+    [RelayCommand]
+    private void ToggleHidden()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        SetHidden(item, !item.IsHidden);
+        ApplyView();
+    }
+
+    /// <summary>Public command: toggles the selected game's completed flag.</summary>
+    [RelayCommand]
+    private void ToggleCompleted()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        LibraryGameState state = EnsureState(item);
+        state.Completed = !item.IsCompleted;
+        item.SetCompleted(state.Completed);
+        SaveLibraryStateFile();
+        ApplyView();
+    }
+
+    /// <summary>Public command: toggles the selected game's broken flag.</summary>
+    [RelayCommand]
+    private void ToggleBroken()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        LibraryGameState state = EnsureState(item);
+        state.Broken = !item.IsBroken;
+        item.SetBroken(state.Broken);
+        SaveLibraryStateFile();
+        ApplyView();
+    }
+
+    /// <summary>Public command: opens the selected game's folder.</summary>
+    [RelayCommand]
+    private void OpenSelectedFolder()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        try
+        {
+            FolderLauncher.Open(item.Folder);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or System.ComponentModel.Win32Exception)
+        {
+            Shell.ShowToast("Could not open the game folder.");
+            Shell.AddLog(LogLevel.Warning, "Could not open the game folder: " + exception.Message);
+        }
+    }
+
+    /// <summary>Public command: copies the selected title id.</summary>
+    [RelayCommand]
+    private async Task CopyTitleIdAsync()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null || !item.HasDistinctTitleId)
+        {
+            Shell.ShowToast("This game has no resolved title id yet.");
+            return;
+        }
+
+        await Shell.Dialogs.CopyTextAsync(item.ShortTitleIdText).ConfigureAwait(true);
+        Shell.ShowToast("Title id copied.");
+    }
+
+    /// <summary>Public command: copies the selected image path.</summary>
+    [RelayCommand]
+    private async Task CopyPathAsync()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        await Shell.Dialogs.CopyTextAsync(item.Path).ConfigureAwait(true);
+        Shell.ShowToast("Path copied.");
+    }
+
+    /// <summary>Public command: clears the selected game's recorded play time.</summary>
+    [RelayCommand]
+    private void ResetSelectedPlayTime()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        ResetPlayTime(item);
+        Shell.ShowToast("Play time reset.");
+    }
+
+    /// <summary>Public command: opens the Settings page with an override for this title.</summary>
+    [RelayCommand]
+    private void OpenTitleSettings()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        Shell.Settings.OpenTitleSettings(item.Game);
+        Shell.NavigateTo(PageKind.Settings);
+    }
+
+    /// <summary>Public command: clears the selected game's shader cache.</summary>
+    [RelayCommand]
+    private void ClearSelectedShaderCache()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        ClearShaderCache(item);
+    }
+
+    /// <summary>Public command: creates a desktop shortcut for the selected game.</summary>
+    [RelayCommand]
+    private void CreateDesktopShortcut()
+    {
+        CreateShortcut(startMenu: false);
+    }
+
+    /// <summary>Public command: creates a Start-menu shortcut for the selected game.</summary>
+    [RelayCommand]
+    private void CreateStartMenuShortcut()
+    {
+        CreateShortcut(startMenu: true);
+    }
+
+    /// <summary>Public command: creates a user collection.</summary>
+    [RelayCommand]
+    private async Task NewCollectionAsync()
+    {
+        Window? owner = Shell.Dialogs.Window;
+        if (owner is null)
+        {
+            return;
+        }
+
+        string? name = await TextPromptWindow.ShowAsync(
+            owner,
+            "New collection",
+            "Collection name",
+            string.Empty,
+            multiline: false,
+            hint: "Collections are stored in library-state.json; games stay where they are.").ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        GameSet? collection = _libraryState.State.CreateCollection(name);
+        if (collection is null)
+        {
+            Shell.ShowToast("That collection name is empty or already used.");
+            return;
+        }
+
+        SaveLibraryStateFile();
+        RebuildCollectionChoices(CurrentCollection?.Id);
+        ApplyView();
+        Shell.ShowToast("Collection created.");
+    }
+
+    /// <summary>Public command: renames the selected collection.</summary>
+    [RelayCommand]
+    private async Task RenameCollectionAsync()
+    {
+        GameSet? collection = CurrentCollection;
+        Window? owner = Shell.Dialogs.Window;
+        if (collection is null || owner is null)
+        {
+            return;
+        }
+
+        string? name = await TextPromptWindow.ShowAsync(
+            owner,
+            "Rename collection",
+            "Collection name",
+            collection.Name,
+            multiline: false,
+            hint: "Use a name that is not already used by another collection.").ConfigureAwait(true);
+        if (name is null)
+        {
+            return;
+        }
+
+        if (!_libraryState.State.RenameCollection(collection.Id, name))
+        {
+            Shell.ShowToast("The name is empty or already used.");
+            return;
+        }
+
+        SaveLibraryStateFile();
+        RebuildCollectionChoices(collection.Id);
+        ApplyView();
+    }
+
+    /// <summary>Public command: deletes the selected collection.</summary>
+    [RelayCommand]
+    private async Task DeleteCollectionAsync()
+    {
+        GameSet? collection = CurrentCollection;
+        Window? owner = Shell.Dialogs.Window;
+        if (collection is null || owner is null)
+        {
+            return;
+        }
+
+        bool confirmed = await ConfirmWindow.ShowAsync(
+            owner,
+            "Delete collection",
+            "Delete the collection \"" + collection.Name + "\"? Games, notes and play time are kept.",
+            "Delete collection").ConfigureAwait(true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        string id = collection.Id;
+        _ = _libraryState.State.DeleteCollection(id);
+        SaveLibraryStateFile();
+        foreach (GameListItem item in _all)
+        {
+            ApplyCollectionsToItem(item);
+        }
+
+        RebuildCollectionChoices();
+        ApplyView();
+    }
+
+    /// <summary>Public command: moves the selected collection up.</summary>
+    [RelayCommand]
+    private void MoveCollectionUp()
+    {
+        MoveCurrentCollection(-1);
+    }
+
+    /// <summary>Public command: moves the selected collection down.</summary>
+    [RelayCommand]
+    private void MoveCollectionDown()
+    {
+        MoveCurrentCollection(1);
+    }
+
+    /// <summary>Public command: adds the selection to one collection.</summary>
+    /// <param name="collection">Target collection.</param>
+    [RelayCommand]
+    private void AddSelectedToCollection(GameSet? collection)
+    {
+        if (collection is null)
+        {
+            return;
+        }
+
+        List<GameListItem> targets = GetTargetItems();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        int added = 0;
+        foreach (GameListItem item in targets)
+        {
+            if (_libraryState.State.AddToCollection(collection.Id, item.LibraryKey))
+            {
+                added++;
+            }
+
+            ApplyCollectionsToItem(item);
+        }
+
+        SaveLibraryStateFile();
+        Shell.ShowToast(added == 0
+            ? "Already in the collection."
+            : "Added " + added.ToString(System.Globalization.CultureInfo.InvariantCulture)
+              + (added == 1 ? " game to " : " games to ") + collection.Name + ".");
+        ApplyViewIfNeeded();
+    }
+
+    /// <summary>Public command: removes the selection from a collection.</summary>
+    /// <param name="collection">Collection to remove the games from.</param>
+    [RelayCommand]
+    private void RemoveSelectedFromCollection(GameSet? collection)
+    {
+        RemoveFromCollection(collection);
+    }
+
+    /// <summary>Public command: removes the selection from the current collection.</summary>
+    [RelayCommand]
+    private void RemoveSelectedFromCurrentCollection()
+    {
+        RemoveFromCollection(CurrentCollection);
+    }
+
+    private void RemoveFromCollection(GameSet? collection)
+    {
+        if (collection is null)
+        {
+            return;
+        }
+
+        List<GameListItem> targets = GetTargetItems();
+        int removed = 0;
+        foreach (GameListItem item in targets)
+        {
+            if (_libraryState.State.RemoveFromCollection(collection.Id, item.LibraryKey))
+            {
+                removed++;
+            }
+
+            ApplyCollectionsToItem(item);
+        }
+
+        if (removed > 0)
+        {
+            SaveLibraryStateFile();
+            Shell.ShowToast("Removed from " + collection.Name + ".");
+            ApplyView();
+        }
+    }
+
+    /// <summary>Public command: used by the batch bar to add to the chosen collection.</summary>
+    [RelayCommand]
+    private void AddSelectionToBatchCollection()
+    {
+        AddSelectedToCollection(BatchCollection);
+    }
+
+    /// <summary>Public command: hides every game in the batch selection.</summary>
+    [RelayCommand]
+    private void HideSelection()
+    {
+        SetHiddenForTargets(true);
+    }
+
+    /// <summary>Public command: clears play time for every game in the batch selection.</summary>
+    [RelayCommand]
+    private void ResetSelectionPlayTime()
+    {
+        List<GameListItem> targets = GetTargetItems();
+        foreach (GameListItem item in targets)
+        {
+            ResetPlayTimeRecord(item);
+        }
+
+        Shell.SaveLibraryState();
+        ApplyViewIfNeeded();
+        Shell.ShowToast(targets.Count == 1 ? "Play time reset." : "Play time reset for " + targets.Count + " games.");
+    }
+
+    /// <summary>Public command: clears the shader cache for every game in the batch selection.</summary>
+    [RelayCommand]
+    private void ClearSelectionShaderCache()
+    {
+        List<GameListItem> targets = GetTargetItems();
+        foreach (GameListItem item in targets)
+        {
+            ClearShaderCache(item, showToast: false);
+        }
+
+        Shell.ShowToast("Shader cache cleared for " + targets.Count + " games.");
+    }
+
+    /// <summary>Public command: copies the resolved title ids of the batch selection.</summary>
+    [RelayCommand]
+    private async Task CopySelectionTitleIdsAsync()
+    {
+        List<string> ids = GetTargetItems()
+            .Where(item => item.HasDistinctTitleId)
+            .Select(item => item.ShortTitleIdText)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (ids.Count == 0)
+        {
+            Shell.ShowToast("No selected game has a resolved title id yet.");
+            return;
+        }
+
+        await Shell.Dialogs.CopyTextAsync(string.Join(Environment.NewLine, ids)).ConfigureAwait(true);
+        Shell.ShowToast(ids.Count == 1 ? "Title id copied." : ids.Count + " title ids copied.");
+    }
+
+    private List<GameListItem> GetTargetItems()
+    {
+        if (SelectedGames.Count > 0)
+        {
+            return [.. SelectedGames];
+        }
+
+        return SelectedGame is { } game ? [game] : [];
+    }
+
+    private LibraryGameState EnsureState(GameListItem item)
+    {
+        return _libraryState.State.EnsureGame(item.LibraryKey, DateTime.UtcNow);
+    }
+
+    private void SetHidden(GameListItem item, bool hidden)
+    {
+        LibraryGameState state = EnsureState(item);
+        state.Hidden = hidden;
+        item.SetHidden(hidden);
+        SaveLibraryStateFile();
+    }
+
+    private void SetHiddenForTargets(bool hidden)
+    {
+        List<GameListItem> targets = GetTargetItems();
+        foreach (GameListItem item in targets)
+        {
+            LibraryGameState state = EnsureState(item);
+            state.Hidden = hidden;
+            item.SetHidden(hidden);
+        }
+
+        SaveLibraryStateFile();
+        Shell.ShowToast(hidden ? "Hidden from the library." : "Shown in the library.");
+        ApplyView();
+    }
+
+    private void ResetPlayTime(GameListItem item)
+    {
+        ResetPlayTimeRecord(item);
+        Shell.SaveLibraryState();
+        ApplyViewIfNeeded();
+    }
+
+    private void ResetPlayTimeRecord(GameListItem item)
+    {
+        var keys = new[]
+        {
+            item.LibraryKey,
+            EmulatorSettings.NormalizeTitleKey(item.Path),
+        };
+        for (int index = 0; index < keys.Length; index++)
+        {
+            _ = Shell.Config.LibraryPlayState.Remove(keys[index]);
+        }
+
+        item.SetPlayState(null);
+    }
+
+    private void ClearShaderCache(GameListItem item, bool showToast = true)
+    {
+        if (Shell.IsRunning && ReferenceEquals(item.Game, Shell.CurrentGame))
+        {
+            Shell.ShowToast("Power off the console before clearing the running game's shader cache.");
+            return;
+        }
+
+        var cache = new ShaderCacheMaintenance(
+            Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
+        long freed = cache.ClearTitle(item.Game.TitleId, item.Path);
+        if (showToast)
+        {
+            Shell.ShowToast(freed > 0
+                ? "Shader cache cleared for this title."
+                : "This title has no shader cache.");
+        }
+
+        if (freed > 0)
+        {
+            Shell.AddLog(LogLevel.Info, "Cleared " + freed + " bytes of shader cache for " + item.Title);
+        }
+    }
+
+    private void CreateShortcut(bool startMenu)
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        if (!item.IsLaunchable)
+        {
+            Shell.ShowToast("A loose XBE cannot be started directly; wrap it in a disc image first.");
+            return;
+        }
+
+        try
+        {
+            string path = startMenu
+                ? ShortcutService.CreateStartMenuShortcut(item.Title, item.Path, fullscreen: true)
+                : ShortcutService.CreateDesktopShortcut(item.Title, item.Path, fullscreen: true);
+            Shell.ShowToast("Shortcut created: " + path);
+            Shell.AddLog(LogLevel.Info, "Created shortcut: " + path);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or PlatformNotSupportedException
+                                              or System.ComponentModel.Win32Exception
+                                              or System.Reflection.TargetInvocationException
+                                              or System.Runtime.InteropServices.COMException)
+        {
+            Shell.AddLog(LogLevel.Warning, "Could not create the shortcut: " + exception.Message);
+            Shell.ShowToast(exception.Message);
+        }
+    }
+
+    private void MoveCurrentCollection(int delta)
+    {
+        GameSet? collection = CurrentCollection;
+        if (collection is null || !_libraryState.State.MoveCollection(collection.Id, delta))
+        {
+            return;
+        }
+
+        SaveLibraryStateFile();
+        RebuildCollectionChoices(collection.Id);
+        ApplyView();
+    }
+
+    private void LoadSavedView()
+    {
+        if (_loadingView)
+        {
+            return;
+        }
+
+        _loadingView = true;
+        try
+        {
+            LibraryViewState view = _libraryState.State.View;
+            ShowHidden = view.ShowHidden;
+            FilterIndex = Math.Clamp(view.FilterIndex, 0, 6);
+            SortIndex = Math.Clamp(view.SortIndex, 0, 8);
+            FormatFilterIndex = MapFormatFilterIndex(view.Format);
+            RegionFilterIndex = MapRegionFilterIndex(view.Region);
+            RebuildCollectionChoices(view.CollectionId);
+        }
+        finally
+        {
+            _loadingView = false;
+        }
+    }
+
+    private void PersistViewState()
+    {
+        if (_loadingView)
+        {
+            return;
+        }
+
+        LibraryViewState view = _libraryState.State.View;
+        view.ShowHidden = ShowHidden;
+        view.FilterIndex = FilterIndex;
+        view.SortIndex = SortIndex;
+        view.CollectionId = CurrentCollection?.Id ?? string.Empty;
+        view.Format = FormatFilterIndex switch
+        {
+            1 => "ISO",
+            2 => "CHD",
+            3 => "CCI",
+            4 => "ZAR",
+            5 => "BIN",
+            6 => "M3U",
+            7 => "XBE",
+            _ => string.Empty,
+        };
+        view.Region = RegionFilterIndex switch
+        {
+            1 => "USA",
+            2 => "Europe",
+            3 => "Japan",
+            4 => "Other",
+            _ => string.Empty,
+        };
+        SaveLibraryStateFile();
+    }
+
+    private void SaveLibraryStateFile()
+    {
+        _libraryState.Save();
+        if (_libraryState.LastSaveProblem is { } problem)
+        {
+            Shell.AddLog(LogLevel.Warning, "Could not save the library state: " + problem);
+        }
+    }
+
+    private void LogStateProblem()
+    {
+        if (_stateProblemLogged || string.IsNullOrWhiteSpace(_libraryState.LastLoadProblem))
+        {
+            return;
+        }
+
+        _stateProblemLogged = true;
+        Shell.AddLog(LogLevel.Warning, _libraryState.LastLoadProblem, reportBug: false);
+    }
+
+    private void RebuildCollectionChoices(string? selectId = null)
+    {
+        bool wasLoading = _loadingView;
+        _loadingView = true;
+        try
+        {
+            string? keep = selectId ?? CurrentCollection?.Id;
+            Collections.Clear();
+            foreach (GameSet collection in _libraryState.State.Collections)
+            {
+                Collections.Add(collection);
+            }
+
+            CollectionChoices.Clear();
+            CollectionChoices.Add(new LibraryCollectionChoice(string.Empty, "All collections"));
+            CollectionChoices.Add(new LibraryCollectionChoice(UncategorizedId, "Uncategorized"));
+            int selectedIndex = 0;
+            for (int index = 0; index < Collections.Count; index++)
+            {
+                GameSet collection = Collections[index];
+                CollectionChoices.Add(new LibraryCollectionChoice(collection.Id, collection.Name));
+                if (!string.IsNullOrWhiteSpace(keep)
+                    && string.Equals(collection.Id, keep, StringComparison.OrdinalIgnoreCase))
+                {
+                    selectedIndex = index + 2;
+                }
+            }
+
+            CollectionFilterIndex = Math.Clamp(selectedIndex, 0, CollectionChoices.Count - 1);
+            if (BatchCollection is null || !Collections.Contains(BatchCollection))
+            {
+                BatchCollection = Collections.FirstOrDefault();
+            }
+        }
+        finally
+        {
+            _loadingView = wasLoading;
+        }
+
+        OnPropertyChanged(nameof(HasCollections));
+        OnPropertyChanged(nameof(HasCurrentCollection));
+    }
+
+    private void ApplyCollectionsToItem(GameListItem item)
+    {
+        item.SetCollections(
+            _libraryState.State.CollectionsFor(item.LibraryKey).Select(collection => collection.Id));
+    }
+
+    private async Task EnsureRenderCatalogAsync(CancellationToken cancellationToken)
+    {
+        if (_renderTests.Count > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _renderTests = await Task.Run(
+                    () => RenderTestCatalog.LoadDefault(SettingsStore.ResolveDirectory()),
+                    cancellationToken)
+                .ConfigureAwait(true);
+        }
+        catch (OperationCanceledException exception)
+        {
+            Log.Debug(exception, "The render-test catalog load was cancelled");
+            return;
+        }
+
+        if (_renderTests.Count == 0 && !_hostedCatalogRefreshTried)
+        {
+            _hostedCatalogRefreshTried = true;
+            _ = RefreshHostedRenderCatalogAsync();
+        }
+    }
+
+    private async Task RefreshHostedRenderCatalogAsync()
+    {
+        try
+        {
+            string directory = SettingsStore.ResolveDirectory();
+            if (!await RenderTestCatalog.RefreshCachedAsync(directory, CancellationToken.None).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            RenderTestCatalog catalog = await Task.Run(() => RenderTestCatalog.LoadDefault(directory))
+                .ConfigureAwait(true);
+            if (catalog.Count == 0)
+            {
+                return;
+            }
+
+            _renderTests = catalog;
+            ApplyRenderTestsToItems();
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or HttpRequestException)
+        {
+            Log.Debug(exception, "The hosted render-test catalog could not be loaded");
+        }
+    }
+
+    private void ApplyRenderTestsToItems()
+    {
+        foreach (GameListItem item in _all)
+        {
+            RenderTestResult? result = _renderTests.Find(item.Game.TitleId, item.Path, item.BaseTitle);
+            if (result is not null)
+            {
+                item.SetRenderTest(result, Shell.Config.LibraryHoverPreviews);
+            }
+        }
+    }
+
+    private static int MapFormatFilterIndex(string? format)
+    {
+        return format?.ToUpperInvariant() switch
+        {
+            "ISO" => 1,
+            "CHD" => 2,
+            "CCI" => 3,
+            "ZAR" => 4,
+            "BIN" => 5,
+            "M3U" => 6,
+            "XBE" => 7,
+            _ => 0,
+        };
+    }
+
+    private static int MapRegionFilterIndex(string? region)
+    {
+        return region switch
+        {
+            "USA" => 1,
+            "Europe" => 2,
+            "Japan" => 3,
+            "Other" => 4,
+            _ => 0,
+        };
     }
 
     private void NotifyViewState()
@@ -952,10 +2185,15 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     {
         SelectedGame = null;
         Games.Clear();
+        SelectedGames.Clear();
+        _selected.Clear();
         _visible.Clear();
         _loadedCount = 0;
         _all.Clear();
         OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(HasMultiSelection));
+        OnPropertyChanged(nameof(ShowBatchActions));
         NotifyViewState();
     }
 }

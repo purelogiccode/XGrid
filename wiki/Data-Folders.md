@@ -21,9 +21,13 @@ Override the shell folder with `--data-dir <path>` or
   settings.json
   settings.json.bak
   settings.json.newer
+  library-state.json
+  library-state.json.bak
   renderer-state.json
   play-history.json
+  compatibility.json
   covers/
+    xgrid-custom/
   covers-cache/
   chihiro-cache/
   patches/
@@ -41,6 +45,14 @@ Override the shell folder with `--data-dir <path>` or
     chihiro_snapshots.qcow2
 ```
 
+`library-state.json` holds collections, notes, hidden/completed/broken flags,
+custom titles, imported cover paths, date added and the saved library filters.
+Favorites and play statistics stay in `settings.json`. A corrupt file is backed
+up as `library-state.json.bak`; a newer schema is kept as `.newer` and an empty
+state is used. `compatibility.json` is the optional cached render-gallery data
+used for the library badge. Imported covers live in `covers/xgrid-custom/`.
+
+`settings.json.newer` is kept when settings use a newer schema than this build.
 `screenshots/` holds F8 captures and `recordings/` holds F9 videos and `.xgin`
 input recordings. `patches/` holds optional
 user-supplied per-title JSON patch files. `xgrid-control.port` is a transient

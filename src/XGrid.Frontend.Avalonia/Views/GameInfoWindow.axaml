@@ -1,0 +1,198 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+        xmlns:local="using:XGrid.Frontend.Avalonia"
+        x:Class="XGrid.Frontend.Avalonia.Views.GameInfoWindow"
+        x:DataType="vm:GameListItem"
+        Title="Game information"
+        Width="700"
+        Height="680"
+        MinWidth="560"
+        MinHeight="480"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource XgBackgroundBrush}">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Grid.Row="0"
+            Padding="20,14"
+            Background="{DynamicResource XgSurfaceBrush}"
+            BorderBrush="{DynamicResource XgBorderBrush}"
+            BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <Border Classes="coverFrame" Width="74" Height="96" VerticalAlignment="Center">
+          <Panel>
+            <PathIcon Data="{x:Static local:AppIcons.Disc}"
+                      Width="26"
+                      Height="26"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding !HasCover}"
+                      Foreground="{DynamicResource XgAccentBrush}" />
+            <Image Source="{Binding Cover}"
+                   Stretch="Uniform"
+                   IsVisible="{Binding HasCover}"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" />
+          </Panel>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+          <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding BaseTitle}"
+                     Classes="hint"
+                     IsVisible="{Binding HasCustomTitle}"
+                     TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Border Classes="badge" IsVisible="{Binding HasDistinctTitleId}"
+                    ToolTip.Tip="{Binding TitleIdText}">
+              <TextBlock Text="{Binding ShortTitleIdText}" />
+            </Border>
+            <Border Classes="badge" IsVisible="{Binding IsHidden}">
+              <TextBlock Text="Hidden" />
+            </Border>
+            <Border Classes="badge" IsVisible="{Binding IsCompleted}">
+              <TextBlock Text="Completed" />
+            </Border>
+            <Border Classes="badge" IsVisible="{Binding IsBroken}">
+              <TextBlock Text="Broken" />
+            </Border>
+            <Border Classes="badge" IsVisible="{Binding HasRenderTest}"
+                    ToolTip.Tip="{Binding RenderTestDetail}">
+              <TextBlock Text="{Binding RenderTestBadgeText}" />
+            </Border>
+          </StackPanel>
+        </StackPanel>
+        <Button Grid.Column="2"
+                Classes="ghost"
+                Content="Close"
+                Click="OnClose"
+                IsCancel="True"
+                VerticalAlignment="Top"
+                ToolTip.Tip="Close the game information panel" />
+      </Grid>
+    </Border>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="20" Spacing="14">
+        <Border Classes="card">
+          <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                ColumnSpacing="14" RowSpacing="8">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Path" Classes="label" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Path}" Classes="mono" TextWrapping="Wrap" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Folder" Classes="label" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Folder}" Classes="mono" TextWrapping="Wrap" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Format" Classes="label" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding FormatText}" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Size" Classes="label" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SizeText}" />
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="Disc count" Classes="label" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DiscCount}" />
+
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="Title ID" Classes="label" />
+            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding TitleIdText}" Classes="mono" />
+
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="XBE version" Classes="label" />
+            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding XbeVersionText}" />
+
+            <TextBlock Grid.Row="7" Grid.Column="0" Text="Region" Classes="label" />
+            <StackPanel Grid.Row="7" Grid.Column="1" Spacing="2">
+              <TextBlock Text="{Binding Regions}" />
+              <TextBlock Text="{Binding CertificateRegionText}" Classes="hint" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="8" Grid.Column="0" Text="Year / publisher" Classes="label" />
+            <StackPanel Grid.Row="8" Grid.Column="1" Spacing="2">
+              <TextBlock Text="{Binding Year}" />
+              <TextBlock Text="{Binding Publisher}" Classes="hint" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="9" Grid.Column="0" Text="Developer / genre" Classes="label" />
+            <StackPanel Grid.Row="9" Grid.Column="1" Spacing="2">
+              <TextBlock Text="{Binding Developer}" />
+              <TextBlock Text="{Binding Genre}" Classes="hint" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Play and library state" Classes="h3" />
+            <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="8">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Players" Classes="label" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PlayersText}" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Play time" Classes="label" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PlaytimeText}" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Last played" Classes="label" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LastPlayedText}" />
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="Date added" Classes="label" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DateAddedText}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Notes" Classes="h3" />
+            <TextBlock Text="{Binding Notes}"
+                       Classes="body"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding HasNotes}" />
+            <TextBlock Text="No notes yet. Use Notes in the card context menu to add some."
+                       Classes="hint"
+                       IsVisible="{Binding !HasNotes}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Cover" Classes="h3" />
+            <TextBlock Text="{Binding CoverProvenance}"
+                       Classes="hint"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding HasCover}" />
+            <TextBlock Text="Custom covers are copied into covers/xgrid-custom/; the game image is never modified."
+                       Classes="hint"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Render smoke test" Classes="h3" />
+            <TextBlock Text="{Binding RenderTestDetail}"
+                       Classes="body"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding HasRenderTest}" />
+            <TextBlock Text="This title is not in the render gallery. Compatibility is not a playability rating."
+                       Classes="hint"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding !HasRenderTest}" />
+            <Border Height="220"
+                    CornerRadius="4"
+                    ClipToBounds="True"
+                    Background="#050608"
+                    IsVisible="{Binding HasRenderPreview}">
+              <Image Source="{Binding RenderPreview}"
+                     Stretch="Uniform"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
+            </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="2"
+            Padding="20,10"
+            BorderBrush="{DynamicResource XgBorderBrush}"
+            BorderThickness="0,1,0,0">
+      <TextBlock Classes="hint"
+                 Text="Render results come from the published compatibility scan. Library metadata never changes the game image."
+                 TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</Window>

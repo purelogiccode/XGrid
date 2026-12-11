@@ -162,6 +162,136 @@ public sealed class LibraryQueryTests : IDisposable
         Assert.Equal("Halo - Combat Evolved", item.Title);
     }
 
+    [Fact]
+    public void Apply_UsesCustomTitleForSearchAndSort()
+    {
+        GameListItem halo = Item("Halo.iso");
+        _ = Item("Fable.iso");
+        halo.SetCustomTitle("Zulu");
+
+        Assert.Equal("Zulu", halo.Title);
+        Assert.Single(LibraryQuery.Apply(_items, "zulu", LibraryFilter.All, LibrarySort.Title));
+        Assert.Same(halo, LibraryQuery.Apply(_items, null, LibraryFilter.All, LibrarySort.Title)[1]);
+    }
+
+    [Fact]
+    public void Apply_SearchesNotes()
+    {
+        GameListItem halo = Item("Halo.iso");
+        halo.SetNotes("Co-op with two pads");
+
+        Assert.Single(LibraryQuery.Apply(_items, "two pads", LibraryFilter.All, LibrarySort.Title));
+    }
+
+    [Fact]
+    public void Apply_HidesHiddenGamesUnlessRequested()
+    {
+        GameListItem halo = Item("Halo.iso");
+        _ = Item("Fable.iso");
+        halo.SetHidden(true);
+
+        Assert.Single(LibraryQuery.Apply(_items, null, LibraryFilter.All, LibrarySort.Title));
+        Assert.Equal(
+            2,
+            LibraryQuery.Apply(
+                _items,
+                null,
+                LibraryFilter.All,
+                LibrarySort.Title,
+                LibraryPlatform.All,
+                new LibraryQueryOptions { ShowHidden = true }).Count);
+        Assert.Same(
+            halo,
+            LibraryQuery.Apply(_items, null, LibraryFilter.Hidden, LibrarySort.Title)[0]);
+    }
+
+    [Fact]
+    public void Apply_FiltersCompletedAndBroken()
+    {
+        GameListItem halo = Item("Halo.iso");
+        GameListItem fable = Item("Fable.iso");
+        _ = Item("Psychonauts.iso");
+        halo.SetCompleted(true);
+        fable.SetBroken(true);
+
+        Assert.Same(halo, LibraryQuery.Apply(_items, null, LibraryFilter.Completed, LibrarySort.Title)[0]);
+        Assert.Same(fable, LibraryQuery.Apply(_items, null, LibraryFilter.Broken, LibrarySort.Title)[0]);
+    }
+
+    [Fact]
+    public void Apply_FiltersCollectionsAndUncategorized()
+    {
+        GameListItem halo = Item("Halo.iso");
+        _ = Item("Fable.iso");
+        halo.SetCollections(["couch"]);
+
+        Assert.Same(
+            halo,
+            LibraryQuery.Apply(
+                _items,
+                null,
+                LibraryFilter.All,
+                LibrarySort.Title,
+                LibraryPlatform.All,
+                new LibraryQueryOptions { CollectionId = "couch" })[0]);
+        List<GameListItem> uncategorized = LibraryQuery.Apply(
+            _items,
+            null,
+            LibraryFilter.All,
+            LibrarySort.Title,
+            LibraryPlatform.All,
+            new LibraryQueryOptions { UncategorizedOnly = true });
+        Assert.Single(uncategorized);
+        Assert.Equal("Fable", uncategorized[0].Title);
+    }
+
+    [Fact]
+    public void Apply_FiltersFormatAndRegion()
+    {
+        GameListItem halo = Item("Halo (USA).iso");
+        GameListItem fable = Item("Fable (Europe).chd");
+
+        Assert.Same(
+            fable,
+            LibraryQuery.Apply(
+                _items,
+                null,
+                LibraryFilter.All,
+                LibrarySort.Title,
+                LibraryPlatform.All,
+                new LibraryQueryOptions { Format = GameFormat.Chd })[0]);
+        Assert.Same(
+            halo,
+            LibraryQuery.Apply(
+                _items,
+                null,
+                LibraryFilter.All,
+                LibrarySort.Title,
+                LibraryPlatform.All,
+                new LibraryQueryOptions { Region = "USA" })[0]);
+        Assert.Same(
+            fable,
+            LibraryQuery.Apply(
+                _items,
+                null,
+                LibraryFilter.All,
+                LibrarySort.Title,
+                LibraryPlatform.All,
+                new LibraryQueryOptions { Region = "Europe" })[0]);
+    }
+
+    [Fact]
+    public void Apply_SortsByDateAddedAndSize()
+    {
+        GameListItem small = Item("Small.iso", 1);
+        GameListItem large = Item("Large.iso", 10);
+        small.ApplyLibraryState(new LibraryGameState { DateAddedUtc = DateTime.UtcNow.AddDays(-2) });
+        large.ApplyLibraryState(new LibraryGameState { DateAddedUtc = DateTime.UtcNow.AddDays(-1) });
+
+        Assert.Same(large, LibraryQuery.Apply(_items, null, LibraryFilter.All, LibrarySort.DateAdded)[0]);
+        Assert.Same(large, LibraryQuery.Apply(_items, null, LibraryFilter.All, LibrarySort.Size)[0]);
+    }
+
     public void Dispose()
     {
         _covers.Dispose();
@@ -175,10 +305,10 @@ public sealed class LibraryQueryTests : IDisposable
         }
     }
 
-    private GameListItem Item(string name)
+    private GameListItem Item(string name, int sizeBytes = 0)
     {
         string path = Path.Combine(_root, name);
-        File.WriteAllBytes(path, []);
+        File.WriteAllBytes(path, new byte[sizeBytes]);
         GameEntry? entry = GameEntry.FromFile(path, LocalCoverIndex.Empty, resolveTitleId: false);
         Assert.NotNull(entry);
         var item = new GameListItem(entry, _ => { }, _ => { }, _covers);
