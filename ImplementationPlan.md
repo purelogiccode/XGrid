@@ -58,7 +58,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 
 | Area | State |
 | --- | --- |
-| Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The shell manages launches and never reads a frame. |
+| Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The Library adds collections, notes and flags, custom titles and covers, a game info panel, render-test badges, keyboard navigation and batch actions. The shell manages launches and never reads a frame. |
 | Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, the DLL build/packaging and the flat exports are gone, and the core has no native host ABI. |
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
 | Capture | Headless runs select the counters-only sink, so benchmarks publish only the header. The multi-slot Vulkan readback ring, the GL capture framebuffer/PBO ring, the capture timings, the benchmark script and the win-x64 reference baseline are in; screenshots and recordings use the rings. |
@@ -85,6 +85,9 @@ The render gallery is the regression suite for that review.
 - [x] Library scan of ISO/XISO, CHD, CCI, ZAR and XBE with title parsing,
       multiple roots, recently played, optional online cover catalog, local
       covers and multi-disc `.m3u` playlists.
+- [x] Library curation: collections, hidden/completed/broken flags, per-game
+      notes and custom titles, custom covers, game info, render-test badges,
+      batch actions and keyboard navigation, persisted in `library-state.json`.
 - [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux and
       macOS) with capture, dead zones and trigger thresholds; controller
       assignment for players 1-4.

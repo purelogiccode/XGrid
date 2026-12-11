@@ -45,7 +45,7 @@ change next.
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, plus core-side input recording and replay |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
-| **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, local and online cover art |
+| **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check with verified download |
 | **Automation** | Bundled `XGrid.Cli.exe` for headless runs, media identity and JSON reports; session overrides |
 
@@ -54,9 +54,11 @@ change next.
 ### A desktop application, not a bare emulator window
 
 The Library scans your folders without hashing or opening every image. Cards show
-covers, format, size, title ID and play time. Search, filters, sorts, favorites
-and per-title overrides are all in the shell. The console picture itself is still
-rendered by the core.
+covers, format, size, title ID and play time. Search, filters, sorts, favorites,
+collections, notes, hidden/completed/broken flags, custom titles and covers,
+game info and render-test badges are all in the shell, along with keyboard
+navigation and batch actions. The console picture itself is still rendered by
+the core.
 
 ### Media without an extraction step
 

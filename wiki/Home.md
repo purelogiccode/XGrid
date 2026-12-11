@@ -15,7 +15,7 @@ display/input plumbing, screenshots and packaging.
 | [What's new](Whats-New) | The 0.6.0 highlights, downloads and upgrade notes. |
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
 | [Updating](Updating) | Automatic/manual update, rollback and portable data. |
-| [Game library](Game-Library) | Scan folders, search, favorites, play time and covers. |
+| [Game library](Game-Library) | Scan folders, search, favorites, play time, collections, notes/flags, custom covers, game info and render badges. |
 | [Play history](Play-History) | Completed sessions, their duration and result. |
 | [Playing games](Playing-Games) | Power, pause, fast-forward, disc swap and screenshots. |
 | [Network play](Network-Play) | Two-player Xbox System Link over the internet. |

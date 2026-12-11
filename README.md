@@ -69,8 +69,9 @@ application.
   grows.
 - **A real desktop application.** Library-first layout with an automatic game
   view, plus Settings, Activity and About pages, folder scanning, an
-  Xbox/Chihiro platform filter, search, favorites, play time, cover art and an
-  interface localized in nine languages.
+  Xbox/Chihiro platform filter, search, favorites, play time, cover art,
+  collections, notes/flags, custom covers, a game info panel and keyboard
+  navigation, localized in nine languages.
 - **Play compressed media directly.** ISO/XISO, CHD, CCI and ZArchive discs are
   read on demand. There is no extraction or conversion step.
 - **Retail images just work.** Optimized XISOs and full Redump images both boot;
@@ -127,7 +128,7 @@ See [What's new](docs/whatsnew.md) and the
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
-| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, play history, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
+| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, play history, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
 | **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
 | **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check with verified download |
