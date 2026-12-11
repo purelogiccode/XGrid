@@ -30,11 +30,15 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 
 ```text
 <data>/
-  settings.json                 user settings
+  settings.json                 user settings, favorites and play statistics
   settings.json.bak             previous file after a corrupt load
+  library-state.json            collections, notes, flags, custom titles and covers
+  library-state.json.bak        previous file after a corrupt load
   renderer-state.json           last Vulkan launch result for AUTO
   play-history.json             completed play sessions
+  compatibility.json            cached render-gallery data (optional)
   covers/                       local cover art
+    xgrid-custom/               imported custom covers (<titleId> or xgrid-<hash>)
   covers-cache/                 online catalog and downloaded covers
     catalog.json
     catalog.meta.json
@@ -58,12 +62,16 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 
 | Path | Safe to delete? | Notes |
 | --- | --- | --- |
-| `settings.json` | Yes, resets settings | Back it up before a major update. |
+| `settings.json` | Yes, resets settings, favorites and play time | Back it up before a major update. |
 | `settings.json.bak` | Yes | Kept after a corrupt settings load. |
+| `library-state.json` | Yes, resets collections, notes, flags and custom titles | Curated library metadata only; the game images are not referenced from it except by path. |
+| `library-state.json.bak` | Yes | Kept after a corrupt library-state load; a newer schema is kept as `.newer`. |
 | `renderer-state.json` | Yes, AUTO retries Vulkan | Records whether the last Vulkan launch opened; selecting Vulkan explicitly clears a failure. |
 | `play-history.json` | Yes, clears the Play history page | Completed sessions: title, path, start and end UTC times, duration and faulted result. |
+| `compatibility.json` | Yes, the render badge disappears until the next refresh | Cached copy of the published render-gallery data used for the library badge. |
 | `covers-cache/` | Yes | Rebuilt on the next catalog refresh. |
 | `covers/` | Only if you have copies | Local cover art is not downloaded again automatically. |
+| `covers/xgrid-custom/` | Only if you do not need imported covers | Managed `Set cover…` files; **Remove custom cover** deletes them safely. |
 | `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
 | `patches/` | Only if you do not need the patches | User-supplied JSON files; see [Per-title patches](../guides/patches.md). |
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
@@ -121,7 +129,8 @@ A portable install therefore needs:
 
 Back up:
 
-- `settings.json` for configuration;
+- `settings.json` for configuration, favorites and play time;
+- `library-state.json` for collections, notes, flags and custom titles;
 - `play-history.json` if you want to keep the History page;
 - the HDD image and its snapshot store for save states;
 - `covers/` if you curated local artwork;
@@ -129,11 +138,14 @@ Back up:
 - `screenshots/` if you want the captures;
 - `recordings/` if you want the videos and input recordings.
 
-You do not need to back up `xemu.toml`, the shader cache or `covers-cache/`.
+You do not need to back up `xemu.toml`, the shader cache, `covers-cache/` or
+`compatibility.json`.
 
 To restore, put the files back in the same layout and start XGrid. A missing
 cache or generated core file is recreated. A corrupt settings file is moved to
-`settings.json.bak` and defaults are used.
+`settings.json.bak` and defaults are used; a corrupt library state is moved to
+`library-state.json.bak` and the curated metadata starts empty. The game images,
+firmware and HDD image are never copied into the data folder.
 
 ## Permissions
 

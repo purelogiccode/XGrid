@@ -35,10 +35,14 @@ same. The automatic insert prompt is still pending.
   GD-ROM sources (cue/bin, CHD, ZIP, XBOXOG ISO) launch from
   **File → Open Chihiro GD-ROM...**, which caches a FATX image on first use.
 - Search by title, path, format, title ID, region, year, publisher, developer,
-  genre or description.
-- Filter: **All games**, **Favorites**, **Played**, **Unplayed**.
+  genre, description or notes.
+- Filter: **All games**, **Favorites**, **Played**, **Unplayed**, **Completed**,
+  **Broken** or **Hidden**. **Show hidden** includes hidden games in the other
+  filters.
+- Collection: **All collections**, **Uncategorized** or a user collection.
+- Format and region filters narrow the list further.
 - Sort: **Title**, **Recently played**, **Most played**, **Release year**,
-  **Publisher**.
+  **Publisher**, **Format**, **Region**, **Date added** or **Size**.
 - Switch **Grid** / **List** in the main toolbar and resize tiles from 128 to
   384 px.
 
@@ -49,6 +53,44 @@ responsive at startup.
 Double-click a card, or select and press **Enter**, to launch. A single click
 only selects it. Stopping the game returns to the Library automatically;
 **Return to game** goes back to a running title.
+
+## Curation and game info
+
+Right-click a card, or select it and press **Shift+F10** or the Menu key, for
+the game menu: Launch/Resume, Game info, Set/Remove cover, Rename, Notes,
+Collections, completed/broken/hidden flags, Open folder, Copy title ID/path,
+Reset play time, Per-title settings, Save states, Manage patches, Clear shader
+cache and shortcut creation. The clicked card is selected first.
+
+**Game info** shows title, custom title, path, format, size, disc count, title
+ID, XBE version, certificate region, publisher, developer, genre, year, players,
+play time, last played, date added, notes, cover provenance and render-test
+state.
+
+**Rename** stores a display title without renaming the file. **Notes** stores
+free-form text. The three flags drive the matching filters. User collections
+can be created, renamed, deleted, reordered and used as a filter; deleting a
+collection keeps the games. **Uncategorized** shows games in no collection.
+
+**Ctrl**-click selects several games and shows the batch bar: add to collection,
+hide, reset play time, clear shader cache and copy title IDs.
+
+Curation state lives in `library-state.json`; favorites and play statistics stay
+in `settings.json`. A corrupt or newer state file is backed up and an empty state
+is used.
+
+## Shortcuts and render-test badges
+
+**Create desktop shortcut** and **Create Start-menu shortcut** write a shortcut
+that runs the normal command line (`--disc "<path>" --fullscreen`). Paths are
+quoted, so spaces and non-ASCII names work; the game image is only referenced.
+Windows writes a `.lnk`, Linux a `.desktop` file and macOS a desktop `.command`
+script.
+
+The **Render OK** badge comes from the published render smoke test. It is not a
+playability rating. **Hover previews** shows the render-test screenshot or the
+imported custom cover over a card on hover; it is lazy and can be disabled in
+the library bar or Settings.
 
 ## Favorites and play time
 
@@ -68,6 +110,10 @@ a separate **Chihiro covers folder**; empty auto-detects `Sega Chiriro` or
 title-ID file (`4D530002.png`), exact name, annotation-stripped name, token
 forms, fuzzy Jaro-Winkler (default 0.85) and subtitle aliases. PNG, JPEG, WebP
 and BMP work.
+
+**Set cover…** imports a custom image into `covers/xgrid-custom/` as
+`<titleId>.<ext>` (or `xgrid-<hash>.<ext>` without a title ID). **Remove custom
+cover** deletes only that managed file. The game image is never modified.
 
 The optional online catalog is content-addressed WebP on Cloudflare R2. It
 downloads only matched covers, verifies each SHA-256, and keeps local covers
