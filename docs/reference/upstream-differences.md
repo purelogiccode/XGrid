@@ -187,6 +187,7 @@ read the current location from the map at the end of this page.
 | `0153-sdl3-3.4.22.patch` | Move the SDL3 fallback wrap from 3.4.20 to the 3.4.22 release tag | `subprojects/sdl3.wrap` |
 | `0154-vk-device-lost.patch` | Turn `VK_ERROR_DEVICE_LOST` into a renderer event and clean exit instead of a Vulkan assertion, so the shell can restart with OpenGL | `hw/xbox/nv2a/pgraph/vk/debug.h` |
 | `0155-core-diagnostics.patch` | Record the active renderer and graphics device and emit a renderer event when no backend can start, feeding the core diagnostics snapshot | `ui/xemu.c`, `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/vk/instance.c` |
+| `0156-nv2a-texture-vram-bounds.patch` | Skip textures whose descriptor runs past top of VRAM instead of asserting, in both the OpenGL and Vulkan renderers; the hardware silently returns data beyond ToM, but the emulator must not read outside its allocation | `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c` |
 
 Later patch records 0056-0155 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.

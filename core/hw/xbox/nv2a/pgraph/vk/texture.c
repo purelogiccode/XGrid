@@ -24,8 +24,10 @@
  */
 
 #include "qemu/osdep.h"
+#include "qemu/error-report.h"
 #include "hw/xbox/nv2a/pgraph/s3tc.h"
 #include "hw/xbox/nv2a/pgraph/swizzle.h"
+#include "hw/xbox/nv2a/pgraph/texture-bounds.h"
 #include "qemu/fast-hash.h"
 #include "qemu/lru.h"
 #include "renderer.h"
@@ -1101,15 +1103,45 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
         1 << (GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_TEXCTL0_0 + texture_idx*4),
                        NV_PGRAPH_TEXCTL0_0_MAX_ANISOTROPY));
 
+    if (is_indexed) {
+        texture_palette_vram_offset =
+            pgraph_get_texture_palette_phys_addr_length(
+                pg, texture_idx, &texture_palette_data_size);
+    }
+
+    const uint64_t vram_size = memory_region_size(d->vram);
+    bool texture_out_of_range =
+        !pgraph_texture_range_fits(vram_size, texture_vram_offset,
+                                   texture_length);
+    bool palette_out_of_range =
+        is_indexed &&
+        !pgraph_texture_range_fits(vram_size, texture_palette_vram_offset,
+                                   texture_palette_data_size);
+    if (texture_out_of_range || palette_out_of_range) {
+        /*
+         * The guest can program a descriptor that runs past top of memory.
+         * The hardware silently returns data beyond ToM, but the emulator
+         * must not read outside its VRAM allocation. Use the dummy texture
+         * so the draw still has a valid sampler.
+         */
+        warn_report_once("nv2a: skipping out-of-range texture %d "
+                         "(offset 0x%" PRIx64 ", length %zu, "
+                         "palette 0x%" PRIx64 "/%zu, VRAM %" PRIu64 ")",
+                         texture_idx, (uint64_t)texture_vram_offset,
+                         texture_length, (uint64_t)texture_palette_vram_offset,
+                         texture_palette_data_size, (uint64_t)vram_size);
+        r->texture_bindings[texture_idx] = &r->dummy_texture;
+        pg->texture_dirty[texture_idx] = false;
+        NV2A_VK_DGROUP_END();
+        return;
+    }
+
     TextureKey key;
     memset(&key, 0, sizeof(key));
     key.state = state;
     key.texture_vram_offset = texture_vram_offset;
     key.texture_length = texture_length;
     if (is_indexed) {
-        texture_palette_vram_offset =
-            pgraph_get_texture_palette_phys_addr_length(
-                pg, texture_idx, &texture_palette_data_size);
         key.palette_vram_offset = texture_palette_vram_offset;
         key.palette_length = texture_palette_data_size;
     }

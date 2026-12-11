@@ -186,6 +186,9 @@ recorded here so the remaining work is not confused with them.
 - [x] macOS shell startup without SDL3 no longer throws: the gamepad probe runs
       after the activity log exists, so a missing SDL3 stays a warning instead of
       a `NullReferenceException` (found by the 0.6.0 matrix).
+- [x] Hitman 2 - Silent Assassin (Rev 2) no longer asserts when a guest texture
+      descriptor runs past top of VRAM; the texture is skipped in GL and Vulkan
+      and the draw continues (0156).
 
 ## 2. Architecture checkpoints
 
@@ -703,11 +706,12 @@ per-user Windows installers and the Apple Silicon DMG.
       EvolutionX dashboard does not launch them. The A press, the 5838/4627
       debug BIOS tests and the user’s second HDD did not change the result; see
       **Dashboard launch investigation** below for the evidence and next options.
-- [ ] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) asserts
-      at `nv2a/pgraph/gl/texture.c:252` when `texture_vram_offset + length`
-      passes the VRAM region; Pro Fishing Challenge asserts on an illegal DSP
-      instruction at `mcpx/apu/dsp/interp/dsp_emu.c.inc:35`. The dsp56300
-      1.0.0 update is the first lead for the second one.
+- [~] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) is
+      fixed: a texture descriptor that ran past top of VRAM asserted in the GL
+      renderer; out-of-range textures are now skipped in GL and Vulkan (0156),
+      with a native bounds test. Pro Fishing Challenge still asserts on an
+      illegal DSP instruction at `mcpx/apu/dsp/interp/dsp_emu.c.inc:35`; the
+      dsp56300 1.0.0 update is the first lead for it.
 - [ ] **Classify the 7 black titles** by running the same images in upstream
       xemu: XGrid regression, upstream limitation or bad dump. The titles are
       Gravity Games Bike, Lara Croft Tomb Raider - Legend, Marvel vs. Capcom 2,
@@ -1220,8 +1224,9 @@ one logical change with tests, docs and provenance.
 28. [x] Re-test the 12 dashboard results with the dashboard launch input
     (§4.2). The A press was exercised; the dashboard still did not launch the
     discs, and the remaining options are recorded in §4.2.
-29. [ ] Fix the Hitman 2 texture VRAM assertion and the Pro Fishing Challenge
-    DSP illegal instruction; classify the 7 black titles against upstream
+29. [~] Fix the Hitman 2 texture VRAM assertion (done: out-of-range textures
+    are skipped in GL and Vulkan, 0156) and the Pro Fishing Challenge DSP
+    illegal instruction; classify the 7 black titles against upstream
     (§4.2).
 30. [~] Review the xemu 0.8.140 diff, assimilate the useful changes and refresh
     dsp56300 and libchdr; SDL3 is already on 3.4.22 and the 0.8.140 source

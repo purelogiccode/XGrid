@@ -19,8 +19,11 @@
  * License along with this library; if not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "qemu/osdep.h"
 #include "qemu/fast-hash.h"
+#include "qemu/error-report.h"
 #include "hw/xbox/nv2a/nv2a_int.h"
+#include "hw/xbox/nv2a/pgraph/texture-bounds.h"
 #include "hw/xbox/nv2a/pgraph/swizzle.h"
 #include "hw/xbox/nv2a/pgraph/s3tc.h"
 #include "hw/xbox/nv2a/pgraph/texture.h"
@@ -202,6 +205,14 @@ static void apply_texture_parameters(PGRAPHGLState *r,
     }
 }
 
+static void bind_null_texture(void)
+{
+    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+    glBindTexture(GL_TEXTURE_1D, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glBindTexture(GL_TEXTURE_3D, 0);
+}
+
 void pgraph_gl_bind_textures(NV2AState *d)
 {
     int i;
@@ -221,10 +232,7 @@ void pgraph_gl_bind_textures(NV2AState *d)
 
         glActiveTexture(GL_TEXTURE0 + i);
         if (!enabled) {
-            glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
-            glBindTexture(GL_TEXTURE_1D, 0);
-            glBindTexture(GL_TEXTURE_2D, 0);
-            glBindTexture(GL_TEXTURE_3D, 0);
+            bind_null_texture();
             continue;
         }
 
@@ -242,18 +250,48 @@ void pgraph_gl_bind_textures(NV2AState *d)
         if (filter & NV_PGRAPH_TEXFILTER0_BSIGNED) NV2A_UNIMPLEMENTED("NV_PGRAPH_TEXFILTER0_BSIGNED");
 
         TextureShape state = pgraph_get_texture_shape(pg, i);
-        hwaddr texture_vram_offset, palette_vram_offset;
-        size_t length, palette_length;
+        hwaddr texture_vram_offset, palette_vram_offset = 0;
+        size_t length, palette_length = 0;
 
         length = pgraph_get_texture_length(pg, &state);
         texture_vram_offset = pgraph_get_texture_phys_addr(pg, i);
-        palette_vram_offset = pgraph_get_texture_palette_phys_addr_length(pg, i, &palette_length);
-
-        assert((texture_vram_offset + length) < memory_region_size(d->vram));
-        assert((palette_vram_offset + palette_length)
-               < memory_region_size(d->vram));
         bool is_indexed = (state.color_format ==
                 NV097_SET_TEXTURE_FORMAT_COLOR_SZ_I8_A8R8G8B8);
+        if (is_indexed) {
+            palette_vram_offset =
+                pgraph_get_texture_palette_phys_addr_length(pg, i,
+                                                            &palette_length);
+        }
+
+        const uint64_t vram_size = memory_region_size(d->vram);
+        bool texture_out_of_range =
+            !pgraph_texture_range_fits(vram_size, texture_vram_offset, length);
+        bool palette_out_of_range =
+            is_indexed &&
+            !pgraph_texture_range_fits(vram_size, palette_vram_offset,
+                                       palette_length);
+        if (texture_out_of_range || palette_out_of_range) {
+            /*
+             * The guest can program a descriptor that runs past top of
+             * memory. The hardware silently returns data beyond ToM, but the
+             * emulator must not read outside its VRAM allocation. Skip the
+             * texture and leave the sampler unbound for this draw.
+             */
+            warn_report_once("nv2a: skipping out-of-range texture %d "
+                             "(offset 0x%" PRIx64 ", length %zu, "
+                             "palette 0x%" PRIx64 "/%zu, VRAM %" PRIu64 ")",
+                             i, (uint64_t)texture_vram_offset,
+                             length, (uint64_t)palette_vram_offset,
+                             palette_length, (uint64_t)vram_size);
+            bind_null_texture();
+            if (r->texture_binding[i]) {
+                texture_binding_destroy(r->texture_binding[i]);
+                r->texture_binding[i] = NULL;
+            }
+            pg->texture_dirty[i] = false;
+            continue;
+        }
+
         bool possibly_dirty = false;
         bool possibly_dirty_checked = false;
 
