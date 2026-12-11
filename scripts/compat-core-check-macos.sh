@@ -2,14 +2,15 @@
 # Native-core compatibility check for macOS Apple Silicon.
 #
 # Launches the packaged shell and the standalone core, boots a disc, captures
-# the core window with screencapture, and optionally probes input. Save states
-# are not available in the separate-process host.
+# the core window with screencapture, and optionally probes input and save
+# states.
 #
 # Usage:
 #   bash scripts/compat-core-check-macos.sh \
 #     --bundle /path/to/bundle --firmware /path/to/firmware \
 #     --hdd /path/to/hdd.qcow2 --disc /path/to/game.chd \
-#     --name "Game Name" --out /path/to/results --seconds 25
+#     --name "Game Name" --out /path/to/results --seconds 25 \
+#     [--input-keys START,A] [--save-state]
 set -euo pipefail
 
 bundle=''
@@ -20,6 +21,7 @@ name=''
 out=''
 seconds=25
 input_keys=''
+save_state=''
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -31,6 +33,7 @@ while [ $# -gt 0 ]; do
         --out) out=${2:-}; shift 2 ;;
         --seconds) seconds=${2:-}; shift 2 ;;
         --input-keys) input_keys=${2:-}; shift 2 ;;
+        --save-state) save_state=1; shift ;;
         -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
@@ -55,9 +58,22 @@ mkdir -p "$work/data" "$work/logs"
 
 export XGRID_FRONTEND_DATA_DIR="$work/data"
 export XGRID_LOG_DIRECTORY="$work/logs"
+export XGRID_FRONTEND_TRACE=1
 export XGRID_DISABLE_BUG_REPORTS=1
 export XGRID_DISABLE_STATISTICS=1
 export XGRID_DISABLE_UPDATE_CHECKS=1
+
+wait_log() {
+    local pattern=$1
+    local deadline=$((SECONDS + ${2:-60}))
+    while [ "$SECONDS" -lt "$deadline" ]; do
+        if grep -qs "$pattern" "$work/stderr.txt" "$work/data/xemu/xgrid.log" "$work"/logs/xgrid-*.log 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.25
+    done
+    return 1
+}
 
 "$bundle/XGrid" --autostart \
     --data-dir "$work/data" \
@@ -80,7 +96,7 @@ trap cleanup EXIT
 
 ready=0
 for _ in $(seq 1 240); do
-    if grep -q 'xgrid-core: machine ready' "$work/stderr.txt" 2>/dev/null; then
+    if grep -q 'xgrid-core: machine ready' "$work/stderr.txt" "$work/data/xemu/xgrid.log" 2>/dev/null; then
         ready=1
         break
     fi
@@ -134,15 +150,31 @@ if [ -n "$input_keys" ]; then
     fi
 fi
 
+save_result=not-run
+if [ -n "$save_state" ]; then
+    save_result=fail
+    osascript -e 'tell application "System Events" to tell process "XGrid" to set frontmost to true' >/dev/null 2>&1 || true
+    sleep 0.5
+    osascript -e 'tell application "System Events" to key code 97' >/dev/null 2>&1 || true
+    if wait_log 'save state Save slot 1: ok' 180; then
+        # The core finishes writing the snapshot just after the log line.
+        sleep 2
+        osascript -e 'tell application "System Events" to key code 98' >/dev/null 2>&1 || true
+        if wait_log 'save state Load slot 1: ok' 180; then
+            save_result=pass
+        fi
+    fi
+fi
+
 result=pass
-if [ "$colours" -lt 200 ]; then
+if [ "$colours" -lt 200 ] || [ "$save_result" = fail ]; then
     result=fail
 fi
 
-python3 - "$work/result.json" "$name" "$disc" "$colours" "$black" "$input" "$result" <<'PY'
+python3 - "$work/result.json" "$name" "$disc" "$colours" "$black" "$input" "$save_result" "$result" <<'PY'
 import json
 import sys
-path, name, disc, colours, black, input_state, result = sys.argv[1:]
+path, name, disc, colours, black, input_state, save_state_result, result = sys.argv[1:]
 with open(path, "w", encoding="utf-8") as handle:
     json.dump({
         "title": name,
@@ -150,11 +182,11 @@ with open(path, "w", encoding="utf-8") as handle:
         "platform": "macos",
         "result": result,
         "boot": True,
-        "rendered": result == "pass",
+        "rendered": int(colours) >= 200,
         "colours": int(colours),
         "blackPercent": float(black),
         "input": input_state,
-        "saveState": "unsupported on this host",
+        "saveState": save_state_result,
     }, handle, indent=2)
 PY
 

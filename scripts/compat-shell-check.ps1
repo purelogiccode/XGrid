@@ -106,9 +106,10 @@ function Get-VirtualKey([string]$name) {
 }
 
 function Wait-Log([string]$pattern, [int]$seconds) {
+    $coreLog = Join-Path $dataDir 'xemu\xgrid.log'
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) {
-        foreach ($file in @($stderr) + @(Get-ChildItem $logs -Filter 'xgrid-*.log' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })) {
+        foreach ($file in @($stderr, $coreLog) + @(Get-ChildItem $logs -Filter 'xgrid-*.log' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })) {
             if ((Test-Path $file) -and ((Get-Content $file -Raw -ErrorAction SilentlyContinue) -match [regex]::Escape($pattern))) {
                 return $true
             }
@@ -253,9 +254,14 @@ try {
         Send-Key $handle 0x75
         if (-not (Wait-Log 'save state Save slot 1: ok' $TimeoutSeconds)) { throw 'the shell did not report save slot 1' }
         # The core finishes writing the snapshot just after the log line; a
-        # load sent in the same tick is refused as "still working".
-        Start-Sleep -Seconds 2
-        Send-Key $handle 0x76
+        # load sent too early is refused as "still working". Retry until the
+        # shell accepts the load instead of assuming a fixed delay.
+        $accepted = $false
+        for ($attempt = 0; $attempt -lt 15 -and -not $accepted; $attempt++) {
+            Send-Key $handle 0x76
+            if (Wait-Log 'Loading state from slot 1' 3) { $accepted = $true }
+        }
+        if (-not $accepted) { throw 'the shell never accepted load slot 1' }
         if (-not (Wait-Log 'save state Load slot 1: ok' $TimeoutSeconds)) { throw 'the shell did not report load slot 1' }
         $restored = Join-Path $out 'save-restored.png'
         if (-not (Save-Screenshot $handle $restored)) { throw 'the save-state probe could not capture the restored frame' }

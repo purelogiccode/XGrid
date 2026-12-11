@@ -23,6 +23,7 @@ name=''
 out=''
 seconds=25
 input_keys=''
+save_state=''
 display=${DISPLAY:-}
 
 while [ $# -gt 0 ]; do
@@ -35,6 +36,7 @@ while [ $# -gt 0 ]; do
         --out) out=${2:-}; shift 2 ;;
         --seconds) seconds=${2:-}; shift 2 ;;
         --input-keys) input_keys=${2:-}; shift 2 ;;
+        --save-state) save_state=1; shift ;;
         --display) display=${2:-}; shift 2 ;;
         -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -77,9 +79,22 @@ mkdir -p "$work/data" "$work/logs"
 
 export XGRID_FRONTEND_DATA_DIR="$work/data"
 export XGRID_LOG_DIRECTORY="$work/logs"
+export XGRID_FRONTEND_TRACE=1
 export XGRID_DISABLE_BUG_REPORTS=1
 export XGRID_DISABLE_STATISTICS=1
 export XGRID_DISABLE_UPDATE_CHECKS=1
+
+wait_log() {
+    local pattern=$1
+    local deadline=$((SECONDS + ${2:-60}))
+    while [ "$SECONDS" -lt "$deadline" ]; do
+        if grep -qs "$pattern" "$work"/logs/xgrid-*.log 2>/dev/null; then
+            return 0
+        fi
+        sleep 0.25
+    done
+    return 1
+}
 
 "$bundle/XGrid" --autostart \
     --data-dir "$work/data" \
@@ -156,15 +171,32 @@ if [ -n "$input_keys" ]; then
     fi
 fi
 
+save_state_result=not-run
+if [ -n "$save_state" ]; then
+    save_state_result=fail
+    shell_window=$(xdotool search --pid "$shell_pid" 2>/dev/null | tail -n 1 || true)
+    if [ -n "$shell_window" ]; then
+        xdotool key --window "$shell_window" F6 2>/dev/null || true
+        if wait_log 'Saved state to slot 1.' 180; then
+            # The core finishes writing the snapshot just after the log line.
+            sleep 2
+            xdotool key --window "$shell_window" F7 2>/dev/null || true
+            if wait_log 'Loaded state from slot 1.' 180; then
+                save_state_result=pass
+            fi
+        fi
+    fi
+fi
+
 result=pass
-if [ "$colours" -lt 200 ]; then
+if [ "$colours" -lt 200 ] || [ "$save_state_result" = fail ]; then
     result=fail
 fi
 
-python3 - "$work/result.json" "$name" "$disc" "$colours" "$black" "$input" "$result" <<'PY'
+python3 - "$work/result.json" "$name" "$disc" "$colours" "$black" "$input" "$save_state_result" "$result" <<'PY'
 import json
 import sys
-path, name, disc, colours, black, input_state, result = sys.argv[1:]
+path, name, disc, colours, black, input_state, save_state_result, result = sys.argv[1:]
 with open(path, "w", encoding="utf-8") as handle:
     json.dump({
         "title": name,
@@ -172,11 +204,11 @@ with open(path, "w", encoding="utf-8") as handle:
         "platform": "linux",
         "result": result,
         "boot": True,
-        "rendered": result == "pass",
+        "rendered": int(colours) >= 200,
         "colours": int(colours),
         "blackPercent": float(black),
         "input": input_state,
-        "saveState": "unsupported on this host",
+        "saveState": save_state_result,
     }, handle, indent=2)
 PY
 

@@ -230,7 +230,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Config = settingsStore.Load();
         _firstRunPending = !settingsStore.ExistedAtLoad && !App.Autostart;
         _gamepadOptions = InputMapping.Create(Config.Input);
-        ConfigureGamepads();
         _core = new XemuCoreSession();
         _core.Log += OnCoreLog;
         _core.CoreEventReceived += OnCoreEvent;
@@ -244,6 +243,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Logs = new LogsViewModel(this);
         History = new PlayHistoryViewModel(this);
         About = new AboutViewModel(this);
+
+        // Gamepad probing can log a missing SDL3 backend (macOS bundles do not
+        // ship it), so it must run after Logs exists.
+        ConfigureGamepads();
 
         if (!string.IsNullOrWhiteSpace(settingsStore.LastLoadProblem))
         {
