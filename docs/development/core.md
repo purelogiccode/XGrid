@@ -69,6 +69,15 @@ selective fixes, not a release-for-release merge obligation. See
 and the weekly report, and [Native dependencies](dependencies.md) for the
 dependency manifest, the Windows host lock and the update policy.
 
+Two recent native fixes are worth knowing when reading the tree:
+
+- The NV2A texture path skips a texture whose descriptor runs past the top of
+  VRAM instead of asserting, in both the OpenGL and Vulkan renderers (0156);
+  `hw/xbox/nv2a/pgraph/texture-bounds.h` holds the shared range check.
+- The DSP interpreter implements the DSP56300 `EXTRACT`, `EXTRACTU`, `INSERT`,
+  `CLB` and `BSCC` instructions and treats unmapped X/Y accesses as unmapped
+  instead of aborting (0157).
+
 ### Host boundary
 
 `hw/` and `system/` are compiled on Windows, Linux and macOS. Their code must

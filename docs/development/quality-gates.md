@@ -312,9 +312,9 @@ bash scripts/native-test.sh
 ```
 
 It builds and runs the `test-xgrid-*` unit tests plus the `xbox` Meson suite
-(point size, GLSL point size and point sprites, swizzle, vertex inline, vertex
-shader carryover and PTIMER). The `native-core` and `native-sanitize` CI jobs
-run it after the warning gate.
+(point size, GLSL point size and point sprites, swizzle, texture bounds, vertex
+inline, vertex shader carryover and PTIMER). The `native-core` and
+`native-sanitize` CI jobs run it after the warning gate.
 
 The sanitizer job uses a separate build tree and disables Vulkan, because the
 sanitized core is about the portable core, control/media parsers and fuzz
