@@ -25,6 +25,7 @@
 
 #include "qemu/osdep.h"
 #include "qemu/bswap.h"
+#include "qemu/error-report.h"
 #include "dsp_cpu.h"
 #include "debug.h"
 #include "trace.h"
@@ -186,8 +187,8 @@ static const OpcodeEntry nonparallel_opcodes[] = {
     { "0000110011pppppp0S1bbbbb", "brset #n, [X or Y]:pp, xxxx", dis_brset_pp, emu_brset_pp },
     { "0000010010qqqqqq0S1bbbbb", "brset #n, [X or Y]:qq, xxxx", NULL, NULL },
     { "0000110011DDDDDD101bbbbb", "brset #n, S, xxxx", dis_brset_reg, emu_brset_reg },
-    { "00001101000100000000CCCC", "bscc xxxx", NULL, NULL },
-    { "00000101CCCC00aaaa0aaaaa", "bscc xxx", NULL, NULL },
+    { "00001101000100000000CCCC", "bscc xxxx", NULL, emu_bscc_long },
+    { "00000101CCCC00aaaa0aaaaa", "bscc xxx", NULL, emu_bscc_imm },
     { "0000110100011RRR0000CCCC", "bscc Rn", NULL, NULL },
     { "0000110110MMMRRR0S0bbbbb", "bsclr #n, [X or Y]:ea, xxxx", NULL, NULL, match_MMMRRR },
     { "0000110110aaaaaa1S0bbbbb", "bsclr #n, [X or Y]:aa, xxxx", NULL, NULL },
@@ -212,7 +213,7 @@ static const OpcodeEntry nonparallel_opcodes[] = {
     { "0000101110pppppp0S10bbbb", "btst #n, [X or Y]:pp", dis_btst_pp, emu_btst_pp },
     { "0000000101qqqqqq0S10bbbb", "btst #n, [X or Y]:qq", NULL, NULL },
     { "0000101111DDDDDD0110bbbb", "btst #n, D", dis_btst_reg, emu_btst_reg },
-    { "0000110000011110000000SD", "clb S, D", NULL, NULL },
+    { "0000110000011110000000SD", "clb S, D", NULL, emu_clb },
     { "0000000101iiiiii1000d101", "cmp #xx, S2", dis_cmp_imm, emu_cmp_imm },
     { "00000001010000001100d101", "cmp #xxxx, S2", dis_cmp_long, emu_cmp_long },
     { "00001100000111111111gggd", "cmpu S1, S2", dis_cmpu, emu_cmpu },
@@ -234,14 +235,14 @@ static const OpcodeEntry nonparallel_opcodes[] = {
     { "000000000000000010001100", "enddo", NULL, emu_enddo },
     { "0000000101iiiiii1000d011", "eor #xx, D", NULL, NULL },
     { "00000001010000001100d011", "eor #xxxx, D", NULL, NULL },
-    { "0000110000011010000sSSSD", "extract S1, S2, D", NULL, NULL },
-    { "0000110000011000000s000D", "extract #CO, S2, D", NULL, NULL },
-    { "0000110000011010100sSSSD", "extractu S1, S2, D", NULL, NULL },
-    { "0000110000011000100s000D", "extractu #CO, S2, D", NULL, NULL },
+    { "0000110000011010000sSSSD", "extract S1, S2, D", NULL, emu_extract_reg },
+    { "0000110000011000000s000D", "extract #CO, S2, D", NULL, emu_extract_imm },
+    { "0000110000011010100sSSSD", "extractu S1, S2, D", NULL, emu_extractu_reg },
+    { "0000110000011000100s000D", "extractu #CO, S2, D", NULL, emu_extractu_imm },
     { "000000000000000000000101", "ill", NULL, emu_illegal },
     { "00000000000000000000100d", "inc D", NULL, emu_inc },
-    { "00001100000110110qqqSSSD", "insert S1, S2, D", NULL, NULL },
-    { "00001100000110010qqq000D", "insert #CO, S2, D", NULL, NULL },
+    { "00001100000110110qqqSSSD", "insert S1, S2, D", NULL, emu_insert_reg },
+    { "00001100000110010qqq000D", "insert #CO, S2, D", NULL, emu_insert_imm },
     { "00001110CCCCaaaaaaaaaaaa", "jcc xxx", dis_jcc_imm, emu_jcc_imm },
     { "0000101011MMMRRR1010CCCC", "jcc ea", dis_jcc_ea, emu_jcc_ea, match_MMMRRR },
     { "0000101001MMMRRR1S00bbbb", "jclr #n, [X or Y]:ea, xxxx", dis_jclr_ea, emu_jclr_ea, match_MMMRRR },
@@ -915,7 +916,16 @@ uint32_t dsp56k_read_memory(dsp_core_t* dsp, int space, uint32_t address)
             }
         }
     } else if (space == DSP_SPACE_Y) {
-        assert(address < DSP_YRAM_SIZE);
+        if (address >= DSP_PERIPH_BASE) {
+            assert(dsp->read_peripheral);
+            return dsp->read_peripheral(dsp, address);
+        }
+        if (address >= DSP_YRAM_SIZE) {
+            warn_report_once("DSP Y read outside YRAM: address=0x%x "
+                             "pc=0x%x cur_inst=0x%06x",
+                             address, dsp->pc, dsp->cur_inst);
+            return 0x00FFFFFF;
+        }
         return dsp->yram[address];
     } else if (space == DSP_SPACE_P) {
         return read_memory_p(dsp, address);
@@ -948,11 +958,21 @@ static void write_memory_raw(dsp_core_t* dsp, int space, uint32_t address, uint3
         } else if (address >= 0xc00 && address < 0xc00+DSP_MIXBUFFER_SIZE) {
             dsp->mixbuffer[address-0xc00] = value;
         } else {
-            assert(address < DSP_XRAM_SIZE);
+            if (address >= DSP_XRAM_SIZE) {
+                warn_report_once("DSP X write outside XRAM: address=0x%x "
+                                 "value=0x%06x pc=0x%x cur_inst=0x%06x",
+                                 address, value, dsp->pc, dsp->cur_inst);
+                return;
+            }
             dsp->xram[address] = value;
         }
     } else if (space == DSP_SPACE_Y) {
-        assert(address < DSP_YRAM_SIZE);
+        if (address >= DSP_YRAM_SIZE) {
+            warn_report_once("DSP Y write outside YRAM: address=0x%x "
+                             "value=0x%06x pc=0x%x cur_inst=0x%06x",
+                             address, value, dsp->pc, dsp->cur_inst);
+            return;
+        }
         dsp->yram[address] = value;
     } else if (space == DSP_SPACE_P) {
         assert(address < DSP_PRAM_SIZE);
