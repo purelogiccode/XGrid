@@ -14,7 +14,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > second pass. The next cycle turns that gallery into a release regression
 > gate, fixes the two core crashes, re-tests the 12 dashboard results with a
 > different dashboard, a matching BIOS/MCPX image or a direct XBE path,
-> classifies the 7 black titles against upstream and adds a curated playability
+> has classified the 7 black titles against upstream (all are also black there)
+> and adds a curated playability
 > matrix. In parallel: the xemu 0.8.140 diff review and selective assimilation,
 > the dsp56300/libchdr evaluation, the ARM64/macOS matrix extension (now 10/10),
 > installer signing/notarization and HDR colour calibration. Vulkan-default
@@ -718,11 +719,13 @@ per-user Windows installers and the Apple Silicon DMG.
       `BSCC`, and unmapped X/Y accesses are treated as unmapped instead of
       asserting (0157). The disc runs past the previous crash point; reaching a
       rendered frame is still under validation.
-- [ ] **Classify the 7 black titles** by running the same images in upstream
-      xemu: XGrid regression, upstream limitation or bad dump. The titles are
-      Gravity Games Bike, Lara Croft Tomb Raider - Legend, Marvel vs. Capcom 2,
-      Metal Gear Solid 2 - Subsistence beta, Monster Garage, NFL Fever 2004 and
-      Sneak King.
+- [x] **Classify the 7 black titles** by running the same images in upstream
+      xemu: XGrid regression, upstream limitation or bad dump. All seven are
+      also black in upstream xemu 0.8.140 (45s and 75s), with valid CHD SHA-1
+      and a parsed XBE, so they are **upstream limitations, not XGrid
+      regressions**. Pro Fishing Challenge crashes in upstream at the same DSP
+      instruction that XGrid now survives (0157), but still renders black. See
+      [Compatibility matrix](docs/reference/compatibility-matrix.md#black-title-classification-2026-12-11).
 - [ ] **Add a curated playability matrix** for 50-100 titles: title screen,
       gameplay, input and audio. The render gallery explicitly is not a
       playability rating; this is the next user-facing compatibility level.
@@ -1230,9 +1233,9 @@ one logical change with tests, docs and provenance.
 28. [x] Re-test the 12 dashboard results with the dashboard launch input
     (§4.2). The A press was exercised; the dashboard still did not launch the
     discs, and the remaining options are recorded in §4.2.
-29. [~] Fix the two core crashes (done: Hitman 2 texture bounds, 0156;
-    Pro Fishing DSP instructions, 0157); classify the 7 black titles against
-    upstream (§4.2).
+29. [x] Fix the two core crashes (Hitman 2 texture bounds, 0156; Pro Fishing
+    DSP instructions, 0157) and classify the 7 black titles: all are also black
+    in upstream xemu 0.8.140, so they are upstream limitations (§4.2).
 30. [~] Review the xemu 0.8.140 diff, assimilate the useful changes and refresh
     dsp56300 and libchdr; SDL3 is already on 3.4.22 and the 0.8.140 source
     review is done. Run the full gallery before and after (§3.9).

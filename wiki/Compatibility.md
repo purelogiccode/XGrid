@@ -37,6 +37,10 @@ Known platform limits:
   probe); older builds could fail during shell startup.
 - The matrix covers boot and a rendered publisher/title frame, not every scene
   or FMV.
+- The seven black render-gallery titles are also black in upstream xemu
+  0.8.140; they are upstream limitations, not XGrid regressions. Pro Fishing
+  Challenge is black in XGrid after the DSP crash fix, but crashes upstream at
+  the same DSP instruction.
 - No firmware, HDD image or game data is distributed with XGrid.
 
 See [Troubleshooting](Troubleshooting) and

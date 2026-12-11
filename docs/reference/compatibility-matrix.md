@@ -97,6 +97,32 @@ bash scripts/compat-core-check-macos.sh --bundle <app>/Contents/MacOS \
 The test images and firmware are local user data; they are not part of the
 repository or the release.
 
+## Black-title classification (2026-12-11)
+
+The seven render-gallery titles that did not produce a frame were re-run through
+**upstream xemu 0.8.140** (`data/xemu`, commit `04ff7fb4a750`) with the same
+firmware, HDD, 64 MB RAM and OpenGL renderer. Each CHD passed `chdman verify`
+(overall SHA-1), each XBE parsed, and the disc was converted with
+`chdman extractdvd` because upstream xemu does not read CHD directly. Frames
+were captured with xemu's F12 screenshot at 45 s and with a direct window
+capture at 75 s.
+
+| Title | XGrid (master) | Upstream xemu 0.8.140 | Classification |
+| --- | --- | --- | --- |
+| Gravity Games Bike – Street. Vert. Dirt. | Black | Black at 45 s and 75 s | Upstream limitation, not an XGrid regression |
+| Lara Croft Tomb Raider – Legend | Black | Black at 45 s and 75 s | Upstream limitation, not an XGrid regression |
+| Marvel vs. Capcom 2 | Black | Black at 45 s and 75 s | Upstream limitation, not an XGrid regression |
+| Metal Gear Solid 2 – Subsistence beta | Black | Black at 45 s and 75 s | Upstream limitation; beta image, no retail baseline |
+| Monster Garage | Xbox boot logo at 45 s, black at 60 s | Black at 45 s and 75 s | Upstream limitation, not an XGrid regression |
+| NFL Fever 2004 | Xbox boot logo at 45 s, black at 60 s | Black at 45 s and 75 s | Upstream limitation, not an XGrid regression |
+| Sneak King | Black | Black at 45 s and 75 s | Upstream limitation, not an XGrid regression |
+| Pro Fishing Challenge | Black after the DSP crash fix (0157) | Crashes at `dsp_emu.c.inc:35`, illegal DSP `0x0c1890` | Upstream limitation; XGrid now gets past the crash |
+
+The CHD SHA-1 and XBE checks rule out simple container corruption; they do not
+prove the payload matches a Redump set, so a bad dump remains possible for any
+title with no second copy. The practical result is the same: none of the seven
+is an XGrid render regression, and no XGrid fix is indicated by this pass.
+
 ## Release gate
 
 Run the matrix on every core or packaging change that can affect boot,
