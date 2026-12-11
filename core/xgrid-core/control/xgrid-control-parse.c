@@ -182,6 +182,21 @@ static bool control_parse_snapshot(char **parts, int count,
         return true;
     }
 
+    if (strcmp(action, "SIZE") == 0 && count == 3) {
+        char *end = NULL;
+        long index = g_ascii_strtoll(parts[2], &end, 10);
+
+        if (end == parts[2] || *end != '\0' || index < 0 || index > G_MAXINT) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_SNAPSHOT_SIZE;
+        request->argc = 1;
+        request->args[0] = (int32_t)index;
+        request->result = XGRID_CONTROL_RESULT_INT;
+        return true;
+    }
+
     if (count != 3) {
         return false;
     }

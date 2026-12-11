@@ -131,8 +131,12 @@ The console output and JSON report are documented in
     xemu.toml            generated core configuration
     xgrid.log             core log (separate-process mode)
     xgrid-session.json   session sidecar: current generation and compatibility
+    xgrid-slots.json     per-title save-state sidecar: title, store, preview and label
+    xgrid-slots.corrupt.json  preserved copy when the slot sidecar cannot be read
+    xgrid-patches.json   per-patch enable toggles
     xgrid-crash.json     crash marker and consecutive-exit count
     audio.wav            WAV capture, when selected
+    save-state-previews/ bounded PNG previews copied from core screenshots
     shader-cache/        per-title OpenGL and Vulkan caches (safe to delete)
     xbox_snapshots.qcow2  Xbox snapshot store, when the HDD is raw/read-only
     chihiro_snapshots.qcow2  Chihiro snapshot store, when used
@@ -165,7 +169,7 @@ The shell writes indented JSON. The main fields are:
 | `ResumeStateOnStart` | Restore the automatic session snapshot when Power On / Off starts the dashboard. A successful restore deletes both session generations. |
 | `AutoSaveStateOnPause` | Write the automatic session snapshot when the console pauses. |
 | `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
-| `ApplyPatches` | Apply matching user-supplied JSON patch files from `patches/` after a game starts. |
+| `ApplyPatches` | Apply enabled, conflict-free user-supplied JSON patch files from `patches/` after a game starts. Per-file toggles live in `xemu/xgrid-patches.json`; the Patches page's Apply now still works when this is off. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
 | `Recording` | recording frame rate and video quality. |
@@ -339,23 +343,28 @@ fall back.
 ## Save states
 
 Snapshots are stored inside the qcow2 HDD image, or in `xbox_snapshots.qcow2`
-when the HDD is raw or read-only, with these names:
+when the HDD is raw or read-only. Quick slots use a title namespace and keep the
+legacy global names loadable:
 
 ```text
-xgrid-slot-1
-xgrid-slot-2
-xgrid-slot-3
-xgrid-slot-4
-xgrid-session          automatic session snapshot
-xgrid-session-backup   previous automatic session snapshot
+xgrid-slot-<TITLEID>-1 ... xgrid-slot-<TITLEID>-4   per-title quick slots
+xgrid-slot-1 ... xgrid-slot-4                       legacy/global quick slots
+xgrid-session                                       automatic session snapshot
+xgrid-session-backup                                previous automatic session snapshot
 ```
 
-The automatic state alternates between its two names. The sidecar records which
-one is current, so a save writes the inactive generation and an interrupted save
-leaves the last good session snapshot intact. They are QEMU/xemu snapshots, not
-files in the data folder (the store is a file when the HDD cannot hold them). A
-Chihiro launch uses `chihiro_snapshots.qcow2` instead. See
-[Save states](../guides/save-states.md).
+`xemu/xgrid-slots.json` records each managed slot's title, title id, store
+fingerprint, core version/build, save time, VM-state size, preview path and user
+label. A load validates that sidecar and explains a mismatch instead of loading
+blindly. `xemu/save-state-previews/` holds at most 64 previews and 64 MiB, newest
+states first.
+
+The automatic state alternates between its two names. `xemu/xgrid-session.json`
+records which one is current, so a save writes the inactive generation and an
+interrupted save leaves the last good session snapshot intact. They are
+QEMU/xemu snapshots, not files in the data folder (the store is a file when the
+HDD cannot hold them). A Chihiro launch uses `chihiro_snapshots.qcow2` instead.
+See [Save states](../guides/save-states.md).
 
 ## Screenshots
 

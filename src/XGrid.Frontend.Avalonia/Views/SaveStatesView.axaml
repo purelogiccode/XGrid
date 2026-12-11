@@ -1,0 +1,208 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:local="using:XGrid.Frontend.Avalonia"
+             x:Class="XGrid.Frontend.Avalonia.Views.SaveStatesView"
+             x:DataType="vm:SaveStatesViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Save states" Classes="h1" />
+        <TextBlock Classes="body"
+                   TextWrapping="Wrap"
+                   Text="Per-title snapshots, their previews and the automatic session state. Save states are stored by the core; this page reads the xemu/xgrid-slots.json sidecar." />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="ghost"
+              Content="Refresh"
+              Command="{Binding RefreshSaveStatesCommand}"
+              ToolTip.Tip="Re-read the sidecar and the running core's snapshot list" />
+      <Button Grid.Column="2"
+              Classes="ghost"
+              Content="Open folder"
+              Command="{Binding OpenFolderCommand}"
+              ToolTip.Tip="Show the save-state sidecar and previews folder" />
+    </Grid>
+
+    <Border Grid.Row="1" Classes="card" IsVisible="{Binding HasWarning}">
+      <TextBlock Text="{Binding Warning}" Classes="hint" TextWrapping="Wrap" />
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" IsVisible="{Binding IsEmpty}">
+      <StackPanel Spacing="10"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="520">
+        <PathIcon Data="{x:Static local:AppIcons.Save}"
+                  Width="34"
+                  Height="34"
+                  Foreground="{DynamicResource XgTextMutedBrush}" />
+        <TextBlock Text="No save states yet" Classes="h3" HorizontalAlignment="Center" />
+        <TextBlock Classes="hint"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Text="Save a state with F6 or the Save button while a game is running. Each title gets its own slots 1-4." />
+        <Button Classes="primary"
+                Content="Open folder"
+                Command="{Binding OpenFolderCommand}"
+                HorizontalAlignment="Center"
+                ToolTip.Tip="Show the save-state sidecar and previews folder" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="280,*" ColumnSpacing="14" IsVisible="{Binding !IsEmpty}">
+      <Border Classes="card" Padding="8">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+          <TextBlock Text="Games" Classes="h3" Margin="6,2" />
+          <ListBox Grid.Row="1"
+                   ItemsSource="{Binding Groups}"
+                   SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   ToolTip.Tip="Titles that have save states">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SaveStateGroupItem">
+                <StackPanel Spacing="2" Margin="2,5">
+                  <TextBlock Text="{Binding Title}"
+                             FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding StateCountText}" Classes="hint" FontSize="10.5" />
+                    <TextBlock Text="{Binding TitleIdText}" Classes="mono" FontSize="10.5" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding LastSavedText}" Classes="hint" FontSize="10" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+
+      <ScrollViewer Grid.Column="1"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12">
+          <Border Classes="card" IsVisible="{Binding HasSessionState}">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Automatic session state" Classes="h3" />
+                  <TextBlock Text="Read-only. The automatic resume path owns this state."
+                             Classes="hint" />
+                </StackPanel>
+                <TextBlock Grid.Column="1"
+                           Text="READ-ONLY"
+                           Classes="mono"
+                           FontSize="10"
+                           Foreground="{DynamicResource XgTextMutedBrush}"
+                           VerticalAlignment="Center" />
+              </Grid>
+              <Border Classes="divider" />
+              <Border DataContext="{Binding SessionState}">
+                <Grid ColumnDefinitions="220,*" ColumnSpacing="12"
+                      x:DataType="vm:SaveStateItem">
+                  <Border Height="124"
+                          Width="220"
+                          CornerRadius="4"
+                          ClipToBounds="True"
+                          Background="#050608">
+                    <Image Source="{Binding Preview}"
+                           Stretch="UniformToFill"
+                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding TitleText}" Classes="hint" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding OriginText}" Classes="hint" />
+                      <TextBlock Text="{Binding SavedText}" Classes="hint" />
+                      <TextBlock Text="{Binding SizeText}" Classes="hint" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding StatusText}" Classes="hint" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding NameText}" Classes="mono" FontSize="10" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" IsVisible="{Binding HasStates}">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding SelectedGroup.Title}" Classes="h3" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding SelectedGroup.TitleIdText}" Classes="mono" FontSize="10.5" />
+                    <TextBlock Text="{Binding SelectedGroup.StateCountText}" Classes="hint" />
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                            IsEnabled="{Binding CanSaveCurrent}">
+                  <Button Classes="ghost" Content="Save 1" Command="{Binding SaveCurrentCommand}" CommandParameter="1"
+                          ToolTip.Tip="Overwrite slot 1 for the running title" />
+                  <Button Classes="ghost" Content="Save 2" Command="{Binding SaveCurrentCommand}" CommandParameter="2"
+                          ToolTip.Tip="Overwrite slot 2 for the running title" />
+                  <Button Classes="ghost" Content="Save 3" Command="{Binding SaveCurrentCommand}" CommandParameter="3"
+                          ToolTip.Tip="Overwrite slot 3 for the running title" />
+                  <Button Classes="ghost" Content="Save 4" Command="{Binding SaveCurrentCommand}" CommandParameter="4"
+                          ToolTip.Tip="Overwrite slot 4 for the running title" />
+                </StackPanel>
+              </Grid>
+              <Border Classes="divider" />
+
+              <ItemsControl ItemsSource="{Binding SelectedGroup.States}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SaveStateItem">
+                    <Border Classes="card" Margin="0,0,0,10" Padding="10">
+                      <Grid ColumnDefinitions="220,*" ColumnSpacing="12">
+                        <Border Height="124"
+                                Width="220"
+                                CornerRadius="4"
+                                ClipToBounds="True"
+                                Background="#050608">
+                          <Image Source="{Binding Preview}"
+                                 Stretch="UniformToFill"
+                                 RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="5">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="1">
+                              <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="13" />
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding OriginText}" Classes="hint" />
+                                <TextBlock Text="{Binding TitleIdText}" Classes="mono" FontSize="10.5" />
+                                <TextBlock Text="{Binding SizeText}" Classes="hint" />
+                                <TextBlock Text="{Binding SavedText}" Classes="hint" />
+                              </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                              <Button Classes="ghost" Content="Load" Command="{Binding LoadCommand}"
+                                      IsVisible="{Binding CanLoad}"
+                                      ToolTip.Tip="Load the state into the running title, or boot the title with it" />
+                              <Button Classes="ghost" Content="Save here" Command="{Binding OverwriteCommand}"
+                                      IsVisible="{Binding CanOverwrite}"
+                                      ToolTip.Tip="Overwrite this slot with the running machine" />
+                              <Button Classes="ghost" Content="Rename" Command="{Binding RenameCommand}"
+                                      IsVisible="{Binding CanRename}"
+                                      ToolTip.Tip="Change the user label; the snapshot name is not changed" />
+                              <Button Classes="ghost" Content="Delete" Command="{Binding DeleteCommand}"
+                                      IsVisible="{Binding CanDelete}"
+                                      ToolTip.Tip="Delete this snapshot from the core's store" />
+                            </StackPanel>
+                          </Grid>
+                          <TextBlock Text="{Binding StatusText}" Classes="hint" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding CoreText}" Classes="hint" FontSize="10" />
+                          <TextBlock Text="{Binding NameText}" Classes="mono" FontSize="10" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

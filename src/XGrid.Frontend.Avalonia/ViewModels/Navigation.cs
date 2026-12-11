@@ -39,6 +39,12 @@ public enum PageKind
     /// <summary>Saved screenshot captures.</summary>
     Screenshots,
 
+    /// <summary>Save-state manager.</summary>
+    SaveStates,
+
+    /// <summary>Per-title patch manager.</summary>
+    Patches,
+
     /// <summary>Emulator settings.</summary>
     Settings,
 

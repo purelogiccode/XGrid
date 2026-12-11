@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.ViewModels;
 
 namespace XGrid.Frontend.Avalonia.Views;
@@ -268,10 +269,10 @@ public partial class LibraryView : UserControl
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Reset play time", viewModel.ResetSelectedPlayTimeCommand));
         menu.Items.Add(Item("Per-title settings", viewModel.OpenTitleSettingsCommand));
-        menu.Items.Add(BuildSaveStateMenu(viewModel));
+        menu.Items.Add(BuildSaveStateMenu(viewModel, game));
         menu.Items.Add(Item(
             "Manage patches",
-            viewModel.Shell.OpenPatchesFolderCommand));
+            new RelayCommand(() => viewModel.ManagePatchesForSelected())));
         menu.Items.Add(Item("Clear shader cache", viewModel.ClearSelectedShaderCacheCommand));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Create desktop shortcut", viewModel.CreateDesktopShortcutCommand));
@@ -280,13 +281,30 @@ public partial class LibraryView : UserControl
         menu.Open(list);
     }
 
-    private static MenuItem BuildSaveStateMenu(LibraryViewModel viewModel)
+    private static MenuItem BuildSaveStateMenu(LibraryViewModel viewModel, GameListItem game)
     {
         var menu = new MenuItem { Header = "Save states" };
+        SaveStateEntry? last = viewModel.Shell.FindLastSaveState(game.Game);
+        menu.Items.Add(Item(
+            "Boot with last save state",
+            new RelayCommand(() =>
+            {
+                SaveStateEntry? entry = viewModel.Shell.FindLastSaveState(game.Game);
+                if (entry is not null)
+                {
+                    viewModel.Shell.BootWithSaveState(game.Game, entry);
+                }
+            }),
+            last is not null));
+        menu.Items.Add(Item(
+            "Choose save state…",
+            new RelayCommand(() => viewModel.Shell.ShowSaveStates(game.Game))));
+        menu.Items.Add(new Separator());
+
         var save = new MenuItem { Header = "Save to slot" };
         var load = new MenuItem { Header = "Load from slot" };
         var delete = new MenuItem { Header = "Delete slot" };
-        for (int slot = 1; slot <= 4; slot++)
+        for (int slot = 1; slot <= SaveStateRunner.SlotCount; slot++)
         {
             int number = slot;
             save.Items.Add(Item(

@@ -71,6 +71,7 @@ int xgrid_internal_snapshot_status(void);
 const char *xgrid_internal_snapshot_error(void);
 int xgrid_internal_snapshot_count(void);
 const char *xgrid_internal_snapshot_name(int index);
+int64_t xgrid_internal_snapshot_size(int index);
 
 int xgrid_internal_disc_load(const char *path);
 int xgrid_internal_disc_eject(void);

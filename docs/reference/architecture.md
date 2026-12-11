@@ -265,15 +265,16 @@ queues a request through the separate-process control channel:
 
 ```text
 SNAPSHOT_SAVE / SNAPSHOT_LOAD / SNAPSHOT_DELETE / SNAPSHOT_REFRESH
-SNAPSHOT_STATUS / SNAPSHOT_ERROR / SNAPSHOT_COUNT / SNAPSHOT_NAME
+SNAPSHOT_STATUS / SNAPSHOT_ERROR / SNAPSHOT_COUNT / SNAPSHOT_NAME / SNAPSHOT_SIZE
 ```
 
 The request slot accepts one operation at a time. A request made before the main
 loop exists is refused so the shell can retry.
 
 The request runs as a bottom half on the core's main loop because the block layer
-requires the main thread and the thumbnail reads the renderer's GL context. The
-shell polls the status and reports completion.
+requires the main thread. The shell polls the status and reports completion; the
+save-state preview is a separate screenshot captured by the core's render path,
+not a thumbnail stored inside the snapshot.
 
 ## Playback control
 

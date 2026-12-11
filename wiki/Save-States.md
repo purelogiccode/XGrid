@@ -1,7 +1,7 @@
 # Save states
 
-XGrid exposes xemu/QEMU snapshots as four named slots. There is no private XGrid
-snapshot format. Xbox snapshots live in the qcow2 HDD image, or in
+XGrid exposes xemu/QEMU snapshots as four quick slots per title. There is no
+private XGrid snapshot format. Xbox snapshots live in the qcow2 HDD image, or in
 `xbox_snapshots.qcow2` when the HDD is raw or read-only; Chihiro snapshots live
 in `chihiro_snapshots.qcow2`.
 
@@ -14,7 +14,8 @@ memory-unit saves.
 - **A core with save-state control.** The core runs in its own process and the
   shell uses the local control channel, so the same controls work on Windows,
   Linux and macOS.
-- A running console.
+- A running console for saving; loading or booting also needs the matching title
+  in the library.
 - A writable HDD image. A raw or read-only HDD gets `xbox_snapshots.qcow2`; a
   Chihiro launch gets its own store.
 
@@ -24,17 +25,55 @@ unavailable.
 
 ## Slots
 
+Each known title gets its own quick slots, so saving one game never overwrites
+another game's slot. For title `4D530002`:
+
 | Slot | Name |
 | --- | --- |
-| 1 | `xgrid-slot-1` |
-| 2 | `xgrid-slot-2` |
-| 3 | `xgrid-slot-3` |
-| 4 | `xgrid-slot-4` |
+| 1 | `xgrid-slot-4D530002-1` |
+| 2 | `xgrid-slot-4D530002-2` |
+| 3 | `xgrid-slot-4D530002-3` |
+| 4 | `xgrid-slot-4D530002-4` |
+
+The dashboard and a disc whose title id is not known yet use the legacy global
+names `xgrid-slot-1` to `xgrid-slot-4`. Those names remain loadable and
+deletable. A per-title load prefers the title's slot and falls back to the
+legacy global slot when the title's slot does not exist.
 
 **F6** saves to the selected slot, **F7** loads it. The Emulation menu and game
 view buttons do the same. Requests run one at a time on the core's main loop;
 loading rebuilds the display surfaces and resumes the picture without restarting
 the core.
+
+## Save-state manager
+
+The **Save states** page groups snapshots by title. Each row shows the label,
+slot, title id, VM-state size, save time, core version, snapshot name and a
+preview. Actions are **Load**, **Save here**, **Rename** and **Delete**; **Open
+folder** shows the sidecar and previews. The automatic session state appears in
+its own read-only card.
+
+The versioned sidecar is `<data>/xemu/xgrid-slots.json`. It records the snapshot
+name, title, title id, store fingerprint and path, core version/build, save time,
+VM-state size, preview path and user label. A load checks the sidecar and
+explains a title, store or core mismatch instead of loading blindly. A corrupt
+sidecar is preserved as `xemu/xgrid-slots.corrupt.json`; the next save writes a
+fresh one. Snapshots written before the sidecar existed remain loadable as legacy
+states.
+
+After a slot save completes, the core captures one screenshot and the shell
+copies the completed PNG to `<data>/xemu/save-state-previews/`. The temporary
+capture is removed from the Screenshots folder, which stays for player F8
+captures. The preview folder is bounded to 64 files and 64 MiB and removes
+unreferenced or oldest previews first. The shell never receives or redraws a
+live frame.
+
+## Boot with a save state
+
+The library context menu offers **Boot with last save state** and **Choose save
+state…**. XGrid boots the title normally, waits for the guest's early boot
+(about 12 seconds), then validates the sidecar against the running core's
+version, build and store before loading.
 
 ## Automatic session state
 
@@ -46,13 +85,13 @@ writes the same snapshot on pause; **Autosave interval** writes it every 1 to
 rotates between `xgrid-session` and `xgrid-session-backup`, and the sidecar
 records the current generation.
 
-- Launching a game from the Library starts it fresh.
+- Launching a game from the Library starts it fresh unless you chose Boot with
+  last save state or Choose save state.
 - The console finishes early boot first, so the dashboard may appear for about
   12 seconds before the snapshot restores.
-- The automatic state rotates between `xgrid-session` and
-  `xgrid-session-backup`: each save writes the inactive generation and records
-  the current one in the sidecar, so an interrupted save never replaces the last
-  good snapshot.
+- Each save writes the inactive generation and records the current one in
+  `xemu/xgrid-session.json`, so an interrupted save never replaces the last good
+  snapshot.
 - A successful resume deletes both generations and the sidecar, so the same old
   state is never restored twice. The next stop writes a fresh snapshot when
   **Save state before power off** is enabled.
@@ -68,8 +107,7 @@ records the current generation.
 ## Caveats
 
 - Load with the same HDD image (or netboot `.bin`) and core version and source
-  commit that wrote
-  the state.
+  commit that wrote the state.
 - Snapshots are not portable between different emulator implementations or core
   versions.
 - **Delete State** removes a slot permanently.

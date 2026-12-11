@@ -85,6 +85,7 @@ typedef struct XGridCoreAbiState {
     int snapshot_status;
     char snapshot_error[1024];
     char **snapshot_names;
+    int64_t *snapshot_sizes;
     int snapshot_count;
 
     int paused;
@@ -140,6 +141,7 @@ static XGridCoreAbiState *xgrid_core_abi_state(void)
 #define g_snapshot_status (xgrid_core_abi_state()->snapshot_status)
 #define g_snapshot_error (xgrid_core_abi_state()->snapshot_error)
 #define g_snapshot_names (xgrid_core_abi_state()->snapshot_names)
+#define g_snapshot_sizes (xgrid_core_abi_state()->snapshot_sizes)
 #define g_snapshot_count (xgrid_core_abi_state()->snapshot_count)
 
 #define g_paused (xgrid_core_abi_state()->paused)
@@ -210,6 +212,7 @@ static void xgrid_core_abi_destroy(void *opaque)
         }
         g_free(state->snapshot_names);
     }
+    g_free(state->snapshot_sizes);
     g_free(state->xmu_request_path);
     g_free(state->disc_request_path);
 
@@ -302,6 +305,8 @@ static void xgrid_core_snapshot_free_names(void)
         g_free(g_snapshot_names);
         g_snapshot_names = NULL;
     }
+    g_free(g_snapshot_sizes);
+    g_snapshot_sizes = NULL;
     g_snapshot_count = 0;
 }
 
@@ -348,12 +353,15 @@ static void xgrid_core_snapshot_run(void *opaque)
         int count = xemu_snapshots_list(&info, NULL, &err);
         if (!err && count >= 0) {
             char **names = count > 0 ? g_new0(char *, count) : NULL;
+            int64_t *sizes = count > 0 ? g_new0(int64_t, count) : NULL;
             for (int i = 0; i < count; i++) {
                 names[i] = g_strdup(info[i].name);
+                sizes[i] = info[i].vm_state_size;
             }
             xgrid_core_snapshot_lock();
             xgrid_core_snapshot_free_names();
             g_snapshot_names = names;
+            g_snapshot_sizes = sizes;
             g_snapshot_count = count;
             xgrid_core_snapshot_unlock();
         }
@@ -1589,4 +1597,17 @@ const char *xgrid_internal_snapshot_name(int index)
     }
     xgrid_core_snapshot_unlock();
     return name;
+}
+
+/** Returns the VM-state size of snapshot @p index, or -1 when out of range. */
+int64_t xgrid_internal_snapshot_size(int index)
+{
+    int64_t size = -1;
+
+    xgrid_core_snapshot_lock();
+    if (index >= 0 && index < g_snapshot_count) {
+        size = g_snapshot_sizes[index];
+    }
+    xgrid_core_snapshot_unlock();
+    return size;
 }

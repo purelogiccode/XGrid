@@ -149,6 +149,11 @@ internal static class TitlePatchStore
                         : document.Name.Trim(),
                     TitleId = titleId,
                     Version = version,
+                    Author = CleanText(document.Author),
+                    Description = CleanText(document.Description),
+                    Notes = CleanText(document.Notes),
+                    Enabled = document.Enabled ?? true,
+                    Order = document.Order ?? 0,
                     Writes = writes,
                 });
             }
@@ -166,6 +171,11 @@ internal static class TitlePatchStore
         }
 
         return new TitlePatchLoadResult { Patches = patches, Errors = errors };
+    }
+
+    private static string CleanText(string? text)
+    {
+        return string.IsNullOrWhiteSpace(text) ? string.Empty : text.Trim();
     }
 
     private static bool TryParseTitleId(string? text, out uint titleId)
@@ -303,6 +313,16 @@ internal static class TitlePatchStore
         public string? Version { get; set; }
 
         public string? Name { get; set; }
+
+        public string? Author { get; set; }
+
+        public string? Description { get; set; }
+
+        public string? Notes { get; set; }
+
+        public bool? Enabled { get; set; }
+
+        public int? Order { get; set; }
 
         public List<PatchWriteDocument?>? Writes { get; set; }
     }

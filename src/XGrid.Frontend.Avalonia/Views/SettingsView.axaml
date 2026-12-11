@@ -1985,30 +1985,40 @@
               <StackPanel Spacing="14">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Per-title patches" Classes="h3" />
-                  <TextBlock Text="Apply user-supplied JSON patch files from the patches folder when a matching title starts. Patches write guest RAM through the core; they are not bundled game data."
+                  <TextBlock Text="Apply user-supplied JSON patch files from the patches folder when a matching title starts. Each file has its own toggle and conflicts are explained rather than resolved automatically. Patches write guest RAM through the core; they are not bundled game data."
                              Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
 
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
-                    <TextBlock Text="Apply patches" Classes="label" />
-                    <TextBlock Text="Files are matched by XBE title ID and an optional certificate version. In-process hosting is required."
+                    <TextBlock Text="Apply patches at launch" Classes="label" />
+                    <TextBlock Text="Files are matched by XBE title ID and an optional certificate version. This switch gates automatic application; per-file toggles decide which enabled files run. Apply now on the Patches page still works when the switch is off."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding ApplyPatches, Mode=TwoWay}"
                                 OnContent="" OffContent="" VerticalAlignment="Center"
-                                ToolTip.Tip="Apply matching per-title patch files when a game starts" />
+                                ToolTip.Tip="Apply enabled, conflict-free patch files when a game starts" />
                 </Grid>
 
-                <Button Classes="ghost" HorizontalAlignment="Left"
-                        Command="{Binding Shell.OpenPatchesFolderCommand}"
-                        ToolTip.Tip="Show the folder that holds per-title patch files">
-                  <StackPanel Orientation="Horizontal" Spacing="7">
-                    <PathIcon Data="{x:Static local:AppIcons.Folder}" Width="13" Height="13" />
-                    <TextBlock Text="Patches folder" />
-                  </StackPanel>
-                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="ghost"
+                          Command="{Binding Shell.OpenPatchManagerCommand}"
+                          ToolTip.Tip="Open the patch manager to toggle files and see conflicts">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{x:Static local:AppIcons.List}" Width="13" Height="13" />
+                      <TextBlock Text="Patch manager" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ghost"
+                          Command="{Binding Shell.OpenPatchesFolderCommand}"
+                          ToolTip.Tip="Show the folder that holds per-title patch files">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{x:Static local:AppIcons.Folder}" Width="13" Height="13" />
+                      <TextBlock Text="Patches folder" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
               </StackPanel>
             </Border>
           </StackPanel>

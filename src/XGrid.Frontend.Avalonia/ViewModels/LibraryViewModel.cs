@@ -1249,6 +1249,66 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         Shell.DeleteStateInSlot(slot);
     }
 
+    /// <summary>Opens the patch manager for the selected title.</summary>
+    public void ManagePatchesForSelected()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is not null)
+        {
+            item.Game.ResolveTitleId(Shell.TryProbeGameIdentity);
+        }
+
+        Shell.ShowPatches(item?.Game);
+    }
+
+    /// <summary>Finds the library title a managed save state belongs to.</summary>
+    /// <param name="entry">State metadata.</param>
+    /// <returns>The matching title, or null when it is not in the library.</returns>
+    public GameEntry? FindGameForSaveState(SaveStateEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (!string.IsNullOrWhiteSpace(entry.DiscPath))
+        {
+            StringComparison comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            foreach (GameListItem item in _all)
+            {
+                if (string.Equals(item.Game.LaunchPath, entry.DiscPath, comparison))
+                {
+                    return item.Game;
+                }
+            }
+        }
+
+        if (entry.TitleId == 0)
+        {
+            return null;
+        }
+
+        foreach (GameListItem item in _all)
+        {
+            if (item.Game.TitleId == entry.TitleId)
+            {
+                return item.Game;
+            }
+        }
+
+        foreach (GameListItem item in _all)
+        {
+            if (item.Game.TitleId == 0)
+            {
+                item.Game.ResolveTitleId(Shell.TryProbeGameIdentity);
+                if (item.Game.TitleId == entry.TitleId)
+                {
+                    return item.Game;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Public command: imports a custom cover for the selected game.</summary>
     [RelayCommand]
     private async Task SetCoverAsync()

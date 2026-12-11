@@ -33,7 +33,7 @@ change next.
 | Area | Details |
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
-| **Shell** | Avalonia 12.2 application with Library, Play history, automatic game view, Settings, Activity and About pages; localizable in nine languages |
+| **Shell** | Avalonia 12.2 application with Library, Play history, automatic game view, Save states, Patches, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording, input recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, frame-rate limit and frame skip |
@@ -41,7 +41,7 @@ change next.
 | **Input** | Keyboard and host-pad mapping for players 1–4 (XInput on Windows, SDL3 on Linux X11; core SDL on Wayland/macOS), dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
-| **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
+| **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations |
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, plus core-side input recording and replay |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
@@ -112,11 +112,13 @@ Read [Settings](guides/settings.md) and
 
 ### Save states and a session that resumes
 
-Four QEMU/xemu slots are stored inside the machine's storage. An optional
-automatic session snapshot is written on power-off, on pause or at a configured
-interval and restored from Power On / Off. It rotates between
-`xgrid-session` and `xgrid-session-backup`, so an interrupted save keeps the
-previous state resumable. All of them work through the core control channel.
+Four QEMU/xemu slots per title are stored inside the machine's storage, with a
+versioned sidecar, previews and a manager for loading, booting, renaming and
+deleting them. An optional automatic session snapshot is written on power-off,
+on pause or at a configured interval and restored from Power On / Off. It
+rotates between `xgrid-session` and `xgrid-session-backup`, so an interrupted
+save keeps the previous state resumable. All of them work through the core
+control channel.
 
 Read [Save states](guides/save-states.md).
 

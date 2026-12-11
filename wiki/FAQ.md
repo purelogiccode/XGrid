@@ -86,9 +86,12 @@ through that channel.
 
 ## Where are save states stored?
 
-Inside the qcow2 HDD image (`xgrid-slot-1` … `xgrid-slot-4`, `xgrid-session`
-and `xgrid-session-backup`), or in `xbox_snapshots.qcow2` when the HDD is raw or
-read-only. Chihiro uses `chihiro_snapshots.qcow2`.
+Inside the qcow2 HDD image, or in `xbox_snapshots.qcow2` when the HDD is raw or
+read-only. Per-title quick slots are named `xgrid-slot-<TITLEID>-1` to `-4`;
+the legacy `xgrid-slot-1` to `-4` names remain loadable. The automatic pair is
+`xgrid-session` and `xgrid-session-backup`. Chihiro uses
+`chihiro_snapshots.qcow2`. Labels, previews and compatibility metadata live in
+`xemu/xgrid-slots.json` and `xemu/save-state-previews/`.
 
 ## Where is `settings.json`?
 

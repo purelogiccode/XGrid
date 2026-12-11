@@ -190,10 +190,15 @@ Overrides apply when the title is launched from the Library or **Open Disc**.
 
 Per-title patches:
 
-- The **Apply patches** switch enables user-supplied JSON patch files from the
-  `patches` folder and opens from **Patches folder**.
+- The **Apply patches at launch** switch enables automatic application of
+  enabled, conflict-free user-supplied JSON patch files from the `patches`
+  folder.
+- **Patch manager** opens the page that lists files by title, shows conflicts
+  and stores per-file toggles. **Patches folder** opens the source files.
 - Files match by XBE title ID and an optional certificate version; see
   [Per-title patches](patches.md).
+- Per-file toggles live in `xemu/xgrid-patches.json`; **Apply now** on the
+  Patches page still runs enabled files when the launch switch is off.
 - Patches work through the control channel.
 
 ## Library

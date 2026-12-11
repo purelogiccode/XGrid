@@ -159,9 +159,12 @@ memory also travel over the same channel.
 
 ## Where are save states stored?
 
-Inside the HDD image, as xemu/QEMU snapshots named `xgrid-slot-1` …
-`xgrid-slot-4`, plus `xgrid-session` and `xgrid-session-backup` when automatic
-save or resume is enabled. They are not files in the application folder.
+Inside the HDD image, as xemu/QEMU snapshots. Per-title quick slots are named
+`xgrid-slot-<TITLEID>-1` to `-4`; the legacy `xgrid-slot-1` … `xgrid-slot-4`
+names remain loadable. The automatic pair is `xgrid-session` and
+`xgrid-session-backup`. Labels, previews and compatibility metadata live in
+`xemu/xgrid-slots.json` and `xemu/save-state-previews/`. They are not files in
+the application folder.
 Chihiro uses
 `chihiro_snapshots.qcow2`.
 

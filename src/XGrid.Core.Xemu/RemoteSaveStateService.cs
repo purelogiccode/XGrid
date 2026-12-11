@@ -8,7 +8,7 @@ namespace XGrid.Core.Xemu;
 /// snapshot store and performs the save/load on its main loop; this service
 /// only sends the request and polls the protocol status.
 /// </summary>
-internal sealed class RemoteSaveStateService : ISaveStateService
+internal sealed class RemoteSaveStateService : ISaveStateService, ISaveStateDetails
 {
     private readonly CoreControlClient _client;
 
@@ -69,6 +69,39 @@ internal sealed class RemoteSaveStateService : ISaveStateService
             }
 
             return names;
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<SaveStateSnapshot> Snapshots
+    {
+        get
+        {
+            if (!_client.TryGetInt("SNAPSHOT COUNT", out int count, out _) || count <= 0)
+            {
+                return Array.Empty<SaveStateSnapshot>();
+            }
+
+            var snapshots = new List<SaveStateSnapshot>(count);
+            for (int index = 0; index < count; index++)
+            {
+                string query = "SNAPSHOT NAME " + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (!_client.TryGetString(query, out string name, out _))
+                {
+                    continue;
+                }
+
+                long bytes = 0;
+                string sizeQuery = "SNAPSHOT SIZE " + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (_client.TryGetInt(sizeQuery, out int size, out _) && size > 0)
+                {
+                    bytes = size;
+                }
+
+                snapshots.Add(new SaveStateSnapshot(name, bytes));
+            }
+
+            return snapshots;
         }
     }
 
