@@ -141,6 +141,13 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>Cover images for the custom-cover importer.</summary>
+    public static IReadOnlyList<FilePickerFileType> CoverImageTypes { get; } =
+    [
+        new FilePickerFileType("Cover images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Xbox-format Chihiro games that can be converted to netboot images.</summary>
     public static IReadOnlyList<FilePickerFileType> ChihiroIsoTypes { get; } =
     [

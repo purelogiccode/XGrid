@@ -2133,6 +2133,9 @@
                 <CheckBox IsChecked="{Binding AutoDownloadCovers, Mode=TwoWay}"
                           Content="Download missing covers automatically after a scan"
                           ToolTip.Tip="Only covers matched to games in your library are downloaded." />
+                <CheckBox IsChecked="{Binding LibraryHoverPreviews, Mode=TwoWay}"
+                          Content="Show lazy hover previews on library cards"
+                          ToolTip.Tip="Show a render-test screenshot or imported custom cover when hovering a card. The image is decoded only when the tooltip opens." />
 
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                   <TextBlock Text="Catalog URL" Classes="label" VerticalAlignment="Center" />

@@ -1,10 +1,14 @@
 using System;
 using System.Linq;
+using System.Windows.Input;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
+using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.ViewModels;
 
 namespace XGrid.Frontend.Avalonia.Views;
@@ -61,23 +65,237 @@ public partial class LibraryView : UserControl
         }
     }
 
+    private void OnLibrarySelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is not LibraryViewModel viewModel || sender is not ListBox list)
+        {
+            return;
+        }
+
+        viewModel.SetSelection(
+            list.SelectedItems is { } selected
+                ? selected.OfType<GameListItem>()
+                : []);
+    }
+
     private void OnGameDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (DataContext is LibraryViewModel viewModel)
+        if (DataContext is not LibraryViewModel viewModel)
         {
-            viewModel.LaunchSelectedCommand.Execute(null);
-            e.Handled = true;
+            return;
         }
+
+        if (sender is ListBox list && FindItem(e.Source as Visual) is { } item)
+        {
+            SelectSingle(list, item, viewModel);
+        }
+
+        viewModel.LaunchSelectedCommand.Execute(null);
+        e.Handled = true;
     }
 
     private void OnGameKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || DataContext is not LibraryViewModel viewModel)
+        if (DataContext is not LibraryViewModel viewModel || sender is not ListBox list)
+        {
+            return;
+        }
+
+        if (LibraryKeyboard.OpensContextMenu(e.Key, e.KeyModifiers))
+        {
+            if (viewModel.SelectedGame is not null)
+            {
+                ShowGameMenu(list, viewModel);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (!LibraryKeyboard.IsLaunchKey(e.Key, e.KeyModifiers))
         {
             return;
         }
 
         viewModel.LaunchSelectedCommand.Execute(null);
         e.Handled = true;
+    }
+
+    private void OnLibraryPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not LibraryViewModel viewModel || sender is not ListBox list)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(list).Properties.IsRightButtonPressed)
+        {
+            return;
+        }
+
+        if (FindItem(e.Source as Visual) is not { } item)
+        {
+            return;
+        }
+
+        if (list.SelectedItems is { } selected && !selected.Contains(item))
+        {
+            selected.Clear();
+            selected.Add(item);
+        }
+
+        viewModel.SelectForContext(item);
+        ShowGameMenu(list, viewModel);
+        e.Handled = true;
+    }
+
+    private void OnLibraryPointerEntered(object? sender, PointerEventArgs e)
+    {
+        if (FindItem(e.Source as Visual) is { } item)
+        {
+            item.EnsureHoverPreviewLoaded();
+        }
+    }
+
+    private static GameListItem? FindItem(Visual? source)
+    {
+        return source?
+            .GetSelfAndVisualAncestors()
+            .OfType<ListBoxItem>()
+            .FirstOrDefault()?
+            .DataContext as GameListItem;
+    }
+
+    private static void SelectSingle(ListBox list, GameListItem item, LibraryViewModel viewModel)
+    {
+        if (list.SelectedItems is { } selected)
+        {
+            selected.Clear();
+            selected.Add(item);
+        }
+
+        list.SelectedItem = item;
+        viewModel.SelectForContext(item);
+    }
+
+    private static void ShowGameMenu(ListBox list, LibraryViewModel viewModel)
+    {
+        GameListItem? game = viewModel.SelectedGame;
+        if (game is null)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu { Placement = PlacementMode.Pointer };
+        menu.Items.Add(Item("Launch / Resume", viewModel.LaunchSelectedCommand));
+        menu.Items.Add(Item("Game info…", viewModel.ShowGameInfoCommand));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Set cover…", viewModel.SetCoverCommand));
+        menu.Items.Add(Item(
+            "Remove custom cover",
+            viewModel.RemoveCustomCoverCommand,
+            game.HasCustomCover));
+        menu.Items.Add(Item("Rename…", viewModel.RenameGameCommand));
+        menu.Items.Add(Item("Notes…", viewModel.EditNotesCommand));
+
+        var collections = new MenuItem { Header = "Add to collection", IsEnabled = viewModel.Collections.Count > 0 };
+        foreach (GameSet collection in viewModel.Collections)
+        {
+            collections.Items.Add(Item(
+                collection.Name,
+                viewModel.AddSelectedToCollectionCommand,
+                collection));
+        }
+
+        if (viewModel.Collections.Count == 0)
+        {
+            collections.Items.Add(new MenuItem { Header = "No collections yet", IsEnabled = false });
+        }
+
+        var collectionMenu = new MenuItem { Header = "Collections" };
+        collectionMenu.Items.Add(collections);
+        collectionMenu.Items.Add(Item("New collection…", viewModel.NewCollectionCommand));
+        if (viewModel.HasCurrentCollection)
+        {
+            collectionMenu.Items.Add(Item(
+                "Remove from " + viewModel.CurrentCollection?.Name,
+                viewModel.RemoveSelectedFromCurrentCollectionCommand));
+        }
+
+        menu.Items.Add(collectionMenu);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(game.CompletedActionText, viewModel.ToggleCompletedCommand));
+        menu.Items.Add(Item(game.BrokenActionText, viewModel.ToggleBrokenCommand));
+        menu.Items.Add(Item(game.HiddenActionText, viewModel.ToggleHiddenCommand));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Open folder", viewModel.OpenSelectedFolderCommand));
+        menu.Items.Add(Item(
+            "Copy title ID",
+            viewModel.CopyTitleIdCommand,
+            game.HasDistinctTitleId));
+        menu.Items.Add(Item("Copy path", viewModel.CopyPathCommand));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Reset play time", viewModel.ResetSelectedPlayTimeCommand));
+        menu.Items.Add(Item("Per-title settings", viewModel.OpenTitleSettingsCommand));
+        menu.Items.Add(BuildSaveStateMenu(viewModel));
+        menu.Items.Add(Item(
+            "Manage patches",
+            viewModel.Shell.OpenPatchesFolderCommand));
+        menu.Items.Add(Item("Clear shader cache", viewModel.ClearSelectedShaderCacheCommand));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Create desktop shortcut", viewModel.CreateDesktopShortcutCommand));
+        menu.Items.Add(Item("Create Start-menu shortcut", viewModel.CreateStartMenuShortcutCommand));
+
+        menu.Open(list);
+    }
+
+    private static MenuItem BuildSaveStateMenu(LibraryViewModel viewModel)
+    {
+        var menu = new MenuItem { Header = "Save states" };
+        var save = new MenuItem { Header = "Save to slot" };
+        var load = new MenuItem { Header = "Load from slot" };
+        var delete = new MenuItem { Header = "Delete slot" };
+        for (int slot = 1; slot <= 4; slot++)
+        {
+            int number = slot;
+            save.Items.Add(Item(
+                "Slot " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                new RelayCommand(() => viewModel.SaveGameStateToSlot(number))));
+            load.Items.Add(Item(
+                "Slot " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                new RelayCommand(() => viewModel.LoadGameStateFromSlot(number))));
+            delete.Items.Add(Item(
+                "Slot " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                new RelayCommand(() => viewModel.DeleteGameStateInSlot(number))));
+        }
+
+        menu.Items.Add(save);
+        menu.Items.Add(load);
+        menu.Items.Add(delete);
+        return menu;
+    }
+
+    private static MenuItem Item(string header, ICommand command, bool enabled = true)
+    {
+        var item = new MenuItem
+        {
+            Header = header,
+            Command = command,
+            IsEnabled = enabled,
+        };
+        ToolTip.SetTip(item, header);
+        return item;
+    }
+
+    private static MenuItem Item(string header, ICommand command, object? parameter)
+    {
+        var item = new MenuItem
+        {
+            Header = header,
+            Command = command,
+            CommandParameter = parameter,
+        };
+        ToolTip.SetTip(item, header);
+        return item;
     }
 }

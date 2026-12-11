@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:models="using:XGrid.Frontend.Avalonia.Models"
              xmlns:local="using:XGrid.Frontend.Avalonia"
              x:Class="XGrid.Frontend.Avalonia.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
@@ -26,6 +27,29 @@
       <Setter Property="Foreground" Value="{DynamicResource XgTextMutedBrush}" />
       <Setter Property="FontSize" Value="10.5" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:focus Border.libraryCard">
+      <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.renderBadge">
+      <Setter Property="Background" Value="#332E7D32" />
+      <Setter Property="BorderBrush" Value="#662E7D32" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="5,1" />
+    </Style>
+    <Style Selector="Border.renderBadge TextBlock">
+      <Setter Property="FontSize" Value="9.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#9BE28F" />
+    </Style>
+    <Style Selector="Border.hoverPreview">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="Background" Value="#E6050608" />
+    </Style>
+    <Style Selector="ListBox.libraryGrid ListBoxItem:pointerover Border.hoverPreview">
+      <Setter Property="Opacity" Value="1" />
     </Style>
   </UserControl.Styles>
 
@@ -121,22 +145,29 @@
               <ComboBoxItem Content="Xbox" />
               <ComboBoxItem Content="Chihiro" />
             </ComboBox>
-            <ComboBox Width="106"
+            <ComboBox Width="116"
                       SelectedIndex="{Binding FilterIndex, Mode=TwoWay}"
-                      ToolTip.Tip="Show all games, favorites, played games or unplayed games.">
+                      ToolTip.Tip="Show all games, favorites, played, unplayed, completed, broken or hidden games.">
               <ComboBoxItem Content="All games" />
               <ComboBoxItem Content="Favorites" />
               <ComboBoxItem Content="Played" />
               <ComboBoxItem Content="Unplayed" />
+              <ComboBoxItem Content="Completed" />
+              <ComboBoxItem Content="Broken" />
+              <ComboBoxItem Content="Hidden" />
             </ComboBox>
-            <ComboBox Width="132"
+            <ComboBox Width="142"
                       SelectedIndex="{Binding SortIndex, Mode=TwoWay}"
-                      ToolTip.Tip="Sort by title, recent play, play time, release year or publisher.">
+                      ToolTip.Tip="Sort by title, recent play, play time, release year, publisher, format, region, date added or size.">
               <ComboBoxItem Content="Title" />
               <ComboBoxItem Content="Recently played" />
               <ComboBoxItem Content="Most played" />
               <ComboBoxItem Content="Release year" />
               <ComboBoxItem Content="Publisher" />
+              <ComboBoxItem Content="Format" />
+              <ComboBoxItem Content="Region" />
+              <ComboBoxItem Content="Date added" />
+              <ComboBoxItem Content="Size" />
             </ComboBox>
             <TextBlock Text="Icon size"
                        Classes="caption"
@@ -155,6 +186,174 @@
           </StackPanel>
         </Grid>
       </Border>
+
+      <Border Padding="14,6"
+              Background="{DynamicResource XgSurfaceBrush}"
+              BorderBrush="{DynamicResource XgBorderBrush}"
+              BorderThickness="0,0,0,1">
+        <StackPanel Spacing="6">
+          <WrapPanel Orientation="Horizontal">
+            <TextBlock Text="Collection"
+                       Classes="caption"
+                       VerticalAlignment="Center"
+                       Margin="0,0,6,0"
+                       ToolTip.Tip="Show all games, uncategorized games or one user collection." />
+            <ComboBox Width="170"
+                      ItemsSource="{Binding CollectionChoices}"
+                      SelectedIndex="{Binding CollectionFilterIndex, Mode=TwoWay}"
+                      Margin="0,0,8,4"
+                      ToolTip.Tip="Filter by user collection">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LibraryCollectionChoice">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Classes="ghost"
+                    Content="New"
+                    Padding="10,3"
+                    Margin="0,0,4,4"
+                    Command="{Binding NewCollectionCommand}"
+                    ToolTip.Tip="Create a user collection" />
+            <Button Classes="ghost"
+                    Content="Rename"
+                    Padding="10,3"
+                    Margin="0,0,4,4"
+                    Command="{Binding RenameCollectionCommand}"
+                    IsEnabled="{Binding HasCurrentCollection}"
+                    ToolTip.Tip="Rename the selected collection" />
+            <Button Classes="ghost"
+                    Content="Delete"
+                    Padding="10,3"
+                    Margin="0,0,10,4"
+                    Command="{Binding DeleteCollectionCommand}"
+                    IsEnabled="{Binding HasCurrentCollection}"
+                    ToolTip.Tip="Delete the selected collection; games, notes and play time are kept" />
+            <Button Classes="subtle icon"
+                    Width="28"
+                    Height="28"
+                    Margin="0,0,4,4"
+                    Command="{Binding MoveCollectionUpCommand}"
+                    IsEnabled="{Binding HasCurrentCollection}"
+                    AutomationProperties.Name="Move collection up"
+                    ToolTip.Tip="Move the selected collection earlier">
+              <PathIcon Data="M7 14l5-5 5 5z" Width="11" Height="11" />
+            </Button>
+            <Button Classes="subtle icon"
+                    Width="28"
+                    Height="28"
+                    Margin="0,0,12,4"
+                    Command="{Binding MoveCollectionDownCommand}"
+                    IsEnabled="{Binding HasCurrentCollection}"
+                    AutomationProperties.Name="Move collection down"
+                    ToolTip.Tip="Move the selected collection later">
+              <PathIcon Data="M7 10l5 5 5-5z" Width="11" Height="11" />
+            </Button>
+
+            <TextBlock Text="Format"
+                       Classes="caption"
+                       VerticalAlignment="Center"
+                       Margin="0,0,6,0"
+                       ToolTip.Tip="Show one container format." />
+            <ComboBox Width="104"
+                      SelectedIndex="{Binding FormatFilterIndex, Mode=TwoWay}"
+                      Margin="0,0,8,4"
+                      ToolTip.Tip="Filter by container format">
+              <ComboBoxItem Content="All formats" />
+              <ComboBoxItem Content="ISO" />
+              <ComboBoxItem Content="CHD" />
+              <ComboBoxItem Content="CCI" />
+              <ComboBoxItem Content="ZAR" />
+              <ComboBoxItem Content="BIN" />
+              <ComboBoxItem Content="M3U" />
+              <ComboBoxItem Content="XBE" />
+            </ComboBox>
+
+            <TextBlock Text="Region"
+                       Classes="caption"
+                       VerticalAlignment="Center"
+                       Margin="0,0,6,0"
+                       ToolTip.Tip="Show one region group from the image name or certificate." />
+            <ComboBox Width="118"
+                      SelectedIndex="{Binding RegionFilterIndex, Mode=TwoWay}"
+                      Margin="0,0,12,4"
+                      ToolTip.Tip="Filter by region">
+              <ComboBoxItem Content="All regions" />
+              <ComboBoxItem Content="USA" />
+              <ComboBoxItem Content="Europe" />
+              <ComboBoxItem Content="Japan" />
+              <ComboBoxItem Content="Other" />
+            </ComboBox>
+
+            <CheckBox Content="Show hidden"
+                      IsChecked="{Binding ShowHidden, Mode=TwoWay}"
+                      Margin="0,0,12,4"
+                      VerticalAlignment="Center"
+                      ToolTip.Tip="Include games hidden from the normal library filters" />
+            <CheckBox Content="Hover previews"
+                      IsChecked="{Binding HoverPreviews, Mode=TwoWay}"
+                      Margin="0,0,12,4"
+                      VerticalAlignment="Center"
+                      ToolTip.Tip="Show a lazy render-test screenshot or custom cover when hovering a card" />
+          </WrapPanel>
+
+          <Border IsVisible="{Binding ShowBatchActions}"
+                  Padding="10,6"
+                  Background="{DynamicResource XgSelectionBrush}"
+                  BorderBrush="{DynamicResource XgBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="4">
+            <WrapPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding SelectionText}"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Center"
+                         Margin="0,0,10,4" />
+              <ComboBox Width="150"
+                        ItemsSource="{Binding Collections}"
+                        SelectedItem="{Binding BatchCollection, Mode=TwoWay}"
+                        Margin="0,0,4,4"
+                        ToolTip.Tip="Choose the collection for the selected games">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="models:GameSet">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Classes="ghost"
+                      Content="Add to collection"
+                      Padding="10,3"
+                      Margin="0,0,4,4"
+                      Command="{Binding AddSelectionToBatchCollectionCommand}"
+                      IsEnabled="{Binding HasCollections}"
+                      ToolTip.Tip="Add every selected game to the chosen collection" />
+              <Button Classes="ghost"
+                      Content="Hide"
+                      Padding="10,3"
+                      Margin="0,0,4,4"
+                      Command="{Binding HideSelectionCommand}"
+                      ToolTip.Tip="Hide every selected game from normal filters" />
+              <Button Classes="ghost"
+                      Content="Reset play time"
+                      Padding="10,3"
+                      Margin="0,0,4,4"
+                      Command="{Binding ResetSelectionPlayTimeCommand}"
+                      ToolTip.Tip="Clear accumulated play time for the selected games" />
+              <Button Classes="ghost"
+                      Content="Clear shader cache"
+                      Padding="10,3"
+                      Margin="0,0,4,4"
+                      Command="{Binding ClearSelectionShaderCacheCommand}"
+                      ToolTip.Tip="Delete the selected games' shader caches" />
+              <Button Classes="ghost"
+                      Content="Copy title IDs"
+                      Padding="10,3"
+                      Margin="0,0,4,4"
+                      Command="{Binding CopySelectionTitleIdsCommand}"
+                      ToolTip.Tip="Copy the selected games' resolved title IDs" />
+            </WrapPanel>
+          </Border>
+        </StackPanel>
+      </Border>
     </StackPanel>
 
     <!-- ===================== Grid and list ===================== -->
@@ -164,10 +363,14 @@
                IsVisible="{Binding ShowGameTiles}"
                ItemsSource="{Binding Games}"
                SelectedItem="{Binding SelectedGame, Mode=TwoWay}"
+               SelectionMode="Multiple"
+               SelectionChanged="OnLibrarySelectionChanged"
                DoubleTapped="OnGameDoubleTapped"
+               PointerPressed="OnLibraryPointerPressed"
+               PointerEntered="OnLibraryPointerEntered"
                KeyDown="OnGameKeyDown"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-               ToolTip.Tip="Select a game. Double-click or press Enter to boot it.">
+               ToolTip.Tip="Select a game. Double-click or press Enter to boot it. Right-click or Shift+F10 opens the game menu.">
         <ListBox.ItemsPanel>
           <ItemsPanelTemplate>
             <WrapPanel Orientation="Horizontal" />
@@ -175,9 +378,7 @@
         </ListBox.ItemsPanel>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:GameListItem">
-            <Border Classes="card libraryCard"
-                    Width="{DynamicResource LibraryCardWidth}"
-                    ToolTip.Tip="{Binding Tip}">
+            <Border Classes="card libraryCard" Width="{DynamicResource LibraryCardWidth}" ToolTip.Tip="{Binding Tip}">
               <StackPanel>
                 <Border Classes="coverFrame"
                         Height="{DynamicResource LibraryCardImageHeight}">
@@ -193,13 +394,29 @@
                            Stretch="Uniform"
                            IsVisible="{Binding HasCover}"
                            RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <Border Classes="hoverPreview"
+                            IsVisible="{Binding ShowRenderPreview}"
+                            IsHitTestVisible="False">
+                      <Image Source="{Binding RenderPreview}"
+                             Stretch="Uniform"
+                             RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    </Border>
                     <Button Classes="favorite"
                             Content="{Binding FavoriteGlyph}"
                             Command="{Binding ToggleFavoriteCommand}"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
                             Margin="5"
+                            AutomationProperties.Name="Toggle favorite"
                             ToolTip.Tip="Add or remove this game from favorites." />
+                    <Border Classes="renderBadge"
+                            Margin="7"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            IsVisible="{Binding HasRenderTest}"
+                            ToolTip.Tip="{Binding RenderTestDetail}">
+                      <TextBlock Text="{Binding RenderTestBadgeText}" />
+                    </Border>
                     <Border Classes="pill"
                             Padding="7,2"
                             Margin="7"
@@ -261,9 +478,13 @@
                IsVisible="{Binding ShowGameRows}"
                ItemsSource="{Binding Games}"
                SelectedItem="{Binding SelectedGame, Mode=TwoWay}"
+               SelectionMode="Multiple"
+               SelectionChanged="OnLibrarySelectionChanged"
                DoubleTapped="OnGameDoubleTapped"
+               PointerPressed="OnLibraryPointerPressed"
+               PointerEntered="OnLibraryPointerEntered"
                KeyDown="OnGameKeyDown"
-               ToolTip.Tip="Select a game. Double-click or press Enter to boot it.">
+               ToolTip.Tip="Select a game. Double-click or press Enter to boot it. Right-click or Shift+F10 opens the game menu.">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:GameListItem">
             <Border Classes="card libraryCard" Padding="4" ToolTip.Tip="{Binding Tip}">
@@ -287,6 +508,7 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
                             Margin="1"
+                            AutomationProperties.Name="Toggle favorite"
                             ToolTip.Tip="Add or remove this game from favorites." />
                   </Panel>
                 </Border>
@@ -325,6 +547,11 @@
                             Spacing="4"
                             VerticalAlignment="Center"
                             HorizontalAlignment="Right">
+                  <Border Classes="renderBadge"
+                          IsVisible="{Binding HasRenderTest}"
+                          ToolTip.Tip="{Binding RenderTestDetail}">
+                    <TextBlock Text="{Binding RenderTestBadgeText}" />
+                  </Border>
                   <Border Classes="badge" IsVisible="{Binding IsChihiro}"
                           ToolTip.Tip="Sega Chihiro netboot image">
                     <TextBlock Text="Chihiro" />

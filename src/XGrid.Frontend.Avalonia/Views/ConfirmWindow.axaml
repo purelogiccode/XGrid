@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="XGrid.Frontend.Avalonia.Views.ConfirmWindow"
+        Title="XGrid"
+        Width="520"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource XgBackgroundBrush}">
+  <StackPanel Margin="24" Spacing="14">
+    <TextBlock x:Name="HeadlineText" Classes="h2" TextWrapping="Wrap" />
+    <TextBlock x:Name="MessageText" Classes="body" TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+      <TextBlock Classes="hint"
+                 VerticalAlignment="Center"
+                 Text="This changes library-state.json only."
+                 TextWrapping="Wrap" />
+      <Button Grid.Column="1" Classes="ghost" Content="Cancel" Click="OnCancel" IsCancel="True"
+              ToolTip.Tip="Close without changing anything" />
+      <Button x:Name="ConfirmButton" Grid.Column="2" Classes="primary" Click="OnConfirm" IsDefault="True"
+              ToolTip.Tip="Confirm this action" />
+    </Grid>
+  </StackPanel>
+</Window>
