@@ -1777,9 +1777,11 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         List<GameListItem> targets = GetTargetItems();
         foreach (GameListItem item in targets)
         {
-            ResetPlayTime(item);
+            ResetPlayTimeRecord(item);
         }
 
+        Shell.SaveLibraryState();
+        ApplyViewIfNeeded();
         Shell.ShowToast(targets.Count == 1 ? "Play time reset." : "Play time reset for " + targets.Count + " games.");
     }
 
@@ -1843,14 +1845,24 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         List<GameListItem> targets = GetTargetItems();
         foreach (GameListItem item in targets)
         {
-            SetHidden(item, hidden);
+            LibraryGameState state = EnsureState(item);
+            state.Hidden = hidden;
+            item.SetHidden(hidden);
         }
 
+        SaveLibraryStateFile();
         Shell.ShowToast(hidden ? "Hidden from the library." : "Shown in the library.");
         ApplyView();
     }
 
     private void ResetPlayTime(GameListItem item)
+    {
+        ResetPlayTimeRecord(item);
+        Shell.SaveLibraryState();
+        ApplyViewIfNeeded();
+    }
+
+    private void ResetPlayTimeRecord(GameListItem item)
     {
         var keys = new[]
         {
@@ -1863,8 +1875,6 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         }
 
         item.SetPlayState(null);
-        Shell.SaveLibraryState();
-        ApplyViewIfNeeded();
     }
 
     private void ClearShaderCache(GameListItem item, bool showToast = true)

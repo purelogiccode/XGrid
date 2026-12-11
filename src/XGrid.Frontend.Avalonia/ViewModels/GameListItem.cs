@@ -274,6 +274,11 @@ public sealed class GameListItem : ObservableObject
     /// <summary>Gets the player-count metadata, or zero when unknown.</summary>
     public int Players => _players;
 
+    /// <summary>Gets the player-count label, or an em dash when unknown.</summary>
+    public string PlayersText => _players > 0
+        ? _players.ToString(CultureInfo.InvariantCulture)
+        : "—";
+
     /// <summary>Gets the cover provenance label, or an empty string.</summary>
     public string CoverProvenance
     {
@@ -764,6 +769,8 @@ public sealed class GameListItem : ObservableObject
         OnPropertyChanged(nameof(DetailText));
         OnPropertyChanged(nameof(Tip));
         OnPropertyChanged(nameof(CoverProvenance));
+        OnPropertyChanged(nameof(Players));
+        OnPropertyChanged(nameof(PlayersText));
     }
 
     /// <summary>Notifies bindings after the underlying title id was resolved.</summary>

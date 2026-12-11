@@ -121,7 +121,7 @@
             <TextBlock Text="Play and library state" Classes="h3" />
             <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="8">
               <TextBlock Grid.Row="0" Grid.Column="0" Text="Players" Classes="label" />
-              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Players}" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PlayersText}" />
 
               <TextBlock Grid.Row="1" Grid.Column="0" Text="Play time" Classes="label" />
               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PlaytimeText}" />
