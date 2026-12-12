@@ -192,6 +192,7 @@ read the current location from the map at the end of this page.
 | `0158-dsp56300-1.0.0.patch` | Move the downloaded dsp56300 release to 1.0.0, pin every target archive SHA-256 and refresh the bundled third-party license text | `subprojects/dsp56300/meson.build`, `licenses/dsp56300.license.txt` |
 | `0159-ui-dxgi-no-adapter.patch` | Treat a failed DXGI adapter/output enumeration as no presentation instead of dereferencing a null adapter, so a headless run on a host without an enumerated output keeps rendering through the frame sink | `ui/win32-dxgi-present.cc` |
 | `0160-dsp-move-y-long.patch` | Implement the long Y-indexed `move Y:(Rn + xxxx) <-> R` in the DSP interpreter and disassembler; the opcode table declared the instruction but left the emulator null, so retail DSP code that used it aborted on an illegal instruction | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_dis.c.inc`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc` |
+| `0161-dsp-x-read-log.patch` | Rate-limit the DSP X-memory out-of-range diagnostic; Pro Fishing reads a large external range and the per-read print flooded hundreds of megabytes into the scan log, starving the screenshot window | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c` |
 
 Later patch records 0056-0155 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
