@@ -428,31 +428,52 @@ bool Win32DxgiPresenter::Init(XGridHostWindow *window)
     HMONITOR target_monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
 
     ComPtr<IDXGIAdapter1> matched_adapter;
-    UINT adapter_idx = 0;
-    ComPtr<IDXGIAdapter1> adapter;
-    while (dxgi_factory->EnumAdapters1(adapter_idx, &adapter) !=
-           DXGI_ERROR_NOT_FOUND) {
-        UINT output_idx = 0;
-        ComPtr<IDXGIOutput> output;
-        while (adapter->EnumOutputs(output_idx, &output) !=
-               DXGI_ERROR_NOT_FOUND) {
+    for (UINT adapter_idx = 0;; adapter_idx++) {
+        ComPtr<IDXGIAdapter1> adapter;
+        HRESULT adapter_hr = dxgi_factory->EnumAdapters1(adapter_idx, &adapter);
+        if (adapter_hr == DXGI_ERROR_NOT_FOUND) {
+            break;
+        }
+        if (FAILED(adapter_hr) || !adapter) {
+            fprintf(stderr,
+                    "win32_dxgi_present: EnumAdapters1(%u) failed "
+                    "(hr=0x%08lX); presenting disabled\n",
+                    adapter_idx, (unsigned long)adapter_hr);
+            break;
+        }
+
+        for (UINT output_idx = 0;; output_idx++) {
+            ComPtr<IDXGIOutput> output;
+            HRESULT output_hr = adapter->EnumOutputs(output_idx, &output);
+            if (output_hr == DXGI_ERROR_NOT_FOUND) {
+                break;
+            }
+            if (FAILED(output_hr) || !output) {
+                break;
+            }
+
             DXGI_OUTPUT_DESC out_desc = {};
             if (SUCCEEDED(output->GetDesc(&out_desc)) &&
                 out_desc.Monitor == target_monitor) {
                 matched_adapter = adapter;
                 break;
             }
-            output_idx++;
         }
         if (matched_adapter) {
             break;
         }
-        adapter_idx++;
     }
 
     ComPtr<IDXGIAdapter1> selected_adapter = matched_adapter;
     if (!selected_adapter) {
-        dxgi_factory->EnumAdapters1(0, &selected_adapter);
+        HRESULT fallback_hr = dxgi_factory->EnumAdapters1(0, &selected_adapter);
+        if (FAILED(fallback_hr) || !selected_adapter) {
+            fprintf(stderr,
+                    "win32_dxgi_present: no DXGI adapter available "
+                    "(hr=0x%08lX); presenting disabled\n",
+                    (unsigned long)fallback_hr);
+            return false;
+        }
         fprintf(stderr, "win32_dxgi_present: Target monitor output not matched "
                         "to specific adapter, fallback to Adapter[0]\n");
     }
@@ -480,7 +501,6 @@ bool Win32DxgiPresenter::Init(XGridHostWindow *window)
 
     selected_adapter.Reset();
     matched_adapter.Reset();
-    adapter.Reset();
 
     int width = 0, height = 0;
     xgrid_host_window_get_pixel_size(window, &width, &height);
