@@ -1598,10 +1598,10 @@ new work.
 - [x] Developer mode and the QEMU gdbstub - §8.5.
 - [x] Session snapshot safety and resume sidecar - §6.1.
 
-**Order.** 8.12.1 is shipped. Run 8.12.2-8.12.3 after the compatibility work in
-§4.2 and §7 Phase 8. They are mostly shell-only, high daily value and do not
-block the core program. 8.12.4-8.12.7 follow as capacity allows. The existing
-8.1-8.9 candidates keep their own priority.
+**Order.** 8.12.1 and 8.12.2 are shipped. Run 8.12.3 after the compatibility
+work in §4.2 and §7 Phase 8. They are mostly shell-only, high daily value and do
+not block the core program. 8.12.4-8.12.7 follow as capacity allows. The
+existing 8.1-8.9 candidates keep their own priority.
 
 #### 8.12.1 Library management pack (first)
 
@@ -1662,39 +1662,44 @@ or touching the image, and all state survives a restart.
 
 #### 8.12.2 State and patch management
 
-- [ ] Decide the slot model: keep `xgrid-slot-1..4` as the global default and add
-      per-title slots, or migrate; document backward compatibility.
-- [ ] Add a versioned `xemu/xgrid-slots.json` sidecar: snapshot name, title ID,
+- [x] Decide the slot model: keep `xgrid-slot-1..4` as the global default and add
+      per-title slots, or migrate; document backward compatibility. Per-title
+      slots are `xgrid-slot-<TITLEID>-1..4`; the legacy global names remain
+      loadable.
+- [x] Add a versioned `xemu/xgrid-slots.json` sidecar: snapshot name, title ID,
       title, store fingerprint, core version/build, saved time, preview path and
       user label.
-- [ ] Validate a load against the sidecar and explain a title/store/core mismatch
+- [x] Validate a load against the sidecar and explain a title/store/core mismatch
       instead of silently loading.
-- [ ] Capture a small preview through the core screenshot path on save; store it
+- [x] Capture a small preview through the core screenshot path on save; store it
       under a documented folder with bounded size and cleanup.
-- [ ] Add a Save-state manager page/dialog: game list, state list, date, size,
-      preview, load/delete/save/open folder/rename label.
-- [ ] Show the automatic session state separately and read-only.
-- [ ] Add **Boot with last save state** and **Choose save state** to the library
+- [x] Add a Save-state manager page/dialog: game list, state list, date, size,
+      preview, load/delete/save/open folder/rename label. The Save states page
+      reads the VM-state size through a new `SNAPSHOT SIZE` command.
+- [x] Show the automatic session state separately and read-only.
+- [x] Add **Boot with last save state** and **Choose save state** to the library
       context menu.
-- [ ] Add a snapshot metadata command only if the sidecar cannot answer; keep the
-      existing refresh/count/name commands working.
-- [ ] Add tests for save/load/delete, corruption, mismatch, preview cleanup and
+- [x] Add a snapshot metadata command only if the sidecar cannot answer; keep the
+      existing refresh/count/name commands working. `SNAPSHOT SIZE <index>`
+      reports the VM-state size; names, status, count and error are unchanged.
+- [x] Add tests for save/load/delete, corruption, mismatch, preview cleanup and
       boot-with-state.
-- [ ] Update `docs/guides/save-states.md`, `docs/reference/configuration.md` and
+- [x] Update `docs/guides/save-states.md`, `docs/reference/configuration.md` and
       the wiki.
-- [ ] Extend the local patch JSON with optional `enabled`, `author`,
+- [x] Extend the local patch JSON with optional `enabled`, `author`,
       `description`, `notes` and `order`, keeping existing files compatible.
-- [ ] Add a local patch manager page/dialog: list the user's patches for the
+- [x] Add a local patch manager page/dialog: list the user's patches for the
       selected title, show file/version/author/description/write count, toggle
       each one, apply now and show the last result in Activity.
-- [ ] Detect duplicate names, identical write sets and overlapping address
+- [x] Detect duplicate names, identical write sets and overlapping address
       ranges with different bytes; explain the conflict instead of choosing a
       winner.
-- [ ] Keep the global **Apply patches** switch and explain how it relates to
-      per-patch toggles.
-- [ ] Add tests for toggle persistence, apply order, conflicts, malformed files
+- [x] Keep the global **Apply patches** switch and explain how it relates to
+      per-patch toggles. The switch gates automatic launch application; Apply
+      now is explicit and still works when it is off.
+- [x] Add tests for toggle persistence, apply order, conflicts, malformed files
       and a patch edited after it was disabled.
-- [ ] Update `docs/guides/patches.md` and Settings > Titles.
+- [x] Update `docs/guides/patches.md` and Settings > Titles.
 
 **Files.** `Services/SaveStateRunner.cs`, new
 `Services/SaveStateMetadataStore.cs`, `Services/SessionStateMetadata.cs`,
@@ -1833,7 +1838,7 @@ renderer.
 #### 8.12.8 Order summary
 
 1. [x] 8.12.1 library management pack.
-2. [ ] 8.12.2 state and patch management.
+2. [x] 8.12.2 state and patch management.
 3. [ ] 8.12.3 per-game tuning.
 4. [ ] 8.12.4 comfort and integrations.
 5. [ ] 8.12.5 diagnostics refinements.
@@ -1852,7 +1857,8 @@ these candidates. Developer mode (8.5) is shipped. The cheapest visible
 sequence is:
 
 1. [x] Library management pack (8.12.1) - shipped.
-2. State and patch management (8.12.2) - the largest remaining RPCS3 parity gap.
+2. [x] State and patch management (8.12.2) - per-title states, previews, the
+   save-state manager and per-patch toggles.
 3. Per-game tuning (8.12.3) - builds on the existing override model.
 4. Insignia mode (8.1) - shell/network only, the largest online unlock.
 5. Patch catalog (8.4) - builds on the existing engine and UI.

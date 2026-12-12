@@ -126,6 +126,22 @@ static int xgrid_cmd_snapshot_name(void *opaque,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_snapshot_size(void *opaque,
+                                         const XGridCommand *command,
+                                         XGridCommandResult *result)
+{
+    int64_t size;
+
+    (void)opaque;
+    size = xgrid_internal_snapshot_size(command->args[0]);
+    if (size < 0) {
+        result->value = -2;
+    } else {
+        result->value = size > INT_MAX ? INT_MAX : (int)size;
+    }
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_snapshot_save(void *opaque,
                                          const XGridCommand *command,
                                          XGridCommandResult *result)
@@ -874,6 +890,8 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                  xgrid_cmd_snapshot_error);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_NAME, "SNAPSHOT", 1, 1,
                                  xgrid_cmd_snapshot_name);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_SIZE, "SNAPSHOT", 1, 1,
+                                 xgrid_cmd_snapshot_size);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_SAVE, "SNAPSHOT", 0, 0,
                                  xgrid_cmd_snapshot_save);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_SNAPSHOT_LOAD, "SNAPSHOT", 0, 0,

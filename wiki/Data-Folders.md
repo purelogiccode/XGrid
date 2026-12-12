@@ -38,6 +38,10 @@ Override the shell folder with `--data-dir <path>` or
     xgrid.log
     xgrid-control.port
     xgrid-session.json
+    xgrid-slots.json
+    xgrid-slots.corrupt.json
+    xgrid-patches.json
+    save-state-previews/
     xgrid-crash.json
     audio.wav
     shader-cache/<title>/       keyed by title id + XBE timestamp/size
@@ -59,12 +63,17 @@ user-supplied per-title JSON patch files. `xgrid-control.port` is a transient
 file that tells the shell which loopback port the separate core is using; it is
 removed on a clean stop. `xgrid-session.json` records the current automatic
 session generation and its compatibility, so keep it so Quick Resume restores
-the correct generation and checks the core build, title and HDD. `covers-cache/`,
+the correct generation and checks the core build, title and HDD.
+`xgrid-slots.json` records per-title save-state labels, store identity and
+previews; `save-state-previews/` is bounded to 64 files and 64 MiB.
+`xgrid-patches.json` stores per-file patch toggles. `covers-cache/`,
 `chihiro-cache/`, `shader-cache/` and `xemu.toml` are safe to delete and are
 rebuilt. `renderer-state.json` records the last Vulkan launch result; AUTO stays
 on OpenGL after a failure until Vulkan is selected explicitly or the file is
 removed. Save states live in the HDD image, or in `xbox_snapshots.qcow2` when
-the HDD cannot hold them; a Chihiro launch uses its own snapshot store.
+the HDD cannot hold them; a Chihiro launch uses its own snapshot store. Quick
+slots use `xgrid-slot-<TITLEID>-1` to `-4`; the legacy `xgrid-slot-1` to `-4`
+names remain loadable.
 
 Firmware, HDD images and games are never copied into the data folder. Only their
 paths are stored in `settings.json`.

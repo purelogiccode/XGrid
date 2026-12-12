@@ -278,10 +278,11 @@ state is single-use.
 Save states use the `SNAPSHOT` command family. `SNAPSHOT_SAVE`,
 `SNAPSHOT_LOAD` and `SNAPSHOT_DELETE` carry the snapshot name in the text
 argument, `SNAPSHOT_REFRESH` rescans the list, and `SNAPSHOT_STATUS`,
-`SNAPSHOT_ERROR`, `SNAPSHOT_COUNT` and `SNAPSHOT_NAME` return the request
-state, the last error, the count and one name. Status values are idle (0),
-pending (1), completed (2) and failed (3). The control channel spells them
-`SNAPSHOT SAVE|LOAD|DELETE|REFRESH|STATUS|ERROR|COUNT|NAME`.
+`SNAPSHOT_ERROR`, `SNAPSHOT_COUNT`, `SNAPSHOT_NAME` and `SNAPSHOT_SIZE` return
+the request state, the last error, the count, one name and one VM-state size.
+Status values are idle (0), pending (1), completed (2) and failed (3). The
+control channel spells them
+`SNAPSHOT SAVE|LOAD|DELETE|REFRESH|STATUS|ERROR|COUNT|NAME|SIZE`.
 
 Guest memory uses the `MEMORY` command family: `MEMORY_SIZE`, `MEMORY_READ`,
 `MEMORY_WRITE` and `MEMORY_HASH`. The address is a guest physical address

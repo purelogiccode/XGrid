@@ -13,6 +13,9 @@ internal sealed class TitlePatchWrite
 
     /// <summary>Gets the bytes written at <see cref="Address"/>.</summary>
     public required byte[] Bytes { get; init; }
+
+    /// <summary>Gets the exclusive end address of the write.</summary>
+    public ulong End => Address + (ulong)Bytes.Length;
 }
 
 /// <summary>
@@ -28,6 +31,9 @@ internal sealed class TitlePatch
     /// <summary>Gets the source file path.</summary>
     public required string FilePath { get; init; }
 
+    /// <summary>Gets the bare file name used as the persistence key.</summary>
+    public string FileName => System.IO.Path.GetFileName(FilePath);
+
     /// <summary>Gets the display name.</summary>
     public required string Name { get; init; }
 
@@ -37,8 +43,35 @@ internal sealed class TitlePatch
     /// <summary>Gets the optional XBE certificate version, or null for any version.</summary>
     public uint? Version { get; init; }
 
+    /// <summary>Gets the optional author shown by the patch manager.</summary>
+    public string Author { get; init; } = string.Empty;
+
+    /// <summary>Gets the optional description shown by the patch manager.</summary>
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>Gets the optional free-form notes shown by the patch manager.</summary>
+    public string Notes { get; init; } = string.Empty;
+
+    /// <summary>Gets the file's default enabled state.</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>
+    /// Gets the apply order. Patches with a lower value apply first; equal
+    /// values use the file name as the tie-breaker.
+    /// </summary>
+    public int Order { get; init; }
+
     /// <summary>Gets the writes in file order.</summary>
     public required IReadOnlyList<TitlePatchWrite> Writes { get; init; }
+
+    /// <summary>Gets the number of writes in the patch.</summary>
+    public int WriteCount => Writes.Count;
+
+    /// <summary>Gets the conflict explanations stored by the loader.</summary>
+    public IReadOnlyList<string> Conflicts { get; internal set; } = [];
+
+    /// <summary>Gets a value indicating whether another patch conflicts with this one.</summary>
+    public bool HasConflicts => Conflicts.Count > 0;
 
     /// <summary>Returns true when the patch targets this title and version.</summary>
     /// <param name="titleId">Running XBE certificate title id.</param>

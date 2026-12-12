@@ -59,8 +59,9 @@ only selects it. Stopping the game returns to the Library automatically;
 Right-click a card, or select it and press **Shift+F10** or the Menu key, for
 the game menu: Launch/Resume, Game info, Set/Remove cover, Rename, Notes,
 Collections, completed/broken/hidden flags, Open folder, Copy title ID/path,
-Reset play time, Per-title settings, Save states, Manage patches, Clear shader
-cache and shortcut creation. The clicked card is selected first.
+Reset play time, Per-title settings, Save states (boot with the last state,
+choose a state, or use slots 1-4), Manage patches, Clear shader cache and
+shortcut creation. The clicked card is selected first.
 
 **Game info** shows title, custom title, path, format, size, disc count, title
 ID, XBE version, certificate region, publisher, developer, genre, year, players,

@@ -1,10 +1,10 @@
 # Save states
 
-XGrid exposes **xemu/QEMU snapshots** as four named slots. There is no private
-XGrid snapshot format; the machine's state is written into the core's snapshot
-store using its own snapshot support. An Xbox uses its qcow2 hard-disk image, or
-`xbox_snapshots.qcow2` when the HDD is raw or read-only; a Sega Chihiro uses a
-dedicated qcow2 file.
+XGrid exposes **xemu/QEMU snapshots** as four quick slots per title. There is no
+private XGrid snapshot format; the machine's state is written into the core's
+snapshot store using its own snapshot support. An Xbox uses its qcow2 hard-disk
+image, or `xbox_snapshots.qcow2` when the HDD is raw or read-only; a Sega
+Chihiro uses a dedicated qcow2 file.
 
 > A snapshot is not a game save. In-game saves live on the HDD or a memory unit;
 > see [Memory cards and save data](memory-cards.md) for browsing and exporting
@@ -15,21 +15,29 @@ dedicated qcow2 file.
 - **A core with save-state control.** The separate process queues the request
   through the local control channel. If the channel cannot start (an older core
   or a blocked port), the menu reports that save states are unavailable.
-- A running console.
+- A running console for saving; loading or booting also needs the matching
+  title in the library.
 - A writable HDD image for Xbox. A raw or read-only HDD gets a dedicated
   `xbox_snapshots.qcow2` store automatically; a qcow2 HDD keeps the snapshots
   inside the image. Chihiro uses its own snapshot store.
 
-## Slots
+## Per-title slots
 
-| Slot | Snapshot name |
+Each known title gets its own slots, so saving in one game never overwrites
+another game's quick save:
+
+| Slot | Snapshot name for title `4D530002` |
 | --- | --- |
-| 1 | `xgrid-slot-1` |
-| 2 | `xgrid-slot-2` |
-| 3 | `xgrid-slot-3` |
-| 4 | `xgrid-slot-4` |
+| 1 | `xgrid-slot-4D530002-1` |
+| 2 | `xgrid-slot-4D530002-2` |
+| 3 | `xgrid-slot-4D530002-3` |
+| 4 | `xgrid-slot-4D530002-4` |
 
-The selected slot is shown in the menu labels and on the game view buttons.
+The dashboard and a disc whose title id is not known yet use the legacy global
+names `xgrid-slot-1` to `xgrid-slot-4`. Those names are still loadable and
+deletable, so states written by an earlier XGrid remain usable. A per-title
+load prefers the title's slot and falls back to the legacy global slot only
+when the title's slot does not exist.
 
 ## Saving, loading and deleting
 
@@ -39,26 +47,96 @@ Use any of:
 - **F6** to save to the selected slot
 - **F7** to load the selected slot
 - The **Save** and **Load** buttons in the game view header and toolbar
+- The **Save states** page in the sidebar for browsing and managing every
+  title's states
 
 A request is queued and executed on the core's main loop. The shell polls for
 completion and shows a toast plus an Activity log line. Only one request runs at
-a time; a second request is refused while the first is in flight. Loading
-rebuilds the core's display surfaces, so the picture resumes in the game view
-without restarting the core.
+a time; a second request is refused while the first is in flight.
+
+## Save-state manager
+
+The **Save states** page groups snapshots by title. For each state it shows the
+label, slot, title id, VM-state size, save time, core version, snapshot name and
+a preview. The actions are:
+
+- **Load** restores the state into the running title, or boots the title with
+  it when no console is running.
+- **Save here** overwrites an existing quick slot with the running machine.
+- **Rename** changes only the XGrid label; the snapshot name and game image are
+  not touched.
+- **Delete** removes the snapshot from the core's store. This cannot be undone.
+- **Open folder** shows the sidecar and preview folder.
+
+The page also shows the **automatic session state** in its own read-only card.
+It is separate from slots 1-4 and is owned by the automatic resume path.
+
+## `xemu/xgrid-slots.json`
+
+The shell writes a versioned sidecar beside the generated core configuration:
+
+```text
+<data>/xemu/xgrid-slots.json
+```
+
+Each entry records the snapshot name, title id, title, slot, user label, store
+fingerprint and path, core version and build, disc and HDD paths, save time, the
+VM-state size reported by the core, and the preview path. The store fingerprint
+is a hash of the normalized snapshot-store path, so it identifies the HDD or
+snapshot store without changing every time another snapshot is written.
+
+A load checks the sidecar first. A title mismatch, a different snapshot store,
+or a different core version or build is explained in the manager and in
+Activity instead of silently loading. Snapshots written before the sidecar
+existed have no metadata and remain loadable as legacy states.
+
+A corrupt sidecar is copied to `xemu/xgrid-slots.corrupt.json`; the manager shows
+an empty list and the next successful save writes a fresh sidecar. A partially
+written `.tmp` file is ignored, so the previous sidecar stays authoritative.
+
+## Previews
+
+After a manual slot save completes, the shell asks the core for one screenshot
+through the normal core capture path. The completed PNG is copied to:
+
+```text
+<data>/xemu/save-state-previews/
+```
+
+The temporary capture is then removed from the Screenshots folder, which stays
+for player-requested F8 captures. The shell never decodes, filters or redraws a
+live frame. Preview cleanup keeps at most 64 files and 64 MiB in that folder,
+removes files no sidecar entry references, and removes the oldest previews
+first. Deleting a state removes its preview. A preview is optional: the state
+stays valid if the capture or copy fails.
+
+## Boot with a save state
+
+The library context menu offers:
+
+- **Boot with last save state** — boots the title and restores its newest
+  managed state.
+- **Choose save state…** — opens the Save states page filtered to that title.
+
+XGrid boots the title normally, waits for the guest's early boot (about 12
+seconds), then validates the sidecar again against the running core's version,
+build and snapshot store before loading. Loading during the first seconds of the
+retail boot trips a DSP state assertion in the core.
 
 ## What is captured
 
-A snapshot includes the VM state: CPU, RAM, devices and the frame thumbnail. It
-is stored inside the qcow2 HDD image, in `xbox_snapshots.qcow2` when the Xbox HDD
-is raw or read-only, or in the Chihiro qcow2, so it survives replacing the
-application folder.
+A snapshot includes the VM state: CPU, RAM and devices. The preview is a
+separate PNG captured through the core screenshot path; the snapshot itself no
+longer embeds a thumbnail. The snapshot is stored inside the qcow2 HDD image, in
+`xbox_snapshots.qcow2` when the Xbox HDD is raw or read-only, or in the Chihiro
+qcow2, so it survives replacing the application folder.
 
 State size depends on guest RAM and device state; expect tens of megabytes per
-slot.
+slot. The manager shows the VM-state size the core reports for each snapshot.
 
 ## Automatic session state
 
-The session settings turn the four manual slots into a resume-where-you-left-off
+The session settings turn the automatic state into a resume-where-you-left-off
 workflow:
 
 - **Save state before power off** writes the automatic session snapshot when
@@ -80,16 +158,15 @@ them and the sidecar, so the same old state is never restored twice.
 
 The automatic snapshot needs the same requirements as a manual state:
 save-state control over the control channel and a writable snapshot store.
-Normally the sidecar is also the resume pointer. If it is
-missing, XGrid resumes `xgrid-session` when present, or `xgrid-session-backup`
-when that is the only generation left.
+Normally the sidecar is also the resume pointer. If it is missing, XGrid resumes
+`xgrid-session` when present, or `xgrid-session-backup` when that is the only
+generation left.
 
 - The snapshot restores into a fresh machine. XGrid lets the console finish its
   early boot first, so the dashboard or game may appear for about 12 seconds
-  before the saved state is restored. Loading during the first seconds of the
-  retail boot trips a DSP state assertion in the core.
-- Launching a title from the Library starts it fresh; only Power On / Off and
-  the dashboard path resume the snapshot.
+  before the saved state is restored.
+- Launching a title from the Library starts it fresh unless you chose **Boot
+  with last save state** or **Choose save state…**.
 - If the snapshot is missing or cannot be read, the console continues booting
   normally and the Activity log records why.
 - Autosaves run in the background and appear in Activity without a toast. If
@@ -109,8 +186,8 @@ when that is the only generation left.
 A qcow2 HDD holds the snapshots itself. When the configured HDD is raw,
 read-only or absent, the shell points `sys.files.snapshot_store_path` at
 `xbox_snapshots.qcow2` in the XGrid data folder. The core creates that qcow2 on
-the first boot and uses it for the four slots and the session state. Keep the
-store with the HDD image; a snapshot taken against one image does not belong to
+the first boot and uses it for the slots and the session state. Keep the store
+with the HDD image; a snapshot taken against one image does not belong to
 another.
 
 ## Sega Chihiro

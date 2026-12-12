@@ -83,6 +83,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Queue<string> _sessionDeleteQueue = new();
     private string? _sessionSnapshotName;
     private readonly SessionStateStore _sessionStateStore = new();
+    private readonly SaveStateMetadataStore _slotStateStore = new();
+    private readonly SaveStatePreviewStore _slotPreviews = new();
     private readonly CrashGuard _crashGuard = new();
     private CoreDiagnostics? _coreDiagnostics;
     private int _diagnosticsPollTicks;
@@ -93,10 +95,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _activeCoreVersion = string.Empty;
     private string _activeCoreBuild = string.Empty;
     private string _activeHddPath = string.Empty;
+    private string _activeSnapshotStorePath = string.Empty;
+    private uint _lastTitleId;
     private bool _safeModeActive;
     private bool _windowReady;
     private string? _lastScreenshotNotificationPath;
     private long _lastScreenshotNotificationTicks;
+    private DateTime _previewScreenshotRequestedUtc = DateTime.MinValue;
     private SaveStateRunner? _saveStates;
     private PlaybackController? _playback;
     private DiscChangeRunner? _discs;
@@ -119,6 +124,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private uint _pendingPatchTitleId;
     private uint _pendingPatchVersion;
     private int _patchApplyState;
+    private readonly TitlePatchManager _patchManager =
+        new(SettingsStore.ResolveDirectory());
+    private string _lastPatchApplySummary = string.Empty;
+    private string? _bootStateName;
+    private SaveStateEntry? _bootStateMetadata;
+    private long _bootStateNotBefore;
+    private int _bootStateAttempts;
+    private bool _bootStateFound;
+    private bool _bootStateArmed;
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
@@ -240,6 +254,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         MemoryCards = new MemoryCardsViewModel(this);
         Library = new LibraryViewModel(this);
         Screenshots = new ScreenshotsViewModel(this);
+        SaveStates = new SaveStatesViewModel(this);
+        Patches = new PatchesViewModel(this);
         Logs = new LogsViewModel(this);
         History = new PlayHistoryViewModel(this);
         About = new AboutViewModel(this);
@@ -262,6 +278,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavigationItem(PageKind.Game, "Game", AppIcons.Home, Game),
             new NavigationItem(PageKind.History, "Play history", AppIcons.History, History),
             new NavigationItem(PageKind.Screenshots, "Screenshots", AppIcons.Gallery, Screenshots),
+            new NavigationItem(PageKind.SaveStates, "Save states", AppIcons.Save, SaveStates),
+            new NavigationItem(PageKind.Patches, "Patches", AppIcons.List, Patches),
             new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
             new NavigationItem(PageKind.Logs, "Activity", AppIcons.Logs, Logs),
@@ -292,6 +310,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the screenshots page.</summary>
     public ScreenshotsViewModel Screenshots { get; }
+
+    /// <summary>Gets the save-state manager.</summary>
+    public SaveStatesViewModel SaveStates { get; }
+
+    /// <summary>Gets the per-title patch manager.</summary>
+    public PatchesViewModel Patches { get; }
 
     /// <summary>Gets the settings page.</summary>
     public SettingsViewModel Settings { get; }
@@ -341,6 +365,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the screenshots page is selected.</summary>
     public bool IsScreenshotsPage => SelectedNavigationItem?.Kind == PageKind.Screenshots;
+
+    /// <summary>Gets a value indicating whether the save-state manager is selected.</summary>
+    public bool IsSaveStatesPage => SelectedNavigationItem?.Kind == PageKind.SaveStates;
+
+    /// <summary>Gets a value indicating whether the patch manager is selected.</summary>
+    public bool IsPatchesPage => SelectedNavigationItem?.Kind == PageKind.Patches;
 
     /// <summary>Gets a value indicating whether the settings page is selected.</summary>
     public bool IsSettingsPage => SelectedNavigationItem?.Kind == PageKind.Settings;
@@ -1714,6 +1744,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _activeCoreVersion = capabilities?.Version ?? string.Empty;
         _activeCoreBuild = capabilities?.Build ?? string.Empty;
         _activeHddPath = launch.HddPath;
+        _activeSnapshotStorePath = SaveStateStoreFingerprint.ResolveStorePath(launch);
         BeginTitlePatches(game, effective);
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
@@ -2072,32 +2103,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="requestedAt">When the request was sent, in UTC.</param>
     private async Task RefreshScreenshotsSoonAsync(string directory, DateTime requestedAt)
     {
-        DateTime deadline = requestedAt.AddSeconds(5);
-        while (DateTime.UtcNow < deadline)
+        string? newest = await WaitForNewScreenshotAsync(
+                directory,
+                requestedAt,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                TimeSpan.FromSeconds(5))
+            .ConfigureAwait(false);
+        if (newest is not null)
         {
-            await Task.Delay(250).ConfigureAwait(false);
-            string? newest = null;
-            DateTime newestTime = DateTime.MinValue;
-            foreach (string file in Directory.EnumerateFiles(directory, "xemu-*.png"))
+            Dispatcher.UIThread.Post(() =>
             {
-                DateTime written = File.GetLastWriteTimeUtc(file);
-                if (written >= requestedAt.AddSeconds(-1) && written > newestTime)
-                {
-                    newest = file;
-                    newestTime = written;
-                }
-            }
-
-            if (newest is not null)
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    AddLog(LogLevel.Info, "Screenshot saved to " + newest);
-                    ShowScreenshotNotification(newest);
-                    Screenshots.RefreshScreenshots();
-                });
-                return;
-            }
+                AddLog(LogLevel.Info, "Screenshot saved to " + newest);
+                ShowScreenshotNotification(newest);
+                Screenshots.RefreshScreenshots();
+            });
+            return;
         }
 
         Dispatcher.UIThread.Post(() =>
@@ -2367,28 +2387,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string directory = TitlePatchStore.Directory(SettingsStore.ResolveDirectory());
-        TitlePatchLoadResult result = TitlePatchStore.Load(directory);
-        foreach (string error in result.Errors)
+        IReadOnlyList<TitlePatch> patches = _patchManager.LoadAll(out IReadOnlyList<string> errors);
+        foreach (string error in errors)
         {
             AddLog(LogLevel.Warning, "Patch file: " + error, reportBug: false);
         }
 
-        if (result.Patches.Count == 0)
+        if (patches.Count == 0)
         {
             return;
         }
 
-        _pendingPatches = result.Patches;
+        _pendingPatches = patches;
         _pendingPatchTitleId = game.TitleId;
         _pendingPatchVersion = game.XbeVersion;
         _patchApplyState = 1;
         if (game.TitleId != 0)
         {
-            TitlePatch[] matches = _pendingPatches
-                .Where(patch => patch.Matches(game.TitleId, game.XbeVersion))
-                .ToArray();
-            if (matches.Length == 0)
+            IReadOnlyList<TitlePatch> matches = TitlePatchManager.SelectForTitle(
+                patches,
+                game.TitleId,
+                game.XbeVersion);
+            if (matches.Count == 0)
             {
                 _pendingPatches = [];
                 _patchApplyState = 0;
@@ -2400,9 +2420,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             _pendingPatches = matches;
+            IReadOnlyList<TitlePatch> applicable = _patchManager.Applicable(matches, out _);
             AddLog(
                 LogLevel.Info,
-                $"{matches.Length} per-title patch(es) loaded for title 0x{game.TitleId:X8}.");
+                $"{matches.Count} per-title patch(es) loaded for title 0x{game.TitleId:X8}; "
+                + $"{applicable.Count} enabled and conflict-free.",
+                reportBug: false);
         }
         else
         {
@@ -2427,10 +2450,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            TitlePatch[] matches = _pendingPatches
-                .Where(patch => patch.Matches(stats.TitleId, _pendingPatchVersion))
-                .ToArray();
-            if (matches.Length == 0)
+            IReadOnlyList<TitlePatch> matches = TitlePatchManager.SelectForTitle(
+                _pendingPatches,
+                stats.TitleId,
+                _pendingPatchVersion);
+            if (matches.Count == 0)
             {
                 _patchApplyState = 3;
                 AddLog(
@@ -2444,7 +2468,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _pendingPatchTitleId = stats.TitleId;
             AddLog(
                 LogLevel.Info,
-                $"{matches.Length} per-title patch(es) matched title 0x{stats.TitleId:X8}.");
+                $"{matches.Count} per-title patch(es) matched title 0x{stats.TitleId:X8}.");
         }
 
         if (stats.TitleId != _pendingPatchTitleId)
@@ -2468,7 +2492,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        TitlePatch[] patches = [.. _pendingPatches];
+        IReadOnlyList<TitlePatch> applicable = _patchManager.Applicable(
+            _pendingPatches,
+            out IReadOnlyList<TitlePatch> skipped);
+        foreach (TitlePatch patch in skipped)
+        {
+            if (patch.HasConflicts)
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    $"Per-title patch '{patch.Name}' was skipped: "
+                    + string.Join(" ", patch.Conflicts),
+                    reportBug: false);
+            }
+        }
+
+        if (applicable.Count == 0)
+        {
+            _patchApplyState = 3;
+            AddLog(
+                LogLevel.Info,
+                "No enabled, conflict-free per-title patch remains for this title.",
+                reportBug: false);
+            return;
+        }
+
+        TitlePatch[] patches = [.. applicable];
         _ = Task.Run(() =>
         {
             int applied = 0;
@@ -2481,7 +2530,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     {
                         AddLog(
                             LogLevel.Info,
-                            $"Applied per-title patch '{patch.Name}' ({patch.Writes.Count} write(s)).");
+                            $"Applied per-title patch '{patch.Name}' ({patch.WriteCount} write(s)).");
                     }
                     else
                     {
@@ -2500,13 +2549,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 applied++;
             }
 
-            if (applied > 0)
+            string summary = applied == 1
+                ? "Applied 1 per-title patch."
+                : $"Applied {applied} per-title patches.";
+            if (skipped.Count > 0)
             {
-                Dispatcher.UIThread.Post(() => ShowToast(
-                    applied == 1
-                        ? "Per-title patch applied."
-                        : applied.ToString(CultureInfo.InvariantCulture) + " per-title patches applied."));
+                summary += $" Skipped {skipped.Count} disabled or conflicted patch(es).";
             }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                _lastPatchApplySummary = summary;
+                OnPropertyChanged(nameof(LastPatchApplySummary));
+                if (applied > 0)
+                {
+                    ShowToast(summary);
+                }
+            });
 
             Interlocked.Exchange(ref _patchApplyState, 3);
         });
@@ -2517,6 +2576,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (IsRunning && _core.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats))
         {
+            _lastTitleId = stats.TitleId;
             if (!_vulkanReadyRecorded
                 && string.Equals(
                     _activeRenderer,
@@ -2689,6 +2749,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OpenRecordingsFolder()
     {
         OpenFolder(RecordingNaming.Directory(SettingsStore.ResolveDirectory()), "recordings");
+    }
+
+    /// <summary>Public command: opens the per-title patch manager.</summary>
+    [RelayCommand]
+    private void OpenPatchManager()
+    {
+        NavigateTo(PageKind.Patches);
+    }
+
+    /// <summary>Public command: opens the save-state manager.</summary>
+    [RelayCommand]
+    private void OpenSaveStateManager()
+    {
+        NavigateTo(PageKind.SaveStates);
+    }
+
+    /// <summary>Public command: opens the folder that holds the save-state sidecar and previews.</summary>
+    [RelayCommand]
+    private void OpenSaveStatesFolder()
+    {
+        string directory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(LogLevel.Error, "Could not create the save-state folder: " + exception.Message);
+            ShowToast("Could not create the save-state folder.");
+            return;
+        }
+
+        OpenFolder(directory, "save states");
     }
 
     /// <summary>Public command: opens the folder that holds per-title patch files.</summary>
@@ -3146,6 +3239,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void StartGame(GameEntry? game)
     {
+        if (_bootStateArmed)
+        {
+            _bootStateArmed = false;
+            _bootStateFound = false;
+            _bootStateAttempts = 0;
+        }
+        else
+        {
+            ClearBootState();
+        }
+
         if (game is null && _launchOptions.DiscPath is { Length: > 0 } requested)
         {
             game = CreateGameEntry(requested);
@@ -3238,7 +3342,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _sessionDeleteAfterResume = false;
             _sessionDeleteQueue.Clear();
             _sessionSnapshotName = ReadSessionSnapshotName();
-            if (SessionPolicy.ShouldResumeAfterStart(
+            if (_bootStateName is null
+                && SessionPolicy.ShouldResumeAfterStart(
                     Config,
                     hasGame: game is not null,
                     saveStatesSupported: _saveStates?.IsSupported == true))
@@ -3422,24 +3527,387 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="slot">Slot number, 1 to 4.</param>
     public void SaveStateToSlot(int slot)
     {
-        BeginSaveState(slot, static (runner, number, out problem) =>
-            runner.TrySave(number, out problem));
+        uint titleId = CurrentTitleId;
+        BeginSaveState(slot, (runner, number, out problem) =>
+            runner.TrySave(number, titleId, out problem));
     }
 
     /// <summary>Restores one quick slot and selects it for F6/F7.</summary>
     /// <param name="slot">Slot number, 1 to 4.</param>
     public void LoadStateFromSlot(int slot)
     {
-        BeginSaveState(slot, static (runner, number, out problem) =>
-            runner.TryLoad(number, out problem));
+        SaveStateRunner? runner = _saveStates;
+        if (runner is not null && SaveStateRunner.IsValidSlot(slot))
+        {
+            string name = ResolveQuickSlotName(runner, slot);
+            if (TryDescribeStateMismatch(name, out string mismatch))
+            {
+                AddLog(LogLevel.Warning, "Save state not loaded: " + mismatch, reportBug: false);
+                ShowToast("The save state does not match this launch: " + mismatch);
+                return;
+            }
+
+            BeginSaveState(slot, (candidate, _, out problem) =>
+                candidate.TryLoadNamed(name, out problem));
+            return;
+        }
+
+        BeginSaveState(slot, (candidate, number, out problem) =>
+            candidate.TryLoad(number, CurrentTitleId, out problem));
     }
 
     /// <summary>Deletes the state in one quick slot.</summary>
     /// <param name="slot">Slot number, 1 to 4.</param>
     public void DeleteStateInSlot(int slot)
     {
-        BeginSaveState(slot, static (runner, number, out problem) =>
-            runner.TryDelete(number, out problem));
+        SaveStateRunner? runner = _saveStates;
+        if (runner is not null && SaveStateRunner.IsValidSlot(slot))
+        {
+            string name = ResolveQuickSlotName(runner, slot);
+            BeginSaveState(slot, (candidate, _, out problem) =>
+                candidate.TryDeleteNamed(name, out problem));
+            return;
+        }
+
+        BeginSaveState(slot, (candidate, number, out problem) =>
+            candidate.TryDelete(number, CurrentTitleId, out problem));
+    }
+
+    private string ResolveQuickSlotName(SaveStateRunner runner, int slot)
+    {
+        uint titleId = CurrentTitleId;
+        if (titleId != 0)
+        {
+            string titleName = SaveStateSlotNames.ForTitle(titleId, slot);
+            if (FindSaveStateMetadata(titleName) is not null)
+            {
+                // The sidecar is written before the refresh lists the new
+                // snapshot, so it is the faster and safer per-title signal.
+                return titleName;
+            }
+        }
+
+        return runner.ResolveSlotName(slot, titleId);
+    }
+
+    /// <summary>
+    /// Queues an explicit managed snapshot load after validating its sidecar.
+    /// </summary>
+    /// <param name="snapshotName">Snapshot name.</param>
+    /// <param name="problem">Receives the refusal reason.</param>
+    /// <returns>True when the core accepted the load.</returns>
+    public bool TryLoadSaveState(string snapshotName, out string problem)
+    {
+        if (!IsRunning)
+        {
+            problem = "Power on the console before loading a save state.";
+            return false;
+        }
+
+        SaveStateRunner? runner = _saveStates;
+        if (runner is null || !runner.IsSupported)
+        {
+            problem = "Save states need the core control channel.";
+            return false;
+        }
+
+        if (TryDescribeStateMismatch(snapshotName, out string mismatch))
+        {
+            problem = mismatch;
+            return false;
+        }
+
+        if (runner.IsBusy)
+        {
+            problem = "The emulator is still working on the previous save state.";
+            return false;
+        }
+
+        if (!runner.TryLoadNamed(snapshotName, out problem))
+        {
+            return false;
+        }
+
+        AddLog(LogLevel.Info, "Loading save state '" + SaveStateSlotNames.Describe(snapshotName) + "'...");
+        StatusDetail = "Loading save state...";
+        return true;
+    }
+
+    /// <summary>Gets the stored metadata for a snapshot, or null for a legacy state.</summary>
+    /// <param name="snapshotName">Snapshot name.</param>
+    public SaveStateEntry? FindSaveStateMetadata(string snapshotName)
+    {
+        _ = _slotStateStore.TryLoad(out SaveStateCatalog catalog, out _);
+        return catalog.Find(snapshotName);
+    }
+
+    /// <summary>Gets the managed entries in the save-state sidecar.</summary>
+    /// <param name="problem">Receives a sidecar warning, or an empty string.</param>
+    public IReadOnlyList<SaveStateEntry> ReadSaveStateEntries(out string problem)
+    {
+        _ = _slotStateStore.TryLoad(out SaveStateCatalog catalog, out problem);
+        return catalog.Items;
+    }
+
+    /// <summary>Gets the snapshots and sizes the running core reported, or an empty list.</summary>
+    public IReadOnlyList<SaveStateSnapshot> ReadSaveStateSnapshots()
+    {
+        return _saveStates?.Snapshots ?? [];
+    }
+
+    /// <summary>Explains why a managed state cannot be loaded by the current launch.</summary>
+    /// <param name="entry">State metadata.</param>
+    /// <returns>The mismatch, or null when compatible.</returns>
+    public string? DescribeSaveStateMismatch(SaveStateEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.DescribeIncompatibility(
+            _activeCoreVersion,
+            _activeCoreBuild,
+            CurrentTitleId,
+            SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
+            _activeSnapshotStorePath);
+    }
+
+    /// <summary>Finds the library title a managed save state belongs to.</summary>
+    /// <param name="entry">State metadata.</param>
+    /// <returns>The matching library title, or null.</returns>
+    public GameEntry? FindGameForSaveState(SaveStateEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return Library.FindGameForSaveState(entry);
+    }
+
+    /// <summary>Renames the user label of a managed save state.</summary>
+    /// <param name="snapshotName">Snapshot name.</param>
+    /// <param name="label">New label.</param>
+    /// <param name="problem">Receives the failure reason.</param>
+    public bool RenameSaveState(string snapshotName, string label, out string problem)
+    {
+        bool saved = _slotStateStore.TryRename(snapshotName, label, out problem);
+        if (saved)
+        {
+            AddLog(LogLevel.Info, "Renamed save state '" + snapshotName + "' to '" + label + "'.");
+            SaveStates.RefreshSaveStates();
+        }
+
+        return saved;
+    }
+
+    /// <summary>Deletes a managed state and queues the snapshot removal.</summary>
+    /// <param name="snapshotName">Snapshot name.</param>
+    /// <param name="problem">Receives the refusal reason.</param>
+    /// <returns>True when the core accepted the delete.</returns>
+    public bool TryDeleteSaveState(string snapshotName, out string problem)
+    {
+        SaveStateRunner? runner = _saveStates;
+        if (runner is null || !runner.IsSupported)
+        {
+            problem = "Save states need the core control channel.";
+            return false;
+        }
+
+        if (runner.IsBusy)
+        {
+            problem = "The emulator is still working on the previous save state.";
+            return false;
+        }
+
+        if (!ContainsSnapshot(runner.Names, snapshotName))
+        {
+            // The store no longer has it; drop a stale sidecar record instead
+            // of sending a delete that can only fail.
+            _slotStateStore.Remove(snapshotName);
+            _slotPreviews.Delete(snapshotName);
+            AddLog(
+                LogLevel.Info,
+                "Removed the stale save-state record '" + SaveStateSlotNames.Describe(snapshotName) + "'.",
+                reportBug: false);
+            if (SaveStates.IsActive)
+            {
+                SaveStates.RefreshSaveStates();
+            }
+
+            problem = string.Empty;
+            return true;
+        }
+
+        if (!runner.TryDeleteNamed(snapshotName, out problem))
+        {
+            return false;
+        }
+
+        AddLog(LogLevel.Info, "Deleting save state '" + SaveStateSlotNames.Describe(snapshotName) + "'...");
+        return true;
+    }
+
+    /// <summary>
+    /// Starts a title and restores one managed save state after the guest's
+    /// early boot. The sidecar is validated again once the core reports its
+    /// build and store.
+    /// </summary>
+    /// <param name="game">Title to boot.</param>
+    /// <param name="entry">State to restore.</param>
+    public void BootWithSaveState(GameEntry game, SaveStateEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(entry);
+        if (IsRunning)
+        {
+            ShowToast("Power off the console before booting a saved state.");
+            return;
+        }
+
+        if (SaveStateBootPolicy.DescribeMismatch(game, entry) is { } mismatch)
+        {
+            ShowToast("That save state cannot boot here: " + mismatch);
+            return;
+        }
+
+        _bootStateName = entry.SnapshotName;
+        _bootStateMetadata = entry;
+        _bootStateNotBefore = Environment.TickCount64 + SessionResumeDelayMs;
+        _bootStateAttempts = 0;
+        _bootStateFound = false;
+        _bootStateArmed = true;
+        AddLog(
+            LogLevel.Info,
+            $"Booting {game.Title} with save state '{entry.DisplayLabel}'...");
+        StartGame(game);
+        if (!IsRunning)
+        {
+            ClearBootState();
+        }
+    }
+
+    /// <summary>Navigates to the save-state manager, optionally selecting a title.</summary>
+    /// <param name="game">Title to select, or null for the newest group.</param>
+    public void ShowSaveStates(GameEntry? game)
+    {
+        SaveStates.FilterTo(game);
+        NavigateTo(PageKind.SaveStates);
+    }
+
+    /// <summary>Navigates to the patch manager, optionally selecting a title.</summary>
+    /// <param name="game">Title to select, or null for the first group.</param>
+    public void ShowPatches(GameEntry? game)
+    {
+        Patches.FilterTo(game);
+        NavigateTo(PageKind.Patches);
+    }
+
+    /// <summary>Applies the enabled, conflict-free patches to the running title.</summary>
+    /// <param name="problem">Receives the refusal reason.</param>
+    /// <returns>True when every applicable write succeeded.</returns>
+    public bool TryApplyPatchesNow(out string problem)
+    {
+        problem = string.Empty;
+        if (!IsRunning)
+        {
+            problem = "Power on the console before applying patches.";
+            return false;
+        }
+
+        ICoreMemory? memory = _core.Memory;
+        if (memory is null)
+        {
+            problem = "Per-title patches need core guest-memory access.";
+            return false;
+        }
+
+        IReadOnlyList<TitlePatch> patches = _patchManager.LoadAll(out IReadOnlyList<string> errors);
+        foreach (string error in errors)
+        {
+            AddLog(LogLevel.Warning, "Patch file: " + error, reportBug: false);
+        }
+
+        uint titleId = CurrentTitleId;
+        uint version = CurrentGame?.XbeVersion ?? 0;
+        IReadOnlyList<TitlePatch> matching = TitlePatchManager.SelectForTitle(patches, titleId, version);
+        if (matching.Count == 0)
+        {
+            problem = titleId == 0
+                ? "The running title has not reported its title id yet."
+                : $"No patch file matches title 0x{titleId:X8}.";
+            return false;
+        }
+
+        TitlePatchApplyResult result = _patchManager.Apply(memory, matching);
+        _lastPatchApplySummary = DescribePatchApply(result);
+        OnPropertyChanged(nameof(LastPatchApplySummary));
+        Patches.RefreshPatches();
+        AddLog(
+            result.Succeeded ? LogLevel.Info : LogLevel.Error,
+            _lastPatchApplySummary,
+            reportBug: false);
+        if (!result.Succeeded)
+        {
+            problem = result.Problem;
+            return false;
+        }
+
+        ShowToast(_lastPatchApplySummary);
+        return true;
+    }
+
+    /// <summary>Gets the summary of the last manual or startup patch apply.</summary>
+    public string LastPatchApplySummary => _lastPatchApplySummary;
+
+    /// <summary>Gets the patch manager used by the shell and the patches page.</summary>
+    internal TitlePatchManager PatchManager => _patchManager;
+
+    private static string DescribePatchApply(TitlePatchApplyResult result)
+    {
+        string summary = result.Applied == 1
+            ? "Applied 1 per-title patch."
+            : $"Applied {result.Applied} per-title patches.";
+        if (result.Skipped > 0)
+        {
+            summary += " Skipped " + result.Skipped.ToString(CultureInfo.InvariantCulture)
+                       + " disabled or conflicted patch(es).";
+        }
+
+        if (!result.Succeeded)
+        {
+            summary += $" '{result.Failed}' failed: {result.Problem}";
+        }
+
+        return summary;
+    }
+
+    /// <summary>Gets the running title id, falling back to the last core report.</summary>
+    public uint CurrentTitleId
+    {
+        get
+        {
+            uint titleId = CurrentGame?.TitleId ?? 0;
+            return titleId != 0 ? titleId : _lastTitleId;
+        }
+    }
+
+    private bool TryDescribeStateMismatch(string snapshotName, out string problem)
+    {
+        problem = string.Empty;
+        SaveStateEntry? entry = FindSaveStateMetadata(snapshotName);
+        if (entry is null)
+        {
+            // Snapshots written before the sidecar existed stay loadable.
+            return false;
+        }
+
+        string? mismatch = entry.DescribeIncompatibility(
+            _activeCoreVersion,
+            _activeCoreBuild,
+            CurrentTitleId,
+            SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
+            _activeSnapshotStorePath);
+        if (mismatch is null)
+        {
+            return false;
+        }
+
+        problem = mismatch;
+        return true;
     }
 
     private void BeginSaveState(
@@ -3900,6 +4368,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsLibraryPage));
         OnPropertyChanged(nameof(IsHistoryPage));
         OnPropertyChanged(nameof(IsScreenshotsPage));
+        OnPropertyChanged(nameof(IsSaveStatesPage));
+        OnPropertyChanged(nameof(IsPatchesPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(IsMemoryCardsPage));
         OnPropertyChanged(nameof(IsLogsPage));
@@ -3917,6 +4387,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else if (value?.Kind == PageKind.Screenshots)
         {
             Screenshots.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.SaveStates)
+        {
+            SaveStates.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.Patches)
+        {
+            Patches.OnNavigatedTo();
         }
         else if (value?.Kind == PageKind.History)
         {
@@ -3994,10 +4472,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     screenshotFile);
                 if (File.Exists(path))
                 {
-                    ShowScreenshotNotification(path);
-                    if (Screenshots.IsActive)
+                    bool preview = DateTime.UtcNow - _previewScreenshotRequestedUtc
+                                   < TimeSpan.FromSeconds(6);
+                    if (preview)
                     {
-                        Screenshots.RefreshScreenshots();
+                        // The save-state manager requested this capture for a
+                        // preview; it is not a player F8 and stays quiet.
+                        _previewScreenshotRequestedUtc = DateTime.MinValue;
+                    }
+                    else
+                    {
+                        ShowScreenshotNotification(path);
+                        if (Screenshots.IsActive)
+                        {
+                            Screenshots.RefreshScreenshots();
+                        }
                     }
                 }
             }
@@ -4105,6 +4594,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _saveStates = null;
             _saveStatesNeedRefresh = false;
             _saveStateRefreshFailures = 0;
+            _activeSnapshotStorePath = string.Empty;
+            _lastTitleId = 0;
+            ClearBootState();
+            if (SaveStates.IsActive)
+            {
+                SaveStates.RefreshSaveStates();
+            }
             _inputRecordingPath = string.Empty;
             _inputFinishedReported = false;
             _lastInputError = string.Empty;
@@ -4260,6 +4756,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         PollSaveStates();
         ResumeSessionWhenReady();
+        ResumeBootStateWhenReady();
         PollSessionAutoSave();
         PollDiscChange();
         PollRecording();
@@ -4424,7 +4921,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             _saveStateRefreshFailures = 0;
 
-            if (!result.Succeeded)
+            if (result.Succeeded)
+            {
+                SyncSaveStateMetadata(runner);
+                HandleBootStateRefresh(runner);
+            }
+            else
             {
                 // No refresh will arrive, so a pending resume can never run.
                 _sessionResume?.Cancel();
@@ -4555,6 +5057,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             + $"{(result.Succeeded ? "ok" : "failed")} - {result.Message}");
         ShowToast(result.Message);
 
+        if (result.Succeeded && !session && operation == XemuSaveStateOperation.Save)
+        {
+            if (TryCommitSlotSnapshot(runner.Name, runner.Slot, out string commitProblem))
+            {
+                _ = CaptureSaveStatePreviewAsync(runner.Name);
+                if (SaveStates.IsActive)
+                {
+                    SaveStates.RefreshSaveStates();
+                }
+            }
+            else
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    "Saved the state but could not record its metadata: " + commitProblem,
+                    reportBug: false);
+            }
+        }
+
+        if (result.Succeeded && !session && operation == XemuSaveStateOperation.Delete)
+        {
+            _slotStateStore.Remove(runner.Name);
+            _slotPreviews.Delete(runner.Name);
+            if (SaveStates.IsActive)
+            {
+                SaveStates.RefreshSaveStates();
+            }
+        }
+
         if (result.Succeeded && session && operation == XemuSaveStateOperation.Load)
         {
             // The resume state is one-shot: a successful load consumes both
@@ -4618,6 +5149,345 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Gets the newest managed save state that belongs to a library title.</summary>
+    /// <param name="game">Library title.</param>
+    /// <returns>The newest entry, or null when the title has no managed state.</returns>
+    public SaveStateEntry? FindLastSaveState(GameEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        if (game.TitleId == 0)
+        {
+            return null;
+        }
+
+        IReadOnlyList<SaveStateEntry> entries = ReadSaveStateEntries(out _);
+        SaveStateEntry? newest = null;
+        foreach (SaveStateEntry entry in entries)
+        {
+            if (entry.TitleId == game.TitleId
+                && (newest is null || entry.SavedAtUtc > newest.SavedAtUtc))
+            {
+                newest = entry;
+            }
+        }
+
+        return newest;
+    }
+
+    private bool TryCommitSlotSnapshot(string snapshotName, int slot, out string problem)
+    {
+        problem = string.Empty;
+        uint titleId = CurrentTitleId;
+        int parsedSlot = slot;
+        if (parsedSlot == 0 && SaveStateSlotNames.TryParse(snapshotName, out _, out int parsed))
+        {
+            parsedSlot = parsed;
+        }
+
+        _ = _slotStateStore.TryLoad(out SaveStateCatalog catalog, out _);
+        SaveStateEntry? existing = catalog.Find(snapshotName);
+        string title = CurrentGame?.Title
+                       ?? (titleId == 0
+                           ? "Xbox dashboard"
+                           : string.Create(CultureInfo.InvariantCulture, $"Title {titleId:X8}"));
+        var entry = new SaveStateEntry
+        {
+            SnapshotName = snapshotName,
+            TitleId = titleId,
+            XbeVersion = CurrentGame?.XbeVersion ?? 0,
+            Title = title,
+            Slot = parsedSlot,
+            Label = existing?.Label
+                    ?? (parsedSlot > 0
+                        ? string.Create(CultureInfo.InvariantCulture, $"Slot {parsedSlot}")
+                        : string.Empty),
+            StoreFingerprint = SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
+            StorePath = _activeSnapshotStorePath,
+            CoreVersion = _activeCoreVersion,
+            CoreBuild = _activeCoreBuild,
+            DiscPath = CurrentGame?.LaunchPath ?? string.Empty,
+            HddPath = _activeHddPath,
+            PreviewPath = existing?.PreviewPath ?? string.Empty,
+            SavedAtUtc = DateTimeOffset.UtcNow,
+            SnapshotBytes = _saveStates?.SnapshotSize(snapshotName) ?? 0,
+        };
+
+        if (!_slotStateStore.Upsert(entry))
+        {
+            problem = "xemu/xgrid-slots.json could not be written";
+            return false;
+        }
+
+        return true;
+    }
+
+    private void SyncSaveStateMetadata(SaveStateRunner runner)
+    {
+        if (!_slotStateStore.TryLoad(out SaveStateCatalog catalog, out _))
+        {
+            return;
+        }
+
+        bool changed = false;
+        foreach (SaveStateSnapshot snapshot in runner.Snapshots)
+        {
+            SaveStateEntry? entry = catalog.Find(snapshot.Name);
+            if (entry is not null && snapshot.VmStateBytes > 0 && entry.SnapshotBytes != snapshot.VmStateBytes)
+            {
+                entry.SnapshotBytes = snapshot.VmStateBytes;
+                changed = true;
+            }
+        }
+
+        IReadOnlyList<string> removedPreviews = _slotPreviews.Prune(catalog.Items);
+        var removed = new HashSet<string>(removedPreviews, StringComparer.OrdinalIgnoreCase);
+        foreach (SaveStateEntry entry in catalog.Items)
+        {
+            if (!string.IsNullOrWhiteSpace(entry.PreviewPath)
+                && (removed.Contains(entry.PreviewPath) || !File.Exists(entry.PreviewPath)))
+            {
+                entry.PreviewPath = string.Empty;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            _ = _slotStateStore.Save(catalog);
+        }
+
+        if (SaveStates.IsActive)
+        {
+            SaveStates.RefreshSaveStates();
+        }
+    }
+
+    private void HandleBootStateRefresh(SaveStateRunner runner)
+    {
+        if (_bootStateName is null || !IsRunning)
+        {
+            return;
+        }
+
+        if (!ContainsSnapshot(runner.Names, _bootStateName))
+        {
+            if (_bootStateAttempts++ < MaxSessionLoadAttempts)
+            {
+                _saveStatesNeedRefresh = true;
+            }
+            else
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    $"The save state '{SaveStateSlotNames.Describe(_bootStateName)}' was not found in this store.",
+                    reportBug: false);
+                ShowToast("The selected save state was not found.");
+                ClearBootState();
+            }
+
+            return;
+        }
+
+        _bootStateFound = true;
+        if (_bootStateMetadata is not null)
+        {
+            string? mismatch = _bootStateMetadata.DescribeIncompatibility(
+                _activeCoreVersion,
+                _activeCoreBuild,
+                CurrentTitleId,
+                SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
+                _activeSnapshotStorePath);
+            if (mismatch is not null)
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    "Not loading the selected save state: " + mismatch,
+                    reportBug: false);
+                ShowToast("The selected save state does not match this launch.");
+                ClearBootState();
+            }
+        }
+    }
+
+    private void ResumeBootStateWhenReady()
+    {
+        if (_bootStateName is null
+            || !_bootStateFound
+            || Environment.TickCount64 < _bootStateNotBefore
+            || _saveStates is not { IsSupported: true } runner
+            || runner.IsBusy)
+        {
+            return;
+        }
+
+        string name = _bootStateName;
+        if (!runner.TryLoadNamed(name, out string problem))
+        {
+            AddLog(
+                LogLevel.Warning,
+                "Could not restore the selected save state: " + problem,
+                reportBug: false);
+            ShowToast("The selected save state was not restored.");
+        }
+        else
+        {
+            StatusDetail = "Restoring the selected save state...";
+            AddLog(
+                LogLevel.Info,
+                $"Restoring save state '{SaveStateSlotNames.Describe(name)}'...");
+        }
+
+        ClearBootState();
+    }
+
+    private void ClearBootState()
+    {
+        _bootStateName = null;
+        _bootStateMetadata = null;
+        _bootStateNotBefore = 0;
+        _bootStateAttempts = 0;
+        _bootStateFound = false;
+        _bootStateArmed = false;
+    }
+
+    private async Task CaptureSaveStatePreviewAsync(string snapshotName)
+    {
+        string directory = ScreenshotNaming.Directory(SettingsStore.ResolveDirectory());
+        try
+        {
+            _ = Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Debug(exception, "Could not create the screenshots folder for a save-state preview");
+            return;
+        }
+
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, "xemu-*.png"))
+            {
+                existing.Add(file);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Debug(exception, "Could not inspect the screenshots folder for a save-state preview");
+        }
+
+        DateTime requestedAt = DateTime.UtcNow;
+        _previewScreenshotRequestedUtc = requestedAt;
+        if (!_core.TryRequestScreenshot())
+        {
+            _previewScreenshotRequestedUtc = DateTime.MinValue;
+            return;
+        }
+
+        string? screenshot = await WaitForNewScreenshotAsync(
+                directory,
+                requestedAt,
+                existing,
+                TimeSpan.FromSeconds(5))
+            .ConfigureAwait(false);
+        if (screenshot is null)
+        {
+            Dispatcher.UIThread.Post(() => AddLog(
+                LogLevel.Info,
+                "The save-state preview was not captured in time.",
+                reportBug: false));
+            return;
+        }
+
+        if (!_slotPreviews.TryCopy(screenshot, snapshotName, out string previewPath, out string problem))
+        {
+            Dispatcher.UIThread.Post(() => AddLog(
+                LogLevel.Warning,
+                "Could not store the save-state preview: " + problem,
+                reportBug: false));
+            return;
+        }
+
+        try
+        {
+            // The capture exists only to become a preview; keep the Screenshots
+            // page for player-requested F8 captures.
+            File.Delete(screenshot);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not remove the temporary save-state screenshot");
+        }
+
+        _previewScreenshotRequestedUtc = DateTime.MinValue;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _ = _slotStateStore.UpdatePreview(snapshotName, previewPath);
+            if (SaveStates.IsActive)
+            {
+                SaveStates.RefreshSaveStates();
+            }
+        });
+    }
+
+    private static async Task<string?> WaitForNewScreenshotAsync(
+        string directory,
+        DateTime requestedAt,
+        HashSet<string> existing,
+        TimeSpan timeout)
+    {
+        DateTime deadline = requestedAt + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(250).ConfigureAwait(false);
+            string? newest = null;
+            DateTime newestTime = DateTime.MinValue;
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(directory, "xemu-*.png"))
+                {
+                    if (existing.Contains(file))
+                    {
+                        continue;
+                    }
+
+                    DateTime written = File.GetLastWriteTimeUtc(file);
+                    if (written >= requestedAt.AddSeconds(-1) && written > newestTime)
+                    {
+                        newest = file;
+                        newestTime = written;
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Log.Debug(exception, "Could not inspect the screenshots folder");
+            }
+
+            if (newest is not null)
+            {
+                return newest;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool ContainsSnapshot(IReadOnlyList<string> names, string name)
+    {
+        foreach (string candidate in names)
+        {
+            if (string.Equals(candidate, name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string DescribeLaunch(XemuLaunchSettings launch, GameEntry? game)
     {
         string title = game?.Title ?? "Xbox dashboard";
@@ -4626,13 +5496,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private SessionStateMetadata BuildSessionStateMetadata(string snapshotName)
     {
+        uint titleId = CurrentTitleId;
         return new SessionStateMetadata
         {
             CoreVersion = _activeCoreVersion,
             CoreBuild = _activeCoreBuild,
             CorePath = _activeCorePath,
-            TitleId = CurrentGame?.TitleId ?? 0,
-            Title = CurrentGame?.Title ?? "Xbox dashboard",
+            TitleId = titleId,
+            Title = CurrentGame?.Title
+                    ?? (titleId == 0
+                        ? "Xbox dashboard"
+                        : string.Create(CultureInfo.InvariantCulture, $"Title {titleId:X8}")),
             DiscPath = CurrentGame?.LaunchPath ?? string.Empty,
             HddPath = _activeHddPath,
             SnapshotName = snapshotName,

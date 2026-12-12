@@ -116,6 +116,10 @@
                   ToolTip.Tip="Show completed play sessions" />
         <MenuItem Header="Screenshots" Click="OnMenuScreenshots"
                   ToolTip.Tip="Recent captures (F8). Click a picture to open it." />
+        <MenuItem Header="Save states" Click="OnMenuSaveStates"
+                  ToolTip.Tip="Browse per-title save states, previews and the automatic session state" />
+        <MenuItem Header="Patches" Click="OnMenuPatches"
+                  ToolTip.Tip="Toggle per-title patch files and inspect conflicts" />
         <MenuItem Header="Settings" Click="OnMenuSettings"
                   ToolTip.Tip="Show the settings page" />
         <MenuItem Header="Memory cards" Click="OnMenuMemoryCards"
@@ -345,6 +349,8 @@
       <views:LibraryView DataContext="{Binding Library}" IsVisible="{Binding IsActive}" />
       <views:PlayHistoryView DataContext="{Binding History}" IsVisible="{Binding IsActive}" />
       <views:ScreenshotsView DataContext="{Binding Screenshots}" IsVisible="{Binding IsActive}" />
+      <views:SaveStatesView DataContext="{Binding SaveStates}" IsVisible="{Binding IsActive}" />
+      <views:PatchesView DataContext="{Binding Patches}" IsVisible="{Binding IsActive}" />
       <views:GameView DataContext="{Binding Game}" IsVisible="{Binding IsActive}" />
       <views:MemoryCardsView DataContext="{Binding MemoryCards}" IsVisible="{Binding IsActive}" />
       <views:SettingsView DataContext="{Binding Settings}" IsVisible="{Binding IsActive}" />

@@ -52,6 +52,10 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     xgrid.log                    core log in separate-process mode
     xgrid-control.port          live control-channel port while the core runs
     xgrid-session.json           session sidecar: current generation and compatibility
+    xgrid-slots.json             per-title save-state sidecar
+    xgrid-slots.corrupt.json     preserved unreadable slot sidecar
+    xgrid-patches.json           per-patch enable toggles
+    save-state-previews/         bounded save-state preview PNGs
     xgrid-crash.json             crash marker and consecutive-exit count
     audio.wav                   WAV capture, when selected
     shader-cache/<title>/       per-title OpenGL and Vulkan caches,
@@ -73,13 +77,17 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `covers/` | Only if you have copies | Local cover art is not downloaded again automatically. |
 | `covers/xgrid-custom/` | Only if you do not need imported covers | Managed `Set cover…` files; **Remove custom cover** deletes them safely. |
 | `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
-| `patches/` | Only if you do not need the patches | User-supplied JSON files; see [Per-title patches](../guides/patches.md). |
+| `patches/` | Only if you do not need the patches | User-supplied JSON files; toggles live in `xemu/xgrid-patches.json`. See [Per-title patches](../guides/patches.md). |
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
 | `recordings/` | Only if you do not need the videos or input files | MP4 recordings; MJPEG AVI without x264. Input recordings use `.xgin`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
 | `xemu/xgrid.log` | Yes | Separate-process core log. |
 | `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |
 | `xemu/xgrid-session.json` | No, unless you accept losing the resume pointer and compatibility check | Records the core build, title, disc, HDD and current session generation that wrote the session snapshot. |
+| `xemu/xgrid-slots.json` | No, unless you accept losing labels, previews and load validation | Records each managed quick slot's title, title id, store fingerprint, core build, time, size, preview and label. |
+| `xemu/xgrid-slots.corrupt.json` | Yes | Preserved copy of an unreadable slot sidecar; delete it after copying any data you need. |
+| `xemu/xgrid-patches.json` | No, unless you want the patch file defaults | Per-file enable toggles for the patch manager. |
+| `xemu/save-state-previews/` | Yes | Recreated on the next save; at most 64 files and 64 MiB. |
 | `xemu/xgrid-crash.json` | Yes, resets safe-mode tracking | Records an in-progress launch and the consecutive-crash count. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
 | `xemu/shader-cache/` | Yes | Per-title OpenGL and Vulkan shader/pipeline caches; rebuilt on first use, trimmed to 80% of a 2 GiB budget. |
@@ -108,8 +116,10 @@ Save states are QEMU/xemu snapshots, not files in the shell data folder:
   `xemu/xbox_snapshots.qcow2`;
 - a Chihiro launch uses `xemu/chihiro_snapshots.qcow2`.
 
-The slot names are `xgrid-slot-1` to `xgrid-slot-4`, plus the rotating
-automatic session pair `xgrid-session` and `xgrid-session-backup`. See
+Quick slots use `xgrid-slot-<TITLEID>-1` to `-4`; the legacy global names
+`xgrid-slot-1` to `xgrid-slot-4` remain loadable. The rotating automatic
+session pair is `xgrid-session` and `xgrid-session-backup`. Metadata, labels and
+previews live beside the core configuration in `xemu/`. See
 [Save states](../guides/save-states.md).
 
 ## Firmware, HDD and games

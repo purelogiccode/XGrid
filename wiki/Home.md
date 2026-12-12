@@ -27,7 +27,7 @@ display/input plumbing, screenshots and packaging.
 | [Input recording and replay](Input-Recording) | `.xgin` pad capture and virtual-time replay over a save state. |
 | [Input](Input) | Keyboard defaults, controller players 1-4, dead zones and shell-pad rumble. |
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
-| [Save states](Save-States) | Four slots, F6/F7 and automatic resume. |
+| [Save states](Save-States) | Four per-title slots, previews, F6/F7, boot-with-state and automatic resume. |
 | [Memory cards and save data](Memory-Cards) | Create/attach XMU cards, browse and export saves. |
 | [Media formats](Media-Formats) | ISO, CHD, CCI, ZAR and XBE behavior. |
 | [Sega Chihiro](Chihiro) | Firmware, netboot and GD-ROM launch, linked cabinets. |

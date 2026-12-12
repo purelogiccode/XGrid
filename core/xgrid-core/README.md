@@ -290,10 +290,11 @@ transfers are chunked and range-checked by the core.
 
 `SNAPSHOT_SAVE`, `SNAPSHOT_LOAD`, `SNAPSHOT_DELETE` and `SNAPSHOT_REFRESH`
 queue one request at a time; `SNAPSHOT_STATUS` (idle, pending, completed,
-failed), `SNAPSHOT_ERROR`, `SNAPSHOT_COUNT` and `SNAPSHOT_NAME` report it. A
-save state is xemu's own internal snapshot of the hard disk image (QEMU
-`savevm`), so it includes the VM state and the frame thumbnail and survives the
-process.
+failed), `SNAPSHOT_ERROR`, `SNAPSHOT_COUNT`, `SNAPSHOT_NAME` and
+`SNAPSHOT_SIZE` report it. A save state is xemu's own internal snapshot of the
+hard disk image (QEMU `savevm`), so it includes the VM state and survives the
+process. `SNAPSHOT SIZE <index>` returns the stored VM-state size for the shell's
+save-state manager; the snapshot itself no longer embeds a thumbnail.
 
 The work runs as a bottom half on the core's main loop, because the block layer
 asserts it is on the main thread and the thumbnail reads the renderer's GL

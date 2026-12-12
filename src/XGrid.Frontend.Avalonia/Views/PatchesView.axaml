@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:local="using:XGrid.Frontend.Avalonia"
+             x:Class="XGrid.Frontend.Avalonia.Views.PatchesView"
+             x:DataType="vm:PatchesViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Per-title patches" Classes="h1" />
+        <TextBlock Classes="body"
+                   TextWrapping="Wrap"
+                   Text="User-supplied JSON patches that write guest RAM when a matching title runs. Toggles are stored in xemu/xgrid-patches.json and never rewrite the patch file." />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="ghost"
+              Content="Apply now"
+              Command="{Binding ApplyNowCommand}"
+              IsEnabled="{Binding CanApplyNow}"
+              ToolTip.Tip="Apply the enabled, conflict-free patches to the running title" />
+      <Button Grid.Column="2"
+              Classes="ghost"
+              Content="Refresh"
+              Command="{Binding RefreshPatchesCommand}"
+              ToolTip.Tip="Re-read the patches folder and its toggles" />
+      <Button Grid.Column="3"
+              Classes="ghost"
+              Content="Open folder"
+              Command="{Binding OpenFolderCommand}"
+              ToolTip.Tip="Show the folder that holds the patch JSON files" />
+    </Grid>
+
+    <StackPanel Grid.Row="1" Spacing="8">
+      <Border Classes="card" IsVisible="{Binding HasWarning}">
+        <TextBlock Text="{Binding Warning}" Classes="hint" TextWrapping="Wrap" />
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="3">
+          <TextBlock Text="{Binding ApplyAtLaunchText}" Classes="hint" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding LastApplyText}" Classes="caption" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <Border Grid.Row="2" Classes="card" IsVisible="{Binding IsEmpty}">
+      <StackPanel Spacing="10"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="520">
+        <PathIcon Data="{x:Static local:AppIcons.List}"
+                  Width="34"
+                  Height="34"
+                  Foreground="{DynamicResource XgTextMutedBrush}" />
+        <TextBlock Text="No patch files yet" Classes="h3" HorizontalAlignment="Center" />
+        <TextBlock Classes="hint"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Text="Add a JSON patch to the patches folder. It is matched by XBE title id and an optional certificate version." />
+        <Button Classes="primary"
+                Content="Open patches folder"
+                Command="{Binding OpenFolderCommand}"
+                HorizontalAlignment="Center"
+                ToolTip.Tip="Show the folder that holds the patch JSON files" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="280,*" ColumnSpacing="14" IsVisible="{Binding !IsEmpty}">
+      <Border Classes="card" Padding="8">
+        <Grid RowDefinitions="Auto,*" RowSpacing="8">
+          <TextBlock Text="Titles" Classes="h3" Margin="6,2" />
+          <ListBox Grid.Row="1"
+                   ItemsSource="{Binding Groups}"
+                   SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   ToolTip.Tip="Titles that have patch files">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PatchGroupItem">
+                <StackPanel Spacing="2" Margin="2,5">
+                  <TextBlock Text="{Binding Title}"
+                             FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding PatchCountText}" Classes="hint" FontSize="10.5" />
+                    <TextBlock Text="{Binding TitleIdText}" Classes="mono" FontSize="10.5" />
+                  </StackPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+
+      <ScrollViewer Grid.Column="1"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12" IsVisible="{Binding HasSelectedGroup}">
+          <Border Classes="card">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding SelectedGroup.Title}" Classes="h3" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding SelectedGroup.TitleIdText}" Classes="mono" FontSize="10.5" />
+                  <TextBlock Text="{Binding SelectedGroup.PatchCountText}" Classes="hint" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding SelectedGroup.Patches}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PatchItem">
+                <Border Classes="card" Margin="0,0,0,10" Padding="12">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <ToggleSwitch IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                  OnContent=""
+                                  OffContent=""
+                                  VerticalAlignment="Top"
+                                  ToolTip.Tip="Enable or disable this patch file for automatic and manual application" />
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Name}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding StatusText}"
+                                   Classes="hint"
+                                   FontSize="10.5"
+                                   VerticalAlignment="Center" />
+                      </Grid>
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding FileName}" Classes="mono" FontSize="10.5" />
+                        <TextBlock Text="{Binding VersionText}" Classes="hint" />
+                        <TextBlock Text="{Binding WriteCountText}" Classes="hint" />
+                        <TextBlock Text="{Binding OrderText}" Classes="hint" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding AuthorText}"
+                                 Classes="hint"
+                                 IsVisible="{Binding HasAuthor}" />
+                      <TextBlock Text="{Binding Description}" Classes="body" TextWrapping="Wrap"
+                                 IsVisible="{Binding HasDescription}" />
+                      <TextBlock Text="{Binding Notes}" Classes="hint" TextWrapping="Wrap"
+                                 IsVisible="{Binding HasNotes}" />
+                      <Border IsVisible="{Binding HasConflicts}"
+                              Background="{DynamicResource XgSurfaceAltBrush}"
+                              BorderBrush="{DynamicResource XgWarningBrush}"
+                              BorderThickness="1"
+                              CornerRadius="4"
+                              Padding="8">
+                        <TextBlock Text="{Binding ConflictText}"
+                                   Classes="hint"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource XgWarningBrush}" />
+                      </Border>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

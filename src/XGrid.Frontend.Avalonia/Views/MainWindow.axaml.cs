@@ -203,6 +203,16 @@ public partial class MainWindow : Window
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Screenshots));
     }
 
+    private void OnMenuSaveStates(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.SaveStates));
+    }
+
+    private void OnMenuPatches(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Patches));
+    }
+
     private void OnMenuSettings(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Settings));

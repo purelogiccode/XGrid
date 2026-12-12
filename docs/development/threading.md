@@ -19,8 +19,9 @@ a queued bottom half.
 
 1. **The BQL is the machine lock.** Anything that reads or writes `NV2AState`,
    the block layer, the FIFO or QEMU run state must run on the QEMU main
-   thread with the BQL held. Snapshots, disc changes, pause/step and save-state
-   thumbnails queue a bottom half and assert `bql_locked()`.
+   thread with the BQL held. Snapshots, disc changes, pause/step and screenshot
+   capture queue a bottom half or frame hook and assert `bql_locked()` where the
+   machine state is touched.
 2. **The display loop never owns the machine.** It asks for the latest frame
    through `nv2a_get_framebuffer_surface`, which kicks the FIFO and waits for
    the sync; it then hands the surface to the sink. It never walks the surface

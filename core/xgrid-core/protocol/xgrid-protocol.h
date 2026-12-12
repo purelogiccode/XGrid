@@ -60,6 +60,8 @@ typedef enum XGridCommandId {
     XGRID_CMD_SNAPSHOT_LOAD = 16,
     /** text: snapshot name. */
     XGRID_CMD_SNAPSHOT_DELETE = 17,
+    /** args[0]: snapshot index; returns the VM-state size in bytes. */
+    XGRID_CMD_SNAPSHOT_SIZE = 18,
     /** text: disc image path. */
     XGRID_CMD_DISC_LOAD = 20,
     /** Ejects the inserted disc. */

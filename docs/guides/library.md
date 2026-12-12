@@ -100,7 +100,8 @@ title.
   **Remove custom cover**, **Rename…**, **Notes…**, **Collections**,
   **Mark completed**, **Mark broken**, **Hide from library**, **Open folder**,
   **Copy title ID**, **Copy path**, **Reset play time**, **Per-title settings**,
-  **Save states** (slots 1-4), **Manage patches**, **Clear shader cache**,
+  **Save states** (boot with last state, choose a state, slots 1-4),
+  **Manage patches**, **Clear shader cache**,
   **Create desktop shortcut** and **Create Start-menu shortcut**.
 - Batch actions add the selection to a collection, hide it, reset play time,
   clear each title's shader cache or copy the resolved title IDs.
