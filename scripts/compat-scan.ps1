@@ -22,6 +22,11 @@
 #   pwsh -File scripts/compat-scan.ps1 -Reset
 #   pwsh -File scripts/compat-scan.ps1 -PageOnly
 #
+# -ShardIndex/-ShardCount split the title list deterministically so several
+# hosts can scan in parallel; each shard keeps its own WorkRoot state file.
+# -HddBase points every shard at one pristine HDD image instead of copying it
+# into each WorkRoot.
+#
 # The generated page is docs/compatibility.html; thumbnails are written under
 # docs/assets/compatibility and are safe to commit. The raw PNGs, logs, state
 # and isolated HDD copy stay in wt-data/compat and are not committed.
@@ -35,6 +40,7 @@ param(
     [string]$Mcpx = "data\xemu\mcpx_1.0.bin",
     [string]$Eeprom = "data\xemu\eeprom.bin",
     [string]$Hdd = "data\xemu\xbox_hdd.qcow2",
+    [string]$HddBase = "",
     [string]$QemuImg = "core\build\qemu-img.exe",
     [string]$MsysPath = "C:\msys64\mingw64\bin",
     [int]$FirstCaptureSeconds = 20,
@@ -47,6 +53,8 @@ param(
     [int]$DashboardDistance = 8,
     [int]$PressAtSeconds = 0,
     [int]$MaxGames = 0,
+    [int]$ShardIndex = 0,
+    [int]$ShardCount = 1,
     [string]$Only = "",
     [switch]$RetryFailed,
     [switch]$ExtraPass,
@@ -62,6 +70,13 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if ($ShardCount -lt 1) {
+    throw "-ShardCount must be at least 1."
+}
+if ($ShardIndex -lt 0 -or $ShardIndex -ge $ShardCount) {
+    throw "-ShardIndex must be between 0 and $($ShardCount - 1)."
+}
 
 Add-Type -AssemblyName System.Drawing
 
@@ -105,7 +120,10 @@ if (-not $NoIsolatedHdd) {
     }
     $env:PATH = "$MsysPath;$env:PATH"
     $hddBase = Join-Path $work "hdd-base.qcow2"
-    if (-not (Test-Path $hddBase)) {
+    if (-not [string]::IsNullOrWhiteSpace($HddBase)) {
+        $hddBase = (Resolve-Path $HddBase).Path
+    }
+    elseif (-not (Test-Path $hddBase)) {
         Write-Output "Creating a pristine HDD base copy at $hddBase ..."
         Copy-Item $hddSource $hddBase -Force
     }
@@ -1162,6 +1180,15 @@ try {
 
     if ($MaxGames -gt 0) {
         $targets = @($targets | Select-Object -First $MaxGames)
+    }
+
+    if ($ShardCount -gt 1) {
+        $targets = @($targets | Where-Object {
+            $shardRelative = [IO.Path]::GetRelativePath($libraryPath, $_.FullName).Replace("\", "/")
+            $shardHash = [Convert]::ToUInt32((Get-ShortHash $shardRelative), 16)
+            ($shardHash % $ShardCount) -eq $ShardIndex
+        })
+        Write-Log "Shard $($ShardIndex + 1)/$ShardCount keeps $($targets.Count) of $($chdFiles.Count) CHD files."
     }
 
     $runCount = 0
