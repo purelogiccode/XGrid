@@ -56,6 +56,7 @@ param(
     [int]$ShardIndex = 0,
     [int]$ShardCount = 1,
     [string]$Only = "",
+    [string]$TitlesFile = "",
     [switch]$RetryFailed,
     [switch]$ExtraPass,
     [switch]$Force,
@@ -1180,6 +1181,21 @@ try {
 
     if ($MaxGames -gt 0) {
         $targets = @($targets | Select-Object -First $MaxGames)
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($TitlesFile)) {
+        $wanted = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($line in Get-Content $TitlesFile) {
+            $name = $line.Trim()
+            if ($name.Length -gt 0) {
+                [void]$wanted.Add($name.Replace("\", "/"))
+            }
+        }
+        $targets = @($targets | Where-Object {
+            $titleRelative = [IO.Path]::GetRelativePath($libraryPath, $_.FullName).Replace("\", "/")
+            $wanted.Contains($titleRelative)
+        })
+        Write-Log "Title list keeps $($targets.Count) of $($chdFiles.Count) CHD files."
     }
 
     if ($ShardCount -gt 1) {
