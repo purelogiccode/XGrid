@@ -1598,10 +1598,9 @@ new work.
 - [x] Developer mode and the QEMU gdbstub - §8.5.
 - [x] Session snapshot safety and resume sidecar - §6.1.
 
-**Order.** 8.12.1 and 8.12.2 are shipped. Run 8.12.3 after the compatibility
-work in §4.2 and §7 Phase 8. They are mostly shell-only, high daily value and do
-not block the core program. 8.12.4-8.12.7 follow as capacity allows. The
-existing 8.1-8.9 candidates keep their own priority.
+**Order.** 8.12.1-8.12.3 are shipped. The compatibility work in §4.2 and §7
+Phase 8 remains first; 8.12.4-8.12.7 follow as capacity allows. The existing
+8.1-8.9 candidates keep their own priority.
 
 #### 8.12.1 Library management pack (first)
 
@@ -1714,23 +1713,28 @@ single local patch can be toggled without editing or renaming files.
 
 #### 8.12.3 Per-game tuning
 
-- [ ] Expand `TitleOverride` from the four current fields to a nullable delta
+- [x] Expand `TitleOverride` from the four current fields to a nullable delta
       over global settings; keep the old fields as shortcuts and migrate.
-- [ ] Add per-field inherit/override/reset, validation against the selected core
+- [x] Add per-field inherit/override/reset, validation against the selected core
       and an effective-settings summary.
-- [ ] Add **Compare with global**, **Reset all overrides** and **Copy effective
+- [x] Add **Compare with global**, **Reset all overrides** and **Copy effective
       settings**.
-- [ ] Add per-title input profiles: bindings, dead zones, trigger threshold,
+- [x] Add per-title input profiles: bindings, dead zones, trigger threshold,
       inversion, swap and player-to-port assignment.
-- [ ] Add an input test/visualizer panel: buttons, sticks, triggers, rumble,
+- [x] Add an input test/visualizer panel: buttons, sticks, triggers, rumble,
       active slot and backend.
-- [ ] Add tests for migration, inheritance, invalid values, profile switch and
+- [x] Add tests for migration, inheritance, invalid values, profile switch and
       input display.
-- [ ] Update Settings > Titles/Input docs and the wiki.
+- [x] Update Settings > Titles/Input docs and the wiki.
 
-**Files.** `Models/TitleOverride.cs`, `Models/InputSettings.cs`,
-`ViewModels/SettingsViewModel.cs`, `Views/SettingsView.axaml`,
-`Services/InputMapping.cs`, `ViewModels/MainWindowViewModel.cs`
+**Files.** `Models/TitleOverride.cs`, new `Models/TitleGraphicsOverride.cs`,
+`Models/TitleOverrideDescription.cs`, `Models/InputPreview.cs`,
+`Models/InputTestSnapshot.cs`, `Models/InputSettings.cs`,
+`ViewModels/SettingsViewModel.cs`, new `ViewModels/TitleFieldRow.cs`,
+`ViewModels/TitleInputEditorViewModel.cs`, `ViewModels/TitleTuningViewModel.cs`,
+`ViewModels/InputTestViewModel.cs`, `Views/SettingsView.axaml`,
+new `Views/TitleTuningWindow.axaml`, `Services/InputMapping.cs`,
+`ViewModels/MainWindowViewModel.cs`
 
 **Done when.** A title can carry its own renderer/AV/input profile without
 changing global settings, and the effective config is explainable.
@@ -1839,7 +1843,7 @@ renderer.
 
 1. [x] 8.12.1 library management pack.
 2. [x] 8.12.2 state and patch management.
-3. [ ] 8.12.3 per-game tuning.
+3. [x] 8.12.3 per-game tuning.
 4. [ ] 8.12.4 comfort and integrations.
 5. [ ] 8.12.5 diagnostics refinements.
 6. [ ] 8.12.6 measured performance work.
@@ -1859,7 +1863,7 @@ sequence is:
 1. [x] Library management pack (8.12.1) - shipped.
 2. [x] State and patch management (8.12.2) - per-title states, previews, the
    save-state manager and per-patch toggles.
-3. Per-game tuning (8.12.3) - builds on the existing override model.
+3. [x] Per-game tuning (8.12.3) - builds on the existing override model.
 4. Insignia mode (8.1) - shell/network only, the largest online unlock.
 5. Patch catalog (8.4) - builds on the existing engine and UI.
 6. Memory/cheat workbench (8.6) - shares UI with the catalog.

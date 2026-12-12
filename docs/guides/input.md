@@ -89,6 +89,35 @@ to the core, so shortcuts and pad polling keep working.
 | **Invert right stick Y** | Flips vertical motion on the right stick. |
 | **Swap left and right sticks** | Exchanges the two stick reports. |
 
+### Input test
+
+**Settings → Input → Input test** shows the live state the shell publishes:
+buttons, left and right stick axes, trigger travel, rumble strengths, the active
+host slot and the backend. Choose **Player 1–4** to inspect another port, and
+use **Test rumble** to pulse both motors on the selected pad.
+
+The panel reads the same assigned readers the running session uses. It also
+works while the console is idle, so a controller can be checked before a game
+starts. When the shell does not host input — Wayland, macOS, or a Chihiro launch
+— the panel reports that the core window reads pads instead of opening a second
+copy of the device.
+
+### Per-title input profiles
+
+A title can carry its own input profile without changing the global
+configuration. Open **Settings → Titles**, choose the gear button beside the
+override, and switch on **Input profile**. The profile covers the keyboard and
+gamepad bindings, player-to-port assignment, both stick dead zones, trigger
+threshold, Y inversion and stick swap. **Copy global input** starts from the
+current global map; **Reset input defaults** starts from the shipped map.
+
+The profile is stored on the title override and applies when that title starts.
+The active mapping returns to the global configuration when the console powers
+off. Switching discs in a running session does not change the active input
+profile. Turning the switch off inherits the global configuration again. The shell applies the profile when it hosts input
+(Windows and Linux X11); on Wayland and macOS the core's own SDL window reads
+pads, so the profile is stored but not applied there.
+
 ### Rumble
 
 The core sends the game's XID actuator strengths back to the shell, and the

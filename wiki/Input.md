@@ -50,6 +50,24 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 - Invert left/right Y.
 - Swap left and right sticks.
 
+## Input test
+
+**Settings → Input → Input test** shows buttons, stick axes, trigger travel,
+rumble, backend and active slot for one player. Choose the player and use **Test
+rumble** to pulse both motors. The panel works while idle and uses the same
+readers as a running session. On Wayland and macOS, and for Chihiro launches,
+it reports that the core window reads pads instead.
+
+## Per-title input profiles
+
+A title can carry its own input profile from **Settings → Titles → gear → Input
+profile**. It covers keyboard and gamepad bindings, player-to-port assignment,
+stick dead zones, trigger threshold, Y inversion and stick swap. **Copy global
+input** starts from the global map. The stored profile applies at launch when
+the shell hosts input (Windows and Linux X11); the active mapping returns to
+the global configuration when the console powers off. On Wayland and macOS the
+core's SDL window reads pads instead.
+
 ## Rumble
 
 The core returns XID actuator strengths to the shell, which applies them to the

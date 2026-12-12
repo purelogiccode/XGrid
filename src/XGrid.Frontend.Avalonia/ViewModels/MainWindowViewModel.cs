@@ -66,9 +66,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private const int SessionResumeDelayMs = 12_000;
 
     private GamepadMappingOptions _gamepadOptions;
+    private InputSettings _activeInput;
     private readonly IHostPadReader?[] _gamepads = new IHostPadReader?[XemuInputSink.PadCount];
     private readonly HostPad[] _gamepadPads = CreateNeutralPads();
     private readonly bool[] _gamepadLogged = new bool[XemuInputSink.PadCount];
+    private readonly bool[] _gamepadConnected = new bool[XemuInputSink.PadCount];
+    private long _rumbleTestUntil;
+    private int _rumbleTestPort = -1;
     private IReadOnlyList<Key> _pressedKeys = [];
     private int _coreDisplayWidth = 640;
     private int _coreDisplayHeight = 480;
@@ -243,7 +247,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _launchOptions = App.LaunchOptions;
         Config = settingsStore.Load();
         _firstRunPending = !settingsStore.ExistedAtLoad && !App.Autostart;
-        _gamepadOptions = InputMapping.Create(Config.Input);
+        _activeInput = Config.Input.Clone();
+        _gamepadOptions = InputMapping.Create(_activeInput);
         _core = new XemuCoreSession();
         _core.Log += OnCoreLog;
         _core.CoreEventReceived += OnCoreEvent;
@@ -1225,8 +1230,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                                   StringComparer.OrdinalIgnoreCase)
                               || CoverSettingsChanged(previousCovers, Config.Covers);
         RefreshCoreCapabilities();
-        _gamepadOptions = InputMapping.Create(Config.Input);
-        ConfigureGamepads();
+        ApplySessionInput(IsRunning ? SessionInputFor(CurrentGame) : Config.Input);
         if (IsRunning && !string.Equals(previousFilter, Config.Filter, StringComparison.Ordinal)
             && !_core.TrySetPresentationFilter(Config.Filter))
         {
@@ -1490,11 +1494,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         // A launch without the shell sink (Chihiro) reads pads in the core.
         // Polling here would open the same device twice and zero its rumble.
-        if (!IsRunning || !_core.HasInputSink)
+        // While idle we still poll so Settings → Input can show live state.
+        if (IsRunning && !_core.HasInputSink)
         {
             return;
         }
 
+        bool publish = IsRunning && _core.HasInputSink;
         for (int port = 0; port < _gamepads.Length; port++)
         {
             HostPad pad = HostPad.Neutral;
@@ -1502,6 +1508,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (reader is not null && reader.TryRead(out HostPad read, _gamepadOptions))
             {
                 pad = read;
+                _gamepadConnected[port] = true;
                 if (!_gamepadLogged[port])
                 {
                     _gamepadLogged[port] = true;
@@ -1518,12 +1525,77 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             else
             {
                 _gamepadLogged[port] = false;
+                _gamepadConnected[port] = false;
             }
 
             _gamepadPads[port] = pad;
-            PublishPad(port);
-            ApplyRumble(port, reader);
+            if (publish)
+            {
+                PublishPad(port);
+                ApplyRumble(port, reader);
+            }
         }
+    }
+
+    /// <summary>Reads one player's live pad and backend metadata for the input test panel.</summary>
+    /// <param name="player">Player number, 1 to 4.</param>
+    internal InputPreview ReadInputPreview(int player)
+    {
+        if (IsRunning && !_core.HasInputSink)
+        {
+            return InputPreview.Unavailable;
+        }
+
+        int port = Math.Clamp(player - 1, 0, _gamepads.Length - 1);
+        IHostPadReader? reader = _gamepads[port];
+        int left = 0;
+        int right = 0;
+        if (IsRunning && !IsPaused)
+        {
+            XemuInputSink.RumbleReport report = _core.ReadRumble(port);
+            left = report.Left;
+            right = report.Right;
+        }
+
+        if (port == _rumbleTestPort && Environment.TickCount64 < _rumbleTestUntil)
+        {
+            left = 49152;
+            right = 49152;
+        }
+
+        return new InputPreview(
+            _gamepadPads[port],
+            connected: _gamepadConnected[port],
+            available: true,
+            backend: reader?.BackendName ?? string.Empty,
+            device: reader?.DeviceName,
+            slot: reader?.AssignedSlot ?? -1,
+            rumbleLeft: left,
+            rumbleRight: right);
+    }
+
+    /// <summary>Pulses both rumble motors on one player's pad for a short test.</summary>
+    /// <param name="player">Player number, 1 to 4.</param>
+    /// <returns>True when the backend accepted the pulse.</returns>
+    internal bool TryPulseRumble(int player)
+    {
+        int port = Math.Clamp(player - 1, 0, _gamepads.Length - 1);
+        IHostPadReader? reader = _gamepads[port];
+        if (reader is null || !reader.TrySetVibration(49152, 49152))
+        {
+            return false;
+        }
+
+        _rumbleTestPort = port;
+        _rumbleTestUntil = Environment.TickCount64 + 450;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            reader.TrySetVibration(0, 0);
+        };
+        timer.Start();
+        return true;
     }
 
     /// <summary>Applies the core's rumble output to one assigned host pad.</summary>
@@ -1568,9 +1640,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void PublishPad(int port)
     {
         HostPad pad = port == 0
-            ? InputMapping.MergeKeyboard(_gamepadPads[0], Config.Input, _pressedKeys)
+            ? InputMapping.MergeKeyboard(_gamepadPads[0], _activeInput, _pressedKeys)
             : _gamepadPads[port];
         ForwardCorePad(port, pad);
+    }
+
+    /// <summary>Applies one input configuration to the live readers and mappings.</summary>
+    /// <param name="input">Global or per-title input configuration.</param>
+    private void ApplySessionInput(InputSettings input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        _activeInput = input.Clone();
+        _activeInput.Normalize();
+        _gamepadOptions = InputMapping.Create(_activeInput);
+        ConfigureGamepads();
+    }
+
+    /// <summary>Returns the input configuration that applies to a launch.</summary>
+    /// <param name="game">Launched title, or null for the dashboard.</param>
+    private InputSettings SessionInputFor(GameEntry? game)
+    {
+        if (game is null)
+        {
+            return Config.Input;
+        }
+
+        game.ResolveTitleId(TryProbeGameIdentity);
+        EmulatorSettings effective = Config.WithTitleOverride(
+            game.Path,
+            game.TitleId == 0 ? null : game.TitleId);
+        return effective.Input;
     }
 
     /// <summary>Creates one reader per assigned slot; unassigned ports stay neutral.</summary>
@@ -1583,9 +1682,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _gamepads[port] = null;
             _gamepadPads[port] = HostPad.Neutral;
             _gamepadLogged[port] = false;
+            _gamepadConnected[port] = false;
         }
 
-        int[] slots = Config.Input.PlayerGamepads;
+        int[] slots = _activeInput.PlayerGamepads;
         for (int port = 0; port < _gamepads.Length && port < slots.Length; port++)
         {
             if (slots[port] is >= 0 and < HostPadReaders.MaxSlots)
@@ -1726,6 +1826,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
             + $"diagnostics={launch.DiagnosticOverlay} "
             + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled}");
+        ApplySessionInput(effective.Input);
         _crashGuard.BeginLaunch(DescribeLaunch(launch, game));
         try
         {
@@ -1733,6 +1834,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch
         {
+            ApplySessionInput(Config.Input);
             _crashGuard.AbortLaunch();
             throw;
         }
@@ -4579,6 +4681,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             History.CompleteSession(e.Faulted);
             EndNetplay();
             StopGamepadVibration();
+            ApplySessionInput(Config.Input);
             FinishInputTools();
             IsRunning = false;
             _stopRequested = false;

@@ -1,0 +1,477 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.ViewModels;
+using XGrid.Input;
+using Xunit;
+
+namespace XGrid.Frontend.Tests;
+
+/// <summary>
+/// Pins the expanded per-title delta: legacy migration, field inheritance,
+/// validation, input profiles and the live input display.
+/// </summary>
+public sealed class TitleTuningTests
+{
+    private const string HaloKey = "title:4D530002";
+
+    [Fact]
+    public void OldFourFieldJson_MigratesIntoTheGraphicsDelta()
+    {
+        const string json = """
+            {
+              "TitleOverrides": {
+                "title:4D530002": {
+                  "RamMb": 128,
+                  "Renderer": "VULKAN",
+                  "Filtering": "nearest",
+                  "Filter": "crt"
+                }
+              }
+            }
+            """;
+
+        EmulatorSettings? settings = JsonSerializer.Deserialize<EmulatorSettings>(json);
+
+        Assert.NotNull(settings);
+        settings.Normalize();
+        TitleOverride row = settings.TitleOverrides[HaloKey];
+        Assert.Equal(128, row.RamMb);
+        Assert.Equal("crt", row.Filter);
+        Assert.NotNull(row.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, row.Graphics.Renderer);
+        Assert.Equal(GraphicsSettings.FilterNearest, row.Graphics.Filtering);
+        Assert.Null(row.Renderer);
+        Assert.Null(row.Filtering);
+    }
+
+    [Fact]
+    public void ExpandedJsonRoundTripsThroughTheSettingsStore()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-tuning-tests",
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SettingsStore(directory);
+            var settings = new EmulatorSettings();
+            settings.TitleOverrides[HaloKey] = new TitleOverride
+            {
+                RamMb = 128,
+                Filter = "crt",
+                Graphics = new TitleGraphicsOverride
+                {
+                    Renderer = GraphicsSettings.RendererVulkan,
+                    SurfaceScale = 4,
+                    VSync = true,
+                },
+                Input = new InputSettings { LeftDeadZonePercent = 42, SwapSticks = true },
+            };
+
+            store.Save(settings);
+            EmulatorSettings loaded = store.Load();
+
+            TitleOverride row = loaded.TitleOverrides[HaloKey];
+            Assert.Equal(128, row.RamMb);
+            Assert.Equal("crt", row.Filter);
+            Assert.NotNull(row.Graphics);
+            Assert.Equal(GraphicsSettings.RendererVulkan, row.Graphics.Renderer);
+            Assert.Equal(4, row.Graphics.SurfaceScale);
+            Assert.True(row.Graphics.VSync);
+            Assert.NotNull(row.Input);
+            Assert.Equal(42, row.Input.LeftDeadZonePercent);
+            Assert.True(row.Input.SwapSticks);
+            Assert.Null(row.Renderer);
+            Assert.Null(row.Filtering);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ExpandedGraphicsWinOverTheLegacyShortcuts()
+    {
+        const string json = """
+            {
+              "TitleOverrides": {
+                "title:4D530002": {
+                  "Renderer": "OPENGL",
+                  "Filtering": "linear",
+                  "Graphics": {
+                    "Renderer": "VULKAN",
+                    "Filtering": "nearest"
+                  }
+                }
+              }
+            }
+            """;
+
+        EmulatorSettings? settings = JsonSerializer.Deserialize<EmulatorSettings>(json);
+
+        Assert.NotNull(settings);
+        settings.Normalize();
+        TitleOverride row = settings.TitleOverrides[HaloKey];
+        Assert.NotNull(row.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, row.Graphics.Renderer);
+        Assert.Equal(GraphicsSettings.FilterNearest, row.Graphics.Filtering);
+    }
+
+    [Fact]
+    public void CloneCopiesTheExpandedGraphicsAndInputIndependently()
+    {
+        var row = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride { SurfaceScale = 4, VSync = true },
+            Input = new InputSettings { LeftDeadZonePercent = 40, SwapSticks = true },
+        };
+
+        TitleOverride clone = row.Clone();
+        clone.Graphics!.SurfaceScale = 8;
+        clone.Graphics.VSync = false;
+        clone.Input!.LeftDeadZonePercent = 10;
+        clone.Input.SwapSticks = false;
+
+        Assert.Equal(4, row.Graphics.SurfaceScale);
+        Assert.True(row.Graphics.VSync);
+        Assert.Equal(40, row.Input.LeftDeadZonePercent);
+        Assert.True(row.Input.SwapSticks);
+    }
+
+    [Fact]
+    public void ExpandedGraphicsAndInputApplyOnlyToTheEffectiveCopy()
+    {
+        var settings = new EmulatorSettings();
+        string image = Path.Combine(Path.GetTempPath(), "xgrid-games", "tuned.iso");
+        settings.TitleOverrides[image] = new TitleOverride
+        {
+            RamMb = 128,
+            Graphics = new TitleGraphicsOverride
+            {
+                Renderer = GraphicsSettings.RendererVulkan,
+                Filtering = GraphicsSettings.FilterNearest,
+                SurfaceScale = 4,
+                Brightness = 15,
+                VSync = true,
+                Hdr = true,
+                AspectRatio = "4x3",
+                StartupSize = "1920x1080",
+                AvPack = "vga",
+            },
+            Input = new InputSettings
+            {
+                LeftDeadZonePercent = 40,
+                TriggerThresholdPercent = 30,
+                InvertLeftY = true,
+                PlayerGamepads = [3, -1, 0, 1],
+            },
+        };
+
+        EmulatorSettings effective = settings.WithTitleOverride(image);
+
+        Assert.Equal(128, effective.RamMb);
+        Assert.Equal(GraphicsSettings.RendererVulkan, effective.Graphics.Renderer);
+        Assert.Equal(GraphicsSettings.FilterNearest, effective.Graphics.Filtering);
+        Assert.Equal(4, effective.Graphics.SurfaceScale);
+        Assert.Equal(15, effective.Graphics.Brightness);
+        Assert.True(effective.Graphics.VSync);
+        Assert.True(effective.Graphics.Hdr);
+        Assert.Equal("4x3", effective.Graphics.AspectRatio);
+        Assert.Equal("1920x1080", effective.Graphics.StartupSize);
+        Assert.Equal("vga", effective.Graphics.AvPack);
+        Assert.Equal(40, effective.Input.LeftDeadZonePercent);
+        Assert.Equal(30, effective.Input.TriggerThresholdPercent);
+        Assert.True(effective.Input.InvertLeftY);
+        Assert.Equal([3, -1, 0, 1], effective.Input.PlayerGamepads);
+
+        // The persisted global settings and the stored row are untouched.
+        Assert.Equal(GraphicsSettings.RendererOpenGl, settings.Graphics.Renderer);
+        Assert.Equal(1, settings.Graphics.SurfaceScale);
+        Assert.False(settings.Graphics.VSync);
+        Assert.Equal(GamepadMappingOptions.DefaultLeftDeadZonePercent, settings.Input.LeftDeadZonePercent);
+        InputSettings storedInput = Assert.IsType<InputSettings>(settings.TitleOverrides[image].Input);
+        Assert.Equal(40, storedInput.LeftDeadZonePercent);
+        effective.Input.LeftDeadZonePercent = 60;
+        Assert.Equal(40, storedInput.LeftDeadZonePercent);
+    }
+
+    [Fact]
+    public void InvalidExpandedValuesFallBackOrClamp()
+    {
+        var title = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride
+            {
+                Renderer = "D3D12",
+                Filtering = "trilinear",
+                HdrFormat = "dolby",
+                HdrToneMap = "hable",
+                SurfaceScale = 99,
+                Brightness = -500,
+                Contrast = 500,
+                Saturation = -101,
+                Gamma = 10,
+                Overscan = 99,
+                StartupSize = "800x600",
+                FrameRateLimit = 33,
+                AspectRatio = "21x9",
+                Fit = "zoom",
+                AvPack = "component",
+                PresentMode = "bogus",
+            },
+        };
+
+        title.Normalize();
+
+        Assert.NotNull(title.Graphics);
+        Assert.Null(title.Graphics.Renderer);
+        Assert.Null(title.Graphics.Filtering);
+        Assert.Null(title.Graphics.HdrFormat);
+        Assert.Null(title.Graphics.HdrToneMap);
+        Assert.Null(title.Graphics.StartupSize);
+        Assert.Null(title.Graphics.FrameRateLimit);
+        Assert.Null(title.Graphics.AspectRatio);
+        Assert.Null(title.Graphics.Fit);
+        Assert.Null(title.Graphics.AvPack);
+        Assert.Null(title.Graphics.PresentMode);
+        Assert.Equal(8, title.Graphics.SurfaceScale);
+        Assert.Equal(-100, title.Graphics.Brightness);
+        Assert.Equal(100, title.Graphics.Contrast);
+        Assert.Equal(-100, title.Graphics.Saturation);
+        Assert.Equal(GraphicsSettings.GammaMin, title.Graphics.Gamma);
+        Assert.Equal(GraphicsSettings.OverscanMax, title.Graphics.Overscan);
+    }
+
+    [Fact]
+    public void LegacyShortcutsStillDescribeThemselvesBeforeMigration()
+    {
+        var title = new TitleOverride
+        {
+            Renderer = GraphicsSettings.RendererVulkan,
+            Filtering = GraphicsSettings.FilterNearest,
+        };
+
+        Assert.False(title.IsEmpty);
+        Assert.Equal("Vulkan, nearest texture filtering", title.Describe());
+
+        title.Normalize();
+
+        Assert.Null(title.Renderer);
+        Assert.Null(title.Filtering);
+        Assert.NotNull(title.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, title.Graphics.Renderer);
+    }
+
+    [Fact]
+    public void DescriptionExplainsChangesAndEffectiveValues()
+    {
+        var global = new EmulatorSettings();
+        var title = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride
+            {
+                Renderer = GraphicsSettings.RendererVulkan,
+                SurfaceScale = 4,
+            },
+        };
+
+        string changes = TitleOverrideDescription.DescribeChanges(title, global);
+        Assert.Contains("Renderer: Vulkan (global OpenGL)", changes, StringComparison.Ordinal);
+        Assert.Contains("Surface scale: 4x (global 1x)", changes, StringComparison.Ordinal);
+
+        string effective = TitleOverrideDescription.DescribeEffective(title, global);
+        Assert.Contains("Renderer: Vulkan (title)", effective, StringComparison.Ordinal);
+        Assert.Contains("Surface scale: 4x (title)", effective, StringComparison.Ordinal);
+        Assert.Contains("Texture filtering: Linear", effective, StringComparison.Ordinal);
+        Assert.Contains("Input profile: Global profile", effective, StringComparison.Ordinal);
+
+        string inherited = TitleOverrideDescription.DescribeChanges(new TitleOverride(), global);
+        Assert.Equal(
+            "This title inherits every tunable setting from the global configuration.",
+            inherited);
+    }
+
+    [Fact]
+    public void GraphicsEditorInheritsOverridesAndResets()
+    {
+        var title = new TitleOverride();
+        var global = new EmulatorSettings();
+        var editor = new TitleGraphicsEditor(title, global, ["OPENGL", "VULKAN", "NULL"]);
+
+        TitleFieldRow renderer = Assert.IsType<TitleFieldRow>(editor.Find("renderer"));
+        Assert.Equal(string.Empty, renderer.SelectedOption.Key);
+        Assert.False(renderer.IsOverridden);
+
+        renderer.SelectedOption = renderer.Options.Single(option => string.Equals(option.Key, GraphicsSettings.RendererVulkan, StringComparison.Ordinal));
+        Assert.NotNull(title.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, title.Graphics.Renderer);
+        Assert.True(renderer.IsOverridden);
+
+        renderer.Reset();
+        Assert.Null(title.Graphics);
+        Assert.False(renderer.IsOverridden);
+
+        TitleFieldRow scale = Assert.IsType<TitleFieldRow>(editor.Find("surface-scale"));
+        scale.Text = "4";
+        Assert.Equal(4, title.Graphics!.SurfaceScale);
+        scale.Text = string.Empty;
+        Assert.Null(title.Graphics);
+
+        TitleFieldRow ram = Assert.IsType<TitleFieldRow>(editor.Find("ram"));
+        ram.SelectedOption = ram.Options.Single(option => string.Equals(option.Key, "128", StringComparison.Ordinal));
+        Assert.Equal(128, title.RamMb);
+        editor.ResetAll();
+        Assert.True(title.IsEmpty);
+    }
+
+    [Fact]
+    public void InputProfileSwitchAppliesAndClearsTheTitleProfile()
+    {
+        var title = new TitleOverride();
+        var global = new InputSettings { LeftDeadZonePercent = 10 };
+        var editor = new TitleInputEditorViewModel(title, global);
+
+        Assert.False(editor.UseProfile);
+        editor.ApplyTo(title);
+        Assert.Null(title.Input);
+
+        editor.UseProfile = true;
+        editor.LeftDeadZone = 44;
+        editor.TriggerThreshold = 33;
+        editor.InvertRightY = true;
+        editor.ApplyTo(title);
+
+        Assert.NotNull(title.Input);
+        Assert.Equal(44, title.Input.LeftDeadZonePercent);
+        Assert.Equal(33, title.Input.TriggerThresholdPercent);
+        Assert.True(title.Input.InvertRightY);
+
+        editor.UseProfile = false;
+        editor.ApplyTo(title);
+        Assert.Null(title.Input);
+    }
+
+    [Fact]
+    public void InputProfileCopyAndResetUseTheGlobalOrDefaultMap()
+    {
+        var title = new TitleOverride();
+        var global = new InputSettings();
+        global.Keyboard[nameof(PadAction.A)] = "Q";
+        var editor = new TitleInputEditorViewModel(title, global);
+
+        editor.CopyGlobalCommand.Execute(null);
+
+        Assert.True(editor.UseProfile);
+        Assert.Equal("Q", editor.BuildInputSettings().Keyboard[nameof(PadAction.A)]);
+
+        editor.ResetDefaultsCommand.Execute(null);
+
+        Assert.Equal("A", editor.BuildInputSettings().Keyboard[nameof(PadAction.A)]);
+    }
+
+    [Fact]
+    public void InputTestSnapshotMapsButtonsSticksAndTriggers()
+    {
+        var pad = new HostPad(
+            (ushort)(PadActions.DigitalMask(PadAction.DpadUp) | PadActions.DigitalMask(PadAction.Start)),
+            [255, 0, 0, 0, 0, 0, 255, 0],
+            [32767, -32767, 0, 16384]);
+
+        var snapshot = new InputTestSnapshot(pad, triggerThresholdPercent: 10);
+
+        Assert.True(snapshot.A);
+        Assert.False(snapshot.B);
+        Assert.True(snapshot.DpadUp);
+        Assert.True(snapshot.Start);
+        Assert.True(snapshot.LeftTrigger);
+        Assert.False(snapshot.RightTrigger);
+        Assert.Equal(1, snapshot.LeftStickX, 3);
+        Assert.Equal(-1, snapshot.LeftStickY, 3);
+        Assert.Equal(0, snapshot.RightStickX, 3);
+        Assert.InRange(snapshot.RightStickY, 0.49, 0.51);
+        Assert.Equal(100, snapshot.LeftTriggerPercent, 3);
+        Assert.Equal(16, snapshot.Buttons.Count);
+        Assert.Contains(snapshot.Buttons, button => button is { Label: "A", Pressed: true });
+    }
+
+    [Fact]
+    public void InputTestViewModelShowsBackendSlotRumbleAndPulse()
+    {
+        int pulsed = 0;
+        HostPad pad = new(0, [255, 0, 0, 0, 0, 0, 0, 0], new short[4]);
+        var viewModel = new InputTestViewModel(
+            _ => new InputPreview(pad, connected: true, available: true, "XInput", "Pad", 2, 32768, 0),
+            _ =>
+            {
+                pulsed++;
+                return true;
+            });
+
+        viewModel.Refresh(triggerThresholdPercent: 10);
+
+        Assert.True(viewModel.Available);
+        Assert.True(viewModel.Connected);
+        Assert.True(viewModel.Snapshot.A);
+        Assert.Contains("XInput", viewModel.BackendText, StringComparison.Ordinal);
+        Assert.Contains("slot 3", viewModel.BackendText, StringComparison.Ordinal);
+        Assert.Equal(50, viewModel.RumbleLeftPercent, 1);
+        Assert.True(viewModel.CanPulse);
+
+        viewModel.PulseRumbleCommand.Execute(null);
+
+        Assert.Equal(1, pulsed);
+    }
+
+    [Fact]
+    public void InputTestSnapshotUsesTheConfiguredTriggerThreshold()
+    {
+        byte[] analog = [0, 0, 0, 0, 0, 0, 31, 0];
+        var pad = new HostPad(0, analog, new short[4]);
+
+        Assert.True(new InputTestSnapshot(pad, triggerThresholdPercent: 10).LeftTrigger);
+        Assert.False(new InputTestSnapshot(pad, triggerThresholdPercent: 20).LeftTrigger);
+    }
+
+    [Fact]
+    public void TuningBuildNormalizesEditedRowsAndResetsEverything()
+    {
+        var title = new TitleOverride
+        {
+            Input = new InputSettings(),
+        };
+        var global = new EmulatorSettings();
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            HaloKey,
+            title,
+            global,
+            ["OPENGL", "VULKAN"],
+            preview: null,
+            pulse: null);
+
+        TitleFieldRow renderer = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("renderer"));
+        renderer.SelectedOption = renderer.Options.Single(option => string.Equals(option.Key, GraphicsSettings.RendererVulkan, StringComparison.Ordinal));
+        TitleFieldRow scale = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("surface-scale"));
+        scale.Text = "99";
+
+        TitleOverride built = tuning.Build();
+        Assert.NotNull(built.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, built.Graphics.Renderer);
+        Assert.Equal(8, built.Graphics.SurfaceScale);
+        Assert.NotNull(built.Input);
+
+        tuning.ResetAllCommand.Execute(null);
+        TitleOverride reset = tuning.Build();
+        Assert.True(reset.IsEmpty);
+        Assert.Null(reset.Graphics);
+        Assert.Null(reset.Input);
+    }
+}

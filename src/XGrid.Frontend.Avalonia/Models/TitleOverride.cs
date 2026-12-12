@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using XGrid.Core.Xemu;
 
 namespace XGrid.Frontend.Avalonia.Models;
@@ -12,20 +13,46 @@ namespace XGrid.Frontend.Avalonia.Models;
 /// <remarks>
 /// The key is the launched image path (ISO, CHD or XBE) or an XBE certificate
 /// title id written as <c>title:XXXXXXXX</c>.
+/// <para>
+/// <see cref="Renderer"/> and <see cref="Filtering"/> are the original
+/// four-field shape. They remain as source and JSON shortcuts: an older
+/// <c>settings.json</c> still loads, and <see cref="Normalize"/> folds them into
+/// <see cref="Graphics"/> before the row is used. New rows write only the
+/// expanded delta.
+/// </para>
 /// </remarks>
 public sealed class TitleOverride
 {
     /// <summary>Gets or sets the per-title guest RAM size in megabytes.</summary>
     public int? RamMb { get; set; }
 
-    /// <summary>Gets or sets the per-title core renderer (<c>OPENGL</c>, <c>VULKAN</c> or <c>NULL</c>).</summary>
-    public string? Renderer { get; set; }
-
-    /// <summary>Gets or sets the per-title core texture filtering (<c>linear</c> or <c>nearest</c>).</summary>
-    public string? Filtering { get; set; }
-
     /// <summary>Gets or sets the per-title presentation filter.</summary>
     public string? Filter { get; set; }
+
+    /// <summary>
+    /// Gets or sets the original per-title core renderer shortcut. New code uses
+    /// <see cref="Graphics"/>; the member is read by <see cref="Normalize"/> so
+    /// older settings files keep working.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Renderer { get; set; }
+
+    /// <summary>
+    /// Gets or sets the original per-title texture-filtering shortcut. New code
+    /// uses <see cref="Graphics"/>; the member is read by <see cref="Normalize"/>
+    /// so older settings files keep working.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Filtering { get; set; }
+
+    /// <summary>Gets or sets the nullable graphics delta for this title.</summary>
+    public TitleGraphicsOverride? Graphics { get; set; }
+
+    /// <summary>
+    /// Gets or sets a complete input profile for this title. Null inherits the
+    /// global keyboard, gamepad, player assignment and stick options.
+    /// </summary>
+    public InputSettings? Input { get; set; }
 
     /// <summary>Creates an independent copy of this override.</summary>
     public TitleOverride Clone()
@@ -33,32 +60,34 @@ public sealed class TitleOverride
         return new TitleOverride
         {
             RamMb = RamMb,
+            Filter = Filter,
             Renderer = Renderer,
             Filtering = Filtering,
-            Filter = Filter,
+            Graphics = Graphics?.Clone(),
+            Input = Input?.Clone(),
         };
     }
 
     /// <summary>Returns true when the override carries no value at all.</summary>
-    public bool IsEmpty => RamMb is null && Renderer is null && Filtering is null && Filter is null;
+    public bool IsEmpty =>
+        RamMb is null
+        && Filter is null
+        && Renderer is null
+        && Filtering is null
+        && (Graphics is null || Graphics.IsEmpty)
+        && Input is null;
 
-    /// <summary>Drops values this build does not implement, leaving them inherited.</summary>
+    /// <summary>Returns true when the title carries its own input profile.</summary>
+    [JsonIgnore]
+    public bool HasInput => Input is not null;
+
+    /// <summary>
+    /// Migrates the original renderer and filtering shortcuts into
+    /// <see cref="Graphics"/> and drops values this build does not implement.
+    /// </summary>
     public void Normalize()
     {
         RamMb = RamMb is 64 or 128 or 256 ? RamMb : null;
-
-        string? renderer = Renderer?.Trim().ToUpperInvariant();
-        Renderer = renderer is GraphicsSettings.RendererAuto
-            or GraphicsSettings.RendererOpenGl
-            or GraphicsSettings.RendererVulkan
-            or GraphicsSettings.RendererNull
-            ? renderer
-            : null;
-
-        string? filtering = Filtering?.Trim().ToLowerInvariant();
-        Filtering = filtering is GraphicsSettings.FilterLinear or GraphicsSettings.FilterNearest
-            ? filtering
-            : null;
 
         string? filter = Filter?.Trim().ToLowerInvariant();
         Filter = null;
@@ -68,6 +97,38 @@ public sealed class TitleOverride
             {
                 Filter = key;
             }
+        }
+
+        MigrateLegacyGraphics();
+        Graphics?.Normalize();
+        if (Graphics?.IsEmpty == true)
+        {
+            Graphics = null;
+        }
+
+        Input?.Normalize();
+    }
+
+    /// <summary>Applies every set member to an effective settings copy.</summary>
+    /// <param name="target">Destination settings; the caller owns the copy.</param>
+    public void ApplyTo(EmulatorSettings target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        MigrateLegacyGraphics();
+        if (RamMb is { } ram)
+        {
+            target.RamMb = ram;
+        }
+
+        if (Filter is { } filter)
+        {
+            target.Filter = filter;
+        }
+
+        Graphics?.ApplyTo(target.Graphics);
+        if (Input is not null)
+        {
+            target.Input = Input.Clone();
         }
     }
 
@@ -80,9 +141,10 @@ public sealed class TitleOverride
             parts.Add(RamMb.Value + " MB");
         }
 
-        if (Renderer is not null)
+        string? renderer = Graphics?.Renderer ?? Renderer;
+        if (renderer is not null)
         {
-            parts.Add(Renderer switch
+            parts.Add(renderer switch
             {
                 GraphicsSettings.RendererAuto => "Auto renderer",
                 GraphicsSettings.RendererOpenGl => "OpenGL",
@@ -91,9 +153,10 @@ public sealed class TitleOverride
             });
         }
 
-        if (Filtering is not null)
+        string? filtering = Graphics?.Filtering ?? Filtering;
+        if (filtering is not null)
         {
-            parts.Add(Filtering + " texture filtering");
+            parts.Add(filtering + " texture filtering");
         }
 
         if (Filter is not null)
@@ -101,7 +164,57 @@ public sealed class TitleOverride
             parts.Add(FilterLabel(Filter));
         }
 
+        if (Graphics is not null && HasOtherGraphics(Graphics))
+        {
+            parts.Add("custom graphics");
+        }
+
+        if (Input is not null)
+        {
+            parts.Add("custom input");
+        }
+
         return parts.Count == 0 ? "inherit everything" : string.Join(", ", parts);
+    }
+
+    private void MigrateLegacyGraphics()
+    {
+        if (Renderer is null && Filtering is null)
+        {
+            return;
+        }
+
+        Graphics ??= new TitleGraphicsOverride();
+        Graphics.Renderer ??= Renderer;
+        Graphics.Filtering ??= Filtering;
+        Renderer = null;
+        Filtering = null;
+    }
+
+    private static bool HasOtherGraphics(TitleGraphicsOverride graphics)
+    {
+        return graphics.PresentMode is not null
+               || graphics.Hdr is not null
+               || graphics.HdrFormat is not null
+               || graphics.HdrPaperWhiteNits is not null
+               || graphics.HdrPeakNits is not null
+               || graphics.HdrToneMap is not null
+               || graphics.SurfaceScale is not null
+               || graphics.Brightness is not null
+               || graphics.Contrast is not null
+               || graphics.Saturation is not null
+               || graphics.Gamma is not null
+               || graphics.IntegerScale is not null
+               || graphics.Overscan is not null
+               || graphics.StartupSize is not null
+               || graphics.VSync is not null
+               || graphics.FrameRateLimit is not null
+               || graphics.FrameSkip is not null
+               || graphics.FullscreenOnStartup is not null
+               || graphics.FullscreenExclusive is not null
+               || graphics.AspectRatio is not null
+               || graphics.Fit is not null
+               || graphics.AvPack is not null;
     }
 
     private static string FilterLabel(string key)

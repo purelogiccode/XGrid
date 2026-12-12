@@ -163,6 +163,11 @@ Player-1 keyboard and controller bindings for players 1–4.
   report.
 - **Reset input defaults** restores the shipped map; save the settings to apply
   it.
+- **Input test** shows the live buttons, stick axes, trigger travel, rumble
+  strengths, active host slot and backend for one player. Choose the player in
+  the list and use **Test rumble** to pulse both motors. On Wayland and macOS,
+  and for Chihiro launches, the core reads pads in its own window, so the panel
+  explains that the preview is unavailable instead of opening the device twice.
 
 Input recording and replay are commands in the **Emulation** menu rather than
 settings. See [Input recording and replay](input-recording.md).
@@ -181,12 +186,31 @@ Per-title overrides:
 - Click **Add override** and choose a disc or XBE image.
 - XGrid keys the override by the XBE certificate title ID when possible,
   otherwise by the image path.
-- Each row sets guest memory (64, 128, 256 experimental or inherit), renderer, texture filtering
-  and the presentation filter. Unset values inherit the global configuration.
-- The renderer list follows the selected core's build.
+- The row's quick selectors set guest memory (64, 128, 256 experimental or
+  inherit), renderer, texture filtering and the presentation filter.
+- The gear button opens **Per-title settings**, a full tuning surface for the
+  title. Every field defaults to **Inherit**, so only the values you change are
+  stored. Use a field's reset button to inherit it again, or **Reset all
+  overrides** to return the whole title to the global configuration.
+- The tuning surface covers the renderer, present mode, VSync, frame-rate limit
+  and frame skip, fullscreen, startup size, surface scale, texture filtering,
+  aspect ratio, fit, overscan, integer scale, colour adjustments, gamma, HDR,
+  AV pack and the presentation filter.
+- The renderer list follows the selected core's build. A saved renderer the
+  selected core does not offer falls back to inherit instead of being applied.
+- **Effective** explains the configuration the core receives for the title.
+  Turn on **Compare with global** to see only the changed values, and copy the
+  text with **Copy effective settings**.
+- **Input profile** optionally replaces the global keyboard bindings, gamepad
+  bindings, player-to-port assignment, dead zones, trigger threshold, Y
+  inversion and stick swap for this launch. **Copy global input** starts from
+  the global profile; turning the switch off inherits it again.
 - Remove a row with its remove button.
 
 Overrides apply when the title is launched from the Library or **Open Disc**.
+The full value set is nullable and additive, so a `settings.json` written by an
+older build continues to load: the original `Renderer` and `Filtering` fields
+are folded into the expanded graphics delta on load.
 
 Per-title patches:
 

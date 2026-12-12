@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:models="using:XGrid.Frontend.Avalonia.Models"
              xmlns:local="using:XGrid.Frontend.Avalonia"
              x:Class="XGrid.Frontend.Avalonia.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
@@ -1638,6 +1639,87 @@
             </Border>
 
             <Border Classes="card">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Input test" Classes="h3" />
+                  <TextBlock Text="{Binding InputTest.StatusText}" Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <TextBlock Text="Player" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1"
+                            Width="180"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding InputTest.Players}"
+                            SelectedItem="{Binding InputTest.SelectedPlayer, Mode=TwoWay}"
+                            ToolTip.Tip="Choose the player to preview">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <Grid ColumnDefinitions="110,*" ColumnSpacing="10">
+                  <TextBlock Text="Backend" Classes="label" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding InputTest.BackendText}" Classes="mono" FontSize="11" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*" ColumnSpacing="10">
+                  <TextBlock Text="Device" Classes="label" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding InputTest.DeviceText}" Classes="mono" FontSize="11" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding InputTest.Snapshot.Buttons}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="models:InputTestButton">
+                      <ToggleButton Content="{Binding Label}"
+                                    IsChecked="{Binding Pressed, Mode=OneWay}"
+                                    IsHitTestVisible="False"
+                                    Margin="0,0,6,6"
+                                    MinWidth="56" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Left stick" Classes="label" VerticalAlignment="Center" />
+                  <ProgressBar Grid.Column="1" Minimum="-1" Maximum="1"
+                               Value="{Binding InputTest.Snapshot.LeftStickX}" Height="10" />
+                  <TextBlock Grid.Column="2" Width="132" Classes="mono" FontSize="11"
+                             Text="{Binding InputTest.Snapshot.LeftStickText}" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Right stick" Classes="label" VerticalAlignment="Center" />
+                  <ProgressBar Grid.Column="1" Minimum="-1" Maximum="1"
+                               Value="{Binding InputTest.Snapshot.RightStickX}" Height="10" />
+                  <TextBlock Grid.Column="2" Width="132" Classes="mono" FontSize="11"
+                             Text="{Binding InputTest.Snapshot.RightStickText}" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*,40" ColumnSpacing="10">
+                  <TextBlock Text="Triggers" Classes="label" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding InputTest.LeftTriggerPercent}" Height="8" />
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding InputTest.RightTriggerPercent}" Height="8" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Classes="mono" FontSize="10.5"
+                             Text="{Binding InputTest.LeftTriggerPercent, StringFormat={}{0:0}%}" />
+                </Grid>
+                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Rumble" Classes="label" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding InputTest.RumbleLeftPercent}" Height="8" />
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding InputTest.RumbleRightPercent}" Height="8" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="ghost" Command="{Binding InputTest.PulseRumbleCommand}"
+                          Content="Test rumble"
+                          ToolTip.Tip="Pulse both rumble motors on the selected controller" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Sega Chihiro cabinet keys" Classes="h3" />
@@ -1891,7 +1973,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="3">
                     <TextBlock Text="Per-title overrides" Classes="h3" />
-                    <TextBlock Text="Guest memory and graphics applied when a specific disc or XBE is launched. Unset values inherit the global configuration."
+                    <TextBlock Text="Guest memory, graphics and an optional input profile applied when a specific disc or XBE is launched. Unset values inherit the global configuration."
                                Classes="hint" />
                   </StackPanel>
                   <Button Grid.Column="1" Classes="ghost" Command="{Binding AddTitleOverrideCommand}"
@@ -1907,12 +1989,14 @@
                 <ItemsControl ItemsSource="{Binding TitleOverrides}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:TitleOverrideItem">
-                      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,8">
                         <StackPanel Spacing="1" VerticalAlignment="Center">
                           <TextBlock Text="{Binding DisplayName}" Classes="label" TextTrimming="CharacterEllipsis" />
                           <TextBlock Text="{Binding PathText}" Classes="mono" FontSize="10.5"
                                      TextTrimming="CharacterEllipsis"
                                      Foreground="{DynamicResource XgTextMutedBrush}" />
+                          <TextBlock Text="{Binding Summary}" Classes="hint" FontSize="10.5"
+                                     TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <ComboBox Grid.Column="1"
                                   Width="105"
@@ -1963,6 +2047,14 @@
                           </ComboBox.ItemTemplate>
                         </ComboBox>
                         <Button Grid.Column="5"
+                                Classes="subtle icon"
+                                Width="32"
+                                Height="32"
+                                Command="{Binding TuneCommand}"
+                                ToolTip.Tip="Per-title settings">
+                          <PathIcon Data="{x:Static local:AppIcons.Settings}" Width="13" Height="13" />
+                        </Button>
+                        <Button Grid.Column="6"
                                 Classes="subtle icon"
                                 Width="32"
                                 Height="32"

@@ -25,8 +25,7 @@ public sealed class TitleOverrideItemTests
         TitleOverride value = item.ToOverride();
 
         Assert.Null(value.RamMb);
-        Assert.Null(value.Renderer);
-        Assert.Null(value.Filtering);
+        Assert.Null(value.Graphics);
         Assert.Null(value.Filter);
         Assert.True(value.IsEmpty);
     }
@@ -49,8 +48,9 @@ public sealed class TitleOverrideItemTests
         TitleOverride value = item.ToOverride();
 
         Assert.Equal(128, value.RamMb);
-        Assert.Equal(GraphicsSettings.RendererVulkan, value.Renderer);
-        Assert.Equal(GraphicsSettings.FilterNearest, value.Filtering);
+        Assert.NotNull(value.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, value.Graphics.Renderer);
+        Assert.Equal(GraphicsSettings.FilterNearest, value.Graphics.Filtering);
         Assert.Equal("crt", value.Filter);
     }
 
@@ -66,6 +66,44 @@ public sealed class TitleOverrideItemTests
         TitleOverride value = item.ToOverride();
 
         Assert.Equal(256, value.RamMb);
+    }
+
+    [Fact]
+    public void ExpandedFieldsSurviveShortcutChangesAndLoadFrom()
+    {
+        var item = new TitleOverrideItem(
+            @"C:\games\a.iso",
+            new TitleOverride
+            {
+                Graphics = new TitleGraphicsOverride
+                {
+                    SurfaceScale = 4,
+                    VSync = true,
+                },
+            },
+            _ => { },
+            ["OPENGL", "VULKAN", "NULL"]);
+
+        item.SelectedRenderer = item.RendererOptions.First(
+            option => string.Equals(option.Key, GraphicsSettings.RendererVulkan, StringComparison.Ordinal));
+
+        TitleOverride value = item.ToOverride();
+        Assert.NotNull(value.Graphics);
+        Assert.Equal(GraphicsSettings.RendererVulkan, value.Graphics.Renderer);
+        Assert.Equal(4, value.Graphics.SurfaceScale);
+        Assert.True(value.Graphics.VSync);
+
+        var tuned = new TitleOverride
+        {
+            RamMb = 128,
+            Graphics = new TitleGraphicsOverride { SurfaceScale = 8 },
+        };
+        item.LoadFrom(tuned);
+
+        Assert.Equal("128", item.SelectedRam.Key);
+        Assert.Contains("128 MB", item.Summary, StringComparison.Ordinal);
+        Assert.Contains("custom graphics", item.Summary, StringComparison.Ordinal);
+        Assert.Equal(8, item.ToOverride().Graphics!.SurfaceScale);
     }
 
     [Fact]
@@ -101,6 +139,6 @@ public sealed class TitleOverrideItemTests
             ["OPENGL", "NULL"]);
 
         Assert.Equal(string.Empty, item.SelectedRenderer.Key);
-        Assert.Null(item.ToOverride().Renderer);
+        Assert.Null(item.ToOverride().Graphics);
     }
 }
