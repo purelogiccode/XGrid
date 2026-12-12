@@ -45,6 +45,23 @@ static void test_defaults(void)
         xgrid_setting_get(XGRID_SETTING_PRESENT_GAMMA, &source), ==, 100);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_POSITION, &source),
+        ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_SCALE, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_OPACITY, &source),
+        ==, 75);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_DETAIL, &source), ==,
+        1);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_INTERVAL, &source),
+        ==, 250);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_MARGIN, &source), ==,
+        12);
 }
 
 static void test_precedence(void)
@@ -122,6 +139,18 @@ static void test_rejects_invalid_values(void)
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA, 10,
                                      XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, 21,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_POSITION,
+                                     4, XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_SCALE, 5,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_OPACITY, 19,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_DETAIL, 3,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_INTERVAL,
+                                     99, XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_MARGIN, 97,
                                      XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER, 1,
                                      XGRID_SETTING_ENVIRONMENT));
@@ -217,6 +246,27 @@ static void test_parse_assignment(void)
     g_assert_true(xgrid_setting_parse("present.tone-map=clip", &key, &value));
     g_assert_cmpint(value, ==, 0);
     g_assert_false(xgrid_setting_parse("present.tone-map=hable", &key, &value));
+
+    g_assert_true(xgrid_setting_parse("present.overlay-position=3", &key,
+                                      &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_OVERLAY_POSITION);
+    g_assert_cmpint(value, ==, 3);
+    g_assert_true(xgrid_setting_parse("present.overlay-scale=4", &key,
+                                      &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_OVERLAY_SCALE);
+    g_assert_cmpint(value, ==, 4);
+    g_assert_true(xgrid_setting_parse("present.overlay-opacity=90", &key,
+                                      &value));
+    g_assert_cmpint(value, ==, 90);
+    g_assert_true(xgrid_setting_parse("present.overlay-detail=0", &key,
+                                      &value));
+    g_assert_cmpint(value, ==, 0);
+    g_assert_true(xgrid_setting_parse("present.overlay-interval=1000", &key,
+                                      &value));
+    g_assert_cmpint(value, ==, 1000);
+    g_assert_true(xgrid_setting_parse("present.overlay-margin=0", &key,
+                                      &value));
+    g_assert_cmpint(value, ==, 0);
 
     g_assert_false(xgrid_setting_parse("unknown=1", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter=bogus", &key, &value));

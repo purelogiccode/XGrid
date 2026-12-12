@@ -1,6 +1,9 @@
 using System;
+using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.ViewModels;
 
 namespace XGrid.Frontend.Avalonia.Views;
@@ -19,13 +22,33 @@ public partial class GameInfoWindow : Window
 
     /// <summary>Creates the panel for one library item.</summary>
     /// <param name="item">Game to inspect.</param>
-    public GameInfoWindow(GameListItem item)
+    /// <param name="shell">Shell used for the running-title check and result messages.</param>
+    public GameInfoWindow(GameListItem item, MainWindowViewModel shell)
         : this()
     {
         ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(shell);
         DataContext = item;
         Title = "Game information - " + item.Title;
+        TitleCache = new TitleShaderCacheViewModel(
+            item.Game.TitleId,
+            item.Path,
+            new ShaderCacheMaintenance(Path.Combine(SettingsStore.ResolveDirectory(), "xemu")),
+            () => shell.IsRunning
+                  && string.Equals(shell.CurrentGame?.Path, item.Path, StringComparison.OrdinalIgnoreCase),
+            message =>
+            {
+                shell.ShowToast(message);
+                shell.AddLog(LogLevel.Info, message, category: LogCategory.Display);
+            });
+        HasTitleCache = true;
     }
+
+    /// <summary>Gets the per-title shader-cache panel, or null when the window was created by the XAML loader.</summary>
+    public TitleShaderCacheViewModel? TitleCache { get; }
+
+    /// <summary>Gets a value indicating whether the shader-cache panel is available.</summary>
+    public bool HasTitleCache { get; }
 
     private void OnClose(object? sender, RoutedEventArgs e)
     {

@@ -163,6 +163,12 @@ The shell writes indented JSON. The main fields are:
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
+| `OverlayPosition` | Overlay corner: `0` top-left, `1` top-right, `2` bottom-left, `3` bottom-right. Applies live. |
+| `OverlayScale` | Overlay glyph scale: `0` automatic, `1` to `4` fixed. Applies live. |
+| `OverlayOpacity` | Overlay background opacity percentage, 20-100. Applies live. |
+| `OverlayDetail` | `0` compact, `1` standard (frame-time graph), `2` full (both graphs). Applies live. |
+| `OverlayUpdateMilliseconds` | Minimum overlay rebuild interval, 100-2000 ms. Applies live. |
+| `OverlayMargin` | Distance from the picture edge, 0-96 pixels. Applies live. |
 | `PowerOnAtStartup` | Power on automatically when the shell opens. |
 | `StayOpenAfterPowerOff` | Keep the shell open on the game library after a normal shutdown. |
 | `SaveStateOnExit` | Write the automatic session snapshot before stopping the console. |
@@ -277,8 +283,18 @@ core emits one `config` event per setting.
 The presentation filter, frame-rate limit, frame-skip choice, overlays and host
 audio selection can also be selected through the `DISPLAY` and `AUDIO` commands
 over the control channel, or through the `XGRID_PRESENT_FILTER`,
-`XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY` and
-`XGRID_DIAGNOSTIC_OVERLAY` environment variables at launch.
+`XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY`,
+`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_OVERLAY_POSITION`, `XGRID_OVERLAY_SCALE`,
+`XGRID_OVERLAY_OPACITY`, `XGRID_OVERLAY_DETAIL`, `XGRID_OVERLAY_INTERVAL` and
+`XGRID_OVERLAY_MARGIN` environment variables at launch.
+
+The overlay style is also a runtime setting: `present.overlay-position`,
+`present.overlay-scale`, `present.overlay-opacity`, `present.overlay-detail`,
+`present.overlay-interval` and `present.overlay-margin` can be set with
+`CONFIG SET key=value` or the `DISPLAY OVERLAY-POSITION`,
+`DISPLAY OVERLAY-SCALE`, `DISPLAY OVERLAY-OPACITY`, `DISPLAY OVERLAY-DETAIL`,
+`DISPLAY OVERLAY-INTERVAL` and `DISPLAY OVERLAY-MARGIN` control lines. They
+apply on the next presented frame.
 
 The presentation-only keys `present.mode`, `present.hdr-mode`,
 `present.paper-white`, `present.peak-white` and `present.tone-map` are launch
@@ -321,6 +337,12 @@ fall back.
 | `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
 | `XGRID_FPS_OVERLAY` | `1` starts with the core-drawn frame-rate overlay. |
 | `XGRID_DIAGNOSTIC_OVERLAY` | `1` starts with the core-drawn diagnostics overlay. |
+| `XGRID_OVERLAY_POSITION` | Overlay corner: `0` top-left, `1` top-right, `2` bottom-left, `3` bottom-right. |
+| `XGRID_OVERLAY_SCALE` | Overlay glyph scale: `0` automatic, `1` to `4` fixed. |
+| `XGRID_OVERLAY_OPACITY` | Overlay background opacity, 20-100 percent. |
+| `XGRID_OVERLAY_DETAIL` | Overlay detail: `0` compact, `1` standard, `2` full. |
+| `XGRID_OVERLAY_INTERVAL` | Minimum overlay update interval in milliseconds, 100-2000. |
+| `XGRID_OVERLAY_MARGIN` | Overlay margin from the picture edge in pixels, 0-96. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second; `0` or unset is unlimited. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |

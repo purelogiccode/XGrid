@@ -141,6 +141,13 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>Text bundles written by the Activity diagnostics export.</summary>
+    public static IReadOnlyList<FilePickerFileType> DiagnosticsTextTypes { get; } =
+    [
+        new FilePickerFileType("Diagnostics text") { Patterns = ["*.txt", "*.log"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Cover images for the custom-cover importer.</summary>
     public static IReadOnlyList<FilePickerFileType> CoverImageTypes { get; } =
     [

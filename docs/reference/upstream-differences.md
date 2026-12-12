@@ -189,8 +189,9 @@ read the current location from the map at the end of this page.
 | `0155-core-diagnostics.patch` | Record the active renderer and graphics device and emit a renderer event when no backend can start, feeding the core diagnostics snapshot | `ui/xemu.c`, `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/vk/instance.c` |
 | `0156-nv2a-texture-vram-bounds.patch` | Skip textures whose descriptor runs past top of VRAM instead of asserting, in both the OpenGL and Vulkan renderers; the hardware silently returns data beyond ToM, but the emulator must not read outside its allocation | `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c` |
 | `0157-dsp-bitfield-and-branch.patch` | Implement `EXTRACT`/`EXTRACTU`/`INSERT`, `CLB` and `BSCC` in the DSP interpreter and treat unmapped X/Y accesses as unmapped instead of asserting, so retail DSP code that uses these instructions no longer aborts | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc` |
+| `0158-overlay-graphs-and-style.patch` | Add frame-time/frame-rate graph history, host CPU/thread line, corner/margin/scale/opacity/detail/update-interval style and the graph unit test | `ui/xemu-overlay.cc`, `tests/unit/meson.build` |
 
-Later patch records 0056-0155 are kept in the same directory; this table is
+Later patch records 0056-0158 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

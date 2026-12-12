@@ -425,8 +425,18 @@ core/build/tests/unit/test-xgrid-settings.exe
 ```
 
 It pins the launch > command > environment > TOML > default order, the
-read-only layers, value ranges, assignment parsing, the JSON report, the
-`config` event and independent settings objects.
+read-only layers, value ranges, the overlay-style keys, assignment parsing, the
+JSON report, the `config` event and independent settings objects.
+
+The overlay graph history has its own native test:
+
+```powershell
+ninja -C core/build tests/unit/test-xgrid-graphs.exe
+core/build/tests/unit/test-xgrid-graphs.exe
+```
+
+It checks the empty graph, append order, the wrap that keeps the newest samples
+and reset.
 
 The media probe and browser have a native test:
 

@@ -66,7 +66,9 @@ shortcut creation. The clicked card is selected first.
 **Game info** shows title, custom title, path, format, size, disc count, title
 ID, XBE version, certificate region, publisher, developer, genre, year, players,
 play time, last played, date added, notes, cover provenance and render-test
-state.
+state. It also shows the selected title's shader-cache file count, size and last
+use, with **Refresh** and **Clear this title**. The global cache budget and trim
+stay on the Settings page.
 
 **Rename** stores a display title without renaming the file. **Notes** stores
 free-form text. The three flags drive the matching filters. User collections

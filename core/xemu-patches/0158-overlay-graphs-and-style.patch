@@ -1,0 +1,641 @@
+diff --git a/xemu/tests/unit/meson.build b/xemu/tests/unit/meson.build
+index 88cc99a5..a831f824 100644
+--- a/xemu/tests/unit/meson.build
++++ b/xemu/tests/unit/meson.build
+@@ -72,6 +72,7 @@ tests = {
+     '../../xgrid-core/diagnostics/xgrid-diagnostics.c',
+     '../../xgrid-core/events/xgrid-events.c',
+   ],
++  'test-xgrid-graphs': ['../../xgrid-core/diagnostics/xgrid-graphs.c'],
+   'test-xgrid-mailbox': ['../../xgrid-core/display/xgrid-frame-mailbox.c'],
+   'test-xgrid-frame': ['../../xgrid-core/display/xgrid-frame.c'],
+   'test-xgrid-host-input': [
+diff --git a/xemu/ui/xemu-overlay.cc b/xemu/ui/xemu-overlay.cc
+index 2c93dada..b83a59b8 100644
+--- a/xemu/ui/xemu-overlay.cc
++++ b/xemu/ui/xemu-overlay.cc
+@@ -5,8 +5,8 @@
+  *
+  * See ui/xemu-overlay.h. The panel is rasterised on the CPU with the VGA font
+  * the console already ships, then uploaded once per change by the presenter.
+- * Text and background are drawn into a small RGBA bitmap; no part of the
+- * console picture is read, copied or modified here.
++ * Text, background and the frame-time/frame-rate traces are drawn into a small
++ * RGBA bitmap; no part of the console picture is read, copied or modified here.
+  */
+ 
+ #include "qemu/osdep.h"
+@@ -18,6 +18,8 @@
+ #include "ui/xemu-settings.h"
+ #include "ui/vgafont.h"
+ #include "../xgrid-core/display/xgrid-display.h"
++#include "../xgrid-core/diagnostics/xgrid-graphs.h"
++#include "../xgrid-core/diagnostics/xgrid-host-usage.h"
+ 
+ extern "C" {
+ #include "../xgrid-core/abi/xgrid-core-internal.h"
+@@ -25,18 +27,29 @@ extern "C" {
+ 
+ #define XEMU_OVERLAY_FONT_WIDTH 8
+ #define XEMU_OVERLAY_FONT_HEIGHT 16
+-#define XEMU_OVERLAY_MARGIN 12
+ #define XEMU_OVERLAY_PADDING 8
+ #define XEMU_OVERLAY_LINE_GAP 2
++#define XEMU_OVERLAY_GRAPH_HEIGHT 34
++#define XEMU_OVERLAY_GRAPH_MIN_WIDTH 260
++#define XEMU_OVERLAY_GRAPH_GAP 10
++#define XEMU_OVERLAY_FRAME_SAMPLE_MAX 65535
+ #define XEMU_OVERLAY_STATS_INTERVAL_US (250 * 1000)
+ #define XEMU_OVERLAY_FPS_INTERVAL_US (500 * 1000)
++#define XEMU_OVERLAY_HOST_INTERVAL_US (500 * 1000)
++
++typedef struct OverlayStyle {
++    int scale;
++    int opacity;
++    int detail;
++} OverlayStyle;
+ 
+ static uint8_t *g_pixels;
+ static int g_pixels_width;
+ static int g_pixels_height;
+ static uint32_t g_serial;
+ static char g_last_text[2048];
+-static int g_last_scale;
++static OverlayStyle g_last_style;
++static int64_t g_last_render_us;
+ 
+ static int64_t g_last_present_us;
+ static int64_t g_fps_window_us;
+@@ -48,6 +61,13 @@ static XGridCoreStatsEx g_stats;
+ static bool g_stats_valid;
+ static int64_t g_stats_sample_us;
+ 
++static XGridHostUsage g_host_usage;
++static int64_t g_host_sample_us;
++
++static XGridGraph g_frame_graph;
++static XGridGraph g_fps_graph;
++static bool g_overlay_visible;
++
+ static int overlay_scale(int surface_height)
+ {
+     if (surface_height >= 1600) {
+@@ -59,6 +79,16 @@ static int overlay_scale(int surface_height)
+     return 1;
+ }
+ 
++static int overlay_max(int a, int b)
++{
++    return a > b ? a : b;
++}
++
++static int overlay_clamp(int value, int minimum, int maximum)
++{
++    return value < minimum ? minimum : value > maximum ? maximum : value;
++}
++
+ static const char *overlay_renderer_name(void)
+ {
+     switch (g_config.display.renderer) {
+@@ -115,13 +145,24 @@ static const char *overlay_hdr_name(uint32_t mode)
+     }
+ }
+ 
++static uint16_t overlay_clamp_sample(double value)
++{
++    if (!(value > 0.0)) {
++        return 0;
++    }
++    if (value >= XEMU_OVERLAY_FRAME_SAMPLE_MAX) {
++        return XEMU_OVERLAY_FRAME_SAMPLE_MAX;
++    }
++    return (uint16_t)(value + 0.5);
++}
++
+ static void overlay_count_present(int64_t now)
+ {
+     if (g_last_present_us != 0) {
+         double delta_ms = (now - g_last_present_us) / 1000.0;
+-        g_present_frame_ms = g_present_frame_ms == 0.0
+-                                 ? delta_ms
+-                                 : g_present_frame_ms * 0.9 + delta_ms * 0.1;
++        g_present_frame_ms = g_present_frame_ms == 0.0 ?
++                                 delta_ms :
++                                 g_present_frame_ms * 0.9 + delta_ms * 0.1;
+     }
+     g_last_present_us = now;
+ 
+@@ -134,12 +175,15 @@ static void overlay_count_present(int64_t now)
+         g_present_fps = g_fps_frames * 1000000.0 / (double)elapsed;
+         g_fps_frames = 0;
+         g_fps_window_us = now;
++        xgrid_graph_push(&g_fps_graph,
++                         overlay_clamp_sample(g_present_fps * 10.0));
+     }
+ }
+ 
+ static void overlay_sample_stats(int64_t now)
+ {
+-    if (g_stats_valid && now - g_stats_sample_us < XEMU_OVERLAY_STATS_INTERVAL_US) {
++    if (g_stats_valid &&
++        now - g_stats_sample_us < XEMU_OVERLAY_STATS_INTERVAL_US) {
+         return;
+     }
+ 
+@@ -152,7 +196,47 @@ static void overlay_sample_stats(int64_t now)
+     }
+ }
+ 
+-static void overlay_diagnostics_text(char *text, size_t size)
++static void overlay_sample_host(int64_t now)
++{
++    if (g_host_sample_us != 0 &&
++        now - g_host_sample_us < XEMU_OVERLAY_HOST_INTERVAL_US) {
++        return;
++    }
++
++    XGridHostUsage usage;
++    if (xgrid_host_usage_sample(&usage)) {
++        g_host_usage = usage;
++        g_host_sample_us = now;
++    }
++}
++
++static double overlay_guest_frame_ms(void)
++{
++    if (g_stats_valid && g_stats.frame_time_us > 0) {
++        return g_stats.frame_time_us / 1000.0;
++    }
++
++    if (g_stats_valid && g_stats.frame_rate > 0) {
++        return 1000.0 / g_stats.frame_rate;
++    }
++
++    return g_present_frame_ms;
++}
++
++static void overlay_push_frame_sample(void)
++{
++    double value;
++
++    if (g_stats_valid && g_stats.frame_time_us > 0) {
++        value = g_stats.frame_time_us / 100.0;
++    } else {
++        value = g_present_frame_ms * 10.0;
++    }
++
++    xgrid_graph_push(&g_frame_graph, overlay_clamp_sample(value));
++}
++
++static void overlay_diagnostics_text(char *text, size_t size, int detail)
+ {
+     const XGridCoreStatsEx *stats = &g_stats;
+ 
+@@ -161,11 +245,7 @@ static void overlay_diagnostics_text(char *text, size_t size)
+         return;
+     }
+ 
+-    double guest_frame_ms = stats->frame_time_us > 0
+-                                ? stats->frame_time_us / 1000.0
+-                                : (stats->frame_rate > 0
+-                                       ? 1000.0 / stats->frame_rate
+-                                       : 0.0);
++    double guest_frame_ms = overlay_guest_frame_ms();
+     char refresh[16];
+     if (stats->display_hz > 0) {
+         snprintf(refresh, sizeof(refresh), "%u Hz", stats->display_hz);
+@@ -173,29 +253,49 @@ static void overlay_diagnostics_text(char *text, size_t size)
+         snprintf(refresh, sizeof(refresh), "unknown");
+     }
+ 
+-    snprintf(text, size,
+-             "Diagnostics  %u fps  %.1f ms\n"
+-             "Output  %.1f fps  %.2f ms  late %u\n"
+-             "Guest  p95 %.1f  p99 %.1f  low %u\n"
+-             "Display  %s  %s  %s\n"
+-             "Draws  %u  VRAM %u MB  %s\n"
+-             "Audio  %s  %u Hz  %u queued  %llu under\n"
+-             "Work  tex %u  surf %u/%u  s2t %u/%u  shader %u/%u\n"
+-             "Frames  %llu",
+-             stats->frame_rate, guest_frame_ms,
+-             g_present_fps, g_present_frame_ms, stats->present_late_count,
+-             stats->frame_time_p95_us / 1000.0,
+-             stats->frame_time_p99_us / 1000.0, stats->one_percent_low_fps,
+-             refresh, overlay_present_name(stats->present_mode),
+-             overlay_hdr_name(stats->hdr_mode), stats->draw_calls,
+-             stats->vram_bytes / (1024u * 1024u), overlay_renderer_name(),
+-             overlay_audio_name(stats->audio_mode), stats->audio_frequency,
+-             stats->audio_padding_frames,
+-             (unsigned long long)stats->audio_underruns,
+-             stats->texture_uploads, stats->surface_downloads,
+-             stats->surface_uploads, stats->surface_to_texture,
+-             stats->surface_to_texture_fallbacks, stats->shader_generations,
+-             stats->pipeline_binds, (unsigned long long)stats->frame_count);
++    char host[48] = "";
++    if (g_host_usage.valid) {
++        snprintf(host, sizeof(host), "  host %u%% cpu",
++                 g_host_usage.cpu_percent);
++    }
++
++    if (detail == 0) {
++        snprintf(text, size,
++                 "Diagnostics  %u fps  %.1f ms%s\n"
++                 "Frames  %llu  late %u\n"
++                 "Audio  %s  %llu under",
++                 stats->frame_rate, guest_frame_ms, host,
++                 (unsigned long long)stats->frame_count,
++                 stats->present_late_count,
++                 overlay_audio_name(stats->audio_mode),
++                 (unsigned long long)stats->audio_underruns);
++        return;
++    }
++
++    snprintf(
++        text, size,
++        "Diagnostics  %u fps  %.1f ms\n"
++        "Output  %.1f fps  %.2f ms  late %u\n"
++        "Guest  p95 %.1f  p99 %.1f  low %u\n"
++        "Display  %s  %s  %s\n"
++        "Draws  %u  VRAM %u MB  %s\n"
++        "Audio  %s  %u Hz  %u queued  %llu under\n"
++        "Work  tex %u  surf %u/%u  s2t %u/%u  shader %u/%u\n"
++        "Host  %u%% cpu  %u threads\n"
++        "Frames  %llu",
++        stats->frame_rate, guest_frame_ms, g_present_fps, g_present_frame_ms,
++        stats->present_late_count, stats->frame_time_p95_us / 1000.0,
++        stats->frame_time_p99_us / 1000.0, stats->one_percent_low_fps, refresh,
++        overlay_present_name(stats->present_mode),
++        overlay_hdr_name(stats->hdr_mode), stats->draw_calls,
++        stats->vram_bytes / (1024u * 1024u), overlay_renderer_name(),
++        overlay_audio_name(stats->audio_mode), stats->audio_frequency,
++        stats->audio_padding_frames, (unsigned long long)stats->audio_underruns,
++        stats->texture_uploads, stats->surface_downloads,
++        stats->surface_uploads, stats->surface_to_texture,
++        stats->surface_to_texture_fallbacks, stats->shader_generations,
++        stats->pipeline_binds, g_host_usage.cpu_percent,
++        g_host_usage.thread_count, (unsigned long long)stats->frame_count);
+ }
+ 
+ static void overlay_fps_text(char *text, size_t size)
+@@ -216,11 +316,6 @@ static int overlay_line_count(const char *text)
+     return lines;
+ }
+ 
+-static int overlay_max(int a, int b)
+-{
+-    return a > b ? a : b;
+-}
+-
+ static int overlay_text_width(const char *text)
+ {
+     int widest = 0;
+@@ -262,54 +357,201 @@ static void overlay_draw_glyph(uint8_t *pixels, int width, int x, int y,
+             if ((bits & (1u << (XEMU_OVERLAY_FONT_WIDTH - 1 - col))) == 0) {
+                 continue;
+             }
+-            overlay_fill(pixels, width, x + col * scale, y + row * scale,
+-                         scale, scale, 255, 255, 255, 255);
++            overlay_fill(pixels, width, x + col * scale, y + row * scale, scale,
++                         scale, 255, 255, 255, 255);
+         }
+     }
+ }
+ 
+-static void overlay_rasterise(const char *text, int scale)
++static void overlay_draw_text(uint8_t *pixels, int width, int x, int y,
++                              int scale, const char *text)
+ {
+-    int padding = XEMU_OVERLAY_PADDING * scale;
+     int glyph_w = XEMU_OVERLAY_FONT_WIDTH * scale;
++    int cursor = x;
++
++    for (const char *p = text; *p != '\0'; p++) {
++        unsigned char ch = (unsigned char)*p;
++
++        if (ch >= 32 && ch < 128) {
++            overlay_draw_glyph(pixels, width, cursor, y, scale, ch);
++        }
++        cursor += glyph_w;
++    }
++}
++
++static void overlay_draw_graph(uint8_t *pixels, int width, int x, int y,
++                               int graph_width, int graph_height,
++                               const XGridGraph *graph, uint16_t floor,
++                               uint16_t guide, int scale, uint8_t r, uint8_t g,
++                               uint8_t b)
++{
++    uint32_t count = xgrid_graph_count(graph);
++    uint16_t maximum = xgrid_graph_max(graph);
++
++    if (maximum < floor) {
++        maximum = floor;
++    }
++    if (maximum == 0) {
++        maximum = 1;
++    }
++
++    if (graph_width < 2 || graph_height < 2 * scale) {
++        return;
++    }
++
++    overlay_fill(pixels, width, x, y, graph_width, graph_height, 20, 22, 26,
++                 255);
++    overlay_fill(pixels, width, x, y, graph_width, scale, 80, 84, 92, 255);
++    overlay_fill(pixels, width, x, y + graph_height - scale, graph_width, scale,
++                 80, 84, 92, 255);
++    overlay_fill(pixels, width, x, y, scale, graph_height, 80, 84, 92, 255);
++    overlay_fill(pixels, width, x + graph_width - scale, y, scale, graph_height,
++                 80, 84, 92, 255);
++
++    if (guide > 0 && guide < maximum) {
++        int guide_y =
++            y + graph_height - scale -
++            (int)((int64_t)guide * (graph_height - 2 * scale) / maximum);
++        for (int dotted = 0; dotted < graph_width; dotted += 4 * scale) {
++            overlay_fill(pixels, width, x + dotted, guide_y,
++                         overlay_max(1, scale), overlay_max(1, scale), 90, 96,
++                         110, 255);
++        }
++    }
++
++    if (count < 2) {
++        return;
++    }
++
++    int previous = -1;
++    for (int column = 0; column < graph_width; column++) {
++        uint32_t index =
++            (uint32_t)((int64_t)column * (count - 1) / (graph_width - 1));
++        uint16_t value = xgrid_graph_at(graph, index);
++        int sample_y =
++            y + graph_height - scale -
++            (int)((int64_t)value * (graph_height - 2 * scale) / maximum);
++        sample_y =
++            overlay_clamp(sample_y, y + scale, y + graph_height - scale - 1);
++
++        if (previous < 0) {
++            previous = sample_y;
++        }
++
++        int top = previous < sample_y ? previous : sample_y;
++        int bottom = previous < sample_y ? sample_y : previous;
++        overlay_fill(pixels, width, x + column, top, 1,
++                     overlay_max(1, bottom - top + 1), r, g, b, 255);
++        previous = sample_y;
++    }
++}
++
++static int overlay_graph_count(int detail)
++{
++    if (detail <= 0) {
++        return 0;
++    }
++    return detail >= 2 ? 2 : 1;
++}
++
++static void overlay_text_metrics(const char *text, int scale, int detail,
++                                 int *width, int *height)
++{
++    int padding = XEMU_OVERLAY_PADDING * scale;
+     int glyph_h = XEMU_OVERLAY_FONT_HEIGHT * scale;
+     int line_step = glyph_h + XEMU_OVERLAY_LINE_GAP * scale;
+     int lines = overlay_line_count(text);
+-    int width = overlay_text_width(text) * glyph_w + padding * 2;
+-    int height = lines * line_step - XEMU_OVERLAY_LINE_GAP * scale +
+-                 padding * 2;
++    int content_width =
++        overlay_text_width(text) * XEMU_OVERLAY_FONT_WIDTH * scale;
++    int graphs = overlay_graph_count(detail);
++
++    if (graphs > 0) {
++        content_width =
++            overlay_max(content_width, XEMU_OVERLAY_GRAPH_MIN_WIDTH * scale);
++    }
++
++    *width = content_width + padding * 2;
++    *height = padding * 2 + lines * line_step - XEMU_OVERLAY_LINE_GAP * scale;
++    if (graphs > 0) {
++        int graph_height = XEMU_OVERLAY_GRAPH_HEIGHT * scale;
++        int label_height = glyph_h + XEMU_OVERLAY_LINE_GAP * scale;
++        *height += graphs * (XEMU_OVERLAY_GRAPH_GAP * scale + label_height +
++                             graph_height);
++    }
++}
++
++static void overlay_rasterise(const char *text, const OverlayStyle *style)
++{
++    int scale = style->scale;
++    int padding = XEMU_OVERLAY_PADDING * scale;
++    int glyph_h = XEMU_OVERLAY_FONT_HEIGHT * scale;
++    int line_step = glyph_h + XEMU_OVERLAY_LINE_GAP * scale;
++    int lines = overlay_line_count(text);
++    int width;
++    int height;
++
++    overlay_text_metrics(text, scale, style->detail, &width, &height);
+ 
+     if (width != g_pixels_width || height != g_pixels_height ||
+         g_pixels == NULL) {
+         g_free(g_pixels);
+-        g_pixels = static_cast<uint8_t *>(
+-            g_malloc0((size_t)width * height * 4));
++        g_pixels =
++            static_cast<uint8_t *>(g_malloc0((size_t)width * height * 4));
+         g_pixels_width = width;
+         g_pixels_height = height;
+     }
+ 
+-    overlay_fill(g_pixels, width, 0, 0, width, height, 0, 0, 0, 190);
++    uint8_t alpha = (uint8_t)overlay_clamp(style->opacity * 255 / 100, 0, 255);
++    overlay_fill(g_pixels, width, 0, 0, width, height, 0, 0, 0, alpha);
+ 
+     int line = 0;
+     const char *cursor = text;
+     while (cursor != NULL) {
+         const char *end = strchr(cursor, '\n');
+         int length = end != NULL ? (int)(end - cursor) : (int)strlen(cursor);
+-        int x = padding;
+-        int y = padding + line * line_step;
++        char line_text[512];
++        int available = (int)sizeof(line_text) - 1;
++        int copied = length < available ? length : available;
+ 
+-        for (int i = 0; i < length; i++) {
+-            unsigned char ch = (unsigned char)cursor[i];
+-            if (ch >= 32 && ch < 128) {
+-                overlay_draw_glyph(g_pixels, width, x, y, scale, ch);
+-            }
+-            x += glyph_w;
+-        }
++        memcpy(line_text, cursor, (size_t)copied);
++        line_text[copied] = '\0';
++        overlay_draw_text(g_pixels, width, padding, padding + line * line_step,
++                          scale, line_text);
+ 
+         line++;
+         cursor = end != NULL ? end + 1 : NULL;
+     }
+ 
++    int graphs = overlay_graph_count(style->detail);
++    int y = padding + lines * line_step - XEMU_OVERLAY_LINE_GAP * scale;
++    int graph_width = width - padding * 2;
++    int graph_height = XEMU_OVERLAY_GRAPH_HEIGHT * scale;
++
++    if (graphs >= 1) {
++        char label[64];
++        y += XEMU_OVERLAY_GRAPH_GAP * scale;
++        snprintf(label, sizeof(label), "Guest frame time  %.1f ms",
++                 overlay_guest_frame_ms());
++        overlay_draw_text(g_pixels, width, padding, y, scale, label);
++        y += glyph_h + XEMU_OVERLAY_LINE_GAP * scale;
++        overlay_draw_graph(g_pixels, width, padding, y, graph_width,
++                           graph_height, &g_frame_graph, 200, 166, scale, 255,
++                           198, 92);
++        y += graph_height;
++    }
++
++    if (graphs >= 2) {
++        char label[64];
++        y += XEMU_OVERLAY_GRAPH_GAP * scale;
++        snprintf(label, sizeof(label), "Output frame rate  %.1f fps",
++                 g_present_fps);
++        overlay_draw_text(g_pixels, width, padding, y, scale, label);
++        y += glyph_h + XEMU_OVERLAY_LINE_GAP * scale;
++        overlay_draw_graph(g_pixels, width, padding, y, graph_width,
++                           graph_height, &g_fps_graph, 600, 600, scale, 96, 196,
++                           255);
++    }
++
+     g_serial++;
+ }
+ 
+@@ -327,6 +569,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     overlay_count_present(now);
+ 
+     if (!fps && !diagnostics) {
++        g_overlay_visible = false;
+         return false;
+     }
+ 
+@@ -334,44 +577,84 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         return false;
+     }
+ 
+-    int scale = overlay_scale(surface_height);
++    bool overlay_shown = g_overlay_visible;
++    g_overlay_visible = true;
++
++    overlay_sample_stats(now);
++    overlay_sample_host(now);
++    overlay_push_frame_sample();
++
++    XGridPresentOverlayOptions options;
++    xgrid_present_overlay_options(&options);
++
++    OverlayStyle style;
++    style.scale =
++        options.scale > 0 ? options.scale : overlay_scale(surface_height);
++    style.opacity = overlay_clamp(options.opacity, 20, 100);
++    style.detail = overlay_clamp(options.detail, 0, 2);
++    if (!diagnostics && style.detail < 2) {
++        /* The one-line frame-rate overlay stays compact unless Detail is Full.
++         */
++        style.detail = 0;
++    }
++
+     char text[2048];
+ 
+     if (diagnostics) {
+-        overlay_sample_stats(now);
+-        overlay_diagnostics_text(text, sizeof(text));
++        overlay_diagnostics_text(text, sizeof(text), style.detail);
+     } else {
+         overlay_fps_text(text, sizeof(text));
+     }
+ 
++    int unscaled_width;
++    int unscaled_height;
++    overlay_text_metrics(text, 1, style.detail, &unscaled_width,
++                         &unscaled_height);
++    int margin = overlay_clamp(options.margin, 0, 96);
++
+     /*
+      * A narrow window must not clip the panel. Reduce the glyph scale until
+      * the panel fits, down to the native 8x16 font.
+      */
+-    int columns = overlay_text_width(text);
+-    int unscaled_width =
+-        columns * XEMU_OVERLAY_FONT_WIDTH + 2 * XEMU_OVERLAY_PADDING;
+-    while (scale > 1 &&
+-           unscaled_width * scale > surface_width - 2 * XEMU_OVERLAY_MARGIN) {
+-        scale--;
++    while (style.scale > 1 &&
++           (unscaled_width * style.scale > surface_width - 2 * margin ||
++            unscaled_height * style.scale > surface_height - 2 * margin)) {
++        style.scale--;
+     }
+ 
++    bool style_changed = style.scale != g_last_style.scale ||
++                         style.opacity != g_last_style.opacity ||
++                         style.detail != g_last_style.detail;
++    bool due = g_pixels == NULL || g_last_render_us == 0 || !overlay_shown ||
++               now - g_last_render_us >= (int64_t)options.interval_ms * 1000;
++    bool changed = strcmp(g_last_text, text) != 0;
++
+     /*
+-     * Rebuild only when the content or the scale changed. The serial drives
+-     * the presenter's texture upload, so an unchanged panel is free.
++     * Rebuild only when the panel is due and the content or style changed.
++     * The serial drives the presenter's texture upload, so an unchanged panel
++     * is free.
+      */
+-    if (strcmp(g_last_text, text) != 0 || g_last_scale != scale ||
+-        g_pixels == NULL) {
+-        overlay_rasterise(text, scale);
++    if (g_pixels == NULL || style_changed || (due && changed)) {
++        overlay_rasterise(text, &style);
+         snprintf(g_last_text, sizeof(g_last_text), "%s", text);
+-        g_last_scale = scale;
++        g_last_style = style;
++        g_last_render_us = now;
++    }
++
++    int x = margin;
++    int y = margin;
++    if (options.position == 1 || options.position == 3) {
++        x = surface_width - g_pixels_width - margin;
++    }
++    if (options.position == 2 || options.position == 3) {
++        y = surface_height - g_pixels_height - margin;
+     }
+ 
+     frame->pixels = g_pixels;
+     frame->width = g_pixels_width;
+     frame->height = g_pixels_height;
+-    frame->x = XEMU_OVERLAY_MARGIN;
+-    frame->y = XEMU_OVERLAY_MARGIN;
++    frame->x = x < 0 ? 0 : x;
++    frame->y = y < 0 ? 0 : y;
+     frame->serial = g_serial;
+     return true;
+ }
+@@ -383,11 +666,17 @@ void xemu_overlay_shutdown(void)
+     g_pixels_width = 0;
+     g_pixels_height = 0;
+     g_last_text[0] = '\0';
+-    g_last_scale = 0;
++    memset(&g_last_style, 0, sizeof(g_last_style));
++    g_last_render_us = 0;
++    g_overlay_visible = false;
+     g_stats_valid = false;
+     g_last_present_us = 0;
+     g_fps_window_us = 0;
+     g_fps_frames = 0;
+     g_present_fps = 0.0;
+     g_present_frame_ms = 0.0;
++    memset(&g_host_usage, 0, sizeof(g_host_usage));
++    g_host_sample_us = 0;
++    xgrid_graph_reset(&g_frame_graph);
++    xgrid_graph_reset(&g_fps_graph);
+ }

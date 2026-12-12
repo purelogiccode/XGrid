@@ -70,6 +70,24 @@ public sealed class EmulatorSettings
     /// </summary>
     public bool ShowDiagnosticOverlay { get; set; }
 
+    /// <summary>The overlay corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</summary>
+    public int OverlayPosition { get; set; }
+
+    /// <summary>The overlay glyph scale: 0 automatic, 1 to 4 fixed.</summary>
+    public int OverlayScale { get; set; }
+
+    /// <summary>The overlay panel background opacity, 20 to 100 percent.</summary>
+    public int OverlayOpacity { get; set; } = 75;
+
+    /// <summary>The overlay detail level: 0 compact, 1 standard graphs, 2 every graph.</summary>
+    public int OverlayDetail { get; set; } = 1;
+
+    /// <summary>The minimum overlay update interval in milliseconds, 100 to 2000.</summary>
+    public int OverlayUpdateMilliseconds { get; set; } = 250;
+
+    /// <summary>The overlay distance from the picture edge in pixels, 0 to 96.</summary>
+    public int OverlayMargin { get; set; } = 12;
+
     /// <summary>
     /// Gets or sets a value indicating whether the core process runs at high
     /// priority. The shell applies this on Windows; an unsupported or denied
@@ -363,6 +381,12 @@ public sealed class EmulatorSettings
             XemuCorePath = XemuCorePath,
             ShowFpsOverlay = ShowFpsOverlay,
             ShowDiagnosticOverlay = ShowDiagnosticOverlay,
+            OverlayPosition = OverlayPosition,
+            OverlayScale = OverlayScale,
+            OverlayOpacity = OverlayOpacity,
+            OverlayDetail = OverlayDetail,
+            OverlayUpdateMilliseconds = OverlayUpdateMilliseconds,
+            OverlayMargin = OverlayMargin,
             HighPriorityCore = HighPriorityCore,
             PowerOnAtStartup = PowerOnAtStartup,
             StayOpenAfterPowerOff = StayOpenAfterPowerOff,
@@ -450,6 +474,12 @@ public sealed class EmulatorSettings
             0,
             MaxAutoSaveIntervalMinutes);
         Filter = XemuPresentationFilter.Normalize(Filter);
+        OverlayPosition = Math.Clamp(OverlayPosition, 0, 3);
+        OverlayScale = Math.Clamp(OverlayScale, 0, 4);
+        OverlayOpacity = Math.Clamp(OverlayOpacity, 20, 100);
+        OverlayDetail = Math.Clamp(OverlayDetail, 0, 2);
+        OverlayUpdateMilliseconds = Math.Clamp(OverlayUpdateMilliseconds, 100, 2000);
+        OverlayMargin = Math.Clamp(OverlayMargin, 0, 96);
         MemoryCards = NormalizeMemoryCards(MemoryCards);
         Input = NullSafe.Value(Input, new InputSettings());
         Graphics = NullSafe.Value(Graphics, new GraphicsSettings());

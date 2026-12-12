@@ -7,12 +7,18 @@ resolution, presentation pacing and host storage.
 
 ## Start with the Activity page
 
-Open **Activity** while the console runs. The core publishes the present rate,
-average frame time, guest flip rate, guest frame-time p95/p99 and 1% low,
-present lateness, the monitor refresh rate, the active Vulkan presentation and
-HDR modes, draw calls, cache counters, VRAM, the renderer and audio counters
-through the `STATS` command; the shell displays them there. The core no longer
-draws an overlay over the picture.
+Open **Activity** while the console runs. The header carries two live lines:
+
+- **Core statistics** from the core's `STATS` command: present rate, average
+  frame time, guest flip rate, guest frame-time p95/p99 and 1% low, present
+  lateness, the monitor refresh rate, the active Vulkan presentation and HDR
+  modes, draw calls, cache counters, VRAM, the renderer and audio counters.
+- **Host load** sampled by the shell once a second: whole-host CPU, the shell
+  process CPU share, its thread count and working set.
+
+The same counters are in the core-drawn diagnostics overlay, including a
+frame-time graph and, at Full detail, a frame-rate graph. The overlay is a core
+feature; it adds no frame copy. See [Display and filters](display.md).
 
 - A steady guest rate with low frame time means the host is keeping up.
 - A guest rate below the title's target with high frame time means the renderer
@@ -68,7 +74,12 @@ session recreates it.
 The shell keeps the whole `shader-cache/` tree under 2 GiB. When it grows past
 that budget, the oldest files are removed until the cache reaches 80%, so a
 large library cannot fill the data folder. **Settings → Graphics** shows the
-current size and a **Clear cache** button.
+current size and a **Clear cache** button. **Game info** shows the selected
+title's file count, size and last use, and **Clear this title** removes only
+that title. **Game info** shows the selected
+title's file count, size and last use, and **Clear this title** removes only that
+title; the global budget and trim are unchanged. Expanding the cache panel reads
+the folder only, never the game image.
 
 ## Internal resolution
 

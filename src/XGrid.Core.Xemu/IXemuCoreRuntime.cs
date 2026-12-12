@@ -158,6 +158,19 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetDiagnosticOverlay(bool enabled);
 
     /// <summary>
+    /// Changes the core-drawn overlay position, scale, opacity, detail, update
+    /// interval and margin while the machine runs. Returns false when this
+    /// hosting mode cannot change them live.
+    /// </summary>
+    /// <param name="position">Corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</param>
+    /// <param name="scale">Glyph scale: 0 automatic, 1 to 4 fixed.</param>
+    /// <param name="opacity">Background opacity, 20 to 100 percent.</param>
+    /// <param name="detail">Detail: 0 compact, 1 standard, 2 full.</param>
+    /// <param name="intervalMs">Minimum update interval, 100 to 2000 ms.</param>
+    /// <param name="margin">Distance from the picture edge, 0 to 96 pixels.</param>
+    bool TrySetOverlayOptions(int position, int scale, int opacity, int detail, int intervalMs, int margin);
+
+    /// <summary>
     /// Caps presented frames per second (0 is unlimited). Returns false when
     /// this hosting mode cannot change the limit while the machine runs.
     /// </summary>

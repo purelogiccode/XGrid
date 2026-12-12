@@ -136,7 +136,7 @@ public sealed class PatchItem : ObservableObject
             _settingEnabled = false;
             if (!stored)
             {
-                _shell.AddLog(LogLevel.Warning, "Could not save the patch toggle: " + problem, reportBug: false);
+                _shell.AddLog(LogLevel.Warning, "Could not save the patch toggle: " + problem, reportBug: false, category: LogCategory.Patches);
                 _shell.ShowToast("Could not save the patch toggle.");
                 OnPropertyChanged();
                 return;

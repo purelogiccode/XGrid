@@ -308,6 +308,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         return _presentation.TrySetDiagnosticOverlay(enabled);
     }
 
+    /// <summary>Changes the core-drawn overlay style while the machine runs.</summary>
+    public bool TrySetOverlayOptions(int position, int scale, int opacity, int detail, int intervalMs, int margin)
+    {
+        return _presentation.TrySetOverlayOptions(position, scale, opacity, detail, intervalMs, margin);
+    }
+
     /// <inheritdoc />
     public bool TrySetFrameRateLimit(int fps)
     {
@@ -632,6 +638,18 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         startInfo.Environment["XGRID_FPS_OVERLAY"] = _settings.FpsOverlay ? "1" : "0";
         startInfo.Environment["XGRID_DIAGNOSTIC_OVERLAY"] =
             _settings.DiagnosticOverlay ? "1" : "0";
+        startInfo.Environment["XGRID_OVERLAY_POSITION"] =
+            _settings.OverlayPosition.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        startInfo.Environment["XGRID_OVERLAY_SCALE"] =
+            _settings.OverlayScale.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        startInfo.Environment["XGRID_OVERLAY_OPACITY"] =
+            _settings.OverlayOpacity.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        startInfo.Environment["XGRID_OVERLAY_DETAIL"] =
+            _settings.OverlayDetail.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        startInfo.Environment["XGRID_OVERLAY_INTERVAL"] =
+            _settings.OverlayUpdateMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        startInfo.Environment["XGRID_OVERLAY_MARGIN"] =
+            _settings.OverlayMargin.ToString(System.Globalization.CultureInfo.InvariantCulture);
         startInfo.Environment["XGRID_FPS_LIMIT"] =
             _settings.FrameRateLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         startInfo.Environment["XGRID_FRAME_SKIP"] = _settings.FrameSkip ? "1" : "0";

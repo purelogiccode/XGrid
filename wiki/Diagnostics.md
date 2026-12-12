@@ -10,11 +10,15 @@ service. The **Activity** page shows the same events in the app.
 core start/stop and failures. While a machine runs, the header also shows the
 guest title ID, flip rate, frame time, flips, draw calls, emulated VRAM, the
 monitor refresh rate and the active Vulkan presentation/HDR mode from the core's
-profiling state. The log is selectable: drag
-over lines and press `Ctrl+C`, or use **Copy** for every visible line and
-**Select all**. The view follows the newest line while **Auto-scroll** is on.
-The log dock shows the newest lines while you play and is selectable in the same
-way.
+profiling state. A second line shows whole-host CPU, the shell process CPU share,
+its thread count and working set. **Severity** and **category** filters narrow
+the list. **Copy selected** copies only the selected lines, **Copy all** copies
+every visible line, **Open log folder** opens the rolling logs and **Export
+diagnostics** writes a shareable text bundle with host identity, the live core
+snapshot and the activity log. The log is selectable: drag over lines and press
+`Ctrl+C`, or use **Select all**. The view follows the newest line while
+**Auto-scroll** is on. The log dock shows the newest lines while you play and is
+selectable in the same way.
 
 ## Log files
 

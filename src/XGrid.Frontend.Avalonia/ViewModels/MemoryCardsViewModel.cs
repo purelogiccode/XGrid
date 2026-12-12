@@ -925,7 +925,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
     private void Report(string message, bool error)
     {
-        Shell.AddLog(error ? LogLevel.Error : LogLevel.Info, message);
+        Shell.AddLog(error ? LogLevel.Error : LogLevel.Info, message, category: LogCategory.MemoryCards);
         Shell.ShowToast(message);
     }
 }

@@ -144,6 +144,11 @@ typedef enum XGridCommandId {
     /** args: integer scale, overscan. */
     XGRID_CMD_PRESENT_GEOMETRY = 106,
     /**
+     * args[0]: XGridOverlayOption; args[1]: value. Changes one core-drawn
+     * overlay option live. CONFIG SET accepts the same keys for bulk use.
+     */
+    XGRID_CMD_PRESENT_OVERLAY = 107,
+    /**
      * args[0]: 0 returns the active host backend name, 1 selects a backend
      * (text), 2 selects a device (text), 3 reopens the output endpoint.
      * Value 1 means the request is stored for the next launch because the

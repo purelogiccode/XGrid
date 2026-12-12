@@ -346,7 +346,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                     ? Localizer.Format(key, scanned.Count)
                     : Localizer.Format(key, scanned.Count, folders.Length);
             }
-            Shell.AddLog(LogLevel.Info, "Library scan: " + StatusText);
+            Shell.AddLog(LogLevel.Info, "Library scan: " + StatusText, category: LogCategory.Library);
             _cache.Save(folders, coverDirectory, chihiroCoverDirectory, matchOptions, scanned);
             _ = ResolveOnlineCoversAsync(scanned, generation, cts.Token);
         }
@@ -359,7 +359,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                                               or NotSupportedException)
         {
             StatusText = Localizer.Format("ui.scan_failed", exception.Message);
-            Shell.AddLog(LogLevel.Error, StatusText);
+            Shell.AddLog(LogLevel.Error, StatusText, category: LogCategory.Library);
         }
         finally
         {
@@ -469,7 +469,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             return;
         }
 
-        var window = new GameInfoWindow(item);
+        var window = new GameInfoWindow(item, Shell);
         await window.ShowDialog(owner).ConfigureAwait(true);
     }
 
@@ -899,7 +899,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                                               or NotSupportedException
                                               or ObjectDisposedException)
         {
-            Shell.AddLog(LogLevel.Warning, "Cover resolution failed; local covers remain available: " + exception.Message);
+            Shell.AddLog(LogLevel.Warning, "Cover resolution failed; local covers remain available: " + exception.Message, category: LogCategory.Library);
             CoverStatusText = Localizer.Translate("ui.online_covers_unavailable");
         }
         finally
@@ -1343,14 +1343,14 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             item.SetCustomCoverPath(target);
             SaveLibraryStateFile();
             Shell.ShowToast("Custom cover imported. The game image was not modified.");
-            Shell.AddLog(LogLevel.Info, "Custom cover imported for " + item.Title + ": " + target);
+            Shell.AddLog(LogLevel.Info, "Custom cover imported for " + item.Title + ": " + target, category: LogCategory.Library);
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
                                               or ArgumentException
                                               or NotSupportedException)
         {
-            Shell.AddLog(LogLevel.Warning, "Could not import the cover: " + exception.Message);
+            Shell.AddLog(LogLevel.Warning, "Could not import the cover: " + exception.Message, category: LogCategory.Library);
             Shell.ShowToast(exception.Message);
         }
     }
@@ -1535,7 +1535,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                                               or System.ComponentModel.Win32Exception)
         {
             Shell.ShowToast("Could not open the game folder.");
-            Shell.AddLog(LogLevel.Warning, "Could not open the game folder: " + exception.Message);
+            Shell.AddLog(LogLevel.Warning, "Could not open the game folder: " + exception.Message, category: LogCategory.Library);
         }
     }
 
@@ -1957,7 +1957,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
         if (freed > 0)
         {
-            Shell.AddLog(LogLevel.Info, "Cleared " + freed + " bytes of shader cache for " + item.Title);
+            Shell.AddLog(LogLevel.Info, "Cleared " + freed + " bytes of shader cache for " + item.Title, category: LogCategory.Display);
         }
     }
 
@@ -1981,7 +1981,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 ? ShortcutService.CreateStartMenuShortcut(item.Title, item.Path, fullscreen: true)
                 : ShortcutService.CreateDesktopShortcut(item.Title, item.Path, fullscreen: true);
             Shell.ShowToast("Shortcut created: " + path);
-            Shell.AddLog(LogLevel.Info, "Created shortcut: " + path);
+            Shell.AddLog(LogLevel.Info, "Created shortcut: " + path, category: LogCategory.Library);
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -1991,7 +1991,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                                               or System.Reflection.TargetInvocationException
                                               or System.Runtime.InteropServices.COMException)
         {
-            Shell.AddLog(LogLevel.Warning, "Could not create the shortcut: " + exception.Message);
+            Shell.AddLog(LogLevel.Warning, "Could not create the shortcut: " + exception.Message, category: LogCategory.Library);
             Shell.ShowToast(exception.Message);
         }
     }
@@ -2072,7 +2072,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         _libraryState.Save();
         if (_libraryState.LastSaveProblem is { } problem)
         {
-            Shell.AddLog(LogLevel.Warning, "Could not save the library state: " + problem);
+            Shell.AddLog(LogLevel.Warning, "Could not save the library state: " + problem, category: LogCategory.Library);
         }
     }
 
@@ -2084,7 +2084,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         }
 
         _stateProblemLogged = true;
-        Shell.AddLog(LogLevel.Warning, _libraryState.LastLoadProblem, reportBug: false);
+        Shell.AddLog(LogLevel.Warning, _libraryState.LastLoadProblem, reportBug: false, category: LogCategory.Library);
     }
 
     private void RebuildCollectionChoices(string? selectId = null)

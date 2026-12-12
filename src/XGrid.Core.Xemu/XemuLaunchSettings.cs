@@ -395,6 +395,24 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets a value indicating whether the core draws the diagnostics overlay.</summary>
     public bool DiagnosticOverlay { get; init; }
 
+    /// <summary>Gets the overlay corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</summary>
+    public int OverlayPosition { get; init; }
+
+    /// <summary>Gets the overlay glyph scale: 0 automatic, 1 to 4 fixed.</summary>
+    public int OverlayScale { get; init; }
+
+    /// <summary>Gets the overlay background opacity, 20 to 100 percent.</summary>
+    public int OverlayOpacity { get; init; } = 75;
+
+    /// <summary>Gets the overlay detail level: 0 compact, 1 standard, 2 full.</summary>
+    public int OverlayDetail { get; init; } = 1;
+
+    /// <summary>Gets the minimum overlay update interval in milliseconds.</summary>
+    public int OverlayUpdateMilliseconds { get; init; } = 250;
+
+    /// <summary>Gets the overlay margin from the picture edge in pixels.</summary>
+    public int OverlayMargin { get; init; } = 12;
+
     /// <summary>
     /// Gets a value indicating whether the core process should run at high
     /// priority. The shell applies this on Windows and leaves the default
@@ -709,6 +727,36 @@ public sealed record XemuLaunchSettings
         if (FrameRateLimit is < 0 or > 1000)
         {
             errors.Add($"The frame-rate limit must be 0 (unlimited) or 1 to 1000, not {FrameRateLimit}.");
+        }
+
+        if (OverlayPosition is < 0 or > 3)
+        {
+            errors.Add($"The overlay corner must be 0 to 3, not {OverlayPosition}.");
+        }
+
+        if (OverlayScale is < 0 or > 4)
+        {
+            errors.Add($"The overlay scale must be 0 (automatic) or 1 to 4, not {OverlayScale}.");
+        }
+
+        if (OverlayOpacity is < 20 or > 100)
+        {
+            errors.Add($"The overlay opacity must be 20 to 100 percent, not {OverlayOpacity}.");
+        }
+
+        if (OverlayDetail is < 0 or > 2)
+        {
+            errors.Add($"The overlay detail must be 0, 1 or 2, not {OverlayDetail}.");
+        }
+
+        if (OverlayUpdateMilliseconds is < 100 or > 2000)
+        {
+            errors.Add($"The overlay update interval must be 100 to 2000 ms, not {OverlayUpdateMilliseconds}.");
+        }
+
+        if (OverlayMargin is < 0 or > 96)
+        {
+            errors.Add($"The overlay margin must be 0 to 96 pixels, not {OverlayMargin}.");
         }
 
         if (string.Equals(AudioBackend, AudioBackends.Wav, StringComparison.Ordinal)

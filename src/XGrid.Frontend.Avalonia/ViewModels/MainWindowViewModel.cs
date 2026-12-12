@@ -95,6 +95,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _diagnosticsPollAttempts;
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
         new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
+    private readonly HostLoadSampler _hostLoadSampler = new();
+    private int _hostLoadTicks;
     private string _activeCorePath = string.Empty;
     private string _activeCoreVersion = string.Empty;
     private string _activeCoreBuild = string.Empty;
@@ -103,6 +105,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private uint _lastTitleId;
     private bool _safeModeActive;
     private bool _windowReady;
+    private bool _overlayLiveWarningShown;
     private string? _lastScreenshotNotificationPath;
     private long _lastScreenshotNotificationTicks;
     private DateTime _previewScreenshotRequestedUtc = DateTime.MinValue;
@@ -163,6 +166,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _coreStatsText = string.Empty;
+
+    [ObservableProperty]
+    private string _hostLoadText = string.Empty;
 
     [ObservableProperty]
     private int _selectedSaveSlot = 1;
@@ -340,6 +346,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets all activity log entries (newest last).</summary>
     public ObservableCollection<LogEntry> LogEntries { get; } = [];
 
+    /// <summary>Gets the newest core diagnostics snapshot, or null.</summary>
+    public CoreDiagnostics? LastCoreDiagnostics => _coreDiagnostics;
+
     /// <summary>Gets the dock's selectable plain-text log (newest last).</summary>
     [ObservableProperty]
     private string _logDockText = string.Empty;
@@ -474,6 +483,160 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 ShowToast("The diagnostics overlay takes effect on the next launch for this core.");
             }
+        }
+    }
+
+    /// <summary>Gets or sets the core-drawn overlay corner.</summary>
+    /// <remarks>0 is top-left, 1 top-right, 2 bottom-left and 3 bottom-right.</remarks>
+    public int OverlayPosition
+    {
+        get => Config.OverlayPosition;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 3);
+            if (Config.OverlayPosition == clamped)
+            {
+                return;
+            }
+
+            Config.OverlayPosition = clamped;
+            SaveOverlayOptions();
+            OnPropertyChanged();
+            ApplyOverlayOptions();
+        }
+    }
+
+    /// <summary>Gets or sets the core-drawn overlay glyph scale; 0 is automatic.</summary>
+    public int OverlayScale
+    {
+        get => Config.OverlayScale;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 4);
+            if (Config.OverlayScale == clamped)
+            {
+                return;
+            }
+
+            Config.OverlayScale = clamped;
+            SaveOverlayOptions();
+            OnPropertyChanged();
+            ApplyOverlayOptions();
+        }
+    }
+
+    /// <summary>Gets or sets the core-drawn overlay background opacity percentage.</summary>
+    public int OverlayOpacity
+    {
+        get => Config.OverlayOpacity;
+        set
+        {
+            int clamped = Math.Clamp(value, 20, 100);
+            if (Config.OverlayOpacity == clamped)
+            {
+                return;
+            }
+
+            Config.OverlayOpacity = clamped;
+            SaveOverlayOptions();
+            OnPropertyChanged();
+            ApplyOverlayOptions();
+        }
+    }
+
+    /// <summary>Gets or sets the core-drawn overlay detail level.</summary>
+    /// <remarks>0 is compact, 1 adds the frame-time graph and 2 adds the frame-rate graph.</remarks>
+    public int OverlayDetail
+    {
+        get => Config.OverlayDetail;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 2);
+            if (Config.OverlayDetail == clamped)
+            {
+                return;
+            }
+
+            Config.OverlayDetail = clamped;
+            SaveOverlayOptions();
+            OnPropertyChanged();
+            ApplyOverlayOptions();
+        }
+    }
+
+    /// <summary>Gets or sets the minimum core-drawn overlay update interval in milliseconds.</summary>
+    public int OverlayUpdateMilliseconds
+    {
+        get => Config.OverlayUpdateMilliseconds;
+        set
+        {
+            int clamped = Math.Clamp(value, 100, 2000);
+            if (Config.OverlayUpdateMilliseconds == clamped)
+            {
+                return;
+            }
+
+            Config.OverlayUpdateMilliseconds = clamped;
+            SaveOverlayOptions();
+            OnPropertyChanged();
+            ApplyOverlayOptions();
+        }
+    }
+
+    /// <summary>Gets or sets the core-drawn overlay distance from the picture edge in pixels.</summary>
+    public int OverlayMargin
+    {
+        get => Config.OverlayMargin;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 96);
+            if (Config.OverlayMargin == clamped)
+            {
+                return;
+            }
+
+            Config.OverlayMargin = clamped;
+            SaveOverlayOptions();
+            OnPropertyChanged();
+            ApplyOverlayOptions();
+        }
+    }
+
+    private void SaveOverlayOptions()
+    {
+        try
+        {
+            _settingsStore.Save(Config);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(LogLevel.Warning, "Could not save the overlay settings: " + exception.Message);
+        }
+    }
+
+    private void ApplyOverlayOptions()
+    {
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        if (_core.TrySetOverlayOptions(
+                Config.OverlayPosition,
+                Config.OverlayScale,
+                Config.OverlayOpacity,
+                Config.OverlayDetail,
+                Config.OverlayUpdateMilliseconds,
+                Config.OverlayMargin))
+        {
+            _overlayLiveWarningShown = false;
+            return;
+        }
+
+        if (!_overlayLiveWarningShown)
+        {
+            _overlayLiveWarningShown = true;
+            ShowToast("The overlay style takes effect on the next launch for this core.");
         }
     }
 
@@ -757,7 +920,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     LogLevel.Info,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"Trimmed {freed / 1048576.0:0.0} MB of old shader cache.")));
+                        $"Trimmed {freed / 1048576.0:0.0} MB of old shader cache."),
+                    category: LogCategory.Display));
         });
     }
 
@@ -888,6 +1052,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         RefreshMediaService();
         Library.Dispose();
         Screenshots.Dispose();
+        _hostLoadSampler.Dispose();
         foreach (IHostPadReader? reader in _gamepads)
         {
             reader?.Dispose();
@@ -923,8 +1088,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="reportBug">Whether a warning or error may become a bug report.</param>
     /// <param name="nativeSummary">Optional native core summary attached to the log event.</param>
     /// <param name="nativeStackTrace">Optional native backtrace attached to the log event.</param>
+    /// <param name="category">The source category used by the Activity filter.</param>
     public void AddLog(LogLevel level, string message, bool reportBug = true,
-                       string? nativeSummary = null, string? nativeStackTrace = null)
+                       string? nativeSummary = null, string? nativeStackTrace = null,
+                       LogCategory category = LogCategory.General)
     {
         // The activity page keeps the original text, but the log sinks must
         // not receive line breaks that could forge extra entries (CWE-117).
@@ -958,7 +1125,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 break;
         }
 
-        var entry = new LogEntry(DateTimeOffset.Now, level, message);
+        var entry = new LogEntry(DateTimeOffset.Now, level, message, category);
         LogEntries.Add(entry);
         while (LogEntries.Count > 2000)
         {
@@ -1249,6 +1416,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AddLog(LogLevel.Info, "The diagnostics overlay applies on the next launch for a separate core process.");
         }
 
+        if (IsRunning)
+        {
+            _ = _core.TrySetOverlayOptions(
+                Config.OverlayPosition,
+                Config.OverlayScale,
+                Config.OverlayOpacity,
+                Config.OverlayDetail,
+                Config.OverlayUpdateMilliseconds,
+                Config.OverlayMargin);
+        }
+
         bool audioBackendChanged = !string.Equals(
             previousAudioBackend, Config.Audio.Backend, StringComparison.OrdinalIgnoreCase);
         bool audioDeviceChanged = !string.Equals(
@@ -1321,7 +1499,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             NotifyConfigChanged();
-            AddLog(LogLevel.Info, "Settings saved to " + _settingsStore.FilePath);
+            AddLog(LogLevel.Info, "Settings saved to " + _settingsStore.FilePath, category: LogCategory.Settings);
             ShowToast("Settings saved");
             if (libraryChanged)
             {
@@ -1332,7 +1510,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AddLog(LogLevel.Error, "Could not save settings: " + exception.Message);
+            AddLog(LogLevel.Error, "Could not save settings: " + exception.Message, category: LogCategory.Settings);
             ShowToast("Could not save settings");
             return false;
         }
@@ -1423,7 +1601,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AddLog(LogLevel.Warning, "Could not save the library state: " + exception.Message);
+            AddLog(LogLevel.Warning, "Could not save the library state: " + exception.Message, category: LogCategory.Library);
         }
     }
 
@@ -1443,7 +1621,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AddLog(LogLevel.Warning, "Could not save the library view: " + exception.Message);
+            AddLog(LogLevel.Warning, "Could not save the library view: " + exception.Message, category: LogCategory.Library);
         }
     }
 
@@ -1463,11 +1641,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AddLog(LogLevel.Warning, "Could not save the library folder: " + exception.Message);
+            AddLog(LogLevel.Warning, "Could not save the library folder: " + exception.Message, category: LogCategory.Library);
         }
 
         Settings.LoadFrom(Config);
-        AddLog(LogLevel.Info, "Library folder added: " + folder);
+        AddLog(LogLevel.Info, "Library folder added: " + folder, category: LogCategory.Library);
         _ = Library.RefreshAsync();
     }
 
@@ -1515,7 +1693,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     string device = string.IsNullOrWhiteSpace(reader.DeviceName)
                         ? $"{reader.BackendName} slot {reader.AssignedSlot + 1}"
                         : reader.DeviceName;
-                    AddLog(LogLevel.Info, $"{device} drives player {port + 1}.");
+                    AddLog(LogLevel.Info, $"{device} drives player {port + 1}.", category: LogCategory.Input);
                     ShowAppNotification(
                         Localizer.Translate("ui.gamepad_connected"),
                         device,
@@ -1693,7 +1871,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _gamepads[port] = HostPadReaders.Create(slots[port], out string? problem);
                 if (_gamepads[port] is null && !string.IsNullOrWhiteSpace(problem))
                 {
-                    AddLog(LogLevel.Warning, $"Player {port + 1} gamepad unavailable: {problem}");
+                    AddLog(LogLevel.Warning, $"Player {port + 1} gamepad unavailable: {problem}", category: LogCategory.Input);
                 }
             }
         }
@@ -2130,7 +2308,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             DateTime requestedAt = DateTime.UtcNow;
             if (_core.TryRequestScreenshot())
             {
-                AddLog(LogLevel.Info, "Screenshot requested from the core.");
+                AddLog(LogLevel.Info, "Screenshot requested from the core.", category: LogCategory.Media);
                 ShowToast("Saving screenshot...");
                 _ = RefreshScreenshotsSoonAsync(coreDirectory, requestedAt);
                 return;
@@ -2182,7 +2360,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 captured?.Dispose();
             }
 
-            AddLog(LogLevel.Info, "Screenshot saved to " + path);
+            AddLog(LogLevel.Info, "Screenshot saved to " + path, category: LogCategory.Media);
             ShowScreenshotNotification(path);
             Screenshots.RefreshScreenshots();
         }
@@ -2191,7 +2369,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                                               or NotSupportedException
                                               or InvalidOperationException)
         {
-            AddLog(LogLevel.Error, "Could not save the screenshot: " + exception.Message);
+            AddLog(LogLevel.Error, "Could not save the screenshot: " + exception.Message, category: LogCategory.Media);
             ShowToast("Could not save the screenshot.");
         }
     }
@@ -2215,7 +2393,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             Dispatcher.UIThread.Post(() =>
             {
-                AddLog(LogLevel.Info, "Screenshot saved to " + newest);
+                AddLog(LogLevel.Info, "Screenshot saved to " + newest, category: LogCategory.Media);
                 ShowScreenshotNotification(newest);
                 Screenshots.RefreshScreenshots();
             });
@@ -2224,7 +2402,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         Dispatcher.UIThread.Post(() =>
         {
-            AddLog(LogLevel.Warning, "The core did not write a screenshot in time.");
+            AddLog(LogLevel.Warning, "The core did not write a screenshot in time.", category: LogCategory.Media);
             ShowToast("The core did not write a screenshot.");
         });
     }
@@ -2267,6 +2445,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether the diagnostics counters are available.</summary>
     public bool HasCoreStats => CoreStatsText.Length != 0;
 
+    /// <summary>Gets a value indicating whether a host-load sample is available.</summary>
+    public bool HasHostLoad => HostLoadText.Length != 0;
+
     /// <summary>Public command: starts or stops the core-side live recording.</summary>
     [RelayCommand(CanExecute = nameof(CanToggleRecording))]
     private void ToggleRecording()
@@ -2302,7 +2483,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 recorder.FileExtension);
             if (!recorder.TryStart(path, Config.Recording.Fps, Config.Recording.Quality, out string problem))
             {
-                AddLog(LogLevel.Warning, "Could not start recording: " + problem);
+                AddLog(LogLevel.Warning, "Could not start recording: " + problem, category: LogCategory.Media);
                 ShowToast("Could not start recording: " + problem);
                 return;
             }
@@ -2319,7 +2500,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                                               or NotSupportedException
                                               or InvalidOperationException)
         {
-            AddLog(LogLevel.Error, "Could not start recording: " + exception.Message);
+            AddLog(LogLevel.Error, "Could not start recording: " + exception.Message, category: LogCategory.Media);
             ShowToast("Could not start recording.");
         }
     }
@@ -2367,7 +2548,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             string path = RecordingNaming.NextInputPath(directory, DateTimeOffset.Now);
             if (!input.TryStartRecording(path, out string problem))
             {
-                AddLog(LogLevel.Warning, "Could not start input recording: " + problem);
+                AddLog(LogLevel.Warning, "Could not start input recording: " + problem, category: LogCategory.Input);
                 ShowToast("Could not start input recording: " + problem);
                 return;
             }
@@ -2386,7 +2567,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                                               or NotSupportedException
                                               or InvalidOperationException)
         {
-            AddLog(LogLevel.Error, "Could not start input recording: " + exception.Message);
+            AddLog(LogLevel.Error, "Could not start input recording: " + exception.Message, category: LogCategory.Input);
             ShowToast("Could not start input recording.");
         }
     }
@@ -2439,7 +2620,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (!InputRecordingFile.TryReadInfo(path, out InputRecordingInfo? info, out string problem))
         {
-            AddLog(LogLevel.Warning, "Could not use the input recording: " + problem);
+            AddLog(LogLevel.Warning, "Could not use the input recording: " + problem, category: LogCategory.Input);
             ShowToast("Could not use the input recording: " + problem);
             return;
         }
@@ -2492,7 +2673,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IReadOnlyList<TitlePatch> patches = _patchManager.LoadAll(out IReadOnlyList<string> errors);
         foreach (string error in errors)
         {
-            AddLog(LogLevel.Warning, "Patch file: " + error, reportBug: false);
+            AddLog(LogLevel.Warning, "Patch file: " + error, reportBug: false, category: LogCategory.Patches);
         }
 
         if (patches.Count == 0)
@@ -2673,6 +2854,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>
+    /// Samples the host once per second for the Activity header. The sample is
+    /// a host API read only; no console picture is involved.
+    /// </summary>
+    private void PollHostLoad()
+    {
+        _hostLoadTicks++;
+        if (_hostLoadTicks < 10)
+        {
+            return;
+        }
+
+        _hostLoadTicks = 0;
+        HostLoadSample? sample = _hostLoadSampler.Sample();
+        if (sample is not { } load)
+        {
+            return;
+        }
+
+        string text = load.Describe();
+        if (!string.Equals(HostLoadText, text, StringComparison.Ordinal))
+        {
+            HostLoadText = text;
+        }
+    }
+
     /// <summary>Mirrors the running core's diagnostic counters into the shell.</summary>
     private void PollCoreStatistics()
     {
@@ -2745,7 +2952,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 string error = recorder?.Error ?? string.Empty;
                 if (!string.IsNullOrEmpty(_recordingPath) && error.Length > 0)
                 {
-                    AddLog(LogLevel.Warning, "Recording stopped: " + error, reportBug: false);
+                    AddLog(LogLevel.Warning, "Recording stopped: " + error, reportBug: false, category: LogCategory.Media);
                 }
 
                 _recordingPath = string.Empty;
@@ -2878,7 +3085,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AddLog(LogLevel.Error, "Could not create the save-state folder: " + exception.Message);
+            AddLog(LogLevel.Error, "Could not create the save-state folder: " + exception.Message, category: LogCategory.SaveStates);
             ShowToast("Could not create the save-state folder.");
             return;
         }
@@ -2897,7 +3104,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AddLog(LogLevel.Error, "Could not create the patches folder: " + exception.Message);
+            AddLog(LogLevel.Error, "Could not create the patches folder: " + exception.Message, category: LogCategory.Patches);
             ShowToast("Could not create the patches folder.");
             return;
         }
@@ -3154,7 +3361,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             GameEntry? entry = CreateGameEntry(path);
             if (entry is null)
             {
-                AddLog(LogLevel.Error, "The disc image could not be read: " + path);
+                AddLog(LogLevel.Error, "The disc image could not be read: " + path, category: LogCategory.Media);
                 ShowToast("The disc image could not be read.");
                 return;
             }
@@ -3228,7 +3435,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException)
         {
-            AddLog(LogLevel.Error, "Could not open Network Play: " + exception.Message);
+            AddLog(LogLevel.Error, "Could not open Network Play: " + exception.Message, category: LogCategory.Network);
             ShowToast("Could not open Network Play: " + exception.Message);
             return;
         }
@@ -3284,7 +3491,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                                               or ArgumentException)
         {
             _ = LobbyRoomCloser.CloseHostedRoomAsync(setup.Room);
-            AddLog(LogLevel.Error, "Network play could not start: " + exception.Message);
+            AddLog(LogLevel.Error, "Network play could not start: " + exception.Message, category: LogCategory.Network);
             ShowToast("Network play could not start: " + exception.Message);
             return;
         }
@@ -3357,7 +3564,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             game = CreateGameEntry(requested);
             if (game is null)
             {
-                AddLog(LogLevel.Error, "The disc image could not be read: " + requested);
+                AddLog(LogLevel.Error, "The disc image could not be read: " + requested, category: LogCategory.Media);
                 ShowToast("The disc image could not be read.");
                 return;
             }
@@ -3644,7 +3851,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             string name = ResolveQuickSlotName(runner, slot);
             if (TryDescribeStateMismatch(name, out string mismatch))
             {
-                AddLog(LogLevel.Warning, "Save state not loaded: " + mismatch, reportBug: false);
+                AddLog(LogLevel.Warning, "Save state not loaded: " + mismatch, reportBug: false, category: LogCategory.SaveStates);
                 ShowToast("The save state does not match this launch: " + mismatch);
                 return;
             }
@@ -3730,7 +3937,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        AddLog(LogLevel.Info, "Loading save state '" + SaveStateSlotNames.Describe(snapshotName) + "'...");
+        AddLog(LogLevel.Info, "Loading save state '" + SaveStateSlotNames.Describe(snapshotName) + "'...", category: LogCategory.SaveStates);
         StatusDetail = "Loading save state...";
         return true;
     }
@@ -3789,7 +3996,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool saved = _slotStateStore.TryRename(snapshotName, label, out problem);
         if (saved)
         {
-            AddLog(LogLevel.Info, "Renamed save state '" + snapshotName + "' to '" + label + "'.");
+            AddLog(LogLevel.Info, "Renamed save state '" + snapshotName + "' to '" + label + "'.", category: LogCategory.SaveStates);
             SaveStates.RefreshSaveStates();
         }
 
@@ -3839,7 +4046,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        AddLog(LogLevel.Info, "Deleting save state '" + SaveStateSlotNames.Describe(snapshotName) + "'...");
+        AddLog(LogLevel.Info, "Deleting save state '" + SaveStateSlotNames.Describe(snapshotName) + "'...", category: LogCategory.SaveStates);
         return true;
     }
 
@@ -3920,7 +4127,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IReadOnlyList<TitlePatch> patches = _patchManager.LoadAll(out IReadOnlyList<string> errors);
         foreach (string error in errors)
         {
-            AddLog(LogLevel.Warning, "Patch file: " + error, reportBug: false);
+            AddLog(LogLevel.Warning, "Patch file: " + error, reportBug: false, category: LogCategory.Patches);
         }
 
         uint titleId = CurrentTitleId;
@@ -4038,7 +4245,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (!request(runner, slot, out string problem))
         {
-            AddLog(LogLevel.Warning, "Save state refused: " + problem, reportBug: false);
+            AddLog(LogLevel.Warning, "Save state refused: " + problem, reportBug: false, category: LogCategory.SaveStates);
             ShowToast(problem);
             return;
         }
@@ -4218,7 +4425,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         StatusText = "Ejecting";
         StatusDetail = "Opening the disc tray";
-        AddLog(LogLevel.Info, "Ejecting the disc...");
+        AddLog(LogLevel.Info, "Ejecting the disc...", category: LogCategory.Media);
     }
 
     private bool CanEjectDisc()
@@ -4249,7 +4456,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         SetPlaylistContext(playlist, next);
         StatusDetail = playlist.Title + " - " + PlaylistDiscText;
-        AddLog(LogLevel.Info, "Inserting " + PlaylistDiscText + " of " + playlist.Title + ".");
+        AddLog(LogLevel.Info, "Inserting " + PlaylistDiscText + " of " + playlist.Title + ".", category: LogCategory.Media);
     }
 
     /// <summary>Inserts a disc into the running console through the control channel.</summary>
@@ -4267,14 +4474,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (!discs.TryLoad(path, out string problem))
         {
-            AddLog(LogLevel.Warning, "Disc change refused: " + problem);
+            AddLog(LogLevel.Warning, "Disc change refused: " + problem, category: LogCategory.Media);
             ShowToast(problem);
             return false;
         }
 
         StatusText = "Changing disc";
         StatusDetail = "Inserting " + Path.GetFileName(path);
-        AddLog(LogLevel.Info, "Changing disc to " + Path.GetFileName(path) + "...");
+        AddLog(LogLevel.Info, "Changing disc to " + Path.GetFileName(path) + "...", category: LogCategory.Media);
         ShowRunningGameCommand.Execute(null);
         return true;
     }
@@ -4388,6 +4595,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _pendingPatchVersion = 0;
             _patchApplyState = 0;
         }
+        else
+        {
+            _overlayLiveWarningShown = false;
+        }
 
         OnPropertyChanged(nameof(GameDetail));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
@@ -4431,6 +4642,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnCoreStatsTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasCoreStats));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnHostLoadTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasHostLoad));
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -4543,7 +4760,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnCoreLog(object? sender, string message)
     {
-        Dispatcher.UIThread.Post(() => AddLog(LogLevel.Info, message));
+        Dispatcher.UIThread.Post(() => AddLog(LogLevel.Info, message, category: LogCategory.Core));
     }
 
     private void OnCoreEvent(object? sender, CoreEvent coreEvent)
@@ -4618,7 +4835,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
              * matching level, which is the one report for it. Keep the
              * Activity copy without submitting the same event twice.
              */
-            AddLog(level, coreEvent.Format(), reportBug: false);
+            AddLog(level, coreEvent.Format(), reportBug: false, category: LogCategory.Core);
             if (coreEvent.IsError || coreEvent.IsWarning)
             {
                 ShowToast(coreEvent.Message);
@@ -4642,7 +4859,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            AddLog(LogLevel.Warning, "Could not save the network-play settings: " + exception.Message);
+            AddLog(LogLevel.Warning, "Could not save the network-play settings: " + exception.Message, category: LogCategory.Network);
         }
     }
 
@@ -4660,13 +4877,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (session is not null)
         {
             session.Dispose();
-            AddLog(LogLevel.Info, "Network play ended.");
+            AddLog(LogLevel.Info, "Network play ended.", category: LogCategory.Network);
         }
 
         if (link is not null)
         {
             link.Dispose();
-            AddLog(LogLevel.Info, "Cabinet link ended.");
+            AddLog(LogLevel.Info, "Cabinet link ended.", category: LogCategory.Network);
         }
 
         IsNetplayActive = false;
@@ -4855,8 +5072,63 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Builds the text written by the Activity page's export action. It carries
+    /// host identity, the live core snapshot and the full in-app activity log;
+    /// it never reads the console picture.
+    /// </summary>
+    /// <returns>A shareable diagnostics report.</returns>
+    public string BuildDiagnosticsExport()
+    {
+        string logDirectory;
+        try
+        {
+            logDirectory = AppDiagnostics.LogDirectory;
+        }
+        catch (InvalidOperationException)
+        {
+            logDirectory = DiagnosticsOptions.DefaultLogDirectory;
+        }
+
+        var builder = new StringBuilder();
+        _ = builder.AppendLine("=== XGrid diagnostics export ===");
+        _ = builder.Append("Date: ").AppendLine(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture));
+        _ = builder.Append("Version: ").AppendLine(AppLabel);
+        _ = builder.Append("OS: ").AppendLine(RuntimeInformation.OSDescription);
+        _ = builder.Append("Runtime: ").AppendLine(RuntimeInformation.FrameworkDescription);
+        _ = builder.Append("Architecture: ").AppendLine(RuntimeInformation.ProcessArchitecture.ToString());
+        _ = builder.Append("Processor count: ").AppendLine(Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture));
+        _ = builder.Append("Settings: ").AppendLine(SettingsPath);
+        _ = builder.Append("Log directory: ").AppendLine(logDirectory);
+        _ = builder.Append("Data directory: ").AppendLine(SettingsStore.ResolveDirectory());
+        _ = builder.Append("Core: ").AppendLine(_activeCoreVersion.Length > 0 ? _activeCoreVersion : "not selected");
+        _ = builder.Append("Core path: ").AppendLine(_activeCorePath.Length > 0 ? _activeCorePath : "not resolved");
+        _ = builder.Append("Running: ").AppendLine(IsRunning ? CurrentGameTitle : "no");
+        if (HostLoadText.Length > 0)
+        {
+            _ = builder.Append("Host load: ").AppendLine(HostLoadText);
+        }
+
+        if (CoreStatsText.Length > 0)
+        {
+            _ = builder.AppendLine("=== Core statistics ===");
+            _ = builder.AppendLine(CoreStatsText);
+        }
+
+        if (_coreDiagnostics is { } diagnostics)
+        {
+            _ = builder.AppendLine("=== Core diagnostics ===");
+            _ = builder.AppendLine(diagnostics.ToReportText());
+        }
+
+        _ = builder.AppendLine("=== Activity ===");
+        _ = builder.Append(LogTextFormatter.Format(LogEntries));
+        return builder.ToString();
+    }
+
     private void OnUiTick(object? sender, EventArgs e)
     {
+        PollHostLoad();
         PollSaveStates();
         ResumeSessionWhenReady();
         ResumeBootStateWhenReady();
@@ -5741,6 +6013,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowDonationBanner));
         OnPropertyChanged(nameof(ShowFpsOverlay));
         OnPropertyChanged(nameof(ShowDiagnosticOverlay));
+        OnPropertyChanged(nameof(OverlayPosition));
+        OnPropertyChanged(nameof(OverlayScale));
+        OnPropertyChanged(nameof(OverlayOpacity));
+        OnPropertyChanged(nameof(OverlayDetail));
+        OnPropertyChanged(nameof(OverlayUpdateMilliseconds));
+        OnPropertyChanged(nameof(OverlayMargin));
         StopSessionCommand.NotifyCanExecuteChanged();
     }
 

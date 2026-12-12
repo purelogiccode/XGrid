@@ -89,7 +89,7 @@ public sealed class ScreenshotItem : IDisposable
         try
         {
             FolderLauncher.OpenFile(Path);
-            _shell.AddLog(LogLevel.Info, "Opened screenshot " + FileName + ".");
+            _shell.AddLog(LogLevel.Info, "Opened screenshot " + FileName + ".", category: LogCategory.Media);
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -98,7 +98,7 @@ public sealed class ScreenshotItem : IDisposable
                                               or Win32Exception)
         {
             Log.Error(exception, "Could not open the screenshot: {Path}", Path);
-            _shell.AddLog(LogLevel.Error, "Could not open the screenshot: " + exception.Message);
+            _shell.AddLog(LogLevel.Error, "Could not open the screenshot: " + exception.Message, category: LogCategory.Media);
             _shell.ShowToast("Could not open the screenshot.");
         }
     }
@@ -114,7 +114,7 @@ public sealed class ScreenshotItem : IDisposable
         try
         {
             FolderLauncher.Open(directory);
-            _shell.AddLog(LogLevel.Info, "Opened the screenshots folder.");
+            _shell.AddLog(LogLevel.Info, "Opened the screenshots folder.", category: LogCategory.Media);
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -123,7 +123,7 @@ public sealed class ScreenshotItem : IDisposable
                                               or Win32Exception)
         {
             Log.Error(exception, "Could not open the screenshots folder: {Path}", directory);
-            _shell.AddLog(LogLevel.Error, "Could not open the screenshots folder: " + exception.Message);
+            _shell.AddLog(LogLevel.Error, "Could not open the screenshots folder: " + exception.Message, category: LogCategory.Media);
             _shell.ShowToast("Could not open the screenshots folder.");
         }
     }
@@ -132,12 +132,12 @@ public sealed class ScreenshotItem : IDisposable
     {
         if (!ScreenshotLibrary.Delete(Path, out string error))
         {
-            _shell.AddLog(LogLevel.Error, "Could not delete the screenshot: " + error);
+            _shell.AddLog(LogLevel.Error, "Could not delete the screenshot: " + error, category: LogCategory.Media);
             _shell.ShowToast("Could not delete the screenshot.");
             return;
         }
 
-        _shell.AddLog(LogLevel.Info, "Deleted screenshot " + FileName + ".");
+        _shell.AddLog(LogLevel.Info, "Deleted screenshot " + FileName + ".", category: LogCategory.Media);
         _shell.ShowToast("Screenshot deleted.");
         _shell.Screenshots.RefreshScreenshots();
     }

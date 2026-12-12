@@ -345,6 +345,19 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetDiagnosticOverlay(enabled) == true;
     }
 
+    /// <summary>Changes the core-drawn overlay style while the machine runs.</summary>
+    /// <param name="position">Corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</param>
+    /// <param name="scale">Glyph scale: 0 automatic, 1 to 4 fixed.</param>
+    /// <param name="opacity">Background opacity, 20 to 100 percent.</param>
+    /// <param name="detail">Detail: 0 compact, 1 standard, 2 full.</param>
+    /// <param name="intervalMs">Minimum update interval, 100 to 2000 ms.</param>
+    /// <param name="margin">Distance from the picture edge, 0 to 96 pixels.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetOverlayOptions(int position, int scale, int opacity, int detail, int intervalMs, int margin)
+    {
+        return _runtime?.TrySetOverlayOptions(position, scale, opacity, detail, intervalMs, margin) == true;
+    }
+
     /// <summary>Caps presented frames per second (0 is unlimited).</summary>
     /// <param name="fps">Frame-rate limit.</param>
     /// <returns>True when the running core accepted the change.</returns>

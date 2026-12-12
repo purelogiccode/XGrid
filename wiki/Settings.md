@@ -86,6 +86,11 @@ See [Network play](Network-Play).
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** - the core draws the full diagnostics panel. Applies
   live; the counters are also on the Activity page.
+- **Overlay corner**, **overlay scale**, **overlay detail**, **overlay opacity**,
+  **overlay update interval** and **overlay margin** - place and shape the
+  core-drawn panel. Detail Compact prints headline counters, Standard adds the
+  frame-time graph and Full adds the frame-rate graph. The one-line frame-rate
+  overlay stays compact unless Detail is Full. All apply live.
 - **Frame-rate limit** - Unlimited or 30/60/90/120/144/240 fps. Presentation only;
   the guest clock is unchanged and fast-forward scales the limit.
 - **Skip missed frames** - drop late presentations when a limit is set.

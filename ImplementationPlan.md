@@ -1770,23 +1770,29 @@ desktop, and every integration is optional.
 
 #### 8.12.5 Diagnostics refinements
 
-- [ ] Add frametime and FPS graphs to the core-drawn overlay; keep it in
-      `core/ui/xemu-overlay.cc`, never in Avalonia.
-- [ ] Add overlay position (corner/margins), scale, opacity, detail level and
-      update interval; add core settings and live commands.
-- [ ] Add host CPU/thread load to Activity and, if cheap, one compact line to the
-      overlay.
-- [ ] Add a per-title shader cache panel: size, file count, last used and clear
-      this title; keep the global budget/trim.
-- [ ] Add Activity severity/category filters, open log folder, copy selected and
+- [x] Add frametime and FPS graphs to the core-drawn overlay; keep it in
+      `core/ui/xemu-overlay.cc`, never in Avalonia. The panel keeps 120-sample
+      histories: guest frame time with a 16.7 ms guide and presented frame rate.
+- [x] Add overlay position (corner/margins), scale, opacity, detail level and
+      update interval; add core settings and live commands. Settings are
+      `present.overlay-*`, environment keys `XGRID_OVERLAY_*`, and the
+      `DISPLAY OVERLAY-POSITION|SCALE|OPACITY|DETAIL|INTERVAL|MARGIN` command.
+- [x] Add host CPU/thread load to Activity and one compact line to the overlay.
+      The shell samples whole-host and shell-process CPU, threads and working
+      set once a second; the core samples its own process for the panel.
+- [x] Add a per-title shader cache panel: size, file count, last used and clear
+      this title; keep the global budget/trim. It lives in Game info.
+- [x] Add Activity severity/category filters, open log folder, copy selected and
       export diagnostics.
 - [ ] Add string/UTF-16LE search and watch-list persistence to the §8.6
-      workbench.
-- [ ] Add tests for graph buffers, settings ranges, cache enumeration/deletion,
-      filters and memory search.
-- [ ] Update display/performance/diagnostics/developer docs.
+      workbench. Blocked on §8.6; no workbench exists yet.
+- [x] Add tests for graph buffers, settings ranges, cache enumeration/deletion,
+      filters and host-load formatting. Memory-search tests follow §8.6.
+- [x] Update display/performance/diagnostics/developer docs.
 
 **Files.** `core/ui/xemu-overlay.cc`,
+`core/xgrid-core/diagnostics/xgrid-graphs.c`,
+`core/xgrid-core/diagnostics/xgrid-host-usage.c`,
 `core/xgrid-core/settings/xgrid-settings.c`,
 `core/xgrid-core/protocol/xgrid-protocol.h`,
 `src/XGrid.Core.Xemu/ExtendedCoreStatistics.cs`,
@@ -1794,7 +1800,8 @@ desktop, and every integration is optional.
 `Services/ShaderCacheMaintenance.cs`
 
 **Done when.** A performance problem and a bad cache are visible without
-external tools.
+external tools. The overlay and Activity paths are complete; the memory-search
+item joins §8.6 when that workbench lands.
 
 #### 8.12.6 Performance candidates (measure first)
 
@@ -1845,7 +1852,8 @@ renderer.
 2. [x] 8.12.2 state and patch management.
 3. [x] 8.12.3 per-game tuning.
 4. [ ] 8.12.4 comfort and integrations.
-5. [ ] 8.12.5 diagnostics refinements.
+5. [ ] 8.12.5 diagnostics refinements (overlay, cache panel and Activity
+   filters shipped; the memory-search item waits for 8.6).
 6. [ ] 8.12.6 measured performance work.
 7. [ ] 8.12.7 research items.
 

@@ -23,13 +23,19 @@ diagnostics: XBE title ID, guest flip rate, last frame time, total flips, draw
 calls, emulated VRAM and the monitor refresh rate. The counters come from the
 core's own profiling state;
 the shell does not sample the picture. The separate process serves them over the
-control channel, and older core builds leave the line hidden.
+control channel, and older core builds leave the line hidden. A second line
+shows the shell's host-load sample: whole-host CPU, shell process CPU share,
+thread count and working set.
 
-Use the severity filter to narrow the list. The log is selectable: drag over
-one or more lines and press `Ctrl+C`, or use **Copy** to copy every visible
-line. **Select all** selects the whole visible log. The view follows the newest
-line while **Auto-scroll** is on. The log dock at the bottom of the main window
-shows the newest lines while you play and behaves the same way.
+Use the severity and category filters to narrow the list. **Copy selected** copies
+only the lines selected in the text box; **Copy all** copies every visible line.
+**Open log folder** opens the rolling-log directory. **Export diagnostics**
+writes a text bundle with host identity, the live core snapshot, the current
+activity log and the core diagnostics snapshot; it is safe to attach to an
+issue. The log is selectable: drag over one or more lines and press `Ctrl+C`.
+**Select all** selects the whole visible log. The view follows the newest line
+while **Auto-scroll** is on. The log dock at the bottom of the main window shows
+the newest lines while you play and behaves the same way.
 
 ## Log files
 

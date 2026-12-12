@@ -173,6 +173,40 @@ control channel. Screenshots and recordings use the same final-blit shader, so
 they include the colour adjustments and overscan crop. Integer scaling affects
 the windowed presentation only.
 
+## Frame-rate and diagnostics overlays
+
+Both overlays are core features. The core rasterises the panel and composites it
+over its own picture; the shell only selects the options. No frame reaches
+Avalonia and the overlay is never written into a screenshot or recording.
+
+- **Frame-rate overlay** prints the presented frame rate and average present
+  time.
+- **Diagnostics overlay** prints the guest flip rate and frame time, presented
+  rate, p95/p99 and 1% low, present lateness, display refresh, Vulkan present
+  mode and HDR mode, draw calls, VRAM, renderer, audio counters, cache counters,
+  frame count and the core process's host CPU and thread count.
+
+**Overlay detail** controls how much is drawn:
+
+| Detail | Diagnostics overlay | Graphs |
+| --- | --- | --- |
+| **Compact** | Headline counters only | None |
+| **Standard** | Every counter | Frame-time graph |
+| **Full** | Every counter | Frame-time and frame-rate graphs |
+
+The one-line frame-rate overlay stays a single line at Compact and Standard;
+**Full** adds the graphs. The frame-time graph samples the guest frame time with
+a 16.7 ms guide; the frame-rate graph samples the presented rate. Both keep the
+latest 120 samples.
+
+**Overlay corner**, **scale**, **opacity**, **update interval** and **margin**
+control the panel. Scale **Automatic** follows the game window height; a fixed
+1x to 4x keeps the text size stable. The update interval is the minimum time
+between panel rebuilds (100-2000 ms), so a slow interval costs almost nothing
+while the counters still update. All six options apply live through the control
+channel and are stored in `settings.json`; they are also accepted by the core's
+`DISPLAY OVERLAY-*` control lines and the `present.overlay-*` runtime settings.
+
 ## Fullscreen
 
 - With a game running, **F11**, the toolbar's **Fullscreen** button and

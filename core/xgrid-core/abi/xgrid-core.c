@@ -905,6 +905,12 @@ int xgrid_internal_set_geometry(int integer_scale, int overscan)
     return xgrid_present_set_geometry(integer_scale, overscan);
 }
 
+/** Selects one core-drawn overlay option. */
+int xgrid_internal_set_overlay_option(int option, int value)
+{
+    return xgrid_present_set_overlay_option(option, value);
+}
+
 /** Queues a screenshot of the running picture. */
 int xgrid_internal_request_screenshot(void)
 {
