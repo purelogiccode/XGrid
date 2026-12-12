@@ -1680,7 +1680,9 @@ static void dis_movep_x_qq(dsp_core_t* dsp) {
 }
 
 
-static void dis_move_x_long(dsp_core_t* dsp) {
+static void dis_move_xy_long(dsp_core_t* dsp, int space) {
+    char space_c = space == DSP_SPACE_X ? 'x' : 'y';
+
     dsp->disasm_cur_inst_len++;
 
     int W = (dsp->disasm_cur_inst >> 6) & 1;
@@ -1690,12 +1692,20 @@ static void dis_move_x_long(dsp_core_t* dsp) {
 
     int32_t xxxx_s = dsp_signextend(24, xxxx);
     if (W) {
-        sprintf(dsp->disasm_str_instr, "move x:(%s + %d), %s",
-            registers_name[offreg], xxxx_s, registers_name[numreg]);
+        sprintf(dsp->disasm_str_instr, "move %c:(%s + %d), %s",
+            space_c, registers_name[offreg], xxxx_s, registers_name[numreg]);
     } else {
-        sprintf(dsp->disasm_str_instr, "move %s, x:(%s + %d)",
-            registers_name[numreg], registers_name[offreg], xxxx_s);
+        sprintf(dsp->disasm_str_instr, "move %s, %c:(%s + %d)",
+            registers_name[numreg], space_c, registers_name[offreg], xxxx_s);
     }
+}
+
+static void dis_move_x_long(dsp_core_t* dsp) {
+    dis_move_xy_long(dsp, DSP_SPACE_X);
+}
+
+static void dis_move_y_long(dsp_core_t* dsp) {
+    dis_move_xy_long(dsp, DSP_SPACE_Y);
 }
 
 static void dis_move_xy_imm(dsp_core_t* dsp, int space)

@@ -191,6 +191,7 @@ read the current location from the map at the end of this page.
 | `0157-dsp-bitfield-and-branch.patch` | Implement `EXTRACT`/`EXTRACTU`/`INSERT`, `CLB` and `BSCC` in the DSP interpreter and treat unmapped X/Y accesses as unmapped instead of asserting, so retail DSP code that uses these instructions no longer aborts | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc` |
 | `0158-dsp56300-1.0.0.patch` | Move the downloaded dsp56300 release to 1.0.0, pin every target archive SHA-256 and refresh the bundled third-party license text | `subprojects/dsp56300/meson.build`, `licenses/dsp56300.license.txt` |
 | `0159-ui-dxgi-no-adapter.patch` | Treat a failed DXGI adapter/output enumeration as no presentation instead of dereferencing a null adapter, so a headless run on a host without an enumerated output keeps rendering through the frame sink | `ui/win32-dxgi-present.cc` |
+| `0160-dsp-move-y-long.patch` | Implement the long Y-indexed `move Y:(Rn + xxxx) <-> R` in the DSP interpreter and disassembler; the opcode table declared the instruction but left the emulator null, so retail DSP code that used it aborted on an illegal instruction | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_dis.c.inc`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc` |
 
 Later patch records 0056-0155 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.

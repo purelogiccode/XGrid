@@ -1,0 +1,104 @@
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+index 4ffee181..cf168c3b 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+@@ -286,7 +286,7 @@ static const OpcodeEntry nonparallel_opcodes[] = {
+     { "000000010100000111qqdk11", "macri #xxxx, S, D", NULL, NULL },
+     { "00001100000110111000sssD", "merge S, D", NULL, NULL },
+     { "0000101001110RRR1WDDDDDD", "move X:(Rn + xxxx) <-> R", dis_move_x_long, emu_move_x_long },
+-    { "0000101101110RRR1WDDDDDD", "move Y:(Rn + xxxx) <-> R", NULL, NULL },
++    { "0000101101110RRR1WDDDDDD", "move Y:(Rn + xxxx) <-> R", dis_move_y_long, emu_move_y_long },
+     { "0000001aaaaaaRRR1a0WDDDD", "move X:(Rn + xxx) <-> R", dis_move_x_imm, emu_move_x_imm },
+     { "0000001aaaaaaRRR1a1WDDDD", "move Y:(Rn + xxx) <-> R", dis_move_y_imm, emu_move_y_imm },
+     { "00000101W1MMMRRR0s1ddddd", "movec [X or Y]:ea <-> R", dis_movec_ea, emu_movec_ea, match_MMMRRR },
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_dis.c.inc b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_dis.c.inc
+index f8350513..3ccfb0c7 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_dis.c.inc
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_dis.c.inc
+@@ -1680,7 +1680,9 @@ static void dis_movep_x_qq(dsp_core_t* dsp) {
+ }
+ 
+ 
+-static void dis_move_x_long(dsp_core_t* dsp) {
++static void dis_move_xy_long(dsp_core_t* dsp, int space) {
++    char space_c = space == DSP_SPACE_X ? 'x' : 'y';
++
+     dsp->disasm_cur_inst_len++;
+ 
+     int W = (dsp->disasm_cur_inst >> 6) & 1;
+@@ -1690,14 +1692,22 @@ static void dis_move_x_long(dsp_core_t* dsp) {
+ 
+     int32_t xxxx_s = dsp_signextend(24, xxxx);
+     if (W) {
+-        sprintf(dsp->disasm_str_instr, "move x:(%s + %d), %s",
+-            registers_name[offreg], xxxx_s, registers_name[numreg]);
++        sprintf(dsp->disasm_str_instr, "move %c:(%s + %d), %s",
++            space_c, registers_name[offreg], xxxx_s, registers_name[numreg]);
+     } else {
+-        sprintf(dsp->disasm_str_instr, "move %s, x:(%s + %d)",
+-            registers_name[numreg], registers_name[offreg], xxxx_s);
++        sprintf(dsp->disasm_str_instr, "move %s, %c:(%s + %d)",
++            registers_name[numreg], space_c, registers_name[offreg], xxxx_s);
+     }
+ }
+ 
++static void dis_move_x_long(dsp_core_t* dsp) {
++    dis_move_xy_long(dsp, DSP_SPACE_X);
++}
++
++static void dis_move_y_long(dsp_core_t* dsp) {
++    dis_move_xy_long(dsp, DSP_SPACE_Y);
++}
++
+ static void dis_move_xy_imm(dsp_core_t* dsp, int space)
+ {
+     char space_c = space == DSP_SPACE_X ? 'x' : 'y';
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
+index 2db739c5..7a84d082 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
+@@ -7974,7 +7974,7 @@ static void emu_movep_x_qq(dsp_core_t* dsp)
+     dsp->instr_cycle += 2;
+ }
+ 
+-static void emu_move_x_long(dsp_core_t* dsp)
++static void emu_move_xy_long(dsp_core_t* dsp, int space)
+ {
+     uint32_t xxxx = read_memory_p(dsp, dsp->pc+1);
+     dsp->cur_inst_len++;
+@@ -7982,7 +7982,7 @@ static void emu_move_x_long(dsp_core_t* dsp)
+     int W = (dsp->cur_inst >> 6) & 1;
+     uint32_t offreg = DSP_REG_R0 + ((dsp->cur_inst >> 8) & BITMASK(3));
+     uint32_t numreg = dsp->cur_inst & BITMASK(6);
+-    uint32_t x_addr = (dsp->registers[offreg] + xxxx) & BITMASK(24);
++    uint32_t addr = (dsp->registers[offreg] + xxxx) & BITMASK(24);
+ 
+     if (!W) {
+         uint32_t value;
+@@ -7991,14 +7991,24 @@ static void emu_move_x_long(dsp_core_t* dsp)
+         } else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, DSP_SPACE_X, x_addr, value);
++        dsp56k_write_memory(dsp, space, addr, value);
+     } else {
+-        dsp_write_reg(dsp, numreg, dsp56k_read_memory(dsp, DSP_SPACE_X, x_addr));
++        dsp_write_reg(dsp, numreg, dsp56k_read_memory(dsp, space, addr));
+     }
+ 
+     // TODO: cycles
+ }
+ 
++static void emu_move_x_long(dsp_core_t* dsp)
++{
++    emu_move_xy_long(dsp, DSP_SPACE_X);
++}
++
++static void emu_move_y_long(dsp_core_t* dsp)
++{
++    emu_move_xy_long(dsp, DSP_SPACE_Y);
++}
++
+ static void emu_move_xy_imm(dsp_core_t* dsp, int space)
+ {
+     uint32_t xxx = (((dsp->cur_inst >> 11) & BITMASK(6)) << 1)
