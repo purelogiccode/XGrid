@@ -50,6 +50,8 @@ includes the core log and state instead of only the shell trace. See
   to overwrite a newer sidecar.
 - Placeholder titles receive distinct custom-cover files; notes and collection
   changes refresh search and sort results immediately.
+- Native memory dumps, WAV captures and qtest logs are created owner-only, and
+  keymap parsing checks the line buffer before reading it.
 
 ### Compatibility and core
 

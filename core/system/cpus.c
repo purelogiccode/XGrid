@@ -71,6 +71,21 @@
 /* The Big QEMU Lock (BQL) */
 static QemuMutex bql;
 
+static FILE *memsave_open(const char *filename)
+{
+    int fd = qemu_open_old(filename,
+                           O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
+    if (fd < 0) {
+        return NULL;
+    }
+
+    FILE *file = fdopen(fd, "wb");
+    if (file == NULL) {
+        close(fd);
+    }
+    return file;
+}
+
 /*
  * The chosen accelerator is supposed to register this.
  */
@@ -920,7 +935,7 @@ void qmp_memsave(uint64_t addr, uint64_t size, const char *filename,
         return;
     }
 
-    f = fopen(filename, "wb");
+    f = memsave_open(filename);
     if (!f) {
         error_setg_file_open(errp, errno, filename);
         return;
@@ -955,7 +970,7 @@ void qmp_pmemsave(uint64_t addr, uint64_t size, const char *filename,
     uint64_t l;
     uint8_t buf[1024];
 
-    f = fopen(filename, "wb");
+    f = memsave_open(filename);
     if (!f) {
         error_setg_file_open(errp, errno, filename);
         return;

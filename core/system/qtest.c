@@ -60,6 +60,20 @@ static bool qtest_opened;
 static void (*qtest_server_send)(void*, const char*);
 static void *qtest_server_send_opaque;
 
+static FILE *qtest_open_log(const char *path)
+{
+    int fd = qemu_open_old(path, O_RDWR | O_CREAT | O_TRUNC | O_BINARY, 0600);
+    if (fd < 0) {
+        return NULL;
+    }
+
+    FILE *file = fdopen(fd, "w+");
+    if (file == NULL) {
+        close(fd);
+    }
+    return file;
+}
+
 #define FMT_timeval "%.06f"
 
 /**
@@ -864,7 +878,7 @@ static bool qtest_server_start(QTest *q, Error **errp)
 
     if (qtest_log) {
         if (strcmp(qtest_log, "none") != 0) {
-            qtest_log_fp = fopen(qtest_log, "w+");
+            qtest_log_fp = qtest_open_log(qtest_log);
         }
     } else {
         qtest_log_fp = stderr;

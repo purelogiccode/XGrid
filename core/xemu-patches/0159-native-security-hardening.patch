@@ -1,0 +1,155 @@
+diff --git a/core/audio/wavaudio.c b/core/audio/wavaudio.c
+index 46460a5d..6dcd0752 100644
+--- a/core/audio/wavaudio.c
++++ b/core/audio/wavaudio.c
+@@ -113,8 +113,17 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
+     le_store (hdr + 28, hw->info.freq << (bits16 + stereo), 4);
+     le_store (hdr + 32, 1 << (bits16 + stereo), 2);
+ 
+-    wav->f = fopen(wav_path, "wb");
++    int fd = qemu_open_old(wav_path,
++                           O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
++    if (fd < 0) {
++        dolog ("Failed to open wave file `%s'\nReason: %s\n",
++               wav_path, strerror(errno));
++        return -1;
++    }
++
++    wav->f = fdopen(fd, "wb");
+     if (!wav->f) {
++        close(fd);
+         dolog ("Failed to open wave file `%s'\nReason: %s\n",
+                wav_path, strerror(errno));
+         return -1;
+diff --git a/core/audio/wavcapture.c b/core/audio/wavcapture.c
+index b33a38ff..78b738d7 100644
+--- a/core/audio/wavcapture.c
++++ b/core/audio/wavcapture.c
+@@ -151,8 +151,18 @@ int wav_start_capture(AudioBackend *state, CaptureState *s, const char *path,
+     le_store (hdr + 28, freq << shift, 4);
+     le_store (hdr + 32, 1 << shift, 2);
+ 
+-    wav->f = fopen (path, "wb");
++    int fd = qemu_open_old(path,
++                           O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
++    if (fd < 0) {
++        error_report("Failed to open wave file `%s': %s",
++                     path, strerror(errno));
++        g_free (wav);
++        return -1;
++    }
++
++    wav->f = fdopen(fd, "wb");
+     if (!wav->f) {
++        close(fd);
+         error_report("Failed to open wave file `%s': %s",
+                      path, strerror(errno));
+         g_free (wav);
+diff --git a/core/include/system/ram_addr.h b/core/include/system/ram_addr.h
+index 68348598..9c9d3457 100644
+--- a/core/include/system/ram_addr.h
++++ b/core/include/system/ram_addr.h
+@@ -76,7 +76,7 @@ static inline unsigned long int ramblock_recv_bitmap_offset(void *host_addr,
+                                                             RAMBlock *rb)
+ {
+     uint64_t host_addr_offset =
+-            (uint64_t)(uintptr_t)(host_addr - (void *)rb->host);
++            (uint64_t)(uintptr_t)((uint8_t *)host_addr - (uint8_t *)rb->host);
+     return host_addr_offset >> TARGET_PAGE_BITS;
+ }
+ 
+diff --git a/core/system/cpus.c b/core/system/cpus.c
+index 5ac537d4..acfbdae9 100644
+--- a/core/system/cpus.c
++++ b/core/system/cpus.c
+@@ -71,6 +71,21 @@
+ /* The Big QEMU Lock (BQL) */
+ static QemuMutex bql;
+ 
++static FILE *memsave_open(const char *filename)
++{
++    int fd = qemu_open_old(filename,
++                           O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
++    if (fd < 0) {
++        return NULL;
++    }
++
++    FILE *file = fdopen(fd, "wb");
++    if (file == NULL) {
++        close(fd);
++    }
++    return file;
++}
++
+ /*
+  * The chosen accelerator is supposed to register this.
+  */
+@@ -920,7 +935,7 @@ void qmp_memsave(uint64_t addr, uint64_t size, const char *filename,
+         return;
+     }
+ 
+-    f = fopen(filename, "wb");
++    f = memsave_open(filename);
+     if (!f) {
+         error_setg_file_open(errp, errno, filename);
+         return;
+@@ -955,7 +970,7 @@ void qmp_pmemsave(uint64_t addr, uint64_t size, const char *filename,
+     uint64_t l;
+     uint8_t buf[1024];
+ 
+-    f = fopen(filename, "wb");
++    f = memsave_open(filename);
+     if (!f) {
+         error_setg_file_open(errp, errno, filename);
+         return;
+diff --git a/core/system/qtest.c b/core/system/qtest.c
+index 67e2385f..05e18dda 100644
+--- a/core/system/qtest.c
++++ b/core/system/qtest.c
+@@ -60,6 +60,20 @@ static bool qtest_opened;
+ static void (*qtest_server_send)(void*, const char*);
+ static void *qtest_server_send_opaque;
+ 
++static FILE *qtest_open_log(const char *path)
++{
++    int fd = qemu_open_old(path, O_RDWR | O_CREAT | O_TRUNC | O_BINARY, 0600);
++    if (fd < 0) {
++        return NULL;
++    }
++
++    FILE *file = fdopen(fd, "w+");
++    if (file == NULL) {
++        close(fd);
++    }
++    return file;
++}
++
+ #define FMT_timeval "%.06f"
+ 
+ /**
+@@ -864,7 +878,7 @@ static bool qtest_server_start(QTest *q, Error **errp)
+ 
+     if (qtest_log) {
+         if (strcmp(qtest_log, "none") != 0) {
+-            qtest_log_fp = fopen(qtest_log, "w+");
++            qtest_log_fp = qtest_open_log(qtest_log);
+         }
+     } else {
+         qtest_log_fp = stderr;
+diff --git a/core/ui/keymaps.c b/core/ui/keymaps.c
+index 2359dbfe..5abc4d4b 100644
+--- a/core/ui/keymaps.c
++++ b/core/ui/keymaps.c
+@@ -128,9 +128,9 @@ static int parse_keyboard_layout(kbd_layout_t *k,
+             goto out;
+         } else {
+             int offset = 0;
+-            while (line[offset] != 0 &&
+-                   line[offset] != ' ' &&
+-                   offset < sizeof(keyname) - 1) {
++            while (offset < sizeof(keyname) - 1 &&
++                   line[offset] != 0 &&
++                   line[offset] != ' ') {
+                 keyname[offset] = line[offset];
+                 offset++;
+             }

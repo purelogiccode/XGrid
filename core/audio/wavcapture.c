@@ -151,8 +151,18 @@ int wav_start_capture(AudioBackend *state, CaptureState *s, const char *path,
     le_store (hdr + 28, freq << shift, 4);
     le_store (hdr + 32, 1 << shift, 2);
 
-    wav->f = fopen (path, "wb");
+    int fd = qemu_open_old(path,
+                           O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
+    if (fd < 0) {
+        error_report("Failed to open wave file `%s': %s",
+                     path, strerror(errno));
+        g_free (wav);
+        return -1;
+    }
+
+    wav->f = fdopen(fd, "wb");
     if (!wav->f) {
+        close(fd);
         error_report("Failed to open wave file `%s': %s",
                      path, strerror(errno));
         g_free (wav);

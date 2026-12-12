@@ -113,8 +113,17 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
     le_store (hdr + 28, hw->info.freq << (bits16 + stereo), 4);
     le_store (hdr + 32, 1 << (bits16 + stereo), 2);
 
-    wav->f = fopen(wav_path, "wb");
+    int fd = qemu_open_old(wav_path,
+                           O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
+    if (fd < 0) {
+        dolog ("Failed to open wave file `%s'\nReason: %s\n",
+               wav_path, strerror(errno));
+        return -1;
+    }
+
+    wav->f = fdopen(fd, "wb");
     if (!wav->f) {
+        close(fd);
         dolog ("Failed to open wave file `%s'\nReason: %s\n",
                wav_path, strerror(errno));
         return -1;

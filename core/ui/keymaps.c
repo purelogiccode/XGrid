@@ -128,9 +128,9 @@ static int parse_keyboard_layout(kbd_layout_t *k,
             goto out;
         } else {
             int offset = 0;
-            while (line[offset] != 0 &&
-                   line[offset] != ' ' &&
-                   offset < sizeof(keyname) - 1) {
+            while (offset < sizeof(keyname) - 1 &&
+                   line[offset] != 0 &&
+                   line[offset] != ' ') {
                 keyname[offset] = line[offset];
                 offset++;
             }
