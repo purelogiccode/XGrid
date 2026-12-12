@@ -14,7 +14,11 @@ The [render gallery](https://purelogiccode.github.io/XGrid/compatibility.html)
 shows the local CHD library with a screenshot and a render/not-render result for
 each tested disc. It is a render smoke test, not a playability rating: a render
 can be a publisher logo, title screen, menu or FMV, and the gallery separates
-did-not-launch, black-frame and no-capture outcomes.
+did-not-launch, black-frame and no-capture outcomes. The current gallery covers
+1,057 CHDs: 1,031 render and 26 not render. The 954-title baseline is unchanged
+apart from two fixes; the single apparent regression is BIOS-dependent (Star
+Wars - The Clone Wars + Tetris Worlds renders with the 4627 debug BIOS and is
+black with the retail BIOS).
 
 The Windows tests also covered `START`/`A` input, and save-state slot 1
 save/load passed on both Windows architectures. The ARM64 and macOS runs also

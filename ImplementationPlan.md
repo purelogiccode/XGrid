@@ -9,14 +9,16 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus (0.6.0): compatibility and confidence.** 0.5.0 shipped the
 > separate-process core on every host, HDR10/scRGB/VRR presentation, the
-> capture path and the renderer work. The 954-title render gallery is
-> published: **933 render, 21 not render**, 5,792 proof images including the
-> second pass. The next cycle turns that gallery into a release regression
-> gate, fixes the two core crashes, re-tests the 12 dashboard results with a
-> different dashboard, a matching BIOS/MCPX image or a direct XBE path,
-> has classified the 7 black titles against upstream (all are also black there)
-> and adds a curated playability
-> matrix. In parallel: the xemu 0.8.140 diff review and selective assimilation,
+> capture path and the renderer work. The 1057-title render gallery is
+> published: **1031 render, 26 not render**, 0 pending, 6,303 proof images
+> including the second pass. The first sharded release gate ran across three
+> hosts: the 954-title baseline is **952 unchanged, 2 fixes and no code
+> regressions**; the extra 103 discs are 10 previously pending and 93 newer
+> titles. The gate also drove two DSP fixes and a headless DXGI fallback. The
+> next cycle adds a curated playability matrix and re-tests the 13 dashboard
+> results with a different dashboard, a matching BIOS/MCPX image or a direct
+> XBE path. The 7 black titles remain classified against upstream (all are
+> also black there). In parallel: the xemu 0.8.140 diff review and selective assimilation,
 > the dsp56300 1.0.0 and libchdr miniz/zstd refresh (adopted), the ARM64/macOS
 > matrix extension (now 10/10), installer signing/notarization and HDR colour
 > calibration. Vulkan-default stays blocked on B11/B12; rewind remains deferred
@@ -68,7 +70,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
-| Compatibility | 954-title render gallery: **933 render / 21 not render**, 5,792 proof images including 3,821 second-pass frames. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
+| Compatibility | 1057-title render gallery: **1031 render / 26 not render**, 0 pending, 6,303 proof images including 4,093 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. Windows signing/notarization and CI parity remain. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). Upstream **v0.8.140**
@@ -669,7 +671,10 @@ dsp56300 or libchdr update the same way.
 
 **Acceptance.** The upstream report is green, the provenance check reports no
 unrecorded edit, the native suite passes against the new headers, the reviewed
-commit is current, and the 954-title gallery has no new not-render result.
+commit is current, and the 1057-title gallery has no code regression (952
+unchanged, 2 fixes, 0 regressions); the one apparent baseline change was the
+BIOS-dependent Star Wars - The Clone Wars + Tetris Worlds, resolved with the
+4627 debug BIOS.
 
 ## 4. Product roadmap
 
@@ -702,19 +707,28 @@ per-user Windows installers and the Apple Silicon DMG.
 
 ### 4.2 Validation and compatibility
 
-- [x] **Publish the 954-title render gallery.** `docs/compatibility.html` shows
+- [x] **Publish the 1057-title render gallery.** `docs/compatibility.html` shows
       the 20s/30s frames, the 45s/60s retry and the second pass at 25s, 40s,
       50s and 55s, plus a 60s frame when all four are invalid. The current
-      result is **933 render / 21 not render** across 5,792 proof images
-      (3,821 second-pass frames). The page has root navigation and an in-page
-      lightbox; `scripts/compat-scan.ps1` is resumable and the state carries
-      the exact scan settings.
-- [~] **Make the gallery a release regression gate.** Run the scan for each
-      release, diff the render result against the previous release and publish
-      fixed/regressed/unchanged. The 21 outliers are the first baseline.
-- [~] **Investigate the 12 dashboard results.** The discs are valid but the
+      result is **1031 render / 26 not render**, 0 pending, across 6,303 proof
+      images (4,093 second-pass frames). The 954-title baseline diff is **952
+      unchanged, 2 fixes and 0 code regressions**. The page has root navigation
+      and an in-page lightbox; `scripts/compat-scan.ps1` is resumable, shards
+      across hosts and carries the exact scan settings.
+- [x] **Make the gallery a release regression gate.** The first sharded gate ran
+      on PETERSONPC, PAOLAPC and linuxgpu with deterministic shards and one
+      shared HDD base. It diffed 1057 discs against the 954-title baseline: 952
+      unchanged, 2 fixes (Hitman 2 - Silent Assassin Rev 2 and Sneak King) and
+      0 code regressions. The 26 not-render results are the 19 baseline
+      outliers (12 dashboard, 7 black) plus 7 newer titles (1 dashboard, 5
+      black, 1 no capture).
+      Star Wars - The Clone Wars + Tetris Worlds is BIOS-dependent: the merged
+      result uses the 4627 debug BIOS, where it renders the baseline game frame
+      (average 7, maximum 204 at 20s); the retail 4627 BIOS is black. This is
+      an environment difference, not a code regression.
+- [~] **Investigate the 13 dashboard results.** The discs are valid but the
       EvolutionX dashboard does not launch them. The A press, the 5838/4627
-      debug BIOS tests and the user’s second HDD did not change the result; see
+      debug BIOS tests and the user's second HDD did not change the result; see
       **Dashboard launch investigation** below for the evidence and next options.
 - [x] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) is
       fixed: a texture descriptor that ran past top of VRAM asserted in the GL
@@ -722,14 +736,18 @@ per-user Windows installers and the Apple Silicon DMG.
       with a native bounds test. Pro Fishing Challenge is fixed at the decoder:
       the interpreter now implements `EXTRACT`/`EXTRACTU`/`INSERT`, `CLB` and
       `BSCC`, and unmapped X/Y accesses are treated as unmapped instead of
-      asserting (0157). The disc runs past the previous crash point; reaching a
-      rendered frame is still under validation.
+      asserting (0157). The gate added the long Y-indexed move (0160, Gladius)
+      and stopped the X-read diagnostic from flooding 200 MB logs (0161). Pro
+      Fishing survives the previous crash point but remains a black/no-capture
+      outlier.
 - [x] **Classify the 7 black titles** by running the same images in upstream
       xemu: XGrid regression, upstream limitation or bad dump. All seven are
       also black in upstream xemu 0.8.140 (45s and 75s), with valid CHD SHA-1
       and a parsed XBE, so they are **upstream limitations, not XGrid
       regressions**. Pro Fishing Challenge crashes in upstream at the same DSP
-      instruction that XGrid now survives (0157), but still renders black. See
+      instruction that XGrid now survives (0157), but still renders black. The
+      full 1057 gallery has 12 black results; the five newer titles among them
+      are demos/betas and remain to be classified. See
       [Compatibility matrix](docs/reference/compatibility-matrix.md#black-title-classification-2026-12-11).
 - [ ] **Add a curated playability matrix** for 50-100 titles: title screen,
       gameplay, input and audio. The render gallery explicitly is not a
@@ -1889,8 +1907,9 @@ A change is done when:
 - native changes pass the ASan/UBSan gate and the scoped TSan gate where the
   change touches shared state;
 - C/C++ CodeQL is clean for the first-party paths the change touches;
-- a rendering-affecting core change is checked against the 21 known render
-  outliers and, for release changes, the full 954-title gallery diff;
+- a rendering-affecting core change is checked against the 19 known baseline
+  render outliers (26 in the full gallery) and, for release changes, the full
+  1057-title gallery diff;
 - the ABI, manifest or schema baselines are updated in the same change;
 - the separate-process control channel covers any new host operation;
 - `docs/` and `wiki/` describe the behavior;
