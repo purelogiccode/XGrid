@@ -17,8 +17,8 @@
 #endif
 
 #include "deps/lzma-25.01/src/LzmaDec.c"
-#include "deps/miniz-3.1.1/miniz.c"
-#include "deps/zstd-1.5.7/zstddeclib.c"
+#include "deps/miniz-3.1.2/miniz.c"
+#include "deps/zstd-1.6.0/zstddeclib.c"
 
 #include "src/libchdr_bitstream.c"
 #include "src/libchdr_cdrom.c"

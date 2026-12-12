@@ -90,11 +90,13 @@ Rules:
   pins the release archive SHA-256 for every supported target; when the version
   moves, update the version and the whole hash map together.
 
-Current status: SDL3 follows the 3.4.22 release tag. The dsp56300 1.0.0 release
-is not adopted yet: upstream xemu still pins 0.1.3, and the 1.0.0 archive
-changes the JIT and its third-party license set. Evaluate it with a dedicated
-DSP test pass. The libchdr miniz/zstd updates remain independent third-party
-evaluations with CHD media tests.
+Current status: SDL3 follows the 3.4.22 release tag. dsp56300 1.0.0 is adopted
+after the dedicated DSP pass: the release is ABI-additive, the native suite and
+JIT runs pass, and its license set is recorded in
+`core/licenses/dsp56300.license.txt`. libchdr keeps its 0.3.0 source and now
+carries miniz 3.1.2 and zstd 1.6.0; a zstd-compressed CHD and a retail CHD were
+decoded and booted before adoption. Upstream xemu still pins dsp56300 0.1.3;
+XGrid carries the newer library deliberately.
 
 ## SBOM and vulnerability scan
 

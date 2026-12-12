@@ -189,6 +189,7 @@ read the current location from the map at the end of this page.
 | `0155-core-diagnostics.patch` | Record the active renderer and graphics device and emit a renderer event when no backend can start, feeding the core diagnostics snapshot | `ui/xemu.c`, `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/vk/instance.c` |
 | `0156-nv2a-texture-vram-bounds.patch` | Skip textures whose descriptor runs past top of VRAM instead of asserting, in both the OpenGL and Vulkan renderers; the hardware silently returns data beyond ToM, but the emulator must not read outside its allocation | `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c` |
 | `0157-dsp-bitfield-and-branch.patch` | Implement `EXTRACT`/`EXTRACTU`/`INSERT`, `CLB` and `BSCC` in the DSP interpreter and treat unmapped X/Y accesses as unmapped instead of asserting, so retail DSP code that uses these instructions no longer aborts | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc` |
+| `0158-dsp56300-1.0.0.patch` | Move the downloaded dsp56300 release to 1.0.0, pin every target archive SHA-256 and refresh the bundled third-party license text | `subprojects/dsp56300/meson.build`, `licenses/dsp56300.license.txt` |
 
 Later patch records 0056-0155 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.

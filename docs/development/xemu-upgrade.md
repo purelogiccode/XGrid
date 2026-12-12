@@ -175,8 +175,9 @@ change, and confirm the build still resolves it without network surprises. If
 the Windows host packages changed, refresh `core/msys2-packages.lock` after
 reviewing the package diff.
 
-`dsp56300` is downloaded by its own `meson.build`, not a wrap. When its version
-moves, update the version and every archive SHA-256 in
+`dsp56300` is downloaded by its own `meson.build`, not a wrap. XGrid pins
+1.0.0 (upstream xemu still pins 0.1.3); when its version moves, update the
+version and every archive SHA-256 in
 `core/subprojects/dsp56300/meson.build` together.
 
 ## 7. Build and gates

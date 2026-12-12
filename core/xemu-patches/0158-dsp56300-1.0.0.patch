@@ -1,0 +1,356 @@
+diff --git a/core/licenses/dsp56300.license.txt b/core/licenses/dsp56300.license.txt
+index 71592d27..de985d3f 100644
+--- a/core/licenses/dsp56300.license.txt
++++ b/core/licenses/dsp56300.license.txt
+@@ -20,7 +20,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ 
+-
+ Third-Party Licenses
+ ====================
+ 
+@@ -28,16 +27,16 @@ This file lists the licenses of third-party libraries used by this software.
+ 
+ -------------------------------------------------------------------------------
+ Apache License 2.0
+-  - cranelift-bforest 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-codegen-shared 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-codegen 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-control 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-entity 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-frontend 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-jit 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-module 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - cranelift-native 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - regalloc2 0.15.0 (https://github.com/bytecodealliance/regalloc2)
++  - cranelift-bforest 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-codegen-shared 0.134.4 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-codegen 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-control 0.134.4 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-entity 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-frontend 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-jit 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-module 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - cranelift-native 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - regalloc2 0.15.1 (https://github.com/bytecodealliance/regalloc2)
+   - target-lexicon 0.13.5 (https://github.com/bytecodealliance/target-lexicon)
+ 
+ 
+@@ -484,12 +483,12 @@ Apache License 2.0
+   - anstyle-parse 1.0.0 (https://github.com/rust-cli/anstyle.git)
+   - anstyle-query 1.1.5 (https://github.com/rust-cli/anstyle.git)
+   - anstyle-wincon 3.0.11 (https://github.com/rust-cli/anstyle.git)
+-  - anstyle 1.0.13 (https://github.com/rust-cli/anstyle.git)
+-  - clap 4.6.0 (https://github.com/clap-rs/clap)
+-  - clap_builder 4.6.0 (https://github.com/clap-rs/clap)
+-  - clap_derive 4.6.0 (https://github.com/clap-rs/clap)
+-  - clap_lex 1.0.0 (https://github.com/clap-rs/clap)
+-  - colorchoice 1.0.4 (https://github.com/rust-cli/anstyle.git)
++  - anstyle 1.0.14 (https://github.com/rust-cli/anstyle.git)
++  - clap 4.6.6 (https://github.com/clap-rs/clap)
++  - clap_builder 4.6.6 (https://github.com/clap-rs/clap)
++  - clap_derive 4.6.4 (https://github.com/clap-rs/clap)
++  - clap_lex 1.1.0 (https://github.com/clap-rs/clap)
++  - colorchoice 1.0.5 (https://github.com/rust-cli/anstyle.git)
+   - is_terminal_polyfill 1.70.2 (https://github.com/polyfill-rs/is_terminal_polyfill)
+   - once_cell_polyfill 1.70.2 (https://github.com/polyfill-rs/once_cell_polyfill)
+ 
+@@ -696,6 +695,212 @@ Apache License 2.0
+    limitations under the License.
+ 
+ 
++-------------------------------------------------------------------------------
++Apache License 2.0
++  - memmap2 0.9.11 (https://github.com/RazrFalcon/memmap2-rs)
++
++                              Apache License
++                        Version 2.0, January 2004
++                     http://www.apache.org/licenses/
++
++TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
++
++1. Definitions.
++
++   "License" shall mean the terms and conditions for use, reproduction,
++   and distribution as defined by Sections 1 through 9 of this document.
++
++   "Licensor" shall mean the copyright owner or entity authorized by
++   the copyright owner that is granting the License.
++
++   "Legal Entity" shall mean the union of the acting entity and all
++   other entities that control, are controlled by, or are under common
++   control with that entity. For the purposes of this definition,
++   "control" means (i) the power, direct or indirect, to cause the
++   direction or management of such entity, whether by contract or
++   otherwise, or (ii) ownership of fifty percent (50%) or more of the
++   outstanding shares, or (iii) beneficial ownership of such entity.
++
++   "You" (or "Your") shall mean an individual or Legal Entity
++   exercising permissions granted by this License.
++
++   "Source" form shall mean the preferred form for making modifications,
++   including but not limited to software source code, documentation
++   source, and configuration files.
++
++   "Object" form shall mean any form resulting from mechanical
++   transformation or translation of a Source form, including but
++   not limited to compiled object code, generated documentation,
++   and conversions to other media types.
++
++   "Work" shall mean the work of authorship, whether in Source or
++   Object form, made available under the License, as indicated by a
++   copyright notice that is included in or attached to the work
++   (an example is provided in the Appendix below).
++
++   "Derivative Works" shall mean any work, whether in Source or Object
++   form, that is based on (or derived from) the Work and for which the
++   editorial revisions, annotations, elaborations, or other modifications
++   represent, as a whole, an original work of authorship. For the purposes
++   of this License, Derivative Works shall not include works that remain
++   separable from, or merely link (or bind by name) to the interfaces of,
++   the Work and Derivative Works thereof.
++
++   "Contribution" shall mean any work of authorship, including
++   the original version of the Work and any modifications or additions
++   to that Work or Derivative Works thereof, that is intentionally
++   submitted to Licensor for inclusion in the Work by the copyright owner
++   or by an individual or Legal Entity authorized to submit on behalf of
++   the copyright owner. For the purposes of this definition, "submitted"
++   means any form of electronic, verbal, or written communication sent
++   to the Licensor or its representatives, including but not limited to
++   communication on electronic mailing lists, source code control systems,
++   and issue tracking systems that are managed by, or on behalf of, the
++   Licensor for the purpose of discussing and improving the Work, but
++   excluding communication that is conspicuously marked or otherwise
++   designated in writing by the copyright owner as "Not a Contribution."
++
++   "Contributor" shall mean Licensor and any individual or Legal Entity
++   on behalf of whom a Contribution has been received by Licensor and
++   subsequently incorporated within the Work.
++
++2. Grant of Copyright License. Subject to the terms and conditions of
++   this License, each Contributor hereby grants to You a perpetual,
++   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++   copyright license to reproduce, prepare Derivative Works of,
++   publicly display, publicly perform, sublicense, and distribute the
++   Work and such Derivative Works in Source or Object form.
++
++3. Grant of Patent License. Subject to the terms and conditions of
++   this License, each Contributor hereby grants to You a perpetual,
++   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++   (except as stated in this section) patent license to make, have made,
++   use, offer to sell, sell, import, and otherwise transfer the Work,
++   where such license applies only to those patent claims licensable
++   by such Contributor that are necessarily infringed by their
++   Contribution(s) alone or by combination of their Contribution(s)
++   with the Work to which such Contribution(s) was submitted. If You
++   institute patent litigation against any entity (including a
++   cross-claim or counterclaim in a lawsuit) alleging that the Work
++   or a Contribution incorporated within the Work constitutes direct
++   or contributory patent infringement, then any patent licenses
++   granted to You under this License for that Work shall terminate
++   as of the date such litigation is filed.
++
++4. Redistribution. You may reproduce and distribute copies of the
++   Work or Derivative Works thereof in any medium, with or without
++   modifications, and in Source or Object form, provided that You
++   meet the following conditions:
++
++   (a) You must give any other recipients of the Work or
++       Derivative Works a copy of this License; and
++
++   (b) You must cause any modified files to carry prominent notices
++       stating that You changed the files; and
++
++   (c) You must retain, in the Source form of any Derivative Works
++       that You distribute, all copyright, patent, trademark, and
++       attribution notices from the Source form of the Work,
++       excluding those notices that do not pertain to any part of
++       the Derivative Works; and
++
++   (d) If the Work includes a "NOTICE" text file as part of its
++       distribution, then any Derivative Works that You distribute must
++       include a readable copy of the attribution notices contained
++       within such NOTICE file, excluding those notices that do not
++       pertain to any part of the Derivative Works, in at least one
++       of the following places: within a NOTICE text file distributed
++       as part of the Derivative Works; within the Source form or
++       documentation, if provided along with the Derivative Works; or,
++       within a display generated by the Derivative Works, if and
++       wherever such third-party notices normally appear. The contents
++       of the NOTICE file are for informational purposes only and
++       do not modify the License. You may add Your own attribution
++       notices within Derivative Works that You distribute, alongside
++       or as an addendum to the NOTICE text from the Work, provided
++       that such additional attribution notices cannot be construed
++       as modifying the License.
++
++   You may add Your own copyright statement to Your modifications and
++   may provide additional or different license terms and conditions
++   for use, reproduction, or distribution of Your modifications, or
++   for any such Derivative Works as a whole, provided Your use,
++   reproduction, and distribution of the Work otherwise complies with
++   the conditions stated in this License.
++
++5. Submission of Contributions. Unless You explicitly state otherwise,
++   any Contribution intentionally submitted for inclusion in the Work
++   by You to the Licensor shall be under the terms and conditions of
++   this License, without any additional terms or conditions.
++   Notwithstanding the above, nothing herein shall supersede or modify
++   the terms of any separate license agreement you may have executed
++   with Licensor regarding such Contributions.
++
++6. Trademarks. This License does not grant permission to use the trade
++   names, trademarks, service marks, or product names of the Licensor,
++   except as required for reasonable and customary use in describing the
++   origin of the Work and reproducing the content of the NOTICE file.
++
++7. Disclaimer of Warranty. Unless required by applicable law or
++   agreed to in writing, Licensor provides the Work (and each
++   Contributor provides its Contributions) on an "AS IS" BASIS,
++   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
++   implied, including, without limitation, any warranties or conditions
++   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
++   PARTICULAR PURPOSE. You are solely responsible for determining the
++   appropriateness of using or redistributing the Work and assume any
++   risks associated with Your exercise of permissions under this License.
++
++8. Limitation of Liability. In no event and under no legal theory,
++   whether in tort (including negligence), contract, or otherwise,
++   unless required by applicable law (such as deliberate and grossly
++   negligent acts) or agreed to in writing, shall any Contributor be
++   liable to You for damages, including any direct, indirect, special,
++   incidental, or consequential damages of any character arising as a
++   result of this License or out of the use or inability to use the
++   Work (including but not limited to damages for loss of goodwill,
++   work stoppage, computer failure or malfunction, or any and all
++   other commercial damages or losses), even if such Contributor
++   has been advised of the possibility of such damages.
++
++9. Accepting Warranty or Additional Liability. While redistributing
++   the Work or Derivative Works thereof, You may choose to offer,
++   and charge a fee for, acceptance of support, warranty, indemnity,
++   or other liability obligations and/or rights consistent with this
++   License. However, in accepting such obligations, You may act only
++   on Your own behalf and on Your sole responsibility, not on behalf
++   of any other Contributor, and only if You agree to indemnify,
++   defend, and hold each Contributor harmless for any liability
++   incurred by, or claims asserted against, such Contributor by reason
++   of your accepting any such warranty or additional liability.
++
++END OF TERMS AND CONDITIONS
++
++APPENDIX: How to apply the Apache License to your work.
++
++   To apply the Apache License to your work, attach the following
++   boilerplate notice, with the fields enclosed by brackets "[]"
++   replaced with your own identifying information. (Don't include
++   the brackets!)  The text should be enclosed in the appropriate
++   comment syntax for the file format. We also recommend that a
++   file or class name and description of purpose be included on the
++   same "printed page" as the copyright notice for easier
++   identification within third-party archives.
++
++Copyright [2015] [Dan Burkert]
++
++Licensed under the Apache License, Version 2.0 (the "License");
++you may not use this file except in compliance with the License.
++You may obtain a copy of the License at
++
++	http://www.apache.org/licenses/LICENSE-2.0
++
++Unless required by applicable law or agreed to in writing, software
++distributed under the License is distributed on an "AS IS" BASIS,
++WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++See the License for the specific language governing permissions and
++limitations under the License.
++
+ -------------------------------------------------------------------------------
+ Apache License 2.0
+   - arbitrary 1.4.2 (https://github.com/rust-fuzz/arbitrary/)
+@@ -705,10 +910,10 @@ Apache License 2.0
+   - equivalent 1.0.2 (https://github.com/indexmap-rs/equivalent)
+   - fnv 1.0.7 (https://github.com/servo/rust-fnv)
+   - gimli 0.33.0 (https://github.com/gimli-rs/gimli)
+-  - hashbrown 0.15.5 (https://github.com/rust-lang/hashbrown)
+   - hashbrown 0.16.1 (https://github.com/rust-lang/hashbrown)
++  - hashbrown 0.17.0 (https://github.com/rust-lang/hashbrown)
+   - heck 0.5.0 (https://github.com/withoutboats/heck)
+-  - indexmap 2.13.0 (https://github.com/indexmap-rs/indexmap)
++  - indexmap 2.14.0 (https://github.com/indexmap-rs/indexmap)
+   - log 0.4.29 (https://github.com/rust-lang/log)
+   - smallvec 1.15.1 (https://github.com/servo/rust-smallvec)
+ 
+@@ -917,19 +1122,19 @@ limitations under the License.
+ -------------------------------------------------------------------------------
+ Apache License 2.0
+   - allocator-api2 0.2.21 (https://github.com/zakarumych/allocator-api2)
+-  - anyhow 1.0.101 (https://github.com/dtolnay/anyhow)
+-  - cranelift-assembler-x64 0.130.0
+-  - cranelift-bitset 0.130.0 (https://github.com/bytecodealliance/wasmtime)
+-  - libc 0.2.182 (https://github.com/rust-lang/libc)
++  - anyhow 1.0.104 (https://github.com/dtolnay/anyhow)
++  - cranelift-assembler-x64 0.134.4
++  - cranelift-bitset 0.134.3 (https://github.com/bytecodealliance/wasmtime)
++  - libc 0.2.185 (https://github.com/rust-lang/libc)
+   - mach2 0.4.3 (https://github.com/JohnTitor/mach2)
+   - proc-macro2 1.0.106 (https://github.com/dtolnay/proc-macro2)
+   - quote 1.0.45 (https://github.com/dtolnay/quote)
+-  - rustc-hash 2.1.1 (https://github.com/rust-lang/rustc-hash)
+-  - syn 2.0.117 (https://github.com/dtolnay/syn)
++  - rustc-hash 2.1.2 (https://github.com/rust-lang/rustc-hash)
++  - syn 3.0.4 (https://github.com/dtolnay/syn)
+   - unicode-ident 1.0.24 (https://github.com/dtolnay/unicode-ident)
+   - utf8parse 0.2.2 (https://github.com/alacritty/vte)
+-  - wasmtime-internal-core 43.0.0
+-  - wasmtime-internal-jit-icache-coherence 43.0.0 (https://github.com/bytecodealliance/wasmtime)
++  - wasmtime-internal-core 47.0.3
++  - wasmtime-internal-jit-icache-coherence 47.0.3 (https://github.com/bytecodealliance/wasmtime)
+ 
+ Apache License
+ Version 2.0, January 2004
+@@ -1037,8 +1242,8 @@ DEALINGS IN THE SOFTWARE.
+ 
+ -------------------------------------------------------------------------------
+ MIT License
+-  - dsp56300-core 0.1.1 (https://github.com/xemu-project/dsp56300)
+-  - dsp56300-emu 0.1.1 (https://github.com/xemu-project/dsp56300)
++  - dsp56300-core 1.0.0 (https://github.com/mborgerson/dsp56300)
++  - dsp56300-emu 1.0.0 (https://github.com/mborgerson/dsp56300)
+   - libm 0.2.16 (https://github.com/rust-lang/compiler-builtins)
+ 
+ MIT License
+diff --git a/core/subprojects/dsp56300/meson.build b/core/subprojects/dsp56300/meson.build
+index 58307db3..6af2d303 100644
+--- a/core/subprojects/dsp56300/meson.build
++++ b/core/subprojects/dsp56300/meson.build
+@@ -1,4 +1,4 @@
+-project('dsp56300', version: '0.1.3')
++project('dsp56300', version: '1.0.0')
+ 
+ fs = import('fs')
+ 
+@@ -16,15 +16,15 @@ else
+ endif
+ rust_target = host_cpu + '-' + os_suffix
+ 
+-# Release archive hashes for dsp56300 0.1.3. A downloaded archive is verified
++# Release archive hashes for dsp56300 1.0.0. A downloaded archive is verified
+ # before it is unpacked; delete a mismatched archive and reconfigure to refetch.
+ archive_hashes = {
+-  'aarch64-apple-darwin': '1636d6f629a44a3f2384589a85142a5c5ea284d520df456403d34cc8aee5dac7',
+-  'aarch64-pc-windows-gnullvm': 'bbc2ee95907a543cb23d72e4b3793b8d778a2e290e23b3d421ae761b1966e2a5',
+-  'aarch64-unknown-linux-gnu': 'f880608456390771720d2c257bdc2e97a79d4da043cbc8822d112f9f01e2003c',
+-  'x86_64-apple-darwin': '76d973ab01e9097a37acc52f3bfc5c95259dcc3445acc797f4eee9735c9e5252',
+-  'x86_64-pc-windows-gnu': 'ff031c6daf89f4c2c78a5943920bf483b044e8ec805feaf1efe32c80f991b09c',
+-  'x86_64-unknown-linux-gnu': '04aff4e070913205a7913d8d8a6076f99150c347d21df584b76b436ed5170fc8',
++  'aarch64-apple-darwin': 'a97c73ad57a8f53b7412c671ae42cad2626bfbaab3c4492ccc1d9e91d8d001e3',
++  'aarch64-pc-windows-gnullvm': '4c000ab2cb76f376b7397281c4d75973683131b2fcb0ab63149daa8d647365dd',
++  'aarch64-unknown-linux-gnu': 'c58db50c3d39d8c4a5f28d01cfeed9849082422420c55e0c0d85bc1eabb5bd42',
++  'x86_64-apple-darwin': 'db41ee8a7229c100aa7165eb434ceae76fb3bbf994916ab0de8ea05fdb967a48',
++  'x86_64-pc-windows-gnu': '6ec091d3e4b6e6e6276b474c852736449d7f538a1f8826a89e3cb6e787bc5ac6',
++  'x86_64-unknown-linux-gnu': 'e16ef45da9572815d43ab89d030029b898e71226a265468a22591e0171df4b60',
+ }
+ if rust_target not in archive_hashes
+   error('No dsp56300 archive hash for ' + rust_target)

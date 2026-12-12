@@ -47,7 +47,7 @@
       "id": "dsp56300",
       "kind": "downloaded",
       "track": "tags",
-      "version": "0.1.3",
+      "version": "1.0.0",
       "upstream": "https://github.com/xemu-project/dsp56300",
       "license": "MIT",
       "location": "core/subprojects/dsp56300/meson.build",
@@ -219,20 +219,20 @@
       "id": "libchdr-miniz",
       "kind": "vendored",
       "track": "tags",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "upstream": "https://github.com/richgel999/miniz",
       "license": "MIT",
-      "location": "core/xgrid-core/thirdparty/libchdr/deps/miniz-3.1.1",
+      "location": "core/xgrid-core/thirdparty/libchdr/deps/miniz-3.1.2",
       "notes": "Bundled zlib replacement inside libchdr, single-file copy."
     },
     {
       "id": "libchdr-zstd",
       "kind": "vendored",
       "track": "tags",
-      "version": "1.5.7",
+      "version": "1.6.0",
       "upstream": "https://github.com/facebook/zstd",
       "license": "BSD-3-Clause OR GPL-2.0",
-      "location": "core/xgrid-core/thirdparty/libchdr/deps/zstd-1.5.7",
+      "location": "core/xgrid-core/thirdparty/libchdr/deps/zstd-1.6.0",
       "notes": "Bundled zstd decoder inside libchdr, single-file copy."
     },
     {

@@ -80,8 +80,8 @@ Vendored inside the core additions:
 | x264 | 0.165.r3222.b35605a (host) | GPL-2.0-or-later | H.264 encoding for MP4 recording and instant replay (`xgrid-core/record/`); detected by pkg-config and linked from the host. |
 | LZ4 | 1.10.0 (host) | BSD-2-Clause | CCI block decode/encode; linked from the host. |
 
-libchdr's source tree also contains miniz 3.1.1 (MIT) and a single-file zstd
-1.5.7 decoder (BSD-3-Clause). The XGrid build compiles only the LZMA decoder and
+libchdr's source tree also contains miniz 3.1.2 (MIT) and a single-file zstd
+1.6.0 decoder (BSD-3-Clause). The XGrid build compiles only the LZMA decoder and
 uses the host zlib/zstd; the copies remain in the corresponding source tree.
 
 ### Localization catalogs

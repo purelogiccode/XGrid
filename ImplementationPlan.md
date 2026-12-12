@@ -17,10 +17,11 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > has classified the 7 black titles against upstream (all are also black there)
 > and adds a curated playability
 > matrix. In parallel: the xemu 0.8.140 diff review and selective assimilation,
-> the dsp56300/libchdr evaluation, the ARM64/macOS matrix extension (now 10/10),
-> installer signing/notarization and HDR colour calibration. Vulkan-default
-> stays blocked on B11/B12; rewind remains deferred by product decision. Texture
-> packs, core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
+> the dsp56300 1.0.0 and libchdr miniz/zstd refresh (adopted), the ARM64/macOS
+> matrix extension (now 10/10), installer signing/notarization and HDR colour
+> calibration. Vulkan-default stays blocked on B11/B12; rewind remains deferred
+> by product decision. Texture packs, core-native Chihiro GD-ROM and hardware
+> encode wait on their prerequisites.
 
 ## 0. How the product is put together
 
@@ -71,10 +72,11 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. Windows signing/notarization and CI parity remain. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). Upstream **v0.8.140**
-is available (`04ff7fb4a750`). The 0.8.140 source review is complete and SDL3 is
-on 3.4.22; the remaining upstream work is the diff-driven assimilation of useful
-0.8.140 changes plus the dsp56300 1.0.0 and libchdr evaluation tracked in §3.9.
-The render gallery is the regression suite for that review.
+is available (`04ff7fb4a750`). The 0.8.140 source review is complete, SDL3 is on
+3.4.22, dsp56300 is on 1.0.0 and libchdr carries miniz 3.1.2/zstd 1.6.0; the
+remaining upstream work is the diff-driven assimilation of useful 0.8.140
+changes tracked in §3.9. The render gallery is the regression suite for that
+review.
 
 ## 1. Shipped
 
@@ -621,12 +623,14 @@ gate. Effort **M**; risk **low-medium**.
 ### 3.9 Upstream sync
 
 The lineage baseline is xemu 0.8.139 (`aa54c34c`); upstream has released
-**v0.8.140** (`04ff7fb4a750`) and the dependency report (issue #24) also lists
+**v0.8.140** (`04ff7fb4a750`) and the dependency report (issue #24) listed
 dsp56300 1.0.0, SDL3 3.4.22 and libchdr miniz/zstd updates. The tree has been
-selectively ported through `04ff7fb4a7`. The 0.8.140 source review is complete;
-the remaining step is the dependency review, not another one-off port. XGrid
-never replaces its tree with an upstream release: each release is diffed and
-only the useful changes are assimilated as patches.
+selectively ported through `04ff7fb4a7`, and the dependency refresh is adopted:
+dsp56300 1.0.0, libchdr miniz 3.1.2/zstd 1.6.0 and SDL3 3.4.22. The 0.8.140
+source review is complete; the remaining step is the diff-driven assimilation of
+useful upstream changes, not another one-off port. XGrid never replaces its tree
+with an upstream release: each release is diffed and only the useful changes are
+assimilated as patches.
 
 Ported: `25e1ee2fd5`, `03b988c9d7`, `bf45c033b0`, `6f797b9c88`, `49bfab07a5`,
 `97ef814361`, `04ff7fb4a7` and `8593a61ae7`, recorded in
@@ -650,17 +654,18 @@ surface-texture release change are intentionally not ported: XGrid's Vulkan
 path is GL-free and its framebuffer mailbox claims the surface before
 acquisition. `docs/reference/upstream-differences.md` records both decisions.
 
-The remaining upstream work is the dsp56300/libchdr evaluation and the
-diff-driven assimilation of any useful 0.8.140 change; do not replay the
-historical patch files, they are records, not a script.
+The remaining upstream work is the diff-driven assimilation of any useful
+0.8.140 change; do not replay the historical patch files, they are records, not
+a script.
 
 **Next step.** The SDL3 fallback wrap is on 3.4.22. The lineage markers stay at
 0.8.139 and XGrid does not rebase onto an upstream release: the reviewed commit
-is 0.8.140, and useful changes arrive as patches. The dsp56300 1.0.0 library and
-the libchdr miniz/zstd updates are separate compatibility tasks: upstream xemu
-still pins dsp56300 0.1.3, and the 1.0.0 archive changes the JIT and its
-third-party license set. Evaluate them with a dedicated DSP/CHD test pass before
-adopting either.
+is 0.8.140, and useful changes arrive as patches. dsp56300 1.0.0 and libchdr
+miniz 3.1.2/zstd 1.6.0 were adopted after the dedicated dependency pass: the
+1.0.0 archive is ABI-additive, the native suite and JIT runs pass, and a
+zstd-compressed CHD plus a retail CHD boot cleanly. Upstream xemu still pins
+dsp56300 0.1.3; XGrid carries the newer library deliberately. Evaluate any future
+dsp56300 or libchdr update the same way.
 
 **Acceptance.** The upstream report is green, the provenance check reports no
 unrecorded edit, the native suite passes against the new headers, the reviewed
@@ -1237,8 +1242,9 @@ one logical change with tests, docs and provenance.
     DSP instructions, 0157) and classify the 7 black titles: all are also black
     in upstream xemu 0.8.140, so they are upstream limitations (§4.2).
 30. [~] Review the xemu 0.8.140 diff, assimilate the useful changes and refresh
-    dsp56300 and libchdr; SDL3 is already on 3.4.22 and the 0.8.140 source
-    review is done. Run the full gallery before and after (§3.9).
+    dsp56300 and libchdr; SDL3 is on 3.4.22, dsp56300 1.0.0 and libchdr miniz
+    3.1.2/zstd 1.6.0 are adopted, and the 0.8.140 source review is done. Run the
+    full gallery before and after (§3.9).
 31. [ ] Publish the release-to-release gallery diff and the curated playability
     matrix (§4.2).
 32. [x] Extend the ARM64 and macOS columns to all ten titles and verify the

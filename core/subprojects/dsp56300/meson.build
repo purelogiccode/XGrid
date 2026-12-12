@@ -1,4 +1,4 @@
-project('dsp56300', version: '0.1.3')
+project('dsp56300', version: '1.0.0')
 
 fs = import('fs')
 
@@ -16,15 +16,15 @@ else
 endif
 rust_target = host_cpu + '-' + os_suffix
 
-# Release archive hashes for dsp56300 0.1.3. A downloaded archive is verified
+# Release archive hashes for dsp56300 1.0.0. A downloaded archive is verified
 # before it is unpacked; delete a mismatched archive and reconfigure to refetch.
 archive_hashes = {
-  'aarch64-apple-darwin': '1636d6f629a44a3f2384589a85142a5c5ea284d520df456403d34cc8aee5dac7',
-  'aarch64-pc-windows-gnullvm': 'bbc2ee95907a543cb23d72e4b3793b8d778a2e290e23b3d421ae761b1966e2a5',
-  'aarch64-unknown-linux-gnu': 'f880608456390771720d2c257bdc2e97a79d4da043cbc8822d112f9f01e2003c',
-  'x86_64-apple-darwin': '76d973ab01e9097a37acc52f3bfc5c95259dcc3445acc797f4eee9735c9e5252',
-  'x86_64-pc-windows-gnu': 'ff031c6daf89f4c2c78a5943920bf483b044e8ec805feaf1efe32c80f991b09c',
-  'x86_64-unknown-linux-gnu': '04aff4e070913205a7913d8d8a6076f99150c347d21df584b76b436ed5170fc8',
+  'aarch64-apple-darwin': 'a97c73ad57a8f53b7412c671ae42cad2626bfbaab3c4492ccc1d9e91d8d001e3',
+  'aarch64-pc-windows-gnullvm': '4c000ab2cb76f376b7397281c4d75973683131b2fcb0ab63149daa8d647365dd',
+  'aarch64-unknown-linux-gnu': 'c58db50c3d39d8c4a5f28d01cfeed9849082422420c55e0c0d85bc1eabb5bd42',
+  'x86_64-apple-darwin': 'db41ee8a7229c100aa7165eb434ceae76fb3bbf994916ab0de8ea05fdb967a48',
+  'x86_64-pc-windows-gnu': '6ec091d3e4b6e6e6276b474c852736449d7f538a1f8826a89e3cb6e787bc5ac6',
+  'x86_64-unknown-linux-gnu': 'e16ef45da9572815d43ab89d030029b898e71226a265468a22591e0171df4b60',
 }
 if rust_target not in archive_hashes
   error('No dsp56300 archive hash for ' + rust_target)
