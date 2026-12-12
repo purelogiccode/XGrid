@@ -83,7 +83,7 @@ Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$bundle = (Resolve-Path $CoreRoot).Path
+$bundle = (Resolve-Path $CoreRoot).ProviderPath
 $frontend = Join-Path $bundle "XGrid.exe"
 $cli = Join-Path $bundle "XGrid.Cli.exe"
 if (-not (Test-Path $frontend)) {
@@ -95,11 +95,11 @@ if (-not (Test-Path $cli)) {
     $NoTitleProbe = $true
 }
 
-$libraryPath = (Resolve-Path $Library).Path
-$biosPath = (Resolve-Path $Bios).Path
-$mcpxPath = (Resolve-Path $Mcpx).Path
-$eepromSource = (Resolve-Path $Eeprom).Path
-$hddSource = (Resolve-Path $Hdd).Path
+$libraryPath = (Resolve-Path $Library).ProviderPath
+$biosPath = (Resolve-Path $Bios).ProviderPath
+$mcpxPath = (Resolve-Path $Mcpx).ProviderPath
+$eepromSource = (Resolve-Path $Eeprom).ProviderPath
+$hddSource = (Resolve-Path $Hdd).ProviderPath
 
 $work = Join-Path $root $WorkRoot
 $dataDir = Join-Path $work "data"
@@ -121,7 +121,7 @@ if (-not $NoIsolatedHdd) {
     $env:PATH = "$MsysPath;$env:PATH"
     $hddBase = Join-Path $work "hdd-base.qcow2"
     if (-not [string]::IsNullOrWhiteSpace($HddBaseImage)) {
-        $hddBase = (Resolve-Path $HddBaseImage).Path
+        $hddBase = (Resolve-Path $HddBaseImage).ProviderPath
     }
     elseif (-not (Test-Path $hddBase)) {
         Write-Output "Creating a pristine HDD base copy at $hddBase ..."
