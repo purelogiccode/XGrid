@@ -86,7 +86,9 @@ a **reference oracle** for validation. They are not the product path.
   `XGridCore`; the shell focuses it and keeps the library visible. The shell
   never reparents or embeds the picture.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`,
-  `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_PRESENT_MODE`,
+  `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_OVERLAY_POSITION`,
+  `XGRID_OVERLAY_SCALE`, `XGRID_OVERLAY_OPACITY`, `XGRID_OVERLAY_DETAIL`,
+  `XGRID_OVERLAY_INTERVAL`, `XGRID_OVERLAY_MARGIN`, `XGRID_PRESENT_MODE`,
   `XGRID_PRESENT_HDR_MODE`, `XGRID_PRESENT_PAPER_WHITE`,
   `XGRID_PRESENT_PEAK_WHITE` and `XGRID_PRESENT_TONE_MAP` carry the initial
   presentation selection.

@@ -193,8 +193,10 @@ read the current location from the map at the end of this page.
 | `0159-ui-dxgi-no-adapter.patch` | Treat a failed DXGI adapter/output enumeration as no presentation instead of dereferencing a null adapter, so a headless run on a host without an enumerated output keeps rendering through the frame sink | `ui/win32-dxgi-present.cc` |
 | `0160-dsp-move-y-long.patch` | Implement the long Y-indexed `move Y:(Rn + xxxx) <-> R` in the DSP interpreter and disassembler; the opcode table declared the instruction but left the emulator null, so retail DSP code that used it aborted on an illegal instruction | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_dis.c.inc`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc` |
 | `0161-dsp-x-read-log.patch` | Rate-limit the DSP X-memory out-of-range diagnostic; Pro Fishing reads a large external range and the per-read print flooded hundreds of megabytes into the scan log, starving the screenshot window | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c` |
+| `0162-native-security-hardening.patch` | Check the keymap line bound before reading it, subtract RAM pointers as bytes and create memory dumps, WAV captures and qtest logs owner-only | `ui/keymaps.c`, `include/system/ram_addr.h`, `system/qtest.c`, `system/cpus.c`, `audio/wavcapture.c`, `audio/wavaudio.c` |
+| `0163-overlay-graphs-and-style.patch` | Add frame-time/frame-rate graph history, host CPU/thread line, corner/margin/scale/opacity/detail/update-interval style and the graph unit test | `ui/xemu-overlay.cc`, `tests/unit/meson.build` |
 
-Later patch records 0056-0155 are kept in the same directory; this table is
+Later patch records 0056-0163 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

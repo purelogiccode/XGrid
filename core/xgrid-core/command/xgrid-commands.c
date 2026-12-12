@@ -855,6 +855,16 @@ static int xgrid_cmd_present_geometry(void *opaque,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_present_overlay(void *opaque,
+                                     const XGridCommand *command,
+                                     XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value =
+        xgrid_internal_set_overlay_option(command->args[0], command->args[1]);
+    return XGRID_STATUS_OK;
+}
+
 void xgrid_commands_register_media(XGridCommandRegistry *registry)
 {
     xgrid_command_registry_init(registry);
@@ -1017,6 +1027,10 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                           XGRID_CMD_PRESENT_GEOMETRY,
                                           "DISPLAY", 2, 2,
                                           xgrid_cmd_present_geometry);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_PRESENT_OVERLAY,
+                                          "DISPLAY", 2, 2,
+                                          xgrid_cmd_present_overlay);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_AUDIO, "AUDIO",
                                           1, 1, xgrid_cmd_audio);
 }

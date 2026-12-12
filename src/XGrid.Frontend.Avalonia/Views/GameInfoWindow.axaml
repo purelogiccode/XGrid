@@ -4,6 +4,7 @@
         xmlns:local="using:XGrid.Frontend.Avalonia"
         x:Class="XGrid.Frontend.Avalonia.Views.GameInfoWindow"
         x:DataType="vm:GameListItem"
+        x:Name="GameInfoRoot"
         Title="Game information"
         Width="700"
         Height="680"
@@ -156,6 +157,37 @@
                        TextWrapping="Wrap"
                        IsVisible="{Binding HasCover}" />
             <TextBlock Text="Custom covers are copied into covers/xgrid-custom/; the game image is never modified."
+                       Classes="hint"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding HasTitleCache, ElementName=GameInfoRoot}">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Shader cache" Classes="h3" />
+              <TextBlock Text="OpenGL shaders and Vulkan pipelines are cached per title. Clearing this title is safe; the next session rebuilds it."
+                         Classes="hint"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="8">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Size" Classes="label" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding TitleCache.StatsText, ElementName=GameInfoRoot}"
+                         Classes="mono" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Last used" Classes="label" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TitleCache.LastUsedText, ElementName=GameInfoRoot}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="ghost"
+                      Command="{Binding TitleCache.RefreshCommand, ElementName=GameInfoRoot}"
+                      Content="Refresh"
+                      ToolTip.Tip="Re-read this title's shader cache" />
+              <Button Classes="danger"
+                      Command="{Binding TitleCache.ClearCommand, ElementName=GameInfoRoot}"
+                      Content="Clear this title"
+                      ToolTip.Tip="Delete only this title's shader cache" />
+            </StackPanel>
+            <TextBlock Text="The global 2 GiB budget and oldest-file trim are unchanged; use Settings → Graphics to clear every title."
                        Classes="hint"
                        TextWrapping="Wrap" />
           </StackPanel>

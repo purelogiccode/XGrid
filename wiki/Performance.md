@@ -8,10 +8,13 @@ not the Avalonia layout.
 Enable **Settings → Graphics → Frame-rate overlay** (or **View → FPS Overlay**).
 For a deeper look, enable **Diagnostics Overlay** to compare the guest flip rate
 with the output presentation rate and display refresh, guest frame-time
-p95/p99 and 1% low, present lateness, draw calls, cache counters, VRAM and audio
-counters. A low guest rate
-with high frame time means the renderer or host is the bottleneck. A good guest
-rate with stutter suggests pacing or storage.
+p95/p99 and 1% low, present lateness, draw calls, cache counters, VRAM, audio
+counters and the core process's host CPU. **Overlay detail** adds a frame-time
+graph (Standard) or both a frame-time and frame-rate graph (Full); **Overlay
+corner**, **scale**, **opacity**, **update interval** and **margin** place the
+panel. The same counters and host load appear in the Activity header. A low guest
+rate with high frame time means the renderer or host is the bottleneck. A good
+guest rate with stutter suggests pacing or storage.
 
 ## Maximum performance preset
 
@@ -26,7 +29,8 @@ Use **OpenGL** first. **Vulkan** is offered only when the
 core reports them. **NULL** is headless. Missing entries mean the build was
 compiled without that backend.
 
-Each title has its own `xemu/shader-cache/<title>/` folder for OpenGL and Vulkan\r\nshaders and pipeline caches. The folder key includes the XBE
+Each title has its own `xemu/shader-cache/<title>/` folder for OpenGL and Vulkan
+shaders and pipeline caches. The folder key includes the XBE
 timestamp and image size, so an updated executable starts with a fresh cache.
 The first session compiles; later sessions reuse the files. A damaged or
 outdated cache file is ignored and rebuilt, and deleting the folder is safe.

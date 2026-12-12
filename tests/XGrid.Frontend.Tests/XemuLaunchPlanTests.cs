@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
@@ -749,6 +750,12 @@ public sealed class XemuLaunchPlanTests : IDisposable
         EmulatorSettings settings = Settings();
         settings.ShowFpsOverlay = true;
         settings.ShowDiagnosticOverlay = true;
+        settings.OverlayPosition = 3;
+        settings.OverlayScale = 2;
+        settings.OverlayOpacity = 80;
+        settings.OverlayDetail = 2;
+        settings.OverlayUpdateMilliseconds = 500;
+        settings.OverlayMargin = 24;
         settings.Graphics.FrameRateLimit = 60;
         settings.Graphics.FrameSkip = true;
 
@@ -757,6 +764,12 @@ public sealed class XemuLaunchPlanTests : IDisposable
 
         Assert.True(launch.FpsOverlay);
         Assert.True(launch.DiagnosticOverlay);
+        Assert.Equal(3, launch.OverlayPosition);
+        Assert.Equal(2, launch.OverlayScale);
+        Assert.Equal(80, launch.OverlayOpacity);
+        Assert.Equal(2, launch.OverlayDetail);
+        Assert.Equal(500, launch.OverlayUpdateMilliseconds);
+        Assert.Equal(24, launch.OverlayMargin);
         Assert.Equal(60, launch.FrameRateLimit);
         Assert.True(launch.FrameSkip);
         Assert.Empty(launch.Validate());
@@ -782,6 +795,33 @@ public sealed class XemuLaunchPlanTests : IDisposable
         };
 
         Assert.Contains(launch.Validate(), message => message.Contains("frame-rate", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Validate_RejectsAnOutOfRangeOverlayStyle()
+    {
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(), null, 640, 480, Path.Combine(_root, "work")) with
+        {
+            OverlayPosition = 4,
+            OverlayOpacity = 10,
+            OverlayDetail = 3,
+            OverlayUpdateMilliseconds = 50,
+            OverlayMargin = 100,
+        };
+
+        IReadOnlyList<string> errors = launch.Validate();
+
+        Assert.Contains(errors, message =>
+            message.Contains("overlay corner", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, message =>
+            message.Contains("overlay opacity", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, message =>
+            message.Contains("overlay detail", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, message =>
+            message.Contains("overlay update interval", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, message =>
+            message.Contains("overlay margin", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

@@ -37,7 +37,7 @@ public sealed partial class ScreenshotsViewModel(MainWindowViewModel shell) : Pa
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Shell.AddLog(LogLevel.Warning, "Could not read the screenshots folder: " + exception.Message);
+            Shell.AddLog(LogLevel.Warning, "Could not read the screenshots folder: " + exception.Message, category: LogCategory.Media);
             return;
         }
 

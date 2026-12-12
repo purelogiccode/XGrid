@@ -85,6 +85,24 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_TONE_MAP] = {
         "present.tone-map", "XGRID_PRESENT_TONE_MAP", 0, 1, 0,
     },
+    [XGRID_SETTING_PRESENT_OVERLAY_POSITION] = {
+        "present.overlay-position", "XGRID_OVERLAY_POSITION", 0, 3, 0,
+    },
+    [XGRID_SETTING_PRESENT_OVERLAY_SCALE] = {
+        "present.overlay-scale", "XGRID_OVERLAY_SCALE", 0, 4, 0,
+    },
+    [XGRID_SETTING_PRESENT_OVERLAY_OPACITY] = {
+        "present.overlay-opacity", "XGRID_OVERLAY_OPACITY", 20, 100, 75,
+    },
+    [XGRID_SETTING_PRESENT_OVERLAY_DETAIL] = {
+        "present.overlay-detail", "XGRID_OVERLAY_DETAIL", 0, 2, 1,
+    },
+    [XGRID_SETTING_PRESENT_OVERLAY_INTERVAL] = {
+        "present.overlay-interval", "XGRID_OVERLAY_INTERVAL", 100, 2000, 250,
+    },
+    [XGRID_SETTING_PRESENT_OVERLAY_MARGIN] = {
+        "present.overlay-margin", "XGRID_OVERLAY_MARGIN", 0, 96, 12,
+    },
 };
 
 static const char *const g_filter_names[] = {

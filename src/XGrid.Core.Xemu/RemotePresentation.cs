@@ -39,6 +39,46 @@ internal sealed class RemotePresentation
         return Send("DISPLAY DIAGNOSTIC " + (enabled ? "1" : "0"));
     }
 
+    private static readonly string[] OverlayOptionNames =
+    [
+        "OVERLAY-POSITION",
+        "OVERLAY-SCALE",
+        "OVERLAY-OPACITY",
+        "OVERLAY-DETAIL",
+        "OVERLAY-INTERVAL",
+        "OVERLAY-MARGIN",
+    ];
+
+    private readonly int?[] _overlayOptions = new int?[6];
+
+    /// <summary>
+    /// Changes the core-drawn overlay style. Only fields whose value changed
+    /// since the last accepted request are sent.
+    /// </summary>
+    public bool TrySetOverlayOptions(int position, int scale, int opacity, int detail, int intervalMs, int margin)
+    {
+        int[] values = [position, scale, opacity, detail, intervalMs, margin];
+        bool ok = true;
+        for (int index = 0; index < values.Length; index++)
+        {
+            if (_overlayOptions[index] == values[index])
+            {
+                continue;
+            }
+
+            if (Send("DISPLAY " + OverlayOptionNames[index] + " " + Number(values[index])))
+            {
+                _overlayOptions[index] = values[index];
+            }
+            else
+            {
+                ok = false;
+            }
+        }
+
+        return ok;
+    }
+
     /// <summary>Caps presented frames per second; 0 is unlimited.</summary>
     public bool TrySetFrameRateLimit(int fps)
     {

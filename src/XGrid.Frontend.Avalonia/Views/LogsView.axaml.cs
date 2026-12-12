@@ -65,6 +65,24 @@ public partial class LogsView : UserControl
         LogTextBox.Focus();
         LogTextBox.SelectAll();
     }
+
+    private async void OnCopySelectedLog(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        string selected = LogTextBox.SelectedText;
+        if (string.IsNullOrEmpty(selected))
+        {
+            _viewModel.Shell.ShowToast("Select one or more log lines first.");
+            return;
+        }
+
+        await _viewModel.Shell.Dialogs.CopyTextAsync(selected);
+        _viewModel.Shell.ShowToast("Selected log lines copied");
+    }
 }
 
 /// <summary>Moves a read-only log text box to its newest line.</summary>

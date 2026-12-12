@@ -4,9 +4,9 @@
              xmlns:local="using:XGrid.Frontend.Avalonia"
              x:Class="XGrid.Frontend.Avalonia.Views.LogsView"
              x:DataType="vm:LogsViewModel">
-  <Grid RowDefinitions="Auto,*">
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,0,0,14" ColumnSpacing="12">
-      <ComboBox Width="150"
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,0,0,10" ColumnSpacing="12">
+      <ComboBox Width="140"
                 ItemsSource="{Binding Filters}"
                 SelectedItem="{Binding SelectedFilter, Mode=TwoWay}"
                 ToolTip.Tip="Filter log entries by level">
@@ -17,29 +17,73 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
 
-      <CheckBox Grid.Column="1"
+      <ComboBox Grid.Column="1"
+                Width="160"
+                ItemsSource="{Binding Categories}"
+                SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                ToolTip.Tip="Filter log entries by source category">
+        <ComboBox.ItemTemplate>
+          <DataTemplate DataType="vm:LogCategoryOption">
+            <TextBlock Text="{Binding Label}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+
+      <CheckBox Grid.Column="2"
                 Content="Auto-scroll"
                 IsChecked="{Binding AutoScroll, Mode=TwoWay}"
                 VerticalAlignment="Center"
                 ToolTip.Tip="Keep the newest entries in view" />
 
-      <TextBlock Grid.Column="2"
-                 Classes="caption"
-                 Margin="12,0"
-                 VerticalAlignment="Center"
-                 Text="{Binding Shell.CoreStatsText}"
-                 TextTrimming="CharacterEllipsis"
-                 IsVisible="{Binding Shell.HasCoreStats}"
-                 ToolTip.Tip="Live guest frame, draw-call and VRAM counters" />
+      <StackPanel Grid.Column="3"
+                  Margin="12,0"
+                  VerticalAlignment="Center"
+                  Spacing="2">
+        <TextBlock Classes="caption"
+                   Text="{Binding Shell.CoreStatsText}"
+                   TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding Shell.HasCoreStats}"
+                   ToolTip.Tip="Live guest frame, draw-call and VRAM counters" />
+        <TextBlock Classes="caption"
+                   Text="{Binding Shell.HostLoadText}"
+                   TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding Shell.HasHostLoad}"
+                   ToolTip.Tip="Host and shell CPU, thread count and working set" />
+      </StackPanel>
 
-      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
+      <Button Grid.Column="4"
+              Classes="ghost"
+              Command="{Binding Shell.ReturnToGameOrLibraryCommand}"
+              IsVisible="{Binding Shell.IsRunning}"
+              ToolTip.Tip="Return to the running game">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <PathIcon Data="{x:Static local:AppIcons.Play}" Width="13" Height="13" />
+          <TextBlock Text="Return to game" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,12" ColumnSpacing="12">
+      <TextBlock Classes="hint"
+                 VerticalAlignment="Center"
+                 Text="The filters apply to this view. Export diagnostics writes the full log and host details."
+                 TextWrapping="Wrap" />
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
         <Button Classes="ghost"
-                Command="{Binding Shell.ReturnToGameOrLibraryCommand}"
-                IsVisible="{Binding Shell.IsRunning}"
-                ToolTip.Tip="Return to the running game">
+                Command="{Binding OpenLogFolderCommand}"
+                ToolTip.Tip="Open the rolling log folder">
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon Data="{x:Static local:AppIcons.Play}" Width="13" Height="13" />
-            <TextBlock Text="Return to game" />
+            <PathIcon Data="{x:Static local:AppIcons.Folder}" Width="13" Height="13" />
+            <TextBlock Text="Open log folder" />
+          </StackPanel>
+        </Button>
+        <Button Classes="ghost"
+                Command="{Binding ExportDiagnosticsCommand}"
+                ToolTip.Tip="Write the full activity log and host details to a text file">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="{x:Static local:AppIcons.Save}" Width="13" Height="13" />
+            <TextBlock Text="Export diagnostics" />
           </StackPanel>
         </Button>
         <Button Classes="ghost" Click="OnSelectAllLog"
@@ -49,11 +93,18 @@
             <TextBlock Text="Select all" />
           </StackPanel>
         </Button>
+        <Button Classes="ghost" Click="OnCopySelectedLog"
+                ToolTip.Tip="Copy the selected log lines to the clipboard">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="{x:Static local:AppIcons.List}" Width="13" Height="13" />
+            <TextBlock Text="Copy selected" />
+          </StackPanel>
+        </Button>
         <Button Classes="ghost" Command="{Binding CopyLogCommand}"
-                ToolTip.Tip="Copy the visible log entries to the clipboard">
+                ToolTip.Tip="Copy every visible log entry to the clipboard">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <PathIcon Data="{x:Static local:AppIcons.Copy}" Width="13" Height="13" />
-            <TextBlock Text="Copy" />
+            <TextBlock Text="Copy all" />
           </StackPanel>
         </Button>
         <Button Classes="danger" Command="{Binding ClearCommand}"
@@ -66,7 +117,7 @@
       </StackPanel>
     </Grid>
 
-    <Border Grid.Row="1" Classes="card" Padding="0">
+    <Border Grid.Row="2" Classes="card" Padding="0">
       <Grid>
         <TextBox x:Name="LogTextBox"
                  Classes="log"

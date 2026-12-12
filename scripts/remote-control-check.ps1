@@ -213,6 +213,12 @@ try {
     if (-not (Send 'CONFIG SET present.fps-limit=60').Ok) {
         throw 'CONFIG SET failed'
     }
+    if (-not (Send 'CONFIG SET present.overlay-detail=2').Ok) {
+        throw 'CONFIG SET overlay detail failed'
+    }
+    if (-not (Send 'CONFIG RESET present.overlay-detail').Ok) {
+        throw 'CONFIG RESET overlay detail failed'
+    }
     if (-not (Send 'CONFIG RESET present.fps-limit').Ok) {
         throw 'CONFIG RESET failed'
     }
@@ -333,6 +339,12 @@ try {
             'DISPLAY FPS 60',
             'DISPLAY OVERLAY 1',
             'DISPLAY DIAGNOSTIC 0',
+            'DISPLAY OVERLAY-POSITION 3',
+            'DISPLAY OVERLAY-SCALE 2',
+            'DISPLAY OVERLAY-OPACITY 80',
+            'DISPLAY OVERLAY-DETAIL 2',
+            'DISPLAY OVERLAY-INTERVAL 500',
+            'DISPLAY OVERLAY-MARGIN 24',
             'DISPLAY FRAMESKIP 1',
             'DISPLAY COLOR 10 20 30 100',
             'DISPLAY GEOMETRY 1 5')) {

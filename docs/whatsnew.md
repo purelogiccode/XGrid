@@ -37,6 +37,14 @@ Core-fault reports now attach the native core's diagnostics, so a crash report
 includes the core log and state instead of only the shell trace. See
 [Logs and diagnostics: Crash reports](guides/diagnostics.md#crash-reports).
 
+The core-drawn diagnostics overlay adds **frame-time and presented-frame-rate
+graphs**, corner/margin/scale/opacity/detail/update-interval style controls and
+a live host CPU/thread line. **Activity** gains severity and category filters,
+copy/export actions and a host-load header, and **Game info** shows a per-title
+shader-cache panel with refresh and clear actions. See
+[Display and filters](guides/display.md) and
+[Logs and diagnostics](guides/diagnostics.md).
+
 ### Reliability and data safety
 
 - A transient failure to read `library-state.json`, `play-history.json` or a

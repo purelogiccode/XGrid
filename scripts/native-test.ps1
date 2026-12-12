@@ -30,6 +30,7 @@ $tests = @(
     'test-xgrid-context'
     'test-xgrid-diagnostics'
     'test-xgrid-events'
+    'test-xgrid-graphs'
     'test-xgrid-mailbox'
     'test-xgrid-frame'
     'test-xgrid-host-input'

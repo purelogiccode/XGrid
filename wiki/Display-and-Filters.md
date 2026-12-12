@@ -120,9 +120,14 @@ click a capture to open it or use **Refresh** to re-read the folder.
 **Settings → Graphics → Diagnostics Overlay** (or **View → Diagnostics Overlay**)
 draws a larger core-side panel with guest and output frame rates, the display
 refresh rate, the active presentation and HDR modes, guest frame times and
-p95/p99/1% low, present lateness, draw calls, cache counters, VRAM, the renderer
-and audio statistics. If both overlays are on, the diagnostics panel replaces
-the one-line FPS overlay.
+p95/p99/1% low, present lateness, draw calls, cache counters, VRAM, the renderer,
+audio statistics and the core process's host CPU and thread count. At Standard
+detail it adds a frame-time graph; at Full detail it adds a frame-rate graph.
+If both overlays are on, the diagnostics panel replaces the one-line FPS overlay.
+The one-line FPS overlay stays compact until Detail is Full. **Overlay detail**
+chooses the amount of text and graphs, and **Overlay corner**, **scale**,
+**opacity**, **update interval** and **margin** place the panel. All of these
+apply live and are saved in the shell settings.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264). The
 picture path is the same as a screenshot: the core samples its composed frame

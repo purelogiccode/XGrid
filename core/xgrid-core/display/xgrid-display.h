@@ -80,6 +80,51 @@ void xgrid_present_set_diagnostic_overlay(bool enabled);
 /** Returns true when the core should draw the diagnostics overlay. */
 bool xgrid_present_diagnostic_overlay(void);
 
+/** Selectable overlay corners. */
+typedef enum XGridOverlayPosition {
+    XGRID_OVERLAY_TOP_LEFT = 0,
+    XGRID_OVERLAY_TOP_RIGHT = 1,
+    XGRID_OVERLAY_BOTTOM_LEFT = 2,
+    XGRID_OVERLAY_BOTTOM_RIGHT = 3,
+} XGridOverlayPosition;
+
+/** One runtime-adjustable overlay option. */
+typedef enum XGridOverlayOption {
+    /** Corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right. */
+    XGRID_OVERLAY_OPTION_POSITION = 0,
+    /** Glyph scale: 0 automatic, 1..4 fixed. */
+    XGRID_OVERLAY_OPTION_SCALE,
+    /** Panel background opacity, 20..100 percent. */
+    XGRID_OVERLAY_OPTION_OPACITY,
+    /** Detail: 0 compact, 1 standard graphs, 2 every graph. */
+    XGRID_OVERLAY_OPTION_DETAIL,
+    /** Minimum panel update interval, 100..2000 ms. */
+    XGRID_OVERLAY_OPTION_INTERVAL,
+    /** Distance from the picture edge, 0..96 pixels. */
+    XGRID_OVERLAY_OPTION_MARGIN,
+    XGRID_OVERLAY_OPTION_COUNT,
+} XGridOverlayOption;
+
+/** Resolved overlay style read by the core's rasteriser. */
+typedef struct XGridPresentOverlayOptions {
+    int position;
+    int scale;
+    int opacity;
+    int detail;
+    int interval_ms;
+    int margin;
+} XGridPresentOverlayOptions;
+
+/** Reads the effective overlay style. A NULL output is ignored. */
+void xgrid_present_overlay_options(XGridPresentOverlayOptions *options);
+
+/**
+ * Selects one overlay option in the command layer and emits its config event.
+ *
+ * Returns -1 for an unknown option or a value outside its range.
+ */
+int xgrid_present_set_overlay_option(int option, int value);
+
 /** Records one presentation that missed its deadline. */
 void xgrid_present_note_late(uint32_t late_us);
 

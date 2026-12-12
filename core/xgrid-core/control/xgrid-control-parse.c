@@ -690,6 +690,40 @@ static bool control_parse_display(char **parts, int count,
         return true;
     }
 
+    {
+        static const struct {
+            const char *name;
+            int32_t option;
+            int32_t minimum;
+            int32_t maximum;
+        } overlay_options[] = {
+            { "OVERLAY-POSITION", 0, 0, 3 },
+            { "OVERLAY-SCALE", 1, 0, 4 },
+            { "OVERLAY-OPACITY", 2, 20, 100 },
+            { "OVERLAY-DETAIL", 3, 0, 2 },
+            { "OVERLAY-INTERVAL", 4, 100, 2000 },
+            { "OVERLAY-MARGIN", 5, 0, 96 },
+        };
+
+        if (count == 3) {
+            for (size_t i = 0; i < G_N_ELEMENTS(overlay_options); i++) {
+                if (strcmp(parts[1], overlay_options[i].name) != 0) {
+                    continue;
+                }
+                if (!control_parse_i32(parts[2], overlay_options[i].minimum,
+                                       overlay_options[i].maximum, &args[1])) {
+                    return false;
+                }
+                request->id = XGRID_CMD_PRESENT_OVERLAY;
+                request->argc = 2;
+                request->args[0] = overlay_options[i].option;
+                request->args[1] = args[1];
+                request->result = XGRID_CONTROL_RESULT_PLAIN;
+                return true;
+            }
+        }
+    }
+
     return false;
 }
 

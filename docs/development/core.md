@@ -30,7 +30,7 @@ core/
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
-| `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, the text and the rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
+| `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, bounded graph history, the text, graphs and rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
 | `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL, the presenters consume it, and the shell only locates/focuses the separate game window. |
@@ -216,7 +216,11 @@ Runtime settings resolve through five layers, highest first:
 `CONFIG` returns the effective configuration as JSON with the winning source
 for every key, and each key emits one `config` event. The resolver lives in
 `xgrid-core/settings/xgrid-settings.c`; display code reads it instead of
-keeping parallel atomics.
+keeping parallel atomics. The core-drawn overlay style is resolved the same way:
+`present.overlay-position`, `-scale`, `-opacity`, `-detail`, `-interval` and
+`-margin` are command-layer settings, mirrored by `XGRID_OVERLAY_*` at launch
+and the `DISPLAY OVERLAY-*` control lines. They have no TOML key; the shell
+writes them into the launch environment.
 
 The event ring is the other half of the contract. Producers call
 `xgrid_event_emit()` or `xgrid_event_log()`; `xgrid-core/events/xgrid-events.h`

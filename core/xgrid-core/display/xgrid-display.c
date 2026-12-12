@@ -155,6 +155,61 @@ bool xgrid_present_diagnostic_overlay(void)
            0;
 }
 
+void xgrid_present_overlay_options(XGridPresentOverlayOptions *options)
+{
+    if (options == NULL) {
+        return;
+    }
+
+    options->position =
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_POSITION, NULL);
+    options->scale =
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_SCALE, NULL);
+    options->opacity =
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_OPACITY, NULL);
+    options->detail =
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_DETAIL, NULL);
+    options->interval_ms =
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_INTERVAL, NULL);
+    options->margin =
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_MARGIN, NULL);
+}
+
+int xgrid_present_set_overlay_option(int option, int value)
+{
+    XGridSettingKey key;
+
+    switch (option) {
+    case XGRID_OVERLAY_OPTION_POSITION:
+        key = XGRID_SETTING_PRESENT_OVERLAY_POSITION;
+        break;
+    case XGRID_OVERLAY_OPTION_SCALE:
+        key = XGRID_SETTING_PRESENT_OVERLAY_SCALE;
+        break;
+    case XGRID_OVERLAY_OPTION_OPACITY:
+        key = XGRID_SETTING_PRESENT_OVERLAY_OPACITY;
+        break;
+    case XGRID_OVERLAY_OPTION_DETAIL:
+        key = XGRID_SETTING_PRESENT_OVERLAY_DETAIL;
+        break;
+    case XGRID_OVERLAY_OPTION_INTERVAL:
+        key = XGRID_SETTING_PRESENT_OVERLAY_INTERVAL;
+        break;
+    case XGRID_OVERLAY_OPTION_MARGIN:
+        key = XGRID_SETTING_PRESENT_OVERLAY_MARGIN;
+        break;
+    default:
+        return -1;
+    }
+
+    if (!xgrid_setting_set(key, value, XGRID_SETTING_COMMAND)) {
+        return -1;
+    }
+
+    xgrid_setting_emit_one(key);
+    return 0;
+}
+
 void xgrid_present_note_late(uint32_t late_us)
 {
     XGridDisplay *display = display_current();

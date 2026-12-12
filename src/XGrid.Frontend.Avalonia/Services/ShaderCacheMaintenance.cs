@@ -13,6 +13,13 @@ namespace XGrid.Frontend.Avalonia.Services;
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct ShaderCacheStats(int FileCount, long Bytes);
 
+/// <summary>Size and last-use time of one title's shader cache.</summary>
+/// <param name="FileCount">Number of cached files.</param>
+/// <param name="Bytes">Total cache size in bytes.</param>
+/// <param name="LastUsedUtc">Newest access or write time, or null when empty.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct ShaderCacheTitleStats(int FileCount, long Bytes, DateTime? LastUsedUtc);
+
 /// <summary>
 /// Keeps the per-title shader cache under one global budget. When the cache
 /// grows past the budget, the oldest files are removed until it drops to 80%,
@@ -97,8 +104,7 @@ internal sealed class ShaderCacheMaintenance
             foreach (string directory in directories)
             {
                 string name = Path.GetFileName(directory);
-                if (!name.Equals(prefix, StringComparison.OrdinalIgnoreCase)
-                    && !name.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase))
+                if (!IsTitleDirectory(name, prefix))
                 {
                     continue;
                 }
@@ -115,6 +121,83 @@ internal sealed class ShaderCacheMaintenance
 
         RemoveEmptyDirectories();
         return freed;
+    }
+
+    /// <summary>
+    /// Returns the size and newest use of the cache folders that belong to one
+    /// title. The namespace is the same one <see cref="ClearTitle"/> deletes,
+    /// including every timestamp/size variant.
+    /// </summary>
+    /// <param name="titleId">XBE title id, or 0 when unknown.</param>
+    /// <param name="discPath">Image path used for a title-id-less namespace.</param>
+    /// <returns>The title cache statistics; empty when the folders are missing.</returns>
+    internal ShaderCacheTitleStats GetTitleStats(uint titleId, string? discPath)
+    {
+        if (!Directory.Exists(_root))
+        {
+            return new ShaderCacheTitleStats(0, 0, null);
+        }
+
+        string prefix = XemuLaunchPlan.CacheNamespace(titleId, discPath);
+        int files = 0;
+        long bytes = 0;
+        DateTime? lastUsed = null;
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+
+        try
+        {
+            foreach (string directory in Directory.EnumerateDirectories(_root))
+            {
+                if (!IsTitleDirectory(Path.GetFileName(directory), prefix))
+                {
+                    continue;
+                }
+
+                foreach (string path in Directory.EnumerateFiles(directory, "*", options))
+                {
+                    try
+                    {
+                        var info = new FileInfo(path);
+                        if (!info.Exists)
+                        {
+                            continue;
+                        }
+
+                        files++;
+                        bytes += info.Length;
+                        DateTime used = info.LastAccessTimeUtc;
+                        if (info.LastWriteTimeUtc > used)
+                        {
+                            used = info.LastWriteTimeUtc;
+                        }
+
+                        if (lastUsed is null || used > lastUsed)
+                        {
+                            lastUsed = used;
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException
+                                                          or UnauthorizedAccessException
+                                                          or NotSupportedException)
+                    {
+                        Log.Debug(exception, "Could not inspect a title shader cache file");
+                    }
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not enumerate a title shader cache folder");
+        }
+
+        return new ShaderCacheTitleStats(files, bytes, lastUsed);
     }
 
     /// <summary>Trims the cache to the 80% target when it is over budget.</summary>
@@ -207,6 +290,12 @@ internal sealed class ShaderCacheMaintenance
         }
 
         return files;
+    }
+
+    private static bool IsTitleDirectory(string name, string prefix)
+    {
+        return name.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase);
     }
 
     private static long DeleteDirectory(string directory)

@@ -37,6 +37,58 @@ public sealed class EmulatorSettingsTests
         Assert.False(settings.Developer.GdbAllowRemote);
         Assert.Empty(settings.Developer.SymbolXbePath);
         Assert.Empty(settings.Developer.SymbolFilePath);
+        Assert.Equal(0, settings.OverlayPosition);
+        Assert.Equal(0, settings.OverlayScale);
+        Assert.Equal(75, settings.OverlayOpacity);
+        Assert.Equal(1, settings.OverlayDetail);
+        Assert.Equal(250, settings.OverlayUpdateMilliseconds);
+        Assert.Equal(12, settings.OverlayMargin);
+    }
+
+    [Fact]
+    public void NormalizeClampsTheOverlayStyle()
+    {
+        var settings = new EmulatorSettings
+        {
+            OverlayPosition = 9,
+            OverlayScale = -1,
+            OverlayOpacity = 1,
+            OverlayDetail = 7,
+            OverlayUpdateMilliseconds = 10,
+            OverlayMargin = 500,
+        };
+
+        settings.Normalize();
+
+        Assert.Equal(3, settings.OverlayPosition);
+        Assert.Equal(0, settings.OverlayScale);
+        Assert.Equal(20, settings.OverlayOpacity);
+        Assert.Equal(2, settings.OverlayDetail);
+        Assert.Equal(100, settings.OverlayUpdateMilliseconds);
+        Assert.Equal(96, settings.OverlayMargin);
+    }
+
+    [Fact]
+    public void CloneCopiesTheOverlayStyle()
+    {
+        var settings = new EmulatorSettings
+        {
+            OverlayPosition = 2,
+            OverlayScale = 3,
+            OverlayOpacity = 60,
+            OverlayDetail = 2,
+            OverlayUpdateMilliseconds = 1000,
+            OverlayMargin = 48,
+        };
+
+        EmulatorSettings copy = settings.Clone();
+
+        Assert.Equal(2, copy.OverlayPosition);
+        Assert.Equal(3, copy.OverlayScale);
+        Assert.Equal(60, copy.OverlayOpacity);
+        Assert.Equal(2, copy.OverlayDetail);
+        Assert.Equal(1000, copy.OverlayUpdateMilliseconds);
+        Assert.Equal(48, copy.OverlayMargin);
     }
 
     [Fact]

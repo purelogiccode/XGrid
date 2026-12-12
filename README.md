@@ -102,7 +102,10 @@ application.
 - **Per-title control:** overrides for video, audio and input; per-title
   save-state slots with names, previews and a boot policy; and a patch manager
   for user-supplied patches matched by title ID and certificate version.
-- **Diagnostics:** core-fault reports attach the native core's diagnostics.
+- **Diagnostics:** core-fault reports attach the native core's diagnostics; the
+  core-drawn overlay adds frame-time/frame-rate graphs, style controls and host
+  CPU/thread load. Activity gains filters, export and a host-load header, and
+  Game info shows a per-title shader-cache panel.
 - **Compatibility:** the first full render-gallery regression gate covers 1,057
   CHDs with 1,031 render, 26 not render and 0 pending. The 954-title baseline has
   2 fixes and **0 code regressions**.

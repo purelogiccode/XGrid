@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.IO;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using XGrid.Diagnostics;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 
@@ -22,6 +24,17 @@ public sealed class LogFilterOption(string label, LogLevel? level)
     public LogLevel? Level { get; } = level;
 }
 
+/// <summary>A selectable activity-log category filter.</summary>
+/// <remarks>Creates a filter option.</remarks>
+public sealed class LogCategoryOption(string label, LogCategory? category)
+{
+    /// <summary>Gets the display label.</summary>
+    public string Label { get; } = label;
+
+    /// <summary>Gets the category to keep, or null for all categories.</summary>
+    public LogCategory? Category { get; } = category;
+}
+
 /// <summary>Activity page: filtered emulator log with copy and clear actions.</summary>
 public sealed partial class LogsViewModel : PageViewModel
 {
@@ -30,6 +43,9 @@ public sealed partial class LogsViewModel : PageViewModel
 
     [ObservableProperty]
     private LogFilterOption? _selectedFilter;
+
+    [ObservableProperty]
+    private LogCategoryOption? _selectedCategory;
 
     [ObservableProperty]
     private string _logText = string.Empty;
@@ -44,14 +60,36 @@ public sealed partial class LogsViewModel : PageViewModel
             new LogFilterOption("Info", LogLevel.Info),
             new LogFilterOption("Warnings", LogLevel.Warning),
             new LogFilterOption("Errors", LogLevel.Error),
+            new LogFilterOption("Debug", LogLevel.Debug),
+        ];
+        Categories =
+        [
+            new LogCategoryOption("All categories", null),
+            new LogCategoryOption("Core", LogCategory.Core),
+            new LogCategoryOption("Display", LogCategory.Display),
+            new LogCategoryOption("Audio", LogCategory.Audio),
+            new LogCategoryOption("Input", LogCategory.Input),
+            new LogCategoryOption("Media", LogCategory.Media),
+            new LogCategoryOption("Network", LogCategory.Network),
+            new LogCategoryOption("Library", LogCategory.Library),
+            new LogCategoryOption("Save states", LogCategory.SaveStates),
+            new LogCategoryOption("Patches", LogCategory.Patches),
+            new LogCategoryOption("Settings", LogCategory.Settings),
+            new LogCategoryOption("Memory cards", LogCategory.MemoryCards),
+            new LogCategoryOption("Diagnostics", LogCategory.Diagnostics),
+            new LogCategoryOption("General", LogCategory.General),
         ];
         _selectedFilter = Filters[0];
+        _selectedCategory = Categories[0];
         shell.LogEntries.CollectionChanged += OnEntriesChanged;
         Rebuild();
     }
 
     /// <summary>Gets the severity filters.</summary>
     public ObservableCollection<LogFilterOption> Filters { get; }
+
+    /// <summary>Gets the category filters.</summary>
+    public ObservableCollection<LogCategoryOption> Categories { get; }
 
     /// <summary>Gets the filtered entries.</summary>
     public ObservableCollection<LogEntry> Entries { get; } = [];
@@ -84,6 +122,71 @@ public sealed partial class LogsViewModel : PageViewModel
         Shell.ShowToast("Activity log copied");
     }
 
+    /// <summary>Public command: opens the rolling log folder.</summary>
+    [RelayCommand]
+    private async Task OpenLogFolderAsync()
+    {
+        string directory;
+        try
+        {
+            directory = AppDiagnostics.LogDirectory;
+        }
+        catch (InvalidOperationException)
+        {
+            directory = DiagnosticsOptions.DefaultLogDirectory;
+        }
+
+        try
+        {
+            _ = Directory.CreateDirectory(directory);
+            await Shell.Dialogs.OpenFolderAsync(directory);
+            Shell.AddLog(LogLevel.Info, "Opened the log folder: " + directory,
+                category: LogCategory.Diagnostics);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            Shell.AddLog(LogLevel.Error,
+                "Could not open the log folder: " + exception.Message,
+                category: LogCategory.Diagnostics);
+        }
+    }
+
+    /// <summary>Public command: writes a diagnostics bundle the user can share.</summary>
+    [RelayCommand]
+    private async Task ExportDiagnosticsAsync()
+    {
+        string suggestedName = string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"xgrid-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+        string? path = await Shell.Dialogs.PickSaveFileAsync(
+            "Export diagnostics",
+            suggestedName,
+            FileDialogService.DiagnosticsTextTypes);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            await File.WriteAllTextAsync(path, Shell.BuildDiagnosticsExport());
+            Shell.AddLog(LogLevel.Info, "Diagnostics exported to " + path,
+                category: LogCategory.Diagnostics);
+            Shell.ShowToast("Diagnostics exported");
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException)
+        {
+            Shell.AddLog(LogLevel.Error,
+                "Could not export diagnostics: " + exception.Message,
+                category: LogCategory.Diagnostics);
+        }
+    }
+
     /// <summary>Public command: clears the activity log.</summary>
     [RelayCommand]
     private void Clear()
@@ -96,6 +199,12 @@ public sealed partial class LogsViewModel : PageViewModel
 
     // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnSelectedFilterChanged(LogFilterOption? value)
+    {
+        Rebuild();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnSelectedCategoryChanged(LogCategoryOption? value)
     {
         Rebuild();
     }
@@ -134,6 +243,9 @@ public sealed partial class LogsViewModel : PageViewModel
 
     private bool Matches(LogEntry entry)
     {
-        return SelectedFilter?.Level is null || entry.Level == SelectedFilter.Level;
+        return ActivityFilter.Matches(
+            entry,
+            SelectedFilter?.Level,
+            SelectedCategory?.Category);
     }
 }

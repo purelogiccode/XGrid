@@ -106,6 +106,58 @@ public sealed class ShaderCacheMaintenanceTests : IDisposable
         Assert.Equal(0, new ShaderCacheMaintenance(_working).Clear());
     }
 
+    [Fact]
+    public void GetTitleStats_CountsOnlyTheMatchingNamespace()
+    {
+        string titleRoot = Path.Combine(_working, "shader-cache", "title-4D530002");
+        string variantRoot = Path.Combine(_working, "shader-cache", "title-4D530002-11223344-00200000");
+        string otherRoot = Path.Combine(_working, "shader-cache", "title-4D530004");
+        _ = Write(titleRoot, "a.bin", 300, -3);
+        string newest = Write(variantRoot, "b.bin", 700, -1);
+        _ = Write(otherRoot, "c.bin", 900, -1);
+
+        ShaderCacheTitleStats stats =
+            new ShaderCacheMaintenance(_working).GetTitleStats(0x4D530002, null);
+
+        Assert.Equal(2, stats.FileCount);
+        Assert.Equal(1000, stats.Bytes);
+        Assert.NotNull(stats.LastUsedUtc);
+        Assert.Equal(File.GetLastWriteTimeUtc(newest), stats.LastUsedUtc);
+    }
+
+    [Fact]
+    public void GetTitleStats_WhenTheTitleHasNoCache_ReturnsEmpty()
+    {
+        _ = Write(Path.Combine(_working, "shader-cache", "title-4D530004"), "a.bin", 300, -1);
+
+        ShaderCacheTitleStats stats =
+            new ShaderCacheMaintenance(_working).GetTitleStats(0x4D530002, null);
+
+        Assert.Equal(0, stats.FileCount);
+        Assert.Equal(0, stats.Bytes);
+        Assert.Null(stats.LastUsedUtc);
+    }
+
+    [Fact]
+    public void ClearTitle_RemovesOnlyTheMatchingNamespace()
+    {
+        string titleRoot = Path.Combine(_working, "shader-cache", "title-4D530002");
+        string variantRoot = Path.Combine(_working, "shader-cache", "title-4D530002-11223344-00200000");
+        string otherRoot = Path.Combine(_working, "shader-cache", "title-4D530004");
+        _ = Write(titleRoot, "a.bin", 300, -2);
+        _ = Write(variantRoot, "b.bin", 700, -1);
+        string other = Write(otherRoot, "c.bin", 900, -1);
+
+        long freed = new ShaderCacheMaintenance(_working).ClearTitle(0x4D530002, null);
+
+        Assert.Equal(1000, freed);
+        Assert.False(Directory.Exists(titleRoot));
+        Assert.False(Directory.Exists(variantRoot));
+        Assert.True(File.Exists(other));
+        Assert.Equal(new ShaderCacheTitleStats(0, 0, null),
+            new ShaderCacheMaintenance(_working).GetTitleStats(0x4D530002, null));
+    }
+
     private static string Write(string directory, string name, int size, int daysOld)
     {
         _ = Directory.CreateDirectory(directory);

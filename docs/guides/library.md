@@ -112,7 +112,10 @@ title.
 folder, format, size, disc count, title ID, XBE version, certificate region,
 regions from the file name, publisher, developer, genre, year, players, play
 time, last played, date added, notes, cover provenance and render-test state.
-It never opens the game image for writing.
+It never opens the game image for writing. The panel also shows the selected
+title's shader-cache file count, size and last use, with **Refresh** and
+**Clear this title**; the global cache budget and trim remain on the Settings
+page.
 
 ## Notes, custom titles and flags
 

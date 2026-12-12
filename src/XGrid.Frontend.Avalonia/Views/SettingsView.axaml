@@ -1013,6 +1013,96 @@
                 </Grid>
 
                 <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Overlay corner" Classes="label" />
+                    <TextBlock Text="Where the core draws the panel over its own picture."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="180" SelectedIndex="{Binding Shell.OverlayPosition, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the picture corner used by the core overlays">
+                    <ComboBoxItem Content="Top left" />
+                    <ComboBoxItem Content="Top right" />
+                    <ComboBoxItem Content="Bottom left" />
+                    <ComboBoxItem Content="Bottom right" />
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Overlay scale" Classes="label" />
+                    <TextBlock Text="Automatic follows the game window height; 1x is the native 8x16 font."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="180" SelectedIndex="{Binding Shell.OverlayScale, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the core overlay text scale">
+                    <ComboBoxItem Content="Automatic" />
+                    <ComboBoxItem Content="1x" />
+                    <ComboBoxItem Content="2x" />
+                    <ComboBoxItem Content="3x" />
+                    <ComboBoxItem Content="4x" />
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Overlay detail" Classes="label" />
+                    <TextBlock Text="Compact prints the headline counters, Standard adds the frame-time graph and Full adds the frame-rate graph."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="180" SelectedIndex="{Binding Shell.OverlayDetail, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose how much the core overlay prints">
+                    <ComboBoxItem Content="Compact" />
+                    <ComboBoxItem Content="Standard" />
+                    <ComboBoxItem Content="Full" />
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Overlay opacity" Classes="label" />
+                    <TextBlock Text="Background opacity of the overlay panel; the text stays opaque."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="20" Maximum="100" TickFrequency="5"
+                          IsSnapToTickEnabled="True" Value="{Binding Shell.OverlayOpacity, Mode=TwoWay}"
+                          ToolTip.Tip="Set the core overlay background opacity" />
+                  <TextBlock Grid.Column="2" Width="44" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Shell.OverlayOpacity, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Overlay update interval" Classes="label" />
+                    <TextBlock Text="How often the core may rebuild the panel; the counters still update at this interval."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="100" Maximum="2000" TickFrequency="100"
+                          IsSnapToTickEnabled="True" Value="{Binding Shell.OverlayUpdateMilliseconds, Mode=TwoWay}"
+                          ToolTip.Tip="Set the minimum core overlay update interval" />
+                  <TextBlock Grid.Column="2" Width="60" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Shell.OverlayUpdateMilliseconds, StringFormat={}{0} ms}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Overlay margin" Classes="label" />
+                    <TextBlock Text="Distance from the picture edge in pixels."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="96" TickFrequency="4"
+                          IsSnapToTickEnabled="True" Value="{Binding Shell.OverlayMargin, Mode=TwoWay}"
+                          ToolTip.Tip="Set the core overlay margin from the picture edge" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding Shell.OverlayMargin, StringFormat={}{0} px}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Frame-rate limit" Classes="label" />
                     <TextBlock Text="Caps how often the core presents the latest frame. Unlimited keeps the historical behavior; fast-forward scales the chosen limit."
