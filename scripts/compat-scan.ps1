@@ -24,7 +24,7 @@
 #
 # -ShardIndex/-ShardCount split the title list deterministically so several
 # hosts can scan in parallel; each shard keeps its own WorkRoot state file.
-# -HddBase points every shard at one pristine HDD image instead of copying it
+# -HddBaseImage points every shard at one pristine HDD image instead of copying it
 # into each WorkRoot.
 #
 # The generated page is docs/compatibility.html; thumbnails are written under
@@ -40,7 +40,7 @@ param(
     [string]$Mcpx = "data\xemu\mcpx_1.0.bin",
     [string]$Eeprom = "data\xemu\eeprom.bin",
     [string]$Hdd = "data\xemu\xbox_hdd.qcow2",
-    [string]$HddBase = "",
+    [string]$HddBaseImage = "",
     [string]$QemuImg = "core\build\qemu-img.exe",
     [string]$MsysPath = "C:\msys64\mingw64\bin",
     [int]$FirstCaptureSeconds = 20,
@@ -120,8 +120,8 @@ if (-not $NoIsolatedHdd) {
     }
     $env:PATH = "$MsysPath;$env:PATH"
     $hddBase = Join-Path $work "hdd-base.qcow2"
-    if (-not [string]::IsNullOrWhiteSpace($HddBase)) {
-        $hddBase = (Resolve-Path $HddBase).Path
+    if (-not [string]::IsNullOrWhiteSpace($HddBaseImage)) {
+        $hddBase = (Resolve-Path $HddBaseImage).Path
     }
     elseif (-not (Test-Path $hddBase)) {
         Write-Output "Creating a pristine HDD base copy at $hddBase ..."
