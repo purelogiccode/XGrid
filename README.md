@@ -92,6 +92,30 @@ application.
   rolling logs and a searchable Activity page. The portable bundle and installer
   include `XGrid.Cli.exe` beside the shell.
 
+## What's new since 0.6.0 (unreleased)
+
+- **Library management:** collections, notes and flags, custom titles and covers,
+  a game information panel, batch play-time reset, collection removal and title
+  reset. The curated state is versioned and persisted.
+- **Play history:** a dedicated page records what was played, when and for how
+  long, separately from the per-game play-time counters.
+- **Per-title control:** overrides for video, audio and input; per-title
+  save-state slots with names, previews and a boot policy; and a patch manager
+  for user-supplied patches matched by title ID and certificate version.
+- **Diagnostics:** core-fault reports attach the native core's diagnostics.
+- **Compatibility:** the first full render-gallery regression gate covers 1,057
+  CHDs with 1,031 render, 26 not render and 0 pending. The 954-title baseline has
+  2 fixes and **0 code regressions**.
+- **Reliability and data safety:** transiently locked library, play-history and
+  save-state files are preserved; title-id migrations merge curation, favorites
+  and play time; save states follow the launched guest and validate the XBE
+  version.
+- **Core:** texture-bounds, DSP interpreter and headless-DXGI fixes, plus the
+  dsp56300 1.0.0 and libchdr refresh. The shell remains usable when SDL3 is
+  missing.
+
+See [What's new](docs/whatsnew.md) and the guides for the details.
+
 ## What's new in 0.6.0
 
 - **Developer mode and the QEMU gdbstub** from **Settings → Developer**, with a

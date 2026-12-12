@@ -55,6 +55,13 @@ public sealed class LibraryStateStore
     /// <summary>Gets the readable warning from the last load, or null.</summary>
     public string? LastLoadProblem { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the loaded state is read-only because
+    /// the existing file could not be read. Saving is suppressed in that case
+    /// so a transient lock cannot replace an intact file with an empty state.
+    /// </summary>
+    public bool IsReadOnly { get; private set; }
+
     /// <summary>Gets the readable warning from the last save, or null.</summary>
     public string? LastSaveProblem { get; private set; }
 
@@ -78,6 +85,14 @@ public sealed class LibraryStateStore
     public void Save(LibraryState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        if (IsReadOnly)
+        {
+            LastSaveProblem = LastLoadProblem
+                ?? "The library state could not be read; saving is disabled for this run.";
+            Log.Warning("The library state is read-only after a load failure; saving was skipped: {Path}", _filePath);
+            return;
+        }
+
         state.Normalize();
         string temporaryPath = _filePath + ".tmp";
         lock (_gate)
@@ -110,6 +125,7 @@ public sealed class LibraryStateStore
     private LibraryState Load()
     {
         LastLoadProblem = null;
+        IsReadOnly = false;
         ExistedAtLoad = File.Exists(_filePath);
         if (!ExistedAtLoad)
         {
@@ -155,14 +171,18 @@ public sealed class LibraryStateStore
         }
         catch (IOException exception)
         {
-            Log.Warning(exception, "The library state could not be read; an empty state is used: {Path}", _filePath);
-            LastLoadProblem = "The library state could not be read; an empty state is used for this run.";
+            Log.Warning(exception, "The library state could not be read; saving is disabled: {Path}", _filePath);
+            IsReadOnly = true;
+            LastLoadProblem =
+                "The library state could not be read; changes are not saved this run to protect the existing file.";
             return new LibraryState();
         }
         catch (UnauthorizedAccessException exception)
         {
             Log.Warning(exception, "The library state is not accessible: {Path}", _filePath);
-            LastLoadProblem = "The library state is not accessible; an empty state is used for this run.";
+            IsReadOnly = true;
+            LastLoadProblem =
+                "The library state is not accessible; changes are not saved this run to protect the existing file.";
             return new LibraryState();
         }
     }

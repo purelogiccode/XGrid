@@ -278,6 +278,50 @@ public sealed class SaveStateMetadataStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_WhenAnEntryIsNull_SkipsIt()
+    {
+        var store = new SaveStateMetadataStore(_directory);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(store.FilePath)!);
+        File.WriteAllText(store.FilePath, """{"SchemaVersion":1,"Entries":[null]}""");
+
+        Assert.True(store.TryLoad(out SaveStateCatalog catalog, out string problem));
+
+        Assert.Empty(problem);
+        Assert.Empty(catalog.Items);
+    }
+
+    [Fact]
+    public void Upsert_WhenTheSchemaIsNewer_DoesNotOverwriteTheFile()
+    {
+        var store = new SaveStateMetadataStore(_directory);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(store.FilePath)!);
+        const string newer = """{"SchemaVersion":99,"Entries":[]}""";
+        File.WriteAllText(store.FilePath, newer);
+
+        Assert.False(store.TryLoad(out _, out _));
+        Assert.False(store.Upsert(new SaveStateEntry { SnapshotName = "xgrid-slot-1" }));
+        Assert.Equal(newer, File.ReadAllText(store.FilePath));
+    }
+
+    [Fact]
+    public void DescribeIncompatibility_RejectsAnotherXbeVersion()
+    {
+        var entry = new SaveStateEntry
+        {
+            SnapshotName = "xgrid-slot-4D530002-1",
+            TitleId = 0x4D530002,
+            XbeVersion = 0x01020304,
+        };
+
+        Assert.NotNull(entry.DescribeIncompatibility(
+            string.Empty, string.Empty, 0x4D530002, string.Empty, xbeVersion: 0x01020305));
+        Assert.Null(entry.DescribeIncompatibility(
+            string.Empty, string.Empty, 0x4D530002, string.Empty, xbeVersion: 0x01020304));
+        Assert.Null(entry.DescribeIncompatibility(
+            string.Empty, string.Empty, 0x4D530002, string.Empty, xbeVersion: 0));
+    }
+
+    [Fact]
     public void DisplayLabel_FallsBackToTheSlotName()
     {
         Assert.Equal("Slot 2", new SaveStateEntry { SnapshotName = "xgrid-slot-2" }.DisplayLabel);

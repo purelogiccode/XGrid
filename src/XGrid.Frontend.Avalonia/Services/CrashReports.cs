@@ -49,19 +49,12 @@ public static class CrashReports
 
         try
         {
-            string? newest = null;
+            string? newestBase = null;
             DateTime newestTime = DateTime.MinValue;
-            int newestRank = 0;
             foreach (string path in System.IO.Directory.EnumerateFiles(directory))
             {
-                int rank = Path.GetExtension(path).ToLowerInvariant() switch
-                {
-                    ".json" => 3,
-                    ".txt" => 2,
-                    ".dmp" => 1,
-                    _ => 0,
-                };
-                if (rank == 0)
+                string extension = Path.GetExtension(path).ToLowerInvariant();
+                if (extension is not (".json" or ".txt" or ".dmp"))
                 {
                     continue;
                 }
@@ -72,15 +65,30 @@ public static class CrashReports
                     continue;
                 }
 
-                if (rank > newestRank || (rank == newestRank && written > newestTime))
+                if (newestBase is null || written > newestTime)
                 {
                     newestTime = written;
-                    newestRank = rank;
-                    newest = path;
+                    newestBase = Path.Combine(
+                        directory,
+                        Path.GetFileNameWithoutExtension(path));
                 }
             }
 
-            return newest;
+            if (newestBase is null)
+            {
+                return null;
+            }
+
+            foreach (string extension in new[] { ".json", ".txt", ".dmp" })
+            {
+                string candidate = newestBase + extension;
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -128,9 +136,39 @@ public static class CrashReports
 
         try
         {
-            return textPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-                ? ReadJson(newest, textPath)
-                : ReadText(newest, textPath);
+            if (textPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    return ReadJson(newest, textPath);
+                }
+                catch (Exception exception) when (exception is IOException
+                                                      or UnauthorizedAccessException
+                                                      or JsonException
+                                                      or NotSupportedException)
+                {
+                    // The crash handler writes the text summary before the JSON.
+                    // A truncated JSON must not hide the readable companion.
+                    string companion = Path.ChangeExtension(textPath, ".txt");
+                    if (File.Exists(companion))
+                    {
+                        try
+                        {
+                            return ReadText(newest, companion);
+                        }
+                        catch (Exception fallback) when (fallback is IOException
+                                                             or UnauthorizedAccessException
+                                                             or NotSupportedException)
+                        {
+                            Log.Debug(fallback, "Could not read the text companion of the crash report");
+                        }
+                    }
+
+                    throw;
+                }
+            }
+
+            return ReadText(newest, textPath);
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException

@@ -181,6 +181,53 @@ public sealed class TitlePatchManagerTests : IDisposable
     }
 
     [Fact]
+    public void LoadAll_DoesNotReportAConflictAfterTheOtherSideIsDisabled()
+    {
+        WritePatch(
+            "a.json",
+            """
+            { "titleId": "4D530002", "writes": [{ "address": "0x1000", "bytes": "01" }] }
+            """);
+        WritePatch(
+            "b.json",
+            """
+            { "titleId": "4D530002", "writes": [{ "address": "0x1000", "bytes": "02" }] }
+            """);
+        var manager = new TitlePatchManager(_directory);
+        IReadOnlyList<TitlePatch> patches = manager.LoadAll(out _);
+        TitlePatch b = patches.Single(patch =>
+            string.Equals(patch.FileName, "b.json", StringComparison.Ordinal));
+        Assert.True(manager.SetEnabled(b, false, out _));
+
+        IReadOnlyList<TitlePatch> reloaded = manager.LoadAll(out _);
+
+        Assert.All(reloaded, patch => Assert.False(patch.HasConflicts));
+        IReadOnlyList<TitlePatch> applicable = manager.Applicable(reloaded, out _);
+        Assert.Equal("a.json", Assert.Single(applicable).FileName);
+    }
+
+    [Fact]
+    public void SetEnabled_WhenTheToggleSidecarIsNewer_DoesNotOverwriteIt()
+    {
+        WritePatch(
+            "a.json",
+            """
+            { "titleId": "4D530002", "writes": [{ "address": "0x1000", "bytes": "01" }] }
+            """);
+        string sidecar = Path.Combine(_directory, "xemu", "xgrid-patches.json");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(sidecar)!);
+        const string newer = """{"SchemaVersion":99}""";
+        File.WriteAllText(sidecar, newer);
+        var manager = new TitlePatchManager(_directory);
+        TitlePatch patch = manager.LoadAll(out _)[0];
+
+        Assert.False(manager.SetEnabled(patch, false, out string problem));
+
+        Assert.NotEmpty(problem);
+        Assert.Equal(newer, File.ReadAllText(sidecar));
+    }
+
+    [Fact]
     public void Conflicts_DetectDuplicateNamesIdenticalWritesAndDifferentOverlap()
     {
         WritePatch(

@@ -22,6 +22,7 @@ public sealed class SaveStateMetadataStore
 
     private readonly Lock _gate = new();
     private readonly string _filePath;
+    private bool _readOnly;
 
     /// <summary>Creates the store under the per-user data folder.</summary>
     public SaveStateMetadataStore()
@@ -187,6 +188,7 @@ public sealed class SaveStateMetadataStore
     {
         catalog = new SaveStateCatalog();
         problem = string.Empty;
+        _readOnly = false;
         if (!File.Exists(_filePath))
         {
             return true;
@@ -204,6 +206,7 @@ public sealed class SaveStateMetadataStore
 
             if (parsed.SchemaVersion > SaveStateCatalog.CurrentSchemaVersion)
             {
+                _readOnly = true;
                 problem = "The save-state sidecar was written by a newer XGrid.";
                 return false;
             }
@@ -212,8 +215,13 @@ public sealed class SaveStateMetadataStore
             return true;
         }
         catch (Exception exception) when (exception is IOException
-                                              or UnauthorizedAccessException
-                                              or JsonException
+                                              or UnauthorizedAccessException)
+        {
+            _readOnly = true;
+            problem = "The save-state sidecar could not be read: " + exception.Message;
+            return false;
+        }
+        catch (Exception exception) when (exception is JsonException
                                               or NotSupportedException
                                               or InvalidOperationException)
         {
@@ -237,6 +245,12 @@ public sealed class SaveStateMetadataStore
     private bool SaveLocked(SaveStateCatalog catalog, out string problem)
     {
         problem = string.Empty;
+        if (_readOnly)
+        {
+            problem = "The save-state sidecar is read-only after a load failure; the existing file was kept.";
+            return false;
+        }
+
         catalog.SchemaVersion = SaveStateCatalog.CurrentSchemaVersion;
         string? directory = Path.GetDirectoryName(_filePath);
         if (directory is null)
@@ -271,8 +285,16 @@ public sealed class SaveStateMetadataStore
             SchemaVersion = source.SchemaVersion,
         };
 
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract -- JSON may contain a null list.
+        if (source.Items is null)
+        {
+            return catalog;
+        }
+
         foreach (SaveStateEntry entry in source.Items
-                     .Where(static entry => !string.IsNullOrWhiteSpace(entry.SnapshotName))
+                     .Where(static entry =>
+                         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract -- JSON may contain a null entry.
+                         entry is not null && !string.IsNullOrWhiteSpace(entry.SnapshotName))
                      .OrderByDescending(static entry => entry.SavedAtUtc))
         {
             if (catalog.Find(entry.SnapshotName) is null)

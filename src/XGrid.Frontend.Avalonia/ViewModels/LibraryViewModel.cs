@@ -154,6 +154,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 item.SetHoverPreviews(value);
             }
 
+            Shell.Settings.LibraryHoverPreviews = value;
             Shell.SaveLibraryState();
             OnPropertyChanged();
         }
@@ -487,29 +488,28 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         ArgumentNullException.ThrowIfNull(game);
         CompletePlaySession();
 
-        game.ResolveTitleId(Shell.TryProbeGameIdentity);
-        string key = game.LibraryKey;
-        string pathKey = EmulatorSettings.NormalizeTitleKey(game.Path);
-        if (game.HasDistinctTitleId)
+        GameListItem? item = FindItem(game.Path);
+        if (item is not null)
         {
-            Shell.Config.LibraryTitleIds[pathKey] = game.TitleId;
+            ResolveLibraryIdentity(item);
+        }
+        else
+        {
+            ResolveLibraryIdentity(game);
         }
 
-        MigrateState(pathKey, key);
-
+        string key = game.LibraryKey;
         LibraryPlayRecord record = GetOrCreatePlayRecord(key);
         record.LaunchCount++;
         record.LastPlayedUtc = DateTime.UtcNow;
         _playSessionKey = key;
         _playSessionStartedUtc = DateTime.UtcNow;
 
-        GameListItem? item = FindItem(game.Path);
         if (item is not null && game.HasDistinctTitleId)
         {
             item.Game.SetTitleId(game.TitleId);
         }
 
-        _libraryState.State.MigrateGameKey(pathKey, key);
         LibraryGameState curation = _libraryState.State.EnsureGame(key, DateTime.UtcNow);
         if (item is not null)
         {
@@ -522,7 +522,55 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         item?.SetFavorite(IsFavorite(key));
         item?.SetPlayState(record);
         Shell.SaveLibraryState();
-        ApplyViewIfNeeded();
+        ApplyView();
+    }
+
+    /// <summary>
+    /// Resolves a library item's title id and moves every path-keyed record to
+    /// the title key. The title-id map is updated so a rescan keeps the key.
+    /// </summary>
+    /// <param name="item">Library item whose identity should be resolved.</param>
+    public void ResolveLibraryIdentity(GameListItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        GameListItem? current = FindItem(item.Path);
+        ResolveLibraryIdentity(item.Game);
+        if (current is not null)
+        {
+            LibraryGameState curation = EnsureState(current);
+            current.ApplyLibraryState(curation);
+            ApplyCollectionsToItem(current);
+            current.NotifyIdentityResolved();
+            current.SetFavorite(IsFavorite(current.LibraryKey));
+        }
+    }
+
+    /// <summary>
+    /// Resolves a game entry's title id and migrates path-keyed curation,
+    /// favorites and play records without requiring a visible library item.
+    /// </summary>
+    /// <param name="game">Game entry to resolve.</param>
+    public void ResolveLibraryIdentity(GameEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        string previousKey = game.LibraryKey;
+        game.ResolveTitleId(Shell.TryProbeGameIdentity);
+        string key = game.LibraryKey;
+        string pathKey = EmulatorSettings.NormalizeTitleKey(game.Path);
+        if (game.HasDistinctTitleId)
+        {
+            Shell.Config.LibraryTitleIds[pathKey] = game.TitleId;
+        }
+
+        MigrateState(pathKey, key);
+        if (!string.Equals(previousKey, pathKey, StringComparison.OrdinalIgnoreCase))
+        {
+            _libraryState.State.MigrateGameKey(previousKey, key);
+        }
+
+        _libraryState.State.MigrateGameKey(pathKey, key);
+        SaveLibraryStateFile();
+        Shell.SaveLibraryState();
     }
 
     /// <summary>Adds the elapsed session time to the current title's play time.</summary>
@@ -1079,9 +1127,21 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
         if (Shell.Config.LibraryPlayState.TryGetValue(fromKey, out LibraryPlayRecord? record))
         {
-            Shell.Config.LibraryPlayState.Remove(fromKey);
-            if (!Shell.Config.LibraryPlayState.ContainsKey(toKey))
+            if (Shell.Config.LibraryPlayState.TryGetValue(toKey, out LibraryPlayRecord? target))
             {
+                target.Seconds += record.Seconds;
+                target.LaunchCount += record.LaunchCount;
+                if (record.LastPlayedUtc is { } played
+                    && (target.LastPlayedUtc is null || played > target.LastPlayedUtc))
+                {
+                    target.LastPlayedUtc = played;
+                }
+
+                Shell.Config.LibraryPlayState.Remove(fromKey);
+            }
+            else
+            {
+                Shell.Config.LibraryPlayState.Remove(fromKey);
                 Shell.Config.LibraryPlayState[toKey] = record;
             }
         }
@@ -1180,10 +1240,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     private void ApplyViewIfNeeded()
     {
-        if (FilterIndex != (int)LibraryFilter.All || SearchText.Length > 0)
-        {
-            ApplyView();
-        }
+        // Play time, collections and sort keys can all change the visible order
+        // or membership, so every caller needs a fresh query.
+        ApplyView();
     }
 
     /// <summary>Replaces the batch selection from the list control.</summary>
@@ -1329,14 +1388,12 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
         try
         {
-            string previousKey = item.LibraryKey;
-            item.Game.ResolveTitleId(Shell.TryProbeGameIdentity);
-            _libraryState.State.MigrateGameKey(previousKey, item.LibraryKey);
-            item.NotifyIdentityResolved();
+            ResolveLibraryIdentity(item);
+            uint coverTitleId = item.Game.HasDistinctTitleId ? item.Game.TitleId : 0;
             string target = CustomCoverStore.Import(
                 source,
                 ResolveCoverDirectory(),
-                item.Game.TitleId,
+                coverTitleId,
                 item.LibraryKey);
             LibraryGameState state = EnsureState(item);
             state.CustomCoverPath = target;
@@ -1348,7 +1405,8 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
                                               or ArgumentException
-                                              or NotSupportedException)
+                                              or NotSupportedException
+                                              or InvalidDataException)
         {
             Shell.AddLog(LogLevel.Warning, "Could not import the cover: " + exception.Message);
             Shell.ShowToast(exception.Message);
@@ -1432,6 +1490,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         state.Notes = notes.Trim();
         item.SetNotes(state.Notes);
         SaveLibraryStateFile();
+        ApplyView();
     }
 
     /// <summary>Public command: restores the scanned display title.</summary>
@@ -1465,6 +1524,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         state.Notes = string.Empty;
         item.SetNotes(null);
         SaveLibraryStateFile();
+        ApplyView();
     }
 
     /// <summary>Public command: toggles the selected game's hidden flag.</summary>
@@ -1592,6 +1652,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             return;
         }
 
+        ResolveLibraryIdentity(item);
         Shell.Settings.OpenTitleSettings(item.Game);
         Shell.NavigateTo(PageKind.Settings);
     }
@@ -2044,7 +2105,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         view.ShowHidden = ShowHidden;
         view.FilterIndex = FilterIndex;
         view.SortIndex = SortIndex;
-        view.CollectionId = CurrentCollection?.Id ?? string.Empty;
+        view.CollectionId = CollectionFilterIndex == 1
+            ? UncategorizedId
+            : CurrentCollection?.Id ?? string.Empty;
         view.Format = FormatFilterIndex switch
         {
             1 => "ISO",
@@ -2104,6 +2167,11 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             CollectionChoices.Add(new LibraryCollectionChoice(string.Empty, "All collections"));
             CollectionChoices.Add(new LibraryCollectionChoice(UncategorizedId, "Uncategorized"));
             int selectedIndex = 0;
+            if (string.Equals(keep, UncategorizedId, StringComparison.Ordinal))
+            {
+                selectedIndex = 1;
+            }
+
             for (int index = 0; index < Collections.Count; index++)
             {
                 GameSet collection = Collections[index];

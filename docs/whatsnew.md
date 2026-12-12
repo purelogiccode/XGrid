@@ -1,13 +1,85 @@
-# What's new in XGrid 0.6.0
+# What's new
+
+## Since 0.6.0 (unreleased)
+
+This build turns the library into a curated collection, gives each title its own
+controls, save-state slots and patches, and ships the first full render-gallery
+regression gate together with the core fixes that gate found.
+
+### Library management
+
+The library now keeps collections, notes and flags, custom titles and covers, and
+a game information panel. The context menu adds batch play-time reset, collection
+removal and title reset, and the curated state is versioned and persisted. See
+[Game library](guides/library.md).
+
+### Play history
+
+A dedicated Play history page records what was played, when and for how long,
+separately from the per-game play-time counters. See
+[Play history](guides/play-history.md).
+
+### Per-title control
+
+- **Overrides and input:** per-title video, audio and input settings are applied
+  when that title launches. See [Settings: Titles](guides/settings.md#titles) and
+  [Per-title overrides](guides/library.md#per-title-overrides).
+- **Save states:** per-title slots with custom names, previews and a boot-with
+  policy, stored in `xemu/xgrid-slots.json`. See
+  [Save states: Per-title slots](guides/save-states.md#per-title-slots).
+- **Patches:** a patch manager for user-supplied per-title JSON files matched by
+  title ID and certificate version, with conflict reporting. See
+  [Per-title patches](guides/patches.md).
+
+### Diagnostics
+
+Core-fault reports now attach the native core's diagnostics, so a crash report
+includes the core log and state instead of only the shell trace. See
+[Logs and diagnostics: Crash reports](guides/diagnostics.md#crash-reports).
+
+### Reliability and data safety
+
+- A transient failure to read `library-state.json`, `play-history.json` or a
+  save-state sidecar no longer lets the next save replace the intact file with
+  an empty one.
+- Title-id migrations merge collections, notes, flags, custom covers, favorites
+  and accumulated play time, and the title map is updated from cover and
+  per-title settings actions.
+- Save-state metadata follows the launched guest rather than a disc swapped
+  into it, validates the XBE version, ignores null sidecar entries and refuses
+  to overwrite a newer sidecar.
+- Placeholder titles receive distinct custom-cover files; notes and collection
+  changes refresh search and sort results immediately.
+
+### Compatibility and core
+
+- The first full render-gallery regression gate covers **1,057 CHDs**: 1,031
+  render, 26 not render, 0 pending, 6,303 proof images. The 954-title baseline is
+  952 unchanged, 2 fixes and **0 code regressions**; the one apparent change was
+  a BIOS-dependent title. See [Compatibility](compatibility.html).
+- Texture-bounds handling for Hitman 2, DSP interpreter fixes for Pro Fishing and
+  Gladius, a headless DXGI fallback, and refreshed dsp56300 1.0.0 and libchdr
+  dependencies.
+- The shell remains usable when the SDL3 runtime is missing.
+
+### Upgrade notes
+
+- Library state is versioned and migrates on first open; existing favorites,
+  play time and settings are preserved.
+- Per-title overrides, save-state slots and patches are optional; titles without
+  them keep the global settings.
+- The render gallery is a render smoke test, not a playability rating.
+
+## XGrid 0.6.0
 
 XGrid 0.6.0 is the sixth alpha release. It adds developer mode with the QEMU
 gdbstub, a much larger compatibility gallery and timed headless captures, and
 fixes Vulkan device loss, control-channel timeouts and recording file
 permissions.
 
-## Highlights
+### Highlights
 
-### Developer mode and the QEMU gdbstub
+#### Developer mode and the QEMU gdbstub
 
 **Settings → Developer** can start the core with QEMU's gdbstub. The stub is off
 by default, listens on `127.0.0.1` and uses port `1234` unless changed. Options
@@ -27,7 +99,7 @@ The guest is a 32-bit x86 target. See
 [Developer mode and the gdbstub](guides/developer-mode.md) for gdb, Ghidra and
 IDA notes.
 
-### XBE symbol mapping
+#### XBE symbol mapping
 
 The Developer page also maps an XBE to a symbol file from the same build. XGrid
 reads the XBE's absolute section addresses and generates a gdb script that
@@ -38,7 +110,7 @@ image.
 A raw PDB is not a gdb symbol file. Use the linked ELF or COFF, or convert the
 build's symbols to a format gdb can load.
 
-### Compatibility gallery
+#### Compatibility gallery
 
 The documentation site carries a larger render gallery with captures at 20, 30,
 45 and 60 seconds. The scan is resumable, supports a second pass and opens
@@ -49,14 +121,14 @@ The gallery is a render record, not a compatibility rating. It shows that a
 title produced a picture at a point in time; it does not prove that every scene,
 control or save path works. See [Compatibility](compatibility.html).
 
-### Timed headless captures
+#### Timed headless captures
 
 `--screenshot-at 20,30` keeps one core run and writes `<base>-20s.png` and
 `<base>-30s.png`. `--press-at 22` presses A once at 22 elapsed seconds, which is
 useful for the dashboard's disc launch. The run stops after the last scheduled
 screenshot; `--seconds` remains the upper bound if a capture is missed.
 
-### Reliability and core fixes
+#### Reliability and core fixes
 
 - A lost Vulkan device now emits a renderer event, flushes the core log and
   exits cleanly. The shell records the failure for AUTO and restarts the title
@@ -70,7 +142,7 @@ screenshot; `--seconds` remains the upper bound if a capture is missed.
   hardened.
 - Input recordings and MP4 files are created owner-only on POSIX systems.
 
-### Fullscreen, focus and dependencies
+#### Fullscreen, focus and dependencies
 
 The launched game window opens fullscreen and receives the foreground when
 `--fullscreen` is used. The shell no longer stays above the core's separate game
@@ -80,7 +152,7 @@ Managed dependencies were refreshed to Meziantou.Analyzer 3.0.346 and
 Microsoft.NET.Test.Sdk 18.13.0, with the matching `Microsoft.NET.ILLink.Tasks`
 pin.
 
-## Upgrade notes
+### Upgrade notes
 
 - The developer tab is new. Existing settings files load with developer mode
   disabled and port `1234`.
@@ -89,7 +161,7 @@ pin.
 - A title that lost its Vulkan device is retried once with OpenGL. Select Vulkan
   explicitly if you want to test that device again.
 
-## Downloads
+### Downloads
 
 The Windows portable bundle and installer include `XGrid.Cli.exe` beside
 `XGrid.exe`. The CLI uses the same core and version and is the supported surface

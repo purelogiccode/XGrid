@@ -157,10 +157,19 @@ if [ -n "$save_state" ]; then
     sleep 0.5
     osascript -e 'tell application "System Events" to key code 97' >/dev/null 2>&1 || true
     if wait_log 'save state Save slot 1: ok' 180; then
-        # The core finishes writing the snapshot just after the log line.
-        sleep 2
-        osascript -e 'tell application "System Events" to key code 98' >/dev/null 2>&1 || true
-        if wait_log 'save state Load slot 1: ok' 180; then
+        # The core finishes writing the snapshot just after the log line; a
+        # load sent too early is refused as "still working". Retry until the
+        # shell accepts it instead of assuming a fixed delay.
+        accepted=0
+        for _ in $(seq 1 15); do
+            osascript -e 'tell application "System Events" to key code 98' >/dev/null 2>&1 || true
+            if wait_log 'save state Load slot 1: ok' 3; then
+                accepted=1
+                break
+            fi
+            sleep 0.5
+        done
+        if [ "$accepted" -eq 1 ]; then
             save_result=pass
         fi
     fi

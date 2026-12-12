@@ -480,7 +480,13 @@ public sealed class GameListItem : ObservableObject
         _completed = state.Completed;
         _broken = state.Broken;
         _dateAddedUtc = state.DateAddedUtc;
+        string? previousCover = _customCoverPath;
         ApplyCustomCover(state.CustomCoverPath);
+        if (!string.Equals(previousCover, _customCoverPath, StringComparison.OrdinalIgnoreCase))
+        {
+            ReloadCover();
+        }
+
         NotifyCurationChanged();
         NotifyPlayOrIdentityChanged();
     }

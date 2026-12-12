@@ -1586,6 +1586,14 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private bool _libraryHoverPreviews = true;
 
+    partial void OnLibraryHoverPreviewsChanged(bool value)
+    {
+        if (Shell.Library.HoverPreviews != value)
+        {
+            Shell.Library.HoverPreviews = value;
+        }
+    }
+
     [ObservableProperty]
     private string _coverCatalogUrl = CoverDefaults.CatalogUrl;
 
@@ -2784,6 +2792,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public void OpenTitleSettings(GameEntry game)
     {
         ArgumentNullException.ThrowIfNull(game);
+        Shell.Library.ResolveLibraryIdentity(game);
         game.ResolveTitleId(Shell.TryProbeGameIdentity);
         string key = game.HasDistinctTitleId
             ? EmulatorSettings.TitleIdKey(game.TitleId)

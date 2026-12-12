@@ -11,9 +11,11 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
-> **New in 0.6.0:** developer mode with the QEMU gdbstub, an expanded
-> compatibility gallery, timed headless screenshots, fullscreen focus fixes and
-> Vulkan device-loss recovery. Read [What's new](whatsnew.md).
+> **New since 0.6.0 (unreleased):** library collections, notes and flags, custom
+> covers, a Play history page, per-title overrides and input, per-title save
+> states and patch management, native diagnostics in crash reports, and the first
+> full render-gallery regression gate (1,057 CHDs; 1,031 render, 0 pending, 0 code
+> regressions). Read [What's new](whatsnew.md).
 
 ## New to XGrid?
 

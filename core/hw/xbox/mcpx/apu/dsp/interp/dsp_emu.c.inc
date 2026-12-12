@@ -6952,15 +6952,15 @@ static void emu_extract_common(dsp_core_t *dsp, int immediate, int is_unsigned)
     if (immediate) {
         control = read_memory_p(dsp, dsp->pc + 1);
         dsp->cur_inst_len++;
-        dsp->instr_cycle += 2;
+        dsp->instr_cycle = 2;
     } else {
         int reg = emu_sss_register((dsp->cur_inst >> 1) & BITMASK(3));
         if (reg < 0) {
-            dsp->instr_cycle++;
+            dsp->instr_cycle = 1;
             return;
         }
         control = dsp->registers[reg];
-        dsp->instr_cycle++;
+        dsp->instr_cycle = 1;
     }
 
     src = (dsp->cur_inst >> 4) & 1;
@@ -7011,15 +7011,15 @@ static void emu_insert_common(dsp_core_t *dsp, int immediate)
     if (immediate) {
         control = read_memory_p(dsp, dsp->pc + 1);
         dsp->cur_inst_len++;
-        dsp->instr_cycle += 2;
+        dsp->instr_cycle = 2;
     } else {
         int reg = emu_sss_register((dsp->cur_inst >> 1) & BITMASK(3));
         if (reg < 0) {
-            dsp->instr_cycle++;
+            dsp->instr_cycle = 1;
             return;
         }
         control = dsp->registers[reg];
-        dsp->instr_cycle++;
+        dsp->instr_cycle = 1;
     }
 
     int src = emu_qqq_register((dsp->cur_inst >> 4) & BITMASK(3));

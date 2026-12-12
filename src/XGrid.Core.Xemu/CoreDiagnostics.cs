@@ -89,7 +89,7 @@ public sealed record CoreDiagnostics(
 
     /// <summary>Formats the identity and graphics lines used in a bug report.</summary>
     /// <returns>A compact multi-line summary.</returns>
-    public string ToReportText()
+    public string ToReportText(bool includeCrashReport = true)
     {
         var lines = new List<string>
         {
@@ -109,7 +109,7 @@ public sealed record CoreDiagnostics(
                 + (GraphicsVersion.Length > 0 ? " driver " + GraphicsVersion : string.Empty));
         }
 
-        if (CrashReport.Length > 0)
+        if (includeCrashReport && CrashReport.Length > 0)
         {
             lines.Add("Crash report: " + CrashReport);
         }

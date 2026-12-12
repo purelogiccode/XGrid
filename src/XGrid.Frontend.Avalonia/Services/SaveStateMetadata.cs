@@ -84,13 +84,15 @@ public sealed class SaveStateEntry
     /// <param name="titleId">Current guest title id, or 0 for the dashboard.</param>
     /// <param name="storeFingerprint">Current snapshot store fingerprint, or an empty string.</param>
     /// <param name="storePath">Current snapshot store path, or an empty string.</param>
+    /// <param name="xbeVersion">Current XBE certificate version, or 0 when unknown.</param>
     /// <returns>A readable mismatch description, or null when compatible.</returns>
     public string? DescribeIncompatibility(
         string coreVersion,
         string coreBuild,
         uint titleId,
         string storeFingerprint,
-        string storePath = "")
+        string storePath = "",
+        uint xbeVersion = 0)
     {
         if (string.IsNullOrWhiteSpace(SnapshotName))
         {
@@ -124,6 +126,13 @@ public sealed class SaveStateEntry
             return titleId == 0
                 ? $"the state belongs to {savedTitle}; power on that title first"
                 : $"the state belongs to {savedTitle}";
+        }
+
+        if (XbeVersion != 0
+            && xbeVersion != 0
+            && XbeVersion != xbeVersion)
+        {
+            return $"the state was written for XBE version {XbeVersion:X8}, this launch uses {xbeVersion:X8}";
         }
 
         if (!string.IsNullOrWhiteSpace(StoreFingerprint)

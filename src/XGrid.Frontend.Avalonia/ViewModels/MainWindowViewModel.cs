@@ -101,6 +101,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _activeHddPath = string.Empty;
     private string _activeSnapshotStorePath = string.Empty;
     private uint _lastTitleId;
+    private GameEntry? _runningGame;
     private bool _safeModeActive;
     private bool _windowReady;
     private string? _lastScreenshotNotificationPath;
@@ -1693,7 +1694,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _gamepads[port] = HostPadReaders.Create(slots[port], out string? problem);
                 if (_gamepads[port] is null && !string.IsNullOrWhiteSpace(problem))
                 {
-                    AddLog(LogLevel.Warning, $"Player {port + 1} gamepad unavailable: {problem}");
+                    AddLog(
+                        LogLevel.Warning,
+                        $"Player {port + 1} gamepad unavailable: {problem}",
+                        reportBug: false);
                 }
             }
         }
@@ -3416,6 +3420,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             CurrentGame = game;
+            _runningGame = game;
             _coreDiagnostics = null;
             _diagnosticsPollTicks = 0;
             _diagnosticsPollAttempts = 0;
@@ -3768,7 +3773,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _activeCoreBuild,
             CurrentTitleId,
             SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
-            _activeSnapshotStorePath);
+            _activeSnapshotStorePath,
+            xbeVersion: CurrentXbeVersion);
     }
 
     /// <summary>Finds the library title a managed save state belongs to.</summary>
@@ -3924,7 +3930,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         uint titleId = CurrentTitleId;
-        uint version = CurrentGame?.XbeVersion ?? 0;
+        uint version = CurrentXbeVersion;
         IReadOnlyList<TitlePatch> matching = TitlePatchManager.SelectForTitle(patches, titleId, version);
         if (matching.Count == 0)
         {
@@ -3982,10 +3988,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         get
         {
-            uint titleId = CurrentGame?.TitleId ?? 0;
-            return titleId != 0 ? titleId : _lastTitleId;
+            // A disc inserted into a running guest must not re-label the save
+            // state or patches: _lastTitleId is the title the core reports,
+            // and _runningGame is the title started with this session.
+            uint running = _lastTitleId != 0
+                ? _lastTitleId
+                : _runningGame?.TitleId ?? 0;
+            return running != 0 ? running : CurrentGame?.TitleId ?? 0;
         }
     }
+
+    /// <summary>Gets the XBE version that belongs to the running guest.</summary>
+    private uint CurrentXbeVersion => _runningGame?.XbeVersion ?? CurrentGame?.XbeVersion ?? 0;
 
     private bool TryDescribeStateMismatch(string snapshotName, out string problem)
     {
@@ -4002,7 +4016,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _activeCoreBuild,
             CurrentTitleId,
             SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
-            _activeSnapshotStorePath);
+            _activeSnapshotStorePath,
+            xbeVersion: CurrentXbeVersion);
         if (mismatch is null)
         {
             return false;
@@ -4699,6 +4714,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _saveStateRefreshFailures = 0;
             _activeSnapshotStorePath = string.Empty;
             _lastTitleId = 0;
+            _runningGame = null;
             ClearBootState();
             if (SaveStates.IsActive)
             {
@@ -4826,15 +4842,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string BuildCoreFaultSummary(XemuCoreStoppedEventArgs stop, CoreCrashDetails? crash)
     {
         var builder = new StringBuilder();
-        if (_coreDiagnostics is { } diagnostics)
-        {
-            _ = builder.AppendLine(diagnostics.ToReportText());
-        }
-        else
-        {
-            _ = builder.AppendLine("Core diagnostics: not available.");
-        }
-
         _ = builder.Append("Exit code: ")
             .AppendLine(stop.ExitCode.ToString(CultureInfo.InvariantCulture));
         _ = builder.Append("Uptime: ")
@@ -4850,6 +4857,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _ = builder.AppendLine("=== Core log tail ===");
             _ = builder.AppendLine(tail);
+        }
+
+        if (_coreDiagnostics is { } diagnostics)
+        {
+            // The snapshot is taken at boot; its newest-crash field can name a
+            // previous fault, so keep the current fault fields above it.
+            _ = builder.AppendLine("=== Boot-time core diagnostics ===");
+            _ = builder.AppendLine(diagnostics.ToReportText(includeCrashReport: false));
+        }
+        else
+        {
+            _ = builder.AppendLine("Core diagnostics: not available.");
         }
 
         return builder.ToString();
@@ -5282,14 +5301,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         problem = string.Empty;
         uint titleId = CurrentTitleId;
         int parsedSlot = slot;
-        if (parsedSlot == 0 && SaveStateSlotNames.TryParse(snapshotName, out _, out int parsed))
+        if (SaveStateSlotNames.TryParse(snapshotName, out uint parsedTitleId, out int parsed))
         {
-            parsedSlot = parsed;
+            if (parsedSlot == 0)
+            {
+                parsedSlot = parsed;
+            }
+
+            if (parsedTitleId != 0)
+            {
+                titleId = parsedTitleId;
+            }
         }
 
         _ = _slotStateStore.TryLoad(out SaveStateCatalog catalog, out _);
         SaveStateEntry? existing = catalog.Find(snapshotName);
-        string title = CurrentGame?.Title
+        GameEntry? session = _runningGame ?? CurrentGame;
+        string title = session?.Title
                        ?? (titleId == 0
                            ? "Xbox dashboard"
                            : string.Create(CultureInfo.InvariantCulture, $"Title {titleId:X8}"));
@@ -5297,7 +5325,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             SnapshotName = snapshotName,
             TitleId = titleId,
-            XbeVersion = CurrentGame?.XbeVersion ?? 0,
+            XbeVersion = session?.XbeVersion ?? 0,
             Title = title,
             Slot = parsedSlot,
             Label = existing?.Label
@@ -5308,7 +5336,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             StorePath = _activeSnapshotStorePath,
             CoreVersion = _activeCoreVersion,
             CoreBuild = _activeCoreBuild,
-            DiscPath = CurrentGame?.LaunchPath ?? string.Empty,
+            DiscPath = session?.LaunchPath ?? string.Empty,
             HddPath = _activeHddPath,
             PreviewPath = existing?.PreviewPath ?? string.Empty,
             SavedAtUtc = DateTimeOffset.UtcNow,
@@ -5399,7 +5427,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _activeCoreBuild,
                 CurrentTitleId,
                 SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
-                _activeSnapshotStorePath);
+                _activeSnapshotStorePath,
+                xbeVersion: CurrentXbeVersion);
             if (mismatch is not null)
             {
                 AddLog(

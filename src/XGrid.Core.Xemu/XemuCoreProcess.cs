@@ -893,7 +893,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         {
             // WaitForExit() without a timeout also waits for redirected output
             // readers, so the final crash lines are on disk before ReadLogTail.
-            process.WaitForExit();
+            // A stuck descendant must not hang stop/dispose forever.
+            if (!process.WaitForExit(TimeSpan.FromSeconds(5)))
+            {
+                Log.Debug("The core process did not finish draining output in time");
+            }
         }
         catch (InvalidOperationException exception)
         {

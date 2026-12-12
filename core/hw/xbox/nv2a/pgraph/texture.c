@@ -97,6 +97,11 @@ hwaddr pgraph_get_texture_phys_addr(PGRAPHState *pg, int texture_idx)
     } else {
         texture_data = (uint8_t*)nv_dma_map(d, pg->dma_a, &dma_len);
     }
+    if (offset >= dma_len) {
+        warn_report_once("nv2a: texture %d offset 0x%" PRIx64
+                         " is outside its DMA region", i, (uint64_t)offset);
+        return memory_region_size(d->vram);
+    }
     assert(offset < dma_len);
     texture_data += offset;
 
@@ -134,6 +139,12 @@ hwaddr pgraph_get_texture_palette_phys_addr_length(PGRAPHState *pg, int texture_
         palette_data = (uint8_t*)nv_dma_map(d, pg->dma_b, &palette_dma_len);
     } else {
         palette_data = (uint8_t*)nv_dma_map(d, pg->dma_a, &palette_dma_len);
+    }
+    if (palette_offset >= palette_dma_len) {
+        warn_report_once("nv2a: texture %d palette offset 0x%" PRIx64
+                         " is outside its DMA region", i,
+                         (uint64_t)palette_offset);
+        return memory_region_size(d->vram);
     }
     assert(palette_offset < palette_dma_len);
     palette_data += palette_offset;

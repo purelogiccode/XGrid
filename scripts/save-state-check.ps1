@@ -131,9 +131,10 @@ function Send-Key([IntPtr]$handle, [int]$virtualKey, [int]$holdMilliseconds = 60
 }
 
 function Wait-Trace([string]$pattern, [int]$timeoutSeconds) {
+    $coreLog = Join-Path $dataDir 'xemu\xgrid.log'
     $deadline = (Get-Date).AddSeconds($timeoutSeconds)
     while ((Get-Date) -lt $deadline) {
-        $sources = @($stderrPath)
+        $sources = @($stderrPath, $coreLog)
         if (Test-Path $logDirectory) {
             $sources += @(Get-ChildItem $logDirectory -Filter 'xgrid-*.log' |
                 ForEach-Object { $_.FullName })
@@ -190,12 +191,16 @@ function Save-Screenshot([IntPtr]$handle, [string]$target) {
     }
 
     $deadline = (Get-Date).AddSeconds(30)
+    $requestedAt = Get-Date
     Send-Key $handle 0x77
 
     while ((Get-Date) -lt $deadline) {
         if (Test-Path $screenshots) {
+            # The core names screenshots by second, so a capture can overwrite
+            # an existing name; treat a file that advanced after the request as
+            # the new capture as well as a new name.
             $new = Get-ChildItem $screenshots -Filter *.png |
-                Where-Object { $existing -notcontains $_.Name } |
+                Where-Object { $existing -notcontains $_.Name -or $_.LastWriteTime -gt $requestedAt } |
                 Sort-Object LastWriteTime |
                 Select-Object -First 1
             if ($new -ne $null) {

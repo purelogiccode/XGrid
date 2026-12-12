@@ -118,8 +118,8 @@ cleanup() {
 trap cleanup EXIT
 
 ready=0
-for _ in $(seq 1 120); do
-    if grep -q 'xgrid-core: machine ready' "$work/stderr.txt" 2>/dev/null; then
+for _ in $(seq 1 240); do
+    if grep -q 'xgrid-core: machine ready' "$work/stderr.txt" "$work/data/xemu/xgrid.log" 2>/dev/null; then
         ready=1
         break
     fi
@@ -178,10 +178,19 @@ if [ -n "$save_state" ]; then
     if [ -n "$shell_window" ]; then
         xdotool key --window "$shell_window" F6 2>/dev/null || true
         if wait_log 'Saved state to slot 1.' 180; then
-            # The core finishes writing the snapshot just after the log line.
-            sleep 2
-            xdotool key --window "$shell_window" F7 2>/dev/null || true
-            if wait_log 'Loaded state from slot 1.' 180; then
+            # The core finishes writing the snapshot just after the log line;
+            # a load sent too early is refused as "still working". Retry until
+            # the shell accepts it instead of assuming a fixed delay.
+            accepted=0
+            for _ in $(seq 1 15); do
+                xdotool key --window "$shell_window" F7 2>/dev/null || true
+                if wait_log 'Loaded state from slot 1.' 3; then
+                    accepted=1
+                    break
+                fi
+                sleep 0.5
+            done
+            if [ "$accepted" -eq 1 ]; then
                 save_state_result=pass
             fi
         fi

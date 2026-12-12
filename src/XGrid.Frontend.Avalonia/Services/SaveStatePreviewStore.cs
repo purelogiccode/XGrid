@@ -166,33 +166,51 @@ public sealed class SaveStatePreviewStore
                 }
             }
 
-            foreach (string path in Directory.EnumerateFiles(_directory, "*.png"))
+            try
             {
-                if (!referenced.Contains(path))
+                foreach (string path in Directory.EnumerateFiles(_directory, "*.png"))
                 {
-                    TryDelete(path);
-                    removed.Add(path);
+                    if (!referenced.Contains(path))
+                    {
+                        TryDelete(path);
+                        removed.Add(path);
+                    }
                 }
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException)
+            {
+                Log.Debug(exception, "The save-state preview folder could not be enumerated");
+                return removed;
             }
 
             var remaining = new List<(string Path, long Bytes, DateTimeOffset SavedAt)>();
-            foreach (string path in Directory.EnumerateFiles(_directory, "*.png"))
+            try
             {
-                try
+                foreach (string path in Directory.EnumerateFiles(_directory, "*.png"))
                 {
-                    var info = new FileInfo(path);
-                    if (!savedAt.TryGetValue(path, out DateTimeOffset saved))
+                    try
                     {
-                        saved = DateTimeOffset.MinValue;
-                    }
+                        var info = new FileInfo(path);
+                        if (!savedAt.TryGetValue(path, out DateTimeOffset saved))
+                        {
+                            saved = DateTimeOffset.MinValue;
+                        }
 
-                    remaining.Add((path, info.Length, saved));
+                        remaining.Add((path, info.Length, saved));
+                    }
+                    catch (Exception exception) when (exception is IOException
+                                                          or UnauthorizedAccessException)
+                    {
+                        Log.Debug(exception, "A save-state preview disappeared during cleanup");
+                    }
                 }
-                catch (Exception exception) when (exception is IOException
-                                                      or UnauthorizedAccessException)
-                {
-                    Log.Debug(exception, "A save-state preview disappeared during cleanup");
-                }
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException)
+            {
+                Log.Debug(exception, "The save-state preview folder could not be enumerated");
+                return removed;
             }
 
             int count = remaining.Count;

@@ -21,7 +21,7 @@ public static class SaveStateBootPolicy
     public static string? DescribeMismatch(GameEntry game, SaveStateEntry entry)
     {
         ArgumentNullException.ThrowIfNull(game);
-        return DescribeMismatch(game.TitleId, entry);
+        return DescribeMismatch(game.TitleId, entry, game.XbeVersion);
     }
 
     /// <summary>
@@ -29,8 +29,12 @@ public static class SaveStateBootPolicy
     /// </summary>
     /// <param name="gameTitleId">Title id of the library title, or 0 when unknown.</param>
     /// <param name="entry">State metadata.</param>
+    /// <param name="gameXbeVersion">XBE version of the library title, or 0 when unknown.</param>
     /// <returns>A readable refusal, or null.</returns>
-    public static string? DescribeMismatch(uint gameTitleId, SaveStateEntry entry)
+    public static string? DescribeMismatch(
+        uint gameTitleId,
+        SaveStateEntry entry,
+        uint gameXbeVersion = 0)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
@@ -42,6 +46,13 @@ public static class SaveStateBootPolicy
         if (entry.TitleId != 0 && gameTitleId != 0 && entry.TitleId != gameTitleId)
         {
             return "the save state belongs to a different title";
+        }
+
+        if (entry.XbeVersion != 0
+            && gameXbeVersion != 0
+            && entry.XbeVersion != gameXbeVersion)
+        {
+            return "the save state belongs to a different XBE version";
         }
 
         return null;

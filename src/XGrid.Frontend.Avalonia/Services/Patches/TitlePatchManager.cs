@@ -66,7 +66,13 @@ internal sealed class TitlePatchManager
     {
         TitlePatchLoadResult result = TitlePatchStore.Load(_directory);
         errors = result.Errors;
-        _ = TitlePatchConflictAnalyzer.Analyze(result.Patches);
+
+        // The page reflects the effective launch set: a disabled side of a
+        // conflict must not keep the enabled side marked as blocked.
+        IReadOnlyList<TitlePatch> enabled = result.Patches
+            .Where(IsEnabled)
+            .ToArray();
+        _ = TitlePatchConflictAnalyzer.Analyze(enabled);
         return result.Patches;
     }
 

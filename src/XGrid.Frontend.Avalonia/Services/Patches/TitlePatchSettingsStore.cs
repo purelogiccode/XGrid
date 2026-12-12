@@ -23,6 +23,7 @@ internal sealed class TitlePatchSettingsStore
 
     private readonly Lock _gate = new();
     private readonly string _filePath;
+    private bool _readOnly;
 
     /// <summary>Creates the store under a shell data folder.</summary>
     /// <param name="dataDirectory">Shell data folder.</param>
@@ -109,6 +110,7 @@ internal sealed class TitlePatchSettingsStore
 
     private PatchSettings LoadLocked()
     {
+        _readOnly = false;
         if (!File.Exists(_filePath))
         {
             return new PatchSettings();
@@ -118,8 +120,14 @@ internal sealed class TitlePatchSettingsStore
         {
             string json = File.ReadAllText(_filePath);
             PatchSettings? parsed = JsonSerializer.Deserialize<PatchSettings>(json, JsonOptions);
-            if (parsed is null || parsed.SchemaVersion > PatchSettings.CurrentSchemaVersion)
+            if (parsed is null)
             {
+                return new PatchSettings();
+            }
+
+            if (parsed.SchemaVersion > PatchSettings.CurrentSchemaVersion)
+            {
+                _readOnly = true;
                 return new PatchSettings();
             }
 
@@ -138,12 +146,19 @@ internal sealed class TitlePatchSettingsStore
             return normalized;
         }
         catch (Exception exception) when (exception is IOException
-                                              or UnauthorizedAccessException
-                                              or JsonException
+                                              or UnauthorizedAccessException)
+        {
+            Log.Debug(exception, "Could not read the patch toggle sidecar");
+            _readOnly = true;
+            return new PatchSettings();
+        }
+        catch (Exception exception) when (exception is JsonException
                                               or NotSupportedException
                                               or InvalidOperationException)
         {
-            Log.Debug(exception, "Could not read the patch toggle sidecar");
+            // A malformed sidecar is ignored; the patch file's own enabled
+            // default applies and the next toggle replaces the corrupt file.
+            Log.Debug(exception, "Ignoring a corrupt patch toggle sidecar");
             return new PatchSettings();
         }
     }
@@ -151,6 +166,12 @@ internal sealed class TitlePatchSettingsStore
     private bool SaveLocked(PatchSettings settings, out string problem)
     {
         problem = string.Empty;
+        if (_readOnly)
+        {
+            problem = "The patch toggle sidecar is read-only after a load failure; the existing file was kept.";
+            return false;
+        }
+
         settings.SchemaVersion = PatchSettings.CurrentSchemaVersion;
         string? directory = Path.GetDirectoryName(_filePath);
         if (directory is null)

@@ -60,6 +60,13 @@ public sealed class PlayHistoryStore
     /// <summary>Gets the readable warning from the last load, or null.</summary>
     public string? LastLoadProblem { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the loaded history is read-only because
+    /// the existing file could not be read. Saving is suppressed so a transient
+    /// lock cannot replace an intact history with an empty one.
+    /// </summary>
+    public bool IsReadOnly { get; private set; }
+
     /// <summary>Gets the readable warning from the last save, or null.</summary>
     public string? LastSaveProblem { get; private set; }
 
@@ -121,8 +128,14 @@ public sealed class PlayHistoryStore
     /// <summary>Removes every completed session and persists the empty history.</summary>
     public void Clear()
     {
+        List<PlayHistoryEntry> previous = [.. _entries];
         _entries.Clear();
         Save();
+        if (!string.IsNullOrWhiteSpace(LastSaveProblem))
+        {
+            _entries.Clear();
+            _entries.AddRange(previous);
+        }
     }
 
     /// <summary>Re-reads the history file, keeping any active session in memory.</summary>
@@ -136,6 +149,7 @@ public sealed class PlayHistoryStore
     private void Load()
     {
         LastLoadProblem = null;
+        IsReadOnly = false;
         if (!File.Exists(_filePath))
         {
             return;
@@ -190,20 +204,32 @@ public sealed class PlayHistoryStore
         }
         catch (IOException exception)
         {
-            Log.Warning(exception, "The play history could not be read: {Path}", _filePath);
-            LastLoadProblem = "The play history could not be read; it will be rebuilt on the next session.";
+            Log.Warning(exception, "The play history could not be read; saving is disabled: {Path}", _filePath);
+            IsReadOnly = true;
+            LastLoadProblem =
+                "The play history could not be read; changes are not saved this run to protect the existing file.";
             _entries.Clear();
         }
         catch (UnauthorizedAccessException exception)
         {
             Log.Warning(exception, "The play history is not accessible: {Path}", _filePath);
-            LastLoadProblem = "The play history is not accessible; it will be rebuilt on the next session.";
+            IsReadOnly = true;
+            LastLoadProblem =
+                "The play history is not accessible; changes are not saved this run to protect the existing file.";
             _entries.Clear();
         }
     }
 
     private void Save()
     {
+        if (IsReadOnly)
+        {
+            LastSaveProblem = LastLoadProblem
+                ?? "The play history could not be read; saving is disabled for this run.";
+            Log.Warning("The play history is read-only after a load failure; saving was skipped: {Path}", _filePath);
+            return;
+        }
+
         string temporaryPath = _filePath + ".tmp";
         try
         {

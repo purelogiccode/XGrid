@@ -197,6 +197,47 @@ public sealed class PlayHistoryTests : IDisposable
         Assert.Equal(expected, PlayHistoryEntry.FormatDuration(seconds));
     }
 
+    [Fact]
+    public void Load_WhenTheFileCannotBeRead_IsReadOnlyAndDoesNotOverwriteIt()
+    {
+        _ = Directory.CreateDirectory(_directory);
+        string path = Path.Combine(_directory, "play-history.json");
+        File.WriteAllText(
+            path,
+            """{"SchemaVersion":1,"Entries":[{"Path":"C:\\Games\\Halo.iso","Title":"Halo","StartedUtc":"2026-12-01T12:00:00Z","EndedUtc":"2026-12-01T12:10:00Z","Seconds":600,"Faulted":false}]}""");
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var store = new PlayHistoryStore(_directory);
+
+            Assert.True(store.IsReadOnly);
+            Assert.Empty(store.Entries);
+            store.Begin(@"C:\Games\Fable.iso", "Fable", Start);
+            store.Complete(Start.AddMinutes(1), faulted: false);
+            Assert.False(string.IsNullOrWhiteSpace(store.LastSaveProblem));
+        }
+
+        var reloaded = new PlayHistoryStore(_directory);
+        Assert.False(reloaded.IsReadOnly);
+        PlayHistoryEntry entry = Assert.Single(reloaded.Entries);
+        Assert.Equal("Halo", entry.Title);
+    }
+
+    [Fact]
+    public void Clear_WhenTheSaveFails_RestoresTheInMemoryHistory()
+    {
+        var store = new PlayHistoryStore(_directory);
+        store.Begin(@"C:\Games\Halo.iso", "Halo", Start);
+        store.Complete(Start.AddMinutes(5), faulted: false);
+        Directory.CreateDirectory(store.FilePath + ".tmp");
+
+        store.Clear();
+
+        Assert.Single(store.Entries);
+        Assert.Equal("Halo", store.Entries[0].Title);
+        Assert.False(string.IsNullOrWhiteSpace(store.LastSaveProblem));
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

@@ -224,9 +224,14 @@ public sealed class LibraryState
 
         if (Games.TryGetValue(fromKey, out LibraryGameState? state))
         {
-            Games.Remove(fromKey);
-            if (!Games.ContainsKey(toKey))
+            if (Games.TryGetValue(toKey, out LibraryGameState? target))
             {
+                target.MergeFrom(state);
+                Games.Remove(fromKey);
+            }
+            else
+            {
+                Games.Remove(fromKey);
                 Games[toKey] = state;
             }
         }

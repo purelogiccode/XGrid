@@ -168,6 +168,58 @@ public sealed class LibraryStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void MigrateGameKey_MergesWhenTheTargetAlreadyExists()
+    {
+        var state = new LibraryState();
+        GameSet? collection = state.CreateCollection("Keep");
+        Assert.NotNull(collection);
+        LibraryGameState source = state.EnsureGame("C:\\Games\\halo.iso", DateTime.UtcNow);
+        source.Notes = "from the path key";
+        source.Hidden = true;
+        source.CustomTitle = "Halo (path)";
+        LibraryGameState target = state.EnsureGame("title:4D530002", DateTime.UtcNow);
+        target.Completed = true;
+        Assert.True(state.AddToCollection(collection.Id, "C:\\Games\\halo.iso"));
+
+        state.MigrateGameKey("C:\\Games\\halo.iso", "title:4D530002");
+
+        Assert.Null(state.FindGame("C:\\Games\\halo.iso"));
+        LibraryGameState merged = state.FindGame("title:4D530002")!;
+        Assert.Equal("from the path key", merged.Notes);
+        Assert.Equal("Halo (path)", merged.CustomTitle);
+        Assert.True(merged.Hidden);
+        Assert.True(merged.Completed);
+        Assert.True(collection.Contains("title:4D530002"));
+        Assert.False(collection.Contains("C:\\Games\\halo.iso"));
+    }
+
+    [Fact]
+    public void Load_WhenTheFileCannotBeRead_IsReadOnlyAndDoesNotOverwriteIt()
+    {
+        _ = Directory.CreateDirectory(_directory);
+        string path = Path.Combine(_directory, "library-state.json");
+        File.WriteAllText(
+            path,
+            """{"SchemaVersion":1,"Games":{"title:4D530002":{"Notes":"keep me"}}}""");
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var store = new LibraryStateStore(_directory);
+
+            Assert.True(store.IsReadOnly);
+            Assert.Empty(store.State.Games);
+            store.State.EnsureGame("title:NEW", DateTime.UtcNow).Notes = "must not persist";
+            store.Save();
+            Assert.False(string.IsNullOrWhiteSpace(store.LastSaveProblem));
+        }
+
+        var reloaded = new LibraryStateStore(_directory);
+        Assert.False(reloaded.IsReadOnly);
+        Assert.Equal("keep me", reloaded.State.FindGame("title:4D530002")!.Notes);
+        Assert.Null(reloaded.State.FindGame("title:NEW"));
+    }
+
+    [Fact]
     public void Save_RepairsAnOutOfRangeSchemaVersion()
     {
         var store = new LibraryStateStore(_directory);
