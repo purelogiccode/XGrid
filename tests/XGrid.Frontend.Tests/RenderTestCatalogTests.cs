@@ -27,6 +27,10 @@ public sealed class RenderTestCatalogTests : IDisposable
             catalog.Find(0, "E:\\Games\\Halo - Combat Evolved (USA).iso", "Unknown"));
         Assert.Same(byId, byPath);
 
+        RenderTestResult byUnixPath = Assert.IsType<RenderTestResult>(
+            catalog.Find(0, "/mnt/games/Halo - Combat Evolved (USA).iso", "Unknown"));
+        Assert.Same(byId, byUnixPath);
+
         RenderTestResult byName = Assert.IsType<RenderTestResult>(
             catalog.Find(0, "E:\\Games\\other.iso", "Halo - Combat Evolved"));
         Assert.Same(byId, byName);
@@ -84,7 +88,7 @@ public sealed class RenderTestCatalogTests : IDisposable
               "games": [
                 {
                   "name": "Halo - Combat Evolved",
-                  "relativePath": "Halo - Combat Evolved (USA).iso",
+                  "relativePath": "E:\\Games\\Halo - Combat Evolved (USA).iso",
                   "titleId": "0x4D530002",
                   "status": "rendered",
                   "render": true,

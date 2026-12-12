@@ -115,7 +115,8 @@ build's symbols to a format gdb can load.
 The documentation site carries a larger render gallery with captures at 20, 30,
 45 and 60 seconds. The scan is resumable, supports a second pass and opens
 screenshots in a lightbox. Captures that only reach the dashboard are rejected
-instead of being shown as gameplay.
+instead of being shown as gameplay. Catalog matching accepts Windows and Unix
+path separators, so the same catalog resolves titles on any host.
 
 The gallery is a render record, not a compatibility rating. It shows that a
 title produced a picture at a point in time; it does not prove that every scene,

@@ -114,7 +114,7 @@ public sealed class RenderTestCatalog
                 string relative = ReadString(game, "relativePath");
                 if (relative.Length > 0)
                 {
-                    catalog._byFileName.TryAdd(Path.GetFileName(relative), result);
+                    catalog._byFileName.TryAdd(LeafName(relative), result);
                 }
             }
 
@@ -144,7 +144,7 @@ public sealed class RenderTestCatalog
         }
 
         if (!string.IsNullOrWhiteSpace(path)
-            && _byFileName.TryGetValue(Path.GetFileName(path), out RenderTestResult? byFile))
+            && _byFileName.TryGetValue(LeafName(path), out RenderTestResult? byFile))
         {
             return byFile;
         }
@@ -157,7 +157,7 @@ public sealed class RenderTestCatalog
 
         if (!string.IsNullOrWhiteSpace(path))
         {
-            string stem = Path.GetFileNameWithoutExtension(path);
+            string stem = Path.GetFileNameWithoutExtension(LeafName(path));
             foreach (KeyValuePair<string, RenderTestResult> pair in _byFileName)
             {
                 if (string.Equals(
@@ -171,6 +171,15 @@ public sealed class RenderTestCatalog
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Returns the file name of a catalog path regardless of whether it uses
+    /// Windows or Unix separators. Catalog entries can carry either form.
+    /// </summary>
+    private static string LeafName(string path)
+    {
+        return Path.GetFileName(path.Replace('\\', '/'));
     }
 
     /// <summary>
