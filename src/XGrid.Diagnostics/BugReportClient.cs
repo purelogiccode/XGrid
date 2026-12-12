@@ -62,6 +62,14 @@ internal static class BugReportClient
         using HttpResponseMessage response = await client
             .SendAsync(message, cancellationToken)
             .ConfigureAwait(false);
-        return response.IsSuccessStatusCode;
+        if (!response.IsSuccessStatusCode)
+        {
+            Log.Debug(
+                "The bug report service rejected a report with HTTP {Status}",
+                (int)response.StatusCode);
+            return false;
+        }
+
+        return true;
     }
 }

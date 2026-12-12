@@ -113,7 +113,9 @@ application.
   save-state files are preserved; title-id migrations merge curation, favorites
   and play time; save states follow the launched guest and validate the XBE
   version. Native dumps, WAV captures and qtest logs are owner-only and keymap
-  parsing is bounds-checked.
+  parsing is bounds-checked. The review also fixed title-identity migration,
+  play-session accounting, cover refresh, play-history reloads and release
+  provenance gates.
 - **Core:** texture-bounds, DSP interpreter and headless-DXGI fixes, plus the
   dsp56300 1.0.0 and libchdr refresh. The shell remains usable when SDL3 is
   missing.

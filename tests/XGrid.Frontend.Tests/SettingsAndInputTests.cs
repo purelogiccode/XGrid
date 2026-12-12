@@ -73,11 +73,14 @@ public sealed class KeyboardKeysTests
     }
 
     [Fact]
-    public void Reserved_ContainsOnlyTheShellShortcut()
+    public void Reserved_ContainsTheShellShortcuts()
     {
         Assert.True(KeyboardKeys.IsReserved(Key.Space));
+        Assert.True(KeyboardKeys.IsReserved(Key.F8));
+        Assert.True(KeyboardKeys.IsReserved(Key.Escape));
+        Assert.True(KeyboardKeys.IsReserved(Key.P));
         Assert.False(KeyboardKeys.IsReserved(Key.Enter));
-        Assert.Single(KeyboardKeys.Reserved);
+        Assert.Equal(10, KeyboardKeys.Reserved.Count);
     }
 
     [Fact]

@@ -619,6 +619,13 @@ static bool record_ensure_encoder_locked(int width, int height, int fps,
             record_set_error("the frame rate changed; start a new recording");
             return false;
         }
+        if (replay.active && replay.avcc == NULL) {
+            replay.width = width;
+            replay.height = height;
+            replay.fps = encoder->fps;
+            replay.avcc = g_memdup2(encoder->avcc, encoder->avcc_size);
+            replay.avcc_size = encoder->avcc_size;
+        }
         return true;
     }
 
@@ -963,6 +970,15 @@ bool xgrid_record_start(const char *path, int fps, int quality)
     }
 
     G_LOCK(xgrid_record_lock);
+    if (encoder != NULL &&
+        (encoder->fps != fps || encoder->quality != quality) &&
+        replay.active) {
+        record_set_error(
+            "stop instant replay before changing the recording settings");
+        G_UNLOCK(xgrid_record_lock);
+        return false;
+    }
+
     live.stopping = true;
     G_UNLOCK(xgrid_record_lock);
 
@@ -1290,6 +1306,7 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
         if (live.active) {
             record_set_error(
                 "stop the recording before changing the replay settings");
+            replay.stopping = false;
             G_UNLOCK(xgrid_record_lock);
             return false;
         }

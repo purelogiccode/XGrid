@@ -1592,14 +1592,14 @@ int xgrid_internal_snapshot_count(void)
     return count;
 }
 
-/** Returns the name of snapshot @p index, or NULL when out of range. */
-const char *xgrid_internal_snapshot_name(int index)
+/** Returns a copy of snapshot @p index's name, or NULL when out of range. */
+char *xgrid_internal_snapshot_name(int index)
 {
-    const char *name = NULL;
+    char *name = NULL;
 
     xgrid_core_snapshot_lock();
     if (index >= 0 && index < g_snapshot_count) {
-        name = g_snapshot_names[index];
+        name = g_strdup(g_snapshot_names[index]);
     }
     xgrid_core_snapshot_unlock();
     return name;

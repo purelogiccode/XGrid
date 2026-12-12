@@ -43,6 +43,7 @@ typedef struct XemuOverlayFrame {
  * has been drawn. Returns false when both overlays are off.
  */
 bool xemu_overlay_frame(int surface_width, int surface_height,
+                        int picture_width, int picture_height,
                         XemuOverlayFrame *frame);
 
 /** Releases the cached panel. */

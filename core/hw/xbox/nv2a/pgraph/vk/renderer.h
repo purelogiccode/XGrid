@@ -421,6 +421,7 @@ typedef struct PGRAPHVkState {
     Lru texture_cache;
     TextureBinding *texture_cache_entries;
     TextureBinding *texture_bindings[NV2A_MAX_TEXTURES];
+    bool texture_invalid[NV2A_MAX_TEXTURES];
     TextureBinding dummy_texture;
     bool texture_bindings_changed;
     VkFormatProperties *texture_format_properties;

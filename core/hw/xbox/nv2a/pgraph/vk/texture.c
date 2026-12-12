@@ -1083,6 +1083,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
 
     NV2AState *d = container_of(pg, NV2AState, pgraph);
     PGRAPHVkState *r = pg->vk_renderer_state;
+    r->texture_invalid[texture_idx] = false;
     TextureShape state = pgraph_get_texture_shape(pg, texture_idx); // FIXME: Check for pad issues
     BasicColorFormatInfo f_basic = kelvin_color_format_info_map[state.color_format];
 
@@ -1131,6 +1132,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
                          texture_length, (uint64_t)texture_palette_vram_offset,
                          texture_palette_data_size, (uint64_t)vram_size);
         r->texture_bindings[texture_idx] = &r->dummy_texture;
+        r->texture_invalid[texture_idx] = true;
         pg->texture_dirty[texture_idx] = false;
         NV2A_VK_DGROUP_END();
         return;
@@ -1443,7 +1445,8 @@ static bool check_textures_dirty(PGRAPHState *pg)
     PGRAPHVkState *r = pg->vk_renderer_state;
 
     for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
-        if (!r->texture_bindings[i] || pg->texture_dirty[i]) {
+        if (!r->texture_bindings[i] || pg->texture_dirty[i] ||
+            r->texture_invalid[i]) {
             return true;
         }
     }
@@ -1482,6 +1485,7 @@ void pgraph_vk_bind_textures(NV2AState *d)
         if (!pgraph_is_texture_enabled(pg, i) ||
             !pgraph_is_texture_stage_active(pg, i)) {
             r->texture_bindings[i] = &r->dummy_texture;
+            r->texture_invalid[i] = false;
             continue;
         }
 

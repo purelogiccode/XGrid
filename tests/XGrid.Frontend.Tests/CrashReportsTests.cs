@@ -151,6 +151,22 @@ public sealed class CrashReportsTests : IDisposable
         Assert.Contains("#0 frame", details.StackTrace, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ReadNewest_WithOnlyADump_DoesNotReadTheBinary()
+    {
+        string reports = CrashReports.Directory(_directory);
+        Directory.CreateDirectory(reports);
+        string dump = Path.Combine(reports, "xgrid-crash-only.dmp");
+        File.WriteAllBytes(dump, [0x4D, 0x44, 0x4D, 0x50, 0x00, 0xFF, 0x10, 0x42]);
+
+        CoreCrashDetails? details = CrashReports.ReadNewest(_directory);
+
+        Assert.NotNull(details);
+        Assert.Equal(dump, details.Path);
+        Assert.Contains("stay on this machine", details.StackTrace, StringComparison.Ordinal);
+        Assert.DoesNotContain("MDMP", details.StackTrace, StringComparison.Ordinal);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

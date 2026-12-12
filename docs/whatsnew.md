@@ -58,8 +58,15 @@ shader-cache panel with refresh and clear actions. See
   to overwrite a newer sidecar.
 - Placeholder titles receive distinct custom-cover files; notes and collection
   changes refresh search and sort results immediately.
+- Title identity resolution now runs through every library action, play time
+  follows a title whose key is resolved mid-session, and a replaced custom cover
+  refreshes without restarting. A failed play-history reload keeps the visible
+  list, and shutdown records the active library session.
 - Native memory dumps, WAV captures and qtest logs are created owner-only, and
-  keymap parsing checks the line buffer before reading it.
+  keymap parsing checks the line buffer before reading it. Texture bounds now
+  include border, 3D and cubemap reads; DSP Y-space peripheral writes and the
+  reference cycle counts are applied; maximum-length JVS frames fit their
+  buffers.
 
 ### Compatibility and core
 

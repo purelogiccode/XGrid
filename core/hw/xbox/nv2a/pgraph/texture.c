@@ -158,46 +158,67 @@ size_t pgraph_get_texture_length(PGRAPHState *pg, TextureShape *shape)
     size_t length = 0;
 
     if (f.linear) {
-        assert(shape->cubemap == false);
-        assert(shape->dimensionality == 2);
-        length = shape->height * shape->pitch;
-    } else {
-        if (shape->dimensionality >= 2) {
-            unsigned int w = shape->width, h = shape->height;
-            int level;
-            if (!pgraph_is_texture_format_compressed(pg, shape->color_format)) {
-                for (level = 0; level < shape->levels; level++) {
-                    w = MAX(w, 1);
-                    h = MAX(h, 1);
-                    length += w * h * f.bytes_per_pixel;
-                    w /= 2;
-                    h /= 2;
-                }
-            } else {
-                /* Compressed textures are a bit different */
-                unsigned int block_size =
-                    shape->color_format ==
-                            NV097_SET_TEXTURE_FORMAT_COLOR_L_DXT1_A1R5G5B5 ?
-                        8 : 16;
-                for (level = 0; level < shape->levels; level++) {
-                    w = MAX(w, 1);
-                    h = MAX(h, 1);
-                    unsigned int phys_w = (w + 3) & ~3,
-                                 phys_h = (h + 3) & ~3;
-                    length += phys_w/4 * phys_h/4 * block_size;
-                    w /= 2;
-                    h /= 2;
-                }
-            }
-            if (shape->cubemap) {
-                assert(shape->dimensionality == 2);
-                length = (length + NV2A_CUBEMAP_FACE_ALIGNMENT - 1) & ~(NV2A_CUBEMAP_FACE_ALIGNMENT - 1);
-                length *= 6;
-            }
+        if (shape->dimensionality != 2 || shape->cubemap) {
+            return 0;
+        }
+        return (size_t)shape->height * shape->pitch;
+    }
+
+    if (shape->dimensionality < 2) {
+        return 0;
+    }
+
+    unsigned int w = shape->width, h = shape->height;
+    unsigned int d = shape->dimensionality >= 3 ? shape->depth : 1;
+    if (shape->border) {
+        w = MAX(16, w * 2);
+        h = MAX(16, h * 2);
+        if (shape->dimensionality >= 3) {
+            d = MAX(16, d * 2);
+        }
+    }
+
+    if (!pgraph_is_texture_format_compressed(pg, shape->color_format)) {
+        for (int level = 0; level < (int)shape->levels; level++) {
+            w = MAX(w, 1);
+            h = MAX(h, 1);
             if (shape->dimensionality >= 3) {
-                length *= shape->depth;
+                d = MAX(d, 1);
+            }
+            length += (size_t)w * h * d * f.bytes_per_pixel;
+            w /= 2;
+            h /= 2;
+            if (shape->dimensionality >= 3) {
+                d /= 2;
             }
         }
+    } else {
+        /* Compressed textures are a bit different */
+        unsigned int block_size =
+            shape->color_format ==
+                    NV097_SET_TEXTURE_FORMAT_COLOR_L_DXT1_A1R5G5B5 ?
+                8 : 16;
+        for (int level = 0; level < (int)shape->levels; level++) {
+            w = MAX(w, 1);
+            h = MAX(h, 1);
+            unsigned int phys_w = (w + 3) & ~3,
+                         phys_h = (h + 3) & ~3;
+            if (shape->dimensionality >= 3) {
+                d = MAX(d, 1);
+                length += (size_t)phys_w / 4 * phys_h / 4 * d * block_size;
+                d /= 2;
+            } else {
+                length += (size_t)phys_w / 4 * phys_h / 4 * block_size;
+            }
+            w /= 2;
+            h /= 2;
+        }
+    }
+
+    if (shape->cubemap) {
+        length = (length + NV2A_CUBEMAP_FACE_ALIGNMENT - 1) &
+                 ~(NV2A_CUBEMAP_FACE_ALIGNMENT - 1);
+        length *= 6;
     }
 
     return length;
@@ -273,14 +294,26 @@ TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx)
     assert(color_format < ARRAY_SIZE(kelvin_color_format_info_map));
     BasicColorFormatInfo f = kelvin_color_format_info_map[color_format];
     if (f.bytes_per_pixel == 0) {
-        fprintf(stderr, "nv2a: unimplemented texture color format 0x%x\n",
-                color_format);
-        abort();
+        warn_report_once("nv2a: unimplemented texture color format 0x%x; "
+                         "using A8R8G8B8", color_format);
+        color_format = NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A8R8G8B8;
+        f = kelvin_color_format_info_map[color_format];
+    }
+
+    if (f.linear && (dimensionality != 2 || cubemap)) {
+        warn_report_once("nv2a: linear texture %d has unsupported "
+                         "dimensionality/cubemap; treating it as 2D", i);
+        dimensionality = 2;
+        cubemap = false;
+    }
+    if (cubemap && dimensionality != 2) {
+        warn_report_once("nv2a: cubemap texture %d is not 2D; ignoring the "
+                         "cubemap flag", i);
+        cubemap = false;
     }
 
     unsigned int width, height, depth;
     if (f.linear) {
-        assert(dimensionality == 2);
         width = rect_width;
         height = rect_height;
         depth = 1;
@@ -303,7 +336,11 @@ TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx)
          *    Level 5: 1 x 1
          */
         levels = MIN(levels, MAX(log_width, log_height) + 1);
-        assert(levels > 0);
+        if (levels == 0) {
+            warn_report_once("nv2a: texture %d has zero mipmap levels; "
+                             "using one", i);
+            levels = 1;
+        }
 
         if (dimensionality == 3) {
             /* FIXME: What about 3D mipmaps? */

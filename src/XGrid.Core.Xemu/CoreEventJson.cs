@@ -27,20 +27,67 @@ internal static class CoreEventJson
         var events = new List<CoreEvent>();
         foreach (JsonElement element in document.RootElement.EnumerateArray())
         {
+            if (element.ValueKind != JsonValueKind.Object)
+            {
+                throw new JsonException("The core event payload contains a non-object entry.");
+            }
+
             events.Add(new CoreEvent(
-                element.GetProperty("version").GetUInt32(),
-                element.GetProperty("type").GetUInt32(),
-                element.GetProperty("level").GetUInt32(),
-                element.GetProperty("sequence").GetUInt32(),
-                element.GetProperty("timestampMs").GetUInt64(),
-                element.GetProperty("value").GetInt32(),
+                ReadRequiredUInt32(element, "version"),
+                ReadRequiredUInt32(element, "type"),
+                ReadRequiredUInt32(element, "level"),
+                ReadRequiredUInt32(element, "sequence"),
+                ReadRequiredUInt64(element, "timestampMs"),
+                ReadRequiredInt32(element, "value"),
                 element.TryGetProperty("code", out JsonElement code)
-                    ? code.GetUInt32()
+                    && code.TryGetUInt32(out uint codeValue)
+                    ? codeValue
                     : 0,
-                element.GetProperty("subsystem").GetString() ?? string.Empty,
-                element.GetProperty("message").GetString() ?? string.Empty));
+                ReadString(element, "subsystem"),
+                ReadString(element, "message")));
         }
 
         return events;
+    }
+
+    private static uint ReadRequiredUInt32(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out JsonElement value)
+            || !value.TryGetUInt32(out uint number))
+        {
+            throw new JsonException($"The core event payload has no valid '{name}'.");
+        }
+
+        return number;
+    }
+
+    private static ulong ReadRequiredUInt64(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out JsonElement value)
+            || !value.TryGetUInt64(out ulong number))
+        {
+            throw new JsonException($"The core event payload has no valid '{name}'.");
+        }
+
+        return number;
+    }
+
+    private static int ReadRequiredInt32(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out JsonElement value)
+            || !value.TryGetInt32(out int number))
+        {
+            throw new JsonException($"The core event payload has no valid '{name}'.");
+        }
+
+        return number;
+    }
+
+    private static string ReadString(JsonElement element, string name)
+    {
+        return element.TryGetProperty(name, out JsonElement value)
+               && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
     }
 }

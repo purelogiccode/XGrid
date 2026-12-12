@@ -1,0 +1,428 @@
+diff --git a/core/hw/xbox/chihiro/chihiro-an2131.c b/core/hw/xbox/chihiro/chihiro-an2131.c
+index e4699e07..4be011ef 100644
+--- a/core/hw/xbox/chihiro/chihiro-an2131.c
++++ b/core/hw/xbox/chihiro/chihiro-an2131.c
+@@ -598,7 +598,7 @@ static void an2131_sfr_write(Cpu8051State *cpu, uint8_t addr, uint8_t val)
+         if (s->jvs_tx_expected > 0 && s->jvs_tx_len >= s->jvs_tx_expected) {
+ 
+             if (chihiro_jvs_global) {
+-                uint8_t raw_resp[256];
++                uint8_t raw_resp[260];
+                 int rlen = chihiro_jvs_process(chihiro_jvs_global,
+                                                s->jvs_tx_buf, s->jvs_tx_expected,
+                                                raw_resp, sizeof(raw_resp));
+diff --git a/core/hw/xbox/chihiro/chihiro-an2131.h b/core/hw/xbox/chihiro/chihiro-an2131.h
+index 1b85fae7..8e90933a 100644
+--- a/core/hw/xbox/chihiro/chihiro-an2131.h
++++ b/core/hw/xbox/chihiro/chihiro-an2131.h
+@@ -259,11 +259,11 @@ typedef struct AN2131State {
+     uint8_t dps;            /* 0x86: data pointer select */
+ 
+     /* ── JVS serial (SBUF1 at SFR 0xC1) ──────────────────────────── */
+-    uint8_t jvs_tx_buf[256];
++    uint8_t jvs_tx_buf[3 + 255];
+     int     jvs_tx_len;
+     int     jvs_tx_expected;   /* total bytes expected in current frame */
+     bool    jvs_tx_escape;     /* next TX byte is escaped (follows 0xD0) */
+-    uint8_t jvs_rx_buf[512];
++    uint8_t jvs_rx_buf[1024];
+     int     jvs_rx_len;
+     int     jvs_rx_pos;        /* next byte to feed back via SBUF1 RX */
+ 
+diff --git a/core/hw/xbox/chihiro/chihiro-usb.c b/core/hw/xbox/chihiro/chihiro-usb.c
+index 3e811e6a..e21eaa6f 100644
+--- a/core/hw/xbox/chihiro/chihiro-usb.c
++++ b/core/hw/xbox/chihiro/chihiro-usb.c
+@@ -848,11 +848,11 @@ static const VMStateDescription vmstate_an2131 = {
+         VMSTATE_UINT8(eip, AN2131State),
+         VMSTATE_UINT8(mpage, AN2131State),
+         VMSTATE_UINT8(dps, AN2131State),
+-        VMSTATE_UINT8_ARRAY(jvs_tx_buf, AN2131State, 256),
++        VMSTATE_UINT8_ARRAY(jvs_tx_buf, AN2131State, 258),
+         VMSTATE_INT32(jvs_tx_len, AN2131State),
+         VMSTATE_INT32(jvs_tx_expected, AN2131State),
+         VMSTATE_BOOL(jvs_tx_escape, AN2131State),
+-        VMSTATE_UINT8_ARRAY(jvs_rx_buf, AN2131State, 512),
++        VMSTATE_UINT8_ARRAY(jvs_rx_buf, AN2131State, 1024),
+         VMSTATE_INT32(jvs_rx_len, AN2131State),
+         VMSTATE_INT32(jvs_rx_pos, AN2131State),
+         VMSTATE_BOOL(cpu_running, AN2131State),
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+index 8417e4f7..90b421a6 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+@@ -969,6 +969,11 @@ static void write_memory_raw(dsp_core_t* dsp, int space, uint32_t address, uint3
+             dsp->xram[address] = value;
+         }
+     } else if (space == DSP_SPACE_Y) {
++        if (address >= DSP_PERIPH_BASE) {
++            assert(dsp->write_peripheral);
++            dsp->write_peripheral(dsp, address, value);
++            return;
++        }
+         if (address >= DSP_YRAM_SIZE) {
+             warn_report_once("DSP Y write outside YRAM: address=0x%x "
+                              "value=0x%06x pc=0x%x cur_inst=0x%06x",
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
+index d8d93ed5..1090edcc 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
+@@ -6017,7 +6017,7 @@ static void emu_bscc_long(dsp_core_t* dsp)
+         dsp->cur_inst_len = 0;
+     }
+ 
+-    dsp->instr_cycle += 4;
++    dsp->instr_cycle = 5;
+ }
+ 
+ static void emu_bscc_imm(dsp_core_t* dsp)
+@@ -7029,7 +7029,11 @@ static void emu_insert_common(dsp_core_t *dsp, int immediate)
+ 
+     offset = control & BITMASK(6);
+     width = (control >> 12) & BITMASK(6);
+-    if (width == 0 || offset >= 56) {
++    if (width == 0) {
++        emu_update_bit_field_flags(dsp, emu_get_acc(dsp, dsp->cur_inst & 1));
++        return;
++    }
++    if (offset >= 56) {
+         return;
+     }
+     if (width > 56 - offset) {
+@@ -7085,6 +7089,7 @@ static void emu_clb(dsp_core_t *dsp)
+         BITMASK(16) - ((1 << DSP_SR_N) | (1 << DSP_SR_Z) | (1 << DSP_SR_V));
+     dsp->registers[DSP_REG_SR] |= ((result >> 23) & 1) << DSP_SR_N;
+     dsp->registers[DSP_REG_SR] |= (result == 0) << DSP_SR_Z;
++    dsp->instr_cycle = 1;
+ }
+ 
+ static void emu_illegal(dsp_core_t* dsp)
+@@ -7996,7 +8001,7 @@ static void emu_move_xy_long(dsp_core_t* dsp, int space)
+         dsp_write_reg(dsp, numreg, dsp56k_read_memory(dsp, space, addr));
+     }
+ 
+-    // TODO: cycles
++    dsp->instr_cycle = 3;
+ }
+ 
+ static void emu_move_x_long(dsp_core_t* dsp)
+diff --git a/core/hw/xbox/nv2a/pgraph/texture.c b/core/hw/xbox/nv2a/pgraph/texture.c
+index 82b774d5..925fca3f 100644
+--- a/core/hw/xbox/nv2a/pgraph/texture.c
++++ b/core/hw/xbox/nv2a/pgraph/texture.c
+@@ -158,48 +158,69 @@ size_t pgraph_get_texture_length(PGRAPHState *pg, TextureShape *shape)
+     size_t length = 0;
+ 
+     if (f.linear) {
+-        assert(shape->cubemap == false);
+-        assert(shape->dimensionality == 2);
+-        length = shape->height * shape->pitch;
+-    } else {
+-        if (shape->dimensionality >= 2) {
+-            unsigned int w = shape->width, h = shape->height;
+-            int level;
+-            if (!pgraph_is_texture_format_compressed(pg, shape->color_format)) {
+-                for (level = 0; level < shape->levels; level++) {
+-                    w = MAX(w, 1);
+-                    h = MAX(h, 1);
+-                    length += w * h * f.bytes_per_pixel;
+-                    w /= 2;
+-                    h /= 2;
+-                }
+-            } else {
+-                /* Compressed textures are a bit different */
+-                unsigned int block_size =
+-                    shape->color_format ==
+-                            NV097_SET_TEXTURE_FORMAT_COLOR_L_DXT1_A1R5G5B5 ?
+-                        8 : 16;
+-                for (level = 0; level < shape->levels; level++) {
+-                    w = MAX(w, 1);
+-                    h = MAX(h, 1);
+-                    unsigned int phys_w = (w + 3) & ~3,
+-                                 phys_h = (h + 3) & ~3;
+-                    length += phys_w/4 * phys_h/4 * block_size;
+-                    w /= 2;
+-                    h /= 2;
+-                }
++        if (shape->dimensionality != 2 || shape->cubemap) {
++            return 0;
++        }
++        return (size_t)shape->height * shape->pitch;
++    }
++
++    if (shape->dimensionality < 2) {
++        return 0;
++    }
++
++    unsigned int w = shape->width, h = shape->height;
++    unsigned int d = shape->dimensionality >= 3 ? shape->depth : 1;
++    if (shape->border) {
++        w = MAX(16, w * 2);
++        h = MAX(16, h * 2);
++        if (shape->dimensionality >= 3) {
++            d = MAX(16, d * 2);
++        }
++    }
++
++    if (!pgraph_is_texture_format_compressed(pg, shape->color_format)) {
++        for (int level = 0; level < (int)shape->levels; level++) {
++            w = MAX(w, 1);
++            h = MAX(h, 1);
++            if (shape->dimensionality >= 3) {
++                d = MAX(d, 1);
+             }
+-            if (shape->cubemap) {
+-                assert(shape->dimensionality == 2);
+-                length = (length + NV2A_CUBEMAP_FACE_ALIGNMENT - 1) & ~(NV2A_CUBEMAP_FACE_ALIGNMENT - 1);
+-                length *= 6;
++            length += (size_t)w * h * d * f.bytes_per_pixel;
++            w /= 2;
++            h /= 2;
++            if (shape->dimensionality >= 3) {
++                d /= 2;
+             }
++        }
++    } else {
++        /* Compressed textures are a bit different */
++        unsigned int block_size =
++            shape->color_format ==
++                    NV097_SET_TEXTURE_FORMAT_COLOR_L_DXT1_A1R5G5B5 ?
++                8 : 16;
++        for (int level = 0; level < (int)shape->levels; level++) {
++            w = MAX(w, 1);
++            h = MAX(h, 1);
++            unsigned int phys_w = (w + 3) & ~3,
++                         phys_h = (h + 3) & ~3;
+             if (shape->dimensionality >= 3) {
+-                length *= shape->depth;
++                d = MAX(d, 1);
++                length += (size_t)phys_w / 4 * phys_h / 4 * d * block_size;
++                d /= 2;
++            } else {
++                length += (size_t)phys_w / 4 * phys_h / 4 * block_size;
+             }
++            w /= 2;
++            h /= 2;
+         }
+     }
+ 
++    if (shape->cubemap) {
++        length = (length + NV2A_CUBEMAP_FACE_ALIGNMENT - 1) &
++                 ~(NV2A_CUBEMAP_FACE_ALIGNMENT - 1);
++        length *= 6;
++    }
++
+     return length;
+ }
+ 
+@@ -273,14 +294,26 @@ TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx)
+     assert(color_format < ARRAY_SIZE(kelvin_color_format_info_map));
+     BasicColorFormatInfo f = kelvin_color_format_info_map[color_format];
+     if (f.bytes_per_pixel == 0) {
+-        fprintf(stderr, "nv2a: unimplemented texture color format 0x%x\n",
+-                color_format);
+-        abort();
++        warn_report_once("nv2a: unimplemented texture color format 0x%x; "
++                         "using A8R8G8B8", color_format);
++        color_format = NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A8R8G8B8;
++        f = kelvin_color_format_info_map[color_format];
++    }
++
++    if (f.linear && (dimensionality != 2 || cubemap)) {
++        warn_report_once("nv2a: linear texture %d has unsupported "
++                         "dimensionality/cubemap; treating it as 2D", i);
++        dimensionality = 2;
++        cubemap = false;
++    }
++    if (cubemap && dimensionality != 2) {
++        warn_report_once("nv2a: cubemap texture %d is not 2D; ignoring the "
++                         "cubemap flag", i);
++        cubemap = false;
+     }
+ 
+     unsigned int width, height, depth;
+     if (f.linear) {
+-        assert(dimensionality == 2);
+         width = rect_width;
+         height = rect_height;
+         depth = 1;
+@@ -303,7 +336,11 @@ TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx)
+          *    Level 5: 1 x 1
+          */
+         levels = MIN(levels, MAX(log_width, log_height) + 1);
+-        assert(levels > 0);
++        if (levels == 0) {
++            warn_report_once("nv2a: texture %d has zero mipmap levels; "
++                             "using one", i);
++            levels = 1;
++        }
+ 
+         if (dimensionality == 3) {
+             /* FIXME: What about 3D mipmaps? */
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 1a997886..bdae6ef1 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -421,6 +421,7 @@ typedef struct PGRAPHVkState {
+     Lru texture_cache;
+     TextureBinding *texture_cache_entries;
+     TextureBinding *texture_bindings[NV2A_MAX_TEXTURES];
++    bool texture_invalid[NV2A_MAX_TEXTURES];
+     TextureBinding dummy_texture;
+     bool texture_bindings_changed;
+     VkFormatProperties *texture_format_properties;
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/texture.c b/core/hw/xbox/nv2a/pgraph/vk/texture.c
+index 41130af7..f939602e 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/texture.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/texture.c
+@@ -1083,6 +1083,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
+ 
+     NV2AState *d = container_of(pg, NV2AState, pgraph);
+     PGRAPHVkState *r = pg->vk_renderer_state;
++    r->texture_invalid[texture_idx] = false;
+     TextureShape state = pgraph_get_texture_shape(pg, texture_idx); // FIXME: Check for pad issues
+     BasicColorFormatInfo f_basic = kelvin_color_format_info_map[state.color_format];
+ 
+@@ -1131,6 +1132,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
+                          texture_length, (uint64_t)texture_palette_vram_offset,
+                          texture_palette_data_size, (uint64_t)vram_size);
+         r->texture_bindings[texture_idx] = &r->dummy_texture;
++        r->texture_invalid[texture_idx] = true;
+         pg->texture_dirty[texture_idx] = false;
+         NV2A_VK_DGROUP_END();
+         return;
+@@ -1443,7 +1445,8 @@ static bool check_textures_dirty(PGRAPHState *pg)
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+     for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
+-        if (!r->texture_bindings[i] || pg->texture_dirty[i]) {
++        if (!r->texture_bindings[i] || pg->texture_dirty[i] ||
++            r->texture_invalid[i]) {
+             return true;
+         }
+     }
+@@ -1482,6 +1485,7 @@ void pgraph_vk_bind_textures(NV2AState *d)
+         if (!pgraph_is_texture_enabled(pg, i) ||
+             !pgraph_is_texture_stage_active(pg, i)) {
+             r->texture_bindings[i] = &r->dummy_texture;
++            r->texture_invalid[i] = false;
+             continue;
+         }
+ 
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index b83a59b8..6b0f167c 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -556,6 +556,7 @@ static void overlay_rasterise(const char *text, const OverlayStyle *style)
+ }
+ 
+ bool xemu_overlay_frame(int surface_width, int surface_height,
++                        int picture_width, int picture_height,
+                         XemuOverlayFrame *frame)
+ {
+     bool fps = xgrid_present_overlay();
+@@ -580,10 +581,6 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     bool overlay_shown = g_overlay_visible;
+     g_overlay_visible = true;
+ 
+-    overlay_sample_stats(now);
+-    overlay_sample_host(now);
+-    overlay_push_frame_sample();
+-
+     XGridPresentOverlayOptions options;
+     xgrid_present_overlay_options(&options);
+ 
+@@ -598,6 +595,17 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         style.detail = 0;
+     }
+ 
++    bool graphs = overlay_graph_count(style.detail) > 0;
++    if (diagnostics || graphs) {
++        overlay_sample_stats(now);
++    }
++    if (diagnostics) {
++        overlay_sample_host(now);
++    }
++    if (graphs) {
++        overlay_push_frame_sample();
++    }
++
+     char text[2048];
+ 
+     if (diagnostics) {
+@@ -644,10 +652,10 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     int x = margin;
+     int y = margin;
+     if (options.position == 1 || options.position == 3) {
+-        x = surface_width - g_pixels_width - margin;
++        x = picture_width - g_pixels_width - margin;
+     }
+     if (options.position == 2 || options.position == 3) {
+-        y = surface_height - g_pixels_height - margin;
++        y = picture_height - g_pixels_height - margin;
+     }
+ 
+     frame->pixels = g_pixels;
+diff --git a/core/ui/xemu-overlay.h b/core/ui/xemu-overlay.h
+index a056820e..d164b87c 100644
+--- a/core/ui/xemu-overlay.h
++++ b/core/ui/xemu-overlay.h
+@@ -43,6 +43,7 @@ typedef struct XemuOverlayFrame {
+  * has been drawn. Returns false when both overlays are off.
+  */
+ bool xemu_overlay_frame(int surface_width, int surface_height,
++                        int picture_width, int picture_height,
+                         XemuOverlayFrame *frame);
+ 
+ /** Releases the cached panel. */
+diff --git a/core/ui/xemu-present.cc b/core/ui/xemu-present.cc
+index ddede4a9..db2bbff0 100644
+--- a/core/ui/xemu-present.cc
++++ b/core/ui/xemu-present.cc
+@@ -1004,13 +1004,14 @@ static bool g_overlay_offscreen;
+  * texture unit and the unit's binding are restored so the guest renderer's
+  * cached texture state is untouched.
+  */
+-static bool OverlayPrepare(int width, int height, XemuOverlayFrame *frame)
++static bool OverlayPrepare(int width, int height, int picture_width,
++                           int picture_height, XemuOverlayFrame *frame)
+ {
+     if (g_overlay_offscreen) {
+         return false;
+     }
+ 
+-    if (!xemu_overlay_frame(width, height, frame)) {
++    if (!xemu_overlay_frame(width, height, picture_width, picture_height, frame)) {
+         return false;
+     }
+ 
+@@ -1153,7 +1154,10 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
+     glUniform1i(s->present_filter_loc, filter);
+ 
+     XemuOverlayFrame overlay_frame;
+-    bool has_overlay = OverlayPrepare(width, height, &overlay_frame);
++    int picture_width = (int)std::lround(width * scale[0]);
++    int picture_height = (int)std::lround(height * scale[1]);
++    bool has_overlay = OverlayPrepare(width, height, picture_width,
++                                      picture_height, &overlay_frame);
+     OverlayUniforms(s, false, &overlay_frame, width, height, scale);
+ 
+     float color_adjust[4];
+diff --git a/core/ui/xemu-vk-present.cc b/core/ui/xemu-vk-present.cc
+index 83eadbc4..5b62d612 100644
+--- a/core/ui/xemu-vk-present.cc
++++ b/core/ui/xemu-vk-present.cc
+@@ -2844,7 +2844,12 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+     XemuOverlayFrame overlay;
+     XemuOverlayFrame *overlay_ptr =
+         xemu_overlay_frame(static_cast<int>(p.extent.width),
+-                           static_cast<int>(p.extent.height), &overlay)
++                           static_cast<int>(p.extent.height),
++                           static_cast<int>(std::lround(
++                               (float)p.extent.width * scale[0])),
++                           static_cast<int>(std::lround(
++                               (float)p.extent.height * scale[1])),
++                           &overlay)
+             ? &overlay
+             : nullptr;
+ 

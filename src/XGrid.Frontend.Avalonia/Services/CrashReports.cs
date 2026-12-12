@@ -134,6 +134,16 @@ public static class CrashReports
             }
         }
 
+        if (textPath.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase))
+        {
+            // A dump with no readable companion stays local. Never decode the
+            // binary minidump as text or forward it to the report service.
+            return new CoreCrashDetails(
+                newest,
+                "Core crash report: " + newest,
+                "A minidump was written; its contents stay on this machine.");
+        }
+
         try
         {
             if (textPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))

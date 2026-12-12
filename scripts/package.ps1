@@ -4,7 +4,7 @@ Builds the reproducible release tree for the CLI and the Avalonia frontend.
 
 .DESCRIPTION
 This is the local, cross-platform replacement for the dormant `release.yml`
-publish job (`docs/ci.md`). For every runtime identifier it publishes the
+publish job (`docs/development/releasing.md`). For every runtime identifier it publishes the
 frontend and the validation CLI self-contained and single-file, bundles both
 into one archive, strips symbols and XML docs, adds the files a
 GPL-2.0-or-later binary distribution must carry (`COPYING`, `LICENSE`,
@@ -360,7 +360,6 @@ try {
         if ($Rid -eq 'win-arm64') { return $IsWindows -and $hostArch -eq 'Arm64' }
         if ($Rid -eq 'linux-x64') { return $IsLinux -and $hostArch -eq 'X64' }
         if ($Rid -eq 'linux-arm64') { return $IsLinux -and $hostArch -eq 'Arm64' }
-        if ($Rid -eq 'osx-arm64') { return $IsMacOS -and $hostArch -eq 'Arm64' }
         # Apple's strip has different options; a macOS core is packaged as built.
         return $false
     }

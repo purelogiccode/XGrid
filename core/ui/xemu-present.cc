@@ -1004,13 +1004,14 @@ static bool g_overlay_offscreen;
  * texture unit and the unit's binding are restored so the guest renderer's
  * cached texture state is untouched.
  */
-static bool OverlayPrepare(int width, int height, XemuOverlayFrame *frame)
+static bool OverlayPrepare(int width, int height, int picture_width,
+                           int picture_height, XemuOverlayFrame *frame)
 {
     if (g_overlay_offscreen) {
         return false;
     }
 
-    if (!xemu_overlay_frame(width, height, frame)) {
+    if (!xemu_overlay_frame(width, height, picture_width, picture_height, frame)) {
         return false;
     }
 
@@ -1153,7 +1154,10 @@ void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[
     glUniform1i(s->present_filter_loc, filter);
 
     XemuOverlayFrame overlay_frame;
-    bool has_overlay = OverlayPrepare(width, height, &overlay_frame);
+    int picture_width = (int)std::lround(width * scale[0]);
+    int picture_height = (int)std::lround(height * scale[1]);
+    bool has_overlay = OverlayPrepare(width, height, picture_width,
+                                      picture_height, &overlay_frame);
     OverlayUniforms(s, false, &overlay_frame, width, height, scale);
 
     float color_adjust[4];

@@ -296,7 +296,9 @@ public sealed class XboxMachine : IIdleSkipHost
     public IDvdImage? Dvd { get; private set; }
 
     /// <summary>Opens a raw or qcow2 disk image by magic number.</summary>
-    public static IDiskImage OpenDiskImage(string path)
+    /// <param name="path">Image path.</param>
+    /// <param name="writable">True only when the caller writes the backing file directly.</param>
+    public static IDiskImage OpenDiskImage(string path, bool writable = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         Span<byte> magic = stackalloc byte[4];
@@ -307,7 +309,7 @@ public sealed class XboxMachine : IIdleSkipHost
 
         return magic[0] == 0x51 && magic[1] == 0x46 && magic[2] == 0x49 && magic[3] == 0xFB
             ? new Qcow2DiskImage(path)
-            : new RawDiskImage(path);
+            : new RawDiskImage(path, writable);
     }
 
     /// <summary>Returns the CPU and bus to the power-on state and re-enables the MCPX overlay.</summary>
@@ -543,23 +545,48 @@ public sealed class XboxMachine : IIdleSkipHost
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
 
-        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: false);
-        writer.Write(Encoding.ASCII.GetBytes(SnapshotMagic));
-        writer.Write(SnapshotFormatVersion);
-        writer.Write(_snapshotSections.Count);
-        foreach ((string tag, ISnapshotable target) in _snapshotSections)
+        string temporary = path + ".tmp";
+        try
         {
-            using var payload = new MemoryStream();
-            using (var sectionWriter = new BinaryWriter(payload, Encoding.UTF8, leaveOpen: true))
+            using (var stream = new FileStream(
+                       temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: false))
             {
-                target.SaveState(sectionWriter);
+                writer.Write(Encoding.ASCII.GetBytes(SnapshotMagic));
+                writer.Write(SnapshotFormatVersion);
+                writer.Write(_snapshotSections.Count);
+                foreach ((string tag, ISnapshotable target) in _snapshotSections)
+                {
+                    using var payload = new MemoryStream();
+                    using (var sectionWriter = new BinaryWriter(
+                               payload, Encoding.UTF8, leaveOpen: true))
+                    {
+                        target.SaveState(sectionWriter);
+                    }
+
+                    byte[] bytes = payload.ToArray();
+                    writer.Write(tag);
+                    writer.Write((ulong)bytes.Length);
+                    writer.Write(bytes);
+                }
             }
 
-            byte[] bytes = payload.ToArray();
-            writer.Write(tag);
-            writer.Write((ulong)bytes.Length);
-            writer.Write(bytes);
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or NotSupportedException)
+            {
+                // A leftover temporary file must not hide the original error.
+            }
+
+            throw;
         }
     }
 

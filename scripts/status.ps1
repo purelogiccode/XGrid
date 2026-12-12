@@ -104,6 +104,9 @@ function Test-MarkdownLinks {
         $text = Get-Content $file.FullName -Raw
         foreach ($match in [regex]::Matches($text, '\]\((?!https?://|#|mailto:)([^)]+)\)')) {
             $raw = $match.Groups[1].Value.Trim()
+            # Docsify accepts a quoted title after the target, as in
+            # `[label](page.md ':ignore')`; the title is not part of the path.
+            $raw = [regex]::Replace($raw, "\s+['""].*$", "")
             $target = $raw.Split('#')[0]
             if ([string]::IsNullOrWhiteSpace($target)) {
                 continue

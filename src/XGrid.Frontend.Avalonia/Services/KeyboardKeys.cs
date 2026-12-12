@@ -12,7 +12,19 @@ public static class KeyboardKeys
     /// Keys the shell owns. Space holds fast-forward while a game runs, so it
     /// is never stored as a pad binding.
     /// </summary>
-    public static IReadOnlyList<Key> Reserved { get; } = [Key.Space];
+    public static IReadOnlyList<Key> Reserved { get; } =
+    [
+        Key.Space,
+        Key.Escape,
+        Key.P,
+        Key.F5,
+        Key.F6,
+        Key.F7,
+        Key.F8,
+        Key.F9,
+        Key.F10,
+        Key.F11,
+    ];
 
     /// <summary>Returns true when the shell owns the key for itself.</summary>
     /// <param name="key">Avalonia key.</param>

@@ -79,7 +79,7 @@ $env:XGRID_LOG_DIRECTORY = $logs
 $env:XGRID_FRONTEND_TRACE = '1'
 $env:XGRID_DISABLE_BUG_REPORTS = '1'
 $env:XGRID_DISABLE_STATISTICS = '1'
-$env:XGRID_DISABLE_UPDATE_CHECKS = '1'
+$env:XGRID_DISABLE_UPDATE_CHECK = '1'
 
 function Send-Key([IntPtr]$handle, [int]$virtualKey, [int]$holdMilliseconds = 70) {
     [void][Compat.Native]::PostMessage($handle, 0x0100, [IntPtr]$virtualKey, [IntPtr]1)
@@ -290,7 +290,7 @@ finally {
     Remove-Item Env:\XGRID_FRONTEND_TRACE -ErrorAction SilentlyContinue
     Remove-Item Env:\XGRID_DISABLE_BUG_REPORTS -ErrorAction SilentlyContinue
     Remove-Item Env:\XGRID_DISABLE_STATISTICS -ErrorAction SilentlyContinue
-    Remove-Item Env:\XGRID_DISABLE_UPDATE_CHECKS -ErrorAction SilentlyContinue
+    Remove-Item Env:\XGRID_DISABLE_UPDATE_CHECK -ErrorAction SilentlyContinue
 }
 
 $json = $result | ConvertTo-Json -Depth 4

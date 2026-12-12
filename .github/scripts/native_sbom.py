@@ -163,7 +163,7 @@ def package_components(package_manifest: Path) -> list[dict]:
         item = {
             "type": "file",
             "bom-ref": f"file:{row.get('rid', '')}/{name}",
-            "name": f"core/xemu/{name}",
+            "name": f"core/xgrid/{name}",
             "properties": [
                 {"name": "xgrid:rid", "value": row.get("rid", "")},
                 {"name": "xgrid:source", "value": "windows-core"},

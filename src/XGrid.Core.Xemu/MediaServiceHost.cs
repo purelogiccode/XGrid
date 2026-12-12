@@ -70,8 +70,20 @@ public sealed class MediaServiceHost : IDisposable
     {
         if (_started)
         {
-            problem = string.Empty;
-            return true;
+            if (ProcessAliveLocked())
+            {
+                problem = string.Empty;
+                return true;
+            }
+
+            // The service process died. Drop the stale control client and
+            // start a fresh one instead of failing every later probe.
+            _client?.Dispose();
+            _client = null;
+            _media = null;
+            DisposeProcess();
+            DeleteControlFiles();
+            _started = false;
         }
 
         if (!File.Exists(_corePath))
@@ -248,6 +260,26 @@ public sealed class MediaServiceHost : IDisposable
         }
     }
 
+    private bool ProcessAliveLocked()
+    {
+        if (_process is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return !_process.HasExited;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+                                              or System.ComponentModel.Win32Exception)
+        {
+            // The process handle was released or the process cannot be
+            // queried; treat it as dead so the next start recreates it.
+            return false;
+        }
+    }
+
     private void DisposeProcess()
     {
         if (_process is null)
@@ -263,9 +295,11 @@ public sealed class MediaServiceHost : IDisposable
                 _process.WaitForExit(5000);
             }
         }
-        catch (InvalidOperationException)
+        catch (Exception exception) when (exception is InvalidOperationException
+                                              or System.ComponentModel.Win32Exception
+                                              or NotSupportedException)
         {
-            // The process already exited.
+            // The process already exited, or this host cannot terminate it.
         }
         finally
         {

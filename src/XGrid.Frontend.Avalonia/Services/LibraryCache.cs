@@ -62,6 +62,7 @@ internal sealed class LibraryCache
             CacheDocument? document = JsonSerializer.Deserialize<CacheDocument>(json, JsonOptions);
             if (document is null
                 || document.Version != FormatVersion
+                || document.Folders is null
                 || !SameFolders(document.Folders, folders)
                 || !string.Equals(document.CoverDirectory, coverDirectory, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(
@@ -75,7 +76,8 @@ internal sealed class LibraryCache
                 return false;
             }
 
-            entries = document.Games
+            entries = (document.Games ?? [])
+                .OfType<CacheEntry>()
                 .Where(entry => !string.IsNullOrWhiteSpace(entry.Path))
                 .Select(entry => GameEntry.FromCache(
                     entry.Path,
@@ -173,7 +175,7 @@ internal sealed class LibraryCache
     {
         public int Version { get; set; }
 
-        public List<string> Folders { get; set; } = [];
+        public List<string>? Folders { get; set; } = [];
 
         public string CoverDirectory { get; set; } = string.Empty;
 
@@ -185,7 +187,7 @@ internal sealed class LibraryCache
 
         public double Threshold { get; set; }
 
-        public List<CacheEntry> Games { get; set; } = [];
+        public List<CacheEntry?>? Games { get; set; } = [];
     }
 
     private sealed class CacheEntry

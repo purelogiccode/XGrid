@@ -55,6 +55,8 @@ jobs:
             runner: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -94,6 +96,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@v0
@@ -144,6 +148,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -267,6 +273,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag }}
           sparse-checkout: scripts/package-smoke.ps1
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
@@ -288,6 +295,8 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: Download release tree
         uses: actions/download-artifact@v8

@@ -88,6 +88,23 @@ public sealed class CoreEventTests
         Assert.Throws<JsonException>(() => CoreEventJson.Parse("{}"));
     }
 
+    [Fact]
+    public void Parse_RejectsAnEventWithoutARequiredField()
+    {
+        const string json = """
+            [{"version":1,"sequence":2,"timestampMs":1234,"type":0,
+              "level":1,"subsystem":"core","message":"missing value"}]
+            """;
+
+        Assert.Throws<JsonException>(() => CoreEventJson.Parse(json));
+    }
+
+    [Fact]
+    public void Parse_RejectsANonObjectEvent()
+    {
+        Assert.Throws<JsonException>(() => CoreEventJson.Parse("[1]"));
+    }
+
     private static CoreEvent Create(uint level, string subsystem, string message)
     {
         return new CoreEvent(1, CoreEventType.Log, level, 7, 1234, 0,

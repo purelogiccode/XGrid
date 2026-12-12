@@ -246,6 +246,13 @@ public sealed class SdlGamepadReader : IHostPadReader
             chosen = Slot;
         }
 
+        if (chosen < 0 && Slot < pads.Length)
+        {
+            // The remembered controller is gone. Reclaim the configured slot
+            // with whatever pad is present instead of leaving it dead.
+            chosen = Slot;
+        }
+
         if (chosen < 0)
         {
             return false;

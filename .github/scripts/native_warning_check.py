@@ -70,11 +70,19 @@ def main() -> int:
         action="store_true",
         help="print a machine-readable report",
     )
+    parser.add_argument(
+        "--allow-missing",
+        action="store_true",
+        help="skip instead of failing when the compiler log is absent",
+    )
     args = parser.parse_args()
 
     if not args.log.is_file():
-        print(f"WARNING CHECK SKIPPED: no compiler log at {args.log}")
-        return 0
+        if args.allow_missing:
+            print(f"WARNING CHECK SKIPPED: no compiler log at {args.log}")
+            return 0
+        print(f"WARNING CHECK FAILED: no compiler log at {args.log}")
+        return 2
 
     findings = []
     for raw in args.log.read_text(encoding="utf-8", errors="replace").splitlines():

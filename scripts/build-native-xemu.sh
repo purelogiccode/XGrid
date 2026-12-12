@@ -57,6 +57,7 @@ while [ $# -gt 0 ]; do
             ;;
         --sanitize)
             sanitize=1
+            vulkan=0
             shift
             ;;
         --tsan)

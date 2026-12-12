@@ -6017,7 +6017,7 @@ static void emu_bscc_long(dsp_core_t* dsp)
         dsp->cur_inst_len = 0;
     }
 
-    dsp->instr_cycle += 4;
+    dsp->instr_cycle = 5;
 }
 
 static void emu_bscc_imm(dsp_core_t* dsp)
@@ -7029,7 +7029,11 @@ static void emu_insert_common(dsp_core_t *dsp, int immediate)
 
     offset = control & BITMASK(6);
     width = (control >> 12) & BITMASK(6);
-    if (width == 0 || offset >= 56) {
+    if (width == 0) {
+        emu_update_bit_field_flags(dsp, emu_get_acc(dsp, dsp->cur_inst & 1));
+        return;
+    }
+    if (offset >= 56) {
         return;
     }
     if (width > 56 - offset) {
@@ -7085,6 +7089,7 @@ static void emu_clb(dsp_core_t *dsp)
         BITMASK(16) - ((1 << DSP_SR_N) | (1 << DSP_SR_Z) | (1 << DSP_SR_V));
     dsp->registers[DSP_REG_SR] |= ((result >> 23) & 1) << DSP_SR_N;
     dsp->registers[DSP_REG_SR] |= (result == 0) << DSP_SR_Z;
+    dsp->instr_cycle = 1;
 }
 
 static void emu_illegal(dsp_core_t* dsp)
@@ -7996,7 +8001,7 @@ static void emu_move_xy_long(dsp_core_t* dsp, int space)
         dsp_write_reg(dsp, numreg, dsp56k_read_memory(dsp, space, addr));
     }
 
-    // TODO: cycles
+    dsp->instr_cycle = 3;
 }
 
 static void emu_move_x_long(dsp_core_t* dsp)

@@ -104,6 +104,14 @@ internal static class Program
                     return 1;
             }
         }
+        catch (Exception exception) when (exception is ArgumentException
+                                              or FormatException
+                                              or OverflowException)
+        {
+            LogExpectedError("Invalid command line: " + exception.Message);
+            Console.Error.WriteLine($"xgrid: {exception.Message}");
+            return 2;
+        }
         catch (Exception exception)
         {
             Log.Fatal(exception, "The CLI stopped unexpectedly");

@@ -136,7 +136,8 @@ public static class DiscTitleId
                 return TryReadIdentity(File.ReadAllBytes(imagePath), out identity);
             }
 
-            if (extension.Equals(".iso", StringComparison.OrdinalIgnoreCase))
+            if (extension.Equals(".iso", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".xiso", StringComparison.OrdinalIgnoreCase))
             {
                 using XdvdfsFileSystem disc = XdvdfsFileSystem.Open(imagePath);
                 byte[]? executable = ReadRootExecutable(disc);

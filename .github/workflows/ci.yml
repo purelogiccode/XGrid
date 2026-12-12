@@ -551,7 +551,11 @@ jobs:
       - name: Check the dependency and provenance gates
         run: |
           python3 .github/scripts/xemu_upstream_report.py --check
-          python3 .github/scripts/tree_provenance_check.py
+          if [ -d References2/xemu-0.8.139 ]; then
+            python3 .github/scripts/tree_provenance_check.py
+          else
+            echo "tree provenance skipped: the local-only References2 oracle is absent"
+          fi
           python3 .github/scripts/host_include_check.py
 
       - name: Build the core

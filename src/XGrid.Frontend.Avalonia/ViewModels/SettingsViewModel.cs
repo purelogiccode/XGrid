@@ -2091,6 +2091,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         };
         CopyDonationState(next, Shell.Config);
         CopyRecentGames(next, Shell.Config);
+        next.Netplay = Shell.Config.Netplay.Clone();
         // The overlay toggles edit the live shell property directly so they can
         // apply while the settings page is open; preserve those values here.
         next.ShowFpsOverlay = Shell.Config.ShowFpsOverlay;
@@ -3430,10 +3431,12 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         string? backend = value?.Key;
         if (!string.Equals(_lastAudioBackend, backend, StringComparison.Ordinal)
-            && (IsDeviceListBackend(_lastAudioBackend) || IsDeviceListBackend(backend)))
+            && !string.IsNullOrEmpty(_lastAudioBackend)
+            && !string.IsNullOrEmpty(backend))
         {
-            // DirectSound GUIDs and WASAPI endpoint IDs are not interchangeable,
-            // and neither is a PulseAudio/ALSA name; start on the default.
+            // Device names and identifiers belong to one backend; do not pass
+            // a PulseAudio/ALSA name to the other, or a DirectSound GUID to
+            // WASAPI. Start the new backend on its own default.
             AudioDevice = string.Empty;
         }
 

@@ -598,7 +598,7 @@ static void an2131_sfr_write(Cpu8051State *cpu, uint8_t addr, uint8_t val)
         if (s->jvs_tx_expected > 0 && s->jvs_tx_len >= s->jvs_tx_expected) {
 
             if (chihiro_jvs_global) {
-                uint8_t raw_resp[256];
+                uint8_t raw_resp[260];
                 int rlen = chihiro_jvs_process(chihiro_jvs_global,
                                                s->jvs_tx_buf, s->jvs_tx_expected,
                                                raw_resp, sizeof(raw_resp));

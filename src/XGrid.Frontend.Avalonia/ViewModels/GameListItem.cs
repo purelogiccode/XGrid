@@ -644,11 +644,6 @@ public sealed class GameListItem : ObservableObject
     /// <param name="path">Local cover path, or null to clear it.</param>
     public void SetCoverPath(string? path)
     {
-        if (string.Equals(_scannedCoverPath, path, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
         _scannedCoverPath = path;
         if (_customCoverPath is null)
         {
@@ -661,11 +656,6 @@ public sealed class GameListItem : ObservableObject
     public void SetCustomCoverPath(string? path)
     {
         string? value = string.IsNullOrWhiteSpace(path) ? null : path;
-        if (string.Equals(_customCoverPath, value, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
         _customCoverPath = value;
         ReloadCover();
         _renderPreviewPath = null;
@@ -777,6 +767,12 @@ public sealed class GameListItem : ObservableObject
         OnPropertyChanged(nameof(CoverProvenance));
         OnPropertyChanged(nameof(Players));
         OnPropertyChanged(nameof(PlayersText));
+        OnPropertyChanged(nameof(Regions));
+        OnPropertyChanged(nameof(Year));
+        OnPropertyChanged(nameof(Publisher));
+        OnPropertyChanged(nameof(Developer));
+        OnPropertyChanged(nameof(Genre));
+        OnPropertyChanged(nameof(Description));
     }
 
     /// <summary>Notifies bindings after the underlying title id was resolved.</summary>
@@ -803,6 +799,7 @@ public sealed class GameListItem : ObservableObject
         _coverRequested = false;
         OnPropertyChanged(nameof(Cover));
         OnPropertyChanged(nameof(HasCover));
+        _covers.Invalidate(CoverPath);
         if (_shown && !string.IsNullOrWhiteSpace(CoverPath))
         {
             StartCoverLoad();

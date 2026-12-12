@@ -285,17 +285,28 @@ public static class LibraryQuery
         if (string.Equals(region, "Other", StringComparison.OrdinalIgnoreCase))
         {
             return item.Regions.Length > 0
-                   && !Contains(regions, "USA")
-                   && !Contains(regions, "Europe")
-                   && !Contains(regions, "Japan");
+                   && !ContainsToken(regions, "USA")
+                   && !ContainsToken(regions, "US")
+                   && !ContainsToken(regions, "NTSC-U")
+                   && !ContainsToken(regions, "North America")
+                   && !ContainsToken(regions, "Europe")
+                   && !ContainsToken(regions, "EU")
+                   && !ContainsToken(regions, "UK")
+                   && !ContainsToken(regions, "PAL")
+                   && !ContainsToken(regions, "Japan")
+                   && !ContainsToken(regions, "JP")
+                   && !ContainsToken(regions, "NTSC-J");
         }
 
         return region switch
         {
-            "USA" => Contains(regions, "USA") || Contains(regions, "NTSC-U")
-                     || Contains(regions, "North America"),
-            "Europe" => Contains(regions, "Europe") || Contains(regions, "PAL"),
-            "Japan" => Contains(regions, "Japan") || Contains(regions, "NTSC-J"),
+            "USA" => ContainsToken(regions, "USA") || ContainsToken(regions, "US")
+                     || ContainsToken(regions, "NTSC-U")
+                     || ContainsToken(regions, "North America"),
+            "Europe" => ContainsToken(regions, "Europe") || ContainsToken(regions, "EU")
+                        || ContainsToken(regions, "UK") || ContainsToken(regions, "PAL"),
+            "Japan" => ContainsToken(regions, "Japan") || ContainsToken(regions, "JP")
+                       || ContainsToken(regions, "NTSC-J"),
             _ => Contains(regions, region),
         };
     }
@@ -313,6 +324,32 @@ public static class LibraryQuery
     private static bool Contains(string value, string query)
     {
         return value.Length > 0 && value.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Matches a region alias as a whole token, not inside another word.</summary>
+    private static bool ContainsToken(string value, string token)
+    {
+        int index = 0;
+        while (index < value.Length)
+        {
+            int found = value.IndexOf(token, index, StringComparison.OrdinalIgnoreCase);
+            if (found < 0)
+            {
+                return false;
+            }
+
+            bool starts = found == 0 || !char.IsLetterOrDigit(value[found - 1]);
+            int end = found + token.Length;
+            bool ends = end >= value.Length || !char.IsLetterOrDigit(value[end]);
+            if (starts && ends)
+            {
+                return true;
+            }
+
+            index = end;
+        }
+
+        return false;
     }
 
     private static int CompareTitles(GameListItem left, GameListItem right)

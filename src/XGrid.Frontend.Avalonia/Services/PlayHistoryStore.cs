@@ -141,9 +141,15 @@ public sealed class PlayHistoryStore
     /// <summary>Re-reads the history file, keeping any active session in memory.</summary>
     public void Reload()
     {
+        List<PlayHistoryEntry> previous = [.. _entries];
         _entries.Clear();
         LastSaveProblem = null;
         Load();
+        if (LastLoadProblem is not null || IsReadOnly)
+        {
+            _entries.Clear();
+            _entries.AddRange(previous);
+        }
     }
 
     private void Load()

@@ -79,6 +79,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _shuttingDown;
     private bool _closeWhenStopped;
     private bool _stopRequested;
+    private bool _stopWhenSaveStateIdle;
     private bool _sessionSavePending;
     private SessionResumeTracker? _sessionResume;
     private SessionAutoSaveSchedule? _sessionAutoSave;
@@ -93,6 +94,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private CoreDiagnostics? _coreDiagnostics;
     private int _diagnosticsPollTicks;
     private int _diagnosticsPollAttempts;
+    private bool _statisticsSubscribed;
+    private int _statisticsSubscribeTicks;
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
         new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
     private readonly HostLoadSampler _hostLoadSampler = new();
@@ -775,7 +778,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="action">Mapped action.</param>
     public bool TryMapKey(Key key, out PadAction action)
     {
-        return InputMapping.TryMapKey(Config.Input, key, out action);
+        return InputMapping.TryMapKey(_activeInput, key, out action);
     }
 
     /// <summary>Attaches the shell to the main window and performs first-run initialization.</summary>
@@ -1049,6 +1052,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         EndNetplay();
         StopGamepadVibration();
         History.CompleteSession(faulted: false);
+        Library.CompletePlaySession();
         _core.Dispose();
         RefreshMediaService();
         Library.Dispose();
@@ -1844,7 +1848,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return Config.Input;
         }
 
-        game.ResolveTitleId(TryProbeGameIdentity);
+        Library.ResolveLibraryIdentity(game);
         EmulatorSettings effective = Config.WithTitleOverride(
             game.Path,
             game.TitleId == 0 ? null : game.TitleId);
@@ -1931,7 +1935,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         // The library scan is metadata-only; resolve this one disc now so a
         // title-id override still applies to the launch.
-        game?.ResolveTitleId(TryProbeGameIdentity);
+        if (game is not null)
+        {
+            Library.ResolveLibraryIdentity(game);
+        }
 
         string workingDirectory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
         EmulatorSettings effective = game is null
@@ -2022,7 +2029,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             throw;
         }
 
-        _core.TrySubscribeStatistics(100);
+        _statisticsSubscribed = _core.TrySubscribeStatistics(100);
+        _statisticsSubscribeTicks = 0;
 
         _activeCorePath = launch.CorePath;
         CoreCapabilities? capabilities = CoreCapabilities.Read(launch.CorePath);
@@ -2309,7 +2317,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (IsRunning)
         {
             string coreDirectory = ScreenshotNaming.Directory(SettingsStore.ResolveDirectory());
-            _ = Directory.CreateDirectory(coreDirectory);
+            try
+            {
+                _ = Directory.CreateDirectory(coreDirectory);
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or NotSupportedException)
+            {
+                AddLog(LogLevel.Warning, "Could not create the screenshots folder: " + exception.Message, category: LogCategory.Media);
+                ShowToast("Could not create the screenshots folder.");
+                return;
+            }
+
             DateTime requestedAt = DateTime.UtcNow;
             if (_core.TryRequestScreenshot())
             {
@@ -2885,12 +2905,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Retries the statistics subscription until the core has opened its
+    /// control channel. The port file appears only after machine startup, so
+    /// the subscription sent from StartCore normally loses that race.
+    /// </summary>
+    private void RetryStatisticsSubscription()
+    {
+        if (!IsRunning || _statisticsSubscribed)
+        {
+            return;
+        }
+
+        if (++_statisticsSubscribeTicks < 10)
+        {
+            return;
+        }
+
+        _statisticsSubscribeTicks = 0;
+        _statisticsSubscribed = _core.TrySubscribeStatistics(100);
+    }
+
     /// <summary>Mirrors the running core's diagnostic counters into the shell.</summary>
     private void PollCoreStatistics()
     {
         if (IsRunning && _core.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats))
         {
             _lastTitleId = stats.TitleId;
+            if (stats.TitleId != 0
+                && CurrentGame is { } current
+                && current.TitleId == stats.TitleId
+                && _runningGame?.TitleId != stats.TitleId)
+            {
+                // A disc inserted into the running guest can launch a different
+                // title. Follow the core-reported title so save-state metadata
+                // uses that title's XBE version and disc path.
+                _runningGame = current;
+            }
             if (!_vulkanReadyRecorded
                 && string.Equals(
                     _activeRenderer,
@@ -3428,7 +3479,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        game.ResolveTitleId(TryProbeGameIdentity);
+        Library.ResolveLibraryIdentity(game);
         NetplaySettings settings = Config.Netplay.Clone();
         settings.Normalize();
         NetplayLaunchSetup? setup;
@@ -3719,12 +3770,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         NavigateTo(PageKind.Library);
     }
 
+    /// <summary>Retries a stop that was deferred until the save-state channel was idle.</summary>
+    private void ResumeDeferredStop()
+    {
+        if (!_stopWhenSaveStateIdle || _saveStates is { IsBusy: true })
+        {
+            return;
+        }
+
+        _stopWhenSaveStateIdle = false;
+        StopSession();
+    }
+
     /// <summary>Public command: stops the running console.</summary>
     [RelayCommand(CanExecute = nameof(CanStop))]
     private void StopSession()
     {
         if (!IsRunning || _stopRequested)
         {
+            return;
+        }
+
+        SaveStateRunner? busyRunner = _saveStates;
+        if (busyRunner is { IsBusy: true }
+            && !(busyRunner.IsSession && busyRunner.Operation == XemuSaveStateOperation.Save))
+        {
+            // A refresh, load or delete owns the one-at-a-time save-state
+            // channel. Defer the stop until it finishes instead of silently
+            // skipping the session snapshot the user asked for.
+            _stopWhenSaveStateIdle = true;
+            StatusText = "Waiting";
+            StatusDetail = "Waiting for the current save-state operation before power off...";
+            OnPropertyChanged(nameof(RunStateLabel));
+            AddLog(LogLevel.Info,
+                "Waiting for the current save-state operation before power off...",
+                reportBug: false);
             return;
         }
 
@@ -3918,6 +3998,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             problem = "Power on the console before loading a save state.";
             return false;
         }
+
+        // A manual load supersedes the automatic resume that would otherwise
+        // arrive after the boot delay and overwrite the user's choice.
+        CancelPendingSessionResume();
 
         SaveStateRunner? runner = _saveStates;
         if (runner is null || !runner.IsSupported)
@@ -4335,7 +4419,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         string sourcePath = Path.GetFullPath(source);
         string? key = null;
-        if (ChihiroDiscCache.RequiresKey(sourcePath))
+        bool requiresKey;
+        try
+        {
+            requiresKey = ChihiroDiscCache.RequiresKey(sourcePath);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidDataException
+                                              or NotSupportedException)
+        {
+            AddLog(LogLevel.Error, "Could not read the Chihiro archive: " + exception.Message, category: LogCategory.Media);
+            ShowToast("The Chihiro archive could not be read: " + exception.Message);
+            return;
+        }
+
+        if (requiresKey)
         {
             if (Config.Chihiro.DiscKeys.TryGetValue(sourcePath, out string? savedKey)
                 && !string.IsNullOrWhiteSpace(savedKey)
@@ -4918,6 +5017,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             FinishInputTools();
             IsRunning = false;
             _stopRequested = false;
+            _stopWhenSaveStateIdle = false;
             _sessionSavePending = false;
             _sessionAutoSave?.Stop();
             _sessionAutoSave = null;
@@ -4933,11 +5033,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _activeSnapshotStorePath = string.Empty;
             _lastTitleId = 0;
             _runningGame = null;
+            _statisticsSubscribed = false;
+            _statisticsSubscribeTicks = 0;
             ClearBootState();
             if (SaveStates.IsActive)
             {
                 SaveStates.RefreshSaveStates();
             }
+            MemoryCards.OnNavigatedTo();
             _inputRecordingPath = string.Empty;
             _inputFinishedReported = false;
             _lastInputError = string.Empty;
@@ -5149,7 +5252,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnUiTick(object? sender, EventArgs e)
     {
         PollHostLoad();
+        RetryStatisticsSubscription();
         PollSaveStates();
+        ResumeDeferredStop();
         ResumeSessionWhenReady();
         ResumeBootStateWhenReady();
         PollSessionAutoSave();

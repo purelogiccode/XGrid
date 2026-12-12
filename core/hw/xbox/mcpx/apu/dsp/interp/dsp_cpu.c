@@ -969,6 +969,11 @@ static void write_memory_raw(dsp_core_t* dsp, int space, uint32_t address, uint3
             dsp->xram[address] = value;
         }
     } else if (space == DSP_SPACE_Y) {
+        if (address >= DSP_PERIPH_BASE) {
+            assert(dsp->write_peripheral);
+            dsp->write_peripheral(dsp, address, value);
+            return;
+        }
         if (address >= DSP_YRAM_SIZE) {
             warn_report_once("DSP Y write outside YRAM: address=0x%x "
                              "value=0x%06x pc=0x%x cur_inst=0x%06x",

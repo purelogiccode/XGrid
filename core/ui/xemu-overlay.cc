@@ -556,6 +556,7 @@ static void overlay_rasterise(const char *text, const OverlayStyle *style)
 }
 
 bool xemu_overlay_frame(int surface_width, int surface_height,
+                        int picture_width, int picture_height,
                         XemuOverlayFrame *frame)
 {
     bool fps = xgrid_present_overlay();
@@ -580,10 +581,6 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
     bool overlay_shown = g_overlay_visible;
     g_overlay_visible = true;
 
-    overlay_sample_stats(now);
-    overlay_sample_host(now);
-    overlay_push_frame_sample();
-
     XGridPresentOverlayOptions options;
     xgrid_present_overlay_options(&options);
 
@@ -596,6 +593,17 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
         /* The one-line frame-rate overlay stays compact unless Detail is Full.
          */
         style.detail = 0;
+    }
+
+    bool graphs = overlay_graph_count(style.detail) > 0;
+    if (diagnostics || graphs) {
+        overlay_sample_stats(now);
+    }
+    if (diagnostics) {
+        overlay_sample_host(now);
+    }
+    if (graphs) {
+        overlay_push_frame_sample();
     }
 
     char text[2048];
@@ -644,10 +652,10 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
     int x = margin;
     int y = margin;
     if (options.position == 1 || options.position == 3) {
-        x = surface_width - g_pixels_width - margin;
+        x = picture_width - g_pixels_width - margin;
     }
     if (options.position == 2 || options.position == 3) {
-        y = surface_height - g_pixels_height - margin;
+        y = picture_height - g_pixels_height - margin;
     }
 
     frame->pixels = g_pixels;

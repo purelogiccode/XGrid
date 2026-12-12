@@ -2844,7 +2844,12 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     XemuOverlayFrame overlay;
     XemuOverlayFrame *overlay_ptr =
         xemu_overlay_frame(static_cast<int>(p.extent.width),
-                           static_cast<int>(p.extent.height), &overlay)
+                           static_cast<int>(p.extent.height),
+                           static_cast<int>(std::lround(
+                               (float)p.extent.width * scale[0])),
+                           static_cast<int>(std::lround(
+                               (float)p.extent.height * scale[1])),
+                           &overlay)
             ? &overlay
             : nullptr;
 

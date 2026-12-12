@@ -191,7 +191,10 @@ internal sealed partial class HostLoadSampler : IDisposable
 
             ulong total = 0;
             ulong idle = 0;
-            for (int index = 1; index < parts.Length; index++)
+            // /proc/stat reports USER_HZ ticks. guest and guest_nice are
+            // already included in user and nice, so only user..steal count.
+            int fields = Math.Min(parts.Length, 9);
+            for (int index = 1; index < fields; index++)
             {
                 if (!ulong.TryParse(parts[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong value))
                 {

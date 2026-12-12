@@ -273,7 +273,18 @@ char *xgrid_event_ring_to_json(XGridEventRing *ring, uint32_t after,
     xgrid_event_ring_init(ring);
     current = xgrid_event_ring_sequence(ring);
 
-    for (sequence = after + 1; sequence != 0 && sequence <= current;
+    uint32_t start = after + 1;
+    if (start == 0) {
+        start = 1;
+    }
+    if (current >= XGRID_EVENT_RING) {
+        uint32_t oldest = current - XGRID_EVENT_RING + 1;
+        if (start < oldest) {
+            start = oldest;
+        }
+    }
+
+    for (sequence = start; sequence != 0 && sequence <= current;
          sequence++) {
         XGridEvent event;
 

@@ -34,6 +34,22 @@ public sealed class Qcow2DiskImage : IDiskImage
             throw new InvalidDataException($"Unsupported qcow2 version {version}.");
         }
 
+        uint cryptMethod = BinaryPrimitives.ReadUInt32BigEndian(header[32..]);
+        if (cryptMethod != 0)
+        {
+            throw new InvalidDataException("Encrypted qcow2 images are not supported.");
+        }
+
+        ulong incompatibleFeatures = BinaryPrimitives.ReadUInt64BigEndian(header[72..]);
+        const ulong DataFile = 1UL << 2;
+        const ulong Compression = 1UL << 3;
+        const ulong ExtendedL2 = 1UL << 4;
+        if ((incompatibleFeatures & (DataFile | Compression | ExtendedL2)) != 0)
+        {
+            throw new InvalidDataException(
+                "Compressed, external-data and extended-L2 qcow2 images are not supported.");
+        }
+
         _clusterBits = (int)BinaryPrimitives.ReadUInt32BigEndian(header[20..]);
         if (_clusterBits is < 9 or > 21)
         {
@@ -43,8 +59,30 @@ public sealed class Qcow2DiskImage : IDiskImage
         ulong virtualSize = BinaryPrimitives.ReadUInt64BigEndian(header[24..]);
         uint l1Size = BinaryPrimitives.ReadUInt32BigEndian(header[36..]);
         ulong l1Offset = BinaryPrimitives.ReadUInt64BigEndian(header[40..]);
+        if (virtualSize == 0 || (virtualSize & 511) != 0
+            || virtualSize / 512 > uint.MaxValue)
+        {
+            throw new InvalidDataException("The qcow2 virtual size is not a valid disk size.");
+        }
+
+        ulong clusterSize = 1UL << _clusterBits;
+        ulong l2Entries = clusterSize / 8;
+        ulong clusters = (virtualSize + clusterSize - 1) / clusterSize;
+        ulong requiredL1 = (clusters + l2Entries - 1) / l2Entries;
+        if (l1Size != requiredL1)
+        {
+            throw new InvalidDataException(
+                $"The qcow2 L1 table has {l1Size} entries, expected {requiredL1}.");
+        }
+
+        if (l1Offset > (ulong)_stream.Length
+            || (ulong)l1Size * 8 > (ulong)_stream.Length - l1Offset)
+        {
+            throw new InvalidDataException("The qcow2 L1 table is outside the file.");
+        }
+
         SectorCount = (uint)(virtualSize / 512);
-        _l2Entries = 1u << (_clusterBits - 3);
+        _l2Entries = (uint)l2Entries;
         _l1 = new ulong[l1Size];
 
         _stream.Position = (long)l1Offset;
@@ -74,6 +112,11 @@ public sealed class Qcow2DiskImage : IDiskImage
         ulong clusterIndex = offset >> _clusterBits;
         uint l1Index = (uint)(clusterIndex / _l2Entries);
         uint l2Index = (uint)(clusterIndex % _l2Entries);
+        if (l1Index >= _l1.Length)
+        {
+            throw new InvalidDataException("The qcow2 L1 index is outside the table.");
+        }
+
         ulong l2Offset = _l1[l1Index] & OffsetMask;
         if (l2Offset == 0)
         {
@@ -81,10 +124,23 @@ public sealed class Qcow2DiskImage : IDiskImage
             return;
         }
 
+        ulong tableEntryOffset = l2Offset + (ulong)l2Index * 8;
+        ulong fileLength = (ulong)_stream.Length;
+        if (l2Offset > fileLength
+            || tableEntryOffset > fileLength
+            || fileLength - tableEntryOffset < 8)
+        {
+            throw new InvalidDataException("The qcow2 L2 table is outside the file.");
+        }
+
         Span<byte> entry = stackalloc byte[8];
-        _stream.Position = (long)(l2Offset + (l2Index * 8));
+        _stream.Position = (long)tableEntryOffset;
         _stream.ReadExactly(entry);
         ulong l2Entry = BinaryPrimitives.ReadUInt64BigEndian(entry);
+        if ((l2Entry & (1UL << 62)) != 0)
+        {
+            throw new InvalidDataException("Compressed qcow2 clusters are not supported.");
+        }
         if ((l2Entry & ZeroFlag) != 0)
         {
             destination[..512].Clear();
@@ -96,6 +152,14 @@ public sealed class Qcow2DiskImage : IDiskImage
         {
             destination[..512].Clear();
             return;
+        }
+
+        ulong sectorOffset = clusterOffset + (offset & ((1ul << _clusterBits) - 1));
+        if (clusterOffset > fileLength
+            || sectorOffset > fileLength
+            || fileLength - sectorOffset < 512)
+        {
+            throw new InvalidDataException("A qcow2 data cluster is outside the file.");
         }
 
         _stream.Position = (long)(clusterOffset + (offset & ((1ul << _clusterBits) - 1)));

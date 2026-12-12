@@ -138,7 +138,7 @@ def patched_paths() -> dict[str, str]:
         text = patch.read_text(encoding="utf-8", errors="replace")
         for match in PATCH_PATH_RE.finditer(text):
             # Later records win for display, but any record is enough to pass.
-            result[match.group(1).replace("/", "\\")] = patch.name
+            result[match.group(1).replace("\\", "/")] = patch.name
     return result
 
 
@@ -147,7 +147,7 @@ def owned_paths() -> list[str]:
         return []
     lines = []
     for line in OWNED.read_text(encoding="utf-8").splitlines():
-        line = line.strip().replace("/", "\\")
+        line = line.strip().replace("\\", "/")
         if line and not line.startswith("#"):
             lines.append(line)
     return lines
@@ -155,7 +155,7 @@ def owned_paths() -> list[str]:
 
 def is_owned(relative: str, owned: list[str]) -> bool:
     for entry in owned:
-        if entry.endswith("\\"):
+        if entry.endswith("/"):
             if relative.startswith(entry):
                 return True
         elif relative == entry:
@@ -195,16 +195,16 @@ def main() -> int:
 
     for relative in files(args.baseline):
         tracked = args.tracked / relative
+        key = relative.as_posix()
         if not tracked.is_file():
             # A deleted upstream file is a change too, but the patch record
             # lists deletions under the same path. Report it when unrecorded.
-            if str(relative) not in patched and not is_owned(str(relative), owned):
-                missing.append({"path": str(relative), "reason": "deleted"})
+            if key not in patched and not is_owned(key, owned):
+                missing.append({"path": key, "reason": "deleted"})
             continue
         if same_content(args.baseline / relative, tracked):
             continue
         changed += 1
-        key = str(relative)
         if key in patched or is_owned(key, owned):
             continue
         missing.append({"path": key, "reason": "modified"})

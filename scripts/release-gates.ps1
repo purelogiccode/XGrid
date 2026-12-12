@@ -45,6 +45,20 @@ Invoke-Gate 'host include boundary' {
     & $python.Source .github/scripts/host_include_check.py
 }
 
+if (Test-Path (Join-Path $root 'References2/xemu-0.8.139')) {
+    Invoke-Gate 'tree provenance' {
+        & $python.Source .github/scripts/tree_provenance_check.py
+    }
+}
+else {
+    Write-Output '== tree provenance =='
+    Write-Output 'SKIP: the local-only References2 oracle is absent'
+}
+
+Invoke-Gate 'port manifest' {
+    & pwsh -File scripts/port-manifest.ps1 -Check
+}
+
 Invoke-Gate 'core baseline' {
     & pwsh -File scripts/core-baseline.ps1
 }
@@ -56,7 +70,7 @@ if ($BuildPackage) {
 }
 
 $verifyArguments = @{
-    Rids = $Rids
+    Rids = ($Rids -join ',')
 }
 if ($SkipSmoke) {
     $verifyArguments.SkipSmoke = $true

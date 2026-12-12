@@ -30,7 +30,7 @@ GPL-3.0-or-later where included.
 The `linux-x64` archive also redistributes:
 
 - `XGrid.Cli` — the validation CLI;
-- `xemu` — the standalone core;
+- `XGridCore` - the standalone core;
 - `xgrid-core.json` — the renderer/audio capability manifest;
 - `LICENSE.txt` — the core's generated component license summary.
 

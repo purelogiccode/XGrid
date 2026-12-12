@@ -49,6 +49,20 @@ public sealed class CoverArtCache : IDisposable
         _covers.Clear();
     }
 
+    /// <summary>
+    /// Drops one cached decode so a replaced file at the same path is read
+    /// again. The old bitmap is left to the garbage collector because a view
+    /// may still hold it until the property change is rendered.
+    /// </summary>
+    /// <param name="path">Cover path to invalidate.</param>
+    public void Invalidate(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            _ = _covers.TryRemove(path, out _);
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

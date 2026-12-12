@@ -118,10 +118,16 @@ static int xgrid_cmd_snapshot_name(void *opaque,
                                          const XGridCommand *command,
                                          XGridCommandResult *result)
 {
+    char *name;
+
     (void)opaque;
-    result->text = xgrid_internal_snapshot_name(command->args[0]);
-    if (result->text == NULL) {
+    name = xgrid_internal_snapshot_name(command->args[0]);
+    result->text = name;
+    if (name == NULL) {
         result->value = -2;
+    } else {
+        result->release = g_free;
+        result->release_opaque = name;
     }
     return XGRID_STATUS_OK;
 }

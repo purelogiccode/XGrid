@@ -125,8 +125,8 @@ static char *newest_crash_report(void)
 
         path = g_build_filename(directory, name, NULL);
         if (g_stat(path, &status) == 0 &&
-            (rank > newest_rank ||
-             (rank == newest_rank && status.st_mtime >= newest_mtime))) {
+            (newest == NULL || status.st_mtime > newest_mtime ||
+             (status.st_mtime == newest_mtime && rank > newest_rank))) {
             g_free(newest);
             newest = path;
             newest_mtime = status.st_mtime;

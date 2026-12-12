@@ -400,8 +400,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 || !string.Equals(a.Title, b.Title, StringComparison.Ordinal)
                 || a.Format != b.Format
                 || a.SizeBytesValue != b.SizeBytesValue
-                || !string.Equals(a.CoverPath, b.CoverPath, pathComparison)
-                || a.TitleId != b.TitleId)
+                || !string.Equals(a.CoverPath, b.CoverPath, pathComparison))
             {
                 return false;
             }
@@ -590,9 +589,13 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
         long seconds = (long)Math.Max(0, (DateTime.UtcNow - _playSessionStartedUtc).TotalSeconds);
         record.Seconds += seconds;
-        GameListItem? item = _all.FirstOrDefault(candidate =>
-            string.Equals(candidate.LibraryKey, key, StringComparison.OrdinalIgnoreCase));
-        item?.SetPlayState(record);
+        foreach (GameListItem candidate in _all)
+        {
+            if (string.Equals(candidate.LibraryKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                candidate.SetPlayState(record);
+            }
+        }
         Shell.SaveLibraryState();
         ApplyViewIfNeeded();
     }
@@ -1086,6 +1089,13 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         }
 
         item.SetFavorite(!wasFavorite);
+        foreach (GameListItem candidate in _all)
+        {
+            if (string.Equals(candidate.LibraryKey, key, StringComparison.OrdinalIgnoreCase))
+            {
+                candidate.SetFavorite(!wasFavorite);
+            }
+        }
         Shell.SaveLibraryState();
         if (FilterIndex == (int)LibraryFilter.Favorites)
         {
@@ -1116,6 +1126,13 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             || string.Equals(fromKey, toKey, StringComparison.OrdinalIgnoreCase))
         {
             return;
+        }
+
+        if (string.Equals(_playSessionKey, fromKey, StringComparison.OrdinalIgnoreCase))
+        {
+            // Keep the live session attached after its key moves, so stopping
+            // the game still credits the elapsed time.
+            _playSessionKey = toKey;
         }
 
         if (Shell.Config.LibraryFavorites.RemoveAll(candidate =>
@@ -1314,7 +1331,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         GameListItem? item = SelectedGame;
         if (item is not null)
         {
-            item.Game.ResolveTitleId(Shell.TryProbeGameIdentity);
+            ResolveLibraryIdentity(item);
         }
 
         Shell.ShowPatches(item?.Game);
@@ -1357,7 +1374,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         {
             if (item.Game.TitleId == 0)
             {
-                item.Game.ResolveTitleId(Shell.TryProbeGameIdentity);
+                ResolveLibraryIdentity(item);
                 if (item.Game.TitleId == entry.TitleId)
                 {
                     return item.Game;

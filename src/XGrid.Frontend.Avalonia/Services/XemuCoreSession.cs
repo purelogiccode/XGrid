@@ -40,6 +40,7 @@ public sealed class XemuCoreSession : IDisposable
     private const long FocusRetryMilliseconds = 10_000;
 
     private readonly Lock _gate = new();
+    private readonly Lock _inputGate = new();
     private IXemuCoreRuntime? _runtime;
     private XemuInputSink? _input;
     private Timer? _monitor;
@@ -75,19 +76,34 @@ public sealed class XemuCoreSession : IDisposable
     /// speed. The control channel is the primary path; the shared input section
     /// is the fallback.
     /// </summary>
-    public bool HasSpeedReadback => _runtime?.Playback is not null || _input is not null;
+    public bool HasSpeedReadback => _runtime?.Playback is not null || HasInputSink;
 
     /// <summary>Gets the core's current speed multiplier (1 is real time).</summary>
-    public int SpeedMultiplier => _runtime?.Playback is { } playback
-        ? playback.SpeedMultiplier
-        : _input?.ReadSpeed() ?? 1;
+    public int SpeedMultiplier
+    {
+        get
+        {
+            if (_runtime?.Playback is { } playback)
+            {
+                return playback.SpeedMultiplier;
+            }
+
+            lock (_inputGate)
+            {
+                return _input?.ReadSpeed() ?? 1;
+            }
+        }
+    }
 
     /// <summary>Reads one pad's rumble output from the core.</summary>
     /// <param name="port">Xbox port index, 0 to 3.</param>
     /// <returns>The latest strengths and sequence, or the default value when unavailable.</returns>
     public XemuInputSink.RumbleReport ReadRumble(int port)
     {
-        return _input?.ReadRumble(port) ?? default;
+        lock (_inputGate)
+        {
+            return _input?.ReadRumble(port) ?? default;
+        }
     }
 
     /// <summary>Publishes one pad's button state to the core's input sink.</summary>
@@ -95,7 +111,10 @@ public sealed class XemuCoreSession : IDisposable
     /// <param name="buttons">xemu's XID button mask.</param>
     public void WritePadButtons(int port, uint buttons)
     {
-        _input?.Write(port, buttons, 0, 0, 0, 0, 0, 0);
+        lock (_inputGate)
+        {
+            _input?.Write(port, buttons, 0, 0, 0, 0, 0, 0);
+        }
     }
 
     /// <summary>
@@ -103,7 +122,16 @@ public sealed class XemuCoreSession : IDisposable
     /// A Chihiro launch reads its cabinet controls through the core's SDL
     /// path, so the shell must not also poll or rumble host pads.
     /// </summary>
-    public bool HasInputSink => _input is not null;
+    public bool HasInputSink
+    {
+        get
+        {
+            lock (_inputGate)
+            {
+                return _input is not null;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the core's save-state controls, or null when the running core
@@ -202,7 +230,10 @@ public sealed class XemuCoreSession : IDisposable
     /// <param name="rt">Right trigger 0..32767.</param>
     public void SetPad(int port, uint buttons, int lx, int ly, int rx, int ry, int lt, int rt)
     {
-        _input?.Write(port, buttons, lx, ly, rx, ry, lt, rt);
+        lock (_inputGate)
+        {
+            _input?.Write(port, buttons, lx, ly, rx, ry, lt, rt);
+        }
     }
 
     /// <summary>Brings the core's own game window to the foreground.</summary>
@@ -258,18 +289,44 @@ public sealed class XemuCoreSession : IDisposable
         _gameWindowReported = false;
         _gameWindowFocused = false;
         _gameWindowFocusDeadline = 0;
+        _coreEventSequence = 0;
 
         // The core owns the picture. The shell never creates a frame reader;
         // filters and the overlay are selected through the core command channel/env.
-        if (XemuInputSink.IsSupported && !string.IsNullOrWhiteSpace(launch.InputSinkName))
+        bool publishesPads;
+        lock (_inputGate)
         {
-            _input = new XemuInputSink(launch.InputSinkName);
-            // Publish neutral states immediately so the core never reads garbage.
-            _input.WriteNeutral();
+            _input?.Dispose();
+            _input = null;
+            if (XemuInputSink.IsSupported && !string.IsNullOrWhiteSpace(launch.InputSinkName))
+            {
+                _input = new XemuInputSink(launch.InputSinkName);
+                // Publish neutral states immediately so the core never reads garbage.
+                _input.WriteNeutral();
+            }
+
+            publishesPads = _input is not null;
+        }
+
+        if (publishesPads)
+        {
             Log?.Invoke(this, "Four player pads are published to the core.");
         }
 
-        IXemuCoreRuntime runtime = StartProcess(launch);
+        IXemuCoreRuntime runtime;
+        try
+        {
+            runtime = StartProcess(launch);
+        }
+        catch
+        {
+            lock (_inputGate)
+            {
+                _input?.Dispose();
+                _input = null;
+            }
+            throw;
+        }
 
         lock (_gate)
         {
@@ -572,8 +629,11 @@ public sealed class XemuCoreSession : IDisposable
 
         _monitor?.Dispose();
         _monitor = null;
-        _input?.Dispose();
-        _input = null;
+        lock (_inputGate)
+        {
+            _input?.Dispose();
+            _input = null;
+        }
         _runtime?.Dispose();
         _runtime = null;
     }
@@ -701,6 +761,7 @@ public sealed class XemuCoreSession : IDisposable
             exitCode = runtime.ExitCode;
             _monitor?.Dispose();
             _monitor = null;
+            _coreEventSequence = 0;
         }
 
         // The runtime is detached from the session above, so read the tail
@@ -722,6 +783,11 @@ public sealed class XemuCoreSession : IDisposable
         LogTail(tail);
         Stopped?.Invoke(this,
             new XemuCoreStoppedEventArgs(faulted, message, exitCode, tail, runtime.Uptime));
+        lock (_inputGate)
+        {
+            _input?.Dispose();
+            _input = null;
+        }
         runtime.Dispose();
     }
 

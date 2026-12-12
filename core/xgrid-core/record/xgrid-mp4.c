@@ -680,12 +680,14 @@ bool xgrid_mp4_writer_close(XGridMp4Writer *writer, char *error,
 {
     GByteArray *moov;
     uint64_t mdat_size;
-    bool ok = !writer->failed;
+    bool ok;
 
     if (writer == NULL) {
         set_error(error, error_size, "the MP4 writer is not open");
         return false;
     }
+
+    ok = !writer->failed;
 
     if (!writer->failed) {
         uint8_t mdat_size_bytes[8];

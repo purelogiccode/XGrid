@@ -58,8 +58,8 @@ struct XGridDisplay {
     HANDLE mapping;
 #else
     int fd;
-    char mapped_name[256];
 #endif
+    char mapped_name[256];
 };
 
 static XGridDisplay *g_process_display;
@@ -586,7 +586,8 @@ static bool map_section(XGridDisplay *display, uint32_t width, uint32_t height,
     size = XGRID_DISPLAY_HEADER + pixel_bytes;
 
     if (display->view != NULL && display->capacity >= size &&
-        display->width == width && display->height == height) {
+        display->width == width && display->height == height &&
+        strcmp(display->mapped_name, name) == 0) {
         return true;
     }
 
@@ -603,6 +604,7 @@ static bool map_section(XGridDisplay *display, uint32_t width, uint32_t height,
     display->height = height;
     display->stride = stride;
     display->frame = 0;
+    snprintf(display->mapped_name, sizeof(display->mapped_name), "%s", name);
     return true;
 }
 

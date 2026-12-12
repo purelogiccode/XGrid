@@ -17,6 +17,7 @@
 #else
 #include <dirent.h>
 #include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 #include "xgrid-host-usage.h"
@@ -117,7 +118,12 @@ static bool host_total_time_us(uint64_t *total_out)
 
     line += 4;
     uint64_t total = 0;
-    for (int field = 0; field < 10; field++) {
+    /*
+     * /proc/stat reports USER_HZ ticks, not microseconds. Keep the first
+     * eight fields (user..steal); guest and guest_nice are already included
+     * in user and nice and must not be counted twice.
+     */
+    for (int field = 0; field < 8; field++) {
         char *end = NULL;
         guint64 value = g_ascii_strtoull(line, &end, 10);
 
@@ -129,12 +135,13 @@ static bool host_total_time_us(uint64_t *total_out)
         line = end;
     }
 
+    long ticks_per_second = sysconf(_SC_CLK_TCK);
     g_free(contents);
-    if (total == 0) {
+    if (total == 0 || ticks_per_second <= 0) {
         return false;
     }
 
-    *total_out = total;
+    *total_out = total * 1000000ULL / (uint64_t)ticks_per_second;
     return true;
 }
 
