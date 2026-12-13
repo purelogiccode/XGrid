@@ -249,14 +249,16 @@ pwsh -File scripts/core-benchmark.ps1 `
 ```
 
 It needs the built core, the Release frontend and the development firmware/HDD.
-Run it on the stable self-hosted runner with the host idle; a large frame-time
-or 1% low regression fails the check. **Performance is a merge gate:** a
-correct change that materially regresses p99, 1% low or first-frame time is not
-done. Do not refresh the baseline without a reviewed before/after. Other runners
+Run it on an **idle** self-hosted/release host; a large frame-time or 1% low
+regression fails the check. **Performance is a merge gate:** a correct change
+that materially regresses p99, 1% low or first-frame time is not done. Do not
+refresh the baseline without a reviewed before/after. A busy shared desktop is
+not a stable benchmark host; results from one are advisory. Other runners
 record their own `benchmarks/core-benchmark/<runner>.json` beside it. The
-`native-benchmark` CI job applies the win-x64 baseline on the reference GPU
-host; it is skipped until the `XGRID_BENCHMARK_FIRMWARE`,
-`XGRID_BENCHMARK_HDD` and `XGRID_BENCHMARK_DISC` repository variables are set.
+`native-benchmark` CI job is opt-in with `XGRID_BENCHMARK_ENABLED=true` and
+needs the `XGRID_BENCHMARK_FIRMWARE`, `XGRID_BENCHMARK_HDD` and
+`XGRID_BENCHMARK_DISC` repository variables; enable it only when the GPU host
+is quiet.
 
 The guest memory path has a round-trip check against a booted core:
 

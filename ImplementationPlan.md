@@ -287,8 +287,10 @@ Open checkpoints:
   frame-parity and benchmark jobs; the LAN Linux x64 GPU runner is online with
   the same `gpu` label. Managed and native Linux ARM64 jobs run on the hosted
   `ubuntu-24.04-arm` runner on manual and nightly dispatch. The Windows GPU
-  jobs are enabled by the `XGRID_FRAME_PARITY_*` and `XGRID_BENCHMARK_*`
-  repository variables.
+  jobs are enabled by the `XGRID_FRAME_PARITY_*`, `XGRID_RENDER_PARITY_DISC`
+  and `XGRID_BENCHMARK_*` repository variables; the benchmark is additionally
+  opt-in with `XGRID_BENCHMARK_ENABLED=true` so a busy shared desktop is not
+  treated as a regression host.
 
 ## 3. Core modernization program
 

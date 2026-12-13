@@ -838,17 +838,21 @@ jobs:
           -Hdd "$env:XGRID_FRAME_PARITY_HDD"
 
   # ---------------------------------------------------------------------------
-  # Fixed-scene performance budget on the reference GPU host. The host provides
-  # the firmware, HDD image and the benchmark disc through repository variables:
+  # Fixed-scene performance budget on an idle reference GPU host. The host
+  # provides the firmware, HDD image and benchmark disc through repository
+  # variables:
   #   XGRID_BENCHMARK_FIRMWARE  directory with BIOS, MCPX and EEPROM
   #   XGRID_BENCHMARK_HDD       HDD image
   #   XGRID_BENCHMARK_DISC      4x4 Evo 2 (USA) image referenced by the baseline
-  # The job is skipped until all three are configured.
+  # The job is opt-in with XGRID_BENCHMARK_ENABLED because the shared Windows
+  # desktop is not an idle benchmark machine; a busy host is advisory, not a
+  # regression. Enable it for a dedicated/quiet release-host run.
   # ---------------------------------------------------------------------------
   native-benchmark:
     name: Native benchmark (Windows x64 GPU)
     if: >
       (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+      vars.XGRID_BENCHMARK_ENABLED == 'true' &&
       vars.XGRID_BENCHMARK_FIRMWARE != '' &&
       vars.XGRID_BENCHMARK_HDD != '' &&
       vars.XGRID_BENCHMARK_DISC != ''

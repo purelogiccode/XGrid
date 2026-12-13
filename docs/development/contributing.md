@@ -66,6 +66,8 @@ Performance is part of correctness, not a release-only cleanup.
 - Measure the change before and after. Use `scripts/core-benchmark.ps1` for
   frame time, 1% low and first-frame time, or a focused trace for startup,
   capture, encode and input latency.
+- Measure on an idle host. A shared desktop with other agents or builds is not
+  a stable benchmark; treat a busy-host result as advisory, not a regression.
 - Keep hot paths allocation-free. Avoid per-frame managed allocation, per-draw
   descriptor churn, redundant synchronisation and full-surface copies.
 - Prefer the simplest change that removes the measured cost; do not add a cache,
