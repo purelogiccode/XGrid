@@ -67,6 +67,7 @@ fi
 
 "${gcovr[@]}" \
     --root "$root/core" \
+    --gcov-object-directory "$build" \
     --filter "$root/core/xgrid-core/" \
     --exclude "$root/core/xgrid-core/thirdparty/" \
     --gcov-ignore-errors=source_not_found \
