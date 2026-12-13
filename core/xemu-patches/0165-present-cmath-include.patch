@@ -1,0 +1,11 @@
+diff --git a/core/ui/xemu-present.cc b/core/ui/xemu-present.cc
+index db2bbff0..f3a0e1a2 100644
+--- a/core/ui/xemu-present.cc
++++ b/core/ui/xemu-present.cc
+@@ -30,6 +30,7 @@
+ #include <epoxy/gl.h>
+ #include <fpng.h>
++#include <cmath>
+ #include <math.h>
+ #include <stdio.h>
+ #include <vector>

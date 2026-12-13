@@ -196,8 +196,9 @@ read the current location from the map at the end of this page.
 | `0162-native-security-hardening.patch` | Check the keymap line bound before reading it, subtract RAM pointers as bytes and create memory dumps, WAV captures and qtest logs owner-only | `ui/keymaps.c`, `include/system/ram_addr.h`, `system/qtest.c`, `system/cpus.c`, `audio/wavcapture.c`, `audio/wavaudio.c` |
 | `0163-overlay-graphs-and-style.patch` | Add frame-time/frame-rate graph history, host CPU/thread line, corner/margin/scale/opacity/detail/update-interval style and the graph unit test | `ui/xemu-overlay.cc`, `tests/unit/meson.build` |
 | `0164-native-bounds-and-dsp-fixes.patch` | Validate border/3D/cubemap texture lengths before upload, revalidate Vulkan dummy bindings after a DMA change, route DSP Y-space peripheral writes, use the reference long-move/branch/CLB cycle totals, and size the JVS frame buffers for maximum-length frames | `hw/xbox/nv2a/pgraph/texture.c`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/chihiro/chihiro-an2131.c`, `hw/xbox/chihiro/chihiro-an2131.h`, `hw/xbox/chihiro/chihiro-usb.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc`, `ui/xemu-overlay.cc`, `ui/xemu-overlay.h`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
+| `0165-present-cmath-include.patch` | Include `<cmath>` before using `std::lround` in the GL presentation helper, so the Windows ARM64 CLANGARM64 libc++ build sees the floating-point overloads | `ui/xemu-present.cc` |
 
-Later patch records 0056-0164 are kept in the same directory; this table is
+Later patch records 0056-0165 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

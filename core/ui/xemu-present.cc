@@ -36,6 +36,7 @@ extern "C" {
 
 #include <epoxy/gl.h>
 #include <fpng.h>
+#include <cmath>
 #include <math.h>
 #include <stdio.h>
 #include <vector>
