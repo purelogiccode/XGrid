@@ -135,7 +135,7 @@ $startArgs = @{
     RedirectStandardOutput = $coreStdout
     RedirectStandardError = $coreStderr
 }
-if (-not $ShowWindow) {
+if (-not $ShowWindow -and $IsWindows) {
     $startArgs.WindowStyle = 'Minimized'
 }
 $process = Start-Process @startArgs

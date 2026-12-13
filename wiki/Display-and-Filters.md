@@ -16,8 +16,9 @@ swapchain; the shell never copies, filters or redraws a frame.
   Vulkan device cannot be initialized or is lost later, the shell restarts the
   title with OpenGL. macOS MoltenVK is experimental: the Metal surface, VGA frame and
   triangle-list fan conversion work, and texture component swizzles use the
-  pixel shader when image-view remapping is unavailable. The descriptor sampler
-  cap still blocks the 3D path; use OpenGL on macOS.
+  pixel shader when image-view remapping is unavailable. The still xgu 3D sample
+  and Smashing Drive (USA) render through Vulkan on macOS 26/MoltenVK 1.4.2;
+  select OpenGL if a title fails on the MoltenVK path.
 - **Headless:** the core renders off-screen into a shared-memory display sink for
   frame counting. See [Headless](Headless).
 

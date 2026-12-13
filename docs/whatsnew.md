@@ -77,6 +77,11 @@ shader-cache panel with refresh and clear actions. See
 - Texture-bounds handling for Hitman 2, DSP interpreter fixes for Pro Fishing and
   Gladius, a headless DXGI fallback, and refreshed dsp56300 1.0.0 and libchdr
   dependencies.
+- macOS MoltenVK renders the still xgu 3D sample and Smashing Drive (USA) on
+  macOS 26, closing the old sampler-cap limitation; OpenGL remains the macOS
+  default and the fallback.
+- CI now covers Linux ARM64 with managed and native jobs on the hosted ARM64
+  runner, and the Windows/Linux GPU jobs run on reps with the `gpu` label.
 - The shell remains usable when the SDL3 runtime is missing.
 
 ### Upgrade notes

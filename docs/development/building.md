@@ -292,8 +292,9 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   build the Vulkan renderer on macOS. It is experimental: the Metal surface and
   VGA/2D frame present, fan draws are converted to indexed triangle lists and
   texture component swizzles run in the pixel shader when MoltenVK cannot remap
-  image views. The 3D path is still limited by the descriptor sampler cap. The
-  default OpenGL build is the supported macOS path.
+  image views. The still xgu 3D sample and Smashing Drive (USA) render through
+  Vulkan on macOS 26 with MoltenVK 1.4.2; select OpenGL for a title that fails on
+  the MoltenVK path. OpenGL remains the supported default.
 
   The script writes `core/dist/XGridCore`, `xgrid-core.json` and `LICENSE.txt`.
   `scripts/build-macos-dmg.sh` then bundles the Homebrew dylibs, assembles

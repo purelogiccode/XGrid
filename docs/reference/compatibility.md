@@ -58,7 +58,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Video recording and input recording | Core-side H.264 MP4 (MJPEG AVI fallback) and `.xgin` input capture through the control channel; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
-| macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, fan draws are converted to triangle lists, and texture component swizzles use the pixel shader when image-view remapping is unavailable. The sampler cap still limits the 3D path |
+| macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, fan draws are converted to triangle lists, and texture component swizzles use the pixel shader when image-view remapping is unavailable. The still xgu 3D sample and Smashing Drive (USA) render through the Vulkan path on macOS 26/MoltenVK 1.4.2; select OpenGL for a title that fails on MoltenVK |
 
 ## Sega Chihiro
 

@@ -58,11 +58,12 @@ the core does not run ahead of the display. The image is read back only for
 screenshots, recording and headless output; headless runs deliver
 it through the shared-section sink.
 If the Vulkan device cannot be initialized or is lost later, the shell
-relaunches the title with OpenGL instead of leaving a failed launch. macOS MoltenVK is experimental: the
-Metal surface and VGA/2D frame present, fan draws are converted to indexed
-triangle lists, and texture component swizzles run in the pixel shader where the
-driver cannot remap image views. The sampler cap still limits the 3D path; use
-OpenGL on macOS.
+relaunches the title with OpenGL instead of leaving a failed launch. macOS
+MoltenVK is experimental: the Metal surface and VGA/2D frame present, fan draws
+are converted to indexed triangle lists, and texture component swizzles run in
+the pixel shader where the driver cannot remap image views. The still xgu 3D
+sample and Smashing Drive (USA) render through Vulkan on macOS 26/MoltenVK
+1.4.2; select OpenGL if a title fails on the MoltenVK path.
 
 ## Presentation filters
 

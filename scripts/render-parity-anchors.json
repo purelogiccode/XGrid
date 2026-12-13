@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "scenes": [
+    {
+      "scene": "xgu-distance_fog_ffp@8s",
+      "platform": "win-x64",
+      "bootSeconds": 8,
+      "renderers": {
+        "OPENGL": "EC7517F2DB3AF2D79B2C65F430B3B965B6E8F23266A7B36D3A2AB50224D714F0",
+        "VULKAN": "EC7517F2DB3AF2D79B2C65F430B3B965B6E8F23266A7B36D3A2AB50224D714F0"
+      },
+      "discName": "xgu-distance_fog_ffp.iso",
+      "discBytes": 2686976,
+      "discSha256": "613472D3A83A954AF30DAA2CAAD9A26D615BDE5DF7994CC156B224C337F125BE",
+      "recordedUtc": "2026-12-13T00:05:36Z"
+    }
+  ]
+}

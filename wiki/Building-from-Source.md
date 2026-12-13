@@ -55,7 +55,8 @@ Vulkan is built by default on Windows and Linux; pass `-NoVulkan` or
 `--no-vulkan` for an OpenGL-only core. The macOS script builds OpenGL by
 default and takes `--vulkan` when MoltenVK and the Vulkan loader are installed;
 the macOS Vulkan path is experimental: component swizzles fall back to the
-pixel shader, and the descriptor sampler cap still limits the 3D path.
+pixel shader. The still xgu 3D sample and Smashing Drive (USA) render through
+Vulkan on macOS 26/MoltenVK 1.4.2; use OpenGL if a title fails.
 Use `-Clean`/`--clean` for a clean rebuild.
 
 ## Run

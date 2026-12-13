@@ -7,23 +7,22 @@ modernization program. User documentation lives in `docs/`.
 Status legend: `[x]` done, `[~]` in progress, `[ ]` not started.
 Effort: **S** (days), **M** (weeks), **L** (months).
 
-> **Current focus (0.6.0): compatibility and confidence.** 0.5.0 shipped the
+> **Current focus: CI parity and Vulkan confidence.** 0.6.0 shipped the
 > separate-process core on every host, HDR10/scRGB/VRR presentation, the
 > capture path and the renderer work. The 1057-title render gallery is
 > published: **1031 render, 26 not render**, 0 pending, 6,303 proof images
 > including the second pass. The first sharded release gate ran across three
 > hosts: the 954-title baseline is **952 unchanged, 2 fixes and no code
 > regressions**; the extra 103 discs are 10 previously pending and 93 newer
-> titles. The gate also drove two DSP fixes and a headless DXGI fallback. The
-> next cycle adds a curated playability matrix and re-tests the 13 dashboard
-> results with a different dashboard, a matching BIOS/MCPX image or a direct
-> XBE path. The 7 black titles remain classified against upstream (all are
-> also black there). In parallel: the xemu 0.8.140 diff review and selective assimilation,
-> the dsp56300 1.0.0 and libchdr miniz/zstd refresh (adopted), the ARM64/macOS
-> matrix extension (now 10/10), installer signing/notarization and HDR colour
-> calibration. Vulkan-default stays blocked on B11/B12; rewind remains deferred
-> by product decision. Texture packs, core-native Chihiro GD-ROM and hardware
-> encode wait on their prerequisites.
+> titles. The gate also drove two DSP fixes and a headless DXGI fallback.
+> The curated playability matrix and the release-to-release gallery diff are
+> deferred by product decision; the render gallery remains the compatibility
+> gate. CI now covers Linux x64, Windows x64 with a GPU runner and Linux
+> ARM64. The macOS Vulkan 3D path renders the still sample and Smashing Drive,
+> so B11 is closed; B12 (Linux/macOS parity anchors) and the Windows 4x4
+> Vulkan capture difference remain. Installer signing/notarization is
+> deferred. Rewind remains deferred by product decision. Texture packs,
+> core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
 
 ## 0. How the product is put together
 
@@ -64,14 +63,14 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | --- | --- |
 | Shell | Avalonia desktop shell with Library, Game, Screenshots, Memory cards, Settings, Activity and About. The Library adds collections, notes and flags, custom titles and covers, a game info panel, render-test badges, keyboard navigation and batch actions. The shell manages launches and never reads a frame. |
 | Core hosting | Separate process is the only product host. The shell no longer loads a native DLL, the DLL build/packaging and the flat exports are gone, and the core has no native host ABI. |
-| Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames. OpenGL is still the configured default. |
+| Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames; macOS MoltenVK renders the still 3D sample and Smashing Drive. OpenGL is still the configured default. |
 | Capture | Headless runs select the counters-only sink, so benchmarks publish only the header. The multi-slot Vulkan readback ring, the GL capture framebuffer/PBO ring, the capture timings, the benchmark script and the win-x64 reference baseline are in; screenshots and recordings use the rings. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
-| Compatibility | 1057-title render gallery: **1031 render / 26 not render**, 0 pending, 6,303 proof images including 4,093 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; direct-launch re-tests and a curated playability matrix are next (§4.2). |
-| Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. Windows signing/notarization and CI parity remain. |
+| Compatibility | 1057-title render gallery: **1031 render / 26 not render**, 0 pending, 6,303 proof images including 4,093 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the direct-launch re-tests are recorded, and the curated playability matrix is **deferred** by product decision (§4.2). |
+| Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). Upstream **v0.8.140**
 is available (`04ff7fb4a750`). The 0.8.140 source review is complete, SDL3 is on
@@ -224,23 +223,24 @@ recorded here so the remaining work is not confused with them.
 | Area | Done | In progress | Not started |
 | --- | --- | --- | --- |
 | A. Protocol | A1-A12 | - | - |
-| B. Frame sink | B1-B3, B6, B7, B9, B10 | B4, B5, B8, B11, B12 | - |
+| B. Frame sink | B1-B3, B6, B7, B9-B11 | B4, B5, B8, B12 | - |
 | C. Context/lifecycle | C1-C6 (C5 superseded by §3.1) | - | - |
 | D. Events/logs | D1-D5 | - | - |
 | E. Media | E1-E5 | - | - |
 | F. Host isolation | F1-F5 | - | - |
 | G. Safety | G1, G2, G3, G4, G6 | G5 | - |
-| H. Release | H1, H3, H5, H6 | H2, H4 | - |
+| H. Release | H1, H3-H6 | H2 | - |
 
 Open checkpoints:
 
-- **B4/B5/B8/B11/B12.** Vulkan is the product path on Windows, Linux X11 and
-  Wayland; macOS presents VGA/2D through MoltenVK but the 3D path still waits on
-  the 96-sampler cap. The fixed GL/Vulkan scene is byte-identical on the
-  reference Windows host; Linux and macOS anchors remain. A 4x4 Evo 2 @600
-  guest-frame capture on the HomePC RTX 4070 host matches the GL anchor but
-  varies between Vulkan runs (dark/black) and needs a dedicated
-  screenshot/display-image handoff investigation; the xgu 2D scene stays
+- **B4/B5/B8/B12.** Vulkan is the product path on Windows, Linux X11 and
+  Wayland. macOS presents VGA/2D through MoltenVK and now renders the still
+  3D sample and Smashing Drive (USA) on macOS 26.6.2 with MoltenVK 1.4.2, so
+  **B11 is closed**. The fixed GL/Vulkan scene is byte-identical on the
+  reference Windows host; Linux and macOS anchors remain (B12). A 4x4 Evo 2
+  @600 guest-frame capture on the HomePC RTX 4070 host matches the GL anchor
+  but the Vulkan capture is consistently dark and needs a dedicated
+  screenshot/display-image handoff investigation; the xgu 2D/3D sample stays
   byte-identical. With a visible Vulkan swapchain, the same host can return
   `VK_ERROR_DEVICE_LOST` when the xgu sample reconfigures its display; the HDR
   presentation check captures before that point.
@@ -272,9 +272,13 @@ Open checkpoints:
   200 ms.
 - **H2.** Windows signing is wired but needs a production certificate and a
   signed release check; the macOS DMG is ad-hoc signed.
-- **H4.** Linux native CI runs the full suite; the Windows GPU/null-run and
-  frame-parity jobs need a registered Windows x64 GPU runner. Linux ARM64 has
-  no native CI runner.
+- **H4.** Done. The Windows x64 GPU runner (`PETERSONPC`, labels
+  `self-hosted, Windows, X64, repofleet-ci, gpu`) is online and runs the null,
+  frame-parity and benchmark jobs; the LAN Linux x64 GPU runner is online with
+  the same `gpu` label. Managed and native Linux ARM64 jobs run on the hosted
+  `ubuntu-24.04-arm` runner on manual and nightly dispatch. The Windows GPU
+  jobs are enabled by the `XGRID_FRAME_PARITY_*` and `XGRID_BENCHMARK_*`
+  repository variables.
 
 ## 3. Core modernization program
 
@@ -403,14 +407,16 @@ the core manifest lists it and the last Vulkan launch for the host did not fail;
 the failure marker and reason are persisted in `renderer-state.json`, and AUTO
 recomputes the choice from them. The shell logs the reason when AUTO stays on
 OpenGL. A failed device still restarts with OpenGL. B11 (MoltenVK sampler cap)
-and B12 (Linux/macOS anchors) are still open.
+is **closed**: the macOS 26.6.2/MoltenVK 1.4.2 build rendered the xgu still 3D
+sample and Smashing Drive (USA). B12 (Linux/macOS parity anchors) remains open,
+and the Windows 4x4 Vulkan capture still differs from OpenGL.
 
-**Status:** `[~]` auto selection and persistence are in; the default switch and
-the matrix remain.
+**Status:** `[~]` auto selection and persistence are in; B11 is closed, B12
+anchors and the default switch remain.
 
 **Work.**
 
-1. Close B11 and B12.
+1. Close B12 (B11 is closed).
 2. [x] Add `renderer = auto`: select Vulkan when the manifest lists it and the
    last Vulkan launch for that host succeeded; otherwise OpenGL. Persist the
    Vulkan failure marker and the reason; AUTO recomputes the choice.
@@ -698,9 +704,13 @@ per-user Windows installers and the Apple Silicon DMG.
 - [x] Ship 0.5.0: separate-process-only core on five RIDs, HDR10/scRGB/VRR,
       the capture path, the renderer work and the render gallery.
 - [ ] Sign the Windows installers with a production certificate and notarize
-      the macOS DMG for 0.6.0 (H2).
-- [ ] Complete CI parity: Windows GPU/null runners and a Linux ARM64 runner
-      (H4).
+      the macOS DMG for 0.6.0 (H2). **Deferred by product decision**; releases
+      remain unsigned/ad-hoc signed with the documented SmartScreen/Gatekeeper
+      behavior.
+- [x] Complete CI parity: Windows GPU/null runners and a Linux ARM64 runner
+      (H4). The Windows x64 GPU runner and the LAN Linux x64 GPU runner are
+      online with the `gpu` label; managed and native Linux ARM64 jobs run on
+      the hosted `ubuntu-24.04-arm` runner.
 - [ ] Bundle the Homebrew runtime dylibs in the macOS portable archive
       (`stage-release-bundle.sh`); the DMG path already runs `dylibbundler`, the
       portable archive does not.
@@ -752,11 +762,19 @@ per-user Windows installers and the Apple Silicon DMG.
 - [ ] **Add a curated playability matrix** for 50-100 titles: title screen,
       gameplay, input and audio. The render gallery explicitly is not a
       playability rating; this is the next user-facing compatibility level.
+      **Deferred by product decision** (2026-12-12); the render gallery and the
+      compatibility page remain the supported surface.
 - [~] **Vulkan validation.** The Khronos layer loads on the Windows test host
       with explicit synchronization validation. Zero-extent swapchain creation
       on a minimized window and the uninitialized overlay placeholder layout
       are fixed; a windowed 3D run reports no validation messages. Linux
       X11/Wayland present the same frame; Linux/macOS anchors remain (B12).
+      On macOS 26.6.2/MoltenVK 1.4.2, the still xgu sample and Smashing Drive
+      (USA) render through the Vulkan 3D path; B11 is closed. The still-scene
+      anchor file now carries the `win-x64` entry, and `native-render-parity`
+      is the active Windows GPU gate. The 4x4 frame scene stays behind
+      `XGRID_FRAME_PARITY_SCENE_ENABLED` while its Vulkan capture is dark; the
+      Linux and macOS still-scene anchors remain the B12 gate.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows and
       save states on both Windows architectures.
@@ -819,9 +837,10 @@ and the core opens its own top-level game window with its own swapchain.
 - [x] Xbox pads stay on the portable shell input sink for both backends.
 - [x] Linux X11 and Wayland: the core opens the separate window, presents
       Vulkan through its own swapchain and reaches a 3D frame.
-- [~] macOS uses the same separate window. MoltenVK presents VGA/2D, fan draws
-      are triangle lists and texture swizzles use the pixel-shader fallback, but
-      the 96-sampler cap keeps the product on OpenGL for 3D. B11 closes this.
+- [x] macOS uses the same separate window. MoltenVK presents VGA/2D, fan draws
+      are triangle lists and texture swizzles use the pixel-shader fallback;
+      the still xgu sample and Smashing Drive (USA) render through the 3D path
+      on macOS 26.6.2/MoltenVK 1.4.2. B11 is closed.
 - [x] Fullscreen and focus shortcuts target the game window; F11, F8 and Esc
       work from either window, while Alt+Enter is handled by the game window.
 - [x] Audio selection reaches the running core through `AUDIO`.
@@ -854,7 +873,7 @@ Remaining work:
       releases one pass later on a GL fence instead of `glFinish()`. A
       PRESENTING submit stays in flight; the display pass queues behind it and
       the next command-buffer use reaps the fence.
-- [~] **Platform surfaces** (B8/B11).
+- [~] **Platform surfaces** (B8; B11 closed).
 - [x] **Device-failure fallback.** A Vulkan launch has no GL context, so the
       shell detects a device-initialization failure and relaunches the title
       with OpenGL instead of switching in-process.
@@ -883,8 +902,9 @@ portability gaps and the deterministic parity scene pass.
 
 - [x] Standalone core build on Linux from the tracked tree.
 - [x] Package a core build in the Linux frontend archive.
-- [~] Separate game window on macOS: the Metal surface presents the VGA/2D
-      frame, but the 3D path waits on the sampler cap (B11).
+- [x] Separate game window on macOS: the Metal surface presents VGA/2D and
+      renders the still 3D sample and Smashing Drive (USA) through Vulkan
+      (B11 closed).
 - [x] Verify Linux save states through the control channel.
 - [x] Verify save states on macOS through the control channel (Smashing Drive,
       0.6.0).
@@ -1066,7 +1086,7 @@ without a matching win.
 
 ### 5.6 Backlog order
 
-Before new features, close the remaining Vulkan gaps (B11/B12) and decide the
+Before new features, close the remaining Vulkan gaps (B12) and decide the
 Vulkan-default switch (§3.3). The separate-process retirement, capture/benchmark
 path, hardening gates, low-latency audio, encode worker and HDR/VRR presentation
 are in; async pipeline compilation is deferred by the sub-millisecond
@@ -1221,7 +1241,7 @@ one logical change with tests, docs and provenance.
 
 ### Phase 4 - Vulkan-first and smooth compilation
 
-16. Close B11/B12 and switch the default to Vulkan with auto-fallback (§3.3).
+16. Close B12 (B11 is closed) and switch the default to Vulkan with auto-fallback (§3.3).
 17. [~] Add the compile timings, then the Vulkan pipeline queue and GL program
     binary fallback (§3.4). The timings are in and show sub-millisecond
     compiles; the queue and fallback are deferred until a title exceeds the
@@ -1264,11 +1284,12 @@ one logical change with tests, docs and provenance.
     3.1.2/zstd 1.6.0 are adopted, and the 0.8.140 source review is done. Run the
     full gallery before and after (§3.9).
 31. [ ] Publish the release-to-release gallery diff and the curated playability
-    matrix (§4.2).
+    matrix (§4.2). **Deferred by product decision** (2026-12-12).
 32. [x] Extend the ARM64 and macOS columns to all ten titles and verify the
     save-state control channel on macOS (§4.2, §4.6). The 0.6.0 matrix is 10/10
     on Windows ARM64, Linux ARM64 and macOS arm64.
 33. [ ] Sign the Windows installers and notarize the macOS DMG (§4.1).
+    **Deferred by product decision** (2026-12-12).
 
 ## 8. New feature candidates
 
