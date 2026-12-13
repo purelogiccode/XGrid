@@ -1943,6 +1943,9 @@ A change is done when:
 - native changes pass the ASan/UBSan gate and the scoped TSan gate where the
   change touches shared state;
 - C/C++ CodeQL is clean for the first-party paths the change touches;
+- performance is measured before and after, and the change does not materially
+  regress frame time, 1% low, first-frame time, capture or input latency; a
+  baseline refresh has a reviewed measurement;
 - a rendering-affecting core change is checked against the 19 known baseline
   render outliers (26 in the full gallery) and, for release changes, the full
   1057-title gallery diff;

@@ -30,6 +30,12 @@ Read:
 5. **No firmware or game data in git.** `data/`, HDD images, BIOS, EEPROM and
    games stay local.
 6. **One logical change per commit.** Code, tests, docs and provenance together.
+7. **Performance is a gate, not a later optimization.** Treat frame time, 1%
+   low, first-frame time, startup, capture and input latency as product
+   behavior. Measure before and after with `scripts/core-benchmark.ps1`, a
+   fixed-scene cut or a focused trace; keep hot paths allocation-free; and do
+   not merge a material regression. A feature that is correct but materially
+   slower is not done.
 
 ## Build and gates
 

@@ -59,6 +59,25 @@ See [Building from source](building.md).
 - Native core: follow xemu's style; `clang-format` new C files.
 - Tests use xUnit; names describe behavior.
 
+## Performance
+
+Performance is part of correctness, not a release-only cleanup.
+
+- Measure the change before and after. Use `scripts/core-benchmark.ps1` for
+  frame time, 1% low and first-frame time, or a focused trace for startup,
+  capture, encode and input latency.
+- Keep hot paths allocation-free. Avoid per-frame managed allocation, per-draw
+  descriptor churn, redundant synchronisation and full-surface copies.
+- Prefer the simplest change that removes the measured cost; do not add a cache,
+  thread or asynchronous queue without evidence and a bound.
+- Do not merge a material regression. The benchmark gate fails on a large
+  frame-time or 1% low regression; treat a smaller repeated regression as a
+  finding, not noise.
+- Record a new baseline only after reviewing the change and the measurement.
+
+See [Quality gates](quality-gates.md#native-core-benchmark) and
+[The native core](core.md) for the fixed scene and cache rules.
+
 ## Core changes
 
 - New native code goes in `core/xgrid-core/`.
