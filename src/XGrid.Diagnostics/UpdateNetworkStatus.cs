@@ -86,7 +86,7 @@ public static class UpdateNetworkStatus
         uint data;
         uint size = sizeof(uint);
         int result = RegGetValueW(
-            unchecked((IntPtr)(int)0x80000002),
+            new IntPtr(unchecked((int)0x80000002)),
             @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\DefaultMediaCost",
             valueName,
             RegDword,

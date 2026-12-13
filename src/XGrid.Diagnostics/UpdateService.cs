@@ -108,7 +108,7 @@ public sealed class UpdateService
         DiagnosticsOptions options,
         UpdateStateStore? store = null,
         TimeProvider? timeProvider = null)
-        : this(options, store ?? new UpdateStateStore(), timeProvider ?? TimeProvider.System, Client, null)
+        : this(options, store ?? new UpdateStateStore(), timeProvider ?? TimeProvider.System, Client)
     {
     }
 
@@ -319,7 +319,16 @@ public sealed class UpdateService
             return Result(UpdateCheckStatus.Untrusted, error, null);
         }
 
-        if (manifest!.Channel != channel)
+        if (manifest!.Schema != UpdateManifest.CurrentSchema)
+        {
+            return Record(
+                UpdateCheckStatus.Failed,
+                "The update manifest schema is not supported.",
+                manifest,
+                now);
+        }
+
+        if (manifest.Channel != channel)
         {
             return Record(
                 UpdateCheckStatus.Failed,
@@ -545,7 +554,7 @@ public sealed class UpdateService
                 response.StatusCode);
         }
 
-        if (response.Content.Headers.ContentLength is long length && length > maximumBytes)
+        if (response.Content.Headers.ContentLength is { } length && length > maximumBytes)
         {
             throw new InvalidDataException("The document is larger than the accepted size.");
         }
