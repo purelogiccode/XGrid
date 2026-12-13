@@ -708,7 +708,10 @@ core artifact, and runs the check with
 `-Scene '4x4 Evo 2 (USA) title@28000' -GuestFrames 28000 -Crop '0,0,1,0.72'`.
 The job uses the Windows x64 runner with the `gpu` label. The 4x4 scene is
 enabled with `XGRID_FRAME_PARITY_SCENE_ENABLED=true`; the still-sample
-`native-render-parity` job remains the deterministic 3D gate. Hosted CI runners have no media or GPU; anchors for
+`native-render-parity` job remains the deterministic 3D gate. The 4x4 job
+passes `-TimeoutSeconds 1800` and a 90-minute job timeout because the reference
+host's OpenGL path reaches guest frame 28000 slowly. Hosted CI runners
+have no media or GPU; anchors for
 `linux-x64` and `osx-arm64` are recorded on those reference hosts with
 `-UpdateAnchors`. The macOS Vulkan 3D path is validated with the still xgu
 sample and Smashing Drive; B11 is closed, and the remaining gate is the
