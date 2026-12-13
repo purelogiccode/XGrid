@@ -248,7 +248,9 @@ Open checkpoints:
   screenshot/display-image handoff investigation; the xgu 2D/3D sample stays
   byte-identical. With a visible Vulkan swapchain, the same host can return
   `VK_ERROR_DEVICE_LOST` when the xgu sample reconfigures its display; the HDR
-  presentation check captures before that point.
+  presentation check captures before that point. The CI still-sample job hit
+  the same device loss on the current core, so B4/B5 stay open and Vulkan
+  default remains blocked.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
   A machine-less media service (`-media-service`, the same binary and control
