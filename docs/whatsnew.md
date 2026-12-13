@@ -81,7 +81,7 @@ shader-cache panel with refresh and clear actions. See
   macOS 26, closing the old sampler-cap limitation; OpenGL remains the macOS
   default and the fallback.
 - CI now covers Linux ARM64 with managed and native jobs on the hosted ARM64
-  runner, and the Windows/Linux GPU jobs run on reps with the `gpu` label.
+  runner, and the Windows/Linux GPU jobs run on runners with the `gpu` label.
 - The shell remains usable when the SDL3 runtime is missing.
 
 ### Upgrade notes
