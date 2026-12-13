@@ -360,9 +360,12 @@ bash scripts/native-coverage.sh
 
 The script runs the `test-xgrid-*` unit tests and writes
 `wt-data/native-coverage/coverage.txt`; it filters to `core/xgrid-core` and
-excludes `thirdparty/`. The current reference report is about 49% lines, 45%
-functions and 40% branches. Raise the floor only after the report has been
-stable for a few runs.
+excludes `thirdparty/`. Downloaded subprojects (glslang and the toolchain
+headers) have no source next to their coverage notes on the runner, so gcovr is
+told to ignore `source_not_found` and `no_working_dir_found` instead of failing
+the report. The current reference report is about 49% lines, 45% functions and
+40% branches. Raise the floor only after the report has been stable for a few
+runs.
 
 The nightly LTO job builds a release-style core and runs the same native suite:
 

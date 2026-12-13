@@ -69,6 +69,8 @@ fi
     --root "$root/core" \
     --filter "$root/core/xgrid-core/" \
     --exclude "$root/core/xgrid-core/thirdparty/" \
+    --gcov-ignore-errors=source_not_found \
+    --gcov-ignore-errors=no_working_dir_found \
     --txt --output "$out/coverage.txt" \
     --print-summary
 
