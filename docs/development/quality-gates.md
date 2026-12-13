@@ -659,8 +659,10 @@ parity anchor: it sits inside the title transition, and the title keeps moving
 after it. The recorded 4x4 scene is the title at guest frame **28000**, reached
 without input. The logo, vehicle and background are still; only the blinking
 "Press START" prompt changes. `-Crop '0,0,1,0.72'` restricts the comparison to
-the still region above the prompt, and the win-x64 anchors for both renderers
-are the same `04382C26...` pixel hash. The still xgu sample remains the byte-identical 3D gate; the
+the still region above the prompt, and the win-x64 OpenGL anchor is the
+`04382C26...` pixel hash. The reference host's Vulkan crop differs by a peak of
+2 levels and passes the cross-renderer tolerance. The still xgu sample remains
+the byte-identical 3D gate; the
 4x4 title adds a real-game scene. Record a new scene with `-UpdateAnchors`; the
 script writes the per-backend SHA-256 to
 `scripts/frame-parity-anchors.json`. A later run of the same scene and platform
@@ -674,9 +676,11 @@ pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames
 
 `-Crop L,T,R,B` takes fractions of the picture and applies to both the diff and
 the recorded anchor. Use it only when the excluded area is a timing-dependent
-overlay; the compared region must still be byte-identical. With a crop the
-guest counters may differ because the overlay advanced, so the counter check is
-skipped and the compared picture decides. `-PressFrames` drives a scene that
+overlay; the compared region must still be byte-identical or within the
+tolerance. With a crop the guest counters may differ because the overlay
+advanced, so the counter check is skipped and the compared picture decides.
+OpenGL is the strict anchor; Vulkan is accepted within the cross-renderer
+tolerance. `-PressFrames` drives a scene that
 needs controller input, using the same `<frame>:<button>[:<hold-ms>]` syntax as
 the headless switch.
 

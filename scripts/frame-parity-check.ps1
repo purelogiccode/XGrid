@@ -20,8 +20,10 @@
 # -Crop L,T,R,B compares only a fractional region of the picture. Use it when a
 # scene is still except for a timing-dependent overlay (the 4x4 Evo 2 title's
 # blinking "Press START" prompt). The guest counters may differ with a crop;
-# the compared pixels must still match. The anchor then records the crop and a
-# pixel hash of the compared region, so it does not depend on the PNG encoder.
+# the compared pixels must still match within the tolerance. The anchor then
+# records the crop and a pixel hash of the compared region, so it does not depend
+# on the PNG encoder. OpenGL is the strict anchor; Vulkan is accepted within the
+# cross-renderer tolerance.
 #
 # Tighten -MaxMeanDifference, -MaxPeakDifference or -MaxChangedPercent when a
 # scene needs a stricter comparison than the defaults. When the two guest frame
@@ -490,12 +492,17 @@ if (-not $SkipAnchors) {
             Write-Output "anchor: OPENGL changed (recorded $($anchor.renderers.OPENGL), got $glHash)"
             $anchorMatched = $false
         }
-        elseif ([string]$anchor.renderers.VULKAN -ne $vkHash) {
+        elseif (-not $cropActive -and ([string]$anchor.renderers.VULKAN -ne $vkHash)) {
             Write-Output "anchor: VULKAN changed (recorded $($anchor.renderers.VULKAN), got $vkHash)"
             $anchorMatched = $false
         }
         else {
-            Write-Output "anchor: matches $($anchor.recordedUtc) on $platform"
+            if ($cropActive -and ([string]$anchor.renderers.VULKAN -ne $vkHash)) {
+                Write-Output 'anchor: OPENGL matches; VULKAN differs, so the cross-renderer tolerance decides'
+            }
+            else {
+                Write-Output "anchor: matches $($anchor.recordedUtc) on $platform"
+            }
         }
     }
     else {

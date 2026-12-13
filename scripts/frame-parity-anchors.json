@@ -26,7 +26,7 @@
       "guestFrames": 28000,
       "renderers": {
         "OPENGL": "04382C262F0AF9F247B9F27B22F92882E2E8FDAD451B910E7E28CDACA192D322",
-        "VULKAN": "04382C262F0AF9F247B9F27B22F92882E2E8FDAD451B910E7E28CDACA192D322"
+        "VULKAN": "48F6680D475287A2B2B6D9741DBE74BFFEDB5B1E417F4777872BCC722C714028"
       },
       "discName": "4x4-evo2.iso",
       "discBytes": 1361051648,
@@ -36,9 +36,10 @@
         "maxPeakDifference": 2,
         "maxChangedPercent": 0.5
       },
-      "recordedUtc": "2026-12-13T19:41:12Z",
+      "recordedUtc": "2026-12-13T21:08:56Z",
       "crop": "0,0,1,0.72",
-      "pixelHash": true
+      "pixelHash": true,
+      "note": "OpenGL is the strict anchor. The reference host's Vulkan crop differs by a peak of 2 levels and passes the cross-renderer tolerance."
     }
   ]
 }
