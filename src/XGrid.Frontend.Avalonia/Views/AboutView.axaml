@@ -59,6 +59,67 @@
         </StackPanel>
       </Border>
 
+      <!-- ===================== Updates ===================== -->
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Updates" Classes="h3" />
+          <Border Classes="divider" />
+          <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+            <TextBlock Text="Channel" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Updates.SelectedChannel}" Classes="mono" FontSize="11.5" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Last check" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Updates.LastCheckText}" Classes="mono" FontSize="11.5" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Available" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Updates.AvailableText}" Classes="mono" FontSize="11.5" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Verified package" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Updates.StagedText}" Classes="mono" FontSize="11.5" TextWrapping="Wrap" />
+          </Grid>
+          <TextBlock Text="{Binding Updates.StatusText}" Classes="hint" TextWrapping="Wrap" />
+          <ProgressBar Minimum="0"
+                       Maximum="1"
+                       Height="4"
+                       Value="{Binding Updates.Progress}"
+                       IsVisible="{Binding Updates.IsBusy}"
+                       ToolTip.Tip="Download progress" />
+          <TextBlock Text="{Binding Updates.LastError}"
+                     Classes="hint"
+                     Foreground="{DynamicResource XgErrorBrush}"
+                     TextWrapping="Wrap"
+                     IsVisible="{Binding Updates.HasError}" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="primary"
+                    Command="{Binding Updates.CheckNowCommand}"
+                    IsEnabled="{Binding Updates.CanCheck}"
+                    ToolTip.Tip="Check the signed release manifest now">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{x:Static local:AppIcons.Info}"
+                          Width="13"
+                          Height="13"
+                          Foreground="{DynamicResource XgAccentTextBrush}" />
+                <TextBlock Text="Check now"
+                           Foreground="{DynamicResource XgAccentTextBrush}"
+                           FontWeight="SemiBold" />
+              </StackPanel>
+            </Button>
+            <Button Classes="ghost"
+                    Command="{Binding Updates.DownloadCommand}"
+                    IsVisible="{Binding Updates.CanDownload}"
+                    Content="Download update"
+                    ToolTip.Tip="Download and verify the available package" />
+            <Button Classes="ghost"
+                    Command="{Binding Updates.OpenStagedCommand}"
+                    IsVisible="{Binding Updates.CanOpenStaged}"
+                    Content="Open verified package"
+                    ToolTip.Tip="Open the verified installer or its folder" />
+            <Button Classes="ghost"
+                    Command="{Binding Updates.OpenReleaseNotesCommand}"
+                    IsVisible="{Binding Updates.HasReleaseNotes}"
+                    Content="Release notes"
+                    ToolTip.Tip="Open the release notes in your browser" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <!-- ===================== Project ===================== -->
       <Border Classes="card">
         <StackPanel Spacing="14">

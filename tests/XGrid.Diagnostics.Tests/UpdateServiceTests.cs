@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace XGrid.Diagnostics.Tests;
+
+/// <summary>Pins the signed-manifest check, skip and download contract.</summary>
+public sealed class UpdateServiceTests : IDisposable
+{
+    private readonly string _directory =
+        Path.Combine(Path.GetTempPath(), "xgrid-update-service", Guid.NewGuid().ToString("N"));
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly UpdateStateStore _store;
+    private readonly DiagnosticsOptions _options;
+    private readonly MutableTimeProvider _time = new();
+
+    public UpdateServiceTests()
+    {
+        string statePath = Path.Combine(_directory, "update-state.json");
+        _store = new UpdateStateStore(statePath);
+        _options = new DiagnosticsOptions
+        {
+            Version = "1.0.0",
+            UpdateManifestUrlOverride = new Uri("https://example.test/stable.json", UriKind.Absolute),
+            BetaUpdateManifestUrlOverride = new Uri("https://example.test/beta.json", UriKind.Absolute),
+        };
+        _time.UtcNow = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Check_FindsAVerifiedNewerReleaseAndSavesTheResultAsync()
+    {
+        (byte[] json, string signature) = CreateManifest("3.0.0");
+        var handler = new UpdateHandler()
+            .Map("https://example.test/stable.json", json)
+            .Map("https://example.test/stable.json.sig", Encoding.UTF8.GetBytes(signature));
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.Available, result.Status);
+        Assert.NotNull(result.Manifest);
+        Assert.Equal("3.0.0", result.Manifest.Version);
+        Assert.Equal(UpdateCheckResults.Available, service.State.LastResult);
+        Assert.Equal("3.0.0", _store.Load().AvailableVersion);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheIntervalHasNotElapsed_DoesNotRequestTheManifestAsync()
+    {
+        _ = _store.Save(new UpdateState { LastCheckUtc = _time.UtcNow.AddHours(-1) });
+        var handler = new UpdateHandler();
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: false);
+
+        Assert.Equal(UpdateCheckStatus.NotDue, result.Status);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheHostIsOffline_ReturnsOfflineWithoutARequestAsync()
+    {
+        var handler = new UpdateHandler();
+        UpdateService service = CreateService(handler, online: false);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: false);
+
+        Assert.Equal(UpdateCheckStatus.Offline, result.Status);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheConnectionIsMetered_SkipsTheAutomaticCheckAsync()
+    {
+        var handler = new UpdateHandler();
+        UpdateService service = CreateService(handler, metered: true);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: false);
+
+        Assert.Equal(UpdateCheckStatus.Metered, result.Status);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheVersionIsNotNewer_ReportsUpToDateAsync()
+    {
+        (byte[] json, string signature) = CreateManifest("0.9.0");
+        var handler = new UpdateHandler()
+            .Map("https://example.test/stable.json", json)
+            .Map("https://example.test/stable.json.sig", Encoding.UTF8.GetBytes(signature));
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
+        Assert.Equal(UpdateCheckResults.UpToDate, _store.Load().LastResult);
+    }
+
+    [Fact]
+    public async Task Check_AfterSkip_ReportsTheVersionAsSkippedAsync()
+    {
+        (byte[] json, string signature) = CreateManifest("3.0.0");
+        var handler = new UpdateHandler()
+            .Map("https://example.test/stable.json", json)
+            .Map("https://example.test/stable.json.sig", Encoding.UTF8.GetBytes(signature));
+        UpdateService service = CreateService(handler);
+        _ = await service.CheckAsync(manual: true);
+        service.SkipVersion("3.0.0");
+
+        UpdateCheckResult result = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.Skipped, result.Status);
+        Assert.Equal("3.0.0", _store.Load().SkippedVersion);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheSignatureIsInvalid_DoesNotRetryTheSameBytesAsync()
+    {
+        (byte[] json, _) = CreateManifest("3.0.0");
+        var handler = new UpdateHandler()
+            .Map("https://example.test/stable.json", json)
+            .Map("https://example.test/stable.json.sig", Encoding.UTF8.GetBytes("AAAA"));
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult first = await service.CheckAsync(manual: true);
+        UpdateCheckResult second = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.Untrusted, first.Status);
+        Assert.Equal(UpdateCheckStatus.Untrusted, second.Status);
+        Assert.NotNull(_store.Load().RejectedManifestSha256);
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheChannelHasNoManifest_ReportsNoManifestAsync()
+    {
+        var handler = new UpdateHandler();
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.NoManifest, result.Status);
+        Assert.Contains("manifest", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DownloadVerified_WritesTheExactVerifiedBytesAsync()
+    {
+        byte[] content = Encoding.UTF8.GetBytes("xgrid-update-payload");
+        string hash = Convert.ToHexStringLower(SHA256.HashData(content));
+        var handler = new UpdateHandler().Map("https://example.test/XGrid-win-x64.zip", content);
+        using var client = new HttpClient(handler);
+        string target = Path.Combine(_directory, "download");
+
+        UpdateDownloadResult result = await GitHubUpdateDownloader.DownloadVerifiedAsync(
+            new Uri("https://example.test/XGrid-win-x64.zip"),
+            "XGrid-win-x64.zip",
+            content.Length,
+            hash,
+            target,
+            _options,
+            client,
+            progress: null,
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal(content, await File.ReadAllBytesAsync(result.FilePath));
+        Assert.Equal(hash, result.Sha256);
+    }
+
+    [Fact]
+    public async Task DownloadVerified_WhenTheHashDiffers_RemovesTheFileAsync()
+    {
+        byte[] content = Encoding.UTF8.GetBytes("xgrid-update-payload");
+        var handler = new UpdateHandler().Map("https://example.test/XGrid-win-x64.zip", content);
+        using var client = new HttpClient(handler);
+        string target = Path.Combine(_directory, "download");
+
+        UpdateDownloadResult result = await GitHubUpdateDownloader.DownloadVerifiedAsync(
+            new Uri("https://example.test/XGrid-win-x64.zip"),
+            "XGrid-win-x64.zip",
+            content.Length,
+            new string('a', 64),
+            target,
+            _options,
+            client,
+            progress: null,
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.False(File.Exists(Path.Combine(target, "XGrid-win-x64.zip")));
+        Assert.False(File.Exists(Path.Combine(target, "XGrid-win-x64.zip.part")));
+    }
+
+    /// <summary>Removes the temporary folder and the generated key.</summary>
+    public void Dispose()
+    {
+        _key.Dispose();
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+    }
+
+    private UpdateService CreateService(
+        UpdateHandler handler,
+        bool online = true,
+        bool metered = false)
+    {
+        return new UpdateService(
+            _options,
+            _store,
+            _time,
+            new HttpClient(handler),
+            _key.ExportSubjectPublicKeyInfoPem(),
+            () => online,
+            () => metered);
+    }
+
+    private (byte[] Json, string Signature) CreateManifest(
+        string version,
+        string channel = "stable",
+        string rid = "win-x64")
+    {
+        const string url = "https://example.test/XGrid-win-x64.zip";
+        byte[] content = Encoding.UTF8.GetBytes("xgrid-update-payload");
+        var asset = new UpdateManifestAsset
+        {
+            Rid = rid,
+            Url = url,
+            Size = content.Length,
+            Sha256 = Convert.ToHexStringLower(SHA256.HashData(content)),
+            InstallerKind = UpdatePackageKind.Archive,
+        };
+        string assetSignature = Convert.ToBase64String(
+            _key.SignData(
+                Encoding.UTF8.GetBytes(UpdateManifestCodec.CreateAssetSignaturePayload(asset)),
+                HashAlgorithmName.SHA256));
+        string json = JsonSerializer.Serialize(new
+        {
+            schema = 1,
+            channel,
+            version,
+            releaseNotesUrl = "https://example.test/notes",
+            publishedUtc = "2026-12-13T00:00:00Z",
+            assets = new[]
+            {
+                new
+                {
+                    rid = asset.Rid,
+                    url = asset.Url,
+                    size = asset.Size,
+                    sha256 = asset.Sha256,
+                    installerKind = UpdatePackageKinds.ToKey(asset.InstallerKind),
+                    signature = assetSignature,
+                },
+            },
+        });
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        return (bytes, Convert.ToBase64String(_key.SignData(bytes, HashAlgorithmName.SHA256)));
+    }
+
+    private sealed class MutableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return UtcNow;
+        }
+    }
+
+    private sealed class UpdateHandler : HttpMessageHandler
+    {
+        private readonly Dictionary<string, byte[]> _responses = new(StringComparer.Ordinal);
+
+        public List<string> Requests { get; } = [];
+
+        public UpdateHandler Map(string url, byte[] body)
+        {
+            _responses[url] = body;
+            return this;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            string url = request.RequestUri?.ToString() ?? string.Empty;
+            Requests.Add(url);
+            return Task.FromResult(_responses.TryGetValue(url, out byte[]? body)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(body),
+                }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+}

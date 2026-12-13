@@ -2529,6 +2529,109 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+
+      <TabItem Header="Updates" ToolTip.Tip="Signed release manifest, channel and download state">
+        <ScrollViewer>
+          <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Updates" Classes="h3" />
+                  <TextBlock Text="XGrid checks a signed release manifest at most once per day. The package is downloaded to the local update folder and its signed size and SHA-256 are verified before it can be opened."
+                             Classes="hint"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Release channel" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1"
+                            Width="220"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding Updates.ChannelOptions}"
+                            SelectedItem="{Binding Updates.SelectedChannel, Mode=TwoWay}"
+                            ToolTip.Tip="Stable follows the latest release; beta follows the update-beta pre-release" />
+                </Grid>
+                <TextBlock Text="Stable follows the latest release. Beta follows the update-beta pre-release. Switching channels does not remove a verified package that is already staged."
+                           Classes="hint"
+                           TextWrapping="Wrap" />
+
+                <Border Classes="divider" />
+
+                <CheckBox IsChecked="{Binding Updates.CheckOnStartup, Mode=TwoWay}"
+                          Content="Check for updates at startup"
+                          ToolTip.Tip="Check the signed manifest once per day when XGrid opens" />
+                <CheckBox IsChecked="{Binding Updates.DownloadAutomatically, Mode=TwoWay}"
+                          Content="Download a verified update automatically"
+                          ToolTip.Tip="Download the package in the background after a check finds a newer release" />
+                <CheckBox IsChecked="{Binding Updates.InstallAutomatically, Mode=TwoWay}"
+                          Content="Install a staged update automatically"
+                          IsEnabled="False"
+                          ToolTip.Tip="Reserved for the staged installer; this build still asks before opening a verified package" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Text="Status" Classes="h3" />
+                <Border Classes="divider" />
+                <TextBlock Text="{Binding Updates.StatusText}" Classes="body" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Updates.LastCheckText}" Classes="hint" />
+                <TextBlock Text="{Binding Updates.AvailableText}" Classes="hint" />
+                <TextBlock Text="{Binding Updates.StagedText}" Classes="hint" TextWrapping="Wrap" />
+                <ProgressBar Minimum="0"
+                             Maximum="1"
+                             Height="4"
+                             Value="{Binding Updates.Progress}"
+                             IsVisible="{Binding Updates.IsBusy}"
+                             ToolTip.Tip="Download progress" />
+                <TextBlock Text="{Binding Updates.LastError}"
+                           Classes="hint"
+                           Foreground="{DynamicResource XgErrorBrush}"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding Updates.HasError}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="primary"
+                          Command="{Binding Updates.CheckNowCommand}"
+                          IsEnabled="{Binding Updates.CanCheck}"
+                          ToolTip.Tip="Check the signed manifest now">
+                    Check now
+                  </Button>
+                  <Button Classes="ghost"
+                          Command="{Binding Updates.DownloadCommand}"
+                          IsVisible="{Binding Updates.CanDownload}"
+                          ToolTip.Tip="Download and verify the available package">
+                    Download update
+                  </Button>
+                  <Button Classes="ghost"
+                          Command="{Binding Updates.SkipVersionCommand}"
+                          IsVisible="{Binding Updates.CanSkip}"
+                          ToolTip.Tip="Hide this version until a newer release is published">
+                    Skip this version
+                  </Button>
+                  <Button Classes="ghost"
+                          Command="{Binding Updates.OpenStagedCommand}"
+                          IsVisible="{Binding Updates.CanOpenStaged}"
+                          ToolTip.Tip="Open the verified installer or its folder">
+                    Open verified package
+                  </Button>
+                  <Button Classes="ghost"
+                          Command="{Binding Updates.OpenReleaseNotesCommand}"
+                          IsVisible="{Binding Updates.HasReleaseNotes}"
+                          ToolTip.Tip="Open the release notes in your browser">
+                    Release notes
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Text="Settings, covers, screenshots, recordings, save states, memory cards and your firmware/game files live outside the application folder and are never replaced by an update. An update is not applied while a game, recording or save-state write is running."
+                       Classes="hint"
+                       TextWrapping="Wrap"
+                       Margin="2,4,2,8" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
   </Grid>
 </UserControl>

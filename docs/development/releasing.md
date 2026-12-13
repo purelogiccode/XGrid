@@ -333,6 +333,49 @@ macOS builds are ad-hoc signed and not notarized, so Gatekeeper still asks for
 confirmation. Users can verify the published SHA-256 checksums. See
 [Installation](../getting-started/installation.md#first-launch-warnings).
 
+### Update manifest signing
+
+The updater trusts a small set of ECDSA P-256 release keys embedded in
+`src/XGrid.Diagnostics/UpdateManifest.cs`. The private key is never committed.
+
+| Secret | Meaning |
+| --- | --- |
+| `XGRID_UPDATE_SIGNING_KEY` | Base64 of the PKCS#8 private key PEM used to sign the update manifest. |
+
+Generate or inspect the key with:
+
+```powershell
+pwsh -File scripts/update-signing-key.ps1
+pwsh -File scripts/update-signing-key.ps1 -PrivateKeyPath ..\data\update-signing-key.pem
+```
+
+`scripts/update-manifest.ps1` reads `dist/package-manifest.json`, selects one
+package per RID (installer, AppImage, DMG or portable archive), writes
+`dist/update-manifest.json` and signs both the manifest and each package row:
+
+```powershell
+pwsh -File scripts/update-manifest.ps1 -Dist dist -Tag v0.7.0 `
+  -Repository purelogiccode/XGrid -SigningKeyBase64 $env:XGRID_UPDATE_SIGNING_KEY
+pwsh -File scripts/package-verify.ps1 -Dist dist
+xgrid update verify --manifest dist/update-manifest.json `
+  --signature dist/update-manifest.json.sig
+```
+
+The release workflow runs the manifest step after the package gate passes and
+re-runs `package-verify.ps1`, so the manifest, signatures and packages are
+uploaded together. If `XGRID_UPDATE_SIGNING_KEY` is absent, the workflow emits a
+warning and publishes no manifest; clients then use the read-only GitHub release
+fallback and cannot apply an automatic update from a signed manifest.
+
+Key rotation: generate a new key, embed the new public key in a release, ship
+that build, and only then start signing manifests with the new private key.
+Keep the old public key in the verifier until the last release signed with the
+old key is outside the supported `minimumVersion` window. The update state
+records a rejected manifest hash; a rotated key therefore requires a new
+manifest (not a retry of the rejected bytes).
+
+See [Updating XGrid](../getting-started/updating.md) for the client behavior.
+
 ## Related pages
 
 - [Building from source](building.md)

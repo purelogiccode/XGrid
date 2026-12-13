@@ -35,6 +35,16 @@ public partial class UpdatePromptWindow : Window
         Close(false);
     }
 
+    private void OnSkip(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is UpdatePromptViewModel viewModel)
+        {
+            viewModel.SkipVersionCommand.Execute(null);
+        }
+
+        Close(false);
+    }
+
     private void OnOpenDownload(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not UpdatePromptViewModel { DownloadedPath: { Length: > 0 } path } viewModel)

@@ -134,6 +134,58 @@ try {
         }
     }
 
+    # --- signed update manifest (optional in a local tree) -------------------
+    $updateManifestPath = Join-Path $distPath 'update-manifest.json'
+    if (Test-Path $updateManifestPath) {
+        Write-Host 'UPDATE MANIFEST'
+        $updateManifest = Get-Content $updateManifestPath -Raw | ConvertFrom-Json
+        $updateSignaturePath = $updateManifestPath + '.sig'
+        if (-not (Test-Path $updateSignaturePath)) {
+            Fail 'update-manifest.json has no .sig file'
+        }
+        elseif ([string]::IsNullOrWhiteSpace((Get-Content $updateSignaturePath -Raw))) {
+            Fail 'update-manifest.json.sig is empty'
+        }
+        if ([int]$updateManifest.schema -ne 1) {
+            Fail "update-manifest.json schema is $($updateManifest.schema), expected 1"
+        }
+        if ([string]$updateManifest.version -ne $Version) {
+            Fail "update-manifest.json version '$($updateManifest.version)' does not match '$Version'"
+        }
+        if ($updateManifest.channel -notin @('stable', 'beta')) {
+            Fail "update-manifest.json channel '$($updateManifest.channel)' is not stable or beta"
+        }
+        $assetRids = @($updateManifest.assets | ForEach-Object { [string]$_.rid })
+        foreach ($rid in $Rids) {
+            if ($assetRids -contains $rid) { continue }
+            Fail "update-manifest.json has no package for $rid"
+        }
+        foreach ($asset in @($updateManifest.assets)) {
+            $rid = [string]$asset.rid
+            if ([string]$asset.url -notmatch '^https://') {
+                Fail "update-manifest.json $rid URL is not HTTPS"
+            }
+            if ([string]::IsNullOrWhiteSpace([string]$asset.sha256) -or ([string]$asset.sha256).Length -ne 64) {
+                Fail "update-manifest.json $rid SHA-256 is not valid"
+            }
+            if ([string]::IsNullOrWhiteSpace([string]$asset.signature)) {
+                Fail "update-manifest.json $rid has no package signature"
+            }
+            $file = Split-Path ([uri]$asset.url).AbsolutePath -Leaf
+            $filePath = Join-Path $distPath $file
+            if (Test-Path $filePath) {
+                $bytes = (Get-Item $filePath).Length
+                if ([long]$asset.size -ne $bytes) {
+                    Fail "update-manifest.json $rid size $($asset.size) does not match $file ($bytes)"
+                }
+                $hash = (Get-FileHash $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ([string]$asset.sha256 -ne $hash) {
+                    Fail "update-manifest.json $rid SHA-256 does not match $file"
+                }
+            }
+        }
+    }
+
     # --- license inputs -------------------------------------------------------
     Write-Host 'LICENSE INPUTS'
     $copyingPath = Join-Path $repo 'COPYING'

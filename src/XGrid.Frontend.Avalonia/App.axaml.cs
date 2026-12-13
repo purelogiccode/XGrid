@@ -83,7 +83,7 @@ public class App : Application
 
                 // The window is shown before the network work starts, so statistics
                 // and the update check never delay the first frame.
-                window.Opened += async (_, _) => await StartupTasks.RunAsync(window);
+                window.Opened += async (_, _) => await StartupTasks.RunAsync(window, viewModel);
 
                 if (Fullscreen)
                 {
