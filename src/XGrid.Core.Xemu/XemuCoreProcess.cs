@@ -419,8 +419,30 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         }
     }
 
-    /// <summary>Gets the core process id, or 0 when it was never started.</summary>
-    public int ProcessId => _process?.Id ?? 0;
+    /// <summary>Gets the core process id, or 0 when it was never started or has exited.</summary>
+    public int ProcessId
+    {
+        get
+        {
+            Process? process = _process;
+            if (process is null)
+            {
+                return 0;
+            }
+
+            try
+            {
+                return process.Id;
+            }
+            catch (InvalidOperationException exception)
+            {
+                // Process.Id throws after the child has exited and the handle
+                // has been released. A close request can race that exit.
+                Log.Debug(exception, "The core process id is not available");
+                return 0;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the core's save-state controls. The requests travel over the local
@@ -748,6 +770,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// </summary>
     public void RequestClose()
     {
+        if (!IsRunning)
+        {
+            return;
+        }
+
         if (OperatingSystem.IsWindows() && XemuHostWindow.IsSupported)
         {
             // A headless launch hides its window, so the cached handle may be

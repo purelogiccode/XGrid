@@ -37,6 +37,22 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void ProcessId_IsZeroBeforeStart()
+    {
+        using var core = new XemuCoreProcess(new XemuLaunchSettings { WorkingDirectory = _root });
+
+        Assert.Equal(0, core.ProcessId);
+    }
+
+    [Fact]
+    public void RequestClose_BeforeStart_DoesNotThrow()
+    {
+        using var core = new XemuCoreProcess(new XemuLaunchSettings { WorkingDirectory = _root });
+
+        core.RequestClose();
+    }
+
+    [Fact]
     public void BuildExtraArguments_MapsTheAudioBackend()
     {
         Assert.Equal(
