@@ -102,7 +102,7 @@ GLint Fbo::vp[4];
 GLint Fbo::original_fbo;
 bool Fbo::blend;
 
-void DeleteDecalShader(DecalShader *s)
+static void DeleteDecalShader(DecalShader *s)
 {
     if (s == NULL) {
         return;
@@ -1090,7 +1090,7 @@ static void OverlayUniforms(DecalShader *s, bool enabled,
     }
 }
 
-void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
+static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
 {
     if (g_framebuffer_shader == NULL) {
         return;
@@ -1278,7 +1278,7 @@ static float GetDisplayAspectRatio(int width, int height)
     }
 }
 
-void RenderFramebuffer(GLint tex, int width, int height, bool flip)
+static void RenderFramebuffer(GLint tex, int width, int height, bool flip)
 {
     int tw, th;
     float scale[2];

@@ -1,0 +1,44 @@
+diff --git a/core/ui/xemu-present.cc b/core/ui/xemu-present.cc
+index a40a788d..8fc0cd30 100644
+--- a/core/ui/xemu-present.cc
++++ b/core/ui/xemu-present.cc
+@@ -102,7 +102,7 @@ GLint Fbo::vp[4];
+ GLint Fbo::original_fbo;
+ bool Fbo::blend;
+ 
+-void DeleteDecalShader(DecalShader *s)
++static void DeleteDecalShader(DecalShader *s)
+ {
+     if (s == NULL) {
+         return;
+@@ -1090,7 +1090,7 @@ static void OverlayUniforms(DecalShader *s, bool enabled,
+     }
+ }
+ 
+-void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
++static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
+ {
+     if (g_framebuffer_shader == NULL) {
+         return;
+@@ -1278,7 +1278,7 @@ static float GetDisplayAspectRatio(int width, int height)
+     }
+ }
+ 
+-void RenderFramebuffer(GLint tex, int width, int height, bool flip)
++static void RenderFramebuffer(GLint tex, int width, int height, bool flip)
+ {
+     int tw, th;
+     float scale[2];
+diff --git a/core/ui/xemu.c b/core/ui/xemu.c
+index 0c0f59a5..7813565e 100644
+--- a/core/ui/xemu.c
++++ b/core/ui/xemu.c
+@@ -1203,6 +1203,8 @@ static void update_fps(void)
+     last_update = now;
+     avg = update_avg(avg, ms, 0.5);
+     fps = 1000.0/avg;
++    /* DPRINTF is compiled out in release builds; keep the metric used. */
++    (void)fps;
+ }
+ 
+ static void process_vblank(struct xemu_console *scon)

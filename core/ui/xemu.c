@@ -1203,6 +1203,8 @@ static void update_fps(void)
     last_update = now;
     avg = update_avg(avg, ms, 0.5);
     fps = 1000.0/avg;
+    /* DPRINTF is compiled out in release builds; keep the metric used. */
+    (void)fps;
 }
 
 static void process_vblank(struct xemu_console *scon)
