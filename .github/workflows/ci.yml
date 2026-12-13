@@ -796,6 +796,16 @@ jobs:
           -Scene "4x4 Evo 2 (USA) title@28000"
           -Crop "0,0,1,0.72"
 
+      - name: Upload the frame captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frame-parity-captures
+          path: |
+            wt-data/frame-parity/*.png
+            wt-data/frame-parity/*.json
+          if-no-files-found: ignore
+
       - name: Compare a still 3D sample
         if: vars.XGRID_RENDER_PARITY_DISC != ''
         shell: pwsh
