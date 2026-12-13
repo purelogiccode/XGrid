@@ -2472,6 +2472,89 @@ static bool ensure_readback_slot(ReadbackSlot *slot, VkDeviceSize size)
     return true;
 }
 
+/*
+ * The renderer's display image is the guest picture before the DAC palette
+ * and the user colour adjustments, exactly like the GL surface texture. The
+ * presenter applies both in its fragment shader; a readback used by a
+ * screenshot, recording or the display sink must apply the same transform on
+ * the CPU or it would capture a darker picture than the window shows.
+ */
+void apply_present_color(uint8_t *pixels, size_t count)
+{
+    const uint8_t *palette = nv2a_get_dac_palette();
+    int brightness = 0;
+    int contrast = 0;
+    int saturation = 0;
+    int gamma = 100;
+
+    xgrid_present_color(&brightness, &contrast, &saturation, &gamma);
+
+    if (brightness == 0 && contrast == 0 && saturation == 0 && gamma == 100) {
+        uint8_t lut[3][256];
+        bool identity = true;
+
+        for (int i = 0; i < 256; i++) {
+            for (int ch = 0; ch < 3; ch++) {
+                uint8_t value =
+                    palette != nullptr ? palette[i * 3 + ch] : (uint8_t)i;
+                lut[ch][i] = value;
+                identity = identity && value == i;
+            }
+        }
+        if (identity) {
+            return;
+        }
+
+        for (size_t i = 0; i < count; i++) {
+            pixels[i * 4 + 0] = lut[0][pixels[i * 4 + 0]];
+            pixels[i * 4 + 1] = lut[1][pixels[i * 4 + 1]];
+            pixels[i * 4 + 2] = lut[2][pixels[i * 4 + 2]];
+        }
+        return;
+    }
+
+    const float adjust_brightness = brightness / 100.0f;
+    const float adjust_contrast = 1.0f + contrast / 100.0f;
+    const float adjust_saturation = 1.0f + saturation / 100.0f;
+    const float display_gamma = std::max(gamma / 100.0f, 0.01f);
+
+    /*
+     * The palette, gamma, contrast and brightness steps are per-channel, so
+     * fold them into one LUT. Only the saturation blend remains per pixel;
+     * this keeps a non-default colour setting off the pow() path on every
+     * display-sink frame.
+     */
+    float lut[3][256];
+    for (int i = 0; i < 256; i++) {
+        for (int ch = 0; ch < 3; ch++) {
+            float value =
+                palette != nullptr ? palette[i * 3 + ch] / 255.0f
+                                   : i / 255.0f;
+            value = std::pow(std::max(value, 0.0f), 1.0f / display_gamma);
+            lut[ch][i] =
+                (value - 0.5f) * adjust_contrast + 0.5f + adjust_brightness;
+        }
+    }
+
+    for (size_t i = 0; i < count; i++) {
+        float r = lut[0][pixels[i * 4 + 0]];
+        float g = lut[1][pixels[i * 4 + 1]];
+        float b = lut[2][pixels[i * 4 + 2]];
+
+        float luma = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+        r = luma + (r - luma) * adjust_saturation;
+        g = luma + (g - luma) * adjust_saturation;
+        b = luma + (b - luma) * adjust_saturation;
+
+        pixels[i * 4 + 0] =
+            (uint8_t)std::lround(std::clamp(r, 0.0f, 1.0f) * 255.0f);
+        pixels[i * 4 + 1] =
+            (uint8_t)std::lround(std::clamp(g, 0.0f, 1.0f) * 255.0f);
+        pixels[i * 4 + 2] =
+            (uint8_t)std::lround(std::clamp(b, 0.0f, 1.0f) * 255.0f);
+    }
+}
+
 bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
                          std::vector<uint8_t> &pixels, uint32_t *width,
                          uint32_t *height)
@@ -2607,6 +2690,9 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
                 memcpy(bottom, row.data(), stride);
             }
         }
+
+        apply_present_color(pixels.data(),
+                            (size_t)frame->width * frame->height);
 
         if (width != nullptr) {
             *width = frame->width;
