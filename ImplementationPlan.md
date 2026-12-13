@@ -726,6 +726,8 @@ per-user Windows installers and the Apple Silicon DMG.
 - [ ] Bundle the Homebrew runtime dylibs in the macOS portable archive
       (`stage-release-bundle.sh`); the DMG path already runs `dylibbundler`, the
       portable archive does not.
+- [ ] Add the signed automatic-update pipeline: manifest, verification,
+      staged install, rollback and the shell/CLI settings (§4.9).
 
 ### 4.2 Validation and compatibility
 
@@ -985,6 +987,85 @@ portability gaps and the deterministic parity scene pass.
 - [x] Encode worker (software H.264/JPEG) (§3.7); hardware H.264/AV1 remains.
 - [x] HDR-to-SDR captures: the capture path reads the SDR display image
       before the HDR encode; an HDR-tagged capture remains a later option.
+
+### 4.9 Automatic updates
+
+The current `GitHubUpdateChecker` checks the latest release, reports a new
+version and offers an explicit Download action that verifies the published
+SHA-256. It never installs silently. Automatic updates extend that flow without
+weakening it: the check and download can run in the background, but the install
+is staged, verified and applied with a clear restart/rollback path.
+
+**Status:** `[ ]` not started. Windows signing and macOS notarization (§4.1 H2)
+are prerequisites for an automatically applied Windows/macOS update; Linux and
+portable builds can use the signed manifest first.
+
+**Design.**
+
+1. [ ] Publish a signed update manifest per release:
+       `schema`, `channel` (`stable`/`beta`), `version`, `releaseNotesUrl`,
+       `publishedUtc`, `minimumVersion`, and one entry per RID with `url`,
+       `size`, `sha256`, `installerKind` and `signature`. Sign the manifest with
+       an offline release key (ECDSA P-256 or Ed25519); embed only the public
+       key in the app. A detached signature over the manifest plus the per-file
+       SHA-256 is mandatory.
+2. [ ] Extend the updater service: periodic check (default once per day, not on
+       every launch), manual **Check now**, channel selection, skip-this-version,
+       release-notes link and a persisted last-check/result state. Respect
+       metered/offline networks; never retry a manifest that failed signature
+       verification.
+3. [ ] Download to a temporary file with bounded retry and progress, verify
+       size, SHA-256 and signature before use, and delete a failed download.
+       Never execute a downloaded installer or archive from the download folder.
+4. [ ] Stage the update and apply it atomically:
+       - **Windows per-user installer:** download, verify, then launch the
+         installer with the documented silent/close-app flags after the shell
+         and core have exited; keep the previous version for rollback.
+       - **macOS DMG:** verify the app's code signature and the manifest, mount
+         read-only, replace the `.app` atomically through a privileged helper or
+         the user's Applications folder, and preserve `~/Library` data. Do not
+         update an ad-hoc-signed build automatically; require notarization.
+       - **Linux AppImage:** embed zsync/update information and use an AppImage
+         updater, or replace the AppImage file atomically while preserving the
+         previous one. `tar.gz`/portable builds update only with consent and
+         only when the install directory is writable.
+       - **Development/portable run:** never self-update a git checkout or a
+         read-only directory; direct the user to the release page.
+5. [ ] Preserve user data outside the install tree: settings, library state,
+       save states, memory cards, caches, logs and crash reports. A failed or
+       interrupted update must leave the previous version runnable.
+6. [ ] Add rollback and safe mode: keep one previous version, record the update
+       result, and revert automatically when the new version fails its startup
+       handshake or crashes twice before the first successful launch. The
+       update must not run while a game, recording or save-state write is in
+       flight.
+7. [ ] Surface it in Settings → Updates and the About page: current version,
+       channel, last check, available version, download progress, **Install on
+       restart** / **Install now**, **Skip this version**, release notes and a
+       clear failure reason. The default is automatic check and download;
+       installation still asks for consent unless the user explicitly enables
+       **Install updates automatically**. The shell never updates the core
+       separately from the shell bundle.
+8. [ ] Add the CLI surface: `XGrid.Cli update check`, `download`, `verify` and
+       `apply --restart` with the same manifest/signature rules, for headless
+       and scripted installs.
+9. [ ] Publish the manifest and signatures from `release.yml` after all package
+       artifacts pass verification; attest the manifest as a build artifact.
+       Add a release gate that installs the previous release, applies the new
+       one and verifies the version, settings and a save state survive.
+10. [ ] Test: bad/missing signature, wrong SHA-256, downgrade/rollback guard,
+        interrupted download, full disk, read-only install, running game,
+        update during recording/save, two consecutive failed starts, offline
+        and metered networks, and channel switching. Document the trust model,
+        key rotation and recovery in `docs/getting-started/updating.md` and the
+        security page.
+
+**Acceptance.** A fresh install on each supported RID can move from N-1 to N
+with one check, one verified download and one explicit or configured restart;
+an invalid signature/hash or downgrade is refused; a failed update leaves the
+previous version and all user data intact; the same manifest drives the shell
+and CLI; and the release workflow publishes the manifest and signatures
+atomically with the packages.
 
 ## 5. Core enhancement backlog
 
