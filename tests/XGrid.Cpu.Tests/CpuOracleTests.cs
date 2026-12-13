@@ -28,7 +28,7 @@ public sealed class CpuOracleTests
 
     internal static readonly byte[] FxsaveSentinel = CreateSentinel();
 
-    [Fact]
+    [X64Fact]
     public void InstructionCorpus_MatchesIndependentOracle()
     {
         string root = FindCorpusDirectory();

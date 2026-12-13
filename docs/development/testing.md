@@ -24,6 +24,10 @@ condition.
 | `XGrid.XboxFs.Tests` | FATX and XDVDFS readers, including oversized entries and truncated images. |
 | `XGrid.Integration.Tests` | Machine boot, discs, EEPROM, snapshots and network integration. |
 
+The `XGrid.Cpu.Tests` oracle corpus records x64 host FXSAVE state, so it runs
+on x64 only; the other decoder, interpreter, FPU/SSE and JIT tests run on every
+architecture. The raw-emitter differentials run on Windows x64 only.
+
 ## Commands
 
 ```powershell

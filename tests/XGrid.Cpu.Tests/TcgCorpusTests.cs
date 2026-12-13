@@ -18,7 +18,7 @@ namespace XGrid.Cpu.Tests;
 /// </summary>
 public sealed class TcgCorpusTests(ITestOutputHelper output)
 {
-    [Fact]
+    [X64Fact]
     public void InstructionCorpus_RunsThroughTheTcgEngine()
     {
         string root = CpuOracleTests.FindCorpusDirectory();

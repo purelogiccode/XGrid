@@ -773,7 +773,10 @@ when `XGRID_RENDER_PARITY_DISC` points at a still sample.
 `linux-x64`, `osx-arm64`); a later run fails if either renderer changes, even
 when both change together. Use `-SkipAnchors` on a different GPU or host and
 record a host-specific anchor with a `-Scene` suffix. The Windows anchor is
-recorded; the Linux and macOS entries are the remaining B12 gate.
+recorded; the Linux and macOS entries are the remaining B12 gate. The rented
+Apple Silicon host exposes `Apple Software Renderer` for OpenGL, so its OpenGL
+capture is black; its Vulkan capture is within 0.01 mean and 0.02% changed of
+the Windows GL anchor, but a real Mac GPU is needed for the GL/Vulkan pair.
 
 The still gate also exercises the region-aware surface-to-texture copy and the
 register-group draw-state cache; the 4x4 Evo 2 frame-600 OpenGL capture still
