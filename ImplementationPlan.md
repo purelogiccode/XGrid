@@ -197,6 +197,10 @@ recorded here so the remaining work is not confused with them.
       instructions: the interpreter now implements `EXTRACT`, `EXTRACTU`,
       `INSERT`, `CLB` and `BSCC`, and unmapped X/Y accesses are ignored instead
       of aborting (0157).
+- [x] Windows ARM64 CLANGARM64 core build: include `<cmath>` for
+      `std::lround` (0165), and disable address-space randomization for the
+      TSan manifest probe so the nightly sanitizer job can write
+      `xgrid-core.json`.
 
 ## 2. Architecture checkpoints
 
