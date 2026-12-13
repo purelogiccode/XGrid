@@ -260,6 +260,86 @@ function Get-CropPixelHash([string]$path, [double[]]$fractions) {
     }
 }
 
+# Measures the same crop without Python.
+function Get-CropDiff([string]$first, [string]$second, [double[]]$fractions) {
+    Add-Type -AssemblyName System.Drawing
+    $a = [System.Drawing.Bitmap]::new($first)
+    $b = [System.Drawing.Bitmap]::new($second)
+    try {
+        if ($a.Width -ne $b.Width -or $a.Height -ne $b.Height) {
+            return 'size mismatch'
+        }
+
+        $left = [int][Math]::Floor($a.Width * $fractions[0])
+        $top = [int][Math]::Floor($a.Height * $fractions[1])
+        $right = [int][Math]::Floor($a.Width * $fractions[2])
+        $bottom = [int][Math]::Floor($a.Height * $fractions[3])
+        $width = $right - $left
+        $height = $bottom - $top
+        if ($width -le 0 -or $height -le 0) {
+            return 'empty crop'
+        }
+
+        $rectA = [System.Drawing.Rectangle]::new(0, 0, $a.Width, $a.Height)
+        $rectB = [System.Drawing.Rectangle]::new(0, 0, $b.Width, $b.Height)
+        $dataA = $a.LockBits(
+            $rectA, [System.Drawing.Imaging.ImageLockMode]::ReadOnly,
+            [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $dataB = $b.LockBits(
+            $rectB, [System.Drawing.Imaging.ImageLockMode]::ReadOnly,
+            [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        try {
+            $rowBytes = $width * 3
+            $rowA = [byte[]]::new($rowBytes)
+            $rowB = [byte[]]::new($rowBytes)
+            [long]$sumR = 0
+            [long]$sumG = 0
+            [long]$sumB = 0
+            [long]$changed = 0
+            [int]$peak = 0
+            $total = [long]$width * $height
+            for ($y = 0; $y -lt $height; $y++) {
+                $offsetA = [IntPtr]::Add(
+                    $dataA.Scan0, (($top + $y) * $dataA.Stride) + ($left * 3))
+                $offsetB = [IntPtr]::Add(
+                    $dataB.Scan0, (($top + $y) * $dataB.Stride) + ($left * 3))
+                [System.Runtime.InteropServices.Marshal]::Copy(
+                    $offsetA, $rowA, 0, $rowBytes)
+                [System.Runtime.InteropServices.Marshal]::Copy(
+                    $offsetB, $rowB, 0, $rowBytes)
+                for ($x = 0; $x -lt $rowBytes; $x += 3) {
+                    $dbv = [Math]::Abs([int]$rowA[$x] - [int]$rowB[$x])
+                    $dgv = [Math]::Abs([int]$rowA[$x + 1] - [int]$rowB[$x + 1])
+                    $drv = [Math]::Abs([int]$rowA[$x + 2] - [int]$rowB[$x + 2])
+                    $sumB += $dbv
+                    $sumG += $dgv
+                    $sumR += $drv
+                    $value = [Math]::Max($drv, [Math]::Max($dgv, $dbv))
+                    if ($value -gt $peak) {
+                        $peak = $value
+                    }
+                    if ($value -gt 2) {
+                        $changed++
+                    }
+                }
+            }
+        }
+        finally {
+            $a.UnlockBits($dataA)
+            $b.UnlockBits($dataB)
+        }
+    }
+    finally {
+        $a.Dispose()
+        $b.Dispose()
+    }
+
+    return [string]::Format(
+        [System.Globalization.CultureInfo]::InvariantCulture,
+        'dmean=({0:F2},{1:F2},{2:F2}) peak={3} changed={4:F2}%',
+        $sumR / $total, $sumG / $total, $sumB / $total, $peak,
+        $changed * 100.0 / $total)
+}
 
 function Copy-Hdd([string]$name) {
     $target = Join-Path $work $name
@@ -391,16 +471,27 @@ else {
     }
 
     Write-Output 'screenshots are not byte-identical; measuring the picture diff:'
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        Write-Output 'RESULT: FAIL (screenshots differ and Python/Pillow is unavailable for the tolerance check)'
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        $diffArguments = @($glPng, $vkPng)
+        if ($cropActive) {
+            $diffArguments += @('--crop', $Crop)
+        }
+        $diffLines = & python (Join-Path $root 'scripts/frame-diff.py') @diffArguments 2>&1
+    }
+    elseif ($cropActive) {
+        try {
+            $diffLines = @(Get-CropDiff $glPng $vkPng $cropValues)
+        }
+        catch {
+            Write-Output "RESULT: FAIL (could not measure the cropped picture: $($_.Exception.Message))"
+            exit 1
+        }
+    }
+    else {
+        Write-Output 'RESULT: FAIL (screenshots differ and no picture-diff tool is available)'
         exit 1
     }
 
-    $diffArguments = @($glPng, $vkPng)
-    if ($cropActive) {
-        $diffArguments += @('--crop', $Crop)
-    }
-    $diffLines = & python (Join-Path $root 'scripts/frame-diff.py') @diffArguments 2>&1
     $diffLines | ForEach-Object { Write-Output $_ }
     $diffLine = $diffLines | Select-String -Pattern '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%' |
         Select-Object -Last 1
