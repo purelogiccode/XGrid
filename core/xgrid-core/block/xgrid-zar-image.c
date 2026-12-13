@@ -730,10 +730,17 @@ static uint32_t zar_iso_count_files(const XGridZarIsoNode *node)
     return count;
 }
 
-static void zar_iso_collect_extents(XGridZarIsoNode *node,
-                                    XGridZarExtent **cursor)
+static bool zar_iso_collect_extents(XGridZarIsoNode *node,
+                                    XGridZarExtent **cursor,
+                                    XGridZarExtent *end)
 {
-    XGridZarExtent *extent = (*cursor)++;
+    XGridZarExtent *extent;
+
+    if (*cursor >= end) {
+        return false;
+    }
+
+    extent = (*cursor)++;
 
     extent->offset = (uint64_t)node->data_sector * XGRIDZAR_ISO_SECTOR;
     extent->length = (uint64_t)node->table_sectors * XGRIDZAR_ISO_SECTOR;
@@ -743,8 +750,13 @@ static void zar_iso_collect_extents(XGridZarIsoNode *node,
     for (uint32_t i = 0; i < node->child_count; i++) {
         XGridZarIsoNode *child = node->children[i];
         if (child->is_dir) {
-            zar_iso_collect_extents(child, cursor);
+            if (!zar_iso_collect_extents(child, cursor, end)) {
+                return false;
+            }
         } else if (child->file_size > 0) {
+            if (*cursor >= end) {
+                return false;
+            }
             extent = (*cursor)++;
             extent->offset = (uint64_t)child->data_sector * XGRIDZAR_ISO_SECTOR;
             extent->length = (uint64_t)zar_iso_sectors(child->file_size) *
@@ -753,6 +765,8 @@ static void zar_iso_collect_extents(XGridZarIsoNode *node,
             extent->file = child;
         }
     }
+
+    return true;
 }
 
 static int zar_iso_extent_compare(const void *left, const void *right)
@@ -898,7 +912,12 @@ static bool zar_iso_build(XGridZarImage *s, Error **errp)
     s->iso_extents[0].memory = descriptor;
 
     cursor = &s->iso_extents[1];
-    zar_iso_collect_extents(root, &cursor);
+    if (!zar_iso_collect_extents(root, &cursor,
+                                 &s->iso_extents[s->iso_extent_count])) {
+        error_setg(errp, "xgridzar: the file tree changed while laying out "
+                         "the synthesized image");
+        return false;
+    }
     qsort(s->iso_extents, s->iso_extent_count, sizeof(XGridZarExtent),
           zar_iso_extent_compare);
 

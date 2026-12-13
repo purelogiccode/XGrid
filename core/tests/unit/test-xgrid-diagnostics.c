@@ -104,10 +104,31 @@ static void test_snapshot_prefers_json_crash_report(void)
     g_free(directory);
 }
 
+static void test_snapshot_handles_null_strings(void)
+{
+    char *json;
+
+    xgrid_event_init();
+    xgrid_diagnostics_set_renderer(NULL);
+    xgrid_diagnostics_set_graphics(NULL, NULL, NULL, NULL);
+
+    json = xgrid_diagnostics_to_json(NULL);
+
+    g_assert_nonnull(json);
+    g_assert_nonnull(strstr(json, "\"renderer\":\"\""));
+    g_assert_nonnull(strstr(json, "\"backend\":\"\""));
+    g_assert_nonnull(strstr(json, "\"vendor\":\"\""));
+    g_assert_nonnull(strstr(json, "\"device\":\"\""));
+    g_assert_nonnull(strstr(json, "\"version\":\"\"}"));
+
+    g_free(json);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/xgrid/diagnostics/snapshot", test_snapshot_contains_identity_and_renderer);
     g_test_add_func("/xgrid/diagnostics/crash-report", test_snapshot_prefers_json_crash_report);
+    g_test_add_func("/xgrid/diagnostics/null-strings", test_snapshot_handles_null_strings);
     return g_test_run();
 }

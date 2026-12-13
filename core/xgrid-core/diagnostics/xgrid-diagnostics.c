@@ -48,9 +48,14 @@ void xgrid_diagnostics_set_graphics(const char *backend, const char *vendor,
 
 static void append_json_string(GString *out, const char *text)
 {
-    const unsigned char *p = (const unsigned char *)(text != NULL ? text : "");
+    const unsigned char *p = (const unsigned char *)text;
 
     g_string_append_c(out, '"');
+    if (p == NULL) {
+        g_string_append_c(out, '"');
+        return;
+    }
+
     for (; *p != '\0'; p++) {
         switch (*p) {
         case '"':
