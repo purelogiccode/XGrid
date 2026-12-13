@@ -14,7 +14,10 @@
 # A frame-limited run is capped by -TimeoutSeconds (default 600) so a scene
 # that never flips fails instead of hanging forever.
 # Tighten -MaxMeanDifference, -MaxPeakDifference or -MaxChangedPercent when a
-# scene needs a stricter comparison than the defaults.
+# scene needs a stricter comparison than the defaults. When the two guest frame
+# counters differ and the PNGs are not byte-identical, the scene moved between
+# the captures; the check fails and asks for a still point instead of recording
+# an animated frame as an anchor.
 #
 # Usage (from the repository root, after a Release build and a native core):
 #   pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
@@ -250,8 +253,9 @@ if ($glHash -eq $vkHash) {
 }
 else {
     if (($null -ne $glGuest) -and ($null -ne $vkGuest) -and
-        ([math]::Abs([long]$glGuest - [long]$vkGuest) -gt 1)) {
-        Write-Output 'note: the guest frame counters differ; choose a still scene or a larger guest-frame limit'
+        ([long]$glGuest -ne [long]$vkGuest)) {
+        Write-Output "RESULT: FAIL (the guest frame counters differ: GL=$glGuest VK=$vkGuest; the scene moved between captures, so choose a still point)"
+        exit 1
     }
 
     Write-Output 'screenshots are not byte-identical; measuring the picture diff:'

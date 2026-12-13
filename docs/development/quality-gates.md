@@ -653,30 +653,32 @@ flips cannot hang the gate. It needs firmware, an HDD image and the game media:
 pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
 ```
 
-The recorded deterministic scene is **4x4 Evo 2 (USA)** at guest frame **600**
-(the loading screen): the GL and Vulkan captures are byte-identical on the
-reference host. On a different GPU/host use `-SkipAnchors`; a persistent
-Vulkan-only difference on the same host is a renderer finding, not an anchor
-problem. The HomePC RTX 4070 host currently shows that finding (GL matches the
-anchor, Vulkan varies dark/black), so the 4x4 parity scene remains open there
-while the xgu 2D scene passes. Record a
+The historical **4x4 Evo 2 (USA)** scene at guest frame **600** is not a valid
+parity anchor: it sits inside the title transition, and the title keeps moving
+after it. The Vulkan capture at the stable title point reproduces the recorded
+`34DB7C52...` picture exactly, while the OpenGL title continues to animate, so
+the gate would compare different animation frames rather than renderers. The
+scene stays disabled until a genuinely still 4x4 point is recorded. The still
+xgu sample is the active 3D gate. Record a
 new scene with `-UpdateAnchors`; the script writes the per-backend SHA-256 to
 `scripts/frame-parity-anchors.json`. A later run of the same scene and platform
 then fails if either renderer's picture changed, even when both backends change
 together:
 
 ```powershell
-pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Samples\XBOXReady\4x4 Evo 2 (USA).iso' -GuestFrames 600 -UpdateAnchors
-pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Samples\XBOXReady\4x4 Evo 2 (USA).iso' -GuestFrames 600
+pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600 -UpdateAnchors
+pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
 ```
 
 Anchors are keyed by scene and platform (`win-x64`, `linux-x64`, `osx-arm64`)
 and are recorded on the reference GPU. On a different GPU run with
 `-SkipAnchors` or record a host-specific anchor with a `-Scene` suffix. The
 dashboard is not a deterministic scene: it displays the host clock. Animated
-boot frames are timing-dependent, so use a still point; the recorded scene is
-the 4x4 Evo 2 loading screen. `-Keep` keeps the run folders and screenshots;
-`-ReuseExisting` re-checks existing captures without booting the core again.
+boot frames are timing-dependent, so use a still point. The check fails when
+the two guest counters differ and the PNGs differ; that catches a scene that
+moved between the captures instead of recording it as an anchor. `-Keep` keeps
+the run folders and screenshots; `-ReuseExisting` re-checks existing captures
+without booting the core again.
 
 The script copies the HDD image twice so the two runs do not share save data.
 Use `-Keep` to inspect the run folders and screenshots, or tighten
@@ -690,9 +692,9 @@ EEPROM), `XGRID_FRAME_PARITY_HDD` and `XGRID_FRAME_PARITY_DISC`; the job is
 skipped while any of them is unset. It builds the frontend, downloads the x64
 core artifact, and runs the check with `-Scene '4x4 Evo 2 (USA)@600'
 -GuestFrames 600`. The job uses the Windows x64 runner with the `gpu` label.
-The 4x4 scene is additionally gated by `XGRID_FRAME_PARITY_SCENE_ENABLED` while
-its Vulkan capture is dark; the still-sample `native-render-parity` job is the
-active Vulkan gate. Hosted CI runners have no media or GPU; anchors for
+The 4x4 scene stays behind `XGRID_FRAME_PARITY_SCENE_ENABLED` because the title
+is animated; the still-sample `native-render-parity` job is the active Vulkan
+gate. Enable the 4x4 job after recording a static 4x4 state and its anchor. Hosted CI runners have no media or GPU; anchors for
 `linux-x64` and `osx-arm64` are recorded on those reference hosts with
 `-UpdateAnchors`. The macOS Vulkan 3D path is validated with the still xgu
 sample and Smashing Drive; B11 is closed, and the remaining gate is the
@@ -786,11 +788,15 @@ capture is black; its Vulkan capture is within 0.01 mean and 0.02% changed of
 the Windows GL anchor, but a real Mac GPU is needed for the GL/Vulkan pair.
 The presenter now waits for the device before replacing an out-of-date
 swapchain; the still-scene gate is byte-identical again. The 4x4 frame-600
-scene still renders dark on Vulkan and remains the open parity finding.
+capture is a title transition, not a renderer difference: the Vulkan frame at
+the stable title point reproduces the recorded `34DB7C52...` picture, while the
+OpenGL title continues to move. The frame gate now rejects a scene whose guest
+counters differ and whose pictures differ, so an animated frame cannot be
+recorded as a still anchor.
 
 The still gate also exercises the region-aware surface-to-texture copy and the
 register-group draw-state cache; the 4x4 Evo 2 frame-600 OpenGL capture still
-matches its recorded anchor (`34DB7C52...`).
+matches its historical anchor (`34DB7C52...`).
 
 `scripts/crash-report-check.ps1` proves the crash-report path. It starts the
 core with `XGRID_CRASH_TEST=1`, which faults before the machine starts, so it

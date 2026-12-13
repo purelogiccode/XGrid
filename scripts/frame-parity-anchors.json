@@ -17,7 +17,8 @@
         "maxPeakDifference": 2,
         "maxChangedPercent": 0.5
       },
-      "recordedUtc": "2026-12-04T18:27:13Z"
+      "recordedUtc": "2026-12-04T18:27:13Z",
+      "note": "Historical title-frame reference; the 4x4 title moves after this point, so the scene is not a stable parity anchor and the gate stays disabled."
     }
   ]
 }

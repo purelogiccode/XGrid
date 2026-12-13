@@ -242,18 +242,20 @@ Open checkpoints:
   Wayland. macOS presents VGA/2D through MoltenVK and now renders the still
   3D sample and Smashing Drive (USA) on macOS 26.6.2 with MoltenVK 1.4.2, so
   **B11 is closed**. The fixed GL/Vulkan scene is byte-identical on the
-  reference Windows host; Linux and macOS anchors remain (B12). A 4x4 Evo 2
-  @600 guest-frame capture on the HomePC RTX 4070 host matches the GL anchor
-  but the Vulkan capture is consistently dark and needs a dedicated
-  screenshot/display-image handoff investigation; the xgu 2D/3D sample stays
+  reference Windows host; Linux and macOS anchors remain (B12). The 4x4 Evo 2
+  title is animated: the recorded @600 anchor is a transition frame, and the
+  Vulkan capture at the stable title point reproduces the recorded
+  `34DB7C52...` picture exactly while the OpenGL title continues to move. The
+  capture path is correct; the frame gate now rejects a scene whose guest
+  counters differ and whose pictures differ, and the 4x4 gate stays disabled
+  until a genuinely still 4x4 state is recorded. The xgu 2D/3D sample stays
   byte-identical. With a visible Vulkan swapchain, the same host can return
   `VK_ERROR_DEVICE_LOST` when the xgu sample reconfigures its display; the HDR
   presentation check captures before that point. The CI still-sample job hit
   the same device loss on the current core; the presenter now waits for the
   device before destroying an out-of-date swapchain and the still gate is
-  byte-identical again. The 4x4 frame-600 Vulkan capture still renders dark;
-  B4/B5 stay open until that picture matches and Vulkan default remains
-  blocked.
+  byte-identical again. The 4x4 title is not a still scene; B4/B5 stay open for
+  a static 4x4 point and Vulkan default remains blocked.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
   A machine-less media service (`-media-service`, the same binary and control
@@ -421,7 +423,8 @@ recomputes the choice from them. The shell logs the reason when AUTO stays on
 OpenGL. A failed device still restarts with OpenGL. B11 (MoltenVK sampler cap)
 is **closed**: the macOS 26.6.2/MoltenVK 1.4.2 build rendered the xgu still 3D
 sample and Smashing Drive (USA). B12 (Linux/macOS parity anchors) remains open,
-and the Windows 4x4 Vulkan capture still differs from OpenGL.
+and the Windows 4x4 title is animated, so the frame gate waits for a static 4x4
+state rather than a renderer change.
 
 **Status:** `[~]` auto selection and persistence are in; B11 is closed, B12
 anchors and the default switch remain.
@@ -1145,14 +1148,15 @@ porting commitment; any re-implemented algorithm follows
       base level, whole-surface and sub-rectangle regions, 1:1 top-left
       sampling, and safe same-family format pairs (X1R5G5B5/A1R5G5B5,
       R5G6B5, X8R8G8B8/A8R8G8B8). Vulkan copies the covered sub-rectangle of the
-      surface image. The still parity hash and the 4x4 frame-600 capture are
-      unchanged.
+      surface image. The still parity hash is unchanged; the 4x4 title is
+      animated and is not a still anchor.
 - [x] **Deferred ZPASS report retirement (M)** - OpenGL retires a report only
       when its query result is available, the FIFO polls while one is pending,
       a save drains the queue and a load discards stale reports. The report
       block is published with one aligned 16-byte store when possible and sets
-      `done`; the 4x4 and still scenes are unchanged. A title that polls the
-      done flag remains a validation note, not an implementation gap.
+      `done`; the still scene and the Vulkan title frame are unchanged. A title
+      that polls the done flag remains a validation note, not an implementation
+      gap.
 - [x] **State-signal dirty mask and texture-stage pruning (S-M)** - the OpenGL
       uniform value cache skips unchanged `glUniform*` calls per item; the draw
       path applies only the fixed-function register groups that changed and

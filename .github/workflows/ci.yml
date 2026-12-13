@@ -804,8 +804,9 @@ jobs:
   # Deterministic still-scene GL/Vulkan parity on the Windows GPU host. This is
   # the active Vulkan gate: the still xgu sample is byte-identical on both
   # renderers and its win-x64 anchor is recorded in
-  # scripts/render-parity-anchors.json. The 4x4 Evo 2 frame scene stays behind
-  # XGRID_FRAME_PARITY_SCENE_ENABLED until its Vulkan capture is fixed.
+  # scripts/render-parity-anchors.json. The 4x4 Evo 2 title is animated; its
+  # frame scene stays behind XGRID_FRAME_PARITY_SCENE_ENABLED until a static
+  # 4x4 state and anchor are recorded.
   # ---------------------------------------------------------------------------
   native-render-parity:
     name: Render parity (Windows x64 GPU)
