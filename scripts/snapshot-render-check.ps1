@@ -55,8 +55,9 @@ foreach ($file in @(
 if ($BootSeconds -lt 1) {
     throw 'BootSeconds must be positive.'
 }
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    throw 'Python is required for the picture comparison.'
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) {
+    $python = Get-Command python3 -ErrorAction SilentlyContinue
 }
 
 $work = Join-Path $root $WorkDir
@@ -280,7 +281,10 @@ if ($beforeHash -eq $afterHash) {
     exit 0
 }
 
-$diffLines = & python (Join-Path $root 'scripts/frame-diff.py') $before $after 2>&1
+if (-not $python) {
+    throw 'Python and Pillow are required when the before/after pictures differ.'
+}
+$diffLines = & $python.Source (Join-Path $root 'scripts/frame-diff.py') $before $after 2>&1
 $diffLines | ForEach-Object { Write-Output $_ }
 $diffLine = $diffLines |
     Select-String -Pattern '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%' |
