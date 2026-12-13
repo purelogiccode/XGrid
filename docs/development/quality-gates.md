@@ -75,8 +75,8 @@ manual dispatch:
   baseline entry.
 - Native core build on Windows x64 and ARM64 under MSYS2 (MINGW64 and
   CLANGARM64), with the same probe, on manual and nightly runs. The x64 null run,
-  GL/Vulkan frame parity and benchmark follow on the self-hosted Windows x64 GPU
-  runner (`gpu` label).
+  still-scene GL/Vulkan render parity and benchmark follow on the self-hosted
+  Windows x64 GPU runner (`gpu` label).
 - Native core build on macOS Apple Silicon with Homebrew dependencies, renderer
   and audio probes, provenance/host gates and an uploaded core artifact on
   manual and nightly runs.
