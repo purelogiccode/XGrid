@@ -9,7 +9,7 @@ difference and the share of pixels that differ.
 
 Both must have the same size when two are given. `--crop L,T,R,B` takes
 fractions of the width/height (for example `0.2,0.2,0.8,0.85` for the display
-area of a shell window).
+area of a shell window). `--save-crop PATH` writes the cropped picture.
 
 Usage:
     python scripts/frame-diff.py <image> [--crop L,T,R,B]
@@ -86,6 +86,7 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", nargs="+")
     parser.add_argument("--crop", default="")
+    parser.add_argument("--save-crop", default="")
     args = parser.parse_args(argv[1:])
 
     crop = None
@@ -97,7 +98,10 @@ def main(argv):
         crop = values
 
     if len(args.images) == 1:
-        describe(load(args.images[0], crop))
+        image = load(args.images[0], crop)
+        if args.save_crop:
+            image.save(args.save_crop)
+        describe(image)
         return 0
 
     if len(args.images) != 2:
@@ -106,6 +110,8 @@ def main(argv):
 
     a = load(args.images[0], crop)
     b = load(args.images[1], crop)
+    if args.save_crop:
+        a.save(args.save_crop)
     if a.size != b.size:
         print(f"size mismatch: {a.size} vs {b.size}")
         return 2

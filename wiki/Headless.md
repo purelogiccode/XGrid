@@ -29,9 +29,14 @@ Stop at a fixed guest frame and capture the final picture through the core:
 XGrid.exe --headless --guest-frames 600 --screenshot grab.png --disc "D:\Games\Halo.iso"
 ```
 
-`--guest-frames` pauses the core and steps one frame before capture, so the
-result does not depend on the host presentation rate. Use a still point in the
-scene for repeatable images.
+`--guest-frames` pauses the core at the limit. With `--screenshot` it captures
+the last presented frame; without a screenshot it steps one frame so the run
+still publishes a picture. Use a still point in the scene for repeatable images.
+
+`--press-frame 27000:start,29000:a` sends scripted buttons at guest flip counts;
+`--press 22:a` does the same at elapsed seconds. Each value is
+`<when>:<button>[:<hold-ms>]`, the default hold is 150 ms, and
+`--press-pad 0` sends the press to one pad instead of all four.
 
 Benchmark with a fixed frame budget (600 frames by default):
 
@@ -71,16 +76,18 @@ spaces is reassembled first. A `.bin` uses the firmware configured in
 | `--filtering <linear\|nearest>` | Core texture filtering. |
 | `--filter <mode>` | Presentation filter: `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `--aspect`, `--fit`, `--ram`, `--audio`, `--audio-device` | Display, memory and audio overrides. |
-| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--press-at`, `--summary` | Headless controls. |
+| `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--screenshot-frame`, `--press-at`, `--press`, `--press-frame`, `--press-hold-ms`, `--press-pad`, `--summary` | Headless controls. |
 | `-h`, `--help`, `--version` | Reference and version. |
 
 `--screenshot-at 20,30` writes `<base>-20s.png` and `<base>-30s.png` and stops
-after the last capture; `--press-at 22` presses A once for the dashboard. The
-gdbstub switches are listed in [Developer mode](Developer-Mode).
+after the last capture; `--screenshot-frame 27000,28000` does the same at guest
+flips. `--press-at 22` presses A once for the dashboard. The gdbstub switches
+are listed in [Developer mode](Developer-Mode).
 
 Use `--` to stop parsing and pass the rest to Avalonia. Overrides are not saved to
 `settings.json`. `--seconds`, `--frames`, `--guest-frames`, `--screenshot`,
-`--summary` and `--benchmark` imply `--headless`.
+`--screenshot-at`, `--screenshot-frame`, `--press`, `--press-frame`, `--summary`
+and `--benchmark` imply `--headless`.
 
 Without a limit, a headless run stops after 60 seconds and a benchmark stops
 after 600 frames. A frame or guest-frame limit with no time cap runs until that
@@ -106,7 +113,12 @@ pwsh -File scripts/frame-parity-check.ps1 -Disc "D:\Games\Halo.iso" -GuestFrames
 ```
 
 Choose a still point in the scene; an animated frame is a timing test rather
-than a renderer comparison. The check needs firmware, an HDD image and the game
+than a renderer comparison. When a scene is still except for a small
+timing-dependent overlay, `-Crop L,T,R,B` restricts the comparison and the
+recorded anchor to the still region. The recorded 4x4 Evo 2 title uses
+`-GuestFrames 28000 -Crop '0,0,1,0.72'` to compare the logo and vehicle while
+excluding the blinking "Press START" prompt. `-PressFrames` drives a scene that
+needs controller input. The check needs firmware, an HDD image and the game
 media, so it runs on a development or release host.
 
 | Code | Meaning |

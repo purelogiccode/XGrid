@@ -18,7 +18,26 @@
         "maxChangedPercent": 0.5
       },
       "recordedUtc": "2026-12-04T18:27:13Z",
-      "note": "Historical title-frame reference; the 4x4 title moves after this point, so the scene is not a stable parity anchor and the gate stays disabled."
+      "note": "Historical title-frame reference; the 4x4 title moves after this point, so this scene is not a stable parity anchor. The title@28000 crop entry is the active scene."
+    },
+    {
+      "scene": "4x4 Evo 2 (USA) title@28000",
+      "platform": "win-x64",
+      "guestFrames": 28000,
+      "renderers": {
+        "OPENGL": "F2E410BF44BBC88F66036FFBDA4847645FDE014CB3BEFDBE5FC17F81694E6E15",
+        "VULKAN": "F2E410BF44BBC88F66036FFBDA4847645FDE014CB3BEFDBE5FC17F81694E6E15"
+      },
+      "discName": "4x4-evo2.iso",
+      "discBytes": 1361051648,
+      "discSha256": "05FA0BA9AA4CC1F2B87D58C662D38C34C3D7ACAFF018038E8EB53DFCA90F20BB",
+      "tolerance": {
+        "maxMeanDifference": 1.0,
+        "maxPeakDifference": 2,
+        "maxChangedPercent": 0.5
+      },
+      "recordedUtc": "2026-12-13T18:52:03Z",
+      "crop": "0,0,1,0.72"
     }
   ]
 }

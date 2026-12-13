@@ -37,17 +37,29 @@ the core's screenshot path:
 XGrid.exe --headless --guest-frames 600 --screenshot grab.png --disc "D:\Games\Halo.iso"
 ```
 
-`--guest-frames` pauses the core at the limit and steps one frame, so the
-capture does not depend on how often the host presented. `--screenshot` asks the
-core to write its composed picture to the given PNG; the shell only moves the
-file. Use a still point in the scene for repeatable captures.
+`--guest-frames` pauses the core at the limit. With `--screenshot`, the core
+captures the last presented frame; without a screenshot the runner steps one
+frame so the run still publishes a picture. `--screenshot` asks the core to
+write its composed picture to the given PNG; the shell only moves the file. Use
+a still point in the scene for repeatable captures.
 
 `--screenshot-at 20,30` keeps one run and captures `<base>-20s.png` and
 `<base>-30s.png` at those elapsed seconds. `--screenshot` supplies the base
 path. This is useful for a boot-to-game comparison without starting the core
 twice. The run stops after the last scheduled capture; `--seconds` remains the
-upper bound if a capture is missed. `--press-at 22` presses A once at 22
-elapsed seconds, which is useful for the dashboard's disc launch.
+upper bound if a capture is missed. `--screenshot-frame 27000,28000` does the
+same at guest flip counts and writes `<base>-27000f.png`; it is the deterministic
+companion for a scene driven by guest-frame input. `--press-at 22` presses A
+once at 22 elapsed seconds, which is useful for the dashboard's disc launch.
+
+`--press-frame 27000:start,29000:a` sends scripted buttons at guest flip counts,
+and `--press 22:a` does the same at elapsed seconds. Each value is
+`<when>:<button>[:<hold-ms>]`; the default hold is 150 ms and a per-press hold
+overrides it. Buttons are `a`, `b`, `x`, `y`, `start`, `back`, `white`, `black`,
+`dleft`, `dup`, `dright`, `ddown`, `l3`, `r3`, `lt` and `rt`. A press goes to
+all four pads by default so the dashboard finds the active port; use
+`--press-pad 0` for a menu that reads every pad and would otherwise move several
+rows per press.
 
 On Linux and macOS, use the executable name without `.exe`.
 
@@ -87,8 +99,14 @@ pwsh -File scripts/frame-parity-check.ps1 -Disc "D:\Games\Halo.iso" -GuestFrames
 ```
 
 Pick a guest frame where the picture is still. An animated frame is a timing
-test, not a renderer comparison. The check needs firmware, an HDD image and the
-game media; it is a development and release-host gate, not a managed unit test.
+test, not a renderer comparison. When a scene is still except for a small
+timing-dependent overlay, `-Crop L,T,R,B` (fractions of the picture) restricts
+the diff and the recorded anchor to the still region. The recorded 4x4 Evo 2
+title uses `-GuestFrames 28000 -Crop '0,0,1,0.72'` to compare the logo and
+vehicle while excluding the blinking "Press START" prompt. `-PressFrames`
+drives a scene that needs controller input. The check needs firmware, an HDD
+image and the game media; it is a development and release-host gate, not a
+managed unit test.
 
 A test ISO can render a still 3D picture without flipping the guest display. For
 that case use the wall-clock companion, which runs the snapshot harness on both

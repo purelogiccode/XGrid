@@ -734,14 +734,18 @@ jobs:
   # ---------------------------------------------------------------------------
   # Fixed-scene GL/Vulkan parity on the reference GPU host. The scene, guest
   # frame and per-backend SHA-256 anchors live in
-  # scripts/frame-parity-anchors.json. The host must provide the firmware, HDD
-  # image and the recorded disc through these repository variables:
+  # scripts/frame-parity-anchors.json. The 4x4 Evo 2 title is still except for
+  # its blinking "Press START" prompt; -Crop excludes that small region, so the
+  # logo, vehicle and background are compared byte-for-byte. The host must
+  # provide the firmware, HDD image and the recorded disc through these
+  # repository variables:
   #   XGRID_FRAME_PARITY_FIRMWARE  directory with BIOS, MCPX and EEPROM
   #   XGRID_FRAME_PARITY_HDD       HDD image
   #   XGRID_FRAME_PARITY_DISC      4x4 Evo 2 (USA) ISO
   #   XGRID_RENDER_PARITY_DISC     optional still 3D sample for the
   #                                deterministic render-parity step
-  # The job is skipped until the first three are configured.
+  # The job is skipped until the first three are configured and the scene is
+  # enabled with XGRID_FRAME_PARITY_SCENE_ENABLED.
   # ---------------------------------------------------------------------------
   native-frame-parity:
     name: Frame parity (Windows x64 GPU)
@@ -788,8 +792,9 @@ jobs:
           -Disc "$env:XGRID_FRAME_PARITY_DISC"
           -FirmwareDir "$env:XGRID_FRAME_PARITY_FIRMWARE"
           -Hdd "$env:XGRID_FRAME_PARITY_HDD"
-          -GuestFrames 600
-          -Scene "4x4 Evo 2 (USA)@600"
+          -GuestFrames 28000
+          -Scene "4x4 Evo 2 (USA) title@28000"
+          -Crop "0,0,1,0.72"
 
       - name: Compare a still 3D sample
         if: vars.XGRID_RENDER_PARITY_DISC != ''
@@ -804,9 +809,8 @@ jobs:
   # Deterministic still-scene GL/Vulkan parity on the Windows GPU host. This is
   # the active Vulkan gate: the still xgu sample is byte-identical on both
   # renderers and its win-x64 anchor is recorded in
-  # scripts/render-parity-anchors.json. The 4x4 Evo 2 title is animated; its
-  # frame scene stays behind XGRID_FRAME_PARITY_SCENE_ENABLED until a static
-  # 4x4 state and anchor are recorded.
+  # scripts/render-parity-anchors.json. The 4x4 Evo 2 title scene above is the
+  # real-game companion scene, with its blinking prompt excluded by -Crop.
   # ---------------------------------------------------------------------------
   native-render-parity:
     name: Render parity (Windows x64 GPU)

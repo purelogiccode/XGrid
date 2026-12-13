@@ -4,15 +4,24 @@
 # Vulkan, and asks the core to capture the last frame through its own screenshot
 # path. Byte-identical PNGs pass immediately. Otherwise the picture diff must
 # stay within the small tolerance below: per-channel mean, peak channel error
-# and the share of pixels that differ by more than two levels. The scene must be
-# static at -GuestFrames: choose a title screen or another still point, because
-# an animated frame is a timing test, not a renderer comparison.
+# and the share of pixels that differ by more than two levels. The compared
+# region must be static at -GuestFrames: choose a title screen or another still
+# point, because an animated frame is a timing test, not a renderer comparison.
 #
-# The guest-frame limit pauses the core and steps one frame before capture, so
-# both backends photograph the same guest frame instead of a host presentation
-# rate. Screenshots are written by the core; the shell only reads their files.
+# The guest-frame limit pauses the core before capture, so both backends
+# photograph a rendered guest frame rather than a host presentation-rate
+# sample. Screenshots are written by the core; the shell only reads their files.
 # A frame-limited run is capped by -TimeoutSeconds (default 600) so a scene
 # that never flips fails instead of hanging forever.
+#
+# -PressFrames drives a scene that needs input, for example
+# "27000:start,29000:a". Each value is <frame>:<button>[:<hold-ms>].
+#
+# -Crop L,T,R,B compares only a fractional region of the picture. Use it when a
+# scene is still except for a timing-dependent overlay (the 4x4 Evo 2 title's
+# blinking "Press START" prompt). The guest counters may differ with a crop;
+# the compared pixels must still match. The anchor then records the crop.
+#
 # Tighten -MaxMeanDifference, -MaxPeakDifference or -MaxChangedPercent when a
 # scene needs a stricter comparison than the defaults. When the two guest frame
 # counters differ and the PNGs are not byte-identical, the scene moved between
@@ -23,6 +32,7 @@
 #   pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
 #   pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 900 -Keep
 #   pwsh -File scripts/frame-parity-check.ps1 -Disc '...' -GuestFrames 600 -UpdateAnchors
+#   pwsh -File scripts/frame-parity-check.ps1 -Disc '...' -GuestFrames 28000 -Crop '0,0,1,0.72'
 #
 # With -UpdateAnchors the run records the per-backend SHA-256 in
 # scripts/frame-parity-anchors.json for this scene and platform. A later run of
@@ -45,6 +55,10 @@ param(
     [int]$MaxPeakDifference = 2,
     [double]$MaxChangedPercent = 0.5,
     [string]$Scene = '',
+    [string]$PressFrames = '',
+    [int]$PressHoldMs = 150,
+    [int]$PressPad = -1,
+    [string]$Crop = '',
     [string]$AnchorFile = 'scripts/frame-parity-anchors.json',
     [switch]$UpdateAnchors,
     [switch]$SkipAnchors,
@@ -58,6 +72,35 @@ Set-Location $root
 
 if ($GuestFrames -lt 1 -or $GuestFrames -gt 100000000) {
     throw "GuestFrames must be from 1 to 100000000, not $GuestFrames"
+}
+$cropActive = -not [string]::IsNullOrWhiteSpace($Crop)
+if ($cropActive) {
+    $cropParts = @($Crop.Split(',') |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ })
+    if ($cropParts.Count -ne 4) {
+        throw "-Crop takes four fractions: left,top,right,bottom"
+    }
+    $cropValues = foreach ($part in $cropParts) {
+        $value = 0.0
+        if (-not [double]::TryParse(
+                $part,
+                [System.Globalization.NumberStyles]::Float,
+                [System.Globalization.CultureInfo]::InvariantCulture,
+                [ref]$value)) {
+            throw "-Crop values must be numbers: $Crop"
+        }
+        $value
+    }
+    $cropValues = @($cropValues)
+    if ($cropValues[0] -lt 0 -or $cropValues[1] -lt 0 -or
+        $cropValues[2] -gt 1 -or $cropValues[3] -gt 1 -or
+        $cropValues[0] -ge $cropValues[2] -or $cropValues[1] -ge $cropValues[3]) {
+        throw "-Crop needs 0 <= left < right <= 1 and 0 <= top < bottom <= 1: $Crop"
+    }
+    $Crop = ($cropValues | ForEach-Object {
+        $_.ToString('0.#####', [System.Globalization.CultureInfo]::InvariantCulture)
+    }) -join ','
 }
 if (-not (Test-Path $Frontend)) {
     throw "Missing frontend: $Frontend (build the solution in Release first)"
@@ -187,6 +230,18 @@ function Invoke-Run([string]$renderer, [string]$hdd, [string]$screenshot,
         $arguments += @('--disc', $discPath)
     }
 
+    if ($PressFrames) {
+        $arguments += @('--press-hold-ms', $PressHoldMs.ToString(
+            [System.Globalization.CultureInfo]::InvariantCulture))
+        if ($PressPad -ge 0) {
+            $arguments += @('--press-pad', $PressPad.ToString(
+                [System.Globalization.CultureInfo]::InvariantCulture))
+        }
+        foreach ($press in ($PressFrames -split ',' | Where-Object { $_ })) {
+            $arguments += @('--press-frame', $press.Trim())
+        }
+    }
+
     Write-Output "== $renderer run =="
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = (Resolve-Path $Frontend).Path
@@ -230,15 +285,51 @@ if (-not (Test-Path $glPng) -or -not (Test-Path $vkPng)) {
     exit 1
 }
 
-$glHash = (Get-FileHash $glPng -Algorithm SHA256).Hash
-$vkHash = (Get-FileHash $vkPng -Algorithm SHA256).Hash
-$glBytes = (Get-Item $glPng).Length
-$vkBytes = (Get-Item $vkPng).Length
+$glFullHash = (Get-FileHash $glPng -Algorithm SHA256).Hash
+$vkFullHash = (Get-FileHash $vkPng -Algorithm SHA256).Hash
 $glGuest = if (Test-Path $glJson) { (Get-Content $glJson -Raw | ConvertFrom-Json).guestFrames } else { $null }
 $vkGuest = if (Test-Path $vkJson) { (Get-Content $vkJson -Raw | ConvertFrom-Json).guestFrames } else { $null }
+
+$glHash = $glFullHash
+$vkHash = $vkFullHash
+$glBytes = (Get-Item $glPng).Length
+$vkBytes = (Get-Item $vkPng).Length
+if ($cropActive) {
+    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+        Write-Output 'RESULT: FAIL (-Crop needs Python/Pillow to extract the compared region)'
+        exit 1
+    }
+
+    $glCrop = Join-Path $work 'gl-crop.png'
+    $vkCrop = Join-Path $work 'vk-crop.png'
+    $cropTool = Join-Path $root 'scripts/frame-diff.py'
+    & python $cropTool $glPng --crop $Crop --save-crop $glCrop | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Output 'RESULT: FAIL (could not crop the OpenGL screenshot)'
+        exit 1
+    }
+    & python $cropTool $vkPng --crop $Crop --save-crop $vkCrop | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Output 'RESULT: FAIL (could not crop the Vulkan screenshot)'
+        exit 1
+    }
+
+    $glHash = (Get-FileHash $glCrop -Algorithm SHA256).Hash
+    $vkHash = (Get-FileHash $vkCrop -Algorithm SHA256).Hash
+    $glBytes = (Get-Item $glCrop).Length
+    $vkBytes = (Get-Item $vkCrop).Length
+}
+
 Write-Output "scene: $sceneId ($platform)"
-Write-Output "GL  guestFrames=$glGuest sha256=$glHash bytes=$glBytes"
-Write-Output "VK  guestFrames=$vkGuest sha256=$vkHash bytes=$vkBytes"
+if ($cropActive) {
+    Write-Output "crop: $Crop"
+    Write-Output "GL  guestFrames=$glGuest fullSha256=$glFullHash cropSha256=$glHash bytes=$glBytes"
+    Write-Output "VK  guestFrames=$vkGuest fullSha256=$vkFullHash cropSha256=$vkHash bytes=$vkBytes"
+}
+else {
+    Write-Output "GL  guestFrames=$glGuest sha256=$glHash bytes=$glBytes"
+    Write-Output "VK  guestFrames=$vkGuest sha256=$vkHash bytes=$vkBytes"
+}
 
 if (($null -eq $glGuest) -or ($null -eq $vkGuest) -or
     ([long]$glGuest -lt $GuestFrames) -or ([long]$vkGuest -lt $GuestFrames)) {
@@ -254,8 +345,12 @@ if ($glHash -eq $vkHash) {
 else {
     if (($null -ne $glGuest) -and ($null -ne $vkGuest) -and
         ([long]$glGuest -ne [long]$vkGuest)) {
-        Write-Output "RESULT: FAIL (the guest frame counters differ: GL=$glGuest VK=$vkGuest; the scene moved between captures, so choose a still point)"
-        exit 1
+        if (-not $cropActive) {
+            Write-Output "RESULT: FAIL (the guest frame counters differ: GL=$glGuest VK=$vkGuest; the scene moved between captures, so choose a still point or a -Crop region)"
+            exit 1
+        }
+
+        Write-Output "note: the guest frame counters differ (GL=$glGuest VK=$vkGuest); comparing only $Crop"
     }
 
     Write-Output 'screenshots are not byte-identical; measuring the picture diff:'
@@ -264,7 +359,11 @@ else {
         exit 1
     }
 
-    $diffLines = & python (Join-Path $root 'scripts/frame-diff.py') $glPng $vkPng 2>&1
+    $diffArguments = @($glPng, $vkPng)
+    if ($cropActive) {
+        $diffArguments += @('--crop', $Crop)
+    }
+    $diffLines = & python (Join-Path $root 'scripts/frame-diff.py') @diffArguments 2>&1
     $diffLines | ForEach-Object { Write-Output $_ }
     $diffLine = $diffLines | Select-String -Pattern '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%' |
         Select-Object -Last 1
@@ -317,6 +416,10 @@ if (-not $SkipAnchors) {
             }
             recordedUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
         }
+        if ($cropActive) {
+            $entry.crop = $Crop
+        }
+
         $anchors.scenes = @($anchors.scenes | Where-Object {
             -not ([string]$_.scene -eq $sceneId -and [string]$_.platform -eq $platform)
         }) + [pscustomobject]$entry
@@ -324,7 +427,16 @@ if (-not $SkipAnchors) {
         Write-Output "anchor: recorded $sceneId on $platform"
     }
     elseif ($anchor) {
-        if ($anchor.discSha256 -and $discHash -and
+        $anchorCrop = if ($anchor.PSObject.Properties['crop']) {
+            [string]$anchor.crop
+        } else {
+            ''
+        }
+        if ($anchorCrop -ne $Crop) {
+            Write-Output "anchor: the recorded crop differs (recorded '$anchorCrop', got '$Crop')"
+            $anchorMatched = $false
+        }
+        elseif ($anchor.discSha256 -and $discHash -and
             ([string]$anchor.discSha256 -ne $discHash)) {
             Write-Output "anchor: the disc differs from the recorded scene ($($anchor.discName))"
             $anchorMatched = $false
@@ -356,14 +468,15 @@ if (-not $anchorMatched) {
     exit 1
 }
 
+$regionText = if ($cropActive) { " in crop $Crop" } else { '' }
 if ($diffSummary -eq 'identical') {
-    Write-Output "RESULT: PASS (identical picture at guest frame $GuestFrames)"
+    Write-Output "RESULT: PASS (identical picture at guest frame $GuestFrames$regionText)"
 }
 else {
     Write-Output ([string]::Format(
         [System.Globalization.CultureInfo]::InvariantCulture,
-        'RESULT: PASS (within tolerance at guest frame {0}: {1})',
-        $GuestFrames, $diffSummary))
+        'RESULT: PASS (within tolerance at guest frame {0}{1}: {2})',
+        $GuestFrames, $regionText, $diffSummary))
 }
 exit 0
 

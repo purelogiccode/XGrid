@@ -266,6 +266,117 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_ReadsTimedPressesInOrder()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--headless", "--press", "20.5:start", "--press", "10:a"]);
+
+        Assert.True(options.Headless);
+        Assert.Collection(
+            options.Presses,
+            press =>
+            {
+                Assert.Equal(10.0, press.Seconds);
+                Assert.Equal(1u, press.Buttons);
+            },
+            press =>
+            {
+                Assert.Equal(20.5, press.Seconds);
+                Assert.Equal(1u << 9, press.Buttons);
+            });
+        Assert.False(options.HasErrors);
+    }
+
+    [Fact]
+    public void Parse_RejectsBadPressSpecs()
+    {
+        Assert.True(LaunchArguments.Parse(["--press", "12"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press", "12:nope"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press", "86401:a"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press", "12:a:0"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press", "12:a:60001"]).HasErrors);
+    }
+
+    [Fact]
+    public void Parse_ReadsThePerPressHold()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--press", "12:a:250", "--press-frame", "1200:b:3000"]);
+
+        Assert.True(options.Headless);
+        Assert.Equal(250, Assert.Single(options.Presses).HoldMilliseconds);
+        Assert.Equal(3000, Assert.Single(options.FramePresses).HoldMilliseconds);
+        Assert.False(options.HasErrors);
+    }
+
+    [Fact]
+    public void Parse_ReadsTriggerPresses()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--press-frame", "1200:lt", "--press-frame", "1300:rt"]);
+
+        Assert.False(options.HasErrors);
+        Assert.Equal(1u << 30, options.FramePresses[0].Buttons);
+        Assert.Equal(1u << 31, options.FramePresses[1].Buttons);
+    }
+
+    [Fact]
+    public void Parse_ReadsFramePressesInOrder()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--headless", "--press-frame", "1200:start", "--press-frame", "900:a"]);
+
+        Assert.True(options.Headless);
+        Assert.Collection(
+            options.FramePresses,
+            press =>
+            {
+                Assert.Equal(900, press.Frame);
+                Assert.Equal(1u, press.Buttons);
+            },
+            press =>
+            {
+                Assert.Equal(1200, press.Frame);
+                Assert.Equal(1u << 9, press.Buttons);
+            });
+        Assert.False(options.HasErrors);
+    }
+
+    [Fact]
+    public void Parse_RejectsBadFramePressSpecs()
+    {
+        Assert.True(LaunchArguments.Parse(["--press-frame", "1200"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-frame", "0:a"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-frame", "1200:nope"]).HasErrors);
+    }
+
+    [Fact]
+    public void Parse_ReadsThePressHold()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--headless", "--press-frame", "1200:a", "--press-hold-ms", "80"]);
+
+        Assert.True(options.Headless);
+        Assert.Equal(80, options.PressHoldMilliseconds);
+        Assert.False(options.HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-hold-ms", "0"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-hold-ms", "2001"]).HasErrors);
+    }
+
+    [Fact]
+    public void Parse_ReadsThePressPad()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--headless", "--press-frame", "1200:a", "--press-pad", "1"]);
+
+        Assert.True(options.Headless);
+        Assert.Equal(1, options.PressPad);
+        Assert.False(options.HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-pad", "4"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-pad", "-1"]).HasErrors);
+    }
+
+    [Fact]
     public void Parse_ReadsTheGdbOptions()
     {
         LaunchArguments options = LaunchArguments.Parse(
@@ -315,6 +426,8 @@ public sealed class LaunchArgumentsTests
     {
         Assert.Contains("--benchmark", LaunchArguments.Usage, StringComparison.Ordinal);
         Assert.Contains("--press-at", LaunchArguments.Usage, StringComparison.Ordinal);
+        Assert.Contains("--press", LaunchArguments.Usage, StringComparison.Ordinal);
+        Assert.Contains("--press-frame", LaunchArguments.Usage, StringComparison.Ordinal);
         Assert.Contains("--gdb", LaunchArguments.Usage, StringComparison.Ordinal);
     }
 
@@ -556,6 +669,7 @@ public sealed class LaunchArgumentsTests
         Assert.True(LaunchArguments.Parse(["--guest-frames", "1"]).Headless);
         Assert.True(LaunchArguments.Parse(["--screenshot", "frame.png"]).Headless);
         Assert.True(LaunchArguments.Parse(["--screenshot", "frame.png", "--screenshot-at", "1200"]).Headless);
+        Assert.True(LaunchArguments.Parse(["--screenshot", "frame.png", "--screenshot-frame", "1200"]).Headless);
         Assert.True(LaunchArguments.Parse(["--summary", "run.json"]).Headless);
     }
 
@@ -572,9 +686,22 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_SortsAndDeduplicatesScreenshotGuestFrames()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--screenshot", "frame.png", "--screenshot-frame", "1800,1200,1800"]);
+
+        Assert.False(options.HasErrors);
+        Assert.Equal(2, options.ScreenshotAtFrames.Count);
+        Assert.Equal(1200, options.ScreenshotAtFrames[0]);
+        Assert.Equal(1800, options.ScreenshotAtFrames[1]);
+    }
+
+    [Fact]
     public void Parse_ScreenshotFramesNeedABasePath()
     {
         Assert.True(LaunchArguments.Parse(["--screenshot-at", "1200"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--screenshot-frame", "1200"]).HasErrors);
     }
 
     [Fact]
@@ -584,6 +711,10 @@ public sealed class LaunchArgumentsTests
             ["--screenshot", "frame.png", "--screenshot-at", "0"]).HasErrors);
         Assert.True(LaunchArguments.Parse(
             ["--screenshot", "frame.png", "--screenshot-at", "1200,nope"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(
+            ["--screenshot", "frame.png", "--screenshot-frame", "0"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(
+            ["--screenshot", "frame.png", "--screenshot-frame", "1200,nope"]).HasErrors);
     }
 
     [Fact]

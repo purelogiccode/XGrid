@@ -656,12 +656,13 @@ pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames
 
 The historical **4x4 Evo 2 (USA)** scene at guest frame **600** is not a valid
 parity anchor: it sits inside the title transition, and the title keeps moving
-after it. The Vulkan capture at the stable title point reproduces the recorded
-`34DB7C52...` picture exactly, while the OpenGL title continues to animate, so
-the gate would compare different animation frames rather than renderers. The
-scene stays disabled until a genuinely still 4x4 point is recorded. The still
-xgu sample is the active 3D gate. Record a
-new scene with `-UpdateAnchors`; the script writes the per-backend SHA-256 to
+after it. The recorded 4x4 scene is the title at guest frame **28000**, reached
+without input. The logo, vehicle and background are still; only the blinking
+"Press START" prompt changes. `-Crop '0,0,1,0.72'` restricts the comparison to
+the still region above the prompt, and the win-x64 anchors for both renderers
+are `F2E410BF...`. The still xgu sample remains the byte-identical 3D gate; the
+4x4 title adds a real-game scene. Record a new scene with `-UpdateAnchors`; the
+script writes the per-backend SHA-256 to
 `scripts/frame-parity-anchors.json`. A later run of the same scene and platform
 then fails if either renderer's picture changed, even when both backends change
 together:
@@ -671,15 +672,23 @@ pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames
 pwsh -File scripts/frame-parity-check.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 600
 ```
 
+`-Crop L,T,R,B` takes fractions of the picture and applies to both the diff and
+the recorded anchor. Use it only when the excluded area is a timing-dependent
+overlay; the compared region must still be byte-identical. With a crop the
+guest counters may differ because the overlay advanced, so the counter check is
+skipped and the compared picture decides. `-PressFrames` drives a scene that
+needs controller input, using the same `<frame>:<button>[:<hold-ms>]` syntax as
+the headless switch.
+
 Anchors are keyed by scene and platform (`win-x64`, `linux-x64`, `osx-arm64`)
 and are recorded on the reference GPU. On a different GPU run with
 `-SkipAnchors` or record a host-specific anchor with a `-Scene` suffix. The
 dashboard is not a deterministic scene: it displays the host clock. Animated
-boot frames are timing-dependent, so use a still point. The check fails when
-the two guest counters differ and the PNGs differ; that catches a scene that
-moved between the captures instead of recording it as an anchor. `-Keep` keeps
-the run folders and screenshots; `-ReuseExisting` re-checks existing captures
-without booting the core again.
+boot frames are timing-dependent, so use a still point. Without a crop, the
+check fails when the two guest counters differ and the PNGs differ; that catches
+a scene that moved between the captures instead of recording it as an anchor.
+`-Keep` keeps the run folders and screenshots; `-ReuseExisting` re-checks
+existing captures without booting the core again.
 
 The script copies the HDD image twice so the two runs do not share save data.
 Use `-Keep` to inspect the run folders and screenshots, or tighten
@@ -691,11 +700,11 @@ Windows GPU host on the nightly and manual schedules. Set the repository
 variables `XGRID_FRAME_PARITY_FIRMWARE` (the directory with the BIOS, MCPX and
 EEPROM), `XGRID_FRAME_PARITY_HDD` and `XGRID_FRAME_PARITY_DISC`; the job is
 skipped while any of them is unset. It builds the frontend, downloads the x64
-core artifact, and runs the check with `-Scene '4x4 Evo 2 (USA)@600'
--GuestFrames 600`. The job uses the Windows x64 runner with the `gpu` label.
-The 4x4 scene stays behind `XGRID_FRAME_PARITY_SCENE_ENABLED` because the title
-is animated; the still-sample `native-render-parity` job is the active Vulkan
-gate. Enable the 4x4 job after recording a static 4x4 state and its anchor. Hosted CI runners have no media or GPU; anchors for
+core artifact, and runs the check with
+`-Scene '4x4 Evo 2 (USA) title@28000' -GuestFrames 28000 -Crop '0,0,1,0.72'`.
+The job uses the Windows x64 runner with the `gpu` label. The 4x4 scene is
+enabled with `XGRID_FRAME_PARITY_SCENE_ENABLED=true`; the still-sample
+`native-render-parity` job remains the deterministic 3D gate. Hosted CI runners have no media or GPU; anchors for
 `linux-x64` and `osx-arm64` are recorded on those reference hosts with
 `-UpdateAnchors`. The macOS Vulkan 3D path is validated with the still xgu
 sample and Smashing Drive; B11 is closed, and the remaining gate is the

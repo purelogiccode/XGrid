@@ -107,7 +107,10 @@ public static class HeadlessRunner
             // publishes the header without reading back or copying pixels.
             DisplaySinkName = XemuDisplaySink.CreateName(),
             DisplaySinkCountersOnly = true,
-            InputSinkName = options.PressAtSeconds is not null && XemuInputSink.IsSupported
+            InputSinkName = (options.PressAtSeconds is not null
+                             || options.Presses.Count > 0
+                             || options.FramePresses.Count > 0)
+                            && XemuInputSink.IsSupported
                 ? XemuInputSink.CreateName()
                 : string.Empty,
             GdbEnabled = options.GdbEnabled || settings.Developer.GdbEnabled,
@@ -318,12 +321,58 @@ public static class HeadlessRunner
             string? baseScreenshotPath = options.ScreenshotPath;
             string? screenshotPath = options.ScreenshotPath;
             IReadOnlyList<int> screenshotSeconds = options.ScreenshotAtSeconds;
+            IReadOnlyList<long> screenshotFrames = options.ScreenshotAtFrames;
             int screenshotIndex = 0;
+            int screenshotFrameIndex = 0;
             bool screenshotCaptured = false;
             string screenshotProblem = string.Empty;
             bool guestStatsSeen = false;
             DateTime guestStatsDeadline = DateTime.UtcNow.AddSeconds(10);
-            bool pressSent = false;
+            var presses = new List<HeadlessPress>();
+            if (options.PressAtSeconds is { } pressAtSeconds)
+            {
+                // The old single press remains a shortcut for the A button.
+                presses.Add(new HeadlessPress(pressAtSeconds, 0x0001));
+            }
+
+            presses.AddRange(options.Presses);
+            presses.Sort((left, right) => left.Seconds.CompareTo(right.Seconds));
+            int pressIndex = 0;
+            int framePressIndex = 0;
+            Log.Information(
+                "Headless input has {Timed} timed and {Frame} frame presses.",
+                presses.Count,
+                options.FramePresses.Count);
+
+            static void SendPress(XemuCoreSession targetSession, uint buttons,
+                long guestFrame, int holdMilliseconds, int pressPad)
+            {
+                Log.Information(
+                    "Headless press 0x{Buttons:X4} at guest frame {Frame}.",
+                    buttons,
+                    guestFrame);
+                // The EvolutionX dashboard selects "Launch DVD" by default. The
+                // keyboard controller owns port 1, so press on every sink pad
+                // to reach whichever port the guest reads. A scene that reads
+                // all pads as menu input can select one pad instead.
+                int firstPad = pressPad >= 0 ? pressPad : 0;
+                int lastPad = pressPad >= 0 ? pressPad : XemuInputSink.PadCount - 1;
+                const uint triggerMasks = (1u << 30) | (1u << 31);
+                uint buttonMask = buttons & ~triggerMasks;
+                int leftTrigger = (buttons & (1u << 30)) != 0 ? 32767 : 0;
+                int rightTrigger = (buttons & (1u << 31)) != 0 ? 32767 : 0;
+                for (int pad = firstPad; pad <= lastPad; pad++)
+                {
+                    targetSession.SetPad(
+                        pad, buttonMask, 0, 0, 0, 0, leftTrigger, rightTrigger);
+                }
+
+                Thread.Sleep(holdMilliseconds);
+                for (int pad = firstPad; pad <= lastPad; pad++)
+                {
+                    targetSession.SetPad(pad, 0, 0, 0, 0, 0, 0, 0);
+                }
+            }
             while (!exitSignal.Task.IsCompleted)
             {
                 CountFrames(sink, clock, ref frames, ref lastCounter, ref firstFrameSeconds, ref lastFrameSeconds);
@@ -339,24 +388,15 @@ public static class HeadlessRunner
                     break;
                 }
 
-                if (!pressSent && options.PressAtSeconds is { } pressAt
-                    && clock.Elapsed.TotalSeconds >= pressAt)
+                while (pressIndex < presses.Count
+                       && clock.Elapsed.TotalSeconds >= presses[pressIndex].Seconds)
                 {
-                    pressSent = true;
-                    // The EvolutionX dashboard selects "Launch DVD" by default.
-                    // The keyboard controller owns port 1, so press A on every
-                    // sink pad to reach whichever port the dashboard reads.
-                    const uint XboxA = 0x0001;
-                    for (int pad = 0; pad < XemuInputSink.PadCount; pad++)
-                    {
-                        session.WritePadButtons(pad, XboxA);
-                    }
-
-                    Thread.Sleep(150);
-                    for (int pad = 0; pad < XemuInputSink.PadCount; pad++)
-                    {
-                        session.WritePadButtons(pad, 0);
-                    }
+                    uint buttons = presses[pressIndex].Buttons;
+                    int hold = presses[pressIndex].HoldMilliseconds > 0
+                        ? presses[pressIndex].HoldMilliseconds
+                        : options.PressHoldMilliseconds;
+                    pressIndex++;
+                    SendPress(session, buttons, -1, hold, options.PressPad);
                 }
 
                 if (screenshotSeconds.Count > 0 && screenshotIndex < screenshotSeconds.Count
@@ -364,6 +404,14 @@ public static class HeadlessRunner
                 {
                     _ = session.Playback?.TrySetPaused(true, out _);
                     Thread.Sleep(50);
+                    if (session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics captureStats))
+                    {
+                        Log.Information(
+                            "Headless screenshot at {Seconds}s, guest frame {Frame}.",
+                            screenshotSeconds[screenshotIndex],
+                            (long)captureStats.FrameCount);
+                    }
+
                     string framePath = ScreenshotPathForFrame(
                         baseScreenshotPath!, screenshotSeconds[screenshotIndex]);
                     if (TryCaptureScreenshot(
@@ -391,17 +439,67 @@ public static class HeadlessRunner
                     _ = session.Playback?.TrySetPaused(false, out _);
                 }
 
-                if (guestFrameLimit > 0)
+                if (guestFrameLimit > 0 || options.FramePresses.Count > 0
+                    || screenshotFrames.Count > 0)
                 {
                     if (session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics live))
                     {
-                        guestStatsSeen = true;
-                        if (live.FrameCount >= (ulong)guestFrameLimit)
+                        if (guestFrameLimit > 0)
+                        {
+                            guestStatsSeen = true;
+                        }
+
+                        while (framePressIndex < options.FramePresses.Count
+                               && live.FrameCount >= (ulong)options.FramePresses[framePressIndex].Frame)
+                        {
+                            uint buttons = options.FramePresses[framePressIndex].Buttons;
+                            int hold = options.FramePresses[framePressIndex].HoldMilliseconds > 0
+                                ? options.FramePresses[framePressIndex].HoldMilliseconds
+                                : options.PressHoldMilliseconds;
+                            framePressIndex++;
+                            SendPress(session, buttons, (long)live.FrameCount,
+                                hold, options.PressPad);
+                        }
+
+                        while (screenshotFrameIndex < screenshotFrames.Count
+                               && live.FrameCount >= (ulong)screenshotFrames[screenshotFrameIndex])
+                        {
+                            long requested = screenshotFrames[screenshotFrameIndex];
+                            screenshotFrameIndex++;
+                            _ = session.Playback?.TrySetPaused(true, out _);
+                            Thread.Sleep(20);
+                            string framePath = ScreenshotPathForFrame(
+                                baseScreenshotPath!, requested, "f");
+                            if (TryCaptureScreenshot(
+                                    session, sink, launch, framePath,
+                                    out screenshotProblem))
+                            {
+                                screenshotCaptured = true;
+                                Log.Information(
+                                    "Headless screenshot at guest frame {Requested}, captured at {Actual}.",
+                                    requested,
+                                    (long)live.FrameCount);
+                            }
+                            else
+                            {
+                                stop = "screenshot-failed";
+                                break;
+                            }
+
+                            _ = session.Playback?.TrySetPaused(false, out _);
+                        }
+
+                        if (string.Equals(stop, "screenshot-failed", StringComparison.Ordinal))
+                        {
+                            break;
+                        }
+
+                        if (guestFrameLimit > 0 &&
+                            live.FrameCount >= (ulong)guestFrameLimit)
                         {
                             // Pause first so the guest cannot advance while the
-                            // caller reads the picture. One frame step then
-                            // publishes the same guest frame on every renderer,
-                            // independent of how often the host presented.
+                            // caller reads the picture. With no screenshot path,
+                            // one step then publishes a frame for the capture.
                             _ = session.Playback?.TrySetPaused(true, out _);
                             Thread.Sleep(50);
                             if (screenshotPath is not null)
@@ -419,7 +517,8 @@ public static class HeadlessRunner
                             break;
                         }
                     }
-                    else if (!guestStatsSeen && DateTime.UtcNow >= guestStatsDeadline)
+                    else if (guestFrameLimit > 0 && !guestStatsSeen
+                             && DateTime.UtcNow >= guestStatsDeadline)
                     {
                         stop = "guest-frames-unavailable";
                         break;
@@ -617,6 +716,11 @@ public static class HeadlessRunner
 
     private static string ScreenshotPathForFrame(string basePath, int seconds)
     {
+        return ScreenshotPathForFrame(basePath, seconds, "s");
+    }
+
+    private static string ScreenshotPathForFrame(string basePath, long value, string suffix)
+    {
         string directory = Path.GetDirectoryName(basePath) ?? string.Empty;
         string name = Path.GetFileNameWithoutExtension(basePath);
         string extension = Path.GetExtension(basePath);
@@ -625,7 +729,7 @@ public static class HeadlessRunner
             extension = ".png";
         }
 
-        return Path.Combine(directory, $"{name}-{seconds}s{extension}");
+        return Path.Combine(directory, $"{name}-{value}{suffix}{extension}");
     }
 
     private static bool TryCaptureScreenshot(

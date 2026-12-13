@@ -11,6 +11,18 @@ using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia;
 
+/// <summary>One timed button press for a headless run.</summary>
+/// <param name="Seconds">Elapsed seconds when the press is sent.</param>
+/// <param name="Buttons">The XID button mask to hold.</param>
+/// <param name="HoldMilliseconds">Hold time, or 0 to use the run default.</param>
+public sealed record HeadlessPress(double Seconds, uint Buttons, int HoldMilliseconds = 0);
+
+/// <summary>One guest-frame button press for a headless run.</summary>
+/// <param name="Frame">Guest flip count when the press is sent.</param>
+/// <param name="Buttons">The XID button mask to hold.</param>
+/// <param name="HoldMilliseconds">Hold time, or 0 to use the run default.</param>
+public sealed record HeadlessFramePress(long Frame, uint Buttons, int HoldMilliseconds = 0);
+
 /// <summary>
 /// The command-line switches the shell handles itself. Recognized switches are
 /// removed from the arguments Avalonia sees; everything else is passed through
@@ -79,10 +91,40 @@ public sealed record LaunchArguments
     public IReadOnlyList<int> ScreenshotAtSeconds { get; init; } = [];
 
     /// <summary>
+    /// Gets the guest-frame counts at which to capture screenshots in a
+    /// headless run, in ascending order. When empty, no guest-frame captures
+    /// are taken.
+    /// </summary>
+    public IReadOnlyList<long> ScreenshotAtFrames { get; init; } = [];
+
+    /// <summary>
     /// Gets the headless elapsed second at which to press the A button once,
     /// or null to leave the pads neutral.
     /// </summary>
     public int? PressAtSeconds { get; init; }
+
+    /// <summary>
+    /// Gets the timed button presses for a headless run, in ascending order.
+    /// Each press uses its own hold, or the run default when it is zero.
+    /// </summary>
+    public IReadOnlyList<HeadlessPress> Presses { get; init; } = [];
+
+    /// <summary>
+    /// Gets the guest-frame button presses for a headless run, in ascending
+    /// order. Each press uses its own hold, or the run default when it is zero.
+    /// </summary>
+    public IReadOnlyList<HeadlessFramePress> FramePresses { get; init; } = [];
+
+    /// <summary>
+    /// Gets how long each scripted press holds its buttons, in milliseconds.
+    /// </summary>
+    public int PressHoldMilliseconds { get; init; } = 150;
+
+    /// <summary>
+    /// Gets the single pad index a scripted press targets, or -1 to press on
+    /// every pad.
+    /// </summary>
+    public int PressPad { get; init; } = -1;
 
     /// <summary>Gets a value indicating whether the headless core opens the QEMU gdbstub.</summary>
     public bool GdbEnabled { get; init; }
@@ -216,7 +258,15 @@ public sealed record LaunchArguments
           --guest-frames <n>          Pause and stop after n guest flips.
           --screenshot <path>         Capture the last frame as a PNG.
           --screenshot-at <seconds>   Capture additional PNGs at comma-separated elapsed seconds.
+          --screenshot-frame <frame>  Capture additional PNGs at comma-separated guest frames.
           --press-at <seconds>        Press A once at this headless elapsed time.
+          --press <seconds>:<button>[:<ms>]
+                                      Press a button once (repeatable); buttons: a, b, x, y, start, back,
+                                      white, black, dleft, dup, dright, ddown, l3, r3, lt, rt.
+          --press-frame <frame>:<button>[:<ms>]
+                                      Press a button at a guest flip count (repeatable).
+          --press-hold-ms <ms>        Hold each scripted press for ms milliseconds (default 150).
+          --press-pad <0-3>           Send each scripted press on one pad instead of all four.
           --gdb                       Open the QEMU gdbstub (headless).
           --gdb-port <n>              gdbstub TCP port (default 1234).
           --gdb-wait                  Start the guest paused for a debugger.
@@ -371,7 +421,12 @@ public sealed record LaunchArguments
         private long? _guestFrames;
         private string? _screenshotPath;
         private List<int>? _screenshotAtSeconds;
+        private List<long>? _screenshotAtFrames;
         private int? _pressAtSeconds;
+        private readonly List<HeadlessPress> _presses = [];
+        private readonly List<HeadlessFramePress> _framePresses = [];
+        private int _pressHoldMilliseconds = 150;
+        private int _pressPad = -1;
         private bool _gdbEnabled;
         private int? _gdbPort;
         private bool _gdbWait;
@@ -453,8 +508,18 @@ public sealed record LaunchArguments
                     return ReadPath(args, ref index, inline, "--screenshot", path => _screenshotPath = path);
                 case "--screenshot-at":
                     return ReadScreenshotAt(args, ref index, inline);
+                case "--screenshot-frame":
+                    return ReadScreenshotAtFrame(args, ref index, inline);
                 case "--press-at":
                     return ReadPressAt(args, ref index, inline);
+                case "--press":
+                    return ReadPress(args, ref index, inline);
+                case "--press-frame":
+                    return ReadPressFrame(args, ref index, inline);
+                case "--press-hold-ms":
+                    return ReadPressHold(args, ref index, inline);
+                case "--press-pad":
+                    return ReadPressPad(args, ref index, inline);
                 case "--gdb":
                     _gdbEnabled = true;
                     return true;
@@ -531,7 +596,12 @@ public sealed record LaunchArguments
                             || _guestFrames is not null
                             || _screenshotPath is not null
                             || _screenshotAtSeconds is { Count: > 0 }
+                            || _screenshotAtFrames is { Count: > 0 }
                             || _pressAtSeconds is not null
+                            || _presses.Count > 0
+                            || _framePresses.Count > 0
+                            || _pressHoldMilliseconds != 150
+                            || _pressPad != -1
                             || _gdbEnabled
                             || _gdbPort is not null
                             || _gdbWait
@@ -540,6 +610,11 @@ public sealed record LaunchArguments
             if (_screenshotAtSeconds is { Count: > 0 } && _screenshotPath is null)
             {
                 Errors.Add("--screenshot-at needs --screenshot <path> as the base file name.");
+            }
+
+            if (_screenshotAtFrames is { Count: > 0 } && _screenshotPath is null)
+            {
+                Errors.Add("--screenshot-frame needs --screenshot <path> as the base file name.");
             }
             long? frames = _frames;
             if (_benchmark && frames is null && _seconds is null
@@ -566,7 +641,12 @@ public sealed record LaunchArguments
                 GuestFrames = _guestFrames,
                 ScreenshotPath = _screenshotPath,
                 ScreenshotAtSeconds = _screenshotAtSeconds ?? [],
+                ScreenshotAtFrames = _screenshotAtFrames ?? [],
                 PressAtSeconds = _pressAtSeconds,
+                Presses = [.. _presses.OrderBy(press => press.Seconds)],
+                FramePresses = [.. _framePresses.OrderBy(press => press.Frame)],
+                PressHoldMilliseconds = _pressHoldMilliseconds,
+                PressPad = _pressPad,
                 GdbEnabled = _gdbEnabled,
                 GdbPort = _gdbPort,
                 GdbWait = _gdbWait,
@@ -743,6 +823,154 @@ public sealed record LaunchArguments
             return true;
         }
 
+        private bool ReadPress(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--press", out string value))
+            {
+                return true;
+            }
+
+            string[] parts = value.Split(':');
+            if (parts.Length is < 2 or > 3 || parts[0].Length == 0 || parts[1].Length == 0)
+            {
+                Errors.Add($"--press needs <seconds>:<button>[:<hold-ms>], not '{value}'.");
+                return true;
+            }
+
+            int hold = 0;
+            if (parts.Length == 3 &&
+                (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out hold)
+                 || hold is < 1 or > 60_000))
+            {
+                Errors.Add($"--press hold needs milliseconds from 1 to 60000, not '{parts[2]}'.");
+                return true;
+            }
+
+            string secondsText = parts[0];
+            string buttonText = parts[1];
+            if (!double.TryParse(secondsText, NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out double seconds)
+                || seconds is < 0 or > 86400)
+            {
+                Errors.Add($"--press needs seconds from 0 to 86400, not '{secondsText}'.");
+                return true;
+            }
+
+            uint buttons = ButtonMask(buttonText);
+            if (buttons == 0)
+            {
+                Errors.Add($"--press button '{buttonText}' is not a recognized button.");
+                return true;
+            }
+
+            _presses.Add(new HeadlessPress(seconds, buttons, hold));
+            return true;
+        }
+
+        private bool ReadPressFrame(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--press-frame", out string value))
+            {
+                return true;
+            }
+
+            string[] parts = value.Split(':');
+            if (parts.Length is < 2 or > 3 || parts[0].Length == 0 || parts[1].Length == 0)
+            {
+                Errors.Add($"--press-frame needs <frame>:<button>[:<hold-ms>], not '{value}'.");
+                return true;
+            }
+
+            int hold = 0;
+            if (parts.Length == 3 &&
+                (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out hold)
+                 || hold is < 1 or > 60_000))
+            {
+                Errors.Add($"--press-frame hold needs milliseconds from 1 to 60000, not '{parts[2]}'.");
+                return true;
+            }
+
+            string frameText = parts[0];
+            string buttonText = parts[1];
+            if (!long.TryParse(frameText, NumberStyles.None,
+                    CultureInfo.InvariantCulture, out long frame)
+                || frame is < 1 or > 100000000)
+            {
+                Errors.Add($"--press-frame needs a frame from 1 to 100000000, not '{frameText}'.");
+                return true;
+            }
+
+            uint buttons = ButtonMask(buttonText);
+            if (buttons == 0)
+            {
+                Errors.Add($"--press-frame button '{buttonText}' is not a recognized button.");
+                return true;
+            }
+
+            _framePresses.Add(new HeadlessFramePress(frame, buttons, hold));
+            return true;
+        }
+
+        private bool ReadPressHold(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--press-hold-ms", out string value))
+            {
+                return true;
+            }
+
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int milliseconds)
+                || milliseconds is < 1 or > 2_000)
+            {
+                Errors.Add($"--press-hold-ms needs a whole number from 1 to 2000, not '{value}'.");
+                return true;
+            }
+
+            _pressHoldMilliseconds = milliseconds;
+            return true;
+        }
+
+        private bool ReadPressPad(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--press-pad", out string value))
+            {
+                return true;
+            }
+
+            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int pad)
+                || pad is < 0 or > 3)
+            {
+                Errors.Add($"--press-pad needs a pad index from 0 to 3, not '{value}'.");
+                return true;
+            }
+
+            _pressPad = pad;
+            return true;
+        }
+
+        private static uint ButtonMask(string name)
+        {
+            return name.ToLowerInvariant() switch
+            {
+                "a" => 1u << 0,
+                "b" => 1u << 1,
+                "x" => 1u << 2,
+                "y" => 1u << 3,
+                "dleft" or "left" => 1u << 4,
+                "dup" or "up" => 1u << 5,
+                "dright" or "right" => 1u << 6,
+                "ddown" or "down" => 1u << 7,
+                "back" => 1u << 8,
+                "start" => 1u << 9,
+                "white" => 1u << 10,
+                "black" => 1u << 11,
+                "l3" or "leftthumb" => 1u << 12,
+                "r3" or "rightthumb" => 1u << 13,
+                "lt" or "lefttrigger" => 1u << 30,
+                "rt" or "righttrigger" => 1u << 31,
+                _ => 0u,
+            };
+        }
+
         private bool ReadGdbPort(string[] args, ref int index, string? inline)
         {
             if (!TakeValue(args, ref index, inline, "--gdb-port", out string value))
@@ -828,6 +1056,39 @@ public sealed record LaunchArguments
 
             seconds.Sort();
             _screenshotAtSeconds = seconds.Distinct().ToList();
+            return true;
+        }
+
+        private bool ReadScreenshotAtFrame(string[] args, ref int index, string? inline)
+        {
+            if (!TakeValue(args, ref index, inline, "--screenshot-frame", out string value))
+            {
+                return true;
+            }
+
+            var frames = new List<long>();
+            foreach (string part in value.Split(
+                         ',',
+                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!long.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out long frame)
+                    || frame is < 1 or > 100_000_000)
+                {
+                    Errors.Add($"--screenshot-frame needs comma-separated guest frames, not '{value}'.");
+                    return true;
+                }
+
+                frames.Add(frame);
+            }
+
+            if (frames.Count == 0)
+            {
+                Errors.Add("--screenshot-frame needs at least one guest frame.");
+                return true;
+            }
+
+            frames.Sort();
+            _screenshotAtFrames = frames.Distinct().ToList();
             return true;
         }
 

@@ -19,8 +19,9 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > deferred by product decision; the render gallery remains the compatibility
 > gate. CI now covers Linux x64, Windows x64 with a GPU runner and Linux
 > ARM64. The macOS Vulkan 3D path renders the still sample and Smashing Drive,
-> so B11 is closed; B12 (Linux/macOS parity anchors) and the Windows 4x4
-> Vulkan capture difference remain. Installer signing/notarization is
+> so B11 is closed; B12 (Linux/macOS parity anchors) remains. The Windows 4x4
+> frame parity gate is enabled again with a cropped still title anchor.
+> Installer signing/notarization is
 > deferred. Rewind remains deferred by product decision. Texture packs,
 > core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
 
@@ -243,19 +244,22 @@ Open checkpoints:
   3D sample and Smashing Drive (USA) on macOS 26.6.2 with MoltenVK 1.4.2, so
   **B11 is closed**. The fixed GL/Vulkan scene is byte-identical on the
   reference Windows host; Linux and macOS anchors remain (B12). The 4x4 Evo 2
-  title is animated: the recorded @600 anchor is a transition frame, and the
-  Vulkan capture at the stable title point reproduces the recorded
-  `34DB7C52...` picture exactly while the OpenGL title continues to move. The
-  capture path is correct; the frame gate now rejects a scene whose guest
-  counters differ and whose pictures differ, and the 4x4 gate stays disabled
-  until a genuinely still 4x4 state is recorded. The xgu 2D/3D sample stays
-  byte-identical. With a visible Vulkan swapchain, the same host can return
+  title is still except for its blinking "Press START" prompt: the recorded @600
+  anchor is a transition frame, and the Vulkan capture at the stable title point
+  reproduces the recorded `34DB7C52...` picture exactly while the OpenGL title
+  continues to move. The frame gate now records the title at guest frame 28000
+  and compares the `0,0,1,0.72` crop above the prompt; both renderers produce the
+  same `F2E410BF...` crop hash on the reference Windows host. Without a crop the
+  gate still rejects a scene whose guest counters differ and whose pictures
+  differ. The xgu 2D/3D sample stays byte-identical. With a visible Vulkan
+  swapchain, the same host can return
   `VK_ERROR_DEVICE_LOST` when the xgu sample reconfigures its display; the HDR
   presentation check captures before that point. The CI still-sample job hit
   the same device loss on the current core; the presenter now waits for the
   device before destroying an out-of-date swapchain and the still gate is
-  byte-identical again. The 4x4 title is not a still scene; B4/B5 stay open for
-  a static 4x4 point and Vulkan default remains blocked.
+  byte-identical again. The Windows 4x4 title is now a still, cropped anchor;
+  B4/B5 stay open for the Linux/macOS anchors and Vulkan default remains blocked
+  by B12.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
   A machine-less media service (`-media-service`, the same binary and control
@@ -423,8 +427,8 @@ recomputes the choice from them. The shell logs the reason when AUTO stays on
 OpenGL. A failed device still restarts with OpenGL. B11 (MoltenVK sampler cap)
 is **closed**: the macOS 26.6.2/MoltenVK 1.4.2 build rendered the xgu still 3D
 sample and Smashing Drive (USA). B12 (Linux/macOS parity anchors) remains open,
-and the Windows 4x4 title is animated, so the frame gate waits for a static 4x4
-state rather than a renderer change.
+and the Windows 4x4 title gate now compares a cropped still region around the
+blinking prompt rather than waiting for a fully static 4x4 state.
 
 **Status:** `[~]` auto selection and persistence are in; B11 is closed, B12
 anchors and the default switch remain.
@@ -791,9 +795,10 @@ per-user Windows installers and the Apple Silicon DMG.
       On macOS 26.6.2/MoltenVK 1.4.2, the still xgu sample and Smashing Drive
       (USA) render through the Vulkan 3D path; B11 is closed. The still-scene
       anchor file now carries the `win-x64` entry, and `native-render-parity`
-      is the active Windows GPU gate. The 4x4 frame scene stays behind
-      `XGRID_FRAME_PARITY_SCENE_ENABLED` while its Vulkan capture is dark; the
-      Linux and macOS still-scene anchors remain the B12 gate.
+      is the active Windows GPU gate. The 4x4 title scene at guest frame 28000
+      is enabled with the `0,0,1,0.72` crop anchor; the blinking prompt is
+      outside the compared region. The Linux and macOS still-scene anchors
+      remain the B12 gate.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows and
       save states on both Windows architectures.
@@ -1173,8 +1178,8 @@ porting commitment; any re-implemented algorithm follows
       base level, whole-surface and sub-rectangle regions, 1:1 top-left
       sampling, and safe same-family format pairs (X1R5G5B5/A1R5G5B5,
       R5G6B5, X8R8G8B8/A8R8G8B8). Vulkan copies the covered sub-rectangle of the
-      surface image. The still parity hash is unchanged; the 4x4 title is
-      animated and is not a still anchor.
+      surface image. The still parity hash is unchanged; the 4x4 title is still
+      outside the blinking prompt and its cropped anchor is recorded.
 - [x] **Deferred ZPASS report retirement (M)** - OpenGL retires a report only
       when its query result is available, the FIFO polls while one is pending,
       a save drains the queue and a load discards stale reports. The report
