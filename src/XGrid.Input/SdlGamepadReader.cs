@@ -551,6 +551,8 @@ public sealed class SdlGamepadReader : IHostPadReader
                 string baseDirectory = AppContext.BaseDirectory;
                 foreach (string directory in new[]
                          {
+                             Path.Combine(baseDirectory, "core", "xgrid", "libs"),
+                             Path.Combine(baseDirectory, "core", "xgrid"),
                              Path.Combine(baseDirectory, "core", "xemu", "libs"),
                              Path.Combine(baseDirectory, "core", "xemu"),
                              baseDirectory,
