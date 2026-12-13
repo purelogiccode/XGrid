@@ -20,7 +20,8 @@
 # -Crop L,T,R,B compares only a fractional region of the picture. Use it when a
 # scene is still except for a timing-dependent overlay (the 4x4 Evo 2 title's
 # blinking "Press START" prompt). The guest counters may differ with a crop;
-# the compared pixels must still match. The anchor then records the crop.
+# the compared pixels must still match. The anchor then records the crop and a
+# pixel hash of the compared region, so it does not depend on the PNG encoder.
 #
 # Tighten -MaxMeanDifference, -MaxPeakDifference or -MaxChangedPercent when a
 # scene needs a stricter comparison than the defaults. When the two guest frame
@@ -202,6 +203,61 @@ function Save-Anchors($document) {
         $anchorPath, $json, [System.Text.UTF8Encoding]::new($false))
 }
 
+# Hashes the tightly packed RGB bytes of a fractional crop. System.Drawing is
+# available on the Windows GPU host, so the check does not need Python.
+function Get-CropPixelHash([string]$path, [double[]]$fractions) {
+    Add-Type -AssemblyName System.Drawing
+    $bitmap = [System.Drawing.Bitmap]::new($path)
+    try {
+        if ($bitmap.PixelFormat -ne [System.Drawing.Imaging.PixelFormat]::Format24bppRgb) {
+            throw "The screenshot $path is $($bitmap.PixelFormat); expected 24bpp RGB."
+        }
+
+        $left = [int][Math]::Floor($bitmap.Width * $fractions[0])
+        $top = [int][Math]::Floor($bitmap.Height * $fractions[1])
+        $right = [int][Math]::Floor($bitmap.Width * $fractions[2])
+        $bottom = [int][Math]::Floor($bitmap.Height * $fractions[3])
+        $width = $right - $left
+        $height = $bottom - $top
+        if ($width -le 0 -or $height -le 0) {
+            throw "The crop is empty: $Crop"
+        }
+
+        $rect = [System.Drawing.Rectangle]::new(0, 0, $bitmap.Width, $bitmap.Height)
+        $data = $bitmap.LockBits(
+            $rect,
+            [System.Drawing.Imaging.ImageLockMode]::ReadOnly,
+            [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        try {
+            $rowBytes = $width * 3
+            $buffer = [byte[]]::new($rowBytes * $height)
+            for ($row = 0; $row -lt $height; $row++) {
+                $source = [IntPtr]::Add(
+                    $data.Scan0,
+                    (($top + $row) * $data.Stride) + ($left * 3))
+                [System.Runtime.InteropServices.Marshal]::Copy(
+                    $source, $buffer, $row * $rowBytes, $rowBytes)
+            }
+        }
+        finally {
+            $bitmap.UnlockBits($data)
+        }
+
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $hash = $sha.ComputeHash($buffer)
+        }
+        finally {
+            $sha.Dispose()
+        }
+
+        return -join ($hash | ForEach-Object { $_.ToString('X2') })
+    }
+    finally {
+        $bitmap.Dispose()
+    }
+}
+
 
 function Copy-Hdd([string]$name) {
     $target = Join-Path $work $name
@@ -295,36 +351,15 @@ $vkHash = $vkFullHash
 $glBytes = (Get-Item $glPng).Length
 $vkBytes = (Get-Item $vkPng).Length
 if ($cropActive) {
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        Write-Output 'RESULT: FAIL (-Crop needs Python/Pillow to extract the compared region)'
-        exit 1
-    }
-
-    $glCrop = Join-Path $work 'gl-crop.png'
-    $vkCrop = Join-Path $work 'vk-crop.png'
-    $cropTool = Join-Path $root 'scripts/frame-diff.py'
-    & python $cropTool $glPng --crop $Crop --save-crop $glCrop | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Output 'RESULT: FAIL (could not crop the OpenGL screenshot)'
-        exit 1
-    }
-    & python $cropTool $vkPng --crop $Crop --save-crop $vkCrop | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Output 'RESULT: FAIL (could not crop the Vulkan screenshot)'
-        exit 1
-    }
-
-    $glHash = (Get-FileHash $glCrop -Algorithm SHA256).Hash
-    $vkHash = (Get-FileHash $vkCrop -Algorithm SHA256).Hash
-    $glBytes = (Get-Item $glCrop).Length
-    $vkBytes = (Get-Item $vkCrop).Length
+    $glHash = Get-CropPixelHash $glPng $cropValues
+    $vkHash = Get-CropPixelHash $vkPng $cropValues
 }
 
 Write-Output "scene: $sceneId ($platform)"
 if ($cropActive) {
     Write-Output "crop: $Crop"
-    Write-Output "GL  guestFrames=$glGuest fullSha256=$glFullHash cropSha256=$glHash bytes=$glBytes"
-    Write-Output "VK  guestFrames=$vkGuest fullSha256=$vkFullHash cropSha256=$vkHash bytes=$vkBytes"
+    Write-Output "GL  guestFrames=$glGuest fullSha256=$glFullHash cropPixelSha256=$glHash bytes=$glBytes"
+    Write-Output "VK  guestFrames=$vkGuest fullSha256=$vkFullHash cropPixelSha256=$vkHash bytes=$vkBytes"
 }
 else {
     Write-Output "GL  guestFrames=$glGuest sha256=$glHash bytes=$glBytes"
@@ -418,6 +453,7 @@ if (-not $SkipAnchors) {
         }
         if ($cropActive) {
             $entry.crop = $Crop
+            $entry.pixelHash = $true
         }
 
         $anchors.scenes = @($anchors.scenes | Where-Object {
@@ -432,8 +468,17 @@ if (-not $SkipAnchors) {
         } else {
             ''
         }
+        $anchorPixelHash = if ($anchor.PSObject.Properties['pixelHash']) {
+            [bool]$anchor.pixelHash
+        } else {
+            $false
+        }
         if ($anchorCrop -ne $Crop) {
             Write-Output "anchor: the recorded crop differs (recorded '$anchorCrop', got '$Crop')"
+            $anchorMatched = $false
+        }
+        elseif ($cropActive -and -not $anchorPixelHash) {
+            Write-Output 'anchor: the recorded crop predates the pixel hash; re-record it with -UpdateAnchors'
             $anchorMatched = $false
         }
         elseif ($anchor.discSha256 -and $discHash -and

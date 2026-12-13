@@ -660,7 +660,7 @@ after it. The recorded 4x4 scene is the title at guest frame **28000**, reached
 without input. The logo, vehicle and background are still; only the blinking
 "Press START" prompt changes. `-Crop '0,0,1,0.72'` restricts the comparison to
 the still region above the prompt, and the win-x64 anchors for both renderers
-are `F2E410BF...`. The still xgu sample remains the byte-identical 3D gate; the
+are the same `04382C26...` pixel hash. The still xgu sample remains the byte-identical 3D gate; the
 4x4 title adds a real-game scene. Record a new scene with `-UpdateAnchors`; the
 script writes the per-backend SHA-256 to
 `scripts/frame-parity-anchors.json`. A later run of the same scene and platform

@@ -249,7 +249,7 @@ Open checkpoints:
   reproduces the recorded `34DB7C52...` picture exactly while the OpenGL title
   continues to move. The frame gate now records the title at guest frame 28000
   and compares the `0,0,1,0.72` crop above the prompt; both renderers produce the
-  same `F2E410BF...` crop hash on the reference Windows host. Without a crop the
+  same `04382C26...` crop pixel hash on the reference Windows host. Without a crop the
   gate still rejects a scene whose guest counters differ and whose pictures
   differ. The xgu 2D/3D sample stays byte-identical. With a visible Vulkan
   swapchain, the same host can return

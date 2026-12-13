@@ -25,8 +25,8 @@
       "platform": "win-x64",
       "guestFrames": 28000,
       "renderers": {
-        "OPENGL": "F2E410BF44BBC88F66036FFBDA4847645FDE014CB3BEFDBE5FC17F81694E6E15",
-        "VULKAN": "F2E410BF44BBC88F66036FFBDA4847645FDE014CB3BEFDBE5FC17F81694E6E15"
+        "OPENGL": "04382C262F0AF9F247B9F27B22F92882E2E8FDAD451B910E7E28CDACA192D322",
+        "VULKAN": "04382C262F0AF9F247B9F27B22F92882E2E8FDAD451B910E7E28CDACA192D322"
       },
       "discName": "4x4-evo2.iso",
       "discBytes": 1361051648,
@@ -36,8 +36,9 @@
         "maxPeakDifference": 2,
         "maxChangedPercent": 0.5
       },
-      "recordedUtc": "2026-12-13T18:52:03Z",
-      "crop": "0,0,1,0.72"
+      "recordedUtc": "2026-12-13T19:41:12Z",
+      "crop": "0,0,1,0.72",
+      "pixelHash": true
     }
   ]
 }
