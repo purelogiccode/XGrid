@@ -779,9 +779,9 @@ recorded; the Linux and macOS entries are the remaining B12 gate. The rented
 Apple Silicon host exposes `Apple Software Renderer` for OpenGL, so its OpenGL
 capture is black; its Vulkan capture is within 0.01 mean and 0.02% changed of
 the Windows GL anchor, but a real Mac GPU is needed for the GL/Vulkan pair.
-The current core reproduces `VK_ERROR_DEVICE_LOST` in the visible still sample
-when the xgu scene reconfigures its display; that B4/B5 issue, not the anchor,
-is why the Windows still gate is still red.
+The presenter now waits for the device before replacing an out-of-date
+swapchain; the still-scene gate is byte-identical again. The 4x4 frame-600
+scene still renders dark on Vulkan and remains the open parity finding.
 
 The still gate also exercises the region-aware surface-to-texture copy and the
 register-group draw-state cache; the 4x4 Evo 2 frame-600 OpenGL capture still

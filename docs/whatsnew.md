@@ -85,6 +85,9 @@ shader-cache panel with refresh and clear actions. See
 - The Windows ARM64 core builds cleanly under CLANGARM64 and the native tests
   link and run; the GL presentation helper includes `<cmath>` and the
   first-party warning gate is clean.
+- Vulkan swapchain recreation waits for the device before replacing an
+  out-of-date swapchain; the still-scene GL/Vulkan parity gate is
+  byte-identical again.
 - The shell remains usable when the SDL3 runtime is missing.
 
 ### Upgrade notes

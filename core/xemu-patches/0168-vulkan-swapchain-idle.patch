@@ -1,0 +1,54 @@
+diff --git a/core/ui/xemu-vk-present.cc b/core/ui/xemu-vk-present.cc
+index 5b62d612..9a2cc0e1 100644
+--- a/core/ui/xemu-vk-present.cc
++++ b/core/ui/xemu-vk-present.cc
+@@ -1934,7 +1934,7 @@ static uint32_t present_mode_kind(int requested_mode,
+     return selected_mode == VK_PRESENT_MODE_MAILBOX_KHR ? 2 : 1;
+ }
+ 
+-bool ensure_swapchain(int width, int height)
++bool ensure_swapchain(int width, int height, bool force = false)
+ {
+     Presenter &p = g_presenter;
+ 
+@@ -1969,8 +1969,8 @@ bool ensure_swapchain(int width, int height)
+         return false;
+     }
+ 
+-    if (p.swapchain != VK_NULL_HANDLE && p.extent.width == extent.width &&
+-        p.extent.height == extent.height) {
++    if (!force && p.swapchain != VK_NULL_HANDLE &&
++        p.extent.width == extent.width && p.extent.height == extent.height) {
+         return true;
+     }
+ 
+@@ -2881,8 +2881,7 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+     vkResetFences(p.device, 1, &p.fence);
+ 
+     if (wait_for_present() == VK_ERROR_OUT_OF_DATE_KHR) {
+-        destroy_render_targets();
+-        return ensure_swapchain(width, height);
++        return ensure_swapchain(width, height, true);
+     }
+ 
+     uint32_t image_index = 0;
+@@ -2890,8 +2889,7 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         p.device, p.swapchain, UINT64_MAX, p.image_available, VK_NULL_HANDLE,
+         &image_index);
+     if (acquire == VK_ERROR_OUT_OF_DATE_KHR) {
+-        destroy_render_targets();
+-        return ensure_swapchain(width, height);
++        return ensure_swapchain(width, height, true);
+     }
+     if (acquire != VK_SUCCESS && acquire != VK_SUBOPTIMAL_KHR) {
+         p.failed = true;
+@@ -2975,8 +2973,7 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
+         /* The filter pass still owns the old swapchain images. */
+         (void)vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
+-        destroy_render_targets();
+-        return true;
++        return ensure_swapchain(width, height, true);
+     }
+     if (result != VK_SUCCESS) {
+         p.failed = true;

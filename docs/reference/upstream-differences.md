@@ -199,8 +199,9 @@ read the current location from the map at the end of this page.
 | `0165-present-cmath-include.patch` | Include `<cmath>` before using `std::lround` in the GL presentation helper, so the Windows ARM64 CLANGARM64 libc++ build sees the floating-point overloads | `ui/xemu-present.cc` |
 | `0166-arm64-native-warnings.patch` | Mark the internal presentation helpers static and keep the FPS metric used in release builds, clearing the Windows ARM64 Clang first-party warnings | `ui/xemu.c`, `ui/xemu-present.cc` |
 | `0167-swizzle-test-clock.patch` | Use C `clock()` for the swizzle benchmark timing so the Windows ARM64 test binary links without the mingw-w64 `clock_gettime64` helper | `tests/xbox/swizzle/swizzle-test.c` |
+| `0168-vulkan-swapchain-idle.patch` | Force an idle-device swapchain recreation on display out-of-date/surface reset instead of destroying render targets while presentation work may still own them | `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0167 are kept in the same directory; this table is
+Later patch records 0056-0168 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

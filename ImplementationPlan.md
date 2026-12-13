@@ -249,8 +249,11 @@ Open checkpoints:
   byte-identical. With a visible Vulkan swapchain, the same host can return
   `VK_ERROR_DEVICE_LOST` when the xgu sample reconfigures its display; the HDR
   presentation check captures before that point. The CI still-sample job hit
-  the same device loss on the current core, so B4/B5 stay open and Vulkan
-  default remains blocked.
+  the same device loss on the current core; the presenter now waits for the
+  device before destroying an out-of-date swapchain and the still gate is
+  byte-identical again. The 4x4 frame-600 Vulkan capture still renders dark;
+  B4/B5 stay open until that picture matches and Vulkan default remains
+  blocked.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
   A machine-less media service (`-media-service`, the same binary and control
