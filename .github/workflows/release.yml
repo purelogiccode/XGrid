@@ -146,6 +146,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    env:
+      XGRID_UPDATE_SIGNING_KEY: ${{ secrets.XGRID_UPDATE_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -199,6 +201,26 @@ jobs:
       - name: Smoke-test the x64 installer
         shell: pwsh
         run: pwsh -File scripts/package-smoke.ps1 -Dist dist -Rid win-x64
+
+      - name: Sign the update manifest
+        if: env.XGRID_UPDATE_SIGNING_KEY != ''
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.tag }}".TrimStart('v')
+          pwsh -File scripts/update-manifest.ps1 `
+            -Dist dist `
+            -Version $version `
+            -Tag "${{ inputs.tag }}" `
+            -Repository "${{ github.repository }}" `
+            -ReleaseNotesUrl "https://github.com/${{ github.repository }}/blob/${{ inputs.tag }}/docs/release-notes/${{ inputs.tag }}.md" `
+            -SigningKeyBase64 $env:XGRID_UPDATE_SIGNING_KEY
+          pwsh -File scripts/package-verify.ps1 -Dist dist
+
+      - name: Warn when the signed update manifest is skipped
+        if: env.XGRID_UPDATE_SIGNING_KEY == ''
+        shell: pwsh
+        run: |
+          Write-Host "::warning title=Signed update manifest omitted::XGRID_UPDATE_SIGNING_KEY is not configured; the release will fall back to the GitHub release check and cannot auto-update from a signed manifest."
 
       - name: Upload release tree
         uses: actions/upload-artifact@v7

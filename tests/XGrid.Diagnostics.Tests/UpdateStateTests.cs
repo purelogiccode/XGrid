@@ -1,0 +1,80 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace XGrid.Diagnostics.Tests;
+
+/// <summary>Pins the persisted update preferences and check scheduling.</summary>
+public sealed class UpdateStateTests : IDisposable
+{
+    private readonly string _directory =
+        Path.Combine(Path.GetTempPath(), "xgrid-update-state", Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void State_RoundTripsAndNormalizesTheValues()
+    {
+        string path = Path.Combine(_directory, "update-state.json");
+        var store = new UpdateStateStore(path);
+        var state = new UpdateState
+        {
+            Channel = "BETA",
+            CheckIntervalHours = 0,
+            SkippedVersion = " 1.4.0 ",
+            StagedVersion = "1.4.0",
+            StagedPath = null,
+            StagedKind = "archive",
+        };
+
+        Assert.True(store.Save(state));
+        UpdateState loaded = store.Load();
+
+        Assert.Equal(UpdateChannels.Beta, loaded.Channel);
+        Assert.Equal(UpdateState.MinCheckIntervalHours, loaded.CheckIntervalHours);
+        Assert.Equal("1.4.0", loaded.SkippedVersion);
+        Assert.Null(loaded.StagedVersion);
+        Assert.Null(loaded.StagedPath);
+        Assert.Null(loaded.StagedKind);
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void State_WhenTheFileIsCorrupt_BacksItUpAndReturnsDefaults()
+    {
+        string path = Path.Combine(_directory, "update-state.json");
+        _ = Directory.CreateDirectory(_directory);
+        File.WriteAllText(path, "{ not json");
+        var store = new UpdateStateStore(path);
+
+        UpdateState state = store.Load();
+
+        Assert.True(state.CheckOnStartup);
+        Assert.Equal(UpdateChannels.Stable, state.Channel);
+        Assert.True(File.Exists(path + ".bad"));
+    }
+
+    [Fact]
+    public void State_IsDueOnlyWhenTheIntervalElapsed()
+    {
+        var now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        var state = new UpdateState
+        {
+            CheckOnStartup = true,
+            CheckIntervalHours = 24,
+            LastCheckUtc = now.AddHours(-23),
+        };
+
+        Assert.False(state.IsCheckDue(now));
+        Assert.True((state with { LastCheckUtc = now.AddHours(-24) }).IsCheckDue(now));
+        Assert.True((state with { LastCheckUtc = null }).IsCheckDue(now));
+        Assert.False((state with { CheckOnStartup = false }).IsCheckDue(now));
+    }
+
+    /// <summary>Removes the temporary state folder.</summary>
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+    }
+}

@@ -12,7 +12,7 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="26">
     <StackPanel Spacing="6">
       <TextBlock Text="{Binding Heading}" Classes="h2" />
-      <TextBlock Text="A newer build is published on GitHub. Download it here with a verified checksum, or open the release page to choose a package yourself."
+      <TextBlock Text="A newer build is published. XGrid checks the signed release manifest, downloads the package for this platform and verifies its signed size and SHA-256. You can also open the release page to choose a package yourself."
                  Classes="body"
                  TextWrapping="Wrap" />
     </StackPanel>
@@ -39,7 +39,7 @@
                  Foreground="{DynamicResource XgErrorBrush}"
                  TextWrapping="Wrap"
                  IsVisible="{Binding HasError}" />
-      <TextBlock Text="The published SHA-256 is checked before the file can open, and XGrid never installs an update silently: the installer only starts when you choose Run installer."
+      <TextBlock Text="The signed manifest, package size and SHA-256 are checked before the file can open, and XGrid never installs an update silently: the installer only starts when you choose Run installer."
                  Classes="hint"
                  TextWrapping="Wrap" />
     </StackPanel>
@@ -54,10 +54,16 @@
               IsVisible="{Binding CanCancel}"
               ToolTip.Tip="Cancel" />
       <Button Classes="ghost"
+              Click="OnSkip"
+              Content="Skip this version"
+              IsVisible="{Binding CanSkip}"
+              IsEnabled="{Binding CanInteract}"
+              ToolTip.Tip="Hide this version until a newer release is published" />
+      <Button Classes="ghost"
               Click="OnLater"
               Content="{Binding DismissLabel}"
               IsEnabled="{Binding CanInteract}"
-              ToolTip.Tip="Keep this version and ask again on the next launch" />
+              ToolTip.Tip="Keep this version and ask again after the next daily check" />
       <Button Classes="ghost"
               Click="OnOpen"
               Content="Open GitHub"
@@ -67,7 +73,7 @@
               Command="{Binding DownloadCommand}"
               Content="Download update"
               IsVisible="{Binding CanDownload}"
-              ToolTip.Tip="Download the package for this platform and verify its published SHA-256" />
+              ToolTip.Tip="Download the package for this platform and verify the signed size and SHA-256" />
       <Button Classes="primary"
               Click="OnOpenDownload"
               Content="{Binding OpenLabel}"
@@ -77,7 +83,7 @@
 
     <TextBlock Grid.Row="4"
                Margin="0,14,0,0"
-               Text="The check runs once per launch and can be disabled with XGRID_DISABLE_UPDATE_CHECK=1."
+               Text="The automatic check runs at most once per day and can be disabled with XGRID_DISABLE_UPDATE_CHECK=1 or in Settings → Updates."
                Classes="hint"
                TextWrapping="Wrap" />
   </Grid>

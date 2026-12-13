@@ -67,6 +67,12 @@ public sealed record DiagnosticsOptions
     /// <summary>Gets or sets an optional GitHub token for private repositories or a higher rate limit.</summary>
     public string? GitHubToken { get; init; }
 
+    /// <summary>Gets or sets an optional signed-manifest URL for the stable channel.</summary>
+    public Uri? UpdateManifestUrlOverride { get; init; }
+
+    /// <summary>Gets or sets an optional signed-manifest URL for the beta channel.</summary>
+    public Uri? BetaUpdateManifestUrlOverride { get; init; }
+
     /// <summary>Gets or sets the directory that receives the rolling log files.</summary>
     public string? LogDirectory { get; init; }
 
@@ -84,6 +90,25 @@ public sealed record DiagnosticsOptions
     public Uri TagsApiUrl => new(
         $"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/tags",
         UriKind.Absolute);
+
+    /// <summary>Gets the signed manifest URL for the stable channel.</summary>
+    public Uri UpdateManifestUrl => UpdateManifestUrlOverride ?? new Uri(
+        $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/latest/download/update-manifest.json",
+        UriKind.Absolute);
+
+    /// <summary>Gets the signed manifest URL for the beta channel.</summary>
+    public Uri BetaUpdateManifestUrl => BetaUpdateManifestUrlOverride ?? new Uri(
+        $"https://github.com/{RepositoryOwner}/{RepositoryName}/releases/download/update-beta/update-manifest.json",
+        UriKind.Absolute);
+
+    /// <summary>Gets the detached signature URL beside a manifest.</summary>
+    /// <param name="channel">The channel whose manifest is fetched.</param>
+    /// <returns>The signature URL, <c>manifest + .sig</c>.</returns>
+    public Uri UpdateManifestSignatureUrl(UpdateChannel channel)
+    {
+        Uri manifest = channel == UpdateChannel.Beta ? BetaUpdateManifestUrl : UpdateManifestUrl;
+        return new Uri(manifest.AbsoluteUri + ".sig", UriKind.Absolute);
+    }
 
     /// <summary>Gets the default log directory under the per-user local application data folder.</summary>
     public static string DefaultLogDirectory =>
@@ -109,7 +134,15 @@ public sealed record DiagnosticsOptions
             StatisticsApiKey = ReadSetting("XGRID_STATS_API_KEY", DefaultStatisticsApiKey),
             GitHubToken = NullIfEmpty(Environment.GetEnvironmentVariable("XGRID_GITHUB_TOKEN")),
             LogDirectory = NullIfEmpty(Environment.GetEnvironmentVariable("XGRID_LOG_DIRECTORY")),
+            UpdateManifestUrlOverride = ReadUri("XGRID_UPDATE_MANIFEST_URL"),
+            BetaUpdateManifestUrlOverride = ReadUri("XGRID_UPDATE_BETA_MANIFEST_URL"),
         };
+    }
+
+    private static Uri? ReadUri(string name)
+    {
+        string? value = NullIfEmpty(Environment.GetEnvironmentVariable(name));
+        return Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) ? uri : null;
     }
 
     private static bool IsDisabled(string name)

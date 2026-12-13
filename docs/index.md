@@ -48,7 +48,7 @@ change next.
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, local and online cover art |
-| **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, update check with verified download |
+| **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download |
 | **Automation** | Bundled `XGrid.Cli.exe` for headless runs, media identity and JSON reports; session overrides |
 
 ## Highlights

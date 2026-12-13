@@ -265,13 +265,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _core.Stopped += OnCoreStopped;
 
         Game = new GameViewModel(this);
+        Logs = new LogsViewModel(this);
+        Updates = new UpdatesViewModel(this);
         Settings = new SettingsViewModel(this);
         MemoryCards = new MemoryCardsViewModel(this);
         Library = new LibraryViewModel(this);
         Screenshots = new ScreenshotsViewModel(this);
         SaveStates = new SaveStatesViewModel(this);
         Patches = new PatchesViewModel(this);
-        Logs = new LogsViewModel(this);
         History = new PlayHistoryViewModel(this);
         About = new AboutViewModel(this);
 
@@ -340,6 +341,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the activity log page.</summary>
     public LogsViewModel Logs { get; }
+
+    /// <summary>Gets the signed update service and its settings surface.</summary>
+    public UpdatesViewModel Updates { get; }
 
     /// <summary>Gets the about page.</summary>
     public AboutViewModel About { get; }

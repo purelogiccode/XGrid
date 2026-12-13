@@ -16,6 +16,12 @@ and troubleshooting.
 uses local application data so a roaming profile does not carry machine-specific
 diagnostics.
 
+Update preferences, the last check and verified packages live outside the shell
+data folder under the platform local application-data folder:
+`%LOCALAPPDATA%\XGrid\updates\` on Windows, with the equivalent local-app-data
+path on Linux and macOS. `update-state.json` is shared by the shell and
+`XGrid.Cli`; a failed or unverified download is deleted rather than staged.
+
 Override the shell data folder for one session:
 
 ```text

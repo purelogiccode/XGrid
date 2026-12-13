@@ -97,6 +97,8 @@ internal static class Program
                     return Xbe(args);
                 case "disc":
                     return Disc(args);
+                case "update":
+                    return Update(args);
                 default:
                     Console.Error.WriteLine($"Unknown command: {args[0]}");
                     LogExpectedWarning($"Unknown command: {args[0]}");
@@ -3281,6 +3283,310 @@ internal static class Program
         return text.ToString();
     }
 
+    private static int Update(string[] args)
+    {
+        if (args.Length < 2)
+        {
+            PrintUpdateUsage();
+            return 1;
+        }
+
+        string action = args[1].ToLowerInvariant();
+        string? channel = null;
+        string? rid = null;
+        string? manifestPath = null;
+        string? signaturePath = null;
+        bool json = false;
+        bool downloadAfterCheck = false;
+        for (int i = 2; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--channel":
+                    channel = NextValue(args, ref i);
+                    break;
+                case "--rid":
+                    rid = NextValue(args, ref i);
+                    break;
+                case "--manifest":
+                    manifestPath = NextValue(args, ref i);
+                    break;
+                case "--signature":
+                    signaturePath = NextValue(args, ref i);
+                    break;
+                case "--json":
+                    json = true;
+                    break;
+                case "--download":
+                    downloadAfterCheck = true;
+                    break;
+                default:
+                    Console.Error.WriteLine($"Unknown update option: {args[i]}");
+                    PrintUpdateUsage();
+                    return 1;
+            }
+        }
+
+        var service = new UpdateService(DiagnosticsOptions.CreateDefault(Version));
+        if (channel is not null)
+        {
+            if (!UpdateChannels.TryParse(channel, out UpdateChannel parsedChannel))
+            {
+                Console.Error.WriteLine($"Unknown update channel: {channel}");
+                return 1;
+            }
+
+            service.UpdatePreferences(state =>
+            {
+                return state with { Channel = UpdateChannels.ToKey(parsedChannel) };
+            });
+        }
+
+        switch (action)
+        {
+            case "check":
+                {
+                    UpdateCheckResult result = service.CheckAsync(manual: true).GetAwaiter().GetResult();
+                    PrintUpdateResult(result, json);
+                    if (downloadAfterCheck && result.UpdateAvailable && result.Manifest is not null)
+                    {
+                        return DownloadUpdate(service, result.Manifest, rid, json);
+                    }
+
+                    return result.Status is UpdateCheckStatus.Available
+                        or UpdateCheckStatus.UpToDate
+                        or UpdateCheckStatus.Skipped
+                        ? 0
+                        : 1;
+                }
+
+            case "verify":
+                {
+                    if (manifestPath is null || signaturePath is null)
+                    {
+                        Console.Error.WriteLine("update verify needs --manifest <path> --signature <path>");
+                        return 1;
+                    }
+
+                    UpdateManifest? manifest = ReadUpdateManifest(manifestPath, signaturePath, out string error);
+                    if (manifest is null)
+                    {
+                        Console.Error.WriteLine($"UPDATE UNTRUSTED: {error}");
+                        return 1;
+                    }
+
+                    Console.WriteLine($"UPDATE VERIFIED: {manifest.Version} ({UpdateChannels.ToKey(manifest.Channel)})");
+                    foreach (UpdateManifestAsset asset in manifest.Assets)
+                    {
+                        Console.WriteLine(
+                            $"  {asset.Rid}  {UpdatePackageKinds.ToKey(asset.InstallerKind)}  {asset.Size} bytes  {asset.Sha256[..16]}...  {asset.Url}");
+                    }
+
+                    return 0;
+                }
+
+            case "download":
+                {
+                    UpdateManifest? manifest;
+                    if (manifestPath is not null)
+                    {
+                        if (signaturePath is null)
+                        {
+                            Console.Error.WriteLine("update download --manifest needs --signature <path>");
+                            return 1;
+                        }
+
+                        manifest = ReadUpdateManifest(manifestPath, signaturePath, out string error);
+                        if (manifest is null)
+                        {
+                            Console.Error.WriteLine($"UPDATE UNTRUSTED: {error}");
+                            return 1;
+                        }
+                    }
+                    else
+                    {
+                        UpdateCheckResult check = service.CheckAsync(manual: true).GetAwaiter().GetResult();
+                        PrintUpdateResult(check, json);
+                        manifest = check.Manifest;
+                        if (manifest is null || !check.UpdateAvailable)
+                        {
+                            return 1;
+                        }
+                    }
+
+                    return DownloadUpdate(service, manifest, rid, json);
+                }
+
+            case "status":
+                {
+                    UpdateState state = service.ReloadState();
+                    if (json)
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(state, DiscJsonOptions));
+                    }
+                    else
+                    {
+                        Console.WriteLine($"channel={state.Channel} check-on-startup={state.CheckOnStartup} " +
+                                          $"download-automatically={state.DownloadAutomatically} " +
+                                          $"install-automatically={state.InstallAutomatically}");
+                        Console.WriteLine($"last-check={state.LastCheckUtc?.ToString("u", CultureInfo.InvariantCulture) ?? "never"} " +
+                                          $"result={state.LastResult ?? "never"}" +
+                                          (string.IsNullOrEmpty(state.LastError) ? string.Empty : $" error={state.LastError}"));
+                        Console.WriteLine($"available={state.AvailableVersion ?? "none"} " +
+                                          $"skipped={state.SkippedVersion ?? "none"} " +
+                                          $"staged={state.StagedVersion ?? "none"}");
+                    }
+
+                    return 0;
+                }
+
+            case "skip":
+                {
+                    if (args.Length < 3)
+                    {
+                        Console.Error.WriteLine("update skip needs a version");
+                        return 1;
+                    }
+
+                    service.SkipVersion(args[2]);
+                    Console.WriteLine($"UPDATE SKIPPED: {args[2].TrimStart('v', 'V')}");
+                    return 0;
+                }
+
+            case "channel":
+                {
+                    if (args.Length < 3 || !UpdateChannels.TryParse(args[2], out UpdateChannel selected))
+                    {
+                        Console.Error.WriteLine("update channel needs stable or beta");
+                        return 1;
+                    }
+
+                    UpdateState state = service.UpdatePreferences(current =>
+                    {
+                        return current with { Channel = UpdateChannels.ToKey(selected) };
+                    });
+                    Console.WriteLine($"UPDATE CHANNEL: {state.Channel}");
+                    return 0;
+                }
+
+            default:
+                Console.Error.WriteLine($"Unknown update command: {action}");
+                PrintUpdateUsage();
+                return 1;
+        }
+    }
+
+    private static int DownloadUpdate(UpdateService service, UpdateManifest manifest, string? rid, bool json)
+    {
+        string? targetRid = rid ?? GitHubUpdateDownloader.SelectTargetRid();
+        if (targetRid is null)
+        {
+            Console.Error.WriteLine("This platform has no published update package.");
+            return 1;
+        }
+
+        int lastPercent = -1;
+        var progress = new DownloadConsoleProgress(percent =>
+        {
+            if (percent >= lastPercent + 10 || percent == 100)
+            {
+                lastPercent = percent;
+                Console.WriteLine($"DOWNLOAD {percent}%");
+            }
+        });
+        UpdateDownloadResult result = service.DownloadAsync(manifest, targetRid, progress)
+            .GetAwaiter()
+            .GetResult();
+        if (!result.Succeeded)
+        {
+            Console.Error.WriteLine($"UPDATE DOWNLOAD FAILED: {result.Error}");
+            return 1;
+        }
+
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                path = result.FilePath,
+                bytes = result.Bytes,
+                sha256 = result.Sha256,
+                version = manifest.Version,
+            }, DiscJsonOptions));
+        }
+        else
+        {
+            Console.WriteLine($"UPDATE DOWNLOADED: {result.FilePath}");
+            Console.WriteLine($"  {result.Bytes} bytes  SHA-256 {result.Sha256}");
+        }
+
+        return 0;
+    }
+
+    private static UpdateManifest? ReadUpdateManifest(string path, string signaturePath, out string error)
+    {
+        try
+        {
+            byte[] json = File.ReadAllBytes(path);
+            string signature = File.ReadAllText(signaturePath).Trim();
+            return UpdateManifestCodec.TryRead(json, signature, out UpdateManifest? manifest, out error)
+                ? manifest
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error = exception.Message;
+            return null;
+        }
+    }
+
+    private static void PrintUpdateResult(UpdateCheckResult result, bool json)
+    {
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                status = result.Status.ToString(),
+                currentVersion = Version,
+                availableVersion = result.Manifest?.Version,
+                channel = result.State.Channel,
+                lastCheckUtc = result.State.LastCheckUtc,
+                message = result.Message,
+                canDownload = result.UpdateAvailable && result.Manifest is not null,
+            }, DiscJsonOptions));
+            return;
+        }
+
+        Console.WriteLine($"UPDATE {result.Status.ToString().ToUpperInvariant()}: {result.Message}");
+        if (result.Manifest is not null)
+        {
+            Console.WriteLine($"  version={result.Manifest.Version} channel={UpdateChannels.ToKey(result.Manifest.Channel)} " +
+                              $"published={result.Manifest.PublishedUtc:u}");
+            if (result.Manifest.ReleaseNotesUrl is not null)
+            {
+                Console.WriteLine($"  notes={result.Manifest.ReleaseNotesUrl}");
+            }
+        }
+    }
+
+    private static void PrintUpdateUsage()
+    {
+        Console.WriteLine("Usage: xgrid update <check|download|verify|status|skip|channel> [options]");
+        Console.WriteLine("  check [--channel stable|beta] [--json] [--download]");
+        Console.WriteLine("  download [--manifest <path> --signature <path>] [--rid <rid>] [--json]");
+        Console.WriteLine("  verify --manifest <path> --signature <path>");
+        Console.WriteLine("  status [--json]");
+        Console.WriteLine("  skip <version>");
+        Console.WriteLine("  channel stable|beta");
+    }
+
+    private sealed class DownloadConsoleProgress(Action<int> report) : IProgress<UpdateDownloadProgress>
+    {
+        public void Report(UpdateDownloadProgress value)
+        {
+            report((int)Math.Round(value.Fraction * 100d, MidpointRounding.AwayFromZero));
+        }
+    }
+
     private static void PrintUsage()
     {
         Console.WriteLine("XGrid - original Xbox emulator");
@@ -3331,6 +3637,18 @@ internal static class Program
         Console.WriteLine("  disc browse <path> [index...] [--json]");
         Console.WriteLine(
             "                   List a directory of an ISO/XISO, CHD, CCI, ZArchive or FATX memory-unit image");
+        Console.WriteLine("  update check [--channel stable|beta] [--json] [--download]");
+        Console.WriteLine("                   Check the signed release manifest and optionally download it");
+        Console.WriteLine("  update download [--manifest <path> --signature <path>] [--rid <rid>] [--json]");
+        Console.WriteLine("                   Download and verify the package for this platform");
+        Console.WriteLine("  update verify --manifest <path> --signature <path>");
+        Console.WriteLine("                   Verify a detached manifest signature and every package record");
+        Console.WriteLine("  update status [--json]");
+        Console.WriteLine("                   Show the persisted channel, last check and staged package");
+        Console.WriteLine("  update skip <version>");
+        Console.WriteLine("                   Hide one version until a newer release appears");
+        Console.WriteLine("  update channel stable|beta");
+        Console.WriteLine("                   Select the release channel");
         Console.WriteLine("  --help, -h       Show this help");
         Console.WriteLine("  --version, -v    Show the version");
     }

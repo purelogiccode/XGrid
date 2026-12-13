@@ -14,6 +14,11 @@ games.
 Override the shell folder with `--data-dir <path>` or
 `XGRID_FRONTEND_DATA_DIR`. Override logs with `XGRID_LOG_DIRECTORY`.
 
+Update preferences, the last check and verified packages live in the platform
+local app-data folder under `XGrid/updates/` (for example
+`%LOCALAPPDATA%\XGrid\updates\` on Windows). They are not inside the shell data
+folder or the application folder, so an update never replaces them.
+
 ## Layout
 
 ```text

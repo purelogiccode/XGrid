@@ -39,6 +39,15 @@ published SHA-256 checksum before running.
 > clear quarantine with
 > `xattr -dr com.apple.quarantine /path/to/XGrid`.
 
+## Updates
+
+XGrid checks a signed release manifest at most once per day and shows a prompt
+when a newer version is published. **Download update** verifies the signed size
+and SHA-256 before the installer, AppImage or DMG can open; nothing installs
+silently. Choose **Skip this version** to hide one release, or change the
+channel and run **Check now** in **Settings → Updates**. The command line has
+the same check, download and verification under `XGrid.Cli update`.
+
 ## First boot
 
 On a fresh install, a first-run wizard opens and asks for the BIOS, EEPROM and
@@ -67,6 +76,7 @@ The same fields stay available in **Settings → System**:
 | `<data>/screenshots/` | F8 captures. |
 | `<data>/recordings/` | F9 videos and `.xgin` input recordings. |
 | `<data>/covers/` | Local cover art. |
+| `%LOCALAPPDATA%\XGrid\updates\` | Update state and verified packages (platform local-app-data). |
 
 Default data folders:
 

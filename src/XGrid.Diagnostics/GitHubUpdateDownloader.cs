@@ -186,11 +186,20 @@ public static class GitHubUpdateDownloader
     public static string DefaultDownloadDirectory(GitHubUpdateInfo update)
     {
         ArgumentNullException.ThrowIfNull(update);
+        return DefaultDownloadDirectory(update.LatestVersion);
+    }
+
+    /// <summary>Gets the folder that receives downloads of one release version.</summary>
+    /// <param name="version">The release version.</param>
+    /// <returns>A per-version folder under the local application data folder.</returns>
+    public static string DefaultDownloadDirectory(string version)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "XGrid",
             "updates",
-            SafeDirectoryName(update.LatestVersion));
+            SafeDirectoryName(version));
     }
 
     /// <summary>Downloads and verifies the release package for a RID.</summary>
@@ -327,6 +336,156 @@ public static class GitHubUpdateDownloader
             Sha256 = sha256,
             Bytes = bytes,
         };
+    }
+
+    /// <summary>
+    /// Downloads one package to a temporary file and verifies its exact size and
+    /// SHA-256 from a signed manifest. Failed attempts delete the partial file and
+    /// retry a bounded number of times.
+    /// </summary>
+    /// <param name="url">The HTTPS package URL.</param>
+    /// <param name="fileName">The plain file name to save.</param>
+    /// <param name="expectedSize">The signed size in bytes.</param>
+    /// <param name="expectedSha256">The signed lower-case SHA-256.</param>
+    /// <param name="targetDirectory">The folder that receives the verified file.</param>
+    /// <param name="options">The diagnostics options that carry the optional token.</param>
+    /// <param name="progress">Optional byte progress.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The download result; inspect <see cref="UpdateDownloadResult.Error"/> for failures.</returns>
+    public static Task<UpdateDownloadResult> DownloadVerifiedAsync(
+        Uri url,
+        string fileName,
+        long expectedSize,
+        string expectedSha256,
+        string targetDirectory,
+        DiagnosticsOptions options,
+        IProgress<UpdateDownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return DownloadVerifiedAsync(
+            url,
+            fileName,
+            expectedSize,
+            expectedSha256,
+            targetDirectory,
+            options,
+            Client,
+            progress,
+            cancellationToken);
+    }
+
+    internal static async Task<UpdateDownloadResult> DownloadVerifiedAsync(
+        Uri url,
+        string fileName,
+        long expectedSize,
+        string expectedSha256,
+        string targetDirectory,
+        DiagnosticsOptions options,
+        HttpClient client,
+        IProgress<UpdateDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetDirectory);
+        if (!IsSafeFileName(fileName))
+        {
+            return UpdateDownloadResult.Failure("The release asset name is not a plain file name.");
+        }
+
+        if (!string.Equals(url.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
+        {
+            return UpdateDownloadResult.Failure("The release asset is not served over HTTPS.");
+        }
+
+        if (expectedSize <= 0)
+        {
+            return UpdateDownloadResult.Failure("The signed package size is not positive.");
+        }
+
+        if (expectedSha256.Length != 64 || !IsHex(expectedSha256))
+        {
+            return UpdateDownloadResult.Failure("The signed package SHA-256 is not valid.");
+        }
+
+        string filePath = Path.Combine(targetDirectory, fileName);
+        string partialPath = filePath + ".part";
+        var asset = new GitHubReleaseAsset
+        {
+            Name = fileName,
+            DownloadUrl = url,
+            Size = expectedSize,
+        };
+        string expected = expectedSha256.ToLowerInvariant();
+        Exception? lastError = null;
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                _ = Directory.CreateDirectory(targetDirectory);
+                TryDelete(partialPath);
+                string actual = await DownloadToFileAsync(
+                        asset,
+                        options,
+                        client,
+                        partialPath,
+                        progress,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(
+                        $"The downloaded {fileName} did not match the signed SHA-256.");
+                }
+
+                long bytes = new FileInfo(partialPath).Length;
+                if (bytes != expectedSize)
+                {
+                    throw new InvalidDataException(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The downloaded {fileName} has {bytes} bytes; the manifest publishes {expectedSize}."));
+                }
+
+                File.Move(partialPath, filePath, overwrite: true);
+                Log.Information(
+                    "Downloaded and verified {Asset} ({Bytes} bytes, SHA-256 {Sha256})",
+                    fileName,
+                    bytes,
+                    actual);
+                return new UpdateDownloadResult
+                {
+                    FilePath = filePath,
+                    Sha256 = actual,
+                    Bytes = bytes,
+                };
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                                              && IsExpected(exception))
+            {
+                lastError = exception;
+                TryDelete(partialPath);
+                if (attempt < 3)
+                {
+                    Log.Warning(
+                        exception,
+                        "The update download attempt {Attempt} failed for {Asset}; retrying",
+                        attempt,
+                        fileName);
+                    await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+        }
+
+        Log.Warning(lastError, "The update download failed for {Asset}", fileName);
+        return UpdateDownloadResult.Failure(
+            "The download did not complete: " + (lastError?.Message ?? "unknown error"));
     }
 
     /// <summary>Reads the checksum for one file from a published checksum list.</summary>

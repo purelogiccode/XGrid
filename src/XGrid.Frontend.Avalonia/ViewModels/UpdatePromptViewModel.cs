@@ -22,6 +22,9 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     private readonly DiagnosticsOptions _options;
     private readonly string? _runtimeIdentifier;
     private readonly GitHubReleaseAsset? _asset;
+    private readonly UpdateManifest? _manifest;
+    private readonly UpdateManifestAsset? _manifestAsset;
+    private readonly UpdateService? _updateService;
     private CancellationTokenSource? _downloadCancellation;
     private bool _downloadCompleted;
 
@@ -48,15 +51,110 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         GitHubUpdateInfo update,
         DiagnosticsOptions options,
         string? runtimeIdentifier = null)
+        : this(update, options, runtimeIdentifier, null, null, null)
+    {
+    }
+
+    /// <summary>Creates the prompt for a verified signed-manifest result.</summary>
+    /// <param name="result">The check result that carries the verified manifest.</param>
+    /// <param name="options">The diagnostics options that carry the optional token.</param>
+    /// <param name="service">The updater used to download and verify the package.</param>
+    /// <param name="runtimeIdentifier">
+    /// The release RID to download for; the running platform is used when omitted.
+    /// </param>
+    public UpdatePromptViewModel(
+        UpdateCheckResult result,
+        DiagnosticsOptions options,
+        UpdateService service,
+        string? runtimeIdentifier = null)
+        : this(
+            CreateReleaseInfo(result, options.Version),
+            options,
+            runtimeIdentifier,
+            RequireManifest(result),
+            null,
+            service)
+    {
+    }
+
+    private static GitHubUpdateInfo CreateReleaseInfo(UpdateCheckResult result, string currentVersion)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        UpdateManifest manifest = RequireManifest(result);
+        var assets = new System.Collections.Generic.List<GitHubReleaseAsset>();
+        foreach (UpdateManifestAsset asset in manifest.Assets)
+        {
+            assets.Add(CreateAsset(asset));
+        }
+
+        return new GitHubUpdateInfo
+        {
+            CurrentVersion = currentVersion,
+            LatestVersion = manifest.Version,
+            ReleaseName = manifest.ReleaseNotesUrl is null
+                ? "A signed release is published."
+                : "Release notes: " + manifest.ReleaseNotesUrl,
+            ReleaseUrl = manifest.ReleaseNotesUrl ?? new Uri(
+                "https://github.com/purelogiccode/XGrid/releases",
+                UriKind.Absolute),
+            Assets = assets,
+        };
+    }
+
+    private static UpdateManifest RequireManifest(UpdateCheckResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return result.Manifest
+               ?? throw new ArgumentException("The check result has no verified manifest.", nameof(result));
+    }
+
+    private static GitHubReleaseAsset CreateAsset(UpdateManifestAsset asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        Uri url = new(asset.Url, UriKind.Absolute);
+        return new GitHubReleaseAsset
+        {
+            Name = Path.GetFileName(url.AbsolutePath),
+            DownloadUrl = url,
+            Size = asset.Size,
+        };
+    }
+
+    private UpdatePromptViewModel(
+        GitHubUpdateInfo update,
+        DiagnosticsOptions options,
+        string? runtimeIdentifier,
+        UpdateManifest? manifest,
+        UpdateManifestAsset? manifestAsset,
+        UpdateService? service)
     {
         ArgumentNullException.ThrowIfNull(update);
         ArgumentNullException.ThrowIfNull(options);
         _update = update;
         _options = options;
         _runtimeIdentifier = runtimeIdentifier ?? GitHubUpdateDownloader.SelectTargetRid();
-        _asset = _runtimeIdentifier is null
-            ? null
-            : GitHubUpdateDownloader.SelectAsset(update, _runtimeIdentifier);
+        _manifest = manifest;
+        _manifestAsset = manifestAsset
+            ?? (manifest is null || _runtimeIdentifier is null
+                ? null
+                : manifest.FindAsset(_runtimeIdentifier));
+        _updateService = service;
+        _asset = _manifestAsset is null
+            ? _runtimeIdentifier is null
+                ? null
+                : GitHubUpdateDownloader.SelectAsset(update, _runtimeIdentifier)
+            : CreateAsset(_manifestAsset);
+        if (manifest is not null
+            && service is not null
+            && string.Equals(
+                service.State.StagedVersion,
+                manifest.Version,
+                StringComparison.OrdinalIgnoreCase)
+            && service.State.StagedPath is { Length: > 0 } staged
+            && File.Exists(staged))
+        {
+            DownloadedPath = staged;
+        }
 
         CurrentVersion = "You are running v" + update.CurrentVersion.TrimStart('v', 'V') + ".";
         LatestVersion = "The latest release is " + update.LatestVersion + ".";
@@ -72,8 +170,15 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                 : "This release publishes " + _asset.Name + ".";
         Status = _asset is null
             ? "Choose Open GitHub to pick a package from the release page."
-            : "XGrid can download the package and verify its published SHA-256.";
+            : _manifest is null
+                ? "XGrid can download the package and verify its published SHA-256."
+                : "XGrid downloads the package from the signed manifest and verifies its size and SHA-256.";
+        if (DownloadedPath is not null)
+        {
+            Status = "The verified package is already downloaded and ready to open.";
+        }
     }
+
 
     /// <summary>Gets the heading.</summary>
     public string Heading { get; } = "A new version of XGrid is available";
@@ -98,6 +203,12 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
 
     /// <summary>Gets a value indicating whether the download button is available.</summary>
     public bool CanDownload => _asset is not null && !IsBusy && DownloadedPath is null;
+
+    /// <summary>Gets a value indicating whether the skip action is available.</summary>
+    public bool CanSkip => _manifest is not null
+                           && _updateService is not null
+                           && !IsBusy
+                           && DownloadedPath is null;
 
     /// <summary>Gets a value indicating whether a verified file can be opened.</summary>
     public bool CanOpenDownload => !IsBusy && DownloadedPath is not null;
@@ -180,14 +291,23 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                         $"Downloading {_asset.Name}... {value.BytesReceived / 1048576.0:0.0} MB");
             });
 
-            UpdateDownloadResult result = await GitHubUpdateDownloader.DownloadAsync(
-                    _update,
-                    _runtimeIdentifier,
-                    GitHubUpdateDownloader.DefaultDownloadDirectory(_update),
-                    _options,
-                    progress,
-                    cancellation.Token)
-                .ConfigureAwait(true);
+            UpdateDownloadResult result = _manifest is not null
+                                          && _manifestAsset is not null
+                                          && _updateService is not null
+                ? await _updateService.DownloadAsync(
+                        _manifest,
+                        _runtimeIdentifier,
+                        progress,
+                        cancellation.Token)
+                    .ConfigureAwait(true)
+                : await GitHubUpdateDownloader.DownloadAsync(
+                        _update,
+                        _runtimeIdentifier,
+                        GitHubUpdateDownloader.DefaultDownloadDirectory(_update),
+                        _options,
+                        progress,
+                        cancellation.Token)
+                    .ConfigureAwait(true);
             _downloadCompleted = true;
 
             if (!result.Succeeded)
@@ -234,6 +354,20 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         }
     }
 
+    /// <summary>Skips the available version until a newer release is published.</summary>
+    [RelayCommand]
+    private void SkipVersion()
+    {
+        if (_manifest is null || _updateService is null)
+        {
+            return;
+        }
+
+        _updateService.SkipVersion(_manifest.Version);
+        Status = "XGrid " + _manifest.Version + " will be skipped until a newer release is published.";
+        OnPropertyChanged(nameof(CanSkip));
+    }
+
     partial void OnErrorChanged(string? value)
     {
         _ = value;
@@ -246,6 +380,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         OnPropertyChanged(nameof(CanInteract));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CanDownload));
+        OnPropertyChanged(nameof(CanSkip));
         OnPropertyChanged(nameof(CanOpenDownload));
     }
 

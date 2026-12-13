@@ -35,6 +35,9 @@ public sealed partial class AboutViewModel : PageViewModel
     /// <summary>Gets the settings file path.</summary>
     public string SettingsPath => Shell.SettingsPath;
 
+    /// <summary>Gets the shared signed-update surface shown on this page.</summary>
+    public UpdatesViewModel Updates => Shell.Updates;
+
     /// <summary>Public command: opens the project repository.</summary>
     [RelayCommand]
     private Task OpenRepositoryAsync()

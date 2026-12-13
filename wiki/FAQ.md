@@ -121,10 +121,13 @@ See [Network play](Network-Play).
 
 ## How do I update?
 
-The update dialog can download the package for your platform, verify its
-published SHA-256 and open the installer or disk image. To update by hand, keep
-your data folder, replace the application folder, and start it. Save states live
-in the HDD image or `xbox_snapshots.qcow2` and survive.
+XGrid checks a signed release manifest at most once per day. The update dialog
+can download the package for your platform, verify its signed size and SHA-256,
+and open the installer or disk image. **Skip this version** hides one release,
+and **Settings → Updates** has the channel, **Check now** and the download state.
+To update by hand, keep your data folder, replace the application folder, and
+start it. Save states live in the HDD image or `xbox_snapshots.qcow2` and
+survive. See [Updating](Updating).
 
 ## Is XGrid affiliated with Microsoft or xemu?
 

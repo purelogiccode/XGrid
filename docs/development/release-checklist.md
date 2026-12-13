@@ -109,6 +109,9 @@ pwsh -File scripts/package-verify.ps1
 - [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
 - [ ] If signing secrets are configured, `signed` is true and `signtool verify
       /pa` passes for every Windows first-party binary and installer.
+- [ ] `update-manifest.json` and `update-manifest.json.sig` are published beside
+      the archives when `XGRID_UPDATE_SIGNING_KEY` is configured; the version
+      and every package RID match the tree, and `xgrid update verify` passes.
 - [ ] SHA-256 files match the archives.
 - [ ] License files, notices and source-availability text are present.
 - [ ] No firmware, HDD image, game data, PDB or symbol files are included.

@@ -1689,6 +1689,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets the settings storage folder.</summary>
     public string SettingsFolder => Path.GetDirectoryName(Shell.SettingsPath) ?? string.Empty;
 
+    /// <summary>Gets the shared signed-update surface shown in the Updates tab.</summary>
+    public UpdatesViewModel Updates => Shell.Updates;
+
     /// <summary>Gets a value indicating whether any library folders are configured.</summary>
     public bool HasLibraryFolders => LibraryFolders.Count > 0;
 
@@ -1700,6 +1703,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         RefreshGdbConnectionState();
         BuildSymbolScript();
         InputTest.Refresh(TriggerThreshold);
+        Updates.Refresh();
     }
 
     /// <summary>Re-enumerates the controllers the active host backend can see.</summary>

@@ -63,11 +63,13 @@ XGRID_DISABLE_UPDATE_CHECK=1
 
 ## Update check
 
-After the window opens, XGrid asks GitHub for the latest release (or tag). If a
-newer version exists, the dialog offers **Download update**, **Open GitHub** or
-**Later**. The download action fetches the package for this platform, verifies
-its published SHA-256 and only then offers to open the installer or disk image;
-nothing is installed silently. The repository is public, so no token is
+After the window opens, XGrid checks a signed release manifest at most once per
+day. If a newer version exists, the dialog offers **Download update**, **Open
+GitHub**, **Skip this version** or **Later**. The download action fetches the
+package named by the manifest, verifies its signed size and SHA-256, and only
+then offers to open the installer or disk image; nothing is installed silently.
+Offline and metered connections skip the automatic check, and **Settings →
+Updates** always has **Check now**. The repository is public, so no token is
 required; `XGRID_GITHUB_TOKEN` is optional and only raises the API rate limit.
 
 ## Reporting a bug

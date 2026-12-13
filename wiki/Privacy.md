@@ -9,8 +9,8 @@ include third-party analytics SDKs.
 | Bug report | On a reportable warning/error | Bug-report service | `XGRID_DISABLE_BUG_REPORTS=1` |
 | Donation email | Donation check | Donation API | Do not check |
 | Cover catalog/images | Online covers enabled | Cloudflare R2 | Settings → Library → Cover art |
-| Update check | Once at launch | GitHub API | `XGRID_DISABLE_UPDATE_CHECK=1` |
-| Update download | Only when you choose **Download update** | GitHub release assets | Do not download from the dialog |
+| Update check | Once per day at launch | Signed manifest on GitHub releases | `XGRID_DISABLE_UPDATE_CHECK=1` |
+| Update download | Automatically after a check, or when you choose **Download update** | GitHub release assets | Settings → Updates → automatic download |
 | Network-play room | Only when hosting/joining | Lobby and UDP relay | Do not use Network Play |
 | Logs/settings | Local | Data folder | Delete or change level |
 | Play history | When a session ends | Local `play-history.json` | Clear the page or delete the file |
