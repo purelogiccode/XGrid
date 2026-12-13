@@ -272,18 +272,11 @@ public sealed class LaunchArgumentsTests
             ["--headless", "--press", "20.5:start", "--press", "10:a"]);
 
         Assert.True(options.Headless);
-        Assert.Collection(
-            options.Presses,
-            press =>
-            {
-                Assert.Equal(10.0, press.Seconds);
-                Assert.Equal(1u, press.Buttons);
-            },
-            press =>
-            {
-                Assert.Equal(20.5, press.Seconds);
-                Assert.Equal(1u << 9, press.Buttons);
-            });
+        Assert.Equal(2, options.Presses.Count);
+        Assert.Equal(10.0, options.Presses[0].Seconds);
+        Assert.Equal(1u, options.Presses[0].Buttons);
+        Assert.Equal(20.5, options.Presses[1].Seconds);
+        Assert.Equal(1u << 9, options.Presses[1].Buttons);
         Assert.False(options.HasErrors);
     }
 
@@ -327,18 +320,11 @@ public sealed class LaunchArgumentsTests
             ["--headless", "--press-frame", "1200:start", "--press-frame", "900:a"]);
 
         Assert.True(options.Headless);
-        Assert.Collection(
-            options.FramePresses,
-            press =>
-            {
-                Assert.Equal(900, press.Frame);
-                Assert.Equal(1u, press.Buttons);
-            },
-            press =>
-            {
-                Assert.Equal(1200, press.Frame);
-                Assert.Equal(1u << 9, press.Buttons);
-            });
+        Assert.Equal(2, options.FramePresses.Count);
+        Assert.Equal(900, options.FramePresses[0].Frame);
+        Assert.Equal(1u, options.FramePresses[0].Buttons);
+        Assert.Equal(1200, options.FramePresses[1].Frame);
+        Assert.Equal(1u << 9, options.FramePresses[1].Buttons);
         Assert.False(options.HasErrors);
     }
 
