@@ -53,11 +53,12 @@ routine and the recovery steps for another clone.
 manual dispatch:
 
 - Release build with warnings as errors.
-- Full test suite on Linux and Windows. Linux collects coverage and enforces a
-  60% line / 50% branch floor. A hosted Apple Silicon macOS build/test job runs
-  on manual and nightly dispatch.
-- Native core build on Linux from the tracked `core/` tree, with the
-  `-audio-drivers` probe.
+- Full test suite on Linux x64 and Windows. Linux collects coverage and enforces
+  a 60% line / 50% branch floor. A hosted Apple Silicon macOS build/test job and
+  a hosted Linux ARM64 build/test job run on manual and nightly dispatch.
+- Native core build on Linux x64 from the tracked `core/` tree, with the
+  `-audio-drivers` probe; the hosted Linux ARM64 core job runs the same build,
+  native tests and probe on manual and nightly dispatch.
 - Native format ratchet: new `xgrid-core` and `ui/xemu*` files must be
   clang-format clean; existing files are listed in the baseline.
 - Nightly clang-tidy gate over the first-party native files with an accepted
@@ -73,8 +74,9 @@ manual dispatch:
   platform SDK directly; the gate fails on a new include and on a stale
   baseline entry.
 - Native core build on Windows x64 and ARM64 under MSYS2 (MINGW64 and
-  CLANGARM64), with the same probe, on manual and nightly runs. The x64 null run
-  follows on the self-hosted Windows host.
+  CLANGARM64), with the same probe, on manual and nightly runs. The x64 null run,
+  GL/Vulkan frame parity and benchmark follow on the self-hosted Windows x64 GPU
+  runner (`gpu` label).
 - Native core build on macOS Apple Silicon with Homebrew dependencies, renderer
   and audio probes, provenance/host gates and an uploaded core artifact on
   manual and nightly runs.
@@ -680,10 +682,14 @@ variables `XGRID_FRAME_PARITY_FIRMWARE` (the directory with the BIOS, MCPX and
 EEPROM), `XGRID_FRAME_PARITY_HDD` and `XGRID_FRAME_PARITY_DISC`; the job is
 skipped while any of them is unset. It builds the frontend, downloads the x64
 core artifact, and runs the check with `-Scene '4x4 Evo 2 (USA)@600'
--GuestFrames 600`. The job also needs a registered Windows x64 GPU runner;
-without one it is skipped like the other self-hosted Windows jobs. Hosted CI
-runners have no media or GPU; anchors for `linux-x64` and `osx-arm64` are
-recorded on those reference hosts with `-UpdateAnchors`.
+-GuestFrames 600`. The job uses the Windows x64 runner with the `gpu` label.
+The 4x4 scene is additionally gated by `XGRID_FRAME_PARITY_SCENE_ENABLED` while
+its Vulkan capture is dark; the still-sample `native-render-parity` job is the
+active Vulkan gate. Hosted CI runners have no media or GPU; anchors for
+`linux-x64` and `osx-arm64` are recorded on those reference hosts with
+`-UpdateAnchors`. The macOS Vulkan 3D path is validated with the still xgu
+sample and Smashing Drive; B11 is closed, and the remaining gate is the
+Linux/macOS anchor pair (B12).
 
 `scripts/event-check.ps1` runs the shell headless against the core with a real
 disc and requires the Activity output to carry `[core:core] starting` and
@@ -761,6 +767,13 @@ still 3D picture without flipping the guest display, so the wall-clock boot is
 stable where a title loading screen may be time-varying. The sample currently
 produces `EC7517…D714F0` on both renderers. The Windows GPU job runs this step
 when `XGRID_RENDER_PARITY_DISC` points at a still sample.
+
+`-UpdateAnchors` records the per-backend SHA-256 in
+`scripts/render-parity-anchors.json` for the scene and platform (`win-x64`,
+`linux-x64`, `osx-arm64`); a later run fails if either renderer changes, even
+when both change together. Use `-SkipAnchors` on a different GPU or host and
+record a host-specific anchor with a `-Scene` suffix. The Windows anchor is
+recorded; the Linux and macOS entries are the remaining B12 gate.
 
 The still gate also exercises the region-aware surface-to-texture copy and the
 register-group draw-state cache; the 4x4 Evo 2 frame-600 OpenGL capture still

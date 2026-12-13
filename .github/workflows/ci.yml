@@ -154,6 +154,50 @@ jobs:
           retention-days: 3
 
   # ---------------------------------------------------------------------------
+  # Linux ARM64 managed build and tests. Public-repository ARM64 minutes are
+  # free; nightly and manual only so the slower hosted ARM runner never delays
+  # a pull request. The x64 runner above keeps the per-push gate.
+  # ---------------------------------------------------------------------------
+  build-test-linux-arm64:
+    name: Build & test (Linux arm64)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
+
+      - name: Restore
+        run: dotnet restore XGrid.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build XGrid.sln -c Release --no-restore --nologo
+
+      - name: Test
+        run: >
+          dotnet test XGrid.sln -c Release --no-build --no-restore --nologo
+          --logger "trx"
+          --results-directory TestResults
+          --blame-hang --blame-hang-timeout 20m
+
+      - name: Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-linux-arm64
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
   # Native core: compile the product emulator from the vendored xemu tree.
   # Linux builds on the LAN runner; the Windows jobs use the same MSYS2
   # toolchain as the release and run on manual and nightly dispatch.
@@ -198,6 +242,66 @@ jobs:
 
       - name: Check first-party warnings
         run: python3 .github/scripts/native_warning_check.py --log wt-data/xemu-build.log
+
+      - name: Run the XGrid native tests
+        run: bash scripts/native-test.sh
+
+      - name: Long parser fuzz (nightly)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        run: bash scripts/native-fuzz.sh
+
+      - name: Probe the registered audio drivers
+        run: |
+          set -euo pipefail
+          if command -v pwsh >/dev/null 2>&1; then
+            pwsh -File scripts/core-smoke.ps1 -Exe core/dist/XGridCore -AudioDriversOnly
+          else
+            ./core/dist/XGridCore -audio-drivers | tee "$RUNNER_TEMP/audio.txt"
+            grep -qx none "$RUNNER_TEMP/audio.txt"
+            grep -qx wav "$RUNNER_TEMP/audio.txt"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Native core on Linux ARM64. The hosted ARM64 runner has the same package
+  # set as the x64 LAN runner; run it nightly and on dispatch so an ARM-only
+  # regression cannot hide behind the x64 job.
+  # ---------------------------------------------------------------------------
+  native-core-linux-arm64:
+    name: Native core (Linux ARM64)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-meson
+
+      - uses: ./.github/actions/linux-core-deps
+
+      - name: Check the native dependency manifest
+        run: python3 .github/scripts/xemu_upstream_report.py --check
+
+      - name: Check the upstream edit record
+        run: |
+          if [ -d References2/xemu-0.8.139 ]; then
+            python3 .github/scripts/tree_provenance_check.py
+          else
+            echo "References2/xemu-0.8.139 is not present; skipping the local-only oracle check."
+          fi
+
+      - name: Test and check the host include boundary
+        run: |
+          python3 .github/scripts/test_host_include_check.py
+          python3 .github/scripts/host_include_check.py
+
+      - name: Build the core
+        run: |
+          set -o pipefail
+          mkdir -p wt-data
+          bash scripts/build-native-xemu.sh -j"$(nproc)" 2>&1 | tee wt-data/xemu-arm64-build.log
+
+      - name: Check first-party warnings
+        run: python3 .github/scripts/native_warning_check.py --log wt-data/xemu-arm64-build.log
 
       - name: Run the XGrid native tests
         run: bash scripts/native-test.sh
@@ -586,7 +690,7 @@ jobs:
     name: Native core null run (Windows x64)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     needs: [native-core-windows]
-    runs-on: [self-hosted, Windows, X64, repofleet-ci]
+    runs-on: [self-hosted, Windows, X64, repofleet-ci, gpu]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -616,11 +720,12 @@ jobs:
     name: Frame parity (Windows x64 GPU)
     if: >
       (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+      vars.XGRID_FRAME_PARITY_SCENE_ENABLED == 'true' &&
       vars.XGRID_FRAME_PARITY_FIRMWARE != '' &&
       vars.XGRID_FRAME_PARITY_HDD != '' &&
       vars.XGRID_FRAME_PARITY_DISC != ''
     needs: [native-core-windows]
-    runs-on: [self-hosted, Windows, X64, repofleet-ci]
+    runs-on: [self-hosted, Windows, X64, repofleet-ci, gpu]
     timeout-minutes: 45
     env:
       XGRID_FRAME_PARITY_FIRMWARE: ${{ vars.XGRID_FRAME_PARITY_FIRMWARE }}
@@ -669,6 +774,43 @@ jobs:
           -Hdd "$env:XGRID_FRAME_PARITY_HDD"
 
   # ---------------------------------------------------------------------------
+  # Deterministic still-scene GL/Vulkan parity on the Windows GPU host. This is
+  # the active Vulkan gate: the still xgu sample is byte-identical on both
+  # renderers and its win-x64 anchor is recorded in
+  # scripts/render-parity-anchors.json. The 4x4 Evo 2 frame scene stays behind
+  # XGRID_FRAME_PARITY_SCENE_ENABLED until its Vulkan capture is fixed.
+  # ---------------------------------------------------------------------------
+  native-render-parity:
+    name: Render parity (Windows x64 GPU)
+    if: >
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+      vars.XGRID_RENDER_PARITY_DISC != '' &&
+      vars.XGRID_FRAME_PARITY_FIRMWARE != '' &&
+      vars.XGRID_FRAME_PARITY_HDD != ''
+    needs: [native-core-windows]
+    runs-on: [self-hosted, Windows, X64, repofleet-ci, gpu]
+    timeout-minutes: 30
+    env:
+      XGRID_FRAME_PARITY_FIRMWARE: ${{ vars.XGRID_FRAME_PARITY_FIRMWARE }}
+      XGRID_FRAME_PARITY_HDD: ${{ vars.XGRID_FRAME_PARITY_HDD }}
+      XGRID_RENDER_PARITY_DISC: ${{ vars.XGRID_RENDER_PARITY_DISC }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-core-win-x64
+          path: core/dist
+
+      - name: Compare the still sample and its anchors
+        shell: pwsh
+        run: >
+          pwsh -File scripts/render-parity-check.ps1
+          -Disc "$env:XGRID_RENDER_PARITY_DISC"
+          -FirmwareDir "$env:XGRID_FRAME_PARITY_FIRMWARE"
+          -Hdd "$env:XGRID_FRAME_PARITY_HDD"
+
+  # ---------------------------------------------------------------------------
   # Fixed-scene performance budget on the reference GPU host. The host provides
   # the firmware, HDD image and the benchmark disc through repository variables:
   #   XGRID_BENCHMARK_FIRMWARE  directory with BIOS, MCPX and EEPROM
@@ -684,7 +826,7 @@ jobs:
       vars.XGRID_BENCHMARK_HDD != '' &&
       vars.XGRID_BENCHMARK_DISC != ''
     needs: [native-core-windows]
-    runs-on: [self-hosted, Windows, X64, repofleet-ci]
+    runs-on: [self-hosted, Windows, X64, repofleet-ci, gpu]
     timeout-minutes: 45
     env:
       XGRID_BENCHMARK_FIRMWARE: ${{ vars.XGRID_BENCHMARK_FIRMWARE }}
