@@ -82,8 +82,9 @@ shader-cache panel with refresh and clear actions. See
   default and the fallback.
 - CI now covers Linux ARM64 with managed and native jobs on the hosted ARM64
   runner, and the Windows/Linux GPU jobs run on runners with the `gpu` label.
-- The Windows ARM64 core builds cleanly under CLANGARM64; the GL presentation
-  helper includes `<cmath>` and the first-party warning gate is clean.
+- The Windows ARM64 core builds cleanly under CLANGARM64 and the native tests
+  link and run; the GL presentation helper includes `<cmath>` and the
+  first-party warning gate is clean.
 - The shell remains usable when the SDL3 runtime is missing.
 
 ### Upgrade notes
