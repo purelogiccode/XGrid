@@ -4,6 +4,5 @@
   "core/ui/xemu-os-utils-linux.c|clang-analyzer-unix.Stream": 1,
   "core/ui/xemu-snapshots.c|clang-analyzer-deadcode.DeadStores": 1,
   "core/ui/xemu.c|clang-analyzer-deadcode.DeadStores": 2,
-  "core/xgrid-core/diagnostics/xgrid-crash.c|clang-analyzer-core.NullDereference": 1,
-  "core/xgrid-core/media/xgrid-media-block.c|clang-analyzer-optin.core.EnumCastOutOfRange": 1
+  "core/xgrid-core/diagnostics/xgrid-crash.c|clang-analyzer-core.NullDereference": 1
 }
