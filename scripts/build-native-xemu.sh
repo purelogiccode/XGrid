@@ -207,15 +207,24 @@ ninja -C build qemu-img qemu-io
 # Tell the shell which renderers and audio backends this build can start. The
 # Windows build script writes the same manifest; `-audio-drivers` exits before
 # SDL/GL, so it is safe on a headless build host.
+probe_core() {
+    # TSan needs address-space randomization disabled on recent kernels, just
+    # like scripts/native-tsan-test.sh does for the test binaries.
+    if [ "$tsan" -eq 1 ] && command -v setarch >/dev/null 2>&1; then
+        setarch "$(uname -m)" -R "$@"
+    else
+        "$@"
+    fi
+}
 version=$(head -n 1 XEMU_VERSION | tr -d '\r')
 build=$(git -C "$root" rev-parse HEAD 2>/dev/null || echo unknown)
-renderer_lines=$(./dist/XGridCore -renderers 2>/dev/null)
+renderer_lines=$(probe_core ./dist/XGridCore -renderers 2>/dev/null)
 if [ -z "$renderer_lines" ]; then
     echo "The core did not report any renderers." >&2
     exit 1
 fi
 renderers="[$(printf '%s\n' "$renderer_lines" | sed 's/.*/"&"/' | paste -sd, -)]"
-audio_drivers=$(./dist/XGridCore -audio-drivers 2>/dev/null |
+audio_drivers=$(probe_core ./dist/XGridCore -audio-drivers 2>/dev/null |
     awk 'found && NF { print } /^Available audio drivers:/ { found = 1 }')
 if [ -z "$audio_drivers" ]; then
     audio_drivers=$'none\nwav'
