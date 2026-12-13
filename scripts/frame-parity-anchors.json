@@ -11,7 +11,7 @@
       },
       "discName": "4x4 Evo 2 (USA).iso",
       "discBytes": 1361051648,
-      "discSha256": "A47FEC17D8445FCA5BD049FEA49B9A664A9A0AC39DFA3C823AFDF5B41E3012CF",
+      "discSha256": "05FA0BA9AA4CC1F2B87D58C662D38C34C3D7ACAFF018038E8EB53DFCA90F20BB",
       "tolerance": {
         "maxMeanDifference": 1.0,
         "maxPeakDifference": 2,
