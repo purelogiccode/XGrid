@@ -292,14 +292,13 @@ static void bench(void)
         int sum = 0;
 
         for (int iter = 0; iter < NUM_ITERATIONS; iter++ ) {
-            struct timespec start, end;
+            clock_t start = clock();
 
-            clock_gettime(CLOCK_MONOTONIC, &start);
             method->swizzle(original_data, width, height, depth, swizzled_data, row_pitch, slice_pitch, bpp);
-            clock_gettime(CLOCK_MONOTONIC, &end);
+            clock_t end = clock();
 
-            uint64_t start_ns = (uint64_t)start.tv_sec * (uint64_t)1000000000 + start.tv_nsec;
-            uint64_t end_ns   = (uint64_t)end.tv_sec   * (uint64_t)1000000000 + end.tv_nsec;
+            uint64_t start_ns = (uint64_t)((double)start * (1000000000.0 / CLOCKS_PER_SEC));
+            uint64_t end_ns   = (uint64_t)((double)end   * (1000000000.0 / CLOCKS_PER_SEC));
 
             samples[iter] = (end_ns - start_ns) / 1000;
             sum += samples[iter];

@@ -199,9 +199,9 @@ recorded here so the remaining work is not confused with them.
       of aborting (0157).
 - [x] Windows ARM64 CLANGARM64 core build: include `<cmath>` for
       `std::lround` (0165), mark the internal presentation helpers static and
-      keep the FPS metric used (0166), and disable address-space randomization
-      for the TSan manifest probe so the nightly sanitizer job can write
-      `xgrid-core.json`.
+      keep the FPS metric used (0166), use the C clock for the swizzle test
+      (0167), and disable address-space randomization for the TSan manifest
+      probe so the nightly sanitizer job can write `xgrid-core.json`.
 
 ## 2. Architecture checkpoints
 
