@@ -741,14 +741,14 @@ public sealed class PshCombinerTests
                     out float r1, out float g1, out float b1, out float a1);
                 PshCombiner.EvaluateLightingSpecialized(kind, diffuse, specular, texels, consts,
                     out float r2, out float g2, out float b2, out float a2);
-                int r1b = BitConverter.SingleToInt32Bits(r1);
-                int g1b = BitConverter.SingleToInt32Bits(g1);
-                int b1b = BitConverter.SingleToInt32Bits(b1);
-                int a1b = BitConverter.SingleToInt32Bits(a1);
-                int r2b = BitConverter.SingleToInt32Bits(r2);
-                int g2b = BitConverter.SingleToInt32Bits(g2);
-                int b2b = BitConverter.SingleToInt32Bits(b2);
-                int a2b = BitConverter.SingleToInt32Bits(a2);
+                int r1b = ComparableBits(r1);
+                int g1b = ComparableBits(g1);
+                int b1b = ComparableBits(b1);
+                int a1b = ComparableBits(a1);
+                int r2b = ComparableBits(r2);
+                int g2b = ComparableBits(g2);
+                int b2b = ComparableBits(b2);
+                int a2b = ComparableBits(a2);
                 if (r1b != r2b || g1b != g2b || b1b != b2b || a1b != a2b)
                 {
                     throw new Xunit.Sdk.XunitException(
