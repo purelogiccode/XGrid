@@ -10,6 +10,8 @@ difference and the share of pixels that differ.
 Both must have the same size when two are given. `--crop L,T,R,B` takes
 fractions of the width/height (for example `0.2,0.2,0.8,0.85` for the display
 area of a shell window). `--save-crop PATH` writes the cropped picture.
+`--pixel-hash` prints the SHA-256 of the cropped RGB bytes, for hosts without
+System.Drawing.
 
 Usage:
     python scripts/frame-diff.py <image> [--crop L,T,R,B]
@@ -17,6 +19,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import sys
 
 from PIL import Image, ImageChops
@@ -87,6 +90,7 @@ def main(argv):
     parser.add_argument("images", nargs="+")
     parser.add_argument("--crop", default="")
     parser.add_argument("--save-crop", default="")
+    parser.add_argument("--pixel-hash", action="store_true")
     args = parser.parse_args(argv[1:])
 
     crop = None
@@ -96,6 +100,11 @@ def main(argv):
             print("--crop takes four fractions: left,top,right,bottom")
             return 2
         crop = values
+
+    if args.pixel_hash:
+        image = load(args.images[0], crop)
+        print(hashlib.sha256(image.convert("RGB").tobytes()).hexdigest().upper())
+        return 0
 
     if len(args.images) == 1:
         image = load(args.images[0], crop)

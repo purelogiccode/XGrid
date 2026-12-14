@@ -1,10 +1,35 @@
 # Shared picture helpers for the parity harnesses.
-# System.Drawing provides the pixel access on Windows; the frame harness
-# falls back to these helpers when Python/Pillow is unavailable.
+# System.Drawing provides the pixel access on Windows; Linux and macOS use
+# Python/Pillow so the harnesses do not depend on a Windows-only library.
+
+function Get-ParityPython {
+    foreach ($name in @('python3', 'python')) {
+        $command = Get-Command $name -ErrorAction SilentlyContinue
+        if ($command) {
+            return $command.Source
+        }
+    }
+
+    throw 'Python/Pillow is required for the parity picture helpers on this host.'
+}
 
 # Hashes the tightly packed RGB bytes of a fractional crop. System.Drawing is
-# available on the Windows GPU host, so the check does not need Python.
+# available on the Windows GPU host; other hosts use Pillow.
 function Get-CropPixelHash([string]$path, [double[]]$fractions) {
+    if (-not $IsWindows) {
+        $python = Get-ParityPython
+        $script = Join-Path $PSScriptRoot 'frame-diff.py'
+        $crop = ($fractions | ForEach-Object {
+            $_.ToString('0.#####', [System.Globalization.CultureInfo]::InvariantCulture)
+        }) -join ','
+        $hash = & $python $script $path --crop $crop --pixel-hash
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($hash)) {
+            throw "The pixel hash failed for $path."
+        }
+
+        return ([string]$hash).Trim()
+    }
+
     Add-Type -AssemblyName System.Drawing
     $bitmap = [System.Drawing.Bitmap]::new($path)
     try {
@@ -57,8 +82,22 @@ function Get-CropPixelHash([string]$path, [double[]]$fractions) {
     }
 }
 
-# Measures the same crop without Python.
+# Measures the same crop without System.Drawing; other hosts use Pillow.
 function Get-CropDiff([string]$first, [string]$second, [double[]]$fractions) {
+    if (-not $IsWindows) {
+        $python = Get-ParityPython
+        $script = Join-Path $PSScriptRoot 'frame-diff.py'
+        $crop = ($fractions | ForEach-Object {
+            $_.ToString('0.#####', [System.Globalization.CultureInfo]::InvariantCulture)
+        }) -join ','
+        $diff = & $python $script $first $second --crop $crop
+        if ($LASTEXITCODE -ne 0) {
+            throw "The picture diff failed for $first and $second."
+        }
+
+        return (@($diff) | Select-Object -Last 1)
+    }
+
     Add-Type -AssemblyName System.Drawing
     $a = [System.Drawing.Bitmap]::new($first)
     $b = [System.Drawing.Bitmap]::new($second)
