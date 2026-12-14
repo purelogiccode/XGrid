@@ -30,6 +30,7 @@ core/
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
+| `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface and async capture-lease contract; sink dispatch for present, screenshot, synchronous read, capture and poll. |
 | `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, bounded graph history, the text, graphs and rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
@@ -42,7 +43,7 @@ core/
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and one bounded encode worker. |
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the  used when x264 is not available. |
-| `record/xgrid-record-queue.c`, `.h` | Bounded encode queue and one worker; the render thread only copies the frame. |
+| `record/xgrid-record-queue.c`, `.h` | Bounded encode queue and one worker; recording hands it capture-ring leases instead of copying frames. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. The loopback and HTTP transports share the command dispatcher. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |

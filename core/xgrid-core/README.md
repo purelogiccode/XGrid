@@ -103,12 +103,14 @@ pacing.
 
 ### Recording
 
-`xgrid_record_start(path, fps, quality)` starts a live recording;
-`xgrid_record_add_frame` receives an RGB frame from `xemu_hud_render` on the
-core's render loop. The recorder rate-limits samples. A build with x264 converts
-the frame to I420 and appends H.264 samples to an MP4; a build without x264
-encodes JPEG through stb_image_write and appends `00dc` chunks and an `idx1`
-index to an AVI 1.0 file. `xgrid_record_stop` finalizes the file.
+`xgrid_record_start(path, fps, quality)` starts a live recording. The render
+hook hands an asynchronous `XGridFrameCapture` lease to
+`xgrid_record_add_capture()`; `xgrid_record_add_frame()` remains the copied-frame
+entry point for callers that already hold RGB pixels. The recorder rate-limits
+samples. A build with x264 converts the frame to I420 and appends H.264 samples
+to an MP4; a build without x264 encodes JPEG through stb_image_write and appends
+`00dc` chunks and an `idx1` index to an AVI 1.0 file. `xgrid_record_stop`
+finalizes the file.
 `xgrid_record_file_extension()` tells the shell which container this build
 writes. MP4 uses 64-bit chunk offsets; the AVI fallback stops cleanly before its
 4 GiB limit.

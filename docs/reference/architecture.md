@@ -423,8 +423,12 @@ A benchmark that only counts frames selects the sink's counters-only mode
 core skips the GPU readback, the RGBA-to-BGRA conversion and the pixel copy.
 Screenshots and recordings keep the full-pixel path; they sample the core's own
 frame surface and never route pixels through the shell. That path reuses a
-three-slot Vulkan readback ring or a GL capture framebuffer with two pixel-pack
-buffers, so a capture does not allocate a new target per frame.
+three-slot Vulkan readback ring or a GL capture framebuffer with two synchronous
+pixel-pack buffers and a three-slot asynchronous recording ring, so a capture
+does not allocate a new target per frame. Recording leases a persistent ring
+slot asynchronously: the render thread submits the GPU copy and returns, while
+the encode worker waits for the slot, receives top-down RGB8 pixels and returns
+the slot to the ring.
 
 ## Core capabilities
 

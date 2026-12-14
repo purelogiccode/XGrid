@@ -410,8 +410,7 @@ Shell captures get `-1`, `-2`, and so on when two land in the same second.
 ## Recording
 
 **F9** starts or stops an MP4 video recording (MJPEG AVI without x264). It runs
-inside the core and works in both hosting modes; the separate process is the
-default:
+inside the core process on the asynchronous capture ring and one encode worker:
 
 ```text
 <data>/recordings/

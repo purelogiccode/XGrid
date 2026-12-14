@@ -284,7 +284,8 @@ timestamps whose start offset and end drift stay within the limits (50 ms and
 asks the core for a screenshot and checks that the PNG is non-empty, so both the
 recording and the still capture exercise the ring. The
 second run exercises the Vulkan readback ring; the default run exercises the GL
-capture framebuffer and PBO ring. Use `-Seconds 10` (or longer) to catch slow
+capture framebuffer and PBO ring, including the asynchronous recording lease.
+Use `-Seconds 10` (or longer) to catch slow
 drift; the script works with both the x264 MP4 build and the MJPEG AVI fallback.
 
 The core baseline and disc boot checks are in

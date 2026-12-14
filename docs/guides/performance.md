@@ -110,20 +110,21 @@ Changes apply live through the control channel.
 
 ## Fast-forward
 
-`Space` toggles 4× fast-forward while a game runs. It works in both hosting
-modes. Fast-forward scales the guest virtual clock and the vblank pace, so
-guest timers, the Xbox TSC and the picture run faster; the presentation limit
-follows the multiplier.
+`Space` toggles 4× fast-forward while a game runs in the core process.
+Fast-forward scales the guest virtual clock and the vblank pace, so guest
+timers, the Xbox TSC and the picture run faster; the presentation limit follows
+the multiplier.
 
 If fast-forward feels slow, the host is already at its rendering limit. Lower
 the internal resolution before increasing the multiplier.
 
 ## Recording
 
-H.264 encoding runs on the core's render loop and costs CPU and memory. Lower
-the frame rate or video quality before lowering the internal resolution when
-recording itself is the bottleneck. `F9` live recording writes to disk; keep the
-recordings folder on local storage.
+The render thread submits frames to a persistent GPU capture ring without
+waiting for the readback; H.264 encoding and container writes run on a core
+worker and cost CPU and memory. Lower the frame rate or video quality before
+lowering the internal resolution when recording itself is the bottleneck. `F9`
+live recording writes to disk; keep the recordings folder on local storage.
 
 Video encoding never moves the picture into the shell, so it cannot improve or
 bypass the core's rendering cost. See
