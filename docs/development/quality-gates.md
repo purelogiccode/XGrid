@@ -792,22 +792,26 @@ pwsh -File scripts/render-parity-check.ps1
 
 This is the companion to the guest-frame scene above: a test ISO can render a
 still 3D picture without flipping the guest display, so the wall-clock boot is
-stable where a title loading screen may be time-varying. The sample currently
-produces `EC7517…D714F0` on OpenGL and `69AC2F…DC9C67` on the reference host's
-Vulkan; the Vulkan difference is 10 pixels at peak 3 in a 5x13 region, within
-the tolerance. OpenGL is the strict anchor; Vulkan is accepted within the
-cross-renderer tolerance. The Windows GPU job runs this step
-when `XGRID_RENDER_PARITY_DISC` points at a still sample.
+stable where a title loading screen may be time-varying. The Windows host
+records the sample at `-BootSeconds 8`; `linuxgpu` records it at
+`-BootSeconds 3`, before the sample's display reconfiguration, where Intel
+OpenGL and llvmpipe Vulkan are byte-identical. The Linux host's Ivy Bridge
+Vulkan device is incomplete, so the Linux run selects the loader's llvmpipe
+device with `VK_ICD_FILENAMES`. Use `-SkipSnapshot` on a host where the
+snapshot-load check is unavailable; the renderer picture comparison still runs.
+The Windows anchor is `EC7517…` on OpenGL and `69AC2F…` on Vulkan; the
+difference is 10 pixels at peak 3 in a 5x13 region, within the tolerance.
 
 `-UpdateAnchors` records the per-backend SHA-256 in
 `scripts/render-parity-anchors.json` for the scene and platform (`win-x64`,
 `linux-x64`, `osx-arm64`); a later run fails if the OpenGL picture changes, and
 a Vulkan-only change must stay within the cross-renderer tolerance. Use
 `-SkipAnchors` on a different GPU or host and
-record a host-specific anchor with a `-Scene` suffix. The Windows anchor is
-recorded; the Linux and macOS entries are the remaining B12 gate. The rented
-Apple Silicon host exposes `Apple Software Renderer` for OpenGL, so its OpenGL
-capture is black; its Vulkan capture is within 0.01 mean and 0.02% changed of
+record a host-specific anchor with a `-Scene` suffix. The Windows and Linux
+anchors are recorded; the macOS entry remains the B12 gate. A real Mac GPU is
+needed because the hosted Apple Silicon host exposes `Apple Software Renderer`
+for OpenGL, so its OpenGL capture is black; its Vulkan capture is within 0.01
+mean and 0.02% changed of
 the Windows GL anchor, but a real Mac GPU is needed for the GL/Vulkan pair.
 The presenter now waits for the device before replacing an out-of-date
 swapchain; the still-scene gate is byte-identical again. The 4x4 frame-600

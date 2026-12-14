@@ -19,6 +19,24 @@
       },
       "recordedUtc": "2026-12-14T02:50:00Z",
       "note": "OpenGL is the strict anchor. The reference host's Vulkan still capture differs by a peak of 3 levels in a 5x13 pixel region and passes the cross-renderer tolerance."
+    },
+    {
+      "scene": "xgu-distance_fog_ffp@3s",
+      "platform": "linux-x64",
+      "bootSeconds": 3,
+      "renderers": {
+        "OPENGL": "0D1501DF48DB1815E2DDA22FBCB0195C075E7453D575EF8A04DA1BF4056BAE5D",
+        "VULKAN": "0D1501DF48DB1815E2DDA22FBCB0195C075E7453D575EF8A04DA1BF4056BAE5D"
+      },
+      "discName": "xgu-distance_fog_ffp.iso",
+      "discBytes": 2686976,
+      "discSha256": "613472D3A83A954AF30DAA2CAAD9A26D615BDE5DF7994CC156B224C337F125BE",
+      "tolerance": {
+        "maxMeanDifference": 1.0,
+        "maxPeakDifference": 4,
+        "maxChangedPercent": 0.05
+      },
+      "recordedUtc": "2026-12-14T05:18:31Z"
     }
   ]
 }

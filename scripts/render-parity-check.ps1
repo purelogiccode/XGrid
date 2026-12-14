@@ -15,6 +15,7 @@
 #   pwsh -File scripts/render-parity-check.ps1 -BootSeconds 12
 #   pwsh -File scripts/render-parity-check.ps1 -UpdateAnchors
 #   pwsh -File scripts/render-parity-check.ps1 -ReuseExisting -WorkDir wt-data/render-parity
+#   pwsh -File scripts/render-parity-check.ps1 -SkipSnapshot   # renderer picture only
 #
 # With -UpdateAnchors the run records the per-backend SHA-256 in
 # scripts/render-parity-anchors.json for this scene and platform. A later run of
@@ -36,6 +37,7 @@ param(
     [switch]$UpdateAnchors,
     [switch]$SkipAnchors,
     [switch]$ReuseExisting,
+    [switch]$SkipSnapshot,
     [switch]$ShowWindow
 )
 
@@ -126,6 +128,9 @@ foreach ($renderer in @('VULKAN', 'OPENGL')) {
         )
         if ($ShowWindow) {
             $snapshotArguments += '-ShowWindow'
+        }
+        if ($SkipSnapshot) {
+            $snapshotArguments += '-SkipSnapshot'
         }
         & $pwshPath -File (Join-Path $PSScriptRoot 'snapshot-render-check.ps1') @snapshotArguments
         if ($LASTEXITCODE -ne 0) {

@@ -19,7 +19,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > deferred by product decision; the render gallery remains the compatibility
 > gate. CI now covers Linux x64, Windows x64 with a GPU runner and Linux
 > ARM64. The macOS Vulkan 3D path renders the still sample and Smashing Drive,
-> so B11 is closed; B12 (Linux/macOS parity anchors) remains. The Windows 4x4
+> so B11 is closed; B12's macOS anchor remains, while the Linux anchor is
+> recorded. The Windows 4x4
 > frame parity gate is enabled again with a cropped still title anchor.
 > Installer signing/notarization is
 > deferred. Rewind remains deferred by product decision. Texture packs,
@@ -244,8 +245,8 @@ Open checkpoints:
   3D sample and Smashing Drive (USA) on macOS 26.6.2 with MoltenVK 1.4.2, so
   **B11 is closed**. The fixed GL/Vulkan scene matches on the reference Windows
   host: OpenGL is byte-identical to the anchor and Vulkan differs by a peak-3,
-  10-pixel rounding region within the still-sample tolerance; Linux and macOS
-  anchors remain (B12). The 4x4 Evo 2
+  10-pixel rounding region within the still-sample tolerance; the Linux anchor
+  is recorded and the macOS anchor remains (B12). The 4x4 Evo 2
   title is still except for its blinking "Press START" prompt: the recorded @600
   anchor is a transition frame, and the Vulkan capture at the stable title point
   reproduces the recorded `34DB7C52...` picture exactly while the OpenGL title
@@ -263,7 +264,7 @@ Open checkpoints:
   the same device loss on the current core; the presenter now waits for the
   device before destroying an out-of-date swapchain and the still gate is
   stable again. The Windows 4x4 title is now a still, cropped anchor;
-  B4/B5 stay open for the Linux/macOS anchors and Vulkan default remains blocked
+  B4/B5 stay open for the macOS anchor and Vulkan default remains blocked
   by B12.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
   `HeadlessRunner`, `SettingsViewModel` and the CLI read media through the core.
@@ -431,12 +432,12 @@ the failure marker and reason are persisted in `renderer-state.json`, and AUTO
 recomputes the choice from them. The shell logs the reason when AUTO stays on
 OpenGL. A failed device still restarts with OpenGL. B11 (MoltenVK sampler cap)
 is **closed**: the macOS 26.6.2/MoltenVK 1.4.2 build rendered the xgu still 3D
-sample and Smashing Drive (USA). B12 (Linux/macOS parity anchors) remains open,
+sample and Smashing Drive (USA). B12's macOS anchor remains open,
 and the Windows 4x4 title gate now compares a cropped still region around the
 blinking prompt rather than waiting for a fully static 4x4 state.
 
-**Status:** `[~]` auto selection and persistence are in; B11 is closed, B12
-anchors and the default switch remain.
+**Status:** `[~]` auto selection and persistence are in; B11 is closed, the
+B12 macOS anchor and the default switch remain.
 
 **Work.**
 
@@ -796,14 +797,15 @@ per-user Windows installers and the Apple Silicon DMG.
       with explicit synchronization validation. Zero-extent swapchain creation
       on a minimized window and the uninitialized overlay placeholder layout
       are fixed; a windowed 3D run reports no validation messages. Linux
-      X11/Wayland present the same frame; Linux/macOS anchors remain (B12).
+      X11/Wayland present the same frame; the Linux anchor is recorded and the
+      macOS anchor remains (B12).
       On macOS 26.6.2/MoltenVK 1.4.2, the still xgu sample and Smashing Drive
       (USA) render through the Vulkan 3D path; B11 is closed. The still-scene
       anchor file now carries the `win-x64` entry, and `native-render-parity`
       is the active Windows GPU gate. The 4x4 title scene at guest frame 28000
       is enabled with the `0,0,1,0.72` crop anchor; the blinking prompt is
-      outside the compared region. The Linux and macOS still-scene anchors
-      remain the B12 gate.
+      outside the compared region. The Linux still-scene anchor is recorded;
+      the macOS anchor remains the B12 gate.
 - [x] Record the 0.3.0 boot matrix: ten titles on Windows x64 and Linux x64,
       three titles on Windows ARM64, Linux ARM64 and macOS; input on Windows and
       save states on both Windows architectures.
