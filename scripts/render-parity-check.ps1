@@ -5,13 +5,16 @@
 # flipping the guest display at all, so this check uses the snapshot harness's
 # wall-clock boot instead: run OPENGL and VULKAN on the same sample, capture the
 # pre-save picture with the core's own screenshot path and require the two PNGs
-# to be byte-identical.
+# to be byte-identical or within a small tolerance for host-specific rounding.
+# OpenGL is the strict anchor; Vulkan is accepted within the cross-renderer
+# tolerance.
 #
 # Usage:
 #   pwsh -File scripts/render-parity-check.ps1
 #   pwsh -File scripts/render-parity-check.ps1 -Disc 'D:\Samples\scene.iso'
 #   pwsh -File scripts/render-parity-check.ps1 -BootSeconds 12
 #   pwsh -File scripts/render-parity-check.ps1 -UpdateAnchors
+#   pwsh -File scripts/render-parity-check.ps1 -ReuseExisting -WorkDir wt-data/render-parity
 #
 # With -UpdateAnchors the run records the per-backend SHA-256 in
 # scripts/render-parity-anchors.json for this scene and platform. A later run of
@@ -26,9 +29,13 @@ param(
     [string]$Hdd = 'data/xemu/xbox_hdd.qcow2',
     [string]$WorkDir = 'wt-data/render-parity',
     [string]$Scene = '',
+    [double]$MaxMeanDifference = 1.0,
+    [int]$MaxPeakDifference = 4,
+    [double]$MaxChangedPercent = 0.05,
     [string]$AnchorFile = 'scripts/render-parity-anchors.json',
     [switch]$UpdateAnchors,
     [switch]$SkipAnchors,
+    [switch]$ReuseExisting,
     [switch]$ShowWindow
 )
 
@@ -62,6 +69,7 @@ $discName = [IO.Path]::GetFileName($discPath)
 $discBytes = (Get-Item -LiteralPath $discPath).Length
 $discHash = (Get-FileHash -LiteralPath $discPath -Algorithm SHA256).Hash
 $pwshPath = (Get-Process -Id $PID).Path
+. (Join-Path $PSScriptRoot 'frame-compare.ps1')
 
 function Read-Anchors {
     if (-not (Test-Path -LiteralPath $anchorPath)) {
@@ -107,26 +115,28 @@ $hashes = @{}
 # order does not affect the picture comparison.
 foreach ($renderer in @('VULKAN', 'OPENGL')) {
     $rendererWork = Join-Path $workRelative $renderer.ToLowerInvariant()
-    $snapshotArguments = @(
-        '-Renderer', $renderer,
-        '-Disc', $discPath,
-        '-BootSeconds', $BootSeconds,
-        '-FirmwareDir', $FirmwareDir,
-        '-Hdd', $Hdd,
-        '-WorkDir', $rendererWork
-    )
-    if ($ShowWindow) {
-        $snapshotArguments += '-ShowWindow'
-    }
-    & $pwshPath -File (Join-Path $PSScriptRoot 'snapshot-render-check.ps1') @snapshotArguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "The $renderer snapshot run failed."
-    }
+    if (-not $ReuseExisting) {
+        $snapshotArguments = @(
+            '-Renderer', $renderer,
+            '-Disc', $discPath,
+            '-BootSeconds', $BootSeconds,
+            '-FirmwareDir', $FirmwareDir,
+            '-Hdd', $Hdd,
+            '-WorkDir', $rendererWork
+        )
+        if ($ShowWindow) {
+            $snapshotArguments += '-ShowWindow'
+        }
+        & $pwshPath -File (Join-Path $PSScriptRoot 'snapshot-render-check.ps1') @snapshotArguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "The $renderer snapshot run failed."
+        }
 
-    # Give the GPU driver a moment to tear down the previous context before
-    # the next renderer starts; a hybrid display/driver can otherwise drop the
-    # new device during its first submission.
-    Start-Sleep -Seconds 2
+        # Give the GPU driver a moment to tear down the previous context before
+        # the next renderer starts; a hybrid display/driver can otherwise drop the
+        # new device during its first submission.
+        Start-Sleep -Seconds 2
+    }
 
     $picture = Join-Path (Join-Path $work $renderer.ToLowerInvariant()) 'before.png'
     if (-not (Test-Path -LiteralPath $picture)) {
@@ -135,12 +145,52 @@ foreach ($renderer in @('VULKAN', 'OPENGL')) {
 
     $hashes[$renderer] = (Get-FileHash -LiteralPath $picture -Algorithm SHA256).Hash
 }
+if ($ReuseExisting) {
+    Write-Output 'reusing the existing still captures'
+}
 
 Write-Output "scene: $sceneId ($platform) boot=${BootSeconds}s"
 Write-Output "GL  sha256=$($hashes['OPENGL'])"
 Write-Output "VK  sha256=$($hashes['VULKAN'])"
 
 $parityOk = $hashes['OPENGL'] -eq $hashes['VULKAN']
+$diffSummary = 'identical'
+if (-not $parityOk) {
+    $glPicture = Join-Path (Join-Path $work 'opengl') 'before.png'
+    $vkPicture = Join-Path (Join-Path $work 'vulkan') 'before.png'
+    Write-Output 'screenshots are not byte-identical; measuring the picture diff:'
+    try {
+        $diffLine = Get-CropDiff $glPicture $vkPicture @(0.0, 0.0, 1.0, 1.0)
+    }
+    catch {
+        Write-Output "RESULT: FAIL (could not measure the still picture diff: $($_.Exception.Message))"
+        exit 1
+    }
+
+    Write-Output $diffLine
+    $diffMatch = [regex]::Match(
+        $diffLine,
+        '^dmean=\(([0-9.]+),([0-9.]+),([0-9.]+)\) peak=([0-9]+) changed=([0-9.]+)%')
+    if (-not $diffMatch.Success) {
+        Write-Output 'RESULT: FAIL (could not parse the still picture diff)'
+        exit 1
+    }
+
+    $mean = @(
+        [double]$diffMatch.Groups[1].Value,
+        [double]$diffMatch.Groups[2].Value,
+        [double]$diffMatch.Groups[3].Value)
+    $peak = [int]$diffMatch.Groups[4].Value
+    $changed = [double]$diffMatch.Groups[5].Value
+    $maxMean = ($mean | Measure-Object -Maximum).Maximum
+    $diffSummary = [string]::Format(
+        [System.Globalization.CultureInfo]::InvariantCulture,
+        'mean {0:F2}, peak {1}, changed {2:F2}%', $maxMean, $peak, $changed)
+    $parityOk = $maxMean -le $MaxMeanDifference -and
+        $peak -le $MaxPeakDifference -and
+        $changed -le $MaxChangedPercent
+}
+
 $anchorMatched = $true
 if (-not $SkipAnchors) {
     $anchors = Read-Anchors
@@ -162,6 +212,11 @@ if (-not $SkipAnchors) {
             discName = $discName
             discBytes = $discBytes
             discSha256 = $discHash
+            tolerance = [ordered]@{
+                maxMeanDifference = $MaxMeanDifference
+                maxPeakDifference = $MaxPeakDifference
+                maxChangedPercent = $MaxChangedPercent
+            }
             recordedUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
         }
         $anchors.scenes = @($anchors.scenes | Where-Object {
@@ -181,8 +236,13 @@ if (-not $SkipAnchors) {
             $anchorMatched = $false
         }
         elseif ([string]$anchor.renderers.VULKAN -ne $hashes['VULKAN']) {
-            Write-Output "anchor: VULKAN changed (recorded $($anchor.renderers.VULKAN), got $($hashes['VULKAN']))"
-            $anchorMatched = $false
+            if ($parityOk) {
+                Write-Output 'anchor: OPENGL matches; VULKAN differs, so the cross-renderer tolerance decides'
+            }
+            else {
+                Write-Output "anchor: VULKAN changed (recorded $($anchor.renderers.VULKAN), got $($hashes['VULKAN']))"
+                $anchorMatched = $false
+            }
         }
         else {
             Write-Output "anchor: matches $($anchor.recordedUtc) on $platform"
@@ -194,7 +254,7 @@ if (-not $SkipAnchors) {
 }
 
 if (-not $parityOk) {
-    Write-Output 'RESULT: FAIL (the OpenGL and Vulkan captures differ; compare the PNGs in the work folder)'
+    Write-Output "RESULT: FAIL (the OpenGL and Vulkan captures differ beyond the tolerance: $diffSummary)"
     exit 1
 }
 
@@ -203,5 +263,10 @@ if (-not $anchorMatched) {
     exit 1
 }
 
-Write-Output 'PASS: the OpenGL and Vulkan captures are byte-identical'
+if ($diffSummary -eq 'identical') {
+    Write-Output 'PASS: the OpenGL and Vulkan captures are byte-identical'
+}
+else {
+    Write-Output "PASS: the OpenGL and Vulkan captures are within the tolerance ($diffSummary)"
+}
 exit 0

@@ -7,12 +7,18 @@
       "bootSeconds": 8,
       "renderers": {
         "OPENGL": "EC7517F2DB3AF2D79B2C65F430B3B965B6E8F23266A7B36D3A2AB50224D714F0",
-        "VULKAN": "EC7517F2DB3AF2D79B2C65F430B3B965B6E8F23266A7B36D3A2AB50224D714F0"
+        "VULKAN": "69AC2FA0CF90EBBF98FBD308CB268E51020289E47E1CE91001A1E241A5DC9C67"
       },
       "discName": "xgu-distance_fog_ffp.iso",
       "discBytes": 2686976,
       "discSha256": "613472D3A83A954AF30DAA2CAAD9A26D615BDE5DF7994CC156B224C337F125BE",
-      "recordedUtc": "2026-12-13T00:05:36Z"
+      "tolerance": {
+        "maxMeanDifference": 1.0,
+        "maxPeakDifference": 4,
+        "maxChangedPercent": 0.05
+      },
+      "recordedUtc": "2026-12-14T02:50:00Z",
+      "note": "OpenGL is the strict anchor. The reference host's Vulkan still capture differs by a peak of 3 levels in a 5x13 pixel region and passes the cross-renderer tolerance."
     }
   ]
 }

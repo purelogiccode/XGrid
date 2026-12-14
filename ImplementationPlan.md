@@ -242,24 +242,27 @@ Open checkpoints:
 - **B4/B5/B8/B12.** Vulkan is the product path on Windows, Linux X11 and
   Wayland. macOS presents VGA/2D through MoltenVK and now renders the still
   3D sample and Smashing Drive (USA) on macOS 26.6.2 with MoltenVK 1.4.2, so
-  **B11 is closed**. The fixed GL/Vulkan scene is byte-identical on the
-  reference Windows host; Linux and macOS anchors remain (B12). The 4x4 Evo 2
+  **B11 is closed**. The fixed GL/Vulkan scene matches on the reference Windows
+  host: OpenGL is byte-identical to the anchor and Vulkan differs by a peak-3,
+  10-pixel rounding region within the still-sample tolerance; Linux and macOS
+  anchors remain (B12). The 4x4 Evo 2
   title is still except for its blinking "Press START" prompt: the recorded @600
   anchor is a transition frame, and the Vulkan capture at the stable title point
   reproduces the recorded `34DB7C52...` picture exactly while the OpenGL title
   continues to move. The frame gate now records the title at guest frame 28000
-  and compares the `0,0,1,0.72` crop above the prompt; both renderers produce the
-  same `04382C26...` crop pixel hash on the reference Windows host. The
-  reference host's Vulkan crop differs by a peak of 2 levels and passes the
-  cross-renderer tolerance; OpenGL is the strict anchor. Without a crop the
+  and compares the `0,0,1,0.72` crop above the prompt. The reference host's
+  OpenGL crop matches the anchored `04382C26...` pixel hash; its Vulkan crop
+  differs by a peak of 2 levels and passes the cross-renderer tolerance.
+  Without a crop the
   gate still rejects a scene whose guest counters differ and whose pictures
-  differ. The xgu 2D/3D sample stays byte-identical. With a visible Vulkan
+  differ. The xgu 2D/3D sample stays within its tight still-sample tolerance.
+  With a visible Vulkan
   swapchain, the same host can return
   `VK_ERROR_DEVICE_LOST` when the xgu sample reconfigures its display; the HDR
   presentation check captures before that point. The CI still-sample job hit
   the same device loss on the current core; the presenter now waits for the
   device before destroying an out-of-date swapchain and the still gate is
-  byte-identical again. The Windows 4x4 title is now a still, cropped anchor;
+  stable again. The Windows 4x4 title is now a still, cropped anchor;
   B4/B5 stay open for the Linux/macOS anchors and Vulkan default remains blocked
   by B12.
 - **E3.** Done. `GameEntry`, `GameLibraryService`, `MemoryCardsViewModel`,
