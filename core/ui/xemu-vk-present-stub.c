@@ -75,6 +75,18 @@ uint8_t *xemu_vk_present_read_rgb(const XGridFrameSurface *frame,
     return NULL;
 }
 
+bool xemu_vk_present_capture(const XGridFrameSurface *frame, bool flip,
+                             struct XGridFrameCapture *capture, int *width,
+                             int *height)
+{
+    (void)frame;
+    (void)flip;
+    (void)capture;
+    (void)width;
+    (void)height;
+    return false;
+}
+
 bool xemu_vk_present_get_modes(uint32_t *present_mode, uint32_t *hdr_mode)
 {
     (void)present_mode;

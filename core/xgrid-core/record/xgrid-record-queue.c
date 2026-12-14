@@ -17,6 +17,8 @@
 
 typedef struct XGridRecordQueuedFrame {
     uint8_t *rgb;
+    XGridFrameCapture capture;
+    bool has_capture;
     int source_width;
     int width;
     int height;
@@ -65,10 +67,21 @@ static gpointer xgrid_record_queue_worker(gpointer opaque)
         g_cond_broadcast(&queue->cond);
         g_mutex_unlock(&queue->lock);
 
-        queue->encode(queue->opaque, frame.rgb, frame.source_width, frame.width,
-                      frame.height, frame.pts_us, frame.now_us, frame.live_due,
-                      frame.replay_due);
-        g_free(frame.rgb);
+        if (frame.has_capture) {
+            const uint8_t *rgb = frame.capture.acquire(frame.capture.opaque);
+
+            if (rgb != NULL) {
+                queue->encode(queue->opaque, rgb, frame.source_width,
+                              frame.width, frame.height, frame.pts_us,
+                              frame.now_us, frame.live_due, frame.replay_due);
+            }
+            frame.capture.release(frame.capture.opaque);
+        } else {
+            queue->encode(queue->opaque, frame.rgb, frame.source_width,
+                          frame.width, frame.height, frame.pts_us, frame.now_us,
+                          frame.live_due, frame.replay_due);
+            g_free(frame.rgb);
+        }
 
         g_mutex_lock(&queue->lock);
         queue->busy = false;
@@ -152,6 +165,8 @@ bool xgrid_record_queue_push(XGridRecordQueue *queue, const uint8_t *rgb,
     frame.now_us = now_us;
     frame.live_due = live_due;
     frame.replay_due = replay_due;
+    frame.has_capture = false;
+    xgrid_frame_capture_init(&frame.capture);
 
     g_mutex_lock(&queue->lock);
     if (queue->stopping || queue->count == XGRID_RECORD_QUEUE_CAPACITY ||
@@ -161,6 +176,53 @@ bool xgrid_record_queue_push(XGridRecordQueue *queue, const uint8_t *rgb,
         g_free(frame.rgb);
         return false;
     }
+
+    queue->frames[(queue->head + queue->count) % XGRID_RECORD_QUEUE_CAPACITY] =
+        frame;
+    queue->count++;
+    queue->bytes += size;
+    g_cond_broadcast(&queue->cond);
+    g_mutex_unlock(&queue->lock);
+    return true;
+}
+
+bool xgrid_record_queue_push_capture(XGridRecordQueue *queue,
+                                     const XGridFrameCapture *capture,
+                                     int source_width, int width, int height,
+                                     int64_t pts_us, int64_t now_us,
+                                     bool live_due, bool replay_due)
+{
+    XGridRecordQueuedFrame frame;
+    size_t size;
+
+    if (queue == NULL || !xgrid_frame_capture_valid(capture) || width <= 0 ||
+        height <= 0 || source_width < width) {
+        return false;
+    }
+
+    size = (size_t)source_width * (size_t)height * 3u;
+    if (size / 3u != (size_t)source_width * (size_t)height) {
+        return false;
+    }
+
+    g_mutex_lock(&queue->lock);
+    if (queue->stopping || queue->count == XGRID_RECORD_QUEUE_CAPACITY ||
+        queue->bytes + size > XGRID_RECORD_QUEUE_MAX_BYTES) {
+        queue->dropped++;
+        g_mutex_unlock(&queue->lock);
+        return false;
+    }
+
+    memset(&frame, 0, sizeof(frame));
+    frame.capture = *capture;
+    frame.has_capture = true;
+    frame.source_width = source_width;
+    frame.width = width;
+    frame.height = height;
+    frame.pts_us = pts_us;
+    frame.now_us = now_us;
+    frame.live_due = live_due;
+    frame.replay_due = replay_due;
 
     queue->frames[(queue->head + queue->count) % XGRID_RECORD_QUEUE_CAPACITY] =
         frame;

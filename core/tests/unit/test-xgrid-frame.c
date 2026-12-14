@@ -6,6 +6,7 @@
 
 #include "qemu/osdep.h"
 
+#include "../../xgrid-core/display/xgrid-frame-sink.h"
 #include "../../xgrid-core/display/xgrid-frame.h"
 
 static XGridFrameSurface make_surface(uint32_t format, uint32_t width,
@@ -110,6 +111,84 @@ static void test_unsupported(void)
     g_assert_null(xgrid_frame_copy_rgba8(NULL, &size));
 }
 
+static int sink_poll_count;
+static int sink_release_count;
+static uint8_t sink_pixels[2 * 2 * 3];
+
+static const uint8_t *sink_capture_acquire(void *opaque)
+{
+    return opaque == sink_pixels ? sink_pixels : NULL;
+}
+
+static void sink_capture_release(void *opaque)
+{
+    g_assert_true(opaque == sink_pixels);
+    sink_release_count++;
+}
+
+static bool sink_capture(void *opaque, const XGridFrameSurface *frame,
+                         bool flip, XGridFrameCapture *capture, int *width,
+                         int *height)
+{
+    (void)opaque;
+    (void)frame;
+    (void)flip;
+
+    if (capture == NULL) {
+        return false;
+    }
+    capture->opaque = sink_pixels;
+    capture->acquire = sink_capture_acquire;
+    capture->release = sink_capture_release;
+    *width = 2;
+    *height = 2;
+    return true;
+}
+
+static void sink_poll(void *opaque)
+{
+    (void)opaque;
+    sink_poll_count++;
+}
+
+static void test_sink_capture_dispatch(void)
+{
+    XGridFrameSink sink = {
+        .version = XGRID_FRAME_SINK_VERSION,
+        .capture = sink_capture,
+        .capture_poll = sink_poll,
+    };
+    XGridFrameSurface surface;
+    XGridFrameCapture capture;
+    int width = 0;
+    int height = 0;
+
+    xgrid_frame_surface_init(&surface);
+    surface.kind = XGRID_FRAME_KIND_MEMORY;
+    sink_poll_count = 0;
+    sink_release_count = 0;
+
+    xgrid_frame_sink_register(&sink);
+    g_assert_true(xgrid_frame_sink_capture(&surface, false, &capture,
+                                           &width, &height));
+    g_assert_cmpint(width, ==, 2);
+    g_assert_cmpint(height, ==, 2);
+    g_assert_true(xgrid_frame_capture_valid(&capture));
+    g_assert_true(capture.acquire(capture.opaque) == sink_pixels);
+    capture.release(capture.opaque);
+    g_assert_cmpint(sink_release_count, ==, 1);
+
+    xgrid_frame_sink_capture_poll();
+    g_assert_cmpint(sink_poll_count, ==, 1);
+
+    xgrid_frame_sink_register(NULL);
+    g_assert_false(xgrid_frame_sink_capture(&surface, false, &capture, &width,
+                                            &height));
+    g_assert_cmpint(width, ==, 0);
+    g_assert_cmpint(height, ==, 0);
+    g_assert_false(xgrid_frame_capture_valid(&capture));
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -119,6 +198,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/frame/rgb565", test_rgb565);
     g_test_add_func("/xgrid/frame/stride-padding", test_stride_padding);
     g_test_add_func("/xgrid/frame/unsupported", test_unsupported);
+    g_test_add_func("/xgrid/frame/sink-capture", test_sink_capture_dispatch);
 
     return g_test_run();
 }

@@ -557,9 +557,11 @@ They feed synthetic frames and 48 kHz stereo audio through the live recorder
 and the container encoder, then parse the produced file. Each file must contain
 one video and one audio stream, media data and (for MP4) a duration of at least
 one second. The AVI target always builds and covers the MJPEG fallback; the MP4
-target builds when x264 is available. The queue test checks in-order delivery,
-the dropped-frame counter on a full queue and reset. Because encoding runs on
-the worker, the container tests save or stop first, which drains the queue.
+target builds when x264 is available. The container tests cover both the copied
+frame path and the asynchronous capture-lease path. The queue test checks
+in-order delivery, capture-lease ownership and rejection release, the
+dropped-frame counter on a full queue and reset. Because encoding runs on the
+worker, the container tests save or stop first, which drains the queue.
 `scripts/native-test.*` selects only the targets the build configured.
 
 `scripts/vulkan-validation-check.ps1` runs a windowed Vulkan core with the

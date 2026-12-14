@@ -200,8 +200,9 @@ read the current location from the map at the end of this page.
 | `0166-arm64-native-warnings.patch` | Mark the internal presentation helpers static and keep the FPS metric used in release builds, clearing the Windows ARM64 Clang first-party warnings | `ui/xemu.c`, `ui/xemu-present.cc` |
 | `0167-swizzle-test-clock.patch` | Use C `clock()` for the swizzle benchmark timing so the Windows ARM64 test binary links without the mingw-w64 `clock_gettime64` helper | `tests/xbox/swizzle/swizzle-test.c` |
 | `0168-vulkan-swapchain-idle.patch` | Force an idle-device swapchain recreation on display out-of-date/surface reset instead of destroying render targets while presentation work may still own them | `ui/xemu-vk-present.cc` |
+| `0170-recording-capture-ring.patch` | Move recording onto asynchronous capture leases from the persistent GL/Vulkan rings so the render thread does not allocate or wait per sample; the encode worker waits for the slot and releases it | `ui/xemu.c`, `ui/xemu-present.cc`, `ui/xemu-present.hh`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h`, `ui/xemu-vk-present-stub.c` |
 
-Later patch records 0056-0168 are kept in the same directory; this table is
+Later patch records 0056-0170 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

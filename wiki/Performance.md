@@ -58,9 +58,10 @@ The core applies pacing live through the control channel.
 
 ## Recording
 
-H.264 encoding runs on the core's render loop and costs CPU and memory. Lower
-the recording frame rate or video quality when encoding itself is the
-bottleneck. See [Video recording](Recording).
+The render thread submits frames to a persistent GPU capture ring without
+waiting for the readback; H.264 encoding and container writes run on a core
+worker and cost CPU and memory. Lower the recording frame rate or video quality
+when encoding itself is the bottleneck. See [Video recording](Recording).
 
 ## Storage and network
 

@@ -37,9 +37,14 @@ extern "C" {
 #include <epoxy/gl.h>
 #include <fpng.h>
 #include <cmath>
+#include <condition_variable>
+#include <cstring>
 #include <math.h>
+#include <mutex>
 #include <stdio.h>
 #include <vector>
+
+#include "../xgrid-core/display/xgrid-frame-capture.h"
 
 typedef struct DecalShader_
 {
@@ -1337,9 +1342,8 @@ static GLuint EnsureCapturePbo(size_t size)
     return pbo;
 }
 
-bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
-                            int *out_width, int *out_height, int max_width,
-                            int max_height)
+static bool GetCaptureDimensions(GLuint tex, int max_width, int max_height,
+                                 int *out_width, int *out_height)
 {
     int width, height;
 
@@ -1364,8 +1368,14 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
         return false;
     }
 
-    rgb.resize((size_t)width * (size_t)height * 3);
+    *out_width = width;
+    *out_height = height;
+    return true;
+}
 
+static void RenderFramebufferToCapturePbo(GLuint tex, bool flip, int width,
+                                          int height, GLuint pbo)
+{
     EnsureCaptureTarget(width, height);
     g_capture_target->Target();
     bool blend = glIsEnabled(GL_BLEND);
@@ -1385,9 +1395,29 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
 
     GLint previous_pbo = 0;
     glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous_pbo);
-    GLuint pbo = EnsureCapturePbo(rgb.size());
     glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo);
     glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)previous_pbo);
+    g_capture_target->Restore();
+}
+
+bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
+                            int *out_width, int *out_height, int max_width,
+                            int max_height)
+{
+    int width, height;
+
+    if (!GetCaptureDimensions(tex, max_width, max_height, &width, &height)) {
+        return false;
+    }
+
+    rgb.resize((size_t)width * (size_t)height * 3);
+
+    GLuint pbo = EnsureCapturePbo(rgb.size());
+    GLint previous_pbo = 0;
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous_pbo);
+    RenderFramebufferToCapturePbo(tex, flip, width, height, pbo);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo);
     void *mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
                                     (GLsizeiptr)rgb.size(), GL_MAP_READ_BIT);
     bool read_ok = mapped != nullptr;
@@ -1396,7 +1426,6 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     }
     glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)previous_pbo);
-    g_capture_target->Restore();
 
     if (!read_ok) {
         return false;
@@ -1409,6 +1438,267 @@ bool RenderFramebufferToRgb(GLuint tex, bool flip, std::vector<uint8_t> &rgb,
         *out_height = height;
     }
     return true;
+}
+
+#define XEMU_GL_CAPTURE_SLOTS 3u
+
+struct GlCaptureSlot {
+    GLuint pbo = 0;
+    GLsizeiptr pbo_size = 0;
+    GLsync fence = nullptr;
+    uint8_t *rgb = nullptr;
+    size_t rgb_size = 0;
+    int width = 0;
+    int height = 0;
+    bool pending = false;
+    bool leased = false;
+    bool ready = false;
+    bool failed = false;
+    bool discard = false;
+};
+
+static GlCaptureSlot g_gl_capture_slots[XEMU_GL_CAPTURE_SLOTS];
+static std::mutex g_gl_capture_mutex;
+static std::condition_variable g_gl_capture_cv;
+static bool g_gl_capture_available;
+
+static const uint8_t *GlCaptureAcquire(void *opaque)
+{
+    GlCaptureSlot *slot = static_cast<GlCaptureSlot *>(opaque);
+
+    std::unique_lock<std::mutex> lock(g_gl_capture_mutex);
+    g_gl_capture_cv.wait(lock, [&] {
+        return slot->ready || !g_gl_capture_available;
+    });
+    if (!g_gl_capture_available || !slot->ready || slot->failed) {
+        return nullptr;
+    }
+    return slot->rgb;
+}
+
+static void GlCaptureRelease(void *opaque)
+{
+    GlCaptureSlot *slot = static_cast<GlCaptureSlot *>(opaque);
+
+    {
+        std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+        slot->leased = false;
+        slot->ready = false;
+        slot->failed = false;
+        if (slot->pending) {
+            slot->discard = true;
+        }
+    }
+    g_gl_capture_cv.notify_all();
+}
+
+extern "C" void xemu_present_capture_poll(void)
+{
+    if (!g_gl_capture_available) {
+        return;
+    }
+
+    for (size_t i = 0; i < G_N_ELEMENTS(g_gl_capture_slots); i++) {
+        GlCaptureSlot *slot = &g_gl_capture_slots[i];
+
+        if (!slot->pending || slot->fence == nullptr) {
+            continue;
+        }
+
+        GLenum status = glClientWaitSync(slot->fence, 0, 0);
+        if (status != GL_ALREADY_SIGNALED &&
+            status != GL_CONDITION_SATISFIED && status != GL_WAIT_FAILED) {
+            continue;
+        }
+
+        bool failed_wait = status == GL_WAIT_FAILED;
+        glDeleteSync(slot->fence);
+        slot->fence = nullptr;
+
+        bool harvest = false;
+        int width = slot->width;
+        int height = slot->height;
+        {
+            std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+            if (slot->leased && !slot->discard) {
+                harvest = true;
+            } else {
+                slot->pending = false;
+                slot->discard = false;
+            }
+        }
+        if (!harvest) {
+            g_gl_capture_cv.notify_all();
+            continue;
+        }
+
+        size_t size = (size_t)width * (size_t)height * 3u;
+        bool ok = !failed_wait && slot->rgb != nullptr &&
+                  slot->rgb_size >= size;
+        if (ok) {
+            GLint previous = 0;
+            glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, slot->pbo);
+            void *mapped = glMapBufferRange(
+                GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)size, GL_MAP_READ_BIT);
+            if (mapped != nullptr) {
+                memcpy(slot->rgb, mapped, size);
+                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            } else {
+                ok = false;
+            }
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)previous);
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+            slot->pending = false;
+            if (slot->leased) {
+                slot->ready = true;
+                slot->failed = !ok;
+            } else {
+                slot->discard = false;
+            }
+        }
+        g_gl_capture_cv.notify_all();
+    }
+}
+
+extern "C" bool xemu_present_capture(GLuint tex, bool flip,
+                                     struct XGridFrameCapture *capture,
+                                     int *width, int *height)
+{
+    int capture_width = 0;
+    int capture_height = 0;
+    GlCaptureSlot *slot = nullptr;
+
+    if (capture == nullptr || width == nullptr || height == nullptr) {
+        return false;
+    }
+    *width = 0;
+    *height = 0;
+    xgrid_frame_capture_init(capture);
+    if (!g_gl_capture_available ||
+        !GetCaptureDimensions(tex, 0, 0, &capture_width, &capture_height)) {
+        return false;
+    }
+
+    size_t size = (size_t)capture_width * (size_t)capture_height * 3u;
+
+    for (size_t i = 0; i < G_N_ELEMENTS(g_gl_capture_slots); i++) {
+        GlCaptureSlot *candidate = &g_gl_capture_slots[i];
+
+        if (candidate->pending || candidate->fence != nullptr) {
+            continue;
+        }
+        std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+        if (!candidate->leased) {
+            candidate->leased = true;
+            slot = candidate;
+            break;
+        }
+    }
+    if (slot == nullptr) {
+        return false;
+    }
+
+    if (slot->rgb_size < size) {
+        uint8_t *grown = static_cast<uint8_t *>(g_try_realloc(slot->rgb, size));
+        if (grown == nullptr) {
+            std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+            slot->leased = false;
+            return false;
+        }
+        slot->rgb = grown;
+        slot->rgb_size = size;
+    }
+
+    if (slot->pbo == 0) {
+        glGenBuffers(1, &slot->pbo);
+    }
+    if (slot->pbo == 0) {
+        std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+        slot->leased = false;
+        return false;
+    }
+    if (slot->pbo_size < (GLsizeiptr)size) {
+        GLint previous = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, slot->pbo);
+        glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)size, nullptr,
+                     GL_STREAM_READ);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)previous);
+        slot->pbo_size = (GLsizeiptr)size;
+    }
+
+    RenderFramebufferToCapturePbo(tex, flip, capture_width, capture_height,
+                                 slot->pbo);
+    GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (fence == nullptr) {
+        std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+        slot->leased = false;
+        return false;
+    }
+    glFlush();
+
+    slot->fence = fence;
+    slot->width = capture_width;
+    slot->height = capture_height;
+    {
+        std::lock_guard<std::mutex> lock(g_gl_capture_mutex);
+        slot->pending = true;
+        slot->ready = false;
+        slot->failed = false;
+        slot->discard = false;
+    }
+
+    capture->opaque = slot;
+    capture->acquire = GlCaptureAcquire;
+    capture->release = GlCaptureRelease;
+    *width = capture_width;
+    *height = capture_height;
+    return true;
+}
+
+static void GlCaptureCleanup(void)
+{
+    {
+        std::unique_lock<std::mutex> lock(g_gl_capture_mutex);
+        g_gl_capture_available = false;
+        g_gl_capture_cv.notify_all();
+        g_gl_capture_cv.wait(lock, [] {
+            for (size_t i = 0; i < G_N_ELEMENTS(g_gl_capture_slots); i++) {
+                if (g_gl_capture_slots[i].leased) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    for (size_t i = 0; i < G_N_ELEMENTS(g_gl_capture_slots); i++) {
+        GlCaptureSlot *slot = &g_gl_capture_slots[i];
+
+        if (slot->fence != nullptr) {
+            glDeleteSync(slot->fence);
+        }
+        if (slot->pbo != 0) {
+            glDeleteBuffers(1, &slot->pbo);
+        }
+        g_free(slot->rgb);
+        slot->fence = nullptr;
+        slot->pbo = 0;
+        slot->pbo_size = 0;
+        slot->rgb = nullptr;
+        slot->rgb_size = 0;
+        slot->width = 0;
+        slot->height = 0;
+        slot->pending = false;
+        slot->leased = false;
+        slot->ready = false;
+        slot->failed = false;
+        slot->discard = false;
+    }
 }
 
 extern "C" uint8_t *xemu_present_read_rgb(GLuint tex, bool flip, int *width,
@@ -1536,11 +1826,13 @@ void xemu_present_save_rgb(const uint8_t *rgba, int width, int height)
 
 void xemu_present_init(void)
 {
+    g_gl_capture_available = true;
     g_framebuffer_shader = NewDecalShader();
 }
 
 void xemu_present_cleanup(void)
 {
+    GlCaptureCleanup();
     if (g_fsr_tex) {
         glDeleteTextures(1, &g_fsr_tex);
         g_fsr_tex = 0;

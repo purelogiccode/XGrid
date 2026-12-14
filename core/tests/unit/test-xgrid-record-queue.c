@@ -18,6 +18,10 @@ static bool block_encode;
 static int encoded_count;
 static int64_t encoded_pts[128];
 static int order_errors;
+static int capture_acquires;
+static int capture_releases;
+static int capture_marker;
+static uint8_t capture_rgb[2 * 2 * 3];
 
 static bool encode_frame(void *opaque, const uint8_t *rgb, int source_width,
                          int width, int height, int64_t pts_us, int64_t now_us,
@@ -50,6 +54,8 @@ static void reset_counters(void)
     block_encode = false;
     encoded_count = 0;
     order_errors = 0;
+    capture_acquires = 0;
+    capture_releases = 0;
     memset(encoded_pts, 0, sizeof(encoded_pts));
     g_cond_broadcast(&test_cond);
     g_mutex_unlock(&test_lock);
@@ -63,6 +69,90 @@ static void push_frames(XGridRecordQueue *queue, int count)
         (void)xgrid_record_queue_push(queue, rgb, 2, 2, 2, (int64_t)i * 1000, 0,
                                       true, false);
     }
+}
+
+static const uint8_t *test_capture_acquire(void *opaque)
+{
+    g_assert_true(opaque == &capture_marker);
+    g_mutex_lock(&test_lock);
+    capture_acquires++;
+    g_mutex_unlock(&test_lock);
+    return capture_rgb;
+}
+
+static void test_capture_release(void *opaque)
+{
+    g_assert_true(opaque == &capture_marker);
+    g_mutex_lock(&test_lock);
+    capture_releases++;
+    g_mutex_unlock(&test_lock);
+}
+
+static XGridFrameCapture make_capture(void)
+{
+    XGridFrameCapture capture;
+
+    capture.opaque = &capture_marker;
+    capture.acquire = test_capture_acquire;
+    capture.release = test_capture_release;
+    return capture;
+}
+
+static void test_capture_lease(void)
+{
+    XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
+    XGridFrameCapture capture = make_capture();
+
+    reset_counters();
+    xgrid_record_queue_reset(queue);
+    g_assert_true(xgrid_record_queue_push_capture(
+        queue, &capture, 2, 2, 2, 1000, 0, true, false));
+    g_assert_true(xgrid_record_queue_push_capture(
+        queue, &capture, 2, 2, 2, 2000, 0, true, false));
+    xgrid_record_queue_drain(queue);
+
+    g_assert_cmpint(encoded_count, ==, 2);
+    g_assert_cmpint(order_errors, ==, 0);
+    g_assert_cmpint(capture_acquires, ==, 2);
+    g_assert_cmpint(capture_releases, ==, 2);
+    g_assert_cmpint(encoded_pts[0], ==, 1000);
+    g_assert_cmpint(encoded_pts[1], ==, 2000);
+}
+
+static void test_capture_rejected_keeps_owner(void)
+{
+    XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
+    XGridFrameCapture capture = make_capture();
+    uint64_t dropped = 0;
+    int rejected = 0;
+
+    reset_counters();
+    xgrid_record_queue_reset(queue);
+    g_mutex_lock(&test_lock);
+    block_encode = true;
+    g_mutex_unlock(&test_lock);
+
+    for (int i = 0; i < 80; i++) {
+        if (!xgrid_record_queue_push_capture(
+                queue, &capture, 2, 2, 2, (int64_t)i * 1000, 0, true,
+                false)) {
+            rejected++;
+        }
+    }
+    g_assert_cmpint(rejected, >, 0);
+    /* Refused captures stay with the caller; the worker owns one at most. */
+    g_assert_cmpint(capture_acquires, <=, 1);
+    g_assert_cmpint(capture_releases, ==, 0);
+
+    g_mutex_lock(&test_lock);
+    block_encode = false;
+    g_cond_broadcast(&test_cond);
+    g_mutex_unlock(&test_lock);
+    xgrid_record_queue_drain(queue);
+    g_assert_cmpint(capture_acquires, ==, 80 - rejected);
+    g_assert_cmpint(capture_releases, ==, 80 - rejected);
+    xgrid_record_queue_stats(queue, NULL, &dropped);
+    g_assert_cmpuint(dropped, >=, (uint64_t)rejected);
 }
 
 static void test_order(void)
@@ -140,6 +230,9 @@ int main(int argc, char **argv)
 
     g_test_add_func("/xgrid/record-queue/order", test_order);
     g_test_add_func("/xgrid/record-queue/drop", test_drop_when_full);
+    g_test_add_func("/xgrid/record-queue/capture-lease", test_capture_lease);
+    g_test_add_func("/xgrid/record-queue/capture-rejected",
+                    test_capture_rejected_keeps_owner);
     g_test_add_func("/xgrid/record-queue/reset", test_reset_clears_dropped);
 
     return g_test_run();

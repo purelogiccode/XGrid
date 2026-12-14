@@ -300,6 +300,52 @@ static void feed_frames(int width, int height, int count)
     g_free(rgb);
 }
 
+typedef struct TestCaptureFrame {
+    uint8_t *rgb;
+    bool released;
+} TestCaptureFrame;
+
+static const uint8_t *test_capture_acquire(void *opaque)
+{
+    return ((TestCaptureFrame *)opaque)->rgb;
+}
+
+static void test_capture_release(void *opaque)
+{
+    ((TestCaptureFrame *)opaque)->released = true;
+}
+
+static TestCaptureFrame *feed_capture_frames(int width, int height,
+                                             int count)
+{
+    TestCaptureFrame *frames = g_new0(TestCaptureFrame, count);
+    int64_t base = g_get_monotonic_time();
+
+    for (int i = 0; i < count; i++) {
+        XGridFrameCapture capture;
+
+        frames[i].rgb = g_malloc((size_t)width * height * 3);
+        fill_frame(frames[i].rgb, width, height, i);
+        capture.opaque = &frames[i];
+        capture.acquire = test_capture_acquire;
+        capture.release = test_capture_release;
+        if (!xgrid_record_add_capture(&capture, width, height,
+                                      base + (int64_t)i * 33333)) {
+            g_error("record capture failed: %s", xgrid_record_last_error());
+        }
+    }
+    return frames;
+}
+
+static void free_capture_frames(TestCaptureFrame *frames, int count)
+{
+    for (int i = 0; i < count; i++) {
+        g_assert_true(frames[i].released);
+        g_free(frames[i].rgb);
+    }
+    g_free(frames);
+}
+
 static void feed_audio(int seconds)
 {
     int16_t samples[480 * XGRID_RECORD_AUDIO_CHANNELS];
@@ -349,9 +395,39 @@ static void test_live_recording(void)
     g_assert_cmpint(g_rmdir(directory), ==, 0);
 }
 
+static void test_live_recording_capture(void)
+{
+    const char *extension = xgrid_record_file_extension();
+    GError *error = NULL;
+    g_autofree char *directory =
+        g_dir_make_tmp("xgrid-record-capture-XXXXXX", &error);
+    g_autofree char *path = NULL;
+    RecordContainerInfo info;
+
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    path = g_strdup_printf("%s/capture.%s", directory, extension);
+
+    g_assert_true(xgrid_record_start(path, 30, 80));
+    TestCaptureFrame *frames = feed_capture_frames(64, 48, 60);
+    feed_audio(2);
+    xgrid_record_stop();
+    free_capture_frames(frames, 60);
+    g_assert_true(g_file_test(path, G_FILE_TEST_EXISTS));
+    g_assert_true(validate_container(path, extension, &info));
+    g_assert_cmpint(info.video_streams, ==, 1);
+    g_assert_cmpint(info.audio_streams, ==, 1);
+    g_assert_cmpuint(info.media_bytes, >, 0);
+
+    g_assert_cmpint(g_remove(path), ==, 0);
+    g_assert_cmpint(g_rmdir(directory), ==, 0);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/xgrid/record/live", test_live_recording);
+    g_test_add_func("/xgrid/record/live-capture",
+                    test_live_recording_capture);
     return g_test_run();
 }

@@ -62,3 +62,31 @@ uint8_t *xgrid_frame_sink_read_rgb(const XGridFrameSurface *frame, bool flip,
 
     return g_sink.read_rgb(g_sink.opaque, frame, flip, width, height);
 }
+
+bool xgrid_frame_sink_capture(const XGridFrameSurface *frame, bool flip,
+                              XGridFrameCapture *capture, int *width,
+                              int *height)
+{
+    if (width != NULL) {
+        *width = 0;
+    }
+    if (height != NULL) {
+        *height = 0;
+    }
+    if (capture != NULL) {
+        xgrid_frame_capture_init(capture);
+    }
+    if (frame == NULL || capture == NULL || width == NULL || height == NULL ||
+        g_sink.capture == NULL) {
+        return false;
+    }
+
+    return g_sink.capture(g_sink.opaque, frame, flip, capture, width, height);
+}
+
+void xgrid_frame_sink_capture_poll(void)
+{
+    if (g_sink.capture_poll != NULL) {
+        g_sink.capture_poll(g_sink.opaque);
+    }
+}

@@ -65,8 +65,11 @@ the initial values through `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
 A headless benchmark that only reads the frame counter sets
 `present.sink-mode=1`; `xgrid_display_publish_counters()` then writes only the
 32-byte header, with no readback, format conversion or pixel copy. Screenshots
-and recordings keep the full-pixel path, and the Vulkan readback reuses one
-host-visible staging buffer across captures.
+and recordings keep the full-pixel path. The Vulkan presenter reuses a
+three-slot host-visible readback ring with one fence per slot; the GL presenter
+reuses one capture framebuffer, a PBO ring and a persistent CPU capture ring.
+Screenshots wait for a slot synchronously; recording submits a slot lease and
+lets its worker wait, convert and encode.
 
 ### Runtime settings
 
@@ -118,12 +121,18 @@ QuickTime `sowt` in MP4 and an `auds` PCM stream in AVI. The monitor hook is
 patch-recorded in `xemu-patches/0041-core-recording-audio.patch`.
 
 The render hook is in `ui/xemu.c`: after presentation, when
-`xgrid_record_wants_frame()` is due, the render loop asks the frame sink for a
-top-down RGB copy (`xgrid_frame_sink_read_rgb`) and passes it to
-`xgrid_record_add_frame()`. GL reads through `xemu_present_read_rgb()`
-(`RenderFramebufferToRgb`); Vulkan reads the display image through
-`xemu_vk_present_read_rgb()`. Both sample the same composed picture as a
-screenshot, and the shell never receives a pixel.
+`xgrid_record_wants_frame()` is due, the render loop starts an asynchronous
+frame-sink capture (`xgrid_frame_sink_capture`) and hands the returned
+`XGridFrameCapture` lease to `xgrid_record_add_capture()`. The render thread
+neither allocates a CPU frame nor waits for the GPU copy: Vulkan submits the
+display-image copy into a fenced readback slot and hands the slot to the
+worker; GL renders into the capture framebuffer, reads into a fenced PBO slot
+and maps the finished slot on a later render-thread poll, without blocking for
+it. The recorder worker calls the lease's `acquire()` to obtain top-down RGB8
+pixels from the persistent slot, encodes the frame and calls `release()`. Both
+backends sample the same composed picture as a screenshot, and the shell never
+receives a pixel. The synchronous `xgrid_frame_sink_read_rgb` path remains for
+screenshots and tooling.
 
 ### EEPROM profile
 

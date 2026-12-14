@@ -1249,6 +1249,95 @@ bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
     return true;
 }
 
+bool xgrid_record_add_capture(const XGridFrameCapture *capture, int width,
+                              int height, int64_t pts_us)
+{
+    bool live_due;
+    bool replay_due;
+    int64_t now;
+    bool pushed;
+
+    if (!xgrid_frame_capture_valid(capture)) {
+        return false;
+    }
+    if (width <= 0 || height <= 0 ||
+        width > XGRID_AVI_MAX_DIMENSION || height > XGRID_AVI_MAX_DIMENSION) {
+        record_set_error("invalid frame dimensions");
+        capture->release(capture->opaque);
+        return false;
+    }
+
+    G_LOCK(xgrid_record_lock);
+    if (!live.active && !replay.active) {
+        G_UNLOCK(xgrid_record_lock);
+        capture->release(capture->opaque);
+        return true;
+    }
+
+    now = pts_us > 0 ? pts_us : g_get_monotonic_time();
+    live_due = live.active && !live.stopping &&
+               record_due(live.last_pts, live.fps, now);
+    replay_due = replay.active && !replay.stopping &&
+                 record_due(replay.last_pts, replay.fps, now);
+    if (!live_due && !replay_due) {
+        G_UNLOCK(xgrid_record_lock);
+        capture->release(capture->opaque);
+        return true;
+    }
+
+    if (live_due && live.width != 0 &&
+        (live.width != width || live.height != height)) {
+        record_set_error("recording resolution changed; start a new recording");
+        live.stopping = true;
+        G_UNLOCK(xgrid_record_lock);
+
+        /* The worker may be writing the previous frame; finish it first. */
+        xgrid_record_queue_drain(xgrid_record_queue_peek());
+
+        G_LOCK(xgrid_record_lock);
+        if (live.stopping) {
+            record_stop_live_locked();
+        }
+        G_UNLOCK(xgrid_record_lock);
+        capture->release(capture->opaque);
+        return false;
+    }
+
+    if (replay_due && replay.width != 0 &&
+        (replay.width != width || replay.height != height)) {
+        XGridRecordQueue *queue = xgrid_record_queue_peek();
+
+        G_UNLOCK(xgrid_record_lock);
+        xgrid_record_queue_drain(queue);
+        G_LOCK(xgrid_record_lock);
+        if (replay.active) {
+            replay_clear_locked();
+            replay.width = 0;
+            replay.height = 0;
+        }
+    }
+
+    if (live_due) {
+        live.width = width;
+        live.height = height;
+        live.last_pts = record_next_pts(live.last_pts, live.fps, now);
+    }
+    if (replay_due) {
+        replay.width = width;
+        replay.height = height;
+        replay.last_pts = record_next_pts(replay.last_pts, replay.fps, now);
+    }
+
+    pushed = xgrid_record_queue_push_capture(
+        xgrid_record_queue_get(record_queue_encode, NULL), capture, width,
+        width, height, pts_us, now, live_due, replay_due);
+    G_UNLOCK(xgrid_record_lock);
+    if (!pushed) {
+        capture->release(capture->opaque);
+    }
+    return true;
+}
+
 bool xgrid_replay_start(int seconds, int fps, int quality)
 {
     if (seconds < 1 || seconds > XGRID_REPLAY_MAX_SECONDS) {

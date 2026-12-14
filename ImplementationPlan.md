@@ -391,7 +391,10 @@ timings, the benchmark script and the win-x64 reference baseline are in.
 - Vulkan `read_display_pixels()` uses a three-slot ring of host-visible
   buffers, command buffers and fences; GL `RenderFramebufferToRgb()` reuses one
   capture framebuffer and a two-buffer PBO ring.
-- Recording calls the same read for every sampled frame.
+- Recording uses an asynchronous capture lease from the ring: the render
+  thread submits the GPU readback and returns; the encode worker waits for the
+  slot, converts it to RGB and returns it to the ring. Screenshots and the
+  headless pixel path still use the synchronous read API.
 
 **Work.**
 
@@ -405,8 +408,8 @@ timings, the benchmark script and the win-x64 reference baseline are in.
 3. [x] Add a persistent capture ring: three Vulkan staging buffers with fences,
    and a GL capture framebuffer with a PBO ring. Reuse it for screenshots,
    recording and the headless pixel path. A capture uses a slot whose fence is
-   already signaled; the current copy is still awaited because the read API
-   returns pixels synchronously.
+   already signaled; the synchronous read API still waits for screenshots and
+   headless pixels, while recording leases a slot asynchronously to its worker.
 4. [x] Add `capture_us`, `readback_us` and `encode_us` to the extended `STATS` tail
    and bump the layout version.
 5. [x] Add a fixed-scene benchmark script that runs counters-only, records
@@ -590,21 +593,24 @@ DirectSound are unchanged; the soak passes. Effort **M**; risk **medium**.
 
 **Goal:** recording does not steal render or TCG time.
 
-**Current state.** `xgrid_record_add_frame()` copies each due frame into a
-bounded queue; one worker runs x264 or JPEG encoding and the container writes.
-The render thread never waits for the encoder. The queue depth and dropped
-frames are in `STATS`. The capture ring from §3.2 reuses the GPU capture target,
-but the synchronous read API still returns a freshly allocated CPU buffer and
-waits for the copy on each sampled frame; the hardware encoder path remains.
+**Current state.** Recording submits a persistent capture-ring slot lease into
+a bounded queue; one worker waits for the slot, obtains top-down RGB8 pixels,
+runs x264 or JPEG encoding and writes the container. The render thread allocates
+no CPU frame and waits for no GPU copy per sample. The queue depth and dropped
+frames are in `STATS`. The capture ring from §3.2 feeds both backends (a
+three-slot Vulkan readback ring and a three-slot GL PBO/CPU ring); the hardware
+encoder path remains.
 
 **Work.**
 
 1. [x] Add a bounded encode queue and one worker thread. Move H.264/JPEG
    encoding and container writes off the render thread, preserve timestamps and
    order, drain on stop and expose queue depth/dropped frames in `STATS`.
-2. [~] Use the capture ring from §3.2 so a recording does not allocate or wait
-   per frame. The queue and GPU ring are in, but the synchronous readback still
-   allocates a CPU buffer and waits per sampled frame.
+2. [x] Use the capture ring from §3.2 so a recording does not allocate or wait
+   per frame. The render thread submits an asynchronous capture lease into a
+   persistent ring slot; the encode worker waits for the slot and returns it
+   after encoding. The synchronous read API remains for screenshots and the
+   headless pixel path.
 3. Phase 2: hardware H.264/AV1 through NVENC, AMF, QSV or VideoToolbox behind a
    runtime probe, with x264/AVI fallback and SDR tone-mapping for captures.
 4. Tests: container tests cover the muxers; `recording-audio-check.ps1` covers

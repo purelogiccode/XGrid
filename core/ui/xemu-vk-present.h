@@ -20,6 +20,7 @@ extern "C" {
 #endif
 
 struct XGridFrameSurface;
+struct XGridFrameCapture;
 
 /** Maximum presenter-to-renderer handoff semaphores kept in flight. */
 #define XEMU_VK_PRESENT_DONE_MAX 8u
@@ -78,6 +79,15 @@ uint8_t *xemu_vk_present_read_pixels(const struct XGridFrameSurface *frame,
  */
 uint8_t *xemu_vk_present_read_rgb(const struct XGridFrameSurface *frame,
                                   bool flip, int *width, int *height);
+
+/**
+ * Starts an asynchronous capture of one Vulkan frame into the readback ring.
+ * The render thread only submits the copy; the recording worker waits for the
+ * slot fence and reads it. Returns false when no ring slot is available.
+ */
+bool xemu_vk_present_capture(const struct XGridFrameSurface *frame, bool flip,
+                             struct XGridFrameCapture *capture, int *width,
+                             int *height);
 
 /** Releases the swapchain, surface and presenter device objects. */
 void xemu_vk_present_cleanup(void);

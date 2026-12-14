@@ -24,6 +24,7 @@
 #include "ui/xemu-vk-present.h"
 #include "ui/xemu-window.h"
 #include "xgrid-core/display/xgrid-display.h"
+#include "xgrid-core/display/xgrid-frame-capture.h"
 #include "xgrid-core/display/xgrid-frame.h"
 #include "xgrid-core/settings/xgrid-settings.h"
 #include "xgrid-core/window/xgrid-host-window.h"
@@ -38,7 +39,9 @@ extern "C" {
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 #if defined(VK_USE_PLATFORM_WIN32_KHR)
@@ -720,6 +723,18 @@ struct ReadbackSlot {
     VkCommandBuffer command = VK_NULL_HANDLE;
     VkFence fence = VK_NULL_HANDLE;
     VkDeviceSize size = 0;
+    /* Asynchronous recording capture state. */
+    std::atomic<bool> leased{false};
+    uint8_t *rgb = nullptr;
+    size_t rgb_capacity = 0;
+    uint32_t capture_width = 0;
+    uint32_t capture_height = 0;
+    bool capture_flip = false;
+    uint8_t palette[256 * 3] = {};
+    int color_brightness = 0;
+    int color_contrast = 0;
+    int color_saturation = 0;
+    int color_gamma = 100;
 };
 
 struct Presenter {
@@ -779,6 +794,9 @@ struct Presenter {
      */
     ReadbackSlot readback[XEMU_VK_READBACK_SLOTS];
     uint32_t readback_next = 0;
+    std::mutex readback_mutex;
+    std::condition_variable readback_cv;
+    std::atomic<bool> shutting_down{false};
 
     VkImage display_image = VK_NULL_HANDLE;
     VkImageView display_view = VK_NULL_HANDLE;
@@ -1405,6 +1423,7 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
         return !p.failed;
     }
 
+    p.shutting_down.store(false, std::memory_order_release);
     p.instance = static_cast<VkInstance>(info->instance);
     p.physical_device = static_cast<VkPhysicalDevice>(info->physical_device);
     p.device = static_cast<VkDevice>(info->device);
@@ -2472,6 +2491,50 @@ static bool ensure_readback_slot(ReadbackSlot *slot, VkDeviceSize size)
     return true;
 }
 
+static void record_readback_copy(VkCommandBuffer cmd, VkImage image,
+                                 VkBuffer buffer, uint32_t width,
+                                 uint32_t height)
+{
+    VkCommandBufferBeginInfo begin = {};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cmd, &begin);
+
+    VkImageMemoryBarrier to_src = {};
+    to_src.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    to_src.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    to_src.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    to_src.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_src.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_src.image = image;
+    to_src.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    to_src.subresourceRange.levelCount = 1;
+    to_src.subresourceRange.layerCount = 1;
+    to_src.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    to_src.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                         nullptr, 1, &to_src);
+
+    VkBufferImageCopy region = {};
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.layerCount = 1;
+    region.imageExtent = { width, height, 1 };
+    vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           buffer, 1, &region);
+
+    VkImageMemoryBarrier to_sample = to_src;
+    to_sample.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    to_sample.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    to_sample.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    to_sample.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr,
+                         0, nullptr, 1, &to_sample);
+
+    vkEndCommandBuffer(cmd);
+}
+
 /*
  * The renderer's display image is the guest picture before the DAC palette
  * and the user colour adjustments, exactly like the GL surface texture. The
@@ -2479,16 +2542,10 @@ static bool ensure_readback_slot(ReadbackSlot *slot, VkDeviceSize size)
  * screenshot, recording or the display sink must apply the same transform on
  * the CPU or it would capture a darker picture than the window shows.
  */
-void apply_present_color(uint8_t *pixels, size_t count)
+void apply_present_color_values(uint8_t *pixels, size_t count,
+                                const uint8_t *palette, int brightness,
+                                int contrast, int saturation, int gamma)
 {
-    const uint8_t *palette = nv2a_get_dac_palette();
-    int brightness = 0;
-    int contrast = 0;
-    int saturation = 0;
-    int gamma = 100;
-
-    xgrid_present_color(&brightness, &contrast, &saturation, &gamma);
-
     if (brightness == 0 && contrast == 0 && saturation == 0 && gamma == 100) {
         uint8_t lut[3][256];
         bool identity = true;
@@ -2555,6 +2612,81 @@ void apply_present_color(uint8_t *pixels, size_t count)
     }
 }
 
+void apply_present_color(uint8_t *pixels, size_t count)
+{
+    int brightness = 0;
+    int contrast = 0;
+    int saturation = 0;
+    int gamma = 100;
+
+    const uint8_t *palette = nv2a_get_dac_palette();
+    xgrid_present_color(&brightness, &contrast, &saturation, &gamma);
+    apply_present_color_values(pixels, count, palette, brightness, contrast,
+                               saturation, gamma);
+}
+
+static ReadbackSlot *reserve_readback_slot(bool wait_if_busy, bool lease)
+{
+    Presenter &p = g_presenter;
+    std::unique_lock<std::mutex> lock(p.readback_mutex);
+
+    for (;;) {
+        for (uint32_t i = 0; i < XEMU_VK_READBACK_SLOTS; i++) {
+            uint32_t index = (p.readback_next + i) % XEMU_VK_READBACK_SLOTS;
+            ReadbackSlot *candidate = &p.readback[index];
+
+            if (candidate->leased.load(std::memory_order_acquire)) {
+                continue;
+            }
+            if (candidate->fence == VK_NULL_HANDLE ||
+                vkGetFenceStatus(p.device, candidate->fence) == VK_SUCCESS) {
+                p.readback_next = (index + 1) % XEMU_VK_READBACK_SLOTS;
+                if (lease) {
+                    candidate->leased.store(true, std::memory_order_release);
+                }
+                return candidate;
+            }
+        }
+        if (!wait_if_busy) {
+            return nullptr;
+        }
+
+        ReadbackSlot *wait_slot = nullptr;
+        for (uint32_t i = 0; i < XEMU_VK_READBACK_SLOTS; i++) {
+            uint32_t index = (p.readback_next + i) % XEMU_VK_READBACK_SLOTS;
+            ReadbackSlot *candidate = &p.readback[index];
+
+            if (!candidate->leased.load(std::memory_order_acquire)) {
+                wait_slot = candidate;
+                break;
+            }
+        }
+        if (wait_slot == nullptr) {
+            p.readback_cv.wait(lock, [&] {
+                for (uint32_t i = 0; i < XEMU_VK_READBACK_SLOTS; i++) {
+                    if (!p.readback[i].leased.load(
+                            std::memory_order_acquire)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            continue;
+        }
+        VkFence wait_fence = wait_slot->fence;
+        if (wait_fence == VK_NULL_HANDLE) {
+            continue;
+        }
+        lock.unlock();
+        VkResult result =
+            vkWaitForFences(p.device, 1, &wait_fence, VK_TRUE, UINT64_MAX);
+        lock.lock();
+        if (result != VK_SUCCESS) {
+            return nullptr;
+        }
+    }
+}
+
 bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
                          std::vector<uint8_t> &pixels, uint32_t *width,
                          uint32_t *height)
@@ -2574,31 +2706,14 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
     VkDeviceSize size = (VkDeviceSize)frame->width * frame->height * 4;
 
     /*
-     * Pick a slot whose fence is already signaled. A ring of three lets the
-     * present path and a capture use different command buffers and fences, so
-     * the capture does not wait for the previous present submission. If every
-     * slot is still in flight, wait for the oldest one before reusing it.
+     * Pick a slot whose fence is already signaled and that is not leased to
+     * the recording worker. A ring of three lets the present path, recording
+     * and a screenshot use different command buffers and fences.
      */
-    ReadbackSlot *slot = nullptr;
-    for (uint32_t i = 0; i < XEMU_VK_READBACK_SLOTS; i++) {
-        uint32_t index = (p.readback_next + i) % XEMU_VK_READBACK_SLOTS;
-        ReadbackSlot *candidate = &p.readback[index];
-
-        if (candidate->fence == VK_NULL_HANDLE ||
-            vkGetFenceStatus(p.device, candidate->fence) == VK_SUCCESS) {
-            slot = candidate;
-            p.readback_next = (index + 1) % XEMU_VK_READBACK_SLOTS;
-            break;
-        }
-    }
+    ReadbackSlot *slot = reserve_readback_slot(true, false);
     if (slot == nullptr) {
-        slot = &p.readback[p.readback_next];
-        if (vkWaitForFences(p.device, 1, &slot->fence, VK_TRUE, UINT64_MAX) !=
-            VK_SUCCESS) {
-            p.failed = true;
-            return false;
-        }
-        p.readback_next = (p.readback_next + 1) % XEMU_VK_READBACK_SLOTS;
+        p.failed = true;
+        return false;
     }
 
     if (!ensure_readback_slot(slot, size)) {
@@ -2609,47 +2724,8 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
     VkDeviceMemory memory = slot->memory;
 
     vkResetFences(p.device, 1, &slot->fence);
-
-    VkCommandBufferBeginInfo begin = {};
-    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(slot->command, &begin);
-
-    VkImageMemoryBarrier to_src = {};
-    to_src.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    to_src.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    to_src.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    to_src.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    to_src.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    to_src.image = image;
-    to_src.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    to_src.subresourceRange.levelCount = 1;
-    to_src.subresourceRange.layerCount = 1;
-    to_src.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    to_src.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    vkCmdPipelineBarrier(slot->command,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
-                         nullptr, 1, &to_src);
-
-    VkBufferImageCopy region = {};
-    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    region.imageSubresource.layerCount = 1;
-    region.imageExtent = { frame->width, frame->height, 1 };
-    vkCmdCopyImageToBuffer(slot->command, image,
-                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1,
-                           &region);
-
-    VkImageMemoryBarrier to_sample = to_src;
-    to_sample.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    to_sample.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    to_sample.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    to_sample.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    vkCmdPipelineBarrier(slot->command, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr,
-                         0, nullptr, 1, &to_sample);
-
-    vkEndCommandBuffer(slot->command);
+    record_readback_copy(slot->command, image, buffer, frame->width,
+                         frame->height);
 
     VkSubmitInfo submit = {};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -2703,6 +2779,72 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
     }
 
     return ok;
+}
+
+static const uint8_t *VkCaptureAcquire(void *opaque)
+{
+    ReadbackSlot *slot = static_cast<ReadbackSlot *>(opaque);
+    Presenter &p = g_presenter;
+
+    if (p.device == VK_NULL_HANDLE || slot->rgb == nullptr) {
+        return nullptr;
+    }
+
+    for (;;) {
+        if (p.shutting_down.load(std::memory_order_acquire)) {
+            return nullptr;
+        }
+        VkResult result =
+            vkWaitForFences(p.device, 1, &slot->fence, VK_TRUE, 100000000ULL);
+        if (result == VK_SUCCESS) {
+            break;
+        }
+        if (result != VK_TIMEOUT) {
+            return nullptr;
+        }
+    }
+
+    VkDeviceSize size = (VkDeviceSize)slot->capture_width *
+                        (VkDeviceSize)slot->capture_height * 4u;
+    void *mapped = nullptr;
+    if (vkMapMemory(p.device, slot->memory, 0, size, 0, &mapped) !=
+        VK_SUCCESS) {
+        return nullptr;
+    }
+
+    uint8_t *src = static_cast<uint8_t *>(mapped);
+    uint32_t width = slot->capture_width;
+    uint32_t height = slot->capture_height;
+    apply_present_color_values(src, (size_t)width * height, slot->palette,
+                               slot->color_brightness, slot->color_contrast,
+                               slot->color_saturation, slot->color_gamma);
+
+    uint8_t *dst = slot->rgb;
+    for (uint32_t y = 0; y < height; y++) {
+        uint32_t source_y = slot->capture_flip ? y : (height - 1u - y);
+        const uint8_t *source = src + (size_t)source_y * width * 4u;
+        uint8_t *target = dst + (size_t)y * width * 3u;
+
+        for (uint32_t x = 0; x < width; x++) {
+            target[x * 3u + 0] = source[x * 4u + 0];
+            target[x * 3u + 1] = source[x * 4u + 1];
+            target[x * 3u + 2] = source[x * 4u + 2];
+        }
+    }
+    vkUnmapMemory(p.device, slot->memory);
+    return dst;
+}
+
+static void VkCaptureRelease(void *opaque)
+{
+    ReadbackSlot *slot = static_cast<ReadbackSlot *>(opaque);
+    Presenter &p = g_presenter;
+
+    {
+        std::lock_guard<std::mutex> lock(p.readback_mutex);
+        slot->leased.store(false, std::memory_order_release);
+    }
+    p.readback_cv.notify_all();
 }
 
 } // namespace
@@ -3174,6 +3316,121 @@ extern "C" uint8_t *xemu_vk_present_read_rgb(
     return rgb;
 }
 
+extern "C" bool xemu_vk_present_capture(const XGridFrameSurface *frame,
+                                        bool flip,
+                                        struct XGridFrameCapture *capture,
+                                        int *width, int *height)
+{
+    Presenter &p = g_presenter;
+    uint32_t capture_width = 0;
+    uint32_t capture_height = 0;
+
+    if (capture == nullptr || width == nullptr || height == nullptr) {
+        return false;
+    }
+    *width = 0;
+    *height = 0;
+    xgrid_frame_capture_init(capture);
+    if (p.failed || p.device == VK_NULL_HANDLE || frame == nullptr ||
+        frame->kind != XGRID_FRAME_KIND_VULKAN_IMAGE ||
+        frame->vulkan == nullptr ||
+        p.shutting_down.load(std::memory_order_acquire)) {
+        return false;
+    }
+    if (!create_device_state(frame->vulkan) || !wait_display_fence(frame)) {
+        return false;
+    }
+
+    capture_width = frame->width;
+    capture_height = frame->height;
+    if (capture_width == 0 || capture_height == 0) {
+        return false;
+    }
+
+    VkImage image = frame_image(frame);
+    VkDeviceSize size =
+        (VkDeviceSize)capture_width * (VkDeviceSize)capture_height * 4u;
+    size_t rgb_size = (size_t)capture_width * (size_t)capture_height * 3u;
+
+    ReadbackSlot *slot = reserve_readback_slot(false, true);
+    if (slot == nullptr) {
+        return false;
+    }
+    if (!ensure_readback_slot(slot, size)) {
+        VkCaptureRelease(slot);
+        return false;
+    }
+    if (slot->rgb_capacity < rgb_size) {
+        uint8_t *grown =
+            static_cast<uint8_t *>(g_try_realloc(slot->rgb, rgb_size));
+        if (grown == nullptr) {
+            VkCaptureRelease(slot);
+            return false;
+        }
+        slot->rgb = grown;
+        slot->rgb_capacity = rgb_size;
+    }
+
+    slot->capture_width = capture_width;
+    slot->capture_height = capture_height;
+    slot->capture_flip = flip;
+    const uint8_t *palette = nv2a_get_dac_palette();
+    if (palette != nullptr) {
+        memcpy(slot->palette, palette, sizeof(slot->palette));
+    } else {
+        for (int i = 0; i < 256; i++) {
+            slot->palette[i * 3 + 0] = (uint8_t)i;
+            slot->palette[i * 3 + 1] = (uint8_t)i;
+            slot->palette[i * 3 + 2] = (uint8_t)i;
+        }
+    }
+    slot->color_gamma = 100;
+    xgrid_present_color(&slot->color_brightness, &slot->color_contrast,
+                        &slot->color_saturation, &slot->color_gamma);
+
+    record_readback_copy(slot->command, image, slot->buffer, capture_width,
+                         capture_height);
+
+    VkSubmitInfo submit = {};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &slot->command;
+
+    lock_present_done();
+    if (p.present_done_count >= XEMU_VK_PRESENT_DONE_MAX) {
+        unlock_present_done();
+        VkCaptureRelease(slot);
+        return false;
+    }
+    uint32_t semaphore_slot =
+        (p.present_done_head + p.present_done_count) % XEMU_VK_PRESENT_DONE_MAX;
+    VkSemaphore signal_semaphore = p.present_done[semaphore_slot];
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores = &signal_semaphore;
+
+    vkResetFences(p.device, 1, &slot->fence);
+    xemu_vk_queue_lock();
+    VkResult submit_result = vkQueueSubmit(p.queue, 1, &submit, slot->fence);
+    xemu_vk_queue_unlock();
+    if (submit_result == VK_SUCCESS) {
+        p.present_done_count++;
+    }
+    unlock_present_done();
+
+    if (submit_result != VK_SUCCESS) {
+        p.failed = true;
+        VkCaptureRelease(slot);
+        return false;
+    }
+
+    capture->opaque = slot;
+    capture->acquire = VkCaptureAcquire;
+    capture->release = VkCaptureRelease;
+    *width = (int)capture_width;
+    *height = (int)capture_height;
+    return true;
+}
+
 extern "C" bool xemu_vk_present_screenshot(const XGridFrameSurface *frame,
                                            bool flip)
 {
@@ -3211,6 +3468,20 @@ extern "C" bool xemu_vk_present_get_modes(uint32_t *present_mode,
 extern "C" void xemu_vk_present_cleanup(void)
 {
     Presenter &p = g_presenter;
+
+    p.shutting_down.store(true, std::memory_order_release);
+    {
+        std::unique_lock<std::mutex> lock(p.readback_mutex);
+        p.readback_cv.wait(lock, [] {
+            for (uint32_t i = 0; i < XEMU_VK_READBACK_SLOTS; i++) {
+                if (g_presenter.readback[i].leased.load(
+                        std::memory_order_acquire)) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
 
     if (p.device != VK_NULL_HANDLE) {
         xemu_vk_queue_lock();
@@ -3289,6 +3560,13 @@ extern "C" void xemu_vk_present_cleanup(void)
             vkDestroyFence(p.device, slot.fence, nullptr);
             slot.fence = VK_NULL_HANDLE;
         }
+        g_free(slot.rgb);
+        slot.rgb = nullptr;
+        slot.rgb_capacity = 0;
+        slot.capture_width = 0;
+        slot.capture_height = 0;
+        slot.capture_flip = false;
+        slot.leased.store(false, std::memory_order_release);
         slot.command = VK_NULL_HANDLE;
         slot.size = 0;
     }

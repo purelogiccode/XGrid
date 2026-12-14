@@ -22,6 +22,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "../xgrid-core/display/xgrid-frame-capture.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -39,6 +41,15 @@ void xemu_present_save_screenshot(GLuint tex, bool flip);
  * The caller owns the buffer with g_free().
  */
 uint8_t *xemu_present_read_rgb(GLuint tex, bool flip, int *width, int *height);
+
+/*
+ * Starts an asynchronous capture into the GL PBO ring. The render thread only
+ * renders the capture target and submits the read; capture_poll() harvests a
+ * finished slot without waiting. Used by recording.
+ */
+bool xemu_present_capture(GLuint tex, bool flip, XGridFrameCapture *capture,
+                          int *width, int *height);
+void xemu_present_capture_poll(void);
 
 #ifdef __cplusplus
 }

@@ -16,10 +16,11 @@
 
 #include <stdbool.h>
 
+#include "xgrid-frame-capture.h"
 #include "xgrid-frame.h"
 
-/** Sink layout version. */
-#define XGRID_FRAME_SINK_VERSION 1u
+/** Sink layout version. Version 2 adds the asynchronous capture lease. */
+#define XGRID_FRAME_SINK_VERSION 2u
 
 typedef struct XGridFrameSink {
     uint32_t version;
@@ -45,6 +46,23 @@ typedef struct XGridFrameSink {
      */
     uint8_t *(*read_rgb)(void *opaque, const XGridFrameSurface *frame,
                          bool flip, int *width, int *height);
+
+    /**
+     * Starts an asynchronous capture of @p frame into a ring slot.
+     *
+     * Returns true and fills @p capture with a slot lease plus the RGB output
+     * dimensions. The render thread does not wait for the GPU or allocate a
+     * CPU buffer. The caller hands the lease to the recording queue or calls
+     * capture->release() when it is discarded.
+     */
+    bool (*capture)(void *opaque, const XGridFrameSurface *frame, bool flip,
+                    XGridFrameCapture *capture, int *width, int *height);
+
+    /**
+     * Advances pending asynchronous captures on the render thread. Backends
+     * that complete captures without render-thread work leave this NULL.
+     */
+    void (*capture_poll)(void *opaque);
 } XGridFrameSink;
 
 /** Registers the sink for this process. Pass NULL to clear it. */
@@ -70,5 +88,16 @@ bool xgrid_frame_sink_screenshot(const XGridFrameSurface *frame, bool flip);
  */
 uint8_t *xgrid_frame_sink_read_rgb(const XGridFrameSurface *frame, bool flip,
                                    int *width, int *height);
+
+/**
+ * Starts an asynchronous capture of @p frame through the registered sink.
+ * Returns true and fills @p capture and the RGB output dimensions.
+ */
+bool xgrid_frame_sink_capture(const XGridFrameSurface *frame, bool flip,
+                              XGridFrameCapture *capture, int *width,
+                              int *height);
+
+/** Advances pending asynchronous captures on the render thread. */
+void xgrid_frame_sink_capture_poll(void);
 
 #endif /* XGRID_FRAME_SINK_H */

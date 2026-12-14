@@ -15,6 +15,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "../display/xgrid-frame-capture.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -42,6 +44,17 @@ bool xgrid_record_queue_push(XGridRecordQueue *queue, const uint8_t *rgb,
                              int source_width, int width, int height,
                              int64_t pts_us, int64_t now_us, bool live_due,
                              bool replay_due);
+
+/**
+ * Queues one asynchronous capture lease without copying pixels or allocating a
+ * CPU buffer. The worker calls acquire() before encoding and release() after
+ * encoding. On failure the caller still owns the lease and must release it.
+ */
+bool xgrid_record_queue_push_capture(XGridRecordQueue *queue,
+                                     const XGridFrameCapture *capture,
+                                     int source_width, int width, int height,
+                                     int64_t pts_us, int64_t now_us,
+                                     bool live_due, bool replay_due);
 
 /** Waits until every queued frame and the current encode have finished. */
 void xgrid_record_queue_drain(XGridRecordQueue *queue);

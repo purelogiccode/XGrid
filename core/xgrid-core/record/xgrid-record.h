@@ -16,6 +16,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "../display/xgrid-frame-capture.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -54,6 +56,14 @@ bool xgrid_record_wants_frame(void);
  */
 bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
                             int64_t pts_us);
+
+/*
+ * Adds one asynchronous capture lease. Takes ownership of the lease in every
+ * case: the worker acquires and releases it after encoding, or this call
+ * releases it immediately when the frame is refused or dropped.
+ */
+bool xgrid_record_add_capture(const XGridFrameCapture *capture, int width,
+                              int height, int64_t pts_us);
 
 /*
  * Feeds mixed APU audio to the active live recording and/or replay ring.

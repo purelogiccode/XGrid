@@ -431,7 +431,11 @@ RGBA-to-BGRA conversion and the shared-memory pixel copy. The full-pixel sink
 remains the default for tests and tools that actually read a frame. On the
 Vulkan path, screenshots and recording use a three-slot host-visible readback
 ring with one fence per slot; on the GL path they reuse one capture framebuffer
-and a two-buffer pixel-pack ring. Neither path allocates a target per capture.
+with a two-buffer synchronous PBO ring and a three-slot asynchronous recording
+ring. Neither path allocates a target per capture. Recording takes a persistent
+slot lease instead of a synchronous copy: the render thread submits the GPU
+copy and returns, while the encode worker waits for the slot, receives the
+top-down RGB pixels and returns the slot to the ring.
 
 `SCREENSHOT` queues a capture on the core's render loop. The core writes the
 PNG into `general.screenshot_dir`; the shell never receives the pixels.
@@ -488,16 +492,21 @@ endpoint is written to the core log. The Activity page and the headless reports
 read the same snapshot. Compiles over 16 ms also emit a core warning.
 
 Recording uses the core-owned picture. After presentation, when
-`xgrid_record_wants_frame()` is due, the render loop asks the frame sink for a
-top-down RGB copy (`xgrid_frame_sink_read_rgb`) and passes it to
-`xgrid_record_add_frame()`. That call copies the frame into a bounded encode
-queue and returns; one worker encodes and writes the container, so x264/JPEG
-work and disk writes never block presentation. GL reads through
-`xemu_present_read_rgb()` (`RenderFramebufferToRgb`); Vulkan reads the display
-image through `xemu_vk_present_read_rgb()`. The shell never receives a pixel. A
-build with x264 converts the frame to I420, encodes H.264 and appends the sample
-to an MP4; a build without x264 encodes JPEG with stb_image_write and appends it
-to an MJPEG AVI. Stop drains the queue before finalizing; a full queue drops the
+`xgrid_record_wants_frame()` is due, the render loop asks the frame sink for an
+asynchronous capture lease (`xgrid_frame_sink_capture`) and passes it to
+`xgrid_record_add_capture()`. No CPU buffer is allocated per frame and no GPU
+fence is waited on the render thread. Vulkan submits the display-image copy into
+a host-visible ring slot with a fence and hands the slot to the queue; a
+present-done semaphore keeps the display image alive until the copy completes.
+GL renders the capture target and reads it into a fenced PBO slot; a poll on
+the render thread maps finished slots into persistent CPU slots without
+blocking. The single encode worker calls the lease's `acquire()`
+to get top-down RGB8 pixels, encodes the frame, and calls `release()` to return
+the slot to the ring, so x264/JPEG work, the fence wait and disk writes never
+block presentation. The shell never receives a pixel. A build with x264
+converts the frame to I420, encodes H.264 and appends the sample to an MP4; a
+build without x264 encodes JPEG with stb_image_write and appends it to an
+MJPEG AVI. Stop drains the queue before finalizing; a full queue drops the
 newest frame and increments the dropped counter in `STATS`.
 
 | Command | Arguments / text | Result |

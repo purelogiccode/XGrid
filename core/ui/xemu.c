@@ -1449,11 +1449,45 @@ static uint8_t *xemu_frame_sink_read_rgb(void *opaque,
     return xemu_present_read_rgb((GLuint)frame->handle, flip, width, height);
 }
 
+static bool xemu_frame_sink_capture(void *opaque,
+                                    const XGridFrameSurface *frame, bool flip,
+                                    XGridFrameCapture *capture, int *width,
+                                    int *height)
+{
+    (void)opaque;
+
+    if (frame == NULL || capture == NULL || width == NULL || height == NULL) {
+        return false;
+    }
+    *width = 0;
+    *height = 0;
+    xgrid_frame_capture_init(capture);
+
+    if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
+        return xemu_vk_present_capture(frame, flip, capture, width, height);
+    }
+
+    if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
+        return false;
+    }
+
+    return xemu_present_capture((GLuint)frame->handle, flip, capture, width,
+                                height);
+}
+
+static void xemu_frame_sink_capture_poll(void *opaque)
+{
+    (void)opaque;
+    xemu_present_capture_poll();
+}
+
 static const XGridFrameSink g_xemu_frame_sink = {
     .version = XGRID_FRAME_SINK_VERSION,
     .present = xemu_frame_sink_present,
     .save_screenshot = xemu_frame_sink_screenshot,
     .read_rgb = xemu_frame_sink_read_rgb,
+    .capture = xemu_frame_sink_capture,
+    .capture_poll = xemu_frame_sink_capture_poll,
 };
 
 /**
@@ -1626,27 +1660,37 @@ static bool gl_render_frame(struct xemu_console *scon)
 
     /*
      * Recording samples the same core-owned picture as a screenshot. The BQL is
-     * already released and the GL context is current. The recorder rate-limits
-     * the sample, so the readback only happens when a frame will be encoded.
+     * already released and the GL context is current. The sink submits an
+     * asynchronous GPU readback into its capture ring; the encode worker waits
+     * for the slot and encodes it, so the render thread neither allocates nor
+     * waits for the sampled frame.
      */
+    if (!vulkan_frame) {
+        xgrid_frame_sink_capture_poll();
+    }
     bool capture_noted = false;
     if (xgrid_record_wants_frame()) {
         int64_t capture_start = g_get_monotonic_time();
+        XGridFrameCapture capture;
         int record_width = 0;
         int record_height = 0;
-        uint8_t *record_rgb =
-            xgrid_frame_sink_read_rgb(&frame_surface, flip_required,
-                                      &record_width, &record_height);
-        int64_t readback_done = g_get_monotonic_time();
-        if (record_rgb != NULL) {
-            (void)xgrid_record_add_frame(record_rgb, record_width,
-                                         record_height, 0);
-            g_free(record_rgb);
+
+        if (xgrid_frame_sink_capture(&frame_surface, flip_required, &capture,
+                                     &record_width, &record_height)) {
+            int64_t readback_done = g_get_monotonic_time();
+            (void)xgrid_record_add_capture(&capture, record_width,
+                                           record_height, 0);
+            int64_t encode_done = g_get_monotonic_time();
+            xgrid_present_note_capture((uint32_t)(encode_done - capture_start),
+                                       (uint32_t)(readback_done -
+                                                  capture_start),
+                                       (uint32_t)(encode_done - readback_done));
+        } else {
+            int64_t capture_done = g_get_monotonic_time();
+            xgrid_present_note_capture((uint32_t)(capture_done - capture_start),
+                                       (uint32_t)(capture_done - capture_start),
+                                       0);
         }
-        int64_t encode_done = g_get_monotonic_time();
-        xgrid_present_note_capture((uint32_t)(encode_done - capture_start),
-                                   (uint32_t)(readback_done - capture_start),
-                                   (uint32_t)(encode_done - readback_done));
         capture_noted = true;
     }
 
@@ -2551,6 +2595,9 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
         }
         apply_fullscreen_request();
         poll_events(scon);
+        if (m_context != NULL) {
+            xgrid_frame_sink_capture_poll();
+        }
 
         /*
          * Pace presentation from the core, never from the frontend. The

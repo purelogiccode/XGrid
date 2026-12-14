@@ -74,7 +74,10 @@ tests = {
   ],
   'test-xgrid-graphs': ['../../xgrid-core/diagnostics/xgrid-graphs.c'],
   'test-xgrid-mailbox': ['../../xgrid-core/display/xgrid-frame-mailbox.c'],
-  'test-xgrid-frame': ['../../xgrid-core/display/xgrid-frame.c'],
+  'test-xgrid-frame': [
+    '../../xgrid-core/display/xgrid-frame.c',
+    '../../xgrid-core/display/xgrid-frame-sink.c',
+  ],
   'test-xgrid-host-input': [
     '../../xgrid-core/input/xgrid-host-input.c',
   ],
