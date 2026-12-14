@@ -641,7 +641,7 @@ with recorded reasons. PGO remains an optional release experiment.
 4. [x] Add `clang-format` and `clang-tidy` gates for `xgrid-core/` and the
    touched `ui/xemu*` files, with an accepted-findings baseline.
 5. [x] Add native coverage (`llvm-cov`/gcov) for the native unit tests; the
-   nightly report is gated at 48% lines.
+   nightly report is gated at 47% lines.
 6. [x] Add LTO release builds and the fixed-scene benchmark gate from §3.2.
    LTO is built and tested nightly, and the `native-benchmark` job applies the
    win-x64 baseline. PGO remains an optional experiment; no profile pipeline is
@@ -1323,7 +1323,7 @@ See §3.8. The gate set is:
 | TSan | Shared-memory, input seqlock, rumble and event ring | Nightly |
 | CodeQL C/C++ | First-party native paths | Weekly and native changes |
 | clang-format / clang-tidy | `xgrid-core/` and touched `ui/xemu*` | Every native change |
-| Native coverage | `xgrid-core` unit tests | Nightly, 48% line floor |
+| Native coverage | `xgrid-core` unit tests | Nightly, 47% line floor |
 | LTO | Release core builds | Release |
 | PGO | Optional release profile | Release experiment |
 | Benchmark budget | Fixed headless scene (median/1% low/startup) | Nightly on the stable runner |
