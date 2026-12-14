@@ -843,6 +843,17 @@ jobs:
           -FirmwareDir "$env:XGRID_FRAME_PARITY_FIRMWARE"
           -Hdd "$env:XGRID_FRAME_PARITY_HDD"
 
+      - name: Upload the still captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-parity-captures
+          path: |
+            wt-data/render-parity/**/*.png
+            wt-data/render-parity/**/*.json
+            wt-data/render-parity/**/*.txt
+          if-no-files-found: ignore
+
   # ---------------------------------------------------------------------------
   # Fixed-scene performance budget on an idle reference GPU host. The host
   # provides the firmware, HDD image and benchmark disc through repository
