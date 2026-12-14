@@ -8,8 +8,8 @@
 #   bash scripts/native-coverage.sh
 #
 # The report covers core/xgrid-core (excluding vendored third-party code) and
-# is written to wt-data/native-coverage/coverage.txt. Coverage is reported, not
-# gated, until the baseline is stable.
+# is written to wt-data/native-coverage/coverage.txt. Line coverage is gated at
+# 48% by default; override it with XGRID_NATIVE_COVERAGE_FLOOR.
 
 set -euo pipefail
 
@@ -17,6 +17,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 build=${XGRID_NATIVE_BUILD:-$root/core/build}
 out=${XGRID_COVERAGE_DIR:-$root/wt-data/native-coverage}
 timeout_multiplier=${XGRID_TEST_TIMEOUT_MULTIPLIER:-3}
+coverage_floor=${XGRID_NATIVE_COVERAGE_FLOOR:-48}
 
 if [ ! -f "$build/build.ninja" ]; then
     echo "missing native build at $build; run scripts/build-native-xemu.sh --coverage first" >&2
@@ -72,7 +73,9 @@ fi
     --exclude "$root/core/xgrid-core/thirdparty/" \
     --gcov-ignore-errors=source_not_found \
     --gcov-ignore-errors=no_working_dir_found \
+    --fail-under-line "$coverage_floor" \
     --txt --output "$out/coverage.txt" \
     --print-summary
 
+echo "coverage floor: $coverage_floor% lines"
 echo "coverage report: $out/coverage.txt"

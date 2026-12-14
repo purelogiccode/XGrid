@@ -68,7 +68,7 @@ manual dispatch:
 - Scoped TSan gate on Linux for the shared input section, seqlock/rumble,
   mailbox and event ring, nightly and on manual dispatch.
 - Nightly native coverage report for `core/xgrid-core` (excluding vendored
-  code), uploaded as an artifact.
+  code), gated at 48% lines and uploaded as an artifact.
 - Nightly link-time-optimized native build and test run.
 - Host include boundary: `core/hw/` and `core/system/` may not include a
   platform SDK directly; the gate fails on a new include and on a stale
@@ -350,7 +350,7 @@ four scoped test binaries and runs them under `setarch -R`, which disables
 address-space randomization for TSan on recent kernels. Any race aborts the
 test.
 
-Native coverage is reported nightly, not gated yet:
+Native coverage is gated nightly at 48% lines by default:
 
 ```bash
 bash scripts/build-native-xemu.sh --coverage
@@ -365,8 +365,9 @@ paths in the first-party coverage notes resolve; downloaded subprojects
 (glslang and the toolchain headers) have no source next to their notes on the
 runner, so gcovr is told to ignore `source_not_found` and
 `no_working_dir_found` instead of failing the report. The current reference
-report is about 49% lines, 45% functions and 40% branches. Raise the floor only
-after the report has been stable for a few runs.
+report is 50.5% lines, 45% functions and 40% branches. The line floor is 48%;
+override it with `XGRID_NATIVE_COVERAGE_FLOOR`. Raise it only after the report
+has been stable for a few runs.
 
 The nightly LTO job builds a release-style core and runs the same native suite:
 
