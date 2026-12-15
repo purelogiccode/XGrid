@@ -351,11 +351,12 @@ the core has no native host ABI.
    removed video `REPLAY` commands and does not exercise live XMU
    attach/detach/path, so the full green run remains. The crash path stays in
    `crash-report-check.ps1`.
-3. **Supervisor.** One `XemuCoreProcess` owns the child: job-object kill on
-   shell exit, startup handshake with timeout, port/token cleanup, log capture,
-   graceful `STOP`, crash detection and safe-mode offer. The Windows job object
-   prevents an orphaned core after a shell crash; the POSIX path relies on the
-   normal stop path.
+3. [x] **Supervisor.** One `XemuCoreProcess` owns the child: job-object kill on
+   shell exit (`CoreProcessJob`), startup control-channel handshake with connect
+   and receive timeouts, port/token cleanup, log capture, graceful `STOP`, crash
+   detection and the safe-mode offer (`CrashGuard` and `SafeModePolicy`). The
+   Windows job object prevents an orphaned core after a shell crash; the POSIX
+   path relies on the normal stop path.
 4. **Guest memory.** Keep the chunked `MEMORY` command as the contract. If the
    per-title patch engine or tools need lower latency, add a validated
    shared-memory window with the same range checks, not a DLL.
@@ -1356,7 +1357,10 @@ one logical change with tests, docs and provenance.
 5. [x] Extend the live control check to every command and add the repeated
    start/stop/relaunch test (§3.1, step 2). `-Relaunch` verifies a second
    session.
-6. Consolidate the process supervisor and crash handling (§3.1, step 3).
+6. [x] Consolidate the process supervisor and crash handling (§3.1, step 3).
+   `XemuCoreProcess` owns the child, `CoreProcessJob` ties it to the shell on
+   Windows, the control channel bounds its handshake, and `CrashGuard` /
+   `SafeModePolicy` cover crash counting and the safe-mode offer.
 7. [x] Remove the in-process DLL, exports, shims and baseline entries (§3.1,
    step 5). The DLL build and packaging are gone, and the flat symbols and the
    Windows shims are removed.
