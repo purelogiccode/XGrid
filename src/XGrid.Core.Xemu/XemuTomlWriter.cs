@@ -358,6 +358,23 @@ public static class XemuTomlWriter
                 .Append(settings.NetplayBridgePort.ToString(CultureInfo.InvariantCulture))
                 .Append("'\n");
         }
+        else if (string.Equals(
+                     settings.NetworkProfile,
+                     XemuLaunchSettings.NetworkProfileInsignia,
+                     StringComparison.Ordinal)
+                 && !string.IsNullOrWhiteSpace(settings.NetworkDns))
+        {
+            // Insignia uses the core's user-mode NAT with an explicit resolver.
+            // The core hands that resolver to the guest by DHCP and forwards
+            // DNS to it directly rather than the host resolver.
+            text.Append('\n');
+            text.Append("[net]\n");
+            text.Append("enable = true\n");
+            text.Append("backend = 'nat'\n");
+            text.Append('\n');
+            text.Append("[net.nat]\n");
+            text.Append("dns = ").Append(String(settings.NetworkDns)).Append('\n');
+        }
 
         return text.ToString();
     }

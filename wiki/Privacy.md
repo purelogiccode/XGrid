@@ -13,6 +13,8 @@ include third-party analytics SDKs.
 | Update download | Automatically after a check, or when you choose **Download update** | GitHub release assets | Settings → Updates → automatic download |
 | Network-play room | Only when hosting/joining | Lobby and UDP relay | Do not use Network Play |
 | Discord Rich Presence | While a game runs, when enabled | Local Discord client IPC | Settings → Integrations → Enable Discord Rich Presence (off by default) |
+| Insignia network profile | While a game runs with the Insignia profile selected | Normal core NAT traffic to Insignia services | Settings → Network → Network profile: Default |
+| Insignia connectivity test | Only when you press **Test Insignia connection** | Configured DNS resolver and resolved Xbox Live host | Do not press the test |
 | Logs/settings | Local | Data folder | Delete or change level |
 | Play history | When a session ends | Local `play-history.json` | Clear the page or delete the file |
 
@@ -37,6 +39,11 @@ include third-party analytics SDKs.
   time and pause state, process id and nonce; never paths, settings or guest
   data. Disabling clears the activity. `XGRID_DISCORD_CLIENT_ID` can override
   the Discord application id.
+- **Insignia:** optional external Xbox Live replacement. Selecting the Insignia
+  profile routes the guest through normal core NAT to Insignia services; XGrid
+  never stores Insignia email, subscription codes, gamertags or passwords. The
+  manual connectivity test sends one DNS query for `as.xboxlive.com` and probes
+  TCP ports 80/443/3074 only when pressed.
 - **Local integrations:** the tray icon is local. A Steam shortcut writes only
   `shortcuts.vdf`, keeps a `.bak` backup, refuses while Steam is running and
   never modifies the game image.

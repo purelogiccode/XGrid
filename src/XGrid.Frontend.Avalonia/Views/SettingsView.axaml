@@ -2076,6 +2076,88 @@
         </ScrollViewer>
       </TabItem>
 
+      <!-- ===================== Network ===================== -->
+      <TabItem Header="Network" ToolTip.Tip="Insignia Xbox Live profile, resolvers and connectivity test">
+        <ScrollViewer>
+          <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Xbox Live (Insignia)" Classes="h3" />
+                  <TextBlock Text="Choose the network profile for Xbox launches. Insignia uses the community Xbox Live replacement; the core NAT hands the guest its DNS resolver so the dashboard needs no hand-edited DNS values."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Network profile" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1"
+                            Width="320"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding NetworkProfileOptions}"
+                            SelectedItem="{Binding SelectedNetworkProfile, Mode=TwoWay}"
+                            ToolTip.Tip="Choose the ordinary core NAT profile or Xbox Live (Insignia)">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <TextBlock Text="{Binding InsigniaStatusText}" Classes="body" TextWrapping="Wrap" />
+
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Primary DNS resolver" Classes="label" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1"
+                           Classes="path"
+                           Text="{Binding InsigniaPrimaryDns, Mode=TwoWay}"
+                           PlaceholderText="46.101.64.175"
+                           ToolTip.Tip="Insignia primary resolver handed to the guest by the core NAT DHCP" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Secondary DNS resolver" Classes="label" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1"
+                           Classes="path"
+                           Text="{Binding InsigniaSecondaryDns, Mode=TwoWay}"
+                           PlaceholderText="8.8.8.8"
+                           ToolTip.Tip="Public fallback resolver for manual dashboard DNS setup" />
+                </Grid>
+
+                <TextBlock Text="{Binding InsigniaDnsValidationText}" Classes="hint" TextWrapping="Wrap" />
+
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Classes="ghost"
+                          Command="{Binding OpenInsigniaAccountCommand}"
+                          Content="Open Insignia account page"
+                          ToolTip.Tip="Open the Insignia setup and account page in your browser" />
+                  <Button Classes="primary"
+                          Command="{Binding TestInsigniaCommand}"
+                          IsEnabled="{Binding IsNotTestingInsignia}"
+                          Content="Test Insignia connection"
+                          ToolTip.Tip="Check the guest DHCP profile, DNS lookup and TCP reachability" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Text="Connectivity test" Classes="h3" />
+                <Border Classes="divider" />
+                <TextBlock Text="{Binding InsigniaDhcpStatus}" Classes="body" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding InsigniaDnsStatus}" Classes="body" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding InsigniaTcpStatus}" Classes="body" TextWrapping="Wrap" />
+                <TextBlock Text="Insignia and System Link are mutually exclusive per launch. System Link rooms use the local LAN bridge and ignore the Insignia profile. The dashboard must be a retail-compatible build and signed in with an Insignia account created at the account page; XGrid never stores Xbox Live credentials."
+                           Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
       <!-- ===================== Shortcuts ===================== -->
       <TabItem Header="Shortcuts" ToolTip.Tip="Configurable shell keyboard shortcuts">
         <ScrollViewer>

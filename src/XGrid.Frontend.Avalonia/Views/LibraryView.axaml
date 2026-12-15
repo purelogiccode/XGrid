@@ -44,6 +44,18 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="#9BE28F" />
     </Style>
+    <Style Selector="Border.liveBadge">
+      <Setter Property="Background" Value="{DynamicResource XgAccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="5,1" />
+    </Style>
+    <Style Selector="Border.liveBadge TextBlock">
+      <Setter Property="FontSize" Value="9.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource XgAccentBrush}" />
+    </Style>
     <Style Selector="Border.hoverPreview">
       <Setter Property="Opacity" Value="0" />
       <Setter Property="Background" Value="#E6050608" />
@@ -409,14 +421,22 @@
                             Margin="5"
                             AutomationProperties.Name="Toggle favorite"
                             ToolTip.Tip="Add or remove this game from favorites." />
-                    <Border Classes="renderBadge"
-                            Margin="7"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Top"
-                            IsVisible="{Binding HasRenderTest}"
-                            ToolTip.Tip="{Binding RenderTestDetail}">
-                      <TextBlock Text="{Binding RenderTestBadgeText}" />
-                    </Border>
+                    <StackPanel Orientation="Vertical"
+                                Spacing="4"
+                                Margin="7"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top">
+                      <Border Classes="renderBadge"
+                              IsVisible="{Binding HasRenderTest}"
+                              ToolTip.Tip="{Binding RenderTestDetail}">
+                        <TextBlock Text="{Binding RenderTestBadgeText}" />
+                      </Border>
+                      <Border Classes="liveBadge"
+                              IsVisible="{Binding IsInsigniaSupported}"
+                              ToolTip.Tip="{Binding InsigniaDetail}">
+                        <TextBlock Text="{Binding InsigniaBadgeText}" />
+                      </Border>
+                    </StackPanel>
                     <Border Classes="pill"
                             Padding="7,2"
                             Margin="7"
@@ -551,6 +571,11 @@
                           IsVisible="{Binding HasRenderTest}"
                           ToolTip.Tip="{Binding RenderTestDetail}">
                     <TextBlock Text="{Binding RenderTestBadgeText}" />
+                  </Border>
+                  <Border Classes="liveBadge"
+                          IsVisible="{Binding IsInsigniaSupported}"
+                          ToolTip.Tip="{Binding InsigniaDetail}">
+                    <TextBlock Text="{Binding InsigniaBadgeText}" />
                   </Border>
                   <Border Classes="badge" IsVisible="{Binding IsChihiro}"
                           ToolTip.Tip="Sega Chihiro netboot image">

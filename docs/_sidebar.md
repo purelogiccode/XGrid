@@ -12,6 +12,7 @@
   - [Play history](guides/play-history.md)
   - [Playing games](guides/playing-games.md)
   - [Network play](guides/network-play.md)
+  - [Insignia mode](guides/insignia.md)
   - [Settings](guides/settings.md)
   - [Per-title patches](guides/patches.md)
   - [Display and filters](guides/display.md)

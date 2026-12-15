@@ -1044,6 +1044,33 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _discordRichPresence;
 
     [ObservableProperty]
+    private KeyedOption? _selectedNetworkProfile;
+
+    [ObservableProperty]
+    private string _insigniaPrimaryDns = NetworkSettings.DefaultInsigniaPrimaryDns;
+
+    [ObservableProperty]
+    private string _insigniaSecondaryDns = NetworkSettings.DefaultInsigniaSecondaryDns;
+
+    [ObservableProperty]
+    private string _insigniaStatusText = string.Empty;
+
+    [ObservableProperty]
+    private string _insigniaDnsValidationText = string.Empty;
+
+    [ObservableProperty]
+    private string _insigniaDhcpStatus = "Guest DHCP: run the test to check the profile.";
+
+    [ObservableProperty]
+    private string _insigniaDnsStatus = "DNS: run the test to query the resolver.";
+
+    [ObservableProperty]
+    private string _insigniaTcpStatus = "TCP: run the test to check reachability.";
+
+    [ObservableProperty]
+    private bool _isTestingInsignia;
+
+    [ObservableProperty]
     private string _shortcutStatusText = "Click a shortcut, then press the new key. Esc cancels.";
 
     private ShortcutSettings _shortcutDraft = new();
@@ -1693,6 +1720,22 @@ public sealed partial class SettingsViewModel : PageViewModel
         new KeyedOption("150", "150%"),
     ];
 
+    /// <summary>Gets the per-launch network profile choices.</summary>
+    public IReadOnlyList<KeyedOption> NetworkProfileOptions { get; } =
+    [
+        new KeyedOption(NetworkSettings.ProfileDefault, "Default (core NAT, no DNS override)"),
+        new KeyedOption(NetworkSettings.ProfileInsignia, "Xbox Live (Insignia)"),
+    ];
+
+    /// <summary>Gets a value indicating whether the Insignia profile is selected in the draft.</summary>
+    public bool IsInsigniaSelected => string.Equals(
+        SelectedNetworkProfile?.Key,
+        NetworkSettings.ProfileInsignia,
+        StringComparison.Ordinal);
+
+    /// <summary>Gets a value indicating whether the Insignia test button is enabled.</summary>
+    public bool IsNotTestingInsignia => !IsTestingInsignia;
+
     /// <summary>Gets the configurable shell shortcut rows.</summary>
     public ObservableCollection<ShortcutBindingItem> ShortcutBindings { get; } = [];
 
@@ -1834,6 +1877,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         UpdateShaderCacheText();
         RefreshGdbConnectionState();
         BuildSymbolScript();
+        RefreshInsigniaStatus();
         InputTest.Refresh(TriggerThreshold);
         Updates.Refresh();
     }
@@ -2072,6 +2116,12 @@ public sealed partial class SettingsViewModel : PageViewModel
         MinimizeToTray = settings.MinimizeToTray;
         CloseToTray = settings.CloseToTray;
         DiscordRichPresence = settings.DiscordRichPresence;
+        SelectedNetworkProfile = NetworkProfileOptions.FirstOrDefault(
+            option => string.Equals(option.Key, settings.Network.Profile, StringComparison.OrdinalIgnoreCase))
+            ?? NetworkProfileOptions[0];
+        InsigniaPrimaryDns = settings.Network.InsigniaPrimaryDns;
+        InsigniaSecondaryDns = settings.Network.InsigniaSecondaryDns;
+        RefreshInsigniaStatus();
         SelectedTheme = ThemeOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Theme, StringComparison.OrdinalIgnoreCase))
             ?? ThemeOptions[0];
@@ -2238,6 +2288,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             MinimizeToTray = MinimizeToTray,
             CloseToTray = CloseToTray,
             DiscordRichPresence = DiscordRichPresence,
+            Network = new NetworkSettings
+            {
+                Profile = SelectedNetworkProfile?.Key ?? NetworkSettings.ProfileDefault,
+                InsigniaPrimaryDns = InsigniaPrimaryDns.Trim(),
+                InsigniaSecondaryDns = InsigniaSecondaryDns.Trim(),
+            },
             Theme = SelectedTheme?.Key ?? EmulatorSettings.ThemeDark,
             UiScalePercent = ParseUiScale(SelectedUiScale),
             Shortcuts = _shortcutDraft.Clone(),
@@ -3786,5 +3842,139 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         ThemeService.Apply(value.Key, SelectedAccent?.Key ?? Shell.Config.Accent);
+    }
+
+    partial void OnSelectedNetworkProfileChanged(KeyedOption? value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(IsInsigniaSelected));
+        RefreshInsigniaStatus();
+    }
+
+    partial void OnInsigniaPrimaryDnsChanged(string value)
+    {
+        _ = value;
+        RefreshInsigniaStatus();
+    }
+
+    partial void OnInsigniaSecondaryDnsChanged(string value)
+    {
+        _ = value;
+        RefreshInsigniaStatus();
+    }
+
+    partial void OnIsTestingInsigniaChanged(bool value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(IsNotTestingInsignia));
+    }
+
+    /// <summary>Public command: opens the Insignia setup and account page.</summary>
+    [RelayCommand]
+    private async Task OpenInsigniaAccountAsync()
+    {
+        try
+        {
+            await Shell.Dialogs.OpenUriAsync(new Uri(InsigniaCatalog.AccountUrl)).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Shell.AddLog(
+                LogLevel.Warning,
+                "Could not open the Insignia account page: " + exception.Message,
+                reportBug: false,
+                category: LogCategory.Network);
+            Shell.ShowToast("Could not open the Insignia account page.");
+        }
+    }
+
+    /// <summary>Public command: probes DHCP, DNS and TCP reachability for Insignia.</summary>
+    [RelayCommand]
+    private async Task TestInsigniaAsync()
+    {
+        if (IsTestingInsignia)
+        {
+            return;
+        }
+
+        IsTestingInsignia = true;
+        InsigniaDhcpStatus = "Guest DHCP: checking...";
+        InsigniaDnsStatus = "DNS: querying " + InsigniaPrimaryDns.Trim() + " for " + InsigniaDiagnostics.ProbeHost + "...";
+        InsigniaTcpStatus = "TCP: waiting for DNS...";
+        try
+        {
+            var request = new InsigniaProbeRequest(
+                IsInsigniaSelected,
+                Shell.IsNetplayActive,
+                Shell.IsRunning,
+                InsigniaPrimaryDns,
+                InsigniaSecondaryDns);
+            InsigniaProbeResult result = await InsigniaDiagnostics
+                .ProbeAsync(request)
+                .ConfigureAwait(true);
+            InsigniaDhcpStatus = result.DhcpStatus;
+            InsigniaDnsStatus = result.DnsStatus;
+            InsigniaTcpStatus = result.TcpStatus;
+            Shell.AddLog(
+                result.DnsReachable && result.TcpReachable ? LogLevel.Info : LogLevel.Warning,
+                "Insignia test - " + result.DhcpStatus + " " + result.DnsStatus + " " + result.TcpStatus,
+                reportBug: false,
+                category: LogCategory.Network);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            InsigniaDhcpStatus = "Guest DHCP: test interrupted.";
+            InsigniaDnsStatus = "DNS: " + exception.Message;
+            InsigniaTcpStatus = "TCP: not tested.";
+            Shell.AddLog(
+                LogLevel.Warning,
+                "Insignia test failed: " + exception.Message,
+                reportBug: false,
+                category: LogCategory.Network);
+        }
+        finally
+        {
+            IsTestingInsignia = false;
+        }
+    }
+
+    private void RefreshInsigniaStatus()
+    {
+        bool primaryValid = NetworkSettings.IsValidIpv4(InsigniaPrimaryDns);
+        bool secondaryValid = NetworkSettings.IsValidIpv4(InsigniaSecondaryDns);
+        InsigniaDnsValidationText = primaryValid && secondaryValid
+            ? "Both resolver addresses are valid IPv4."
+            : "Enter valid IPv4 addresses for both resolvers (for example 46.101.64.175 and 8.8.8.8).";
+        if (!IsInsigniaSelected)
+        {
+            InsigniaStatusText =
+                "Insignia profile is off. Ordinary launches use the core NAT default DNS; System Link rooms use the LAN bridge.";
+            return;
+        }
+
+        if (Shell.IsNetplayActive)
+        {
+            InsigniaStatusText =
+                "System Link is active. System Link and Insignia are mutually exclusive per launch; the Insignia DNS profile is not applied to this session.";
+            return;
+        }
+
+        if (Shell.IsRunning)
+        {
+            InsigniaStatusText =
+                "Insignia is selected. The running session keeps the network profile it launched with; restart the game to apply changes.";
+            return;
+        }
+
+        if (!primaryValid)
+        {
+            InsigniaStatusText = "Insignia is selected but the primary resolver is not a valid IPv4 address.";
+            return;
+        }
+
+        InsigniaStatusText =
+            "Insignia is selected. The next launch uses the core NAT DHCP with guest DNS "
+            + InsigniaPrimaryDns.Trim() + ". Secondary " + InsigniaSecondaryDns.Trim()
+            + " is the public fallback for manual dashboard setup. XGrid never stores Xbox Live account credentials.";
     }
 }

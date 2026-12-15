@@ -38,6 +38,16 @@ shell logs the newest report after a fault or on the next start. A faulted bug
 report includes the report's summary and backtrace text but never the binary
 dump; the dump stays local.
 
+## Insignia and networking
+
+| Symptom | Fix |
+| --- | --- |
+| Xbox Live game cannot connect | Select **Xbox Live (Insignia)** under **Settings → Network**, run the connectivity test, set dashboard DNS to Automatic and check the Insignia supported-games list. |
+| DNS test unreachable | Check primary/secondary IPv4 values and ISP DNS hijacking; use local `insigniaDNS` as primary if reported. |
+| TCP test fails after DNS works | Allow ports 80/443/3074 or try another network. |
+| System Link warning | System Link rooms ignore the Insignia profile; stop the game and launch normally with Insignia. |
+| Dashboard asks for a subscription code | Use the Insignia account page from Settings → Network. |
+
 ## Comfort and integrations
 
 | Symptom | Fix |

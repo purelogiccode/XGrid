@@ -49,6 +49,10 @@
 #include "migration/vmstate.h"
 #include "migration/qemu-file-types.h"
 
+#ifdef XBOX
+#include "ui/xemu-settings.h"
+#endif
+
 static int get_str_sep(char *buf, int buf_size, const char **pp, int sep)
 {
     const char *p, *p1;
@@ -645,6 +649,14 @@ static int net_slirp_init(NetClientState *peer, const char *model,
          SLIRP_CHECK_VERSION(4, 9, 0) ? 6 :
          SLIRP_CHECK_VERSION(4, 7, 0) ? 4 : 1;
     cfg.restricted = restricted;
+#ifdef XBOX
+    /* An explicit NAT DNS resolver is handed to the guest by DHCP and reached
+     * directly, so slirp must not redirect it to the host resolver. */
+    if (cfg.version >= 3 && g_config.net.nat.dns != NULL &&
+        g_config.net.nat.dns[0] != '\0') {
+        cfg.disable_dns = true;
+    }
+#endif
     cfg.in_enabled = ipv4;
     cfg.vnetwork = net;
     cfg.vnetmask = mask;

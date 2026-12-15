@@ -133,6 +133,22 @@ of opening the device twice.
 Input recording and replay are commands in the **Emulation** menu rather than
 settings. See [Input recording and replay](Input-Recording).
 
+## Network
+
+- **Network profile** - **Default (core NAT, no DNS override)** or **Xbox Live
+  (Insignia)**. Insignia uses the core NAT with a guest DNS override.
+- **Primary DNS resolver** - default `46.101.64.175` (Insignia resolver).
+- **Secondary DNS resolver** - default `8.8.8.8` (public fallback for manual
+  dashboard setup).
+- **Open Insignia account page** - opens <https://insignia.live/connect/xbox>.
+- **Test Insignia connection** - reports guest DHCP profile, a real DNS query
+  for `as.xboxlive.com`, and TCP reachability to the resolved address on ports
+  80, 443 or 3074.
+
+System Link and Insignia are mutually exclusive per launch; System Link rooms
+ignore the Insignia profile and warn for Live-enabled titles. XGrid stores no
+Xbox Live credentials. See [Insignia mode](Insignia).
+
 ## Shortcuts
 
 The **Shortcuts** tab maps nine shell actions to one key each: power, pause,

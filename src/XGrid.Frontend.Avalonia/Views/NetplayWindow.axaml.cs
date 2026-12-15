@@ -22,15 +22,17 @@ public partial class NetplayWindow : Window
     /// <param name="game">Selected game.</param>
     /// <param name="settings">Saved lobby options.</param>
     /// <param name="kind">System Link or Chihiro cabinet link.</param>
+    /// <param name="insigniaConfigured">True when the Insignia profile is selected in settings.</param>
     /// <returns>The launch setup, or null when the user cancelled.</returns>
     public static async Task<NetplayLaunchSetup?> ShowAsync(
         Window owner,
         GameEntry game,
         NetplaySettings settings,
-        NetplayKind kind = NetplayKind.XboxSystemLink)
+        NetplayKind kind = NetplayKind.XboxSystemLink,
+        bool insigniaConfigured = false)
     {
         var window = new NetplayWindow();
-        var model = new NetplayViewModel(game, settings, window, kind);
+        var model = new NetplayViewModel(game, settings, window, kind, insigniaConfigured);
         window.Attach(model);
         return await window.ShowDialog<NetplayLaunchSetup?>(owner);
     }

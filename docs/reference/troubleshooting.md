@@ -63,6 +63,17 @@ other binary dump contents. The dump stays local; attach it manually only after
 checking that it does not contain guest memory you want to keep private.
 `pwsh -File scripts/crash-report-check.ps1` proves the path works on a build.
 
+## Insignia and networking problems
+
+| Symptom | Cause | Action |
+| --- | --- | --- |
+| Xbox Live game says it cannot connect | The Insignia profile is off, the dashboard DNS is manual, or the title/service is unavailable. | Select **Settings → Network → Network profile: Xbox Live (Insignia)**, press **Test Insignia connection**, use dashboard DNS **Automatic** and check the Insignia supported-games list. |
+| Test reports DNS unreachable | Resolver address or internet path is wrong, or the ISP hijacks DNS. | Check the primary/secondary IPv4 values; if Insignia Setup Assistant reports DNS hijacking, use the local `insigniaDNS` resolver as the primary. |
+| Test reports TCP failure after DNS works | Firewall or network blocks the resolved address. | Allow ports 80, 443 and 3074 or try another network. |
+| Warning says System Link is active | System Link and Insignia are mutually exclusive per launch. | Stop the game, leave the System Link room and launch the title normally with the Insignia profile. |
+| Dashboard asks for a subscription code | Insignia signup uses an emailed code. | Open the Insignia account page from **Settings → Network** and follow the account flow. |
+| Invalid resolver message | DNS fields must be IPv4 literals. | Use `46.101.64.175` and a public fallback such as `8.8.8.8` or `1.1.1.1`. |
+
 ## Comfort and integration problems
 
 | Symptom | Cause | Action |

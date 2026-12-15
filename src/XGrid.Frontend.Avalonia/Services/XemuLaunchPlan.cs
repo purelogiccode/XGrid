@@ -80,6 +80,20 @@ public static class XemuLaunchPlan
         // and macOS keep the core's own SDL input.
         bool hostInput = XemuInputSink.IsSupported;
 
+        bool netplayEnabled = netplay is not null && !chihiro;
+        bool insignia = !chihiro
+                        && !netplayEnabled
+                        && string.Equals(
+                            settings.Network.Profile,
+                            NetworkSettings.ProfileInsignia,
+                            StringComparison.Ordinal);
+        string networkProfile = netplayEnabled
+            ? XemuLaunchSettings.NetworkProfileSystemLink
+            : insignia
+                ? XemuLaunchSettings.NetworkProfileInsignia
+                : XemuLaunchSettings.NetworkProfileDefault;
+        string networkDns = insignia ? settings.Network.InsigniaPrimaryDns : string.Empty;
+
         // The disc's XBE certificate carries a region mask. Auto resolves it
         // here, before launch, because the core writes the EEPROM before the
         // guest or its block devices exist.
@@ -163,9 +177,11 @@ public static class XemuLaunchPlan
             ChihiroLinkCabinet = link.Cabinet,
             ChihiroLinkHost = link.Host,
             ChihiroLinkPort = link.Port,
-            NetplayEnabled = netplay is not null && !chihiro,
+            NetplayEnabled = netplayEnabled,
             NetplayBindPort = netplay?.CorePort ?? 0,
             NetplayBridgePort = netplay?.BridgePort ?? 0,
+            NetworkProfile = networkProfile,
+            NetworkDns = networkDns,
             RamMb = chihiro ? 128 : settings.RamMb,
             GdbEnabled = settings.Developer.GdbEnabled,
             GdbPort = settings.Developer.GdbPort,

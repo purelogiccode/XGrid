@@ -105,9 +105,12 @@ dashboard and play.
 
 XGrid works offline. The optional network features are the update check, the
 cover catalog, usage statistics, bug reports, donation verification and
-two-player System Link network play through the lobby. The automatic services
+two-player System Link network play through the lobby, plus the optional Xbox
+Live through Insignia network profile on a normal launch. The automatic services
 are best-effort and can be disabled; network play is used only when you host or
-join a room. See [Network play](../guides/network-play.md),
+join a room and Insignia traffic is used only while its profile is selected. See
+[Network play](../guides/network-play.md) and
+[Insignia mode](../guides/insignia.md),
 [Privacy and data](../legal/privacy.md) and
 [Service endpoints](../reference/service-endpoints.md).
 

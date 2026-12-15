@@ -46,7 +46,7 @@ change next.
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations |
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, plus core-side input recording and replay |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
-| **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), plus a two-cabinet Chihiro link over the lobby TCP relay |
+| **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download |
 | **Automation** | Bundled `XGrid.Cli.exe` for headless runs, media identity and JSON reports; session overrides |
@@ -165,8 +165,9 @@ Known limitations:
   recording and guest memory use the control channel.
   Fast-forward works through the control channel on every host.
 - Network play is for two-player Xbox System Link or a two-cabinet Chihiro link;
-  it is not Xbox Live. Three- or four-cabinet Chihiro links remain LAN/direct
-  only.
+  System Link is not Xbox Live. For Xbox Live select the **Xbox Live (Insignia)**
+  profile under Settings → Network (mutually exclusive with System Link).
+  Three- or four-cabinet Chihiro links remain LAN/direct only.
 - CHD and CCI are read-only. Keep the HDD image writable if you use save states.
 - Chihiro audio and network titles have upstream limitations.
 - Windows installers are per-user; macOS is ad-hoc signed and not notarized.
@@ -176,7 +177,7 @@ Known limitations:
 | Section | Pages |
 | --- | --- |
 | **Getting started** | [Quick start](getting-started/quick-start.md) · [Requirements](getting-started/requirements.md) · [Installation](getting-started/installation.md) · [First boot](getting-started/first-boot.md) · [Updating](getting-started/updating.md) |
-| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Recording](guides/recording.md) · [Input recording](guides/input-recording.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Memory cards](guides/memory-cards.md) · [Media](guides/media.md) |
+| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Insignia mode](guides/insignia.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Recording](guides/recording.md) · [Input recording](guides/input-recording.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Memory cards](guides/memory-cards.md) · [Media](guides/media.md) |
 | **Advanced use** | [Sega Chihiro](guides/chihiro.md) · [Chihiro controls](guides/chihiro-controls.md) · [Command line and headless](guides/headless.md) · [Developer mode](guides/developer-mode.md) · [Logs and diagnostics](guides/diagnostics.md) · [Accessibility](guides/accessibility.md) · [Supporting XGrid](guides/donations.md) |
 | **Reference** | [Architecture](reference/architecture.md) · [xemu baseline differences](reference/upstream-differences.md) · [Configuration](reference/configuration.md) · [Data folders](reference/data-folders.md) · [Error codes](reference/error-codes.md) · [Shortcuts](reference/shortcuts.md) · [Compatibility](reference/compatibility.md) · [Render gallery](compatibility.html) · [Troubleshooting](reference/troubleshooting.md) · [FAQ](reference/faq.md) · [Glossary](reference/glossary.md) · [Service endpoints](reference/service-endpoints.md) · [Donation API](reference/donation-api.md) |
 | **Development** | [Building](development/building.md) · [Repository layout](development/repository-layout.md) · [Native core](development/core.md) · [Core lineage](development/xemu-upstream.md) · [Updating from upstream](development/xemu-upgrade.md) · [Native dependencies](development/dependencies.md) · [Quality gates](development/quality-gates.md) · [Testing](development/testing.md) · [Test matrix](development/test-matrix.md) · [Inspection](development/inspection.md) · [Release checklist](development/release-checklist.md) · [Covers](development/covers.md) · [Releasing](development/releasing.md) · [Contributing](development/contributing.md) |

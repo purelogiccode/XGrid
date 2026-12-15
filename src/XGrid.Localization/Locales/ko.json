@@ -1156,6 +1156,22 @@
     "ui.theme": "Theme",
     "ui.tray_icon_discord_rich_presence_and_steam_shortcuts": "Tray icon, Discord Rich Presence and Steam shortcuts",
     "ui.ui_scale": "UI scale",
-    "ui.ui_scale_applies_to_the_main_shell_window_after_saving_the_console_picture_is_drawn_by_the_core_and_is_never_scaled_by_t": "UI scale applies to the main shell window after saving. The console picture is drawn by the core and is never scaled by the shell."
+    "ui.ui_scale_applies_to_the_main_shell_window_after_saving_the_console_picture_is_drawn_by_the_core_and_is_never_scaled_by_t": "UI scale applies to the main shell window after saving. The console picture is drawn by the core and is never scaled by the shell.",
+    "ui.network": "Network",
+    "ui.insignia_xbox_live_profile_resolvers_and_connectivity_test": "Insignia Xbox Live profile, resolvers and connectivity test",
+    "ui.xbox_live_insignia": "Xbox Live (Insignia)",
+    "ui.choose_the_network_profile_for_xbox_launches_insignia_uses_the_community_xbox_live_replacement_the_core_nat_hands_the_gu": "Choose the network profile for Xbox launches. Insignia uses the community Xbox Live replacement; the core NAT hands the guest its DNS resolver so the dashboard needs no hand-edited DNS values.",
+    "ui.network_profile": "Network profile",
+    "ui.choose_the_ordinary_core_nat_profile_or_xbox_live_insignia": "Choose the ordinary core NAT profile or Xbox Live (Insignia)",
+    "ui.primary_dns_resolver": "Primary DNS resolver",
+    "ui.insignia_primary_resolver_handed_to_the_guest_by_the_core_nat_dhcp": "Insignia primary resolver handed to the guest by the core NAT DHCP",
+    "ui.secondary_dns_resolver": "Secondary DNS resolver",
+    "ui.public_fallback_resolver_for_manual_dashboard_dns_setup": "Public fallback resolver for manual dashboard DNS setup",
+    "ui.open_insignia_account_page": "Open Insignia account page",
+    "ui.open_the_insignia_setup_and_account_page_in_your_browser": "Open the Insignia setup and account page in your browser",
+    "ui.test_insignia_connection": "Test Insignia connection",
+    "ui.check_the_guest_dhcp_profile_dns_lookup_and_tcp_reachability": "Check the guest DHCP profile, DNS lookup and TCP reachability",
+    "ui.connectivity_test": "Connectivity test",
+    "ui.insignia_and_system_link_are_mutually_exclusive_per_launch_system_link_rooms_use_the_local_lan_bridge_and_ignore_the_ins": "Insignia and System Link are mutually exclusive per launch. System Link rooms use the local LAN bridge and ignore the Insignia profile. The dashboard must be a retail-compatible build and signed in with an Insignia account created at the account page; XGrid never stores Xbox Live credentials."
   }
 }

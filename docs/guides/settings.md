@@ -176,6 +176,23 @@ settings. See [Input recording and replay](input-recording.md).
 
 See [Controllers and input](input.md).
 
+## Network
+
+Choose the per-launch network profile and Insignia resolvers:
+
+| Setting | Meaning |
+| --- | --- |
+| **Network profile** | **Default (core NAT, no DNS override)** or **Xbox Live (Insignia)**. Insignia writes the core NAT with a guest DNS override. |
+| **Primary DNS resolver** | Insignia resolver handed to the guest by the core NAT DHCP (default `46.101.64.175`). |
+| **Secondary DNS resolver** | Public fallback for manual dashboard setup (default `8.8.8.8`). |
+| **Open Insignia account page** | Opens <https://insignia.live/connect/xbox> in the browser. |
+| **Test Insignia connection** | Reports guest DHCP profile, a real DNS query for `as.xboxlive.com` through the configured resolver, and TCP reachability to the resolved address on ports 80, 443 or 3074. |
+
+System Link and Insignia are mutually exclusive per launch: a System Link room
+uses the local LAN bridge and ignores the Insignia profile, and the dialog and
+game view warn when a Live-enabled title runs under System Link. XGrid stores no
+Xbox Live account credentials. See [Insignia mode](insignia.md).
+
 ## Shortcuts
 
 The **Shortcuts** tab maps nine shell actions to one key each: power, pause,

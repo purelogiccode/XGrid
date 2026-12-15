@@ -153,6 +153,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _bootStateAttempts;
     private bool _bootStateFound;
     private bool _bootStateArmed;
+    private string _activeNetworkProfile = XemuLaunchSettings.NetworkProfileDefault;
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
@@ -772,6 +773,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         GraphicsSettings.RendererNull => "Null",
         _ => "OpenGL",
     };
+
+    /// <summary>Gets the active launch's network profile label, or an empty string.</summary>
+    public string NetworkProfileText => _activeNetworkProfile switch
+    {
+        XemuLaunchSettings.NetworkProfileInsignia => "Network: Xbox Live (Insignia)",
+        XemuLaunchSettings.NetworkProfileSystemLink => "Network: System Link",
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Gets a value indicating whether a Live-enabled title is running under
+    /// the System Link profile, where the Insignia DNS override is not applied.
+    /// </summary>
+    public bool ShowInsigniaSystemLinkWarning => IsRunning
+        && string.Equals(
+            _activeNetworkProfile,
+            XemuLaunchSettings.NetworkProfileSystemLink,
+            StringComparison.Ordinal)
+        && CurrentGame is { } game
+        && InsigniaCatalog.IsSupported(game.TitleId, game.Title);
+
+    /// <summary>Gets the warning shown for a Live-enabled title under System Link.</summary>
+    public string InsigniaSystemLinkWarning { get; } =
+        "This title supports Xbox Live (Insignia), but this launch uses the System Link LAN bridge. "
+        + "The Insignia DNS profile is not applied; stop the game and launch it normally to use Insignia.";
 
     /// <summary>Gets the short run state shown in the status bar.</summary>
     public string RunStateLabel => _sessionSavePending
@@ -2251,11 +2277,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             gameXbeTimestamp: game?.XbeTimestamp ?? 0,
             gameXbeImageSize: game?.XbeImageSize ?? 0);
         _activeRenderer = launch.Renderer;
+        _activeNetworkProfile = launch.NetworkProfile;
         _vulkanReadyRecorded = false;
         FrontendTrace.Write(
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
             + $"diagnostics={launch.DiagnosticOverlay} "
-            + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled}");
+            + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled} "
+            + $"network={launch.NetworkProfile} dns={launch.NetworkDns}");
+        if (string.Equals(
+                launch.NetworkProfile,
+                XemuLaunchSettings.NetworkProfileSystemLink,
+                StringComparison.Ordinal)
+            && string.Equals(
+                effective.Network.Profile,
+                NetworkSettings.ProfileInsignia,
+                StringComparison.Ordinal))
+        {
+            AddLog(
+                LogLevel.Warning,
+                "System Link launch: the Insignia DNS profile is not applied because System Link and Insignia are mutually exclusive.",
+                reportBug: false,
+                category: LogCategory.Network);
+        }
+
+        OnPropertyChanged(nameof(NetworkProfileText));
+        OnPropertyChanged(nameof(ShowInsigniaSystemLinkWarning));
         ApplySessionInput(effective.Input);
         _crashGuard.BeginLaunch(DescribeLaunch(launch, game));
         try
@@ -2319,6 +2365,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             + (string.IsNullOrEmpty(launch.DvdPath) ? "no disc" : Path.GetFileName(launch.DvdPath))
             + (string.Equals(launch.AudioBackend, "wav", StringComparison.Ordinal)
                 ? " - WAV audio: " + Path.GetFileName(launch.AudioWavPath)
+                : string.Empty)
+            + " - network " + launch.NetworkProfile
+            + (string.Equals(
+                    launch.NetworkProfile,
+                    XemuLaunchSettings.NetworkProfileInsignia,
+                    StringComparison.Ordinal)
+                ? " (DNS " + launch.NetworkDns + ")"
                 : string.Empty));
     }
 
@@ -3736,11 +3789,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Library.ResolveLibraryIdentity(game);
         NetplaySettings settings = Config.Netplay.Clone();
         settings.Normalize();
+        bool insigniaConfigured = string.Equals(
+            Config.Network.Profile,
+            NetworkSettings.ProfileInsignia,
+            StringComparison.Ordinal);
         NetplayLaunchSetup? setup;
         try
         {
             setup = await NetplayWindow
-                .ShowAsync(_window, game, settings, kind)
+                .ShowAsync(_window, game, settings, kind, insigniaConfigured)
                 .ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException)
@@ -4974,6 +5031,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(OpenDiscHint));
         OnPropertyChanged(nameof(CanAdvanceDisc));
+        OnPropertyChanged(nameof(NetworkProfileText));
+        OnPropertyChanged(nameof(ShowInsigniaSystemLinkWarning));
         NextDiscCommand.NotifyCanExecuteChanged();
         NotifyRecordingState();
         NotifyInputRecordingState();
@@ -5127,6 +5186,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CurrentGameFormat));
         OnPropertyChanged(nameof(HasCurrentGame));
         OnPropertyChanged(nameof(GameDetail));
+        OnPropertyChanged(nameof(ShowInsigniaSystemLinkWarning));
     }
 
     private void OnCoreLog(object? sender, string message)
@@ -5341,9 +5401,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _playback = null;
             IsPaused = false;
             _discs = null;
+            _activeNetworkProfile = XemuLaunchSettings.NetworkProfileDefault;
             _gameFocused = false;
             _gameMinimized = false;
             _autoPause.Reset();
+            OnPropertyChanged(nameof(NetworkProfileText));
+            OnPropertyChanged(nameof(ShowInsigniaSystemLinkWarning));
             SetPlaylistContext(null, 0);
             OnPropertyChanged(nameof(HasSaveStates));
             OnPropertyChanged(nameof(HasPlayback));
@@ -6297,7 +6360,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private static string DescribeLaunch(XemuLaunchSettings launch, GameEntry? game)
     {
         string title = game?.Title ?? "Xbox dashboard";
-        return $"{title}; renderer={launch.Renderer}; audio={launch.AudioBackend}";
+        return $"{title}; renderer={launch.Renderer}; audio={launch.AudioBackend}; network={launch.NetworkProfile}";
     }
 
     private SessionStateMetadata BuildSessionStateMetadata(string snapshotName)

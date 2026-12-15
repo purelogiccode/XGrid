@@ -4,7 +4,10 @@ Network play connects two XGrid instances. For Xbox titles their emulated
 consoles share one Ethernet segment, so the game's **System Link** menu finds the
 other console. For a Chihiro netboot image the **cabinet link** TCP stream is
 carried through the lobby's relay instead. It is not Xbox Live and it is not a
-deterministic lockstep mode.
+deterministic lockstep mode. Xbox Live through Insignia is a separate normal
+launch profile; see [Insignia mode](Insignia). System Link and Insignia are
+mutually exclusive per launch, and a System Link room ignores the Insignia DNS
+profile.
 
 ## Requirements
 
@@ -86,7 +89,9 @@ Stopping the game ends the room. The host asks the lobby to close it; the join
 leaves its slot. Rooms expire on their own if the lobby cannot be reached.
 
 - Two players or two cabinets per room.
-- No Xbox Live.
+- No Xbox Live in this mode; use the **Xbox Live (Insignia)** profile for a
+  normal launch instead. Live-badge titles warn when a System Link room is
+  selected, and the game view warns while they run under System Link.
 - Three- or four-cabinet Chihiro links remain under **Settings > System > Sega
   Chihiro** (LAN/direct only).
 - Game support varies.

@@ -928,6 +928,87 @@ public sealed class XemuLaunchPlanTests : IDisposable
                 new RendererState(false, string.Empty)));
     }
 
+    [Fact]
+    public void Create_UsesTheInsigniaNatProfileAndDnsOverride()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Network.Profile = NetworkSettings.ProfileInsignia;
+        settings.Network.InsigniaPrimaryDns = "46.101.64.175";
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(XemuLaunchSettings.NetworkProfileInsignia, launch.NetworkProfile);
+        Assert.Equal("46.101.64.175", launch.NetworkDns);
+        Assert.False(launch.NetplayEnabled);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_SystemLinkOverridesInsigniaForTheLaunch()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Network.Profile = NetworkSettings.ProfileInsignia;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            new XemuNetplayTunnel(9368, 9369));
+
+        Assert.Equal(XemuLaunchSettings.NetworkProfileSystemLink, launch.NetworkProfile);
+        Assert.Equal(string.Empty, launch.NetworkDns);
+        Assert.True(launch.NetplayEnabled);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_IgnoresInsigniaForAChihiroLaunch()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Network.Profile = NetworkSettings.ProfileInsignia;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            Path.Combine(_root, "media", "game.bin"),
+            640,
+            480,
+            Path.Combine(_root, "work"));
+
+        Assert.Equal(XemuLaunchSettings.NetworkProfileDefault, launch.NetworkProfile);
+        Assert.Equal(string.Empty, launch.NetworkDns);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Validate_RejectsInvalidNetworkDnsAndInsigniaSystemLinkConflict()
+    {
+        EmulatorSettings settings = Settings();
+        XemuLaunchSettings invalidDns = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work")) with
+        {
+            NetworkProfile = XemuLaunchSettings.NetworkProfileInsignia,
+            NetworkDns = "not-an-ip",
+        };
+        Assert.Contains(
+            invalidDns.Validate(),
+            error => error.Contains("IPv4", StringComparison.Ordinal));
+
+        XemuLaunchSettings conflict = XemuLaunchPlan.Create(
+            Settings(), null, 640, 480, Path.Combine(_root, "work")) with
+        {
+            NetplayEnabled = true,
+            NetplayBindPort = 9368,
+            NetplayBridgePort = 9369,
+            NetworkProfile = XemuLaunchSettings.NetworkProfileInsignia,
+        };
+        Assert.Contains(
+            conflict.Validate(),
+            error => error.Contains("mutually exclusive", StringComparison.Ordinal));
+    }
+
     public void Dispose()
     {
         Directory.Delete(_root, recursive: true);

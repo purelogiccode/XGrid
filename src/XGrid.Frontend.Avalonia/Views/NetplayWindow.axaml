@@ -156,6 +156,14 @@
                      TextWrapping="Wrap"
                      Text="{Binding NoteText}" />
         </Border>
+
+        <Border Classes="warning"
+                IsVisible="{Binding HasInsigniaWarning}">
+          <TextBlock Text="{Binding InsigniaWarning}"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource XgWarningBrush}"
+                     ToolTip.Tip="{Binding InsigniaWarning}" />
+        </Border>
       </StackPanel>
     </ScrollViewer>
 

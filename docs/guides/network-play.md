@@ -7,7 +7,9 @@ carries the **cabinet link** TCP stream through the lobby instead.
 
 It is **not** Xbox Live, and it is not a deterministic lockstep mode. Each XGrid
 runs its own machine at its own pace and exchanges the game's normal Ethernet
-traffic.
+traffic. For Xbox Live through the community Insignia service, see
+[Insignia mode](insignia.md); System Link and Insignia are mutually exclusive
+per launch, and a System Link room ignores the Insignia profile.
 
 ## Requirements
 
@@ -113,8 +115,11 @@ reach the lobby while closing, the room expires on its own.
 ## Limitations
 
 - **Two players or two cabinets.** The lobby prototype has two slots.
-- **System Link, not Xbox Live.** Xbox Live replacement services such as
-  Insignia are a separate feature.
+- **System Link, not Xbox Live.** Xbox Live through Insignia uses a normal
+  launch with the **Xbox Live (Insignia)** profile, not a System Link room.
+  Live-enabled titles show a **Live** badge and the Network Play dialog warns
+  when a System Link launch overrides the Insignia profile. See
+  [Insignia mode](insignia.md).
 - **Three or four Chihiro cabinets stay on a LAN.** The direct cabinet-link
   settings under **Settings > System > Sega Chihiro** support them; the online
   form covers two cabinets.
@@ -141,6 +146,7 @@ reach the lobby while closing, the room expires on its own.
 | Direct never connects | Leave **Transport** on **Auto**, or choose **Relay only**. A restrictive NAT or firewall can block the direct path. |
 | "Too many requests" | The lobby rate-limits room creation. Wait a minute and retry. |
 | The game view still says "connecting" | Check the Activity log for `Network play: game traffic is arriving from the peer` and the lobby's health at `/healthz`. |
+| A **Live** badge title shows a System Link warning | System Link rooms use the LAN bridge and do not apply the Insignia DNS profile. Stop the game and launch it normally with the **Xbox Live (Insignia)** profile for Xbox Live. See [Insignia mode](insignia.md). |
 
 More: [Logs and diagnostics](diagnostics.md),
 [Service endpoints](../reference/service-endpoints.md), and

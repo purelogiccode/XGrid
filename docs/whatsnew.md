@@ -47,6 +47,20 @@ separately from the per-game play-time counters. See
 - **Appearance:** Dark, Light and System themes, a 75%-150% UI scale and visible
   accent focus rings. See [Settings](guides/settings.md).
 
+### Insignia mode (Xbox Live)
+
+- **Network profile:** **Settings → Network** selects **Default** or **Xbox Live
+  (Insignia)** for a normal launch. Insignia uses the core NAT with a guest DNS
+  override (`[net.nat] dns`, default Insignia resolver `46.101.64.175`), so the
+  dashboard needs no hand-edited DNS values.
+- **Connectivity test and account link:** reports the guest DHCP profile, a real
+  DNS lookup for `as.xboxlive.com` and TCP reachability on ports 80, 443 and
+  3074, with an **Open Insignia account page** button.
+- **Live badge and System Link warning:** 216 supported titles carry a **Live**
+  badge; System Link and Insignia stay mutually exclusive per launch, with
+  warnings in the Network Play dialog and game view. See
+  [Insignia mode](guides/insignia.md).
+
 ### Diagnostics
 
 Core-fault reports now attach the native core's diagnostics, so a crash report

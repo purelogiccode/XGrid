@@ -76,6 +76,12 @@ the path is direct or relayed.
 Stopping the game ends the room. See [Network play](network-play.md) for the
 host/join flow, the DHCP bridge and troubleshooting.
 
+For Xbox Live through the community Insignia service, select the **Xbox Live
+(Insignia)** profile under **Settings → Network** and launch the title normally.
+System Link and Insignia are mutually exclusive per launch; a Live-enabled title
+shows a warning when launched through a System Link room. See
+[Insignia mode](insignia.md).
+
 ## Pause and frame step
 
 - **P** or **Emulation → Pause / Resume** pauses the machine on the next frame

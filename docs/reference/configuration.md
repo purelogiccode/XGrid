@@ -195,6 +195,7 @@ The shell writes indented JSON. The main fields are:
 | `LibraryTitleIds` | Cached XBE title IDs keyed by image path, populated on launch. |
 | `Covers` | Local cover folder, online toggle, automatic download, catalog URL, fuzzy matching, annotation stripping and fuzzy threshold. |
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
+| `Network` | Per-launch network profile (`default` or `insignia`) and the Insignia primary/secondary IPv4 resolvers. Invalid addresses fall back to the defaults. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
 | `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: RAM, presentation filter, an expanded `Graphics` object and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
@@ -206,9 +207,10 @@ paths, date added and the saved library filters are stored separately in
 `library-state.json`; that file has its own schema version and corrupt-file
 backup. See [Data folders](data-folders.md).
 
-Invalid values are repaired on load: RAM is 64, 128 or 256, scale is 1–8, unknown
-renderers fall back to OpenGL, unknown filters fall back to nearest, and empty
-override keys or rows are dropped. A per-title delta is repaired the same way:
+Invalid values are repaired on load: RAM is 64, 128 or 256, scale is 1-8, unknown
+renderers fall back to OpenGL, unknown filters fall back to nearest, unknown
+network profiles fall back to `default`, invalid resolver addresses fall back to
+the Insignia defaults, and empty override keys or rows are dropped. A per-title delta is repaired the same way:
 null still means inherit, invalid enum values become null, and numeric values
 are clamped to the ranges above. Cover options are clamped to the supported
 fuzzy range and the catalog URL is normalized to a `catalog.json` URL. Favorite
@@ -247,8 +249,9 @@ complete file, so two launches cannot inherit each other's state.
 | `[chihiro.gamepad]` | Chihiro only: player pad selection, dead zone, trigger threshold and cabinet button map |
 | `[chihiro.settings]` | Chihiro only: free play, region, DIMM, board type, force feedback, pointers |
 | `[chihiro.link]` | Chihiro only: linked-cabinet settings. An online room overrides the host/port/cabinet values for that launch only. |
-| `[net]` | Network play only: `enable = true`, `backend = 'udp'` |
+| `[net]` | Network play or Insignia: `enable = true` with `backend = 'udp'` (System Link) or `backend = 'nat'` (Insignia) |
 | `[net.udp]` | Network play only: loopback `bind_addr` for the core and `remote_addr` for the bridge |
+| `[net.nat]` | Insignia only: `dns = '46.101.64.175'` guest-visible resolver; the core forwards DNS to it directly instead of the host resolver |
 
 `shader_cache_dir` selects the per-title cache folder. The folder is
 `title-XXXXXXXX-<timestamp>-<size>` when the XBE certificate is readable,
@@ -268,7 +271,13 @@ channel. See [Memory cards and save data](../guides/memory-cards.md).
 `'xbox'` or `'chihiro'`; a Chihiro launch also writes the `[chihiro.*]` sections.
 When network play is active, `[net]` replaces the core's NAT with a loopback UDP
 Ethernet tunnel; the shell's bridge supplies DHCP (`10.77.0.100` or
-`10.77.0.101`), ARP and the gateway, and relays frames through the lobby.
+`10.77.0.101`), ARP and the gateway, and relays frames through the lobby. When
+the **Xbox Live (Insignia)** profile is selected for a normal Xbox launch,
+`[net]` enables the core NAT (`backend = 'nat'`) and `[net.nat] dns` gives the
+guest DHCP DNS server; the core disables slirp's host-resolver interception so
+queries reach that resolver directly. System Link and Insignia are mutually
+exclusive per launch; a System Link launch writes the UDP tunnel and omits the
+Insignia DNS override.
 
 Runtime selections resolve in a fixed order: launch arguments
 (`-xgrid-config key=value`, repeatable), the command layer, the

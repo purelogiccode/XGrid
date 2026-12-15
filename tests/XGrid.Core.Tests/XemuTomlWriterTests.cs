@@ -222,6 +222,33 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Build_WritesTheInsigniaNatDnsOverride()
+    {
+        XemuLaunchSettings settings = CreateSettings() with
+        {
+            NetworkProfile = XemuLaunchSettings.NetworkProfileInsignia,
+            NetworkDns = "46.101.64.175",
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[net]", toml, StringComparison.Ordinal);
+        Assert.Contains("enable = true", toml, StringComparison.Ordinal);
+        Assert.Contains("backend = 'nat'", toml, StringComparison.Ordinal);
+        Assert.Contains("[net.nat]", toml, StringComparison.Ordinal);
+        Assert.Contains("dns = '46.101.64.175'", toml, StringComparison.Ordinal);
+        Assert.DoesNotContain("[net.udp]", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_OmitsNetworkForTheDefaultProfile()
+    {
+        string toml = XemuTomlWriter.Build(CreateSettings());
+
+        Assert.DoesNotContain("[net]", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_WritesTheNetworkPlayTunnel()
     {
         XemuLaunchSettings settings = CreateSettings() with

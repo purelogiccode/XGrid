@@ -143,6 +143,26 @@ public sealed class GameListItem : ObservableObject
     /// <summary>Gets a value indicating whether the game has a distinct title id.</summary>
     public bool HasDistinctTitleId => Game.HasDistinctTitleId;
 
+    /// <summary>Gets a value indicating whether the title has a known Xbox Live mode.</summary>
+    public bool IsInsigniaSupported => InsigniaCatalog.IsSupported(Game.TitleId, Game.Title);
+
+    /// <summary>Gets the short badge text for a Live-enabled title.</summary>
+    public string InsigniaBadgeText { get; } = "Live";
+
+    /// <summary>Gets the explanatory tooltip for the Live badge.</summary>
+    public string InsigniaDetail
+    {
+        get
+        {
+            InsigniaTitle? title = InsigniaCatalog.Find(Game.TitleId, Game.Title);
+            return title is null
+                ? string.Empty
+                : "Xbox Live (Insignia) supported title: " + title.Name
+                  + Environment.NewLine
+                  + "Select Xbox Live (Insignia) under Settings > Network for a normal launch. System Link rooms use the local LAN bridge and do not apply the Insignia profile.";
+        }
+    }
+
     /// <summary>Gets the XBE certificate region mask as a readable label, or an empty string.</summary>
     public string CertificateRegionText
     {
@@ -430,6 +450,11 @@ public sealed class GameListItem : ObservableObject
             if (HasRenderTest)
             {
                 tip += Environment.NewLine + RenderTestDetail;
+            }
+
+            if (IsInsigniaSupported)
+            {
+                tip += Environment.NewLine + InsigniaDetail;
             }
 
             if (PlaytimeText.Length > 0)
@@ -784,6 +809,8 @@ public sealed class GameListItem : ObservableObject
         OnPropertyChanged(nameof(CertificateRegionText));
         OnPropertyChanged(nameof(XbeVersionText));
         OnPropertyChanged(nameof(LibraryKey));
+        OnPropertyChanged(nameof(IsInsigniaSupported));
+        OnPropertyChanged(nameof(InsigniaDetail));
         OnPropertyChanged(nameof(Tip));
     }
 

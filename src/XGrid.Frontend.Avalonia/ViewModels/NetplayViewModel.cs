@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.Services.Netplay;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
@@ -42,6 +43,7 @@ public sealed partial class NetplayViewModel : ObservableObject
     private readonly GameEntry _game;
     private readonly NetplaySettings _settings;
     private readonly Window _window;
+    private readonly bool _insigniaConfigured;
     private NetplayRoom? _room;
     private bool _completed;
 
@@ -50,11 +52,13 @@ public sealed partial class NetplayViewModel : ObservableObject
     /// <param name="settings">Saved lobby options.</param>
     /// <param name="window">Dialog window, used for the clipboard.</param>
     /// <param name="kind">System Link or Chihiro cabinet link.</param>
+    /// <param name="insigniaConfigured">True when the Insignia profile is selected in settings.</param>
     public NetplayViewModel(
         GameEntry game,
         NetplaySettings settings,
         Window window,
-        NetplayKind kind = NetplayKind.XboxSystemLink)
+        NetplayKind kind = NetplayKind.XboxSystemLink,
+        bool insigniaConfigured = false)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(settings);
@@ -62,6 +66,7 @@ public sealed partial class NetplayViewModel : ObservableObject
         _game = game;
         _settings = settings.Clone();
         _window = window;
+        _insigniaConfigured = insigniaConfigured;
         Kind = kind;
         ContentId = NetplayContent.ForGame(game);
         _lobbyUrl = _settings.LobbyUrl;
@@ -121,6 +126,27 @@ public sealed partial class NetplayViewModel : ObservableObject
 
     /// <summary>Gets a value indicating whether the UDP transport choice applies.</summary>
     public bool ShowTransport => !IsChihiro;
+
+    /// <summary>Gets the warning shown when a Live title is launched through System Link.</summary>
+    public string InsigniaWarning
+    {
+        get
+        {
+            if (IsChihiro || !InsigniaCatalog.IsSupported(_game.TitleId, _game.Title))
+            {
+                return string.Empty;
+            }
+
+            return _insigniaConfigured
+                ? "System Link uses the local LAN bridge and does not apply your Xbox Live (Insignia) profile. "
+                  + "Stop the game and launch it normally with the Insignia profile to play Xbox Live."
+                : "This title supports Xbox Live (Insignia), but this room is System Link over the local LAN bridge. "
+                  + "Select Xbox Live (Insignia) under Settings > Network for a normal launch.";
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the Insignia/System Link warning is shown.</summary>
+    public bool HasInsigniaWarning => InsigniaWarning.Length > 0;
 
     /// <summary>Raised when the dialog has a room to start, or when it is cancelled.</summary>
     public event EventHandler<NetplayLaunchSetup?>? Completed;

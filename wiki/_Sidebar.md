@@ -6,6 +6,7 @@
   * [Play history](Play-History)
   * [Playing games](Playing-Games)
   * [Network play](Network-Play)
+  * [Insignia mode](Insignia)
   * [Settings](Settings)
   * [Per-title patches](Patches)
   * [Display and filters](Display-and-Filters)

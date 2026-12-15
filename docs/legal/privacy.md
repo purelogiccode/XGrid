@@ -15,6 +15,8 @@ are deliberately small, documented and optional.
 | Update check | Once at launch | GitHub API | `XGRID_DISABLE_UPDATE_CHECK=1` |
 | Network-play room | Only when you host or join | Lobby service and its UDP relay | Do not use Network Play |
 | Discord Rich Presence | While a game runs, when enabled | Local Discord client IPC | Settings → Integrations → **Enable Discord Rich Presence** (off by default) |
+| Insignia network profile | While a game runs with the Insignia profile selected | Normal core NAT internet traffic to Insignia services | Settings → Network → **Network profile: Default** |
+| Insignia connectivity test | Only when you press **Test Insignia connection** | Configured DNS resolver and resolved Xbox Live host on the configured ports | Do not press the test |
 | Log file | Continuously | Local data folder | Delete the file; set `XGRID_LOG_LEVEL` |
 | Settings | When changed | Local `settings.json` | Delete the file |
 | Play history | When a session ends | Local `play-history.json` | Clear the page or delete the file |
@@ -102,6 +104,25 @@ any other guest data, and it adds no native dependency. A Discord client must
 be running locally; disabling the option clears the activity and closes the
 connection. `XGRID_DISCORD_CLIENT_ID` can override the Discord application id
 used for the handshake.
+
+## Insignia mode
+
+Insignia is an optional external Xbox Live replacement service. Selecting the
+**Xbox Live (Insignia)** network profile under **Settings → Network** makes the
+core NAT hand the configured primary resolver (`46.101.64.175` by default) to
+the guest and route the console's internet traffic through Insignia while a game
+runs, just like normal NAT networking. The console then contacts Insignia
+services under the user's own Insignia account. XGrid does not operate Insignia,
+does not register accounts and never stores your Insignia email, subscription
+code, gamertag or password.
+
+The **Test Insignia connection** action is host-side and runs only when you
+press it: it sends a DNS query for `as.xboxlive.com` to the configured primary
+or secondary resolver and attempts a TCP connection to the resolved address on
+ports 80, 443 and 3074. It does not start the emulator or register anything.
+Turning the profile back to **Default** removes the DNS override and the
+Insignia routing for the next launch. System Link launches always override the
+Insignia profile and use only the local LAN bridge.
 
 ## Local integrations
 

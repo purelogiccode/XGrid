@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
 
 namespace XGrid.Core.Xemu;
 
@@ -177,6 +179,27 @@ public sealed record XemuLaunchSettings
 
     /// <summary>Gets the loopback UDP port the shell's netplay bridge listens on.</summary>
     public int NetplayBridgePort { get; init; }
+
+    /// <summary>The ordinary direct/core-NAT network profile.</summary>
+    public const string NetworkProfileDefault = "default";
+
+    /// <summary>The System Link lobby-bridge network profile.</summary>
+    public const string NetworkProfileSystemLink = "systemLink";
+
+    /// <summary>The Xbox Live through Insignia network profile.</summary>
+    public const string NetworkProfileInsignia = "insignia";
+
+    /// <summary>
+    /// Gets the network profile selected for this launch: <c>default</c>,
+    /// <c>systemLink</c> or <c>insignia</c>.
+    /// </summary>
+    public string NetworkProfile { get; init; } = NetworkProfileDefault;
+
+    /// <summary>
+    /// Gets the guest-visible DNS resolver for the core NAT when the Insignia
+    /// profile is active, or an empty string for the core default.
+    /// </summary>
+    public string NetworkDns { get; init; } = string.Empty;
 
     /// <summary>
     /// Gets the guest RAM size in megabytes (64 retail, 128 debug kit, 256
@@ -583,6 +606,31 @@ public sealed record XemuLaunchSettings
         if (GdbEnabled && (GdbPort is < 1 or > 65535))
         {
             errors.Add($"The gdbstub port must be 1 to 65535, not {GdbPort}.");
+        }
+
+        if (NetworkProfile is not (NetworkProfileDefault or NetworkProfileSystemLink or NetworkProfileInsignia))
+        {
+            errors.Add($"Unknown network profile '{NetworkProfile}'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(NetworkDns)
+            && (!IPAddress.TryParse(NetworkDns.Trim(), out IPAddress? dnsAddress)
+                || dnsAddress.AddressFamily != AddressFamily.InterNetwork))
+        {
+            errors.Add($"The network DNS resolver must be an IPv4 address, not '{NetworkDns}'.");
+        }
+
+        if (string.Equals(NetworkProfile, NetworkProfileInsignia, StringComparison.Ordinal))
+        {
+            if (IsChihiro)
+            {
+                errors.Add("The Insignia network profile is only available for Xbox titles.");
+            }
+
+            if (NetplayEnabled)
+            {
+                errors.Add("System Link and Insignia are mutually exclusive for one launch.");
+            }
         }
 
         if (NetplayEnabled)

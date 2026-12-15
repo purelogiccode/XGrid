@@ -59,6 +59,13 @@
                     ToolTip.Tip="{Binding RenderTestDetail}">
               <TextBlock Text="{Binding RenderTestBadgeText}" />
             </Border>
+            <Border Classes="badge"
+                    IsVisible="{Binding IsInsigniaSupported}"
+                    BorderBrush="{DynamicResource XgAccentBrush}"
+                    ToolTip.Tip="{Binding InsigniaDetail}">
+              <TextBlock Text="{Binding InsigniaBadgeText}"
+                         Foreground="{DynamicResource XgAccentBrush}" />
+            </Border>
           </StackPanel>
         </StackPanel>
         <Button Grid.Column="2"

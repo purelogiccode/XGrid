@@ -195,8 +195,12 @@ Wayland and macOS use the core's SDL input), with keyboard on player 1. It also
 supports **two-player Xbox System Link over the internet** through the lobby:
 select a game, open **Emulation > Network Play...**, then host or join a room.
 Both players need the same title and the Xbox dashboard network setting on
-**Automatic**. It is not Xbox Live, and Chihiro linked cabinets use their own
-direct-link settings. See [Network play](../guides/network-play.md).
+**Automatic**. System Link rooms are not Xbox Live; for Xbox Live through the
+community Insignia service select the **Xbox Live (Insignia)** network profile
+under **Settings → Network** and launch the title normally (System Link and
+Insignia are mutually exclusive per launch). Chihiro linked cabinets use their
+own direct-link settings. See [Network play](../guides/network-play.md) and
+[Insignia mode](../guides/insignia.md).
 
 ## Can I swap discs while the console is running?
 

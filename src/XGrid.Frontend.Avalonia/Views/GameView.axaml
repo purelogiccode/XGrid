@@ -63,6 +63,21 @@
                          Foreground="{DynamicResource XgAccentBrush}" />
             </StackPanel>
           </Border>
+          <TextBlock Text="{Binding Shell.NetworkProfileText}"
+                     Classes="caption"
+                     HorizontalAlignment="Center"
+                     Foreground="{DynamicResource XgAccentBrush}" />
+          <Border Classes="warning"
+                  IsVisible="{Binding Shell.ShowInsigniaSystemLinkWarning}"
+                  Padding="8,4"
+                  HorizontalAlignment="Center">
+            <TextBlock Text="{Binding Shell.InsigniaSystemLinkWarning}"
+                       FontSize="10.5"
+                       MaxWidth="460"
+                       TextWrapping="Wrap"
+                       ToolTip.Tip="{Binding Shell.InsigniaSystemLinkWarning}"
+                       Foreground="{DynamicResource XgWarningBrush}" />
+          </Border>
         </StackPanel>
 
         <StackPanel Grid.Column="2"

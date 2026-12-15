@@ -1446,7 +1446,7 @@ core-native Chihiro GD-ROM mounting and CPU clock control stay in §3.7 and
 
 | Candidate | Owner | Effort | Status |
 | --- | --- | --- | --- |
-| Insignia mode | Shell + network config | M | `[ ]` |
+| Insignia mode | Shell + network config | M | `[x]` |
 | HDD manager | Shell + offline FATX writer | L | `[ ]` |
 | Four-console System Link rooms | Shell/lobby | M | `[ ]` |
 | Patch and recommended-settings catalog | Shell + service | M | `[ ]` |
@@ -1473,18 +1473,25 @@ or store the Xbox Live account.
 
 **Work.**
 
-1. [ ] Add a network profile to the launch plan and settings. System Link keeps
+1. [x] Add a network profile to the launch plan and settings. System Link keeps
    the current lobby bridge; Insignia uses the core's NAT backend and a DNS
-   override.
-2. [ ] Expose a DNS override to the core's NAT networking (for example
+   override. `NetworkSettings.Profile`, `XemuLaunchSettings.NetworkProfile` and
+   `NetworkDns` record `default`, `systemLink` or `insignia`; System Link
+   overrides Insignia per launch.
+2. [x] Expose a DNS override to the core's NAT networking (for example
    `net.nat.dns`) or configure the same resolver through the generated
-   configuration; record the patch if an upstream file changes.
-3. [ ] Add a Settings/Network panel with the Insignia status, account link,
+   configuration; record the patch if an upstream file changes. `config_spec.yml`
+   adds `net.nat.dns`; `xemu-net.c` passes it to the slirp user netdev and
+   `net/slirp.c` disables host-resolver interception when it is set; patch `0172`
+   records the upstream edits.
+3. [x] Add a Settings/Network panel with the Insignia status, account link,
    primary/secondary resolver and a test action that reports guest DHCP, DNS
    and TCP reachability.
-4. [ ] Show a **Live** badge for titles with a known Xbox Live mode and a clear
-   warning when the selected profile is System Link.
-5. [ ] Document the account flow, supported titles and troubleshooting; keep
+4. [x] Show a **Live** badge for titles with a known Xbox Live mode and a clear
+   warning when the selected profile is System Link. The embedded 216-title
+   Insignia snapshot drives Library and Game info badges; the Network Play
+   dialog and game view warn when a Live title runs through System Link.
+5. [x] Document the account flow, supported titles and troubleshooting; keep
    System Link and Insignia mutually exclusive per launch.
 
 **Acceptance.** A Live-enabled title reaches the Insignia sign-in path after
@@ -2060,7 +2067,8 @@ sequence is:
 2. [x] State and patch management (8.12.2) - per-title states, previews, the
    save-state manager and per-patch toggles.
 3. [x] Per-game tuning (8.12.3) - builds on the existing override model.
-4. Insignia mode (8.1) - shell/network only, the largest online unlock.
+4. [x] Insignia mode (8.1) - shell/network profile, core NAT DNS override,
+   Settings → Network test and Live badge.
 5. Patch catalog (8.4) - builds on the existing engine and UI.
 6. Memory/cheat workbench (8.6) - shares UI with the catalog.
 7. Four-console rooms (8.3) - lobby and bridge work.

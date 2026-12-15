@@ -361,6 +361,10 @@ net:
       type: string
       default: 1.2.3.4:9368
   nat:
+    # Optional guest-visible DNS resolver for the NAT DHCP lease. When set,
+    # slirp forwards DNS to this resolver instead of intercepting the virtual
+    # nameserver, so the guest reaches services such as Insignia directly.
+    dns: string
     forward_ports:
       type: array
       items:

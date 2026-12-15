@@ -1,0 +1,59 @@
+diff --git a/core/config_spec.yml b/core/config_spec.yml
+index 62f2c3f0..4ae3f47b 100644
+--- a/core/config_spec.yml
++++ b/core/config_spec.yml
+@@ -361,6 +361,10 @@ net:
+       type: string
+       default: 1.2.3.4:9368
+   nat:
++    # Optional guest-visible DNS resolver for the NAT DHCP lease. When set,
++    # slirp forwards DNS to this resolver instead of intercepting the virtual
++    # nameserver, so the guest reaches services such as Insignia directly.
++    dns: string
+     forward_ports:
+       type: array
+       items:
+diff --git a/core/net/slirp.c b/core/net/slirp.c
+index 05c30912..66eb8961 100644
+--- a/core/net/slirp.c
++++ b/core/net/slirp.c
+@@ -49,6 +49,10 @@
+ #include "migration/vmstate.h"
+ #include "migration/qemu-file-types.h"
+ 
++#ifdef XBOX
++#include "ui/xemu-settings.h"
++#endif
++
+ static int get_str_sep(char *buf, int buf_size, const char **pp, int sep)
+ {
+     const char *p, *p1;
+@@ -645,6 +649,14 @@ static int net_slirp_init(NetClientState *peer, const char *model,
+          SLIRP_CHECK_VERSION(4, 9, 0) ? 6 :
+          SLIRP_CHECK_VERSION(4, 7, 0) ? 4 : 1;
+     cfg.restricted = restricted;
++#ifdef XBOX
++    /* An explicit NAT DNS resolver is handed to the guest by DHCP and reached
++     * directly, so slirp must not redirect it to the host resolver. */
++    if (cfg.version >= 3 && g_config.net.nat.dns != NULL &&
++        g_config.net.nat.dns[0] != '\0') {
++        cfg.disable_dns = true;
++    }
++#endif
+     cfg.in_enabled = ipv4;
+     cfg.vnetwork = net;
+     cfg.vnetmask = mask;
+diff --git a/core/ui/xemu-net.c b/core/ui/xemu-net.c
+index efac90db..0a619001 100644
+--- a/core/ui/xemu-net.c
++++ b/core/ui/xemu-net.c
+@@ -59,6 +59,9 @@ void xemu_net_enable(void)
+         qdict = qdict_new();
+         qdict_put_str(qdict, "id",   id);
+         qdict_put_str(qdict, "type", "user");
++        if (g_config.net.nat.dns != NULL && g_config.net.nat.dns[0] != '\0') {
++            qdict_put_str(qdict, "dns", g_config.net.nat.dns);
++        }
+     } else if (g_config.net.backend == CONFIG_NET_BACKEND_UDP) {
+         qdict = qdict_new();
+         qdict_put_str(qdict, "id",        id);
