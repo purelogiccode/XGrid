@@ -40,7 +40,7 @@ change next.
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
-| **Input** | Keyboard and host-pad mapping for players 1–4 (XInput on Windows, SDL3 on Linux X11; core SDL on Wayland/macOS), dead zones, trigger threshold, stick options, shell-pad rumble |
+| **Input** | Keyboard and host-pad mapping for players 1–4 (XInput on Windows, SDL3 on Linux and macOS), dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations |
@@ -77,9 +77,9 @@ Read [Media formats](guides/media.md).
 The emulator renders and presents every frame with its own swapchain. On Windows
 the core opens its own game window; during presentation the shell never copies,
 filters or redraws the picture. Presentation filters are core
-features selected by the shell; live statistics are shown on the Activity page. In-process screenshots are
-written by the core; a separate process is captured only when the user asks for
-a screenshot.
+features selected by the shell; live statistics are shown on the Activity page.
+The core writes screenshots on request; the shell captures its own window only
+when no console is running.
 
 Read [Display and filters](guides/display.md) and
 [Architecture](reference/architecture.md).
@@ -149,8 +149,8 @@ Read [Sega Chihiro](guides/chihiro.md).
 | Platform | Status |
 | --- | --- |
 | **Windows 10/11 x64 and ARM64** | Full shell integration: separate core process with its own game window, save states, pause/step, fast-forward, live disc swap through the local control channel and shell-mapped pads |
-| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core opens its own game window on X11 and Wayland. Save states, pause/step and disc swap use the control channel |
-| **macOS Apple Silicon** | DMG with a native shell and core; the core runs in its own SDL window. macOS Intel is not produced |
+| **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core opens its own game window on X11 and Wayland; the shell maps pads through SDL3. Save states, pause/step and disc swap use the control channel |
+| **macOS Apple Silicon** | DMG and portable archive with a native shell and core; the core runs in its own SDL window and the shell maps pads through SDL3. macOS Intel is not produced |
 
 ## Project status
 

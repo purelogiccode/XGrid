@@ -72,7 +72,7 @@ The same fields stay available in **Settings → System**:
 | --- | --- |
 | `<data>/settings.json` | Shell configuration. |
 | `<data>/xemu/xemu.toml` | Generated core configuration. |
-| `<data>/xemu/xgrid.log` | Core log (separate-process mode). |
+| `<data>/xemu/xgrid.log` | Core log. |
 | `<data>/xemu/audio.wav` | WAV capture. |
 | `<data>/screenshots/` | F8 captures. |
 | `<data>/recordings/` | F9 videos and `.xgin` input recordings. |

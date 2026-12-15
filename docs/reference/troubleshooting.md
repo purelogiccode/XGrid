@@ -14,7 +14,7 @@ full exception and stack trace.
 6. What is the first error in **Activity**, not the last?
 
 Use **File → Open Config Folder** to reach `settings.json` and the generated
-`xemu.toml`. In separate-process mode, `xemu/xgrid.log` has the core's own log.
+`xemu.toml`. `xemu/xgrid.log` has the core's own log.
 
 The shell's rolling log lives under `%LOCALAPPDATA%\XGrid\logs` on Windows (the
 per-user local application-data folder elsewhere). See
@@ -90,7 +90,7 @@ checking that it does not contain guest memory you want to keep private.
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
 | Black display | Renderer, core start or AV-pack setting. | Wait a few seconds, check Activity, try OpenGL and a scale of 1, and set **AV pack** to **HDTV**. |
-| White game view that recovers after Stop and Start | The core was slow to create or attach its display; the shell now keeps polling without freezing. | Wait a few seconds. If the picture stays white, stop the console and start the game again. Separate-process hosting isolates a stalled core. |
+| White game view that recovers after Stop and Start | The core was slow to create or attach its display; the shell now keeps polling without freezing. | Wait a few seconds. If the picture stays white, stop the console and start the game again. The separate core process isolates a stalled core. |
 | Black display only in a game | The title may not render yet, or it may not support the selected AV pack. | Try a known-good title, check the core log, and set **AV pack** to **HDTV**. |
 | Frozen picture | Core stopped or UI stalled. | Check status; stop and power on again. |
 | No filters | The filter is not compiled in, or the core is not running. | Check the renderer manifest and the Activity log. |
@@ -109,7 +109,7 @@ checking that it does not contain guest memory you want to keep private.
 | Wrong button | Binding mismatch. | Remap in **Settings → Input**. |
 | Sticks drift | Dead zone too low. | Raise the radial dead zone. |
 | Player 2–4 does nothing | No controller slot assigned to that port. | Assign a slot in **Settings → Input → Players**. |
-| No input on Linux or macOS | Shell window not focused, or SDL3 could not load. | Click the shell window and check the Activity log for a pad backend error. |
+| No input on Linux or macOS | SDL3 could not load or the pad is unassigned. | Check the Activity log for a pad backend error and assign the controller slot under **Settings → Input → Players**. Keyboard mappings need the shell window focused. |
 | Space does not fast-forward | A text field has focus, the game is paused, or the game window is not focused. | Focus the game window and resume the game; the core handles Space there. |
 
 ## Audio problems
@@ -189,7 +189,7 @@ Do not delete your HDD image; it contains the dashboard, saves and save states.
 Include:
 
 - XGrid version and platform;
-- renderer and core hosting mode;
+- renderer and core build;
 - the Activity log lines and the matching `xgrid-YYYYMMDD.log` file around the
   failure;
 - the image format (ISO/CHD/CCI/ZAR);

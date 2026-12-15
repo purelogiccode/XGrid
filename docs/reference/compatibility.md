@@ -32,8 +32,8 @@ did-not-launch, black-frame and no-capture outcomes.
 | Vulkan renderer | Only when the core build includes it; a device-initialization failure or device loss restarts the title with OpenGL |
 | NULL/headless renderer | Supported, no picture |
 | Keyboard input | Supported |
-| Controllers, players 1-4 | Supported on Windows (XInput) and Linux X11 (SDL3) through shell mapping; Wayland and macOS use the core's SDL input |
-| Shell-mapped rumble | Supported on Windows and Linux X11 (XID output reports); Wayland and macOS use the core's SDL rumble |
+| Controllers, players 1-4 | Supported on Windows (XInput) and Linux/macOS (SDL3) through shell mapping; a Chihiro launch reads cabinet controls in the core |
+| Shell-mapped rumble | Supported on Windows, Linux and macOS (XID output reports); a Chihiro launch uses the core's cabinet path |
 | Live host audio and WAV capture | Supported through the core |
 | Audio backend and device selection | Supported; the list comes from the core. WASAPI endpoints and DirectSound devices are enumerated, a missing selection falls back to the default, a host with no render endpoint discards audio instead of failing the launch, and WASAPI reopens the endpoint after a removal or default change |
 | Null audio sink for headless runs | Supported (automatic) |
@@ -83,7 +83,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 | Limitation | Detail |
 | --- | --- |
-| **Windows is the fully integrated host** | The separate process is the product path on every host. Linux and macOS always open the core's own window; shell-mapped pads and rumble work where the shell hosts the picture (Windows and Linux X11). |
+| **One core process on every host** | The separate core process is the product path on every host. The core always opens its own game window; shell-mapped pads and rumble work on Windows, Linux and macOS. A Chihiro launch leaves the shell sink empty and reads cabinet controls in the core. |
 | **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, input recording and guest memory work through the separate process's local control channel. |
 | **Presentation settings** | Presentation filters, colour/geometry and pacing apply live; the initial values also come from the generated configuration. |
 | **QEMU state is single-use per core process** | Every product session starts a fresh core process. The shell never hosts a second machine. |

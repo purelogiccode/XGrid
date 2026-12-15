@@ -2,9 +2,9 @@
 
 XGrid exposes up to four Xbox controllers. The keyboard always drives player 1;
 a host controller can drive any player. The shell remaps and forwards all four
-ports on Windows (XInput) and Linux X11 (SDL3), with the same player assignment,
-dead zones and rumble wherever the shell hosts the picture. Wayland and macOS
-keep the core's separate SDL window and read pads there.
+ports on Windows (XInput) and on Linux and macOS (SDL3), with the same player
+assignment, dead zones and rumble on every host. Only a Chihiro launch leaves
+the shell input sink empty; the cabinet reads its controls in the core.
 
 ## Default keyboard map
 
@@ -26,8 +26,8 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 
 ## Controllers
 
-- Windows loads `xinput1_4`, `xinput1_3`, then `xinput9_1_0`; Linux X11 loads
-  SDL3. Wayland and macOS use the core's own SDL window.
+- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`; Linux and
+  macOS load SDL3 from the system or from the packaged core directory.
 - **Players** assigns one controller slot per Xbox port; **No gamepad** leaves a
   port empty. A Windows slot is an XInput user index; elsewhere it is SDL's
   connected-pad index.
@@ -40,8 +40,10 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 - The gamepad source per action applies to every player.
 - A Chihiro launch reads cabinet controls through the core's own SDL path
   instead of the shell sink.
-- On Windows and Linux X11 the picture is input-transparent, so clicking it
-  keeps focus and shortcuts on the shell.
+- Assigned gamepads keep publishing while the separate game window has focus;
+  keyboard mappings and shell-only shortcuts need the shell window. The game
+  window forwards F6, F7, F9, P and F10 and handles F8, F11, Space, Alt+Enter
+  and Esc itself.
 
 ## Sticks and triggers
 
@@ -55,25 +57,24 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 **Settings → Input → Input test** shows buttons, stick axes, trigger travel,
 rumble, backend and active slot for one player. Choose the player and use **Test
 rumble** to pulse both motors. The panel works while idle and uses the same
-readers as a running session. On Wayland and macOS, and for Chihiro launches,
-it reports that the core window reads pads instead.
+readers as a running session. A Chihiro launch reads its cabinet controls in
+the core, so the panel reports that the preview is unavailable.
 
 ## Per-title input profiles
 
 A title can carry its own input profile from **Settings → Titles → gear → Input
 profile**. It covers keyboard and gamepad bindings, player-to-port assignment,
 stick dead zones, trigger threshold, Y inversion and stick swap. **Copy global
-input** starts from the global map. The stored profile applies at launch when
-the shell hosts input (Windows and Linux X11); the active mapping returns to
-the global configuration when the console powers off. On Wayland and macOS the
-core's SDL window reads pads instead.
+input** starts from the global map. The stored profile applies at launch on
+every normal Xbox launch (Windows, Linux and macOS); the active mapping returns
+to the global configuration when the console powers off. A Chihiro launch
+reads its controls in the core.
 
 ## Rumble
 
 The core returns XID actuator strengths to the shell, which applies them to the
-assigned host pad on Windows and Linux X11. On Wayland and macOS the core's SDL
-path drives rumble. Vibration stops when the machine is paused, a port is
-rebound or XGrid exits.
+assigned host pad on Windows, Linux and macOS. Vibration stops when the machine
+is paused, a port is rebound or XGrid exits.
 
 ## Input recording and replay
 
@@ -100,8 +101,8 @@ See [Playing games](Playing-Games) and
 - Drift: raise the dead zone.
 - No rumble: confirm the game sends an XID output report, the machine is
   running, and the host driver supports rumble for that pad.
-- No input: focus the game window and check the Activity log; the shell keeps
-  publishing pads while the session runs. A backend error means the host
-  SDL3/XInput runtime is unavailable.
+- No input: check the Activity log. Assigned gamepads keep publishing while the
+  session runs; keyboard mappings need the shell window focused. A backend
+  error means the host SDL3/XInput runtime is unavailable.
 
 Full guide: [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md).

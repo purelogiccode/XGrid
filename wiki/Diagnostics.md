@@ -33,9 +33,9 @@ Files are `xgrid-YYYYMMDD.log`; 14 days are kept. Override with
 `Information`, `Warning`, `Error` or `Fatal`. `XGRID_FRONTEND_TRACE=1` enables
 debug-level frontend/native diagnostics.
 
-In separate-process mode the core writes `<data>/xemu/xgrid.log`. The shell
-captures the core process's stdout and stderr on every host, so raw QEMU output
-is in that file on Linux and macOS too.
+The core writes `<data>/xemu/xgrid.log`. The shell captures the core process's
+stdout and stderr on every host, so raw QEMU output is in that file on Linux and
+macOS too.
 
 The core's `DIAGNOSTICS` command returns build identity, OS, CPU, renderer,
 graphics device, recent structured events and the newest crash report. A
@@ -74,8 +74,8 @@ required; `XGRID_GITHUB_TOKEN` is optional and only raises the API rate limit.
 
 ## Reporting a bug
 
-Include the version, platform, renderer, hosting mode, the Activity lines and
-the matching log excerpt. Use the
+Include the version, platform, renderer, core build, the Activity lines and the
+matching log excerpt. Use the
 [issue tracker](https://github.com/purelogiccode/XGrid/issues). For
 vulnerabilities, use private reporting per
 [SECURITY.md](https://github.com/purelogiccode/XGrid/blob/master/SECURITY.md).

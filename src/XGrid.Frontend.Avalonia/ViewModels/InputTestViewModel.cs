@@ -190,7 +190,7 @@ public sealed class InputTestViewModel : ObservableObject
         {
             BackendText = "Core window";
             DeviceText = string.Empty;
-            StatusText = "This host reads pads in the core window; the shell preview is unavailable.";
+            StatusText = "This launch reads pads in the core window; the shell preview is unavailable.";
             return;
         }
 

@@ -129,7 +129,7 @@ The console output and JSON report are documented in
   patches/               user-supplied per-title JSON patches
   xemu/
     xemu.toml            generated core configuration
-    xgrid.log             core log (separate-process mode)
+    xgrid.log             core log
     xgrid-session.json   session sidecar: current generation and compatibility
     xgrid-slots.json     per-title save-state sidecar: title, store, preview and label
     xgrid-slots.corrupt.json  preserved copy when the slot sidecar cannot be read
@@ -339,11 +339,11 @@ fall back.
 | --- | --- |
 | `XGRID_FRONTEND_DATA_DIR` | Override the shell data folder (equivalent to `--data-dir`). |
 | `XGRID_CORE` | Override the core executable path. `XGRID_XEMU_CORE` is accepted as a legacy alias. |
-| `XGRID_DISPLAY_SHM` | Display sink name (set by the shell for a separate core process; named file mapping on Windows, POSIX shared memory on Unix). |
-| `XGRID_INPUT_SHM` | Input sink name or shared-memory file path (set by the shell for the separate process). |
-| `XGRID_CONTROL_FILE` | File that receives the separate core's loopback control port. |
+| `XGRID_DISPLAY_SHM` | Display sink name (set by the shell for the core process; named file mapping on Windows, POSIX shared memory on Unix). |
+| `XGRID_INPUT_SHM` | Input sink name or shared-memory file path (set by the shell for the core process). |
+| `XGRID_CONTROL_FILE` | File that receives the core's loopback control port. |
 | `XGRID_CONTROL_TOKEN` | Per-launch token the shell uses to authenticate to the control channel. |
-| `XGRID_PRESENT_FILTER` | Initial presentation filter for a separate core process (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
+| `XGRID_PRESENT_FILTER` | Initial presentation filter for the core (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
 | `XGRID_FPS_OVERLAY` | `1` starts with the core-drawn frame-rate overlay. |
 | `XGRID_DIAGNOSTIC_OVERLAY` | `1` starts with the core-drawn diagnostics overlay. |
 | `XGRID_OVERLAY_POSITION` | Overlay corner: `0` top-left, `1` top-right, `2` bottom-left, `3` bottom-right. |

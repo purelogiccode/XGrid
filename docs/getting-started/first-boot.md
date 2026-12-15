@@ -34,8 +34,8 @@ Settings page is open).
 
 > **The core runs as a separate process.** Core-side screenshots, video/input
 > recording and guest memory travel over the local control
-> channel, as do save states, pause/step, speed and live disc changes. On Linux
-> and macOS the core always runs as a separate process with its own window.
+> channel, as do save states, pause/step, speed and live disc changes. The core
+> runs in its own process with its own window on every host.
 
 ## 3. Add your games
 
@@ -96,7 +96,7 @@ the data files from the shell.
 | `<data>/screenshots/` | `F8` captures. |
 | `<data>/recordings/` | `F9` videos and `.xgin` input recordings. |
 | `<data>/xemu/xemu.toml` | Generated core configuration for the current launch. |
-| `<data>/xemu/xgrid.log` | Core log in separate-process mode. |
+| `<data>/xemu/xgrid.log` | Core log. |
 | `<data>/xemu/audio.wav` | Audio capture when the WAV backend is selected. |
 
 The HDD image and your game images stay wherever you put them. XGrid never

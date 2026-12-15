@@ -272,12 +272,12 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
 - The Windows display sink is Windows-only. The core opens its own top-level
   window on every host; the shell does not reparent it. Host pads travel through
-  the portable input sink where supported (Windows and Linux X11); Wayland and
-  macOS use the core's SDL input. The shell still owns
-  the library, settings and diagnostics. Pause/step, speed, save states, disc
-  changes, screenshots, recording, input recording and guest
-  memory use the loopback control channel on every host. Headless runs use the
-  POSIX display sink on Linux and macOS.
+  the portable shared-section input sink on Windows, Linux and macOS (XInput on
+  Windows, SDL3 on Linux and macOS); a Chihiro launch reads cabinet controls in
+  the core. The shell still owns the library, settings and diagnostics.
+  Pause/step, speed, save states, disc changes, screenshots, recording, input
+  recording and guest memory use the loopback control channel on every host.
+  Headless runs use the POSIX display sink on Linux and macOS.
 - On Apple Silicon, build the native core with
   `bash scripts/build-native-xemu-macos.sh`. It installs nothing itself;
   install the Homebrew dependencies first:

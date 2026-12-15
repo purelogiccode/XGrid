@@ -151,11 +151,11 @@ audio and is used automatically by headless runs.
 A saved DirectSound device that is no longer attached falls back to the system
 default with a warning in **Activity**.
 
-## Do save states work in the separate process?
+## Do save states work?
 
-Yes. The shell reaches the same snapshot store through the core's local control
+Yes. The shell reaches the snapshot store through the core's local control
 channel on Windows, Linux and macOS. Recording, input recording and guest
-memory also travel over the same channel.
+memory also use the same channel.
 
 ## Where are save states stored?
 
@@ -190,8 +190,8 @@ CCI or ZAR.
 
 ## Does XGrid support netplay or multiple controllers?
 
-The shell publishes up to four players (XInput on Windows, SDL3 on Linux X11;
-Wayland and macOS use the core's SDL input), with keyboard on player 1. It also
+The shell publishes up to four players (XInput on Windows, SDL3 on Linux and
+macOS), with keyboard on player 1. It also
 supports **two-player Xbox System Link over the internet** through the lobby:
 select a game, open **Emulation > Network Play...**, then host or join a room.
 Both players need the same title and the Xbox dashboard network setting on

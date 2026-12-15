@@ -157,8 +157,8 @@ Player-1 keyboard and controller bindings for players 1–4.
 - Gamepad rows select a physical source (A, B, X, Y, D-pad, triggers, sticks,
   etc.).
 - **Players** assigns one controller slot to each Xbox port (an XInput user
-  index on Windows, an SDL gamepad index on Linux X11). **No gamepad** leaves a
-  port empty. Wayland and macOS read pads in the core's own window instead.
+  index on Windows, an SDL gamepad index on Linux and macOS). **No gamepad**
+  leaves a port empty.
 - **Dead zones** are radial percentages applied before the report is published.
 - **Trigger threshold** is the value below which a trigger reports released.
 - **Invert left/right stick Y** and **Swap left and right sticks** adjust the
@@ -167,9 +167,9 @@ Player-1 keyboard and controller bindings for players 1–4.
   it.
 - **Input test** shows the live buttons, stick axes, trigger travel, rumble
   strengths, active host slot and backend for one player. Choose the player in
-  the list and use **Test rumble** to pulse both motors. On Wayland and macOS,
-  and for Chihiro launches, the core reads pads in its own window, so the panel
-  explains that the preview is unavailable instead of opening the device twice.
+  the list and use **Test rumble** to pulse both motors. A Chihiro launch reads
+  its cabinet controls in the core, so the panel explains that the preview is
+  unavailable instead of opening the device twice.
 
 Input recording and replay are commands in the **Emulation** menu rather than
 settings. See [Input recording and replay](input-recording.md).

@@ -165,13 +165,13 @@ public sealed class XemuCoreSession : IDisposable
 
     /// <summary>
     /// Gets the core's recording controls, or null when the
-    /// running core cannot reach them (a separate process or an older build).
+    /// running core cannot reach them (a failed control channel or an older build).
     /// </summary>
     public ICoreRecorder? Recorder => _runtime?.Recorder;
 
     /// <summary>
     /// Gets the core's input recording and replay controls, or null when the
-    /// running core cannot reach them (a separate process or an older build).
+    /// running core cannot reach them (a failed control channel or an older build).
     /// </summary>
     public ICoreInputRecording? InputRecording => _runtime?.InputRecording;
 
@@ -452,9 +452,8 @@ public sealed class XemuCoreSession : IDisposable
     }
 
     /// <summary>
-    /// Gets guest memory access for the running core, or null when the hosting
-    /// mode cannot reach it. In-process runs expose it; separate-process runs
-    /// do not have a control channel yet.
+    /// Gets guest memory access for the running core over the control channel,
+    /// or null when the running core does not expose the command.
     /// </summary>
     public ICoreMemory? Memory => _runtime?.Memory;
 

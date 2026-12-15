@@ -13,7 +13,7 @@ per-user local application-data folder.
 5. What is the first error in Activity?
 
 Use **File → Open Config Folder** to reach `settings.json` and `xemu.toml`.
-Separate-process mode also writes `<data>/xemu/xgrid.log`.
+The core also writes `<data>/xemu/xgrid.log`.
 
 ## Power-on
 
@@ -79,7 +79,7 @@ dump; the dump stays local.
 | Wrong button | Remap in Settings → Input. |
 | Drift | Raise the dead zone. |
 | Player 2-4 does nothing | Assign a controller slot to that port. |
-| No input on Linux/macOS | On X11 focus the shell window; on Wayland/macOS focus the core window. Check the Activity log for an SDL3 backend error. |
+| No input on Linux/macOS | Check the Activity log for an SDL3 backend error and assign the pad slot under **Settings  Input  Players**. Keyboard mappings need the shell window focused; assigned gamepads keep publishing while the game window has focus. |
 
 ## Audio
 
@@ -123,7 +123,7 @@ HDD image; it holds the dashboard and save states.
 
 ## Report a bug
 
-Include the version, platform, renderer, hosting mode, Activity lines and the
+Include the version, platform, renderer, core build, Activity lines and the
 matching log excerpt. Use the
 [issue tracker](https://github.com/purelogiccode/XGrid/issues). For
 vulnerabilities, follow

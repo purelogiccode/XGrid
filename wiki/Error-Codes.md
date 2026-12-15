@@ -26,7 +26,7 @@ Start with the **Activity** page and the rolling log; both hold the full message
 
 | Symptom | Action |
 | --- | --- |
-| White game view | The core was slow to create or attach its display. Wait a few seconds; if it stays white, stop the console and start the game again. Separate-process hosting isolates a stalled core. |
+| White game view | The core was slow to create or attach its display. Wait a few seconds; if it stays white, stop the console and start the game again. The separate core process isolates a stalled core. |
 
 ## Chihiro
 

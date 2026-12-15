@@ -13,7 +13,7 @@ public sealed class PlaybackController
     private readonly ICorePlayback? _playback;
 
     /// <summary>Creates a controller over one core's playback controls.</summary>
-    /// <param name="playback">Core controls, or null when the hosting mode has none.</param>
+    /// <param name="playback">Core controls, or null when the core cannot provide them.</param>
     public PlaybackController(ICorePlayback? playback)
     {
         _playback = playback;

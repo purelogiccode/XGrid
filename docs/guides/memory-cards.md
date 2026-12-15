@@ -57,15 +57,16 @@ failed or interrupted restore leaves the current card intact.
 A card may be read while the console runs, but a file being written at that
 moment may be incomplete. Export after the game has finished saving.
 
-## Hosting modes
+## Card attachment
 
 Cards configured on the page are written to the generated `xemu.toml` as
 `[input.peripherals.portN]` entries and are present at the next launch. In a
 running session the shell sends attach and eject operations over the local
 control channel. The card contents are still read by the shell for browsing.
 
-The shell supplies its own pads on Windows, so a card can attach to any of the
-four players even when no physical Xbox controller is connected.
+The shell supplies its own pads on Windows, Linux and macOS, so a card can
+attach to any of the four players even when no physical Xbox controller is
+connected.
 
 ## Format
 

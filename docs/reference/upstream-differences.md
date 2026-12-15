@@ -311,11 +311,11 @@ session stops the process.
 Upstream reads controllers through SDL. XGrid adds a 208-byte shared section
 (`XGDI`) with four 48-byte pad records (32-byte input plus a 16-byte rumble
 tail). The shell publishes keyboard and host-pad state (XInput on Windows,
-SDL3 on Linux X11) for players 1-4; the core binds a synthetic controller to
-each port the keyboard did not take. The section is a Windows named mapping or
-a POSIX shared-memory file. Wayland and macOS launches keep the core's own SDL
-input because the shell does not host their window. Bindings are not written
-into the core configuration.
+SDL3 on Linux and macOS) for players 1-4; the core binds a synthetic controller
+to each port the keyboard did not take. The section is a Windows named mapping
+or a POSIX shared-memory file. A Chihiro launch leaves the sink empty and reads
+cabinet controls through the core's SDL path. Bindings are not written into the
+core configuration.
 
 The same input path feeds an optional `.xgin` recorder. It stores changed pad
 samples with virtual-time offsets and guest frame numbers; replay feeds them

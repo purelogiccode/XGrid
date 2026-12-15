@@ -183,10 +183,13 @@ recorded here so the remaining work is not confused with them.
 - [x] GL context helper is embed-safe and does not exit the host (2.9).
 - [x] Dead picture paths removed; core-drawn overlays restored (2.10).
 - [x] Tree-level provenance gate added (2.11).
-- [~] Docs that described removed code corrected; stale in-process references
-      remain in `docs/index.md`, the performance and configuration guides, the
-      wiki FAQ/display pages and the Settings patch hint, and the input
-      guide/compatibility page still describe macOS core-SDL input.
+- [x] Docs that described removed code corrected. `docs/index.md`, the
+      configuration/reference guides, the wiki FAQ/display/diagnostics pages and
+      the troubleshooting/help text now describe the single separate-process
+      host. The dead in-process Settings/patch localization strings were removed
+      from all nine catalogs, and the input/compatibility docs now describe the
+      shell's cross-platform XInput/SDL3 input sink (with Chihiro as the only
+      core-SDL launch).
 - [x] Vulkan letterbox bars no longer show a clamped edge or the blit
       triangle's hypotenuse; the overlay stays inside the picture.
 - [x] macOS shell startup without SDL3 no longer throws: the gamepad probe runs

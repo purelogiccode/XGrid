@@ -1887,7 +1887,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void RefreshControllers()
     {
         DetectedPads.Clear();
-        if (!XemuHostWindow.IsSupported)
+        if (!XemuInputSink.IsSupported)
         {
             HasDetectedPads = false;
             ControllerDetectionStatus = Localizer.Translate(

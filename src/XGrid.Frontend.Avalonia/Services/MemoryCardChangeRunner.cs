@@ -84,7 +84,7 @@ public sealed class MemoryCardChangeRunner
     private string _path = string.Empty;
 
     /// <summary>Creates a runner over one core's memory-unit controls.</summary>
-    /// <param name="cards">Core service, or null when the hosting mode has none.</param>
+    /// <param name="cards">Core service, or null when the core cannot provide it.</param>
     /// <param name="timeoutMs">How long one request may take before it is abandoned.</param>
     /// <param name="clock">Millisecond clock (tests pass their own).</param>
     public MemoryCardChangeRunner(

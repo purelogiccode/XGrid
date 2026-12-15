@@ -55,7 +55,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
   recordings/                   F9 videos and input recordings
   xemu/
     xemu.toml                   generated core configuration
-    xgrid.log                    core log in separate-process mode
+    xgrid.log                    core log
     xgrid-control.port          live control-channel port while the core runs
     xgrid-session.json           session sidecar: current generation and compatibility
     xgrid-slots.json             per-title save-state sidecar
@@ -87,7 +87,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
 | `recordings/` | Only if you do not need the videos or input files | MP4 recordings; MJPEG AVI without x264. Input recordings use `.xgin`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
-| `xemu/xgrid.log` | Yes | Separate-process core log. |
+| `xemu/xgrid.log` | Yes | Core log. |
 | `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |
 | `xemu/xgrid-session.json` | No, unless you accept losing the resume pointer and compatibility check | Records the core build, title, disc, HDD and current session generation that wrote the session snapshot. |
 | `xemu/xgrid-slots.json` | No, unless you accept losing labels, previews and load validation | Records each managed quick slot's title, title id, store fingerprint, core build, time, size, preview and label. |

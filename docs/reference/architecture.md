@@ -74,9 +74,9 @@ enhancements rather than replacing the emulator.
 The managed validation projects and their test suite remain in the repository as
 a **reference oracle** for validation. They are not the product path.
 
-## Hosting modes
+## Hosting model
 
-### Separate process (product default)
+### Separate process
 
 - The shell starts `XGridCore.exe` (or `xemu` on Linux) with
   `-config_path <generated xemu.toml>`.
@@ -127,16 +127,17 @@ The packaged `linux-x64` and `linux-arm64` archives, the Linux AppImages and the
 macOS app bundle carry the shell, the validation CLI and the standalone core.
 The shell starts it as a separate process. The core opens its own SDL game
 window on X11 and Wayland; presentation and filters stay inside the core. The
-shell publishes pads through the portable input sink, and the game window
-handles keyboard input. A Chihiro launch reads its cabinet controls in the
-core. The shell keeps the library, settings, logs, screenshots and recordings.
+shell maps host pads with SDL3 and publishes them through the portable input
+sink; the game window handles its own shortcuts and forwards F6, F7, F9, P and
+F10 to the shell. A Chihiro launch reads its cabinet controls in the core. The
+shell keeps the library, settings, logs, screenshots and recordings.
 
 Separate-window presentation covers Windows, Linux X11, Wayland and macOS. The
 Vulkan sink creates its surface from the SDL window for each host: Win32, X11,
 Wayland or a MoltenVK Metal layer. Pause/step, save states, speed, fullscreen,
 disc changes, recording, input recording and guest memory work
 through the control channel on Linux and macOS too. The macOS app uses the same
-separate-process path.
+core-process host.
 
 On Unix, `RequestStop` sends `SIGTERM` when the control channel is unavailable,
 which QEMU handles as a shutdown request, so the core flushes storage instead of
@@ -167,7 +168,8 @@ resized game window.
 The shell performs no picture work during presentation. Screenshots are written
 by the core on request through the control channel; the shell never reads the frame.
 The shell-only fallback is used when no console is running or the core does not
-answer the request.
+answer the request. (The shell fallback captures its own window, never the
+emulated picture.)
 
 ## Input sink
 
@@ -203,11 +205,11 @@ focus.
 
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the
-guest; the bindings are not persisted. The sink is used in both presentation
-modes on Windows and on Linux X11 while the shell hosts the window. Wayland and
-macOS keep the core's own SDL input because the shell does not host that window.
-A Chihiro launch leaves the sink empty because the cabinet reads its controls
-through the core's SDL path.
+guest; the bindings are not persisted. The sink is used on Windows, Linux and
+macOS for normal Xbox launches: the shell maps host gamepads (XInput on Windows,
+SDL3 on Linux and macOS) and publishes all four ports. A Chihiro launch leaves
+the sink empty because the cabinet reads its controls through the core's SDL
+path.
 
 The core and the shell share one pad record. `xgrid-core/input/xgrid-host-input.*`
 reads the XGD sink when it is active and otherwise dispatches to a registered

@@ -212,9 +212,8 @@ channel and are stored in `settings.json`; they are also accepted by the core's
 
 - With a game running, **F11**, the toolbar's **Fullscreen** button and
   **Emulation → Fullscreen** toggle the **core's own game window**. The shell
-  sends a fullscreen command through the core dispatcher (or the control
-  channel for a separate process), and the core changes its window and
-  swapchain. The shell stays open behind the game window, and the game window
+  sends a fullscreen command through the control channel, and the core changes
+  its window and swapchain. The shell stays open behind the game window, and the game window
   takes focus so the keyboard drives the console.
 - The game window handles **F11** and **Alt+Enter** itself, and forwards **Esc**
   to the shell so the pause/stop/close sequence below runs from either window.

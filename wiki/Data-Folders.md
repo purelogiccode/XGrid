@@ -65,8 +65,8 @@ used for the library badge. Imported covers live in `covers/xgrid-custom/`.
 `screenshots/` holds F8 captures and `recordings/` holds F9 videos and `.xgin`
 input recordings. `patches/` holds optional
 user-supplied per-title JSON patch files. `xgrid-control.port` is a transient
-file that tells the shell which loopback port the separate core is using; it is
-removed on a clean stop. `xgrid-session.json` records the current automatic
+file that tells the shell which loopback port the core is using; it is removed
+on a clean stop. `xgrid-session.json` records the current automatic
 session generation and its compatibility, so keep it so Quick Resume restores
 the correct generation and checks the core build, title and HDD.
 `xgrid-slots.json` records per-title save-state labels, store identity and

@@ -78,11 +78,10 @@ during play. The automatic state rotates between `xgrid-session` and
 resumable. A successful resume deletes both generations so they are not
 restored twice. Launching a game from the Library starts fresh.
 
-## Do save states work in the separate process?
+## Do save states work?
 
-Yes. The shell reaches the same snapshot store through the core's local control
-channel. Video/input recording and guest memory also work
-through that channel.
+Yes. The shell reaches the snapshot store through the core's local control
+channel. Video/input recording and guest memory also use that channel.
 
 ## Where are save states stored?
 
@@ -106,14 +105,13 @@ shell.
 
 ## Can I swap discs while running?
 
-Yes. `Ctrl+O` opens/swaps, `Ctrl+E` ejects. Both hosting modes support live disc
-changes through the core control channel; if the channel is unavailable, power
-off first.
+Yes. `Ctrl+O` opens/swaps, `Ctrl+E` ejects. Live disc changes use the core
+control channel; if the channel is unavailable, power off first.
 
 ## Does it support multiple controllers or netplay?
 
-Up to four players are supported (XInput on Windows, SDL3 on Linux X11, core SDL
-on Wayland and macOS), with keyboard on player 1.
+Up to four players are supported (XInput on Windows, SDL3 on Linux and macOS,
+mapped by the shell), with keyboard on player 1.
 Two XGrid instances can also host or join an Xbox System Link room over the
 internet through **Emulation > Network Play...**. Both players need the same
 game and the dashboard network setting on **Automatic**. It is not Xbox Live.

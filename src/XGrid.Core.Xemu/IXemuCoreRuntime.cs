@@ -3,8 +3,8 @@ using System;
 namespace XGrid.Core.Xemu;
 
 /// <summary>
-/// One running core in its own process. The session drives a runtime and never
-/// branches on a hosting mode.
+/// One running core in its own process. The session drives the runtime over
+/// the loopback control channel.
 /// </summary>
 public interface IXemuCoreRuntime : IDisposable
 {
@@ -21,19 +21,19 @@ public interface IXemuCoreRuntime : IDisposable
     int ProcessId { get; }
 
     /// <summary>
-    /// Gets the core's save-state controls, or null when this hosting mode
+    /// Gets the core's save-state controls, or null when the running core
     /// cannot reach them.
     /// </summary>
     ISaveStateService? SaveStates { get; }
 
     /// <summary>
-    /// Gets the core's pause/step controls, or null when this hosting mode (or
+    /// Gets the core's pause/step controls, or null when the running core (or
     /// an older core build) cannot reach them.
     /// </summary>
     ICorePlayback? Playback { get; }
 
     /// <summary>
-    /// Gets the core's disc-change controls, or null when this hosting mode
+    /// Gets the core's disc-change controls, or null when the running core
     /// (or an older core build) cannot reach them.
     /// </summary>
     ICoreDiscs? Discs { get; }
@@ -46,40 +46,39 @@ public interface IXemuCoreRuntime : IDisposable
     ICoreMedia? Media { get; }
 
     /// <summary>
-    /// Gets the core's memory-unit controls, or null when this hosting mode
+    /// Gets the core's memory-unit controls, or null when the running core
     /// (or an older core build) cannot reach them.
     /// </summary>
     ICoreMemoryCards? MemoryCards { get; }
 
     /// <summary>
-    /// Gets the core's recording controls, or null when this
-    /// hosting mode (or an older core build) cannot reach them.
+    /// Gets the core's recording controls, or null when the running core (or
+    /// an older core build) cannot reach them.
     /// </summary>
     ICoreRecorder? Recorder { get; }
 
     /// <summary>
-    /// Gets the core's guest memory access, or null when this hosting mode or
-    /// core build cannot reach it. The control channel does not carry RAM, so
-    /// separate-process runs do not expose it.
+    /// Gets the core's guest memory access over the control channel, or null
+    /// when the running core or an older build cannot reach it.
     /// </summary>
     ICoreMemory? Memory { get; }
 
     /// <summary>
-    /// Gets the core's input recording and replay controls, or null when this
-    /// hosting mode or core build cannot reach them.
+    /// Gets the core's input recording and replay controls, or null when the
+    /// running core or core build cannot reach them.
     /// </summary>
     ICoreInputRecording? InputRecording { get; }
 
     /// <summary>
-    /// Reads the running machine's diagnostic counters. Returns false when this
-    /// hosting mode or core build does not expose them.
+    /// Reads the running machine's diagnostic counters. Returns false when the
+    /// running core or its build does not expose them.
     /// </summary>
     /// <param name="stats">Receives the snapshot when the call succeeds.</param>
     bool TryGetCoreStatistics(out CoreStatistics stats);
 
     /// <summary>
     /// Reads the running machine's extended diagnostic counters. Returns false
-    /// when this hosting mode or core build does not expose them.
+    /// when the running core or its build does not expose them.
     /// </summary>
     /// <param name="stats">Receives the snapshot when the call succeeds.</param>
     bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats);
@@ -87,15 +86,15 @@ public interface IXemuCoreRuntime : IDisposable
     /// <summary>
     /// Reads the running machine's diagnostics snapshot: core identity, host
     /// and renderer strings, recent structured logs and the newest crash report.
-    /// Returns false when this hosting mode or an older core build does not
-    /// expose the command.
+    /// Returns false when the running core or core build does not expose the
+    /// command.
     /// </summary>
     /// <param name="diagnostics">Receives the snapshot when the call succeeds.</param>
     bool TryGetDiagnostics(out CoreDiagnostics diagnostics);
 
     /// <summary>
     /// Selects the core-driven statistics tick interval. Zero disables ticks.
-    /// Returns false when this hosting mode or core build does not support
+    /// Returns false when the running core or its build does not support
     /// subscriptions.
     /// </summary>
     /// <param name="intervalMs">Tick interval in milliseconds.</param>
@@ -106,14 +105,14 @@ public interface IXemuCoreRuntime : IDisposable
 
     /// <summary>
     /// Sets the presentation pace (1 is real time, up to 8). Returns false when
-    /// this hosting mode cannot reach the running core's speed control.
+    /// the running core cannot reach its speed control.
     /// </summary>
     /// <param name="multiplier">Speed multiplier.</param>
     bool TrySetSpeed(int multiplier);
 
     /// <summary>
     /// Selects the core-side presentation filter. Returns false when this
-    /// hosting mode cannot change it while the machine runs.
+    /// the running core cannot change it while the machine runs.
     /// </summary>
     /// <param name="filter">Filter key understood by the core.</param>
     bool TrySetPresentationFilter(string filter);
@@ -145,14 +144,14 @@ public interface IXemuCoreRuntime : IDisposable
 
     /// <summary>
     /// Enables or disables the core-drawn frame-rate overlay. Returns false
-    /// when this hosting mode cannot change it while the machine runs.
+    /// when the running core cannot change it while the machine runs.
     /// </summary>
     /// <param name="enabled">True to draw the overlay.</param>
     bool TrySetFpsOverlay(bool enabled);
 
     /// <summary>
     /// Enables or disables the core-drawn diagnostics overlay. Returns false
-    /// when this hosting mode cannot change it while the machine runs.
+    /// when the running core cannot change it while the machine runs.
     /// </summary>
     /// <param name="enabled">True to draw the diagnostics overlay.</param>
     bool TrySetDiagnosticOverlay(bool enabled);
@@ -160,7 +159,7 @@ public interface IXemuCoreRuntime : IDisposable
     /// <summary>
     /// Changes the core-drawn overlay position, scale, opacity, detail, update
     /// interval and margin while the machine runs. Returns false when this
-    /// hosting mode cannot change them live.
+    /// the running core cannot change them live.
     /// </summary>
     /// <param name="position">Corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</param>
     /// <param name="scale">Glyph scale: 0 automatic, 1 to 4 fixed.</param>
@@ -172,21 +171,21 @@ public interface IXemuCoreRuntime : IDisposable
 
     /// <summary>
     /// Caps presented frames per second (0 is unlimited). Returns false when
-    /// this hosting mode cannot change the limit while the machine runs.
+    /// the running core cannot change the limit while the machine runs.
     /// </summary>
     /// <param name="fps">Frame-rate limit.</param>
     bool TrySetFrameRateLimit(int fps);
 
     /// <summary>
     /// Enables or disables dropping missed presentation deadlines. Returns
-    /// false when this hosting mode cannot change it while the machine runs.
+    /// false when the running core cannot change it while the machine runs.
     /// </summary>
     /// <param name="enabled">True to skip missed frames.</param>
     bool TrySetFrameSkip(bool enabled);
 
     /// <summary>
     /// Applies final-blit colour adjustments while the machine runs. Returns
-    /// false when this hosting mode cannot change them live.
+    /// false when the running core cannot change them live.
     /// </summary>
     /// <param name="brightness">Brightness percentage (-100 to 100).</param>
     /// <param name="contrast">Contrast percentage (-100 to 100).</param>
@@ -196,7 +195,7 @@ public interface IXemuCoreRuntime : IDisposable
 
     /// <summary>
     /// Applies integer scaling and overscan cropping while the machine runs.
-    /// Returns false when this hosting mode cannot change them live.
+    /// Returns false when the running core cannot change them live.
     /// </summary>
     /// <param name="integerScale">True to use whole-multiple scaling.</param>
     /// <param name="overscan">Percentage cropped from every edge (0 to 20).</param>
@@ -204,7 +203,7 @@ public interface IXemuCoreRuntime : IDisposable
 
     /// <summary>
     /// Asks the core to write a screenshot of the current picture. Returns
-    /// false when this hosting mode cannot capture the core's picture.
+    /// false when the running core cannot capture the core's picture.
     /// </summary>
     bool TryRequestScreenshot();
 

@@ -136,8 +136,8 @@ and writes the file. See [Video recording](Recording).
 
 **Settings → Graphics → Frame-rate overlay** (also **View → FPS Overlay**) draws
 present rate and average frame time. The same tab sets the presented frame-rate
-limit and whether missed frames are skipped. All of these apply live in both
-hosting modes, and the overlays never appear in screenshots or recordings.
+limit and whether missed frames are skipped. All of these apply live in the
+running core, and the overlays never appear in screenshots or recordings.
 
 ## Performance
 

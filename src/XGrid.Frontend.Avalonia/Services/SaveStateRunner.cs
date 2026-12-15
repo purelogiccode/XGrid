@@ -49,7 +49,7 @@ public sealed class SaveStateRunner
     private string _name = string.Empty;
 
     /// <summary>Creates a runner over one core's save-state service.</summary>
-    /// <param name="service">Core service, or null when the hosting mode has none.</param>
+    /// <param name="service">Core service, or null when the core cannot provide it.</param>
     /// <param name="timeoutMs">How long one request may take before it is abandoned.</param>
     /// <param name="clock">Millisecond clock (tests pass their own).</param>
     public SaveStateRunner(ISaveStateService? service, long timeoutMs = 120_000, Func<long>? clock = null)

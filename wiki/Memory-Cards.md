@@ -46,7 +46,7 @@ Before the verified copy replaces the image, XGrid saves the previous image as
 to the card path; it asks for confirmation and swaps the validated backup in.
 The backup is kept, so the restore can be repeated.
 
-## Hosting modes
+## Card attachment
 
 Configured cards are written to the generated `xemu.toml` and restored at the
 next launch. While a console runs, the core attaches and ejects cards through

@@ -93,10 +93,10 @@ See [Media formats](../guides/media.md).
 ## Controller
 
 - **Keyboard** — always available; bindings are configurable.
-- **Controllers** - supported for players 1-4. Windows uses XInput and Linux
-  X11 uses SDL3; in both cases the shell maps the pads and publishes all four
-  ports to the core through its input sink. Wayland and macOS keep the core's
-  own SDL window and read pads there.
+- **Controllers** - supported for players 1-4. Windows uses XInput and Linux and
+  macOS use SDL3; the shell maps the pads and publishes all four ports to the
+  core through its input sink. A Chihiro launch reads cabinet controls in the
+  core.
 
 A controller is optional. The default keyboard map is enough to reach the
 dashboard and play.

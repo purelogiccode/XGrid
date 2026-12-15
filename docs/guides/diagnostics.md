@@ -22,8 +22,8 @@ While a machine runs, the Activity header also shows the core's live
 diagnostics: XBE title ID, guest flip rate, last frame time, total flips, draw
 calls, emulated VRAM and the monitor refresh rate. The counters come from the
 core's own profiling state;
-the shell does not sample the picture. The separate process serves them over the
-control channel, and older core builds leave the line hidden. A second line
+the shell does not sample the picture. The core serves them over the control
+channel, and older core builds leave the line hidden. A second line
 shows the shell's host-load sample: whole-host CPU, shell process CPU share,
 thread count and working set.
 
@@ -212,7 +212,7 @@ The command line controls the emulator itself. See
 Include:
 
 - XGrid version and platform;
-- renderer and core hosting mode;
+- renderer and core build;
 - the exact message from Activity and the matching `xgrid-YYYYMMDD.log` lines;
 - the image format (ISO/CHD/CCI/ZAR) and whether the same title works in
   upstream xemu 0.8.139;

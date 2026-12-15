@@ -76,8 +76,8 @@ public static class XemuLaunchPlan
 
         // The core owns the picture. The shell only selects the filter and the
         // overlay; it never receives or presents frames. Shell pads travel
-        // through the portable input sink where the host supports it; Wayland
-        // and macOS keep the core's own SDL input.
+        // through the portable input sink on Windows, Linux and macOS; a
+        // Chihiro launch keeps the core's own SDL input.
         bool hostInput = XemuInputSink.IsSupported;
 
         bool netplayEnabled = netplay is not null && !chihiro;

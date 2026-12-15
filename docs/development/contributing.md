@@ -119,4 +119,4 @@ Open an issue with:
 - what you expected;
 - what happened;
 - the Activity log around the failure;
-- your platform, renderer and hosting mode.
+- your platform, renderer and core build.

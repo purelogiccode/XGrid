@@ -19,9 +19,8 @@ memory-unit saves.
 - A writable HDD image. A raw or read-only HDD gets `xbox_snapshots.qcow2`; a
   Chihiro launch gets its own store.
 
-A separate process reaches the same snapshot store through the control channel;
-if the channel cannot start, the save-state controls report that they are
-unavailable.
+The shell reaches the snapshot store through the core's control channel; if the
+channel cannot start, the save-state controls report that they are unavailable.
 
 ## Slots
 
@@ -115,8 +114,8 @@ records the current generation.
 
 ## If save states are disabled
 
-Check **Activity** for the core control-channel error. The separate process
-needs a matching core build that opens the loopback channel; a blocked port or
-an older core makes the controls report that save states are unavailable.
+Check **Activity** for the core control-channel error. The core needs a matching
+build that opens the loopback channel; a blocked port or an older core makes the
+controls report that save states are unavailable.
 
 Full guide: [Save states](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/save-states.md).

@@ -346,5 +346,4 @@ boot-tested table.
 | Linked cabinets do not connect | Start cabinet 1 first, use its LAN address on the others, allow TCP 9102–9104 through the firewall, and use the same game and firmware on every instance. |
 | No input | The core window must have keyboard focus. See [Chihiro controls](chihiro-controls.md). |
 
-The core log is in **Activity** and, in separate-process mode,
-`<data>/xemu/xgrid.log`.
+The core log is in **Activity** and `<data>/xemu/xgrid.log`.

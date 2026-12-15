@@ -2,10 +2,10 @@
 
 XGrid exposes up to four Xbox controllers, one per port. The keyboard always
 drives **player 1**; a host controller can drive any player. The shell remaps
-and forwards pads on Windows (XInput) and Linux X11 (SDL3), so player
-assignment, dead zones and rumble behave the same wherever the shell hosts the
-picture. On Wayland and macOS the core keeps its own SDL window and reads pads
-there.
+and forwards pads on Windows (XInput) and on Linux and macOS (SDL3), so player
+assignment, dead zones and rumble behave the same on every host. Only a Chihiro
+launch leaves the shell input sink empty; the cabinet reads its controls in the
+core.
 
 ## Default keyboard map
 
@@ -48,15 +48,14 @@ defaults** restores the shipped map; save the settings to apply it.
 
 ## Controllers
 
-- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`. Linux X11
-  loads SDL3 from the system or from the packaged core directory; Wayland and
-  macOS use the core's SDL input in its own window.
+- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`. Linux and
+  macOS load SDL3 from the system or from the packaged core directory.
 - If the host backend is unavailable, the keyboard still works and the Activity
   log reports why the pad backend did not load.
-- **Settings → Input → Players** assigns one controller slot to each Xbox port
-  when the shell hosts the picture. A Windows slot is an XInput user index; on
-  Linux X11 it is SDL's connected-pad index. The default maps slot 1 to player
-  1, slot 2 to player 2, and so on; choose **No gamepad** to leave a port empty.
+- **Settings → Input → Players** assigns one controller slot to each Xbox port.
+  A Windows slot is an XInput user index; on Linux and macOS it is SDL's
+  connected-pad index. The default maps slot 1 to player 1, slot 2 to player 2,
+  and so on; choose **No gamepad** to leave a port empty.
 - **Detected controllers** lists the backend names the shell can see in slot
   order; **Refresh** re-enumerates after a controller is plugged in.
 - Connecting or reconnecting a controller shows a **Gamepad connected**
@@ -72,11 +71,13 @@ defaults** restores the shipped map; save the settings to apply it.
 - Triggers use a configurable threshold; sticks use radial dead zones so
   diagonals survive.
 
-The shell owns host input whenever it publishes the four pad records. A Chihiro
-launch bypasses that sink and reads its cabinet controls through the core's own
-SDL path, so one physical pad is never fed to both paths. On Windows and Linux
-X11 the picture is input-transparent: clicking it does not move keyboard focus
-to the core, so shortcuts and pad polling keep working.
+The shell owns host input whenever it publishes the four pad records. Assigned
+gamepads keep publishing while the separate game window has focus; keyboard
+input and shell-only shortcuts need the shell window, while the game window
+forwards F6, F7, F9, P and F10 and handles F8, F11, Space, Alt+Enter and Esc
+itself. A Chihiro launch bypasses the shell sink and reads its cabinet controls
+through the core's own SDL path, so one physical pad is never fed to both
+paths.
 
 ### Stick and trigger options
 
@@ -98,9 +99,9 @@ use **Test rumble** to pulse both motors on the selected pad.
 
 The panel reads the same assigned readers the running session uses. It also
 works while the console is idle, so a controller can be checked before a game
-starts. When the shell does not host input — Wayland, macOS, or a Chihiro launch
-— the panel reports that the core window reads pads instead of opening a second
-copy of the device.
+starts. A Chihiro launch reads its cabinet controls in the core, so the panel
+reports that the preview is unavailable instead of opening a second copy of the
+device.
 
 ### Per-title input profiles
 
@@ -114,18 +115,17 @@ current global map; **Reset input defaults** starts from the shipped map.
 The profile is stored on the title override and applies when that title starts.
 The active mapping returns to the global configuration when the console powers
 off. Switching discs in a running session does not change the active input
-profile. Turning the switch off inherits the global configuration again. The shell applies the profile when it hosts input
-(Windows and Linux X11); on Wayland and macOS the core's own SDL window reads
-pads, so the profile is stored but not applied there.
+profile. Turning the switch off inherits the global configuration again. The
+shell applies the profile on every normal Xbox launch (Windows, Linux and
+macOS); a Chihiro launch reads its controls in the core.
 
 ### Rumble
 
 The core sends the game's XID actuator strengths back to the shell, and the
-shell applies them to the assigned host pad on Windows and Linux X11. On
-Wayland and macOS the core's SDL path drives rumble in its own window. Rumble
-stops when the machine is paused, a port is rebound, the shell window is
-inactive or XGrid exits. SDL rumble is re-issued while it runs, so a game that
-holds a long vibration does not lose it between updates.
+shell applies them to the assigned host pad on Windows, Linux and macOS.
+Rumble stops when the machine is paused, a port is rebound or XGrid exits. SDL
+rumble is re-issued while it runs, so a game that holds a long vibration does
+not lose it between updates.
 
 ## Application shortcuts
 
@@ -146,9 +146,9 @@ These are shell shortcuts, not gamepad bindings:
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page) |
 
-Pause and frame step work through the control channel through the core control
-channel. Fast-forward works through the control channel; when the core's own window
-has focus, it also handles Space itself.
+Pause and frame step work through the core control channel. Fast-forward works
+through the control channel; when the core's own window has focus, it also
+handles Space itself.
 
 See [Keyboard shortcuts](../reference/shortcuts.md) for the full list.
 
@@ -176,10 +176,10 @@ including the Gundam cockpit and player 2 in gun games. See
 
 | Problem | Check |
 | --- | --- |
-| **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers, on Linux check that SDL3 sees it, and on macOS check System Settings. |
+| **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers, and on Linux/macOS check that SDL3 sees it. |
 | **Wrong button** | Remap the action or reset defaults. |
 | **Stick drifts** | Raise the dead zone. |
-| **No input in game** | Confirm the console is running. Focus the game window and check the Activity log for a pad backend error; the shell keeps publishing pads while the session runs. |
+| **No input in game** | Confirm the console is running and check the Activity log for a pad backend error. Assigned gamepads keep publishing while the session runs; keyboard mappings need the shell window focused. |
 | **Keyboard goes to the game field** | Click the console picture; the shell ignores pad input while a text control has focus. |
 | **Player 2-4 does nothing** | Assign a controller slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
 | **No rumble** | The game must send an XID output report, the machine must be running, and the host driver must support rumble for that pad. |
