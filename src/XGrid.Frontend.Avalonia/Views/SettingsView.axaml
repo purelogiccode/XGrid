@@ -729,6 +729,28 @@
                              VerticalAlignment="Center" TextAlignment="Right"
                              Text="{Binding AutoSaveIntervalText}" />
                 </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Pause when minimized" Classes="label" />
+                    <TextBlock Text="Pause a running console when the shell or the game window is minimized. Resume manually when you return."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding PauseWhenMinimized, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Pause the console automatically when a window is minimized" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Pause when unfocused" Classes="label" />
+                    <TextBlock Text="Pause a running console when neither the shell nor the game window has focus. A short grace period avoids pausing during the window hand-off."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding PauseWhenUnfocused, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Pause the console automatically when neither window has focus" />
+                </Grid>
               </StackPanel>
             </Border>
 
@@ -2054,6 +2076,60 @@
         </ScrollViewer>
       </TabItem>
 
+      <!-- ===================== Shortcuts ===================== -->
+      <TabItem Header="Shortcuts" ToolTip.Tip="Configurable shell keyboard shortcuts">
+        <ScrollViewer>
+          <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Keyboard shortcuts" Classes="h3" />
+                  <TextBlock Text="Choose one key for each shell action. Click a shortcut, then press the new key; Esc cancels. A key can belong to only one action."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <ItemsControl ItemsSource="{Binding ShortcutBindings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:ShortcutBindingItem">
+                      <Grid ColumnDefinitions="190,*,Auto" ColumnSpacing="10" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding ActionName}" Classes="caption" VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                Classes="ghost"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{Binding CaptureCommand}"
+                                Content="{Binding KeysDisplay}"
+                                ToolTip.Tip="Click, then press the new key; Esc cancels" />
+                        <Button Grid.Column="2"
+                                Classes="subtle icon"
+                                Width="32"
+                                Height="32"
+                                Command="{Binding ResetCommand}"
+                                ToolTip.Tip="Reset this shortcut to its default key">
+                          <PathIcon Data="{x:Static local:AppIcons.Refresh}" Width="12" Height="12" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Classes="divider" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Classes="ghost" Command="{Binding ResetAllShortcutsCommand}"
+                          Content="Reset all shortcuts"
+                          ToolTip.Tip="Restore every shell shortcut to the shipped default" />
+                  <TextBlock Text="{Binding ShortcutStatusText}" Classes="hint"
+                             VerticalAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Text="Shortcut keys take precedence over player-1 pad bindings while the shell window has focus. The game window forwards F6, F7, F9, P and F10 to the shell."
+                           Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
       <!-- ===================== Per-title overrides ===================== -->
       <TabItem Header="Titles" ToolTip.Tip="Per-title memory and graphics overrides">
         <ScrollViewer>
@@ -2456,17 +2532,51 @@
       </TabItem>
 
       <!-- ===================== Appearance ===================== -->
-      <TabItem Header="Appearance" ToolTip.Tip="Accent color and theme options">
+      <TabItem Header="Appearance" ToolTip.Tip="Accent color, theme and UI scale options">
         <ScrollViewer>
           <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
             <Border Classes="card">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Appearance" Classes="h3" />
-                  <TextBlock Text="XGrid uses a dark theme on every platform. Pick an accent for highlights and controls."
-                             Classes="hint" />
+                  <TextBlock Text="Choose a dark, light or system theme, a UI scale and an accent for highlights and controls. Theme and accent preview immediately when saved."
+                             Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="Theme" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1"
+                            Width="220"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding ThemeOptions}"
+                            SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                            ToolTip.Tip="Choose the dark, light or system-following shell theme">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="UI scale" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1"
+                            Width="220"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding UiScaleOptions}"
+                            SelectedItem="{Binding SelectedUiScale, Mode=TwoWay}"
+                            ToolTip.Tip="Scale the shell interface from 75% to 150%">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <TextBlock Text="UI scale applies to the main shell window after saving. The console picture is drawn by the core and is never scaled by the shell."
+                           Classes="hint" TextWrapping="Wrap" />
 
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                   <TextBlock Text="Interface language" Classes="label" VerticalAlignment="Center" />
@@ -2526,6 +2636,77 @@
             <TextBlock Text="Changes take effect on the next power-on."
                        Classes="hint"
                        Margin="2,4,2,8" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===================== Integrations ===================== -->
+      <TabItem Header="Integrations" ToolTip.Tip="Tray icon, Discord Rich Presence and Steam shortcuts">
+        <ScrollViewer>
+          <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="System tray" Classes="h3" />
+                  <TextBlock Text="Keep XGrid available from a tray icon. Show returns to the shell, Pause resumes or pauses the console, Power off stops the console and Quit exits XGrid."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Show a tray icon" Classes="label" />
+                    <TextBlock Text="Optional. Off leaves the shell as a normal taskbar window."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableTrayIcon, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Keep an XGrid tray icon with Show, Pause, Power off and Quit" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableTrayIcon}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Minimize to tray" Classes="label" />
+                    <TextBlock Text="Hide the shell instead of keeping it on the taskbar when minimized."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Hide the shell window in the tray when minimized" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding EnableTrayIcon}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Close to tray" Classes="label" />
+                    <TextBlock Text="Hide the shell when closed; use Quit in the tray menu to exit and stop the console."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding CloseToTray, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Hide the shell window in the tray when the close button is used" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Discord Rich Presence" Classes="h3" />
+                  <TextBlock Text="Opt in to publish the current title, title ID, elapsed time and pause state to the local Discord client. File paths, settings and guest data are never sent."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Enable Discord Rich Presence" Classes="label" />
+                    <TextBlock Text="Off by default. XGrid talks to the local Discord IPC endpoint without a native dependency."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding DiscordRichPresence, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Publish the running title, title ID, elapsed time and pause state to Discord" />
+                </Grid>
+                <TextBlock Text="Steam shortcuts are created per game from the Library context menu. XGrid backs up shortcuts.vdf, refuses while Steam is running and offers a manual copy command when it cannot write."
+                           Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

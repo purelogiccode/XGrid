@@ -31,6 +31,22 @@ separately from the per-game play-time counters. See
   title ID and certificate version, with conflict reporting. See
   [Per-title patches](guides/patches.md).
 
+### Comfort and integrations
+
+- **Auto-pause:** pause a running console when a window is minimized or when
+  neither the shell nor the game window has focus.
+- **Shortcuts:** configurable shell shortcut map with **Settings → Shortcuts**
+  capture, conflict detection, per-row and full reset, and core-window
+  forwarding for F6, F7, F9, P and F10.
+- **Tray:** optional tray icon with Show, Pause/Resume, Power off and Quit,
+  including minimize-to-tray and close-to-tray.
+- **Discord Rich Presence:** opt-in local presence with title, title ID,
+  elapsed time and pause state; no paths and no native dependency.
+- **Steam shortcuts:** context-menu writer with a `shortcuts.vdf` backup,
+  Steam-running refusal and a manual launch-command fallback.
+- **Appearance:** Dark, Light and System themes, a 75%-150% UI scale and visible
+  accent focus rings. See [Settings](guides/settings.md).
+
 ### Diagnostics
 
 Core-fault reports now attach the native core's diagnostics, so a crash report

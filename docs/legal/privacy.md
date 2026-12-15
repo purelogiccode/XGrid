@@ -14,6 +14,7 @@ are deliberately small, documented and optional.
 | Cover catalog and images | When online covers are enabled and the library scans or downloads matched covers | Cloudflare R2 custom domain | Settings → Library → Cover art → **Use the online cover catalog** |
 | Update check | Once at launch | GitHub API | `XGRID_DISABLE_UPDATE_CHECK=1` |
 | Network-play room | Only when you host or join | Lobby service and its UDP relay | Do not use Network Play |
+| Discord Rich Presence | While a game runs, when enabled | Local Discord client IPC | Settings → Integrations → **Enable Discord Rich Presence** (off by default) |
 | Log file | Continuously | Local data folder | Delete the file; set `XGRID_LOG_LEVEL` |
 | Settings | When changed | Local `settings.json` | Delete the file |
 | Play history | When a session ends | Local `play-history.json` | Clear the page or delete the file |
@@ -88,6 +89,27 @@ The room code and slot tokens are bearer secrets. The relay forwards opaque
 Ethernet frames, or the Chihiro cabinet-link TCP stream, and does not inspect the
 game data. The service is not an account system and does not receive firmware,
 disc images or save states. More: [Network play](../guides/network-play.md).
+
+## Discord Rich Presence
+
+Discord Rich Presence is opt-in and off by default (**Settings →
+Integrations**). When enabled, XGrid talks only to the local Discord client over
+its named pipe on Windows or Unix domain socket on Linux and macOS. It sends
+the running game's display title, XBE title ID, elapsed time and
+running/paused state, plus the process id and a nonce required by the IPC
+protocol. It never sends file paths, settings, media, firmware, save states or
+any other guest data, and it adds no native dependency. A Discord client must
+be running locally; disabling the option clears the activity and closes the
+connection. `XGRID_DISCORD_CLIENT_ID` can override the Discord application id
+used for the handshake.
+
+## Local integrations
+
+The optional tray icon and Steam shortcut writer stay local. A Steam shortcut
+addition writes only Steam's `shortcuts.vdf`, keeps a `shortcuts.vdf.bak` backup
+beside it, refuses while Steam is running and never modifies the game image.
+The manual fallback copies a launch command to the clipboard; nothing is
+uploaded.
 
 ## Logs
 

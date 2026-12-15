@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
+using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.ViewModels;
 
@@ -19,7 +22,8 @@ namespace XGrid.Frontend.Avalonia.Views;
 public partial class MainWindow : Window
 {
     private readonly HashSet<Key> _pressed = [];
-    private bool _spacePressed;
+    private bool _fastForwardKeyDown;
+    private Key _fastForwardKey = Key.None;
     private DispatcherTimer? _padTimer;
     private WindowState _restoreState = WindowState.Normal;
 
@@ -37,6 +41,7 @@ public partial class MainWindow : Window
         Deactivated += OnDeactivated;
         Closed += OnClosed;
         DataContextChanged += OnDataContextChanged;
+        PropertyChanged += OnWindowPropertyChanged;
 
         // ~60 Hz: XInputGetState is a cheap driver query and the emulation thread
         // only consumes the result once per batch.
@@ -59,6 +64,10 @@ public partial class MainWindow : Window
         {
             _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
             _subscribedViewModel.EscapeRequested += OnEscapeRequested;
+            ApplyUiScale();
+            ApplyShortcutGestures();
+            _subscribedViewModel.SetShellFocused(IsActive);
+            _subscribedViewModel.SetShellMinimized(WindowState == WindowState.Minimized);
         }
     }
 
@@ -91,6 +100,18 @@ public partial class MainWindow : Window
             // window appears, so the game can take the foreground instead of
             // opening behind the frontend.
             ToggleFullscreen();
+        }
+
+        if (string.Equals(e.PropertyName, nameof(MainWindowViewModel.UiScalePercent), StringComparison.Ordinal))
+        {
+            ApplyUiScale();
+            return;
+        }
+
+        if (string.Equals(e.PropertyName, nameof(MainWindowViewModel.ShortcutMap), StringComparison.Ordinal))
+        {
+            ApplyShortcutGestures();
+            return;
         }
 
         if (!string.Equals(e.PropertyName, nameof(MainWindowViewModel.LogDockText), StringComparison.Ordinal))
@@ -258,35 +279,39 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Space
-            || e.KeyModifiers != KeyModifiers.None
+        if (e.KeyModifiers != KeyModifiers.None
             || IsTypingTarget()
-            || DataContext is not MainWindowViewModel { IsRunning: true } viewModel)
+            || DataContext is not MainWindowViewModel viewModel
+            || viewModel.Settings.IsCapturingKey
+            || !viewModel.IsRunning
+            || !viewModel.IsShortcutFor(ShortcutAction.ToggleFastForward, e.Key))
         {
             return;
         }
 
         // One press toggles 4x on or off. Keep the physical-key latch so the
         // OS key repeat does not toggle it back and forth while held.
-        if (_spacePressed)
+        if (_fastForwardKeyDown)
         {
             e.Handled = true;
             return;
         }
 
-        _spacePressed = true;
+        _fastForwardKeyDown = true;
+        _fastForwardKey = e.Key;
         viewModel.ToggleFastForward();
         e.Handled = true;
     }
 
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Space || !_spacePressed)
+        if (!_fastForwardKeyDown || e.Key != _fastForwardKey)
         {
             return;
         }
 
-        _spacePressed = false;
+        _fastForwardKeyDown = false;
+        _fastForwardKey = Key.None;
         e.Handled = true;
     }
 
@@ -333,44 +358,27 @@ public partial class MainWindow : Window
             return;
         }
 
-        switch (e.Key)
+        if (e.Key == Key.Escape)
         {
-            case Key.F11:
+            HandleEscape();
+            e.Handled = true;
+            return;
+        }
+
+        if (DataContext is MainWindowViewModel shortcutViewModel
+            && shortcutViewModel.TryMatchShortcut(e.Key, out ShortcutAction shortcut))
+        {
+            e.Handled = true;
+            if (shortcut == ShortcutAction.ToggleFullscreen)
+            {
                 ToggleFullscreenForGame();
-                e.Handled = true;
-                return;
-            case Key.Escape:
-                HandleEscape();
-                e.Handled = true;
-                return;
-            case Key.F5:
-                ExecuteShellCommand(static viewModel => viewModel.TogglePowerCommand.Execute(null));
-                e.Handled = true;
-                return;
-            case Key.F6:
-                ExecuteShellCommand(static viewModel => viewModel.QuickSaveCommand.Execute(null));
-                e.Handled = true;
-                return;
-            case Key.F7:
-                ExecuteShellCommand(static viewModel => viewModel.QuickLoadCommand.Execute(null));
-                e.Handled = true;
-                return;
-            case Key.F8:
-                ExecuteShellCommand(static viewModel => viewModel.SaveScreenshotCommand.Execute(null));
-                e.Handled = true;
-                return;
-            case Key.F9:
-                ExecuteShellCommand(static viewModel => viewModel.ToggleRecordingCommand.Execute(null));
-                e.Handled = true;
-                return;
-            case Key.P:
-                ExecuteShellCommand(static viewModel => viewModel.TogglePauseCommand.Execute(null));
-                e.Handled = true;
-                return;
-            case Key.F10:
-                ExecuteShellCommand(static viewModel => viewModel.StepFrameCommand.Execute(null));
-                e.Handled = true;
-                return;
+            }
+            else
+            {
+                shortcutViewModel.ExecuteShortcut(shortcut);
+            }
+
+            return;
         }
 
         if (DataContext is not MainWindowViewModel { IsRunning: true } viewModel)
@@ -402,6 +410,7 @@ public partial class MainWindow : Window
 
     private void OnActivated(object? sender, EventArgs e)
     {
+        _subscribedViewModel?.SetShellFocused(true);
         if (OperatingSystem.IsWindows() && WindowState == WindowState.FullScreen)
         {
             // Keep the active fullscreen picture above the Windows taskbar.
@@ -411,6 +420,7 @@ public partial class MainWindow : Window
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
+        _subscribedViewModel?.SetShellFocused(false);
         if (OperatingSystem.IsWindows())
         {
             // Fullscreen only needs to cover the taskbar while the shell owns
@@ -421,9 +431,10 @@ public partial class MainWindow : Window
         }
 
         // A key released in another window never reaches this one; clear the
-        // latch so the next Space press toggles normally. The chosen 4x state
-        // stays until Space is pressed again, paused, or the session ends.
-        _spacePressed = false;
+        // latch so the next fast-forward press toggles normally. The chosen 4x
+        // state stays until the key is pressed again, paused, or the session ends.
+        _fastForwardKeyDown = false;
+        _fastForwardKey = Key.None;
 
         if (_pressed.Count == 0)
         {
@@ -432,6 +443,59 @@ public partial class MainWindow : Window
 
         _pressed.Clear();
         PublishKeyboard();
+    }
+
+    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != WindowStateProperty || _subscribedViewModel is null)
+        {
+            return;
+        }
+
+        bool minimized = WindowState == WindowState.Minimized;
+        _subscribedViewModel.SetShellMinimized(minimized);
+        if (minimized)
+        {
+            _subscribedViewModel.NotifyShellMinimized();
+        }
+    }
+
+    private void ApplyUiScale()
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        double scale = Math.Clamp(
+            viewModel.UiScalePercent,
+            EmulatorSettings.MinUiScalePercent,
+            EmulatorSettings.MaxUiScalePercent) / 100.0;
+        RootScale.LayoutTransform = new ScaleTransform(scale, scale);
+    }
+
+    private void ApplyShortcutGestures()
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        ShortcutSettings map = viewModel.ShortcutMap;
+        SetMenuGesture(PowerMenuItem, map, ShortcutAction.PowerToggle);
+        SetMenuGesture(PauseMenuItem, map, ShortcutAction.PauseToggle);
+        SetMenuGesture(StepFrameMenuItem, map, ShortcutAction.StepFrame);
+        SetMenuGesture(QuickSaveMenuItem, map, ShortcutAction.QuickSave);
+        SetMenuGesture(QuickLoadMenuItem, map, ShortcutAction.QuickLoad);
+        SetMenuGesture(ScreenshotMenuItem, map, ShortcutAction.SaveScreenshot);
+        SetMenuGesture(RecordingMenuItem, map, ShortcutAction.ToggleRecording);
+        SetMenuGesture(EmulationFullscreenMenuItem, map, ShortcutAction.ToggleFullscreen);
+        SetMenuGesture(ViewFullscreenMenuItem, map, ShortcutAction.ToggleFullscreen);
+    }
+
+    private static void SetMenuGesture(MenuItem item, ShortcutSettings map, ShortcutAction action)
+    {
+        item.InputGesture = map.TryGetKey(action, out Key key) ? new KeyGesture(key) : null;
     }
 
     private bool IsTypingTarget()
@@ -570,7 +634,7 @@ public partial class MainWindow : Window
                 break;
 
             case FullscreenEscapeAction.CloseApplication:
-                Close();
+                viewModel.RequestQuit();
                 break;
 
             case FullscreenEscapeAction.LeaveFullscreen:

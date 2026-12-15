@@ -155,6 +155,10 @@ back restores the notes and flags.
   `.lnk` that runs `XGrid --disc "<path>" --fullscreen` (Linux writes a
   `.desktop` file; macOS writes a desktop `.command` script). The path is
   quoted, so spaces and non-ASCII names work. The game image is only referenced.
+- **Create Steam shortcut** adds a non-Steam shortcut to Steam's `shortcuts.vdf`,
+  backing up the existing file as `shortcuts.vdf.bak` and preserving other
+  shortcuts. It refuses while Steam is running and offers a copy-ready manual
+  launch command when the file cannot be written.
 - When `docs/compatibility.json` (or a cached copy from the published gallery) is
   available, a **Render OK** badge marks a title whose render smoke test
   produced a frame. The badge tooltip says **render smoke test, not

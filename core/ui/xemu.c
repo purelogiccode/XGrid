@@ -694,6 +694,42 @@ static void handle_keydown(SDL_Event *ev)
     int gui_keysym = 0;
 
     /*
+     * XGrid: forward the shell shortcuts the game window receives to the
+     * control channel, so quick save/load, recording, pause and frame step
+     * work while the game window has focus. The values match the shell's
+     * CoreHostShortcut constants.
+     */
+    if (!gui_key_modifier_pressed && !ev->key.repeat) {
+        int shell_shortcut = 0;
+        switch (ev->key.scancode) {
+        case SDL_SCANCODE_F6:
+            shell_shortcut = 1;
+            break;
+        case SDL_SCANCODE_F7:
+            shell_shortcut = 2;
+            break;
+        case SDL_SCANCODE_F9:
+            shell_shortcut = 3;
+            break;
+        case SDL_SCANCODE_P:
+            shell_shortcut = 4;
+            break;
+        case SDL_SCANCODE_F10:
+            shell_shortcut = 5;
+            break;
+        default:
+            break;
+        }
+        if (shell_shortcut != 0) {
+            xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                  XGRID_EVENT_CODE_HOST_SHORTCUT, "ui",
+                                  shell_shortcut,
+                                  "Shell shortcut pressed in the game window");
+            return;
+        }
+    }
+
+    /*
      * XGrid: Space is reserved for fast-forward. The shell normally receives
      * it, but the core's own window also gets it when it has focus (standalone
      * launches, Linux/macOS and a focusable Chihiro picture). Toggle the same
@@ -958,7 +994,6 @@ static void handle_windowevent(SDL_Event *ev)
 #endif
 
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
-    case SDL_EVENT_WINDOW_MOUSE_ENTER:
         if (!gui_grab && (qemu_input_is_absolute(scon->dcl.con) || absolute_enabled)) {
             absolute_mouse_grab(scon);
         }
@@ -970,11 +1005,32 @@ static void handle_windowevent(SDL_Event *ev)
          * key is released.
          */
         scon->ignore_hotkeys = get_mod_state();
+        xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                              XGRID_EVENT_CODE_HOST_FOCUS, "ui", 1,
+                              "Game window focused");
+        break;
+    case SDL_EVENT_WINDOW_MOUSE_ENTER:
+        if (!gui_grab && (qemu_input_is_absolute(scon->dcl.con) || absolute_enabled)) {
+            absolute_mouse_grab(scon);
+        }
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         if (gui_grab && !gui_fullscreen) {
             grab_end(scon);
         }
+        xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                              XGRID_EVENT_CODE_HOST_FOCUS, "ui", 0,
+                              "Game window lost focus");
+        break;
+    case SDL_EVENT_WINDOW_MINIMIZED:
+        xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                              XGRID_EVENT_CODE_HOST_MINIMIZE, "ui", 1,
+                              "Game window minimized");
+        break;
+    case SDL_EVENT_WINDOW_RESTORED:
+        xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                              XGRID_EVENT_CODE_HOST_MINIMIZE, "ui", 0,
+                              "Game window restored");
         break;
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         if (qemu_console_is_graphic(scon->dcl.con)) {

@@ -90,6 +90,12 @@ quoted, so spaces and non-ASCII names work; the game image is only referenced.
 Windows writes a `.lnk`, Linux a `.desktop` file and macOS a desktop `.command`
 script.
 
+**Create Steam shortcut** adds a non-Steam shortcut to Steam's `shortcuts.vdf`.
+XGrid backs up the existing file as `shortcuts.vdf.bak`, preserves other
+shortcuts and refuses while Steam is running. When the file cannot be written, a
+dialog offers the copy-ready launch command for Steam's **Add a Non-Steam Game**
+setup.
+
 The **Render OK** badge comes from the published render smoke test. It is not a
 playability rating. **Hover previews** shows the render-test screenshot or the
 imported custom cover over a card on hover; it is lazy and can be disabled in

@@ -74,6 +74,8 @@ saving.
 | **Resume the saved session** | Restore the current session generation when Power On / Off starts the dashboard. A successful resume deletes both generations so they are not restored twice. Launching a game from the Library starts it fresh. |
 | **Autosave when paused** | Write the automatic session snapshot when the console pauses, so an unexpected exit does not lose the current play session. |
 | **Autosave interval** | Write the automatic session snapshot every 1 to 120 minutes while the console runs. **Off** disables the timer. A pause save restarts the interval. |
+| **Pause when minimized** | Pause a running console when the shell or the game window is minimized. Resume manually when you return. |
+| **Pause when unfocused** | Pause a running console when neither the shell nor the game window has focus. A short grace period avoids pausing during the hand-off between the two windows. |
 
 > Network play has its own **Lobby and transport** section in
 > **Emulation > Network Play...**. The lobby address, display name and
@@ -174,6 +176,48 @@ settings. See [Input recording and replay](input-recording.md).
 
 See [Controllers and input](input.md).
 
+## Shortcuts
+
+The **Shortcuts** tab maps nine shell actions to one key each: power, pause,
+step, quick save, quick load, screenshot, recording, fullscreen and 4x
+fast-forward. Click a row, press the new key (or **Esc** to cancel) and save.
+A key can belong to only one action; a captured key already in use is refused
+with the conflicting action named. The refresh button resets one row and
+**Reset all shortcuts** restores the shipped defaults. The menus show the
+configured gestures.
+
+See [Keyboard shortcuts](../reference/shortcuts.md) for the defaults and the
+keys the core handles in its own game window.
+
+## Integrations
+
+### Tray icon
+
+**Show a tray icon** keeps XGrid available from the system tray with **Show
+XGrid**, **Pause/Resume**, **Power off** and **Quit**. **Minimize to tray** hides
+the shell instead of keeping it on the taskbar; **Close to tray** hides it when
+the close button is used, so use **Quit** in the tray menu to exit and stop the
+console. The tray icon is off by default.
+
+### Discord Rich Presence
+
+**Enable Discord Rich Presence** is opt-in and off by default. While a game runs
+XGrid publishes the title, title ID, elapsed time and pause state to the local
+Discord client through its local IPC endpoint; it never sends file paths,
+settings or guest data and adds no native dependency. Discord must be running.
+Set `XGRID_DISCORD_CLIENT_ID` to the Discord application id if you need a
+custom id.
+
+### Steam shortcuts
+
+Create a non-Steam shortcut for the selected game from the Library context menu
+(**Create Steam shortcut**). XGrid finds the Steam userdata folder, backs up
+`shortcuts.vdf` beside the file, refuses while Steam is running, preserves
+existing shortcuts and writes the new entry atomically. When Steam is running
+or the file cannot be written, XGrid offers the copy-ready launch command for a
+manual Steam **Add a Non-Steam Game** setup. The game image is only referenced,
+never modified.
+
 ## Memory cards
 
 Memory units are managed on the **Memory cards** page rather than in Settings.
@@ -272,11 +316,17 @@ Saving the settings retranslates menus, labels, hints and tooltips immediately.
 Game titles, file names, paths and emulator log lines stay as written. Use
 `--locale <code>` for a one-run override.
 
-### Accent
+### Theme, UI scale and accent
 
-Choose an accent palette for highlights and controls: **Blue**, **Emerald**,
-**Aqua**, **Violet**, **Amber** or **Crimson**. The dark theme is shared by all
-platforms. **Save settings** persists the choice.
+- **Theme** chooses **Dark**, **Light** or **System** (follow the host theme).
+  The theme previews immediately and persists on **Save settings**. Both
+  palettes keep body, secondary and muted text above a 4.5:1 contrast ratio.
+- **UI scale** scales the main shell window from 75% to 150% (default 100%).
+  It applies after saving; the console picture is drawn by the core and is
+  never scaled by the shell.
+- **Accent** chooses **Blue**, **Emerald**, **Aqua**, **Violet**, **Amber** or
+  **Crimson**. Focus rings use the active accent for buttons, lists, check boxes
+  and toggles.
 
 ## Developer
 

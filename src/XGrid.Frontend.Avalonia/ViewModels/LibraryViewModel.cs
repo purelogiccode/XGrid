@@ -1701,6 +1701,71 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         CreateShortcut(startMenu: true);
     }
 
+    /// <summary>Public command: writes a non-Steam shortcut into Steam's shortcuts file.</summary>
+    [RelayCommand]
+    private async Task CreateSteamShortcutAsync()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        if (!item.IsLaunchable)
+        {
+            Shell.ShowToast("A loose XBE cannot be started directly; wrap it in a disc image first.");
+            return;
+        }
+
+        bool steamRunning = SteamShortcutService.IsSteamRunning();
+        string manualCommand = SteamShortcutService.BuildManualLaunchCommand(item.Path, fullscreen: true);
+        string? shortcutsPath = SteamShortcutService.FindShortcutsFile();
+        if (steamRunning || shortcutsPath is null)
+        {
+            string reason = steamRunning
+                ? "Steam is running; close it before writing shortcuts.vdf."
+                : "Steam's userdata shortcuts.vdf was not found.";
+            Shell.AddLog(LogLevel.Warning, reason, reportBug: false, category: LogCategory.Library);
+            await ShowSteamFallbackAsync(reason, manualCommand).ConfigureAwait(true);
+            return;
+        }
+
+        SteamShortcutWriteResult result = SteamShortcutWriter.Write(
+            shortcutsPath,
+            SteamShortcutService.BuildEntry(item.Title, item.Path, fullscreen: true),
+            steamRunning: false);
+        if (result.Success)
+        {
+            Shell.ShowToast("Steam shortcut created.");
+            Shell.AddLog(
+                LogLevel.Info,
+                "Created Steam shortcut in " + result.ShortcutsPath
+                + (result.BackupPath.Length > 0 ? " (backup: " + result.BackupPath + ")" : string.Empty),
+                category: LogCategory.Library);
+            return;
+        }
+
+        Shell.AddLog(LogLevel.Warning, result.Message, reportBug: false, category: LogCategory.Library);
+        await ShowSteamFallbackAsync(result.Message, manualCommand).ConfigureAwait(true);
+    }
+
+    private async Task ShowSteamFallbackAsync(string reason, string command)
+    {
+        Window? owner = Shell.Dialogs.Window;
+        if (owner is null)
+        {
+            await Shell.Dialogs.CopyTextAsync(command).ConfigureAwait(true);
+            Shell.ShowToast("Steam shortcut not written; launch command copied.");
+            return;
+        }
+
+        await LaunchCommandWindow.ShowAsync(
+            owner,
+            "Steam shortcut was not written: " + reason,
+            "Run this command from a terminal or paste it into Steam's launch options for a manually added non-Steam game.",
+            command).ConfigureAwait(true);
+    }
+
     /// <summary>Public command: creates a user collection.</summary>
     [RelayCommand]
     private async Task NewCollectionAsync()

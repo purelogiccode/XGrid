@@ -58,6 +58,10 @@ returns to the Library.
   console pauses.
 - **Autosave interval** - writes the automatic session snapshot every 1 to 120
   minutes while the console runs; **Off** disables the timer.
+- **Pause when minimized** - pause a running console when the shell or the game
+  window is minimized; resume manually on return.
+- **Pause when unfocused** - pause a running console when neither the shell nor
+  the game window has focus, after a short grace period for the window hand-off.
 
 Network play is configured in **Emulation > Network Play...** under **Lobby**
 (lobby address and display name; the UDP transport choice applies to Xbox
@@ -129,6 +133,27 @@ of opening the device twice.
 Input recording and replay are commands in the **Emulation** menu rather than
 settings. See [Input recording and replay](Input-Recording).
 
+## Shortcuts
+
+The **Shortcuts** tab maps nine shell actions to one key each: power, pause,
+step, quick save, quick load, screenshot, recording, fullscreen and 4x
+fast-forward. Click a row, press the new key (Esc cancels) and save. Duplicate
+keys are refused with the conflicting action named; the refresh button resets
+one row and **Reset all shortcuts** restores the defaults. See
+[Keyboard shortcuts](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/shortcuts.md).
+
+## Integrations
+
+- **Tray icon** - optional **Show a tray icon** with Show, Pause/Resume, Power
+  off and Quit. **Minimize to tray** and **Close to tray** hide the shell; use
+  **Quit** in the tray menu to exit and stop the console.
+- **Discord Rich Presence** - opt-in and off by default. Publishes the running
+  title, title ID, elapsed time and pause state to the local Discord client; no
+  paths, settings or guest data are sent and no native dependency is added.
+- **Steam shortcuts** - **Create Steam shortcut** in the Library context menu
+  backs up `shortcuts.vdf`, refuses while Steam is running, preserves existing
+  shortcuts and offers a copy-ready manual launch command when it cannot write.
+
 ## Memory cards
 
 Memory units are managed on the **Memory cards** page rather than in Settings.
@@ -167,8 +192,13 @@ covers keep working offline. The cache lives in `<data>/covers-cache/`.
 Choose the interface language: system default, German, English, Spanish, French,
 Italian, Japanese, Korean, Brazilian Portuguese or Simplified Chinese. Saving
 updates menus, labels and tooltips immediately; game titles and paths stay as
-written. Choose Blue, Emerald, Aqua, Violet, Amber or Crimson for the accent and
-save to persist.
+written.
+
+Choose **Dark**, **Light** or **System** for the theme (previews immediately and
+persists on save), a **UI scale** from 75% to 150% for the main shell window
+(effective after save), and Blue, Emerald, Aqua, Violet, Amber or Crimson for
+the accent. Focus rings use the active accent and both palettes keep text above
+the 4.5:1 contrast target.
 
 ## Files
 

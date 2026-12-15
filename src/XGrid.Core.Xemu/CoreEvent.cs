@@ -73,6 +73,34 @@ public static class CoreEventCode
 
     /// <summary>Esc was pressed in the core's own window.</summary>
     public const uint HostEscape = 12;
+
+    /// <summary>The core game window gained or lost focus (value 1 or 0).</summary>
+    public const uint HostFocus = 15;
+
+    /// <summary>The core game window was minimized or restored (value 1 or 0).</summary>
+    public const uint HostMinimize = 16;
+
+    /// <summary>A shell shortcut was pressed in the core window (value is the action).</summary>
+    public const uint HostShortcut = 17;
+}
+
+/// <summary>Action values carried by <see cref="CoreEventCode.HostShortcut"/>.</summary>
+public static class CoreHostShortcut
+{
+    /// <summary>Quick save (F6).</summary>
+    public const int QuickSave = 1;
+
+    /// <summary>Quick load (F7).</summary>
+    public const int QuickLoad = 2;
+
+    /// <summary>Start or stop recording (F9).</summary>
+    public const int ToggleRecording = 3;
+
+    /// <summary>Pause or resume (P).</summary>
+    public const int PauseToggle = 4;
+
+    /// <summary>Step one frame (F10).</summary>
+    public const int StepFrame = 5;
 }
 
 /// <summary>

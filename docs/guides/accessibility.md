@@ -17,8 +17,10 @@ what it changes. Tooltips are also useful when a label is abbreviated, such as
 
 ## Keyboard
 
-The main window keeps a global key handler while a game is not typing. The most
-important shortcuts are:
+The main window keeps a global key handler while a game is not typing. Shell
+shortcuts are configurable in **Settings → Shortcuts** with capture, conflict
+detection and per-row or full reset; menus show the saved gesture. The most
+important defaults are:
 
 | Key | Action |
 | --- | --- |
@@ -61,19 +63,26 @@ handler ignores input while a text control has focus.
 
 ## Visual design
 
-- Six accent palettes (Blue, Emerald, Aqua, Violet, Amber, Crimson) are chosen in
-  **Settings → Appearance**.
-- The default dark theme keeps body text above the usual contrast target; the
-  accent is used for emphasis, not for long text.
+- **Settings → Appearance** offers **Dark**, **Light** and **System** themes, a
+  **UI scale** from 75% to 150% for the main shell window, and six accent
+  palettes (Blue, Emerald, Aqua, Violet, Amber, Crimson).
+- Both palettes keep body, secondary and muted text at or above a 4.5:1
+  contrast ratio against their background and surface colours; the accent is
+  used for emphasis, not for long text.
+- Keyboard focus has a visible accent ring on buttons, lists, check boxes and
+  toggles.
 - The log dock and Activity page use a monospace font so timestamps and levels
   line up. Both are selectable read-only text: select lines and press `Ctrl+C`,
   or use **Select all**, **Copy selected** and **Copy all** on the Activity page.
   Severity and category filters narrow the list without changing the log.
 - The display can be scaled with the resolution-scale and window-size controls;
-  the shell layout follows the desktop scale factor.
+  the shell layout follows the desktop scale factor and the UI scale option.
 - Shell fullscreen hides the shell chrome, not the console picture. The core
   draws only the overlays the user selected, so the picture is otherwise exactly
   what the console rendered and filtered.
+- **Settings → Integrations** adds optional tray controls and opt-in Discord
+  Rich Presence; the tray menu has labelled Show, Pause/Resume, Power off and
+  Quit entries, and all shell shortcuts work without a mouse.
 
 ## Screen readers
 
@@ -95,8 +104,8 @@ diagnostics channel as other bugs; see
 - The frame presentation path is tuned for games and does not announce frames.
 - The update and donation dialogs are intentionally small and centered; they do
   not resize with large text settings.
-- High-contrast platform themes are not separately tested; the dark theme is the
-  supported baseline.
+- High-contrast platform themes are not separately tested; the dark and light
+  palettes and the system-theme switch are the supported baseline.
 - The Chihiro gun games use the host cursor as an aiming device; keyboard-only
   aim is available for player 2, while player 1's gun is pointer-based.
 

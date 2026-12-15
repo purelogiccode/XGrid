@@ -385,6 +385,81 @@ public sealed class DetectedPadItem
     public string DisplayName { get; }
 }
 
+/// <summary>One configurable shell shortcut row.</summary>
+public sealed class ShortcutBindingItem : ObservableObject
+{
+    private string _keyName;
+    private bool _isCapturing;
+
+    /// <summary>Creates a shortcut row.</summary>
+    /// <param name="action">Shell shortcut action.</param>
+    /// <param name="actionName">Display name for the action.</param>
+    /// <param name="keyName">Stored key name.</param>
+    /// <param name="capture">Callback that arms key capture for this row.</param>
+    /// <param name="reset">Callback that restores this row's default.</param>
+    public ShortcutBindingItem(
+        ShortcutAction action,
+        string actionName,
+        string keyName,
+        Action<ShortcutBindingItem> capture,
+        Action<ShortcutBindingItem> reset)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actionName);
+        ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(reset);
+        Action = action;
+        ActionName = actionName;
+        _keyName = keyName;
+        CaptureCommand = new RelayCommand(() => capture(this));
+        ResetCommand = new RelayCommand(() => reset(this));
+    }
+
+    /// <summary>Gets the shell shortcut action.</summary>
+    public ShortcutAction Action { get; }
+
+    /// <summary>Gets the display name for the action.</summary>
+    public string ActionName { get; }
+
+    /// <summary>Gets or sets the stored key name.</summary>
+    public string KeyName
+    {
+        get => _keyName;
+        set
+        {
+            if (SetProperty(ref _keyName, value))
+            {
+                OnPropertyChanged(nameof(KeysDisplay));
+            }
+        }
+    }
+
+    /// <summary>Gets the display text for the shortcut.</summary>
+    public string KeysDisplay => _isCapturing
+        ? "Press a key..."
+        : KeyboardKeys.TryParse(_keyName, out Key key)
+            ? KeyboardKeys.Format(key)
+            : "Unbound";
+
+    /// <summary>Gets or sets a value indicating whether the next key press binds this row.</summary>
+    public bool IsCapturing
+    {
+        get => _isCapturing;
+        set
+        {
+            if (SetProperty(ref _isCapturing, value))
+            {
+                OnPropertyChanged(nameof(KeysDisplay));
+            }
+        }
+    }
+
+    /// <summary>Gets the command that starts key capture.</summary>
+    public IRelayCommand CaptureCommand { get; }
+
+    /// <summary>Gets the command that restores the default key.</summary>
+    public IRelayCommand ResetCommand { get; }
+}
+
 /// <summary>One keyboard binding row: an action and its comma-separated keys.</summary>
 public sealed class KeyboardBindingItem : ObservableObject
 {
@@ -943,6 +1018,35 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private KeyedOption? _selectedLanguage;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedTheme;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedUiScale;
+
+    [ObservableProperty]
+    private bool _pauseWhenMinimized;
+
+    [ObservableProperty]
+    private bool _pauseWhenUnfocused;
+
+    [ObservableProperty]
+    private bool _enableTrayIcon;
+
+    [ObservableProperty]
+    private bool _minimizeToTray;
+
+    [ObservableProperty]
+    private bool _closeToTray;
+
+    [ObservableProperty]
+    private bool _discordRichPresence;
+
+    [ObservableProperty]
+    private string _shortcutStatusText = "Click a shortcut, then press the new key. Esc cancels.";
+
+    private ShortcutSettings _shortcutDraft = new();
 
     [ObservableProperty]
     private double _leftDeadZone = GamepadMappingOptions.DefaultLeftDeadZonePercent;
@@ -1551,7 +1655,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         .FirstOrDefault(item => item.IsCapturing);
 
     /// <summary>Gets a value indicating whether a key capture is in progress.</summary>
-    public bool IsCapturingKey => CapturingBinding is not null || CapturingChihiroBinding is not null;
+    public bool IsCapturingKey => CapturingBinding is not null
+                                  || CapturingChihiroBinding is not null
+                                  || CapturingShortcut is not null;
 
     /// <summary>Gets the per-title overrides being edited.</summary>
     public ObservableCollection<TitleOverrideItem> TitleOverrides { get; } = [];
@@ -1567,6 +1673,32 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets the interface-language choices, including the system locale.</summary>
     public IReadOnlyList<KeyedOption> LanguageOptions { get; } = CreateLanguageOptions();
+
+    /// <summary>Gets the shell theme choices.</summary>
+    public IReadOnlyList<KeyedOption> ThemeOptions { get; } =
+    [
+        new KeyedOption(EmulatorSettings.ThemeDark, "Dark"),
+        new KeyedOption(EmulatorSettings.ThemeLight, "Light"),
+        new KeyedOption(EmulatorSettings.ThemeSystem, "System"),
+    ];
+
+    /// <summary>Gets the shell UI scale choices in percent.</summary>
+    public IReadOnlyList<KeyedOption> UiScaleOptions { get; } =
+    [
+        new KeyedOption("75", "75%"),
+        new KeyedOption("90", "90%"),
+        new KeyedOption("100", "100% (default)"),
+        new KeyedOption("110", "110%"),
+        new KeyedOption("125", "125%"),
+        new KeyedOption("150", "150%"),
+    ];
+
+    /// <summary>Gets the configurable shell shortcut rows.</summary>
+    public ObservableCollection<ShortcutBindingItem> ShortcutBindings { get; } = [];
+
+    /// <summary>Gets the shortcut row waiting for a key, or null.</summary>
+    public ShortcutBindingItem? CapturingShortcut =>
+        ShortcutBindings.FirstOrDefault(item => item.IsCapturing);
 
     /// <summary>Gets the library folders being edited.</summary>
     public ObservableCollection<LibraryFolderItem> LibraryFolders { get; } = [];
@@ -1934,6 +2066,22 @@ public sealed partial class SettingsViewModel : PageViewModel
         ResumeStateOnStart = settings.ResumeStateOnStart;
         AutoSaveStateOnPause = settings.AutoSaveStateOnPause;
         AutoSaveStateIntervalMinutes = settings.AutoSaveStateIntervalMinutes;
+        PauseWhenMinimized = settings.PauseWhenMinimized;
+        PauseWhenUnfocused = settings.PauseWhenUnfocused;
+        EnableTrayIcon = settings.EnableTrayIcon;
+        MinimizeToTray = settings.MinimizeToTray;
+        CloseToTray = settings.CloseToTray;
+        DiscordRichPresence = settings.DiscordRichPresence;
+        SelectedTheme = ThemeOptions.FirstOrDefault(
+            option => string.Equals(option.Key, settings.Theme, StringComparison.OrdinalIgnoreCase))
+            ?? ThemeOptions[0];
+        SelectedUiScale = UiScaleOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.UiScalePercent.ToString(CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? UiScaleOptions[2];
+        InitializeShortcutRows(settings.Shortcuts);
         ApplyPatches = settings.ApplyPatches;
         SelectedFilter = FilterOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Filter, StringComparison.Ordinal))
@@ -2084,6 +2232,15 @@ public sealed partial class SettingsViewModel : PageViewModel
             ResumeStateOnStart = ResumeStateOnStart,
             AutoSaveStateOnPause = AutoSaveStateOnPause,
             AutoSaveStateIntervalMinutes = AutoSaveStateIntervalMinutes,
+            PauseWhenMinimized = PauseWhenMinimized,
+            PauseWhenUnfocused = PauseWhenUnfocused,
+            EnableTrayIcon = EnableTrayIcon,
+            MinimizeToTray = MinimizeToTray,
+            CloseToTray = CloseToTray,
+            DiscordRichPresence = DiscordRichPresence,
+            Theme = SelectedTheme?.Key ?? EmulatorSettings.ThemeDark,
+            UiScalePercent = ParseUiScale(SelectedUiScale),
+            Shortcuts = _shortcutDraft.Clone(),
             ApplyPatches = ApplyPatches,
             Filter = SelectedFilter?.Key ?? XemuPresentationFilter.Nearest,
             Accent = SelectedAccent?.Key ?? "Emerald",
@@ -2683,8 +2840,115 @@ public sealed partial class SettingsViewModel : PageViewModel
             : 0;
     }
 
+    private static string ShortcutDisplayName(ShortcutAction action)
+    {
+        return action switch
+        {
+            ShortcutAction.PowerToggle => "Power On / Off",
+            ShortcutAction.PauseToggle => "Pause / Resume",
+            ShortcutAction.StepFrame => "Step One Frame",
+            ShortcutAction.QuickSave => "Quick Save",
+            ShortcutAction.QuickLoad => "Quick Load",
+            ShortcutAction.SaveScreenshot => "Save Screenshot",
+            ShortcutAction.ToggleRecording => "Record Video",
+            ShortcutAction.ToggleFullscreen => "Fullscreen",
+            ShortcutAction.ToggleFastForward => "Fast Forward",
+            _ => action.ToString(),
+        };
+    }
+
+    private static int ParseUiScale(KeyedOption? option)
+    {
+        return option is not null
+               && int.TryParse(option.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent)
+            ? Math.Clamp(percent, EmulatorSettings.MinUiScalePercent, EmulatorSettings.MaxUiScalePercent)
+            : 100;
+    }
+
+    private void InitializeShortcutRows(ShortcutSettings settings)
+    {
+        _shortcutDraft = NullSafe.Value(settings, new ShortcutSettings()).Clone();
+        _shortcutDraft.Normalize();
+        ShortcutBindings.Clear();
+        foreach (ShortcutAction action in ShortcutSettings.Actions)
+        {
+            ShortcutBindings.Add(new ShortcutBindingItem(
+                action,
+                ShortcutDisplayName(action),
+                _shortcutDraft.GetKeyName(action),
+                BeginShortcutCapture,
+                ResetShortcut));
+        }
+
+        ShortcutStatusText = "Click a shortcut, then press the new key. Esc cancels.";
+    }
+
+    private void RefreshShortcutKeys()
+    {
+        foreach (ShortcutBindingItem item in ShortcutBindings)
+        {
+            item.KeyName = _shortcutDraft.GetKeyName(item.Action);
+        }
+    }
+
+    private void BeginShortcutCapture(ShortcutBindingItem item)
+    {
+        foreach (KeyboardBindingItem binding in KeyboardBindings)
+        {
+            binding.IsCapturing = false;
+        }
+
+        foreach (ChihiroBindingItem binding in ChihiroSystemBindings
+                     .Concat(ChihiroDrivingBindings)
+                     .Concat(ChihiroGunBindings)
+                     .Concat(ChihiroPlayer2Bindings)
+                     .Concat(ChihiroGundamBindings))
+        {
+            binding.IsCapturing = false;
+        }
+
+        foreach (ShortcutBindingItem binding in ShortcutBindings)
+        {
+            binding.IsCapturing = ReferenceEquals(binding, item);
+        }
+
+        ShortcutStatusText = "Press a key for " + item.ActionName + ". Esc cancels.";
+        OnPropertyChanged(nameof(CapturingShortcut));
+        OnPropertyChanged(nameof(IsCapturingKey));
+    }
+
+    private void ResetShortcut(ShortcutBindingItem item)
+    {
+        _shortcutDraft.Reset(item.Action);
+        RefreshShortcutKeys();
+        ShortcutStatusText = item.ActionName + " reset to " + item.KeysDisplay + ".";
+    }
+
+    /// <summary>Public command: restores every shell shortcut to its default.</summary>
+    [RelayCommand]
+    private void ResetAllShortcuts()
+    {
+        _shortcutDraft.ResetAll();
+        foreach (ShortcutBindingItem item in ShortcutBindings)
+        {
+            item.IsCapturing = false;
+        }
+
+        RefreshShortcutKeys();
+        ShortcutStatusText = "All shortcuts reset to defaults.";
+    }
+
+    private void ClearShortcutCapture()
+    {
+        foreach (ShortcutBindingItem binding in ShortcutBindings)
+        {
+            binding.IsCapturing = false;
+        }
+    }
+
     private void BeginChihiroCapture(ChihiroBindingItem item)
     {
+        ClearShortcutCapture();
         foreach (KeyboardBindingItem binding in KeyboardBindings)
         {
             binding.IsCapturing = false;
@@ -2734,6 +2998,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     private void BeginCapture(KeyboardBindingItem item)
     {
+        ClearShortcutCapture();
         foreach (KeyboardBindingItem binding in KeyboardBindings)
         {
             binding.IsCapturing = false;
@@ -2761,6 +3026,39 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <returns>True when the key was consumed by the capture.</returns>
     public bool CaptureKey(Key key, PhysicalKey physicalKey)
     {
+        ShortcutBindingItem? shortcut = CapturingShortcut;
+        if (shortcut is not null)
+        {
+            if (key == Key.Escape)
+            {
+                shortcut.IsCapturing = false;
+                ShortcutStatusText = "Shortcut unchanged.";
+            }
+            else
+            {
+                string captured = KeyboardKeys.Format(key);
+                if (_shortcutDraft.TrySetKey(shortcut.Action, captured, out ShortcutAction? conflict))
+                {
+                    RefreshShortcutKeys();
+                    shortcut.IsCapturing = false;
+                    ShortcutStatusText = shortcut.ActionName + " set to " + captured + ".";
+                }
+                else if (conflict is { } other)
+                {
+                    ShortcutStatusText = captured + " is already used by "
+                        + ShortcutDisplayName(other) + ". Choose another key or reset that row.";
+                }
+                else
+                {
+                    ShortcutStatusText = "That key cannot be used for a shortcut.";
+                }
+            }
+
+            OnPropertyChanged(nameof(CapturingShortcut));
+            OnPropertyChanged(nameof(IsCapturingKey));
+            return true;
+        }
+
         ChihiroBindingItem? cabinet = CapturingChihiroBinding;
         if (cabinet is not null)
         {
@@ -3478,5 +3776,15 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         MainWindowViewModel.PreviewAccent(value.Key);
+    }
+
+    partial void OnSelectedThemeChanged(KeyedOption? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        ThemeService.Apply(value.Key, SelectedAccent?.Key ?? Shell.Config.Accent);
     }
 }

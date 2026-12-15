@@ -75,6 +75,12 @@ typedef enum XGridEventCode {
     XGRID_EVENT_CODE_MEDIA_PROGRESS = 13,
     /** A media worker request exceeded its timeout. */
     XGRID_EVENT_CODE_MEDIA_TIMEOUT = 14,
+    /** The core game window gained (value 1) or lost (value 0) focus. */
+    XGRID_EVENT_CODE_HOST_FOCUS = 15,
+    /** The core game window was minimized (value 1) or restored (value 0). */
+    XGRID_EVENT_CODE_HOST_MINIMIZE = 16,
+    /** A shell shortcut was pressed in the game window (value is the action). */
+    XGRID_EVENT_CODE_HOST_SHORTCUT = 17,
     XGRID_EVENT_CODE__COUNT
 } XGridEventCode;
 

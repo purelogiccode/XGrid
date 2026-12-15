@@ -171,6 +171,57 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the developer-only debugger options.</summary>
     public DeveloperSettings Developer { get; set; } = new();
 
+    /// <summary>Gets or sets the configurable shell shortcut map.</summary>
+    public ShortcutSettings Shortcuts { get; set; } = new();
+
+    /// <summary>Theme key for the dark palette.</summary>
+    public const string ThemeDark = "dark";
+
+    /// <summary>Theme key for the light palette.</summary>
+    public const string ThemeLight = "light";
+
+    /// <summary>Theme key that follows the host theme.</summary>
+    public const string ThemeSystem = "system";
+
+    /// <summary>The smallest supported shell UI scale percentage.</summary>
+    public const int MinUiScalePercent = 75;
+
+    /// <summary>The largest supported shell UI scale percentage.</summary>
+    public const int MaxUiScalePercent = 150;
+
+    /// <summary>Gets or sets the shell theme key (<c>dark</c>, <c>light</c> or <c>system</c>).</summary>
+    public string Theme { get; set; } = ThemeDark;
+
+    /// <summary>Gets or sets the shell UI scale percentage (75 to 150; 100 is default).</summary>
+    public int UiScalePercent { get; set; } = 100;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a minimized shell or game window
+    /// automatically pauses a running console.
+    /// </summary>
+    public bool PauseWhenMinimized { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a running console pauses when
+    /// neither the shell nor the game window has focus.
+    /// </summary>
+    public bool PauseWhenUnfocused { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the shell keeps a tray icon.</summary>
+    public bool EnableTrayIcon { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether minimizing hides the shell to the tray.</summary>
+    public bool MinimizeToTray { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether closing the shell hides it to the tray.</summary>
+    public bool CloseToTray { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether XGrid publishes its running title
+    /// to local Discord Rich Presence. Off by default; no paths are sent.
+    /// </summary>
+    public bool DiscordRichPresence { get; set; }
+
     /// <summary>Gets or sets the accent palette key.</summary>
     public string Accent { get; set; } = "Blue";
 
@@ -396,6 +447,15 @@ public sealed class EmulatorSettings
             AutoSaveStateIntervalMinutes = AutoSaveStateIntervalMinutes,
             Filter = Filter,
             ApplyPatches = ApplyPatches,
+            Theme = Theme,
+            UiScalePercent = UiScalePercent,
+            PauseWhenMinimized = PauseWhenMinimized,
+            PauseWhenUnfocused = PauseWhenUnfocused,
+            EnableTrayIcon = EnableTrayIcon,
+            MinimizeToTray = MinimizeToTray,
+            CloseToTray = CloseToTray,
+            DiscordRichPresence = DiscordRichPresence,
+            Shortcuts = NullSafe.Value(Shortcuts, new ShortcutSettings()).Clone(),
             MemoryCards = NormalizeMemoryCards(MemoryCards),
             Input = NullSafe.Value(Input, new InputSettings()).Clone(),
             Graphics = NullSafe.Value(Graphics, new GraphicsSettings()).Clone(),
@@ -497,6 +557,10 @@ public sealed class EmulatorSettings
         Netplay.Normalize();
         Developer = NullSafe.Value(Developer, new DeveloperSettings());
         Developer.Normalize();
+        Shortcuts = NullSafe.Value(Shortcuts, new ShortcutSettings());
+        Shortcuts.Normalize();
+        Theme = NormalizeTheme(Theme);
+        UiScalePercent = Math.Clamp(UiScalePercent, MinUiScalePercent, MaxUiScalePercent);
         if (string.IsNullOrWhiteSpace(Accent))
         {
             Accent = "Blue";
@@ -654,6 +718,12 @@ public sealed class EmulatorSettings
     /// <summary>Returns true when the required firmware image is present on disk.</summary>
     [JsonIgnore]
     public bool IsBiosReady => !string.IsNullOrWhiteSpace(BiosPath) && File.Exists(BiosPath);
+
+    private static string NormalizeTheme(string? theme)
+    {
+        string value = NullSafe.Text(theme).Trim().ToLowerInvariant();
+        return value is ThemeLight or ThemeSystem ? value : ThemeDark;
+    }
 
     private static string[] NormalizeMemoryCards(string[]? cards)
     {

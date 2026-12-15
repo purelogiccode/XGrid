@@ -14,6 +14,7 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource XgBackgroundBrush}">
 
+  <LayoutTransformControl x:Name="RootScale">
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
 
     <!-- ===================== Menu bar ===================== -->
@@ -44,16 +45,16 @@
         <MenuItem Header="Exit" Click="OnMenuExit" ToolTip.Tip="Close XGrid." />
       </MenuItem>
       <MenuItem Header="Emulation" ToolTip.Tip="Start, stop, pause and save states.">
-        <MenuItem Header="Power On / Off" InputGesture="F5" Click="OnMenuPower"
+        <MenuItem x:Name="PowerMenuItem" Header="Power On / Off" InputGesture="F5" Click="OnMenuPower"
                   ToolTip.Tip="Power the console on or off (F5). Power on boots the dashboard." />
         <MenuItem Header="Stop" Click="OnMenuStop"
                   ToolTip.Tip="Stop the running console and return to the game list" />
         <MenuItem Header="Network Play..." Click="OnMenuNetplay"
                   ToolTip.Tip="Host or join an Xbox System Link or Chihiro cabinet-link room over the internet" />
-        <MenuItem Header="{Binding PauseButtonText}" InputGesture="P"
+        <MenuItem x:Name="PauseMenuItem" Header="{Binding PauseButtonText}" InputGesture="P"
                   Command="{Binding TogglePauseCommand}"
                   ToolTip.Tip="Freeze the running machine and resume it where it stopped." />
-        <MenuItem Header="Step One Frame" InputGesture="F10"
+        <MenuItem x:Name="StepFrameMenuItem" Header="Step One Frame" InputGesture="F10"
                   Command="{Binding StepFrameCommand}"
                   ToolTip.Tip="Advance a paused machine by one frame." />
         <Separator />
@@ -66,7 +67,7 @@
         <Separator />
         <MenuItem Header="Save State" IsEnabled="{Binding HasSaveStates}"
                   ToolTip.Tip="Write the running machine to a snapshot slot.">
-          <MenuItem Header="{Binding QuickSaveHeader}" InputGesture="F6"
+          <MenuItem x:Name="QuickSaveMenuItem" Header="{Binding QuickSaveHeader}" InputGesture="F6"
                     Command="{Binding QuickSaveCommand}"
                     ToolTip.Tip="Save the running machine to the quick-save slot (F6)" />
           <Separator />
@@ -81,7 +82,7 @@
         </MenuItem>
         <MenuItem Header="Load State" IsEnabled="{Binding HasSaveStates}"
                   ToolTip.Tip="Restore the machine from a slot and keep running.">
-          <MenuItem Header="{Binding QuickLoadHeader}" InputGesture="F7"
+          <MenuItem x:Name="QuickLoadMenuItem" Header="{Binding QuickLoadHeader}" InputGesture="F7"
                     Command="{Binding QuickLoadCommand}"
                     ToolTip.Tip="Load the quick-save slot and keep running (F7)" />
           <Separator />
@@ -106,7 +107,7 @@
                     ToolTip.Tip="Delete saved state in slot 4" />
         </MenuItem>
         <Separator />
-        <MenuItem Header="Fullscreen" InputGesture="F11" Click="OnMenuFullscreen"
+        <MenuItem x:Name="EmulationFullscreenMenuItem" Header="Fullscreen" InputGesture="F11" Click="OnMenuFullscreen"
                   ToolTip.Tip="Toggle fullscreen (F11)" />
       </MenuItem>
       <MenuItem Header="View" ToolTip.Tip="Switch pages, the log dock and the layout.">
@@ -140,10 +141,10 @@
                   Command="{Binding OpenScreenshotsFolderCommand}"
                   ToolTip.Tip="Show the folder that holds F8 captures" />
         <Separator />
-        <MenuItem Header="Save Screenshot" InputGesture="F8" Click="OnMenuScreenshot"
+        <MenuItem x:Name="ScreenshotMenuItem" Header="Save Screenshot" InputGesture="F8" Click="OnMenuScreenshot"
                   ToolTip.Tip="Write the current frame to the screenshots folder as a PNG." />
         <Separator />
-        <MenuItem Header="{Binding RecordingMenuText}"
+        <MenuItem x:Name="RecordingMenuItem" Header="{Binding RecordingMenuText}"
                   InputGesture="F9"
                   Command="{Binding ToggleRecordingCommand}"
                   ToolTip.Tip="{Binding RecordingHint}" />
@@ -155,7 +156,7 @@
         <MenuItem Header="Diagnostics Overlay" ToggleType="CheckBox" IsChecked="{Binding ShowDiagnosticOverlay, Mode=TwoWay}"
                   ToolTip.Tip="Show the core-drawn diagnostics overlay" />
         <Separator />
-        <MenuItem Header="Fullscreen" InputGesture="F11" Click="OnMenuFullscreen"
+        <MenuItem x:Name="ViewFullscreenMenuItem" Header="Fullscreen" InputGesture="F11" Click="OnMenuFullscreen"
                   ToolTip.Tip="Toggle fullscreen (F11)" />
       </MenuItem>
       <MenuItem Header="Help" ToolTip.Tip="About this build and the emulation core.">
@@ -439,4 +440,5 @@
     </Border>
 
   </Grid>
+  </LayoutTransformControl>
 </Window>

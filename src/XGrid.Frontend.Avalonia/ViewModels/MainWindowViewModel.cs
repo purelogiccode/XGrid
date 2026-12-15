@@ -99,6 +99,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
         new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
     private readonly HostLoadSampler _hostLoadSampler = new();
+    private readonly AutoPauseController _autoPause = new();
+    private readonly DiscordPresence _discord = new();
+    private TrayIconController? _tray;
+    private bool _shellFocused = true;
+    private bool _shellMinimized;
+    private bool _gameFocused;
+    private bool _gameMinimized;
+    private bool _forceQuit;
+    private DateTimeOffset _sessionStartedUtc = DateTimeOffset.UtcNow;
     private int _hostLoadTicks;
     private string _activeCorePath = string.Empty;
     private string _activeCoreVersion = string.Empty;
@@ -792,8 +801,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _window = window;
         Dialogs.Window = window;
         window.Closing += OnWindowClosing;
+        _tray = new TrayIconController(
+            ShowFromTray,
+            () => TogglePauseCommand.Execute(null),
+            () => StopSessionCommand.Execute(null),
+            QuitFromTray);
+        ApplyTrayIcon();
 
-        AccentService.Apply(AccentPalette.Find(Config.Accent));
+        ThemeService.Apply(Config.Theme, Config.Accent);
         Settings.LoadFrom(Config);
         RefreshCoreCapabilities();
         AddLog(LogLevel.Info, "XGrid frontend ready - " + RuntimeInformation.FrameworkDescription);
@@ -1062,6 +1077,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Library.Dispose();
         Screenshots.Dispose();
         _hostLoadSampler.Dispose();
+        _discord.Dispose();
+        _tray?.Dispose();
+        _tray = null;
         foreach (IHostPadReader? reader in _gamepads)
         {
             reader?.Dispose();
@@ -1501,7 +1519,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _settingsStore.Save(Config);
             Settings.LoadFrom(Config);
-            AccentService.Apply(AccentPalette.Find(Config.Accent));
+            ThemeService.Apply(Config.Theme, Config.Accent);
+            _autoPause.Reset();
+            ApplyTrayIcon();
             if (!string.Equals(previousLanguage, Config.Language, StringComparison.OrdinalIgnoreCase))
             {
                 App.ApplyLocale(Config.Language);
@@ -1564,6 +1584,222 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public static void PreviewAccent(string key)
     {
         AccentService.Apply(AccentPalette.Find(key));
+    }
+
+    /// <summary>Gets the current configurable shortcut map.</summary>
+    public ShortcutSettings ShortcutMap => Config.Shortcuts;
+
+    /// <summary>Gets the current shell UI scale percentage.</summary>
+    public int UiScalePercent => Config.UiScalePercent;
+
+    /// <summary>Finds the shell shortcut action bound to a key.</summary>
+    /// <param name="key">Pressed key.</param>
+    /// <param name="action">Receives the matching action.</param>
+    /// <returns>True when a shell shortcut uses the key.</returns>
+    public bool TryMatchShortcut(Key key, out ShortcutAction action)
+    {
+        return Config.Shortcuts.TryMatch(key, out action);
+    }
+
+    /// <summary>Returns true when a shortcut action is bound to a key.</summary>
+    /// <param name="action">Shortcut action.</param>
+    /// <param name="key">Pressed key.</param>
+    /// <returns>True when the action uses the key.</returns>
+    public bool IsShortcutFor(ShortcutAction action, Key key)
+    {
+        return Config.Shortcuts.Matches(action, key);
+    }
+
+    /// <summary>Runs one shell shortcut action.</summary>
+    /// <param name="action">Action to execute.</param>
+    public void ExecuteShortcut(ShortcutAction action)
+    {
+        switch (action)
+        {
+            case ShortcutAction.PowerToggle:
+                TogglePowerCommand.Execute(null);
+                break;
+            case ShortcutAction.PauseToggle:
+                TogglePauseCommand.Execute(null);
+                break;
+            case ShortcutAction.StepFrame:
+                StepFrameCommand.Execute(null);
+                break;
+            case ShortcutAction.QuickSave:
+                QuickSaveCommand.Execute(null);
+                break;
+            case ShortcutAction.QuickLoad:
+                QuickLoadCommand.Execute(null);
+                break;
+            case ShortcutAction.SaveScreenshot:
+                SaveScreenshotCommand.Execute(null);
+                break;
+            case ShortcutAction.ToggleRecording:
+                ToggleRecordingCommand.Execute(null);
+                break;
+            case ShortcutAction.ToggleFullscreen:
+                _ = TryToggleGameFullscreen();
+                break;
+            case ShortcutAction.ToggleFastForward:
+                ToggleFastForward();
+                break;
+        }
+    }
+
+    /// <summary>Updates the shell window's focus state for automatic pause.</summary>
+    /// <param name="focused">True when the shell window is active.</param>
+    public void SetShellFocused(bool focused)
+    {
+        _shellFocused = focused;
+        EvaluateAutoPause();
+    }
+
+    /// <summary>Updates the shell window's minimized state for automatic pause.</summary>
+    /// <param name="minimized">True when the shell window is minimized.</param>
+    public void SetShellMinimized(bool minimized)
+    {
+        _shellMinimized = minimized;
+        EvaluateAutoPause();
+    }
+
+    /// <summary>Hides the shell window to the tray when minimize-to-tray is enabled.</summary>
+    public void NotifyShellMinimized()
+    {
+        if (_window is not null
+            && _tray?.IsActive == true
+            && TrayPolicy.ShouldHideOnMinimize(Config, trayActive: true))
+        {
+            _window.Hide();
+        }
+    }
+
+    /// <summary>Updates the core game window's focus state.</summary>
+    /// <param name="focused">True when the game window has focus.</param>
+    public void SetGameFocused(bool focused)
+    {
+        _gameFocused = focused;
+        EvaluateAutoPause();
+    }
+
+    /// <summary>Updates the core game window's minimized state.</summary>
+    /// <param name="minimized">True when the game window is minimized.</param>
+    public void SetGameMinimized(bool minimized)
+    {
+        _gameMinimized = minimized;
+        EvaluateAutoPause();
+    }
+
+    /// <summary>Shows the shell from the tray, restoring and focusing it.</summary>
+    public void ShowFromTray()
+    {
+        if (_window is not { } window)
+        {
+            return;
+        }
+
+        window.Show();
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Activate();
+        _ = WindowActivation.BringToForeground(window);
+        SetShellMinimized(false);
+    }
+
+    private void ApplyTrayIcon()
+    {
+        _tray?.Apply(Config, IsRunning, IsPaused);
+    }
+
+    /// <summary>Exits XGrid even when the tray's close-to-tray option is enabled.</summary>
+    public void RequestQuit()
+    {
+        _forceQuit = true;
+        _tray?.Dispose();
+        _tray = null;
+        _window?.Close();
+    }
+
+    private void QuitFromTray()
+    {
+        RequestQuit();
+    }
+
+    private void EvaluateAutoPause()
+    {
+        if (!IsRunning || IsPaused || _playback is not { IsSupported: true } playback)
+        {
+            _ = _autoPause.Observe(
+                new FocusSnapshot(_shellFocused, _shellMinimized, _gameFocused, _gameMinimized),
+                Config,
+                IsRunning,
+                IsPaused,
+                Environment.TickCount64);
+            return;
+        }
+
+        AutoPauseReason reason = _autoPause.Observe(
+            new FocusSnapshot(_shellFocused, _shellMinimized, _gameFocused, _gameMinimized),
+            Config,
+            IsRunning,
+            IsPaused,
+            Environment.TickCount64);
+        if (reason == AutoPauseReason.None)
+        {
+            return;
+        }
+
+        if (!playback.SetPaused(true, out string problem))
+        {
+            AddLog(LogLevel.Info, "Automatic pause was refused: " + problem, reportBug: false);
+            return;
+        }
+
+        string detail = reason == AutoPauseReason.Minimized
+            ? "the window was minimized"
+            : "neither window has focus";
+        ApplyPausedState(isPaused: true, "Emulator paused automatically because " + detail + ".");
+    }
+
+    private bool _discordLastEnabled;
+    private bool _discordLastRunning;
+    private bool _discordLastPaused;
+    private uint _discordLastTitleId;
+    private string? _discordLastTitle;
+    private DateTimeOffset _discordLastStarted;
+    private long _discordLastUpdateMs;
+
+    private void PollDiscordPresence()
+    {
+        bool enabled = Config.DiscordRichPresence;
+        string title = CurrentGame?.Title ?? "Xbox Dashboard";
+        uint titleId = CurrentTitleId;
+        long now = Environment.TickCount64;
+        bool unchanged = enabled == _discordLastEnabled
+                         && IsRunning == _discordLastRunning
+                         && IsPaused == _discordLastPaused
+                         && titleId == _discordLastTitleId
+                         && string.Equals(title, _discordLastTitle, StringComparison.Ordinal)
+                         && _sessionStartedUtc == _discordLastStarted;
+        bool retryDue = enabled && IsRunning && now - _discordLastUpdateMs >= 20_000;
+        if (unchanged && !retryDue)
+        {
+            return;
+        }
+
+        _discordLastEnabled = enabled;
+        _discordLastRunning = IsRunning;
+        _discordLastPaused = IsPaused;
+        _discordLastTitleId = titleId;
+        _discordLastTitle = title;
+        _discordLastStarted = _sessionStartedUtc;
+        _discordLastUpdateMs = now;
+        DiscordActivity? activity = IsRunning
+            ? new DiscordActivity(title, titleId, IsPaused, _sessionStartedUtc)
+            : null;
+        _discord.Update(enabled, IsRunning, activity);
     }
 
     private void RememberRecentGame(GameEntry game)
@@ -2035,6 +2271,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _statisticsSubscribed = _core.TrySubscribeStatistics(100);
         _statisticsSubscribeTicks = 0;
+        _sessionStartedUtc = DateTimeOffset.UtcNow;
+        // Assume the freshly opened game window takes focus until the core
+        // reports otherwise; this keeps a core without focus events from
+        // auto-pausing when the shell hands focus to it.
+        _gameFocused = true;
+        _gameMinimized = false;
+        _autoPause.Reset();
 
         _activeCorePath = launch.CorePath;
         CoreCapabilities? capabilities = CoreCapabilities.Read(launch.CorePath);
@@ -2111,9 +2354,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        ApplyPausedState(
+            playback.IsPaused,
+            playback.IsPaused ? "Emulator paused." : "Emulator resumed.");
+    }
+
+    private void ApplyPausedState(bool isPaused, string logMessage)
+    {
         // Pausing while Space is held must return the core to real time; the
         // key handler releases the flag separately.
-        if (playback.IsPaused && IsFastForward)
+        if (isPaused && IsFastForward && _playback is { } playback)
         {
             if (playback.TrySetSpeed(1, out string speedProblem))
             {
@@ -2125,10 +2375,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        IsPaused = playback.IsPaused;
+        IsPaused = isPaused;
         StatusText = IsPaused ? "Paused" : "Running";
         StatusDetail = (CurrentGame?.Title ?? "Xbox dashboard") + (IsPaused ? " - paused" : string.Empty);
-        AddLog(LogLevel.Info, IsPaused ? "Emulator paused." : "Emulator resumed.");
+        AddLog(LogLevel.Info, logMessage);
         if (IsPaused)
         {
             _sessionAutoSave?.RequestPauseSave();
@@ -4732,6 +4982,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         StepFrameCommand.NotifyCanExecuteChanged();
         ToggleFastForwardCommand.NotifyCanExecuteChanged();
         EjectDiscCommand.NotifyCanExecuteChanged();
+        _tray?.Update(IsRunning, IsPaused);
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -4749,6 +5000,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TogglePauseCommand.NotifyCanExecuteChanged();
         StepFrameCommand.NotifyCanExecuteChanged();
         ToggleFastForwardCommand.NotifyCanExecuteChanged();
+        _tray?.Update(IsRunning, IsPaused);
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -4892,6 +5144,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (coreEvent.Code == CoreEventCode.HostFocus)
+            {
+                SetGameFocused(coreEvent.Value != 0);
+                return;
+            }
+
+            if (coreEvent.Code == CoreEventCode.HostMinimize)
+            {
+                SetGameMinimized(coreEvent.Value != 0);
+                return;
+            }
+
+            if (coreEvent.Code == CoreEventCode.HostShortcut)
+            {
+                ExecuteHostShortcut(coreEvent.Value);
+                return;
+            }
+
             if (coreEvent.Code == CoreEventCode.StatsTick)
             {
                 PollCoreStatistics();
@@ -4960,6 +5230,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ShowToast(coreEvent.Message);
             }
         });
+    }
+
+    private void ExecuteHostShortcut(int value)
+    {
+        ShortcutAction? action = value switch
+        {
+            CoreHostShortcut.QuickSave => ShortcutAction.QuickSave,
+            CoreHostShortcut.QuickLoad => ShortcutAction.QuickLoad,
+            CoreHostShortcut.ToggleRecording => ShortcutAction.ToggleRecording,
+            CoreHostShortcut.PauseToggle => ShortcutAction.PauseToggle,
+            CoreHostShortcut.StepFrame => ShortcutAction.StepFrame,
+            _ => null,
+        };
+        if (action is { } resolved)
+        {
+            ExecuteShortcut(resolved);
+        }
     }
 
     private void ApplyNetplaySettings(NetplayLaunchSetup setup)
@@ -5054,6 +5341,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _playback = null;
             IsPaused = false;
             _discs = null;
+            _gameFocused = false;
+            _gameMinimized = false;
+            _autoPause.Reset();
             SetPlaylistContext(null, 0);
             OnPropertyChanged(nameof(HasSaveStates));
             OnPropertyChanged(nameof(HasPlayback));
@@ -5265,6 +5555,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollDiscChange();
         PollRecording();
         PollInputRecording();
+        PollDiscordPresence();
+        EvaluateAutoPause();
         PollCoreDiagnostics();
         SyncFastForwardFromCore();
         string? status = _netplay?.StatusText ?? _chihiroLink?.StatusText;
@@ -6158,6 +6450,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(OverlayDetail));
         OnPropertyChanged(nameof(OverlayUpdateMilliseconds));
         OnPropertyChanged(nameof(OverlayMargin));
+        OnPropertyChanged(nameof(ShortcutMap));
+        OnPropertyChanged(nameof(UiScalePercent));
         StopSessionCommand.NotifyCanExecuteChanged();
     }
 
@@ -6175,6 +6469,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (!_forceQuit && _tray?.IsActive == true
+            && TrayPolicy.DecideClose(Config, trayActive: true, forceQuit: false) == TrayCloseDecision.HideToTray)
+        {
+            e.Cancel = true;
+            _window?.Hide();
+            return;
+        }
+
         // The core destroys its own GL window on its thread. That thread sends
         // window messages to the shell's UI thread, so blocking here to wait
         // for the core would deadlock until the stop timeout. Let the window

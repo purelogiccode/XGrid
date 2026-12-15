@@ -11,6 +11,9 @@ control to read what it does.
 
 ## Keyboard
 
+Shell shortcuts are configurable in **Settings → Shortcuts** (capture, conflict
+detection, reset); menus show the saved gesture. Defaults:
+
 | Key | Action |
 | --- | --- |
 | `F5` | Power on/off |
@@ -42,10 +45,14 @@ control to read what it does.
 
 ## Visual
 
-- Six accent palettes under **Settings → Appearance**.
-- Dark theme with high-contrast body text.
+- **Settings → Appearance** offers Dark, Light and System themes, a 75%-150% UI
+  scale for the main shell window and six accent palettes.
+- Both palettes keep body, secondary and muted text at or above 4.5:1 contrast;
+  focus rings use the active accent on buttons, lists, check boxes and toggles.
+- **Settings → Integrations** adds optional tray controls and opt-in Discord
+  Rich Presence; the tray menu is fully labelled for keyboard-free use.
 - Monospace Activity/log lines; both are selectable and copyable.
-- The display scale follows the desktop scale factor.
+- The display scale follows the desktop scale factor and the UI scale option.
 
 ## Screen readers
 
@@ -58,7 +65,8 @@ shell controls rather than individual game elements.
 
 - Game frames are not announced.
 - Update/donation dialogs do not resize with large text settings.
-- High-contrast themes are not separately tested; the dark theme is the baseline.
+- High-contrast themes are not separately tested; the dark, light and system
+  themes are the supported baseline.
 - Chihiro gun games use a pointer for player 1.
 
 Report accessibility issues with the window, control, platform, display scale and

@@ -12,6 +12,7 @@ include third-party analytics SDKs.
 | Update check | Once per day at launch | Signed manifest on GitHub releases | `XGRID_DISABLE_UPDATE_CHECK=1` |
 | Update download | Automatically after a check, or when you choose **Download update** | GitHub release assets | Settings → Updates → automatic download |
 | Network-play room | Only when hosting/joining | Lobby and UDP relay | Do not use Network Play |
+| Discord Rich Presence | While a game runs, when enabled | Local Discord client IPC | Settings → Integrations → Enable Discord Rich Presence (off by default) |
 | Logs/settings | Local | Data folder | Delete or change level |
 | Play history | When a session ends | Local `play-history.json` | Clear the page or delete the file |
 
@@ -31,6 +32,14 @@ include third-party analytics SDKs.
   frames or the Chihiro cabinet-link TCP stream and does not inspect game data.
 - **Covers:** matching runs locally. The catalog host receives the catalog and
   image requests, not your library contents.
+- **Discord Rich Presence:** opt-in and off by default. Talks only to the local
+  Discord client IPC endpoint and sends the display title, title ID, elapsed
+  time and pause state, process id and nonce; never paths, settings or guest
+  data. Disabling clears the activity. `XGRID_DISCORD_CLIENT_ID` can override
+  the Discord application id.
+- **Local integrations:** the tray icon is local. A Steam shortcut writes only
+  `shortcuts.vdf`, keeps a `.bak` backup, refuses while Steam is running and
+  never modifies the game image.
 - **Logs:** 14 daily files under the local application-data folder. Delete them
   at any time.
 

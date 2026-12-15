@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 
 namespace XGrid.Frontend.Avalonia.Services;
@@ -67,30 +68,50 @@ public sealed class AccentPalette(string key, string label, Color color)
 /// <summary>Applies the selected accent palette to application resources at runtime.</summary>
 public static class AccentService
 {
+    private static string _lastKey = "Blue";
+
     /// <summary>Applies a palette to the current Avalonia application.</summary>
     public static void Apply(AccentPalette palette)
     {
         ArgumentNullException.ThrowIfNull(palette);
+        _lastKey = palette.Key;
         if (Application.Current is not { } application)
         {
             return;
         }
 
-        Color color = palette.Color;
-        application.Resources["XgAccentColor"] = color;
-        application.Resources["XgAccentBrush"] = new SolidColorBrush(color);
-        application.Resources["XgAccentHoverBrush"] = new SolidColorBrush(palette.Hover);
-        application.Resources["XgAccentPressedBrush"] = new SolidColorBrush(Mix(color, Colors.Black, 0.28));
-        application.Resources["XgAccentSoftBrush"] = new SolidColorBrush(palette.Soft);
-        application.Resources["XgAccentTextBrush"] = new SolidColorBrush(Mix(color, Colors.Black, 0.78));
+        ApplyResources(application.Resources, palette);
+    }
 
-        application.Resources["SystemAccentColor"] = color;
-        application.Resources["SystemAccentColorLight1"] = Mix(color, Colors.White, 0.12);
-        application.Resources["SystemAccentColorLight2"] = Mix(color, Colors.White, 0.24);
-        application.Resources["SystemAccentColorLight3"] = Mix(color, Colors.White, 0.36);
-        application.Resources["SystemAccentColorDark1"] = Mix(color, Colors.Black, 0.12);
-        application.Resources["SystemAccentColorDark2"] = Mix(color, Colors.Black, 0.24);
-        application.Resources["SystemAccentColorDark3"] = Mix(color, Colors.Black, 0.36);
+    /// <summary>Re-applies the last accent palette after a theme resource swap.</summary>
+    public static void Reapply()
+    {
+        Apply(AccentPalette.Find(_lastKey));
+    }
+
+    /// <summary>Writes one accent palette into a resource dictionary.</summary>
+    /// <param name="resources">Target resource dictionary.</param>
+    /// <param name="palette">Palette to apply.</param>
+    public static void ApplyResources(IResourceDictionary resources, AccentPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(palette);
+        Color color = palette.Color;
+        resources["XgAccentColor"] = color;
+        resources["XgAccentBrush"] = new SolidColorBrush(color);
+        resources["XgAccentHoverBrush"] = new SolidColorBrush(palette.Hover);
+        resources["XgAccentPressedBrush"] = new SolidColorBrush(Mix(color, Colors.Black, 0.28));
+        resources["XgAccentSoftBrush"] = new SolidColorBrush(palette.Soft);
+        resources["XgAccentTextBrush"] = new SolidColorBrush(Mix(color, Colors.Black, 0.78));
+        resources["TextControlBorderBrushFocused"] = resources["XgAccentBrush"];
+
+        resources["SystemAccentColor"] = color;
+        resources["SystemAccentColorLight1"] = Mix(color, Colors.White, 0.12);
+        resources["SystemAccentColorLight2"] = Mix(color, Colors.White, 0.24);
+        resources["SystemAccentColorLight3"] = Mix(color, Colors.White, 0.36);
+        resources["SystemAccentColorDark1"] = Mix(color, Colors.Black, 0.12);
+        resources["SystemAccentColorDark2"] = Mix(color, Colors.Black, 0.24);
+        resources["SystemAccentColorDark3"] = Mix(color, Colors.Black, 0.36);
     }
 
     private static Color Mix(Color from, Color to, double amount)

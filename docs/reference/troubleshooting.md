@@ -63,6 +63,17 @@ other binary dump contents. The dump stays local; attach it manually only after
 checking that it does not contain guest memory you want to keep private.
 `pwsh -File scripts/crash-report-check.ps1` proves the path works on a build.
 
+## Comfort and integration problems
+
+| Symptom | Cause | Action |
+| --- | --- | --- |
+| The game pauses when I switch windows | **Pause when unfocused** or **Pause when minimized** is enabled under **Settings → System → Session**. | Turn the option off or resume from the shell, game window or tray. |
+| XGrid disappeared when I clicked close | **Close to tray** is enabled with the tray icon. | Restore from the tray icon (**Show XGrid**) or disable the tray options under **Settings → Integrations**. |
+| A shortcut does nothing or triggers the wrong action | The shortcut map was changed or the game window has focus. | Check **Settings → Shortcuts**, resolve any highlighted conflict and reset the row. The game window forwards F6, F7, F9, P and F10 to the shell; F8, F11, Space, Alt+Enter and Esc stay core-side. |
+| Discord shows no XGrid activity | Discord Rich Presence is off, Discord is not running, or the local IPC endpoint is unavailable. | Enable **Settings → Integrations → Enable Discord Rich Presence**, start Discord, and set `XGRID_DISCORD_CLIENT_ID` if a custom Discord application id is required. |
+| **Create Steam shortcut** refuses | Steam is running, or its `shortcuts.vdf` folder was not found or is unreadable. | Close Steam, or use the copy-ready launch command shown in the fallback dialog with Steam's **Add a Non-Steam Game** setup. A backup is kept as `shortcuts.vdf.bak`. |
+| Shell text is too small or the light theme is hard to read | Theme and UI scale are under **Settings → Appearance**. | Choose Dark, Light or System, pick 75%-150% UI scale and save; the console picture is unchanged. |
+
 ## Display problems
 
 | Symptom | Likely cause | Action |

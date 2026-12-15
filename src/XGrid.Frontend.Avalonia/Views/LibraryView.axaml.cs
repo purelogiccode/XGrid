@@ -277,6 +277,7 @@ public partial class LibraryView : UserControl
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Create desktop shortcut", viewModel.CreateDesktopShortcutCommand));
         menu.Items.Add(Item("Create Start-menu shortcut", viewModel.CreateStartMenuShortcutCommand));
+        menu.Items.Add(Item("Create Steam shortcut", viewModel.CreateSteamShortcutCommand));
 
         menu.Open(list);
     }

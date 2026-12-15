@@ -2,6 +2,11 @@
 
 ## Application
 
+The nine shell actions below are configurable in **Settings → Shortcuts**:
+click a row, press the new key (Esc cancels) and save. Conflicts are refused
+with the owning action named, each row can be reset and **Reset all shortcuts**
+restores these defaults. Menus show the configured gesture.
+
 | Shortcut | Action |
 | --- | --- |
 | `F5` | Power on / off |
@@ -19,10 +24,17 @@
 | `Ctrl+E` | Eject the inserted disc |
 | `Ctrl+S` | Save settings (Settings page only) |
 
+The game window forwards `F6`, `F7`, `F9`, `P` and `F10` to the shell through a
+core event, so quick save/load, recording, pause and frame step work while the
+game window has focus. Remapping a shortcut changes the shell window and menu
+gesture; those five default keys still work in the game window. `F8`, `F11`,
+`Space`, `Alt+Enter` and `Esc` remain core-side keys in the game window.
+
 `P`, `F10`, `F6`, `F7`, `Space`, fullscreen, live disc swap, recording, input
 recording and guest memory work through the control channel. Screenshots are
 written by the core from its own picture.
-`Space` is ignored while a text field has focus, so it can still type a space.
+A shortcut is ignored while a text field has focus (except while a shortcut row
+is capturing a new key), so typing still works.
 
 The core's game window also handles `F11` and `Alt+Enter` itself when it has
 focus. `Esc` in that window is forwarded to the shell, so the same sequence
@@ -82,10 +94,11 @@ All bindings except **Space** are configurable in **Settings → Input**. See
 | --- | --- |
 | **File** | Open Disc…, Open Chihiro GD-ROM…, Choose Disc Image…, Eject Disc, Open Config Folder, Open Screenshots Folder, Open Recordings Folder, Exit |
 | **Emulation** | Power On / Off, Stop, Pause / Resume, Step One Frame, Record Input / Stop Input Recording, Replay Input / Stop Input Replay, Save State (slot submenu), Load State, Delete State, Fullscreen |
-| **View** | Library, Screenshots, Settings, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Show Log Dock, FPS Overlay, Diagnostics Overlay, Fullscreen |
+| **View** | Library, Play history, Screenshots, Save states, Patches, Settings, Memory cards, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Show Log Dock, FPS Overlay, Diagnostics Overlay, Fullscreen |
 | **Help** | About XGrid |
 
-`Ctrl+O`, `F8` and `F9` are also exposed in the File and View menus.
+`Ctrl+O`, `F8` and `F9` are also exposed in the File and View menus. Menu
+gestures follow the shortcut map saved in **Settings → Shortcuts**.
 
 ## Sega Chihiro
 

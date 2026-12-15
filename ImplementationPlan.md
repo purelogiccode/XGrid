@@ -1926,23 +1926,26 @@ changing global settings, and the effective config is explainable.
 
 #### 8.12.4 Comfort and integrations
 
-- [ ] Add **Pause when minimized** and **Pause when neither the shell nor the
+- [x] Add **Pause when minimized** and **Pause when neither the shell nor the
       game window is focused**; add a core focus event or a Windows
-      foreground-window probe for the second option.
-- [ ] Add a configurable shortcut map, Settings > Shortcuts with capture,
+      foreground-window probe for the second option. Core events 15-17 report
+      game-window focus/minimize and forwarded shell shortcuts; the shell
+      applies a one-shot 750 ms grace latch and pauses automatically with a
+      manual resume.
+- [x] Add a configurable shortcut map, Settings > Shortcuts with capture,
       conflict detection and reset, and core-window forwarding for
       `F6`/`F7`/`F9`/`P`/`F10`.
-- [ ] Add an optional tray icon with Show/Pause/Power off/Quit and
+- [x] Add an optional tray icon with Show/Pause/Power off/Quit and
       close/minimize-to-tray.
-- [ ] Add opt-in Discord Rich Presence showing title, title ID, elapsed time and
+- [x] Add opt-in Discord Rich Presence showing title, title ID, elapsed time and
       pause state; never show paths and do not add a native dependency.
-- [ ] Add an optional Steam shortcut writer with a `shortcuts.vdf` backup,
+- [x] Add an optional Steam shortcut writer with a `shortcuts.vdf` backup,
       Steam-running refusal and a manual copy-launch-command fallback.
-- [ ] Add a light/system theme and a UI scale option; audit contrast and focus
+- [x] Add a light/system theme and a UI scale option; audit contrast and focus
       rings.
-- [ ] Add tests for focus transitions, shortcut conflicts, tray lifecycle,
+- [x] Add tests for focus transitions, shortcut conflicts, tray lifecycle,
       Discord payloads and theme resource switching.
-- [ ] Update Settings, shortcuts, privacy, troubleshooting and accessibility
+- [x] Update Settings, shortcuts, privacy, troubleshooting and accessibility
       docs.
 
 **Files.** `Views/MainWindow.axaml`, `Views/MainWindow.axaml.cs`,
@@ -2036,7 +2039,7 @@ renderer.
 1. [x] 8.12.1 library management pack.
 2. [x] 8.12.2 state and patch management.
 3. [x] 8.12.3 per-game tuning.
-4. [ ] 8.12.4 comfort and integrations.
+4. [x] 8.12.4 comfort and integrations.
 5. [ ] 8.12.5 diagnostics refinements (overlay, cache panel and Activity
    filters shipped; the memory-search item waits for 8.6).
 6. [ ] 8.12.6 measured performance work.
