@@ -119,6 +119,8 @@ shader-cache panel with refresh and clear actions. See
   out-of-date swapchain; the still-scene GL/Vulkan parity gate is
   byte-identical again.
 - The shell remains usable when the SDL3 runtime is missing.
+- The macOS portable archive now bundles the core's Homebrew runtime dylibs
+  under `core/xgrid/libs`, matching the DMG and needing no Homebrew install.
 
 ### Upgrade notes
 

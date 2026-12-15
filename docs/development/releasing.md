@@ -70,6 +70,9 @@ XGrid.Cli
 core/xgrid/XGridCore
 core/xgrid/xgrid-core.json
 core/xgrid/LICENSE.txt
+
+# osx-arm64 additionally carries the bundled Homebrew runtime libraries
+core/xgrid/libs/*.dylib
 ```
 
 [Build the core first](building.md) on its own host:
@@ -101,8 +104,11 @@ pwsh -File scripts/package.ps1 -CoreRoot cores
 ```
 
 The packager refuses a requested `win-*`, `linux-*` or `osx-*` bundle without
-its core. `-SkipCore` is a development escape and produces bundles that cannot
-emulate; `package-verify.ps1` accepts that tree only with `-SkipCoreCheck`.
+its core. For `osx-arm64`, pass `-MacBundleRoot` with a portable bundle staged
+on Apple Silicon so the archive carries the bundled Homebrew runtime dylibs;
+building on macOS also bundles the core automatically. `-SkipCore` is a
+development escape and produces bundles that cannot emulate;
+`package-verify.ps1` accepts that tree only with `-SkipCoreCheck`.
 
 ### Linux AppImage
 
@@ -133,21 +139,53 @@ pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages
 The package verifier checks the AppImage ELF machine, SHA-256 sum, per-RID
 checksum file and manifest row.
 
-### macOS DMG
+### macOS portable bundle and DMG
 
-Build the app bundle and DMG on the Apple Silicon host, from the published
-frontend directory and the staged core:
+Stage the portable bundle on the Apple Silicon host. It publishes the frontend
+and CLI, copies the core into `core/xgrid/`, and runs
+`scripts/bundle-macos-dylibs.sh` to copy the core's Homebrew runtime libraries
+into `core/xgrid/libs/`, rewrite the install names to
+`@executable_path/libs/`, deduplicate the rpath and re-sign the Mach-O files
+ad-hoc:
+
+```bash
+bash scripts/stage-release-bundle.sh \
+  --rid osx-arm64 \
+  --core wt-data/release-cores/osx-arm64 \
+  --version <version> \
+  --output wt-data/mac-bundles/osx-arm64
+```
+
+Place the staged bundle under the parent directory passed to `-MacBundleRoot`;
+the Windows release job consumes it when it archives the portable tree:
+
+```text
+mac-bundles/
+  osx-arm64/
+    XGrid
+    XGrid.Cli
+    core/xgrid/XGridCore
+    core/xgrid/libs/*.dylib
+```
+
+```powershell
+pwsh -File scripts/package.ps1 -CoreRoot cores -MacBundleRoot mac-bundles
+```
+
+Build the app bundle and DMG from the same staged portable bundle (or pass
+`--source publish/frontend/osx-arm64 --core <core>` to let the script bundle a
+raw core itself):
 
 ```bash
 bash scripts/build-macos-dmg.sh \
-  --source publish/frontend/osx-arm64 \
-  --core wt-data/release-cores/osx-arm64 \
-  --output wt-data/dmg/osx-arm64/XGrid-osx-arm64.dmg --version <version>
+  --source wt-data/mac-bundles/osx-arm64 \
+  --output wt-data/dmg/osx-arm64/XGrid-osx-arm64.dmg \
+  --version <version>
 ```
 
-The script bundles the Homebrew dylibs, writes `Info.plist` and the icon,
-signs the application ad-hoc and creates a compressed DMG. It is not notarized.
-Stage the DMG under the parent directory passed to `-MacDmgRoot`:
+The script writes `Info.plist` and the icon, signs the application ad-hoc and
+creates a compressed DMG. It is not notarized. Stage the DMG under the parent
+directory passed to `-MacDmgRoot`:
 
 ```text
 dmg/
@@ -155,11 +193,12 @@ dmg/
 ```
 
 ```powershell
-pwsh -File scripts/package.ps1 -CoreRoot cores -MacDmgRoot dmg
+pwsh -File scripts/package.ps1 -CoreRoot cores -MacBundleRoot mac-bundles -MacDmgRoot dmg
 ```
 
-The package verifier checks the DMG SHA-256, its per-RID checksum file, the
-manifest row and the `koly` trailer.
+The package verifier checks the DLL/dylib library sets of the bundled cores, the
+portable archive and DMG checksums, their per-RID checksum files, the manifest
+rows, the portable dylib directory and the `koly` DMG trailer.
 
 ### Compatibility gate
 
@@ -170,9 +209,10 @@ evidence; record each tested title and any `No frame` result in the release
 checklist or notes.
 
 The packager strips Windows and Linux cores when the packaging host matches
-their platform. A cross-staged or macOS core is packaged as supplied; strip it
-on its own host first if size matters. The gate warns but accepts an unstripped
-core.
+their platform. A cross-staged Linux core is packaged as supplied; strip it on
+its own host first if size matters. The macOS portable archive is produced from
+the staged bundle, so its core is already signed with bundled dylibs. The gate
+warns but accepts an unstripped core.
 
 ## Verify
 
@@ -237,10 +277,10 @@ When the tree is final:
 
 The manual `release.yml` workflow is the CI path for the same single bundles. It
 verifies the source on Windows and Linux, generates the SPDX and native SBOMs,
-consumes three native media artifacts, repackages every bundle with
+consumes the native media artifacts, repackages every bundle with
 `scripts/package.ps1`, runs `package-verify.ps1`, smoke-tests the Windows x64
-and ARM64 installers, both AppImages and the DMG, then drafts or publishes the
-release.
+and ARM64 installers, both AppImages, the DMG and the macOS portable archive,
+then drafts or publishes the release.
 
 The artifacts come from `native-media.yml`, which builds every native product on
 hosted runners. Dispatch it from the commit that will be tagged and keep its run
@@ -267,6 +307,9 @@ xgrid-appimages/
 
 xgrid-dmg/
   osx-arm64/XGrid-osx-arm64.dmg
+
+xgrid-macos-bundle/
+  osx-arm64/     # staged portable bundle with core/xgrid/libs/*.dylib
 ```
 
 The producer builds the Windows cores under MSYS2 (MINGW64 and CLANGARM64), the
@@ -274,7 +317,7 @@ Linux cores against SDL3 3.4.x, and the macOS core with Homebrew. It runs the
 `-audio-drivers` probe on every core. Hosted runners have no OpenGL 4.0 context,
 so the null run is a GPU-host check (see
 [Quality gates](quality-gates.md#native-core-smoke)). The same run ID owns all
-three artifacts.
+four artifacts.
 
 Dispatch the release with the tag and the producer's run ID:
 
@@ -288,8 +331,9 @@ gh workflow run release.yml `
 ```
 
 The workflow repackages the managed bundles, so the artifact names and layout
-are the same as the local `dist/` tree. The installers, AppImages and DMG are
-checked on their native runners before the release job can run.
+are the same as the local `dist/` tree. The installers, AppImages, DMG and
+macOS portable archive are checked on their native runners before the release
+job can run.
 
 ## Licensing checklist
 

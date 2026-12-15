@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Assemble the Apple Silicon XGrid.app and its DMG.
 #
-# Run this on macOS. The source directory is the published osx-arm64 frontend
-# (XGrid plus licenses), and the core directory is the flat core/dist tree from
-# the native macOS core build. The script bundles the core's Homebrew dylibs,
-# signs the app ad-hoc and writes a compressed DMG.
+# Run this on macOS. The source directory is either a staged osx-arm64 bundle
+# from scripts/stage-release-bundle.sh (which already contains the bundled
+# runtime dylibs), or a published frontend directory plus --core with the flat
+# core build. The script bundles the core's Homebrew dylibs when needed, signs
+# the app ad-hoc and writes a compressed DMG.
 #
 # Usage:
+#   bash scripts/build-macos-dmg.sh --source stage/osx-arm64 \
+#       --output dist/XGrid-osx-arm64.dmg --version 0.6.0
 #   bash scripts/build-macos-dmg.sh --source publish/frontend/osx-arm64 \
 #       --core cores/osx-arm64 --output dist/XGrid-osx-arm64.dmg --version 0.6.0
 set -euo pipefail
@@ -19,7 +22,7 @@ icon=''
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
 }
 
 while [ $# -gt 0 ]; do
@@ -34,8 +37,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if [ -z "$source_dir" ] || [ -z "$core_dir" ] || [ -z "$output" ]; then
-    echo "--source, --core and --output are required" >&2
+if [ -z "$source_dir" ] || [ -z "$output" ]; then
+    echo "--source and --output are required" >&2
     usage >&2
     exit 2
 fi
@@ -43,12 +46,17 @@ if [ ! -x "$source_dir/XGrid" ]; then
     echo "missing frontend executable: $source_dir/XGrid" >&2
     exit 1
 fi
-if [ ! -x "$core_dir/XGridCore" ]; then
+if [ -n "$core_dir" ] && [ ! -x "$core_dir/XGridCore" ]; then
     echo "missing core executable: $core_dir/XGridCore" >&2
     exit 1
 fi
+if [ ! -x "$source_dir/core/xgrid/XGridCore" ] && [ -z "$core_dir" ]; then
+    echo "--core is required when the source has no core/xgrid/XGridCore" >&2
+    usage >&2
+    exit 2
+fi
 if [ -z "$icon" ]; then icon="$repo_root/src/XGrid.Frontend.Avalonia/Assets/xgrid-icon.png"; fi
-for tool in dylibbundler codesign hdiutil sips iconutil; do
+for tool in codesign hdiutil sips iconutil; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "missing required tool: $tool" >&2
         exit 1
@@ -62,14 +70,23 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 # The shell finds core/xgrid beside its executable.
 cp -a "$source_dir/." "$app/Contents/MacOS/"
-mkdir -p "$app/Contents/MacOS/core/xgrid"
-cp "$core_dir/XGridCore" "$app/Contents/MacOS/core/xgrid/XGridCore"
-cp "$core_dir/xgrid-core.json" "$app/Contents/MacOS/core/xgrid/xgrid-core.json"
-if [ -f "$core_dir/LICENSE.txt" ]; then
-    cp "$core_dir/LICENSE.txt" "$app/Contents/MacOS/core/xgrid/LICENSE.txt"
+core_in_app="$app/Contents/MacOS/core/xgrid"
+if [ ! -f "$core_in_app/XGridCore" ]; then
+    mkdir -p "$core_in_app"
+    cp "$core_dir/XGridCore" "$core_in_app/XGridCore"
+    cp "$core_dir/xgrid-core.json" "$core_in_app/xgrid-core.json"
+    if [ -f "$core_dir/LICENSE.txt" ]; then
+        cp "$core_dir/LICENSE.txt" "$core_in_app/LICENSE.txt"
+    fi
+elif [ ! -f "$core_in_app/xgrid-core.json" ] && [ -n "$core_dir" ]; then
+    cp "$core_dir/xgrid-core.json" "$core_in_app/xgrid-core.json"
+fi
+if [ ! -f "$core_in_app/xgrid-core.json" ]; then
+    echo "missing core metadata: $core_in_app/xgrid-core.json" >&2
+    exit 1
 fi
 chmod 0755 "$app/Contents/MacOS/XGrid" "$app/Contents/MacOS/XGrid.Cli" \
-    "$app/Contents/MacOS/core/xgrid/XGridCore"
+    "$core_in_app/XGridCore"
 
 # Keep source and third-party notices in Resources as well as beside the app.
 for name in COPYING LICENSE README.md THIRD_PARTY_NOTICES.md RELEASE-NOTES.md VERSION; do
@@ -81,44 +98,22 @@ if [ -d "$app/Contents/MacOS/licenses" ]; then
     mv "$app/Contents/MacOS/licenses" "$app/Contents/Resources/licenses"
 fi
 
-# Bundle the core's Homebrew dependencies and rewrite its install names. The
-# keg-only formulae are not linked into the Homebrew prefix, and dylibbundler
-# prompts for a missing library when it has nowhere left to search; the
-# explicit search list and closed stdin keep a CI run from waiting forever.
-libs="$app/Contents/MacOS/core/xgrid/libs"
-mkdir -p "$libs"
-brew_prefix=$(brew --prefix)
-search_args=(-s "$core_dir" -s "$brew_prefix/lib")
-for keg in gettext libpcap libusb sdl3 x264; do
-    if keg_prefix=$(brew --prefix "$keg" 2>/dev/null); then
-        search_args+=(-s "$keg_prefix/lib")
+# A staged portable bundle already carries core/xgrid/libs and rewritten
+# install names. Bundle only when the app lacks them, so the DMG and portable
+# archive share one self-contained core layout.
+libs="$core_in_app/libs"
+has_bundled_libs=0
+if [ -d "$libs" ] && find "$libs" -maxdepth 1 -type f -name '*.dylib' -print -quit | grep -q .; then
+    has_bundled_libs=1
+fi
+if [ "$has_bundled_libs" -eq 0 ]; then
+    bundle_args=(--binary "$core_in_app/XGridCore" --libs-dir "$libs" \
+        --search "$core_in_app")
+    if [ -n "$core_dir" ]; then
+        bundle_args+=(--search "$core_dir")
     fi
-done
-dylibbundler -of -b -x "$app/Contents/MacOS/core/xgrid/XGridCore" -d "$libs" \
-    -p "@executable_path/libs/" "${search_args[@]}" >/dev/null < /dev/null
-
-# dylibbundler can emit the same LC_RPATH several times; dyld rejects a
-# duplicate rpath. Keep exactly one on the core and every bundled library.
-dedupe_rpath() {
-    local file="$1"
-    local rpath="@executable_path/libs/"
-    local attempt=0
-    while otool -l "$file" | grep -q "path $rpath"; do
-        attempt=$((attempt + 1))
-        if [ "$attempt" -gt 16 ]; then
-            echo "dmg: could not remove duplicate rpaths from $file" >&2
-            break
-        fi
-        install_name_tool -delete_rpath "$rpath" "$file" 2>/dev/null || break
-    done
-    install_name_tool -add_rpath "$rpath" "$file" 2>/dev/null || true
-    codesign --force --sign - "$file" >/dev/null 2>&1 || true
-}
-dedupe_rpath "$app/Contents/MacOS/core/xgrid/XGridCore"
-for lib in "$libs"/*.dylib; do
-    [ -f "$lib" ] || continue
-    dedupe_rpath "$lib"
-done
+    bash "$repo_root/scripts/bundle-macos-dylibs.sh" "${bundle_args[@]}"
+fi
 
 sed "s/@VERSION@/$version/g" "$repo_root/packaging/macos/Info.plist" \
     > "$app/Contents/Info.plist"

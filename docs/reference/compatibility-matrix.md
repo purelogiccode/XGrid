@@ -25,11 +25,11 @@ driver was not available for this pass.
 
 The 0.6.0 macOS run used the portable archive with the Homebrew runtime
 libraries (`sdl3`, `glib`, `libepoxy`, `x264`, `zstd`, `libpcap`, `libusb`,
-`lz4`, `libsamplerate`) installed on the host. The DMG path bundles those
-libraries with `dylibbundler`; the portable archive does not. The same run also
-used the shell startup fix that defers the gamepad probe until the activity log
-exists, so a host without SDL3 stays up instead of throwing a
-`NullReferenceException`.
+`lz4`, `libsamplerate`) installed on the host. Both the DMG and the portable
+archive now bundle those libraries with `dylibbundler` into
+`core/xgrid/libs`. The same run also used the shell startup fix that defers the
+gamepad probe until the activity log exists, so a host without SDL3 stays up
+instead of throwing a `NullReferenceException`.
 
 Each run uses the same standard boot chain: `Complex_4627.bin`,
 `mcpx_1.0.bin`, `eeprom.bin` and the dashboard HDD image. The title is

@@ -11,9 +11,10 @@ things a GPL-2.0-or-later binary distribution can get wrong without anyone notic
      every source file that declares itself ported is recorded in the notices;
   2. package integrity - one bundle exists for every RID, contains the frontend,
      the validation CLI, the release metadata and (when built) the emulator under
-     core/xgrid/, carries no symbols or firmware/game data, and matches its
-     SHA-256 sum and the package manifest. Every Unix executable entry is mode
-     0755 so the extracted bundle can run.
+     core/xgrid/ with its bundled runtime libraries (Windows DLLs and macOS
+     Homebrew dylibs under core/xgrid/libs), carries no symbols or firmware/game
+     data, and matches its SHA-256 sum and the package manifest. Every Unix
+     executable entry is mode 0755 so the extracted bundle can run.
 
 It also smoke-runs the Windows CLI from its archive (`--version` must equal the
 version in the archive's VERSION file). That leg is skipped on other hosts.
@@ -518,6 +519,12 @@ try {
             else {
                 foreach ($entry in 'core/xgrid/XGridCore', 'core/xgrid/xgrid-core.json', 'core/xgrid/LICENSE.txt') {
                     if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+                }
+                if ($rid -eq 'osx-arm64') {
+                    $macLibraries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xgrid/libs/*.dylib' })
+                    if ($macLibraries.Count -lt 5) {
+                        Fail "$file ships $($macLibraries.Count) files under core/xgrid/libs; the macOS core needs its bundled Homebrew runtime dylibs"
+                    }
                 }
                 $coreName = 'core/xgrid/XGridCore'
                 if ($archive.Head.ContainsKey($coreName)) {

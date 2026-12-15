@@ -743,9 +743,14 @@ per-user Windows installers and the Apple Silicon DMG.
       (H4). The Windows x64 GPU runner and the LAN Linux x64 GPU runner are
       online with the `gpu` label; managed and native Linux ARM64 jobs run on
       the hosted `ubuntu-24.04-arm` runner.
-- [ ] Bundle the Homebrew runtime dylibs in the macOS portable archive
-      (`stage-release-bundle.sh`); the DMG path already runs `dylibbundler`, the
-      portable archive does not.
+- [x] Bundle the Homebrew runtime dylibs in the macOS portable archive.
+      `stage-release-bundle.sh` now runs `scripts/bundle-macos-dylibs.sh`
+      (dylibbundler, rewritten `@executable_path/libs` install names, deduped
+      rpaths and ad-hoc signing) into `core/xgrid/libs`; the DMG builder reuses
+      the same staged core, `native-media.yml` uploads the staged bundle,
+      `package.ps1 -MacBundleRoot` consumes it, `package-verify.ps1` requires
+      the bundled dylibs and the macOS smoke job runs the extracted portable
+      archive.
 - [~] Add the signed automatic-update pipeline: manifest, verification,
       staged install, rollback and the shell/CLI settings (§4.9). The signed
       manifest, verification, state, download, UI and CLI check/download are in;

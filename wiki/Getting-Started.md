@@ -25,9 +25,10 @@
 
 ## Install
 
-1. Download the release archive. The **Windows and Linux x64/ARM64** packages and the **macOS DMG**
-   include the emulator. Windows users can use the per-user installer or the
-   portable zip.
+1. Download the release archive. The **Windows and Linux x64/ARM64** packages,
+   the **macOS DMG** and the macOS portable archive include the emulator; on
+   macOS the Homebrew runtime dylibs are bundled too. Windows users can use the
+   per-user installer or the portable zip.
 2. Extract it anywhere. The application is portable.
 3. Run `XGrid` (installer, `./XGrid`, or the macOS app).
 

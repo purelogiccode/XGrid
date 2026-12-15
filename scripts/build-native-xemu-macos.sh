@@ -3,8 +3,9 @@
 #
 # Prerequisites: Xcode command-line tools, Homebrew, and the packages named in
 # docs/development/building.md. The script writes core/dist/XGridCore, its
-# capability manifest and LICENSE.txt; use scripts/build-macos-dmg.sh to make
-# the .app and bundle the Homebrew dylibs.
+# capability manifest and LICENSE.txt; use scripts/stage-release-bundle.sh
+# (portable bundle) or scripts/build-macos-dmg.sh (DMG) to bundle the Homebrew
+# runtime dylibs.
 #
 # Usage: bash scripts/build-native-xemu-macos.sh [-j N] [--vulkan]
 set -euo pipefail

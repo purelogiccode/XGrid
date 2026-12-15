@@ -22,9 +22,12 @@ archive is published yet, build the tree with
 | `XGrid-linux-x64.AppImage` | Linux x64 | Single-file application with the shell, CLI and core |
 | `XGrid-linux-arm64.AppImage` | Linux ARM64 | Single-file application with the shell, CLI and core |
 | `XGrid-osx-arm64.dmg` | macOS Apple Silicon | Application bundle with the native shell, CLI and core |
-| `XGrid-osx-arm64.tar.gz` | macOS Apple Silicon | Portable bundle with the shell, CLI and core |
+| `XGrid-osx-arm64.tar.gz` | macOS Apple Silicon | Portable bundle with the shell, CLI, core and bundled runtime dylibs |
 
-The archives are self-contained: you do not need to install .NET. Each one carries `XGrid.Cli` beside the `XGrid` frontend.
+The archives are self-contained: you do not need to install .NET, and the macOS
+bundle carries the core's Homebrew runtime libraries under `core/xgrid/libs`, so
+Homebrew is not required. Each one carries `XGrid.Cli` beside the `XGrid`
+frontend.
 
 Every release tree also contains the license set, a `VERSION` file,
 `RELEASE-NOTES.md`, per-RID `SHA256SUMS-<rid>.txt`, a combined
@@ -83,9 +86,10 @@ instead of MP4.
 
 ### macOS
 
-The DMG contains a native Apple Silicon shell and core. The core opens its own
-SDL window; save states, pause/step and live disc swap remain Windows-only.
-macOS Intel is not produced. The core is OpenGL/NULL for this release.
+The DMG and portable archive contain a native Apple Silicon shell and core with
+their Homebrew runtime dylibs bundled. The core opens its own SDL window; save
+states, pause/step and live disc swap remain Windows-only. macOS Intel is not
+produced. The core is OpenGL/NULL for this release.
 
 ## Data folder
 

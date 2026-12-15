@@ -14,7 +14,10 @@ plus a manifest.
 
 The bundle for a RID carries the core when a build for that RID is available.
 Windows, Linux and macOS cores are produced by the tracked build scripts; stage
-them per RID with `-CoreRoot` when one host packages several platforms.
+them per RID with `-CoreRoot` when one host packages several platforms. The
+macOS portable bundle is staged on Apple Silicon with
+`scripts/stage-release-bundle.sh` (which bundles its Homebrew runtime dylibs)
+and supplied with `-MacBundleRoot` when packaging on another host.
 
 The output is a *release tree*:
 
@@ -60,6 +63,13 @@ checksums and the package manifest.
 Directory that holds the macOS DMG (`osx-arm64/XGrid-osx-arm64.dmg`). Build it
 on the Apple Silicon host; when supplied, the DMG joins that RID's checksums
 and the package manifest.
+
+.PARAMETER MacBundleRoot
+Directory that holds the staged macOS portable bundle (`osx-arm64/`) built on
+the Apple Silicon host with `scripts/stage-release-bundle.sh`. It already
+carries the core and its bundled Homebrew runtime dylibs under
+`core/xgrid/libs`; when supplied, the `osx-arm64` archive is produced from that
+staged tree instead of cross-publishing and copying a raw core.
 
 .PARAMETER Installer
 Build the per-user Windows installers with Inno Setup. The compiler is read
@@ -111,6 +121,7 @@ pwsh -File scripts/package.ps1 -Version 0.1.0 -Rids win-x64,win-arm64,linux-x64,
 pwsh -File scripts/package.ps1 -CoreRoot cores
 pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages
 pwsh -File scripts/package.ps1 -CoreRoot cores -AppImageRoot appimages -MacDmgRoot dmg -Installer
+pwsh -File scripts/package.ps1 -CoreRoot cores -MacBundleRoot mac-bundles -MacDmgRoot dmg -Installer
 #>
 [CmdletBinding()]
 param(
@@ -121,6 +132,7 @@ param(
     [string]$CoreRoot = '',
     [string]$AppImageRoot = '',
     [string]$MacDmgRoot = '',
+    [string]$MacBundleRoot = '',
     [switch]$Installer,
     [string]$InnoSetup = '',
     [string]$SignCertificate = $env:XGRID_SIGN_PFX,
@@ -304,6 +316,33 @@ try {
     }
     elseif ([System.IO.Path]::IsPathRooted($MacDmgRoot)) { $MacDmgRoot }
     else { Join-Path $repo $MacDmgRoot }
+    $macBundleRootPath = if ([string]::IsNullOrWhiteSpace($MacBundleRoot)) {
+        ''
+    }
+    elseif ([System.IO.Path]::IsPathRooted($MacBundleRoot)) { $MacBundleRoot }
+    else { Join-Path $repo $MacBundleRoot }
+
+    $macBundleSource = ''
+    if (-not $SkipCore -and $macBundleRootPath -and ($Rids -contains 'osx-arm64')) {
+        foreach ($candidate in @((Join-Path $macBundleRootPath 'osx-arm64'), $macBundleRootPath)) {
+            $bundleLibs = Join-Path $candidate 'core/xgrid/libs'
+            $bundleLibraries = if (Test-Path $bundleLibs) {
+                @(Get-ChildItem $bundleLibs -File -Filter '*.dylib')
+            }
+            else { @() }
+            if ((Test-Path (Join-Path $candidate 'XGrid')) -and
+                (Test-Path (Join-Path $candidate 'XGrid.Cli')) -and
+                (Test-Path (Join-Path $candidate 'core/xgrid/XGridCore')) -and
+                (Test-Path (Join-Path $candidate 'core/xgrid/xgrid-core.json')) -and
+                $bundleLibraries.Count -ge 5) {
+                $macBundleSource = (Resolve-Path $candidate).Path
+                break
+            }
+        }
+        if (-not $macBundleSource) {
+            throw "missing a staged osx-arm64 portable bundle at $macBundleRootPath/osx-arm64 with bundled core/xgrid/libs; build it with scripts/stage-release-bundle.sh on Apple Silicon"
+        }
+    }
 
     $iscc = ''
     if ($Installer) {
@@ -455,6 +494,7 @@ try {
             })
         $missing = [System.Collections.Generic.List[string]]::new()
         foreach ($rid in $Rids) {
+            if ($rid -eq 'osx-arm64' -and $macBundleSource) { continue }
             $candidates = [System.Collections.Generic.List[string]]::new()
             if ($coreRootPath) { $candidates.Add((Join-Path $coreRootPath $rid)) }
             $candidates.Add($defaultCoreDist)
@@ -470,13 +510,16 @@ try {
         }
         if ($missing.Count -gt 0) {
             $message = "missing the core for {0} - build it with scripts/build-native-xemu.ps1 (Windows) or " +
-                "bash scripts/build-native-xemu.sh (Linux), stage each RID under -CoreRoot, or pass " +
-                "-SkipCore for a development archive"
+                "bash scripts/build-native-xemu.sh (Linux), stage each RID under -CoreRoot, pass " +
+                "-MacBundleRoot with a staged osx-arm64 portable bundle, or pass -SkipCore for a development archive"
             throw ($message -f ($missing -join ', '))
         }
     }
-    $bundleCore = $coreSources.Count -gt 0
-    $coreRids = @($coreSources.Keys | Sort-Object)
+    $bundleCore = $coreSources.Count -gt 0 -or -not [string]::IsNullOrWhiteSpace($macBundleSource)
+    $coreRidList = [System.Collections.Generic.List[string]]::new()
+    foreach ($key in $coreSources.Keys) { $coreRidList.Add([string]$key) }
+    if ($macBundleSource) { $coreRidList.Add('osx-arm64') }
+    $coreRids = @($coreRidList | Sort-Object -Unique)
 
     $apps = @(
         [pscustomobject]@{ Name = 'cli'; Project = 'src/XGrid.Cli/XGrid.Cli.csproj'; Exe = 'XGrid.Cli' },
@@ -491,32 +534,51 @@ try {
 
         # Publish both applications, but ship one bundle for the RID. The CLI
         # executable sits beside the frontend and the core; the frontend publish
-        # directory also carries the shared license and notes files.
+        # directory also carries the shared license and notes files. A staged
+        # macOS portable bundle replaces the publish+copy path because only
+        # macOS can bundle and re-sign the core's Homebrew runtime dylibs.
+        $fromMacBundle = $rid -eq 'osx-arm64' -and -not [string]::IsNullOrWhiteSpace($macBundleSource)
         $publishRoots = @{}
-        foreach ($app in $apps) {
-            $publishDirectory = Join-Path $workPath "$($app.Name)/$rid"
+        if ($fromMacBundle) {
+            $publishDirectory = Join-Path $workPath "bundle/$rid"
             if (Test-Path $publishDirectory) { Remove-Item -Recurse -Force $publishDirectory }
-            Write-Host ("PUBLISH {0} {1}" -f $app.Name, $rid)
-            & dotnet publish $app.Project -c Release -r $rid --self-contained true `
-                -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-                -p:DebugType=None -p:DebugSymbols=false -p:Version=$Version `
-                -o $publishDirectory --nologo
-            if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($app.Name) $rid" }
-
-            foreach ($symbol in Get-ChildItem $publishDirectory -Recurse -File | Where-Object { $_.Extension -in '.pdb', '.xml' }) {
-                Remove-Item -Force $symbol.FullName
+            New-Item -ItemType Directory -Path $publishDirectory -Force | Out-Null
+            Write-Host ("STAGE {0} from {1}" -f $rid, $macBundleSource)
+            Get-ChildItem -LiteralPath $macBundleSource -Force |
+                Copy-Item -Destination $publishDirectory -Recurse -Force
+            foreach ($required in 'XGrid', 'XGrid.Cli', 'core/xgrid/XGridCore', 'core/xgrid/xgrid-core.json', 'core/xgrid/LICENSE.txt') {
+                if (-not (Test-Path (Join-Path $publishDirectory $required))) {
+                    throw "the staged osx-arm64 bundle is missing $required"
+                }
             }
-
-            $exeName = if ($isWindowsRid) { "$($app.Exe).exe" } else { $app.Exe }
-            if (-not (Test-Path (Join-Path $publishDirectory $exeName))) {
-                throw "publish output has no $exeName for $($app.Name) $rid"
-            }
-            $publishRoots[$app.Name] = $publishDirectory
+            $publishRoots['frontend'] = $publishDirectory
         }
+        else {
+            foreach ($app in $apps) {
+                $publishDirectory = Join-Path $workPath "$($app.Name)/$rid"
+                if (Test-Path $publishDirectory) { Remove-Item -Recurse -Force $publishDirectory }
+                Write-Host ("PUBLISH {0} {1}" -f $app.Name, $rid)
+                & dotnet publish $app.Project -c Release -r $rid --self-contained true `
+                    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+                    -p:DebugType=None -p:DebugSymbols=false -p:Version=$Version `
+                    -o $publishDirectory --nologo
+                if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($app.Name) $rid" }
 
-        $publishDirectory = $publishRoots['frontend']
-        $cliName = if ($isWindowsRid) { 'XGrid.Cli.exe' } else { 'XGrid.Cli' }
-        Copy-Item (Join-Path $publishRoots['cli'] $cliName) (Join-Path $publishDirectory $cliName) -Force
+                foreach ($symbol in Get-ChildItem $publishDirectory -Recurse -File | Where-Object { $_.Extension -in '.pdb', '.xml' }) {
+                    Remove-Item -Force $symbol.FullName
+                }
+
+                $exeName = if ($isWindowsRid) { "$($app.Exe).exe" } else { $app.Exe }
+                if (-not (Test-Path (Join-Path $publishDirectory $exeName))) {
+                    throw "publish output has no $exeName for $($app.Name) $rid"
+                }
+                $publishRoots[$app.Name] = $publishDirectory
+            }
+
+            $publishDirectory = $publishRoots['frontend']
+            $cliName = if ($isWindowsRid) { 'XGrid.Cli.exe' } else { 'XGrid.Cli' }
+            Copy-Item (Join-Path $publishRoots['cli'] $cliName) (Join-Path $publishDirectory $cliName) -Force
+        }
 
         Copy-Item (Join-Path $repo 'LICENSE'), (Join-Path $repo 'COPYING'), (Join-Path $repo 'THIRD_PARTY_NOTICES.md'), (Join-Path $repo 'README.md') -Destination $publishDirectory -Force
         Copy-Item (Join-Path $repo 'licenses') -Destination $publishDirectory -Recurse -Force
@@ -524,6 +586,7 @@ try {
         Set-Content -Path (Join-Path $publishDirectory 'VERSION') -Value $Version -NoNewline -Encoding utf8NoBOM
 
         $frontendName = if ($isWindowsRid) { 'XGrid.exe' } else { 'XGrid' }
+        $cliName = if ($isWindowsRid) { 'XGrid.Cli.exe' } else { 'XGrid.Cli' }
         $executables = [System.Collections.Generic.List[string]]::new()
         $executables.Add($frontendName)
         $executables.Add($cliName)
@@ -532,7 +595,23 @@ try {
             if ($isWindowsRid) {
                 $coreLibraryRecords[$rid] = Get-CoreLibraryRecord (Join-Path $publishDirectory 'core/xgrid')
             }
+            elseif ($rid -eq 'osx-arm64' -and $IsMacOS) {
+                # A release on the Mac itself can bundle the core after copying
+                # it; cross-packaging requires a staged -MacBundleRoot tree.
+                Write-Host ("BUNDLE macOS runtime dylibs for {0}" -f $rid)
+                & bash (Join-Path $repo 'scripts/bundle-macos-dylibs.sh') `
+                    --binary (Join-Path $publishDirectory 'core/xgrid/XGridCore') `
+                    --libs-dir (Join-Path $publishDirectory 'core/xgrid/libs') `
+                    --search $coreSources[$rid]
+                if ($LASTEXITCODE -ne 0) { throw "bundling the macOS runtime dylibs failed for $rid" }
+            }
             $executables.Add("core/xgrid/$(Get-CoreExecutable $rid)")
+        }
+        elseif ($fromMacBundle) {
+            $executables.Add("core/xgrid/$(Get-CoreExecutable $rid)")
+        }
+        if ($rid -eq 'osx-arm64' -and -not $fromMacBundle -and -not $IsMacOS -and -not $SkipCore) {
+            Write-Warning 'the osx-arm64 archive does not carry bundled Homebrew runtime dylibs; pass -MacBundleRoot with a staged osx-arm64 bundle'
         }
 
         if ($signRequested -and $isWindowsRid) {

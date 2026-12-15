@@ -28,9 +28,10 @@ bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
 The same products come from the manual `native-media.yml` workflow, which builds
-them on hosted runners and uploads `xgrid-cores`, `xgrid-appimages` and
-`xgrid-dmg`. Use it when a release host is unavailable; the [Releasing](releasing.md)
-runbook lists the dispatch and the run IDs `release.yml` consumes.
+them on hosted runners and uploads `xgrid-cores`, `xgrid-appimages`, `xgrid-dmg`
+and the staged `xgrid-macos-bundle`. Use it when a release host is unavailable;
+the [Releasing](releasing.md) runbook lists the dispatch and the run IDs
+`release.yml` consumes.
 
 Run the firmware-free smoke on every built core:
 
@@ -43,7 +44,8 @@ pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly      # build host without Op
 - [ ] Windows `win-arm64` core built.
 - [ ] Linux `linux-x64` core built and stripped.
 - [ ] Linux `linux-arm64` core built and stripped.
-- [ ] macOS `osx-arm64` core built and its DMG assembled and signed ad-hoc.
+- [ ] macOS `osx-arm64` core built, its portable bundle staged with bundled
+      Homebrew dylibs, and its DMG assembled and signed ad-hoc.
 - [ ] `xgrid-core.json` is present beside each core.
 - [ ] The native core smoke passes for each built core; the Windows ARM64 null
       run runs on the ARM64 release host.
@@ -92,19 +94,25 @@ pwsh -File scripts/package.ps1 -Version <version> `
 # On the matching Linux host, extract XGrid-linux-<arch>.tar.gz and:
 # bash scripts/build-linux-appimage.sh --source <extracted> `
 #   --output wt-data/appimages/linux-<arch>/XGrid-linux-<arch>.AppImage
-# On the Apple Silicon host, build wt-data/dmg/osx-arm64/XGrid-osx-arm64.dmg
-# with scripts/build-macos-dmg.sh.
+# On the Apple Silicon host, stage the portable bundle and build the DMG:
+# bash scripts/stage-release-bundle.sh --rid osx-arm64 `
+#   --core wt-data/release-cores/osx-arm64 --version <version> `
+#   --output wt-data/mac-bundles/osx-arm64
+# bash scripts/build-macos-dmg.sh --source wt-data/mac-bundles/osx-arm64 `
+#   --output wt-data/dmg/osx-arm64/XGrid-osx-arm64.dmg --version <version>
 
-# Second pass adds the installers, AppImages and DMG to the checksums and
-# manifest.
+# Second pass adds the installers, AppImages, macOS portable bundle and DMG to
+# the checksums and manifest.
 pwsh -File scripts/package.ps1 -Version <version> `
   -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64 `
   -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages `
-  -MacDmgRoot wt-data/dmg -Installer
+  -MacBundleRoot wt-data/mac-bundles -MacDmgRoot wt-data/dmg -Installer
 pwsh -File scripts/package-verify.ps1
 ```
 
 - [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core.
+- [ ] The macOS portable archive carries `core/xgrid/libs/*.dylib` and no
+      Homebrew dependency paths.
 - [ ] Two Linux AppImages with the matching ELF machine, and a signed arm64 DMG.
 - [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
 - [ ] If signing secrets are configured, `signed` is true and `signtool verify

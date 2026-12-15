@@ -1,11 +1,11 @@
 name: Release
 
 # Build and verify the real single-bundle release tree. native-media.yml builds
-# the five cores, the two Linux AppImages and the macOS DMG and uploads them as
-# run artifacts. This workflow consumes those artifacts, repackages every
-# frontend+CLI+core bundle with scripts/package.ps1, runs package-verify.ps1,
-# smoke-tests the installers, AppImages and DMG on their native runners, and
-# drafts or publishes the release.
+# the five cores, the two Linux AppImages, the macOS DMG and the staged macOS
+# portable bundle and uploads them as run artifacts. This workflow consumes those
+# artifacts, repackages every frontend+CLI+core bundle with scripts/package.ps1,
+# runs package-verify.ps1, smoke-tests the installers, AppImages, DMG and macOS
+# portable archive on their native runners, and drafts or publishes the release.
 on:
   workflow_dispatch:
     inputs:
@@ -19,7 +19,7 @@ on:
         description: Run ID whose xgrid-appimages artifact has both AppImages
         required: true
       dmg_run_id:
-        description: Run ID whose xgrid-dmg artifact has the macOS DMG
+        description: Run ID whose xgrid-dmg and xgrid-macos-bundle artifacts have the macOS DMG and staged portable bundle
         required: true
       publish:
         description: Publish the release instead of leaving a draft
@@ -179,6 +179,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download ${{ inputs.dmg_run_id }} -n xgrid-dmg -D "$env:RUNNER_TEMP\dmg"
 
+      - name: Download staged macOS portable bundle
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.dmg_run_id }} -n xgrid-macos-bundle -D "$env:RUNNER_TEMP\macos-bundle"
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y --no-progress
@@ -195,6 +201,7 @@ jobs:
             -Version $version `
             -CoreRoot "$env:RUNNER_TEMP\cores" `
             -AppImageRoot "$env:RUNNER_TEMP\appimages" `
+            -MacBundleRoot "$env:RUNNER_TEMP\macos-bundle" `
             -MacDmgRoot "$env:RUNNER_TEMP\dmg" `
             -Installer
 
@@ -265,7 +272,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN=1 dist/XGrid-linux-arm64.AppImage --version
 
   smoke-macos:
-    name: Smoke (macOS DMG)
+    name: Smoke (macOS DMG and portable bundle)
     needs: package
     runs-on: macos-15
     timeout-minutes: 15
@@ -286,6 +293,26 @@ jobs:
           app="$mount/XGrid.app"
           codesign --verify --deep --strict "$app"
           "$app/Contents/MacOS/XGrid.Cli" --version
+      - name: Extract and run the portable bundle without Homebrew
+        run: |
+          set -euo pipefail
+          bundle=dist/XGrid-osx-arm64.tar.gz
+          test -f "$bundle"
+          dest="$RUNNER_TEMP/xgrid-portable"
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          tar -xzf "$bundle" -C "$dest"
+          chmod +x "$dest/XGrid" "$dest/XGrid.Cli" "$dest/core/xgrid/XGridCore"
+          test -f "$dest/core/xgrid/xgrid-core.json"
+          libs=$(find "$dest/core/xgrid/libs" -maxdepth 1 -type f -name '*.dylib' | wc -l | tr -d ' ')
+          test "$libs" -ge 5
+          if otool -L "$dest/core/xgrid/XGridCore" | grep -Eq '^[[:space:]]*/(opt/homebrew|usr/local|opt/local)/'; then
+            echo "portable core still links a Homebrew dylib" >&2
+            otool -L "$dest/core/xgrid/XGridCore" >&2
+            exit 1
+          fi
+          "$dest/XGrid.Cli" --version
+          "$dest/core/xgrid/XGridCore" -renderers
 
   smoke-win-arm64:
     name: Smoke (Windows ARM64 installer)

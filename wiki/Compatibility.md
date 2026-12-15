@@ -35,8 +35,9 @@ Known platform limits:
 - Windows ARM64 was tested with Mesa llvmpipe because the Azure test VM has no
   hardware OpenGL 4.0 driver. Real ARM64 hardware may differ.
 - The Linux matrix ran under WSL2/llvmpipe (x64) and Xvfb/llvmpipe (ARM64).
-- The macOS run used the portable archive with the Homebrew runtime libraries.
-  The DMG bundles them; the portable archive does not yet.
+- The 0.6.0 macOS run used the portable archive with the Homebrew runtime
+  libraries installed on the host. The release packaging now bundles those
+  libraries into both the DMG and the portable archive.
 - A macOS host without SDL3 needs the 0.6.0 startup fix (deferred gamepad
   probe); older builds could fail during shell startup.
 - The matrix covers boot and a rendered publisher/title frame, not every scene

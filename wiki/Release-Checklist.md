@@ -8,7 +8,7 @@ Build the release tree from the clean commit that will be tagged.
 - [ ] Add/update `docs/release-notes/v<version>.md`.
 - [ ] Update the release-notes index, docs and wiki.
 - [ ] Build the Windows x64/ARM64, Linux x64/ARM64 and macOS arm64 cores on their own hosts.
-- [ ] Build the two Linux AppImages with `appimagetool` and the macOS DMG with `scripts/build-macos-dmg.sh`.
+- [ ] Build the two Linux AppImages with `appimagetool`, stage the macOS portable bundle with `scripts/stage-release-bundle.sh`, and build the macOS DMG with `scripts/build-macos-dmg.sh`.
 - [ ] Verify `xgrid-core.json` beside each core.
 
 ## Gates
@@ -49,16 +49,17 @@ pwsh -File scripts/package.ps1 -Version <version> `
   -CoreRoot wt-data/release-cores -NoVerify
 
 # On each Linux host, extract XGrid-linux-<arch>.tar.gz and build the AppImage.
-# On the Apple Silicon host, build the DMG. The second pass adds the
-# installers, both AppImages and the DMG to the checksums and manifest.
+# On the Apple Silicon host, stage the portable bundle with bundled dylibs and
+# build the DMG. The second pass adds the installers, both AppImages, the macOS
+# portable bundle and the DMG to the checksums and manifest.
 pwsh -File scripts/package.ps1 -Version <version> `
   -Rids win-x64,win-arm64,linux-x64,linux-arm64,osx-arm64 `
   -CoreRoot wt-data/release-cores -AppImageRoot wt-data/appimages `
-  -MacDmgRoot wt-data/dmg -Installer
+  -MacBundleRoot wt-data/mac-bundles -MacDmgRoot wt-data/dmg -Installer
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core, plus two installers and the DMG.
+- [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core, plus two installers and the DMG; the macOS portable archive carries `core/xgrid/libs/*.dylib`.
 - [ ] Two Linux AppImages with the matching ELF machine.
 - [ ] Manifest commit matches the tag and `dirty: false`.
 - [ ] Checksums match.

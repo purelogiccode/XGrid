@@ -297,9 +297,11 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   the MoltenVK path. OpenGL remains the supported default.
 
   The script writes `core/dist/XGridCore`, `xgrid-core.json` and `LICENSE.txt`.
-  `scripts/build-macos-dmg.sh` then bundles the Homebrew dylibs, assembles
-  `XGrid.app`, ad-hoc signs it and writes `XGrid-osx-arm64.dmg`. macOS Intel is
-  not built.
+  `scripts/stage-release-bundle.sh` (or `scripts/bundle-macos-dylibs.sh`)
+  bundles the Homebrew runtime dylibs into `core/xgrid/libs`, rewrites the
+  install names and ad-hoc signs the Mach-O files. `scripts/build-macos-dmg.sh`
+  reuses that staged bundle (or bundles a raw core), assembles `XGrid.app`,
+  signs it ad-hoc and writes `XGrid-osx-arm64.dmg`. macOS Intel is not built.
 
 ## Troubleshooting the build
 

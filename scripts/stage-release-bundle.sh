@@ -4,8 +4,10 @@
 #
 # The layout is the one scripts/package.ps1 writes before it archives a bundle:
 # the single-file frontend, XGrid.Cli, the license files, the release notes and
-# the core under core/xgrid. The native media workflow uses this on a Linux or
-# macOS runner, where package.ps1 would also need PowerShell.
+# the core under core/xgrid. On macOS the core's Homebrew runtime libraries are
+# bundled under core/xgrid/libs and its install names rewritten by
+# scripts/bundle-macos-dylibs.sh. The native media workflow uses this on a Linux
+# or macOS runner, where package.ps1 would also need PowerShell.
 #
 # Usage:
 #   bash scripts/stage-release-bundle.sh \
@@ -20,7 +22,7 @@ output=''
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
 }
 
 while [ $# -gt 0 ]; do
@@ -101,9 +103,14 @@ cp "$core/xgrid-core.json" "$output/core/xgrid/xgrid-core.json"
 if [ -f "$core/LICENSE.txt" ]; then
     cp "$core/LICENSE.txt" "$output/core/xgrid/LICENSE.txt"
 fi
-if [ "$rid" = "osx-arm64" ]; then
-    cp "$core"/*.dylib "$output/core/xgrid/" 2>/dev/null || true
-fi
 chmod 0755 "$output/XGrid" "$output/XGrid.Cli" "$output/core/xgrid/XGridCore"
+
+if [ "$rid" = "osx-arm64" ]; then
+    echo "bundling macOS runtime dylibs"
+    bash "$repo_root/scripts/bundle-macos-dylibs.sh" \
+        --binary "$output/core/xgrid/XGridCore" \
+        --libs-dir "$output/core/xgrid/libs" \
+        --search "$core"
+fi
 
 printf 'staged: %s (%s core, %s)\n' "$output" "$rid" "$version"

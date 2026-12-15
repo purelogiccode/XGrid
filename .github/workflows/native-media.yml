@@ -1,14 +1,15 @@
 name: Native media
 
 # Build the native artefacts the release workflow consumes: the five cores
-# (`xgrid-cores`), both Linux AppImages (`xgrid-appimages`) and the macOS DMG
-# (`xgrid-dmg`). Dispatch it from the commit that will be tagged, then pass its
-# run ID to release.yml.
+# (`xgrid-cores`), both Linux AppImages (`xgrid-appimages`), the macOS DMG
+# (`xgrid-dmg`) and the staged macOS portable bundle (`xgrid-macos-bundle`).
+# Dispatch it from the commit that will be tagged, then pass its run ID to
+# release.yml.
 #
 # The jobs run on GitHub-hosted runners so the media does not depend on a local
 # machine being online. Windows cores build under MSYS2 (MINGW64 and
 # CLANGARM64); Linux cores build against SDL3 3.4.x built by the composite
-# action; the macOS core and DMG build on Apple Silicon.
+# action; the macOS core, bundled portable bundle and DMG build on Apple Silicon.
 on:
   workflow_dispatch:
     inputs:
@@ -347,7 +348,6 @@ jobs:
           set -euo pipefail
           bash scripts/build-macos-dmg.sh \
             --source stage/osx-arm64 \
-            --core cores/osx-arm64 \
             --output dmg/osx-arm64/XGrid-osx-arm64.dmg \
             --version "${{ inputs.version }}"
 
@@ -355,5 +355,12 @@ jobs:
         with:
           name: xgrid-dmg
           path: dmg
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-macos-bundle
+          path: stage
           if-no-files-found: error
           retention-days: 7
