@@ -155,8 +155,7 @@ bool xgrid_record_queue_push(XGridRecordQueue *queue, const uint8_t *rgb,
      * not make the render thread allocate and copy a frame it will drop.
      */
     g_mutex_lock(&queue->lock);
-    if (queue->stopping ||
-        queue->frame_count == XGRID_RECORD_QUEUE_CAPACITY ||
+    if (queue->stopping || queue->frame_count == XGRID_RECORD_QUEUE_CAPACITY ||
         queue->count == XGRID_RECORD_QUEUE_SLOTS ||
         queue->bytes + size > XGRID_RECORD_QUEUE_MAX_BYTES) {
         queue->dropped++;
@@ -187,8 +186,7 @@ bool xgrid_record_queue_push(XGridRecordQueue *queue, const uint8_t *rgb,
     xgrid_frame_capture_init(&frame.capture);
 
     g_mutex_lock(&queue->lock);
-    if (queue->stopping ||
-        queue->frame_count == XGRID_RECORD_QUEUE_CAPACITY ||
+    if (queue->stopping || queue->frame_count == XGRID_RECORD_QUEUE_CAPACITY ||
         queue->count == XGRID_RECORD_QUEUE_SLOTS ||
         queue->bytes + size > XGRID_RECORD_QUEUE_MAX_BYTES) {
         queue->dropped++;
@@ -227,8 +225,7 @@ bool xgrid_record_queue_push_capture(XGridRecordQueue *queue,
     }
 
     g_mutex_lock(&queue->lock);
-    if (queue->stopping ||
-        queue->frame_count == XGRID_RECORD_QUEUE_CAPACITY ||
+    if (queue->stopping || queue->frame_count == XGRID_RECORD_QUEUE_CAPACITY ||
         queue->count == XGRID_RECORD_QUEUE_SLOTS ||
         queue->bytes + size > XGRID_RECORD_QUEUE_MAX_BYTES) {
         queue->dropped++;
