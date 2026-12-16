@@ -88,15 +88,20 @@ See [Network play](Network-Play).
   **Exclusive fullscreen**.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
-- **Diagnostics Overlay** - the core draws the full diagnostics panel. Applies
+- **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies
   live; the counters are also on the Activity page.
+- **Speed badge** — the core draws a one-line badge over its picture:
+  **Fast-forward x4** (or **x8** for control-channel multipliers) while active,
+  and **Normal speed (1x)** briefly when returning to real time. It is not
+  affected by the overlay toggles and never appears in screenshots or recordings.
 - **Overlay corner**, **overlay scale**, **overlay detail**, **overlay opacity**,
   **overlay update interval** and **overlay margin** - place and shape the
   core-drawn panel. Detail Compact prints headline counters, Standard adds the
   frame-time graph and Full adds the frame-rate graph. The one-line frame-rate
   overlay stays compact unless Detail is Full. All apply live.
-- **Frame-rate limit** - Unlimited or 30/60/90/120/144/240 fps. Presentation only;
-  the guest clock is unchanged and fast-forward scales the limit.
+- **Frame-rate limit** — Unlimited or 30/60/90/120/144/240 fps. Presentation only;
+  at normal speed the guest clock is unchanged, and fast-forward scales both the
+  guest virtual clock and the limit. The core also draws the speed badge.
 - **Skip missed frames** - drop late presentations when a limit is set.
 - **Brightness**, **contrast**, **saturation** - -100 to 100%; 0 is neutral.
 - **Gamma** - 50 to 300%; 100 is neutral.

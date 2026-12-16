@@ -138,7 +138,9 @@ These belong to the emulator and affect the picture before the final blit:
   Screenshots and recordings read the SDR display image, so they are unchanged.
 - **Frame-rate limit** — how often the core presents the latest guest frame.
   **Unlimited** is the historical pace; **60 fps** is a fixed real-time target.
-  The guest clock is unchanged.
+  At normal speed the guest clock is unchanged; fast-forward scales both the
+  guest virtual clock and the limit. The core also draws a speed badge
+  (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return).
 - **Skip missed frames** — when a frame-rate limit is set and the host is late,
   drop the missed presentations instead of showing them in a burst.
 - **Start fullscreen** and **Exclusive fullscreen**.
@@ -272,7 +274,9 @@ core samples the same composed texture; the shell never receives frames. See
 - **Space** toggles 4× fast-forward while a game runs. The shell sends the change
   through the control channel, with the core window's registered speed message as
   a fallback. The game window handles the core's keyboard shortcuts; the shell
-  keeps its own menu and controller shortcuts.
+  keeps its own menu and controller shortcuts. The core draws a speed badge
+  (`Fast-forward x4`, `x8` or another control-channel multiplier, then a short
+  `Normal speed (1x)` notice on return) over its own picture.
 
 Pause and frame step work through the control channel through the core control
 channel. See [Playing games](playing-games.md).
@@ -296,12 +300,20 @@ in screenshots.
 Both toggles apply live through the control channel. The shell's **Activity** page
 shows the same counters as text.
 
+The core also draws a compact speed badge on its own picture, independent of
+the two overlay toggles: **Fast-forward x4** (or **x8** and other multipliers
+selected over the control channel) while fast-forward runs, and **Normal speed
+(1x)** for a couple of seconds after returning to real time. It uses the same
+corner, scale, opacity and margin as the core overlays and is never recorded or
+written into a screenshot.
+
 **Frame-rate limit** caps presented frames per second. **Unlimited** keeps the
 core's historical behavior of presenting as often as the host allows; the fixed
-choices (30, 60, 90, 120, 144 and 240 fps) limit presentation only. The emulated
-machine keeps its own clock, so game speed and audio are unchanged. Fast-forward
-scales the limit with the speed multiplier, so a 60 fps choice presents up to
-240 fps at 4×.
+choices (30, 60, 90, 120, 144 and 240 fps) limit presentation only. At normal
+speed the emulated machine keeps its own clock, so a frame-rate limit changes
+presentation rate, not game speed or audio. Fast-forward scales the guest
+virtual clock and the presentation limit with the speed multiplier, so a 60 fps
+choice presents up to 240 fps at 4×.
 
 **Skip missed frames** changes what happens when the host cannot keep up with
 the chosen limit. With skipping off, the core catches up by presenting the late

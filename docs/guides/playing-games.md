@@ -98,12 +98,20 @@ Press `Space` or use **Emulation → Fast-Forward** to toggle 4× fast-forward.
 Press it again to return to 1×. The status bar shows **Running 4x** while it is
 active.
 
-The core scales the guest clock and the vblank pace together, so guest timers,
-the Xbox TSC and the picture all run four times faster. Fast-forward goes
-through the control channel, with the registered speed message on the core
-window as a fallback. The game window handles `Space` itself and mirrors the
-reported pace to the shell; the shell's menu and controller shortcut also work
-while its own window is focused.
+The core scales the guest virtual clock and the vblank pace together, so guest
+timers, the Xbox TSC and the picture all run four times faster. The virtual
+clock stays continuous when returning to 1x, so timers and audio resume at
+normal speed instead of waiting out the fast-forward offset. The core draws a
+one-line speed badge over its own picture: **Fast-forward x4** (or **x8** for a
+control-channel multiplier up to 8x) while active, and **Normal speed (1x)**
+briefly when returning to real time. The badge is not recorded or included in
+screenshots.
+
+Fast-forward goes through the control channel, with the registered speed
+message on the core window as a fallback. The game window handles `Space`
+itself and mirrors the reported pace to the shell; the shell's **Emulation →
+Fast-Forward** item and controller shortcut also work while its own window is
+focused.
 
 > `Space` is reserved for fast-forward. It is never stored as a pad binding.
 

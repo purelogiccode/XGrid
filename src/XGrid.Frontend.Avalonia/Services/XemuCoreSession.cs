@@ -73,25 +73,31 @@ public sealed class XemuCoreSession : IDisposable
 
     /// <summary>
     /// Gets a value indicating whether the shell can read the core's current
-    /// speed. The control channel is the primary path; the shared input section
-    /// is the fallback.
+    /// speed. The shared input section is written immediately by the core's
+    /// speed request; the control channel is the fallback for launches without
+    /// the input section.
     /// </summary>
-    public bool HasSpeedReadback => _runtime?.Playback is not null || HasInputSink;
+    public bool HasSpeedReadback => HasInputSink || _runtime?.Playback is not null;
 
     /// <summary>Gets the core's current speed multiplier (1 is real time).</summary>
     public int SpeedMultiplier
     {
         get
         {
+            lock (_inputGate)
+            {
+                if (_input is not null)
+                {
+                    return _input.ReadSpeed();
+                }
+            }
+
             if (_runtime?.Playback is { } playback)
             {
                 return playback.SpeedMultiplier;
             }
 
-            lock (_inputGate)
-            {
-                return _input?.ReadSpeed() ?? 1;
-            }
+            return 1;
         }
     }
 

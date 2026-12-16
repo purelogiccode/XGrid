@@ -485,6 +485,7 @@ public partial class MainWindow : Window
         SetMenuGesture(PowerMenuItem, map, ShortcutAction.PowerToggle);
         SetMenuGesture(PauseMenuItem, map, ShortcutAction.PauseToggle);
         SetMenuGesture(StepFrameMenuItem, map, ShortcutAction.StepFrame);
+        SetMenuGesture(FastForwardMenuItem, map, ShortcutAction.ToggleFastForward);
         SetMenuGesture(QuickSaveMenuItem, map, ShortcutAction.QuickSave);
         SetMenuGesture(QuickLoadMenuItem, map, ShortcutAction.QuickLoad);
         SetMenuGesture(ScreenshotMenuItem, map, ShortcutAction.SaveScreenshot);

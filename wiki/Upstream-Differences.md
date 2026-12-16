@@ -20,7 +20,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
 | Memory cards | No host API | XMU attach/detach/list over the control channel, plus shell-side FATX create, browse, import/export, folders, rename and delete |
 | Tooling | None | RAM-only guest memory read/write and polling hash over the control channel, plus core-side input recording and replay |
-| Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock |
+| Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock with a core speed badge |
 | Save states | Core snapshot UI | Shell slots + session state over the control channel |
 | Machines | Xbox | Plus Sega Chihiro |
 | EEPROM | Fixed North America/NTSC-M generation | Region, language and video-standard profile applied in place; auto region from the disc certificate |
@@ -53,7 +53,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0170`:
+The patch record is `core/xemu-patches/0007`-`0174`:
 
 | Patch | Area |
 | --- | --- |
@@ -142,6 +142,7 @@ The patch record is `core/xemu-patches/0007`-`0170`:
 | 0154 | Turn a lost Vulkan device into a renderer event and clean exit so the shell restarts with OpenGL |
 | 0155 | Record the active renderer and graphics device for the core diagnostics snapshot |
 | 0170 | Move recording to asynchronous capture-ring leases so the render thread neither allocates nor waits per sample |
+| 0174 | Repair fast-forward virtual-clock continuity and host timer pacing, coalesce speed requests, and add the core-drawn speed badge |
 
 107 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

@@ -15,9 +15,11 @@
 #include <string.h>
 
 #include "ui/xemu-overlay.h"
+#include "ui/xemu-run.h"
 #include "ui/xemu-settings.h"
 #include "ui/vgafont.h"
 #include "../xgrid-core/display/xgrid-display.h"
+#include "../xgrid-core/display/xgrid-speed.h"
 #include "../xgrid-core/diagnostics/xgrid-graphs.h"
 #include "../xgrid-core/diagnostics/xgrid-host-usage.h"
 
@@ -36,6 +38,8 @@ extern "C" {
 #define XEMU_OVERLAY_STATS_INTERVAL_US (250 * 1000)
 #define XEMU_OVERLAY_FPS_INTERVAL_US (500 * 1000)
 #define XEMU_OVERLAY_HOST_INTERVAL_US (500 * 1000)
+/* How long the "Normal speed" badge stays after leaving fast-forward. */
+#define XEMU_OVERLAY_SPEED_NOTICE_US (2000 * 1000)
 
 typedef struct OverlayStyle {
     int scale;
@@ -47,9 +51,12 @@ static uint8_t *g_pixels;
 static int g_pixels_width;
 static int g_pixels_height;
 static uint32_t g_serial;
-static char g_last_text[2048];
+static char g_last_text[4096];
 static OverlayStyle g_last_style;
 static int64_t g_last_render_us;
+static bool g_speed_initialized;
+static int g_last_speed = XGRID_SPEED_MIN;
+static int64_t g_speed_changed_us;
 
 static int64_t g_last_present_us;
 static int64_t g_fps_window_us;
@@ -559,6 +566,11 @@ static void overlay_rasterise(const char *text, const OverlayStyle *style)
     g_serial++;
 }
 
+static void overlay_speed_text(char *text, size_t size, int multiplier)
+{
+    xgrid_speed_format_label(text, size, multiplier);
+}
+
 bool xemu_overlay_frame(int surface_width, int surface_height,
                         int picture_width, int picture_height,
                         XemuOverlayFrame *frame)
@@ -571,9 +583,25 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
         return false;
     }
 
+    int speed = xgrid_speed_clamp(xemu_get_speed_multiplier());
+    bool speed_changed = !g_speed_initialized || speed != g_last_speed;
+    if (speed_changed) {
+        g_speed_initialized = true;
+        g_last_speed = speed;
+        g_speed_changed_us = now;
+    }
+    /*
+     * Fast-forward keeps its badge visible for the whole run. Returning to
+     * normal time shows the normal badge briefly so the change is visible
+     * without leaving a permanent panel over ordinary play.
+     */
+    bool speed_notice =
+        speed > XGRID_SPEED_MIN ||
+        now - g_speed_changed_us < XEMU_OVERLAY_SPEED_NOTICE_US;
+
     overlay_count_present(now);
 
-    if (!fps && !diagnostics) {
+    if (!fps && !diagnostics && !speed_notice) {
         g_overlay_visible = false;
         return false;
     }
@@ -584,6 +612,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
 
     bool overlay_shown = g_overlay_visible;
     g_overlay_visible = true;
+    bool speed_only = !fps && !diagnostics;
 
     XGridPresentOverlayOptions options;
     xgrid_present_overlay_options(&options);
@@ -593,7 +622,10 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
         options.scale > 0 ? options.scale : overlay_scale(surface_height);
     style.opacity = overlay_clamp(options.opacity, 20, 100);
     style.detail = overlay_clamp(options.detail, 0, 2);
-    if (!diagnostics && style.detail < 2) {
+    if (speed_only) {
+        /* The speed badge is always a compact one-line panel. */
+        style.detail = 0;
+    } else if (!diagnostics && style.detail < 2) {
         /* The one-line frame-rate overlay stays compact unless Detail is Full.
          */
         style.detail = 0;
@@ -610,12 +642,22 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
         overlay_push_frame_sample();
     }
 
-    char text[2048];
+    char speed_label[64];
+    overlay_speed_text(speed_label, sizeof(speed_label), speed);
 
-    if (diagnostics) {
-        overlay_diagnostics_text(text, sizeof(text), style.detail);
+    char text[4096];
+    if (diagnostics || fps) {
+        char detail_text[2048];
+
+        if (diagnostics) {
+            overlay_diagnostics_text(detail_text, sizeof(detail_text),
+                                     style.detail);
+        } else {
+            overlay_fps_text(detail_text, sizeof(detail_text));
+        }
+        snprintf(text, sizeof(text), "%s\n%s", speed_label, detail_text);
     } else {
-        overlay_fps_text(text, sizeof(text));
+        snprintf(text, sizeof(text), "%s", speed_label);
     }
 
     int unscaled_width;
@@ -638,6 +680,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
                          style.opacity != g_last_style.opacity ||
                          style.detail != g_last_style.detail;
     bool due = g_pixels == NULL || g_last_render_us == 0 || !overlay_shown ||
+               speed_changed ||
                now - g_last_render_us >= (int64_t)options.interval_ms * 1000;
     bool changed = strcmp(g_last_text, text) != 0;
     bool graphs_changed = graphs &&
@@ -683,6 +726,9 @@ void xemu_overlay_shutdown(void)
     g_last_text[0] = '\0';
     memset(&g_last_style, 0, sizeof(g_last_style));
     g_last_render_us = 0;
+    g_speed_initialized = false;
+    g_last_speed = XGRID_SPEED_MIN;
+    g_speed_changed_us = 0;
     g_graph_generation = 0;
     g_last_graph_generation = 0;
     g_overlay_visible = false;

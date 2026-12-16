@@ -1166,6 +1166,8 @@
     "ui.test_insignia_connection": "Test Insignia connection",
     "ui.check_the_guest_dhcp_profile_dns_lookup_and_tcp_reachability": "Check the guest DHCP profile, DNS lookup and TCP reachability",
     "ui.connectivity_test": "Connectivity test",
-    "ui.insignia_and_system_link_are_mutually_exclusive_per_launch_system_link_rooms_use_the_local_lan_bridge_and_ignore_the_ins": "Insignia and System Link are mutually exclusive per launch. System Link rooms use the local LAN bridge and ignore the Insignia profile. The dashboard must be a retail-compatible build and signed in with an Insignia account created at the account page; XGrid never stores Xbox Live credentials."
+    "ui.insignia_and_system_link_are_mutually_exclusive_per_launch_system_link_rooms_use_the_local_lan_bridge_and_ignore_the_ins": "Insignia and System Link are mutually exclusive per launch. System Link rooms use the local LAN bridge and ignore the Insignia profile. The dashboard must be a retail-compatible build and signed in with an Insignia account created at the account page; XGrid never stores Xbox Live credentials.",
+    "ui.fast_forward": "Avance rapide",
+    "ui.toggle_4x_fast_forward_space": "Basculer l'avance rapide 4x (Espace)"
   }
 }

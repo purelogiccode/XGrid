@@ -76,7 +76,6 @@ typedef struct XGridCoreAbiState {
     bool running;
     int stats_interval_ms;
     gint64 stats_next_us;
-    int requested_speed;
 
     QemuMutex snapshot_mutex;
     bool snapshot_mutex_ready;
@@ -132,7 +131,6 @@ static XGridCoreAbiState *xgrid_core_abi_state(void)
 #define g_running (xgrid_core_abi_state()->running)
 #define g_stats_interval_ms (xgrid_core_abi_state()->stats_interval_ms)
 #define g_stats_next_us (xgrid_core_abi_state()->stats_next_us)
-#define g_requested_speed (xgrid_core_abi_state()->requested_speed)
 
 #define g_snapshot_mutex (xgrid_core_abi_state()->snapshot_mutex)
 #define g_snapshot_mutex_ready (xgrid_core_abi_state()->snapshot_mutex_ready)
@@ -177,7 +175,6 @@ static XGridContext *xgrid_core_ensure_context_ex(char *error, size_t size)
 
     if (xgrid_context_private(context) == NULL) {
         XGridCoreAbiState *state = g_malloc0(sizeof(*state));
-        state->requested_speed = 1;
         xgrid_context_set_private(context, state, xgrid_core_abi_destroy);
         g_abi_state = state;
     } else {
@@ -1378,19 +1375,12 @@ int xgrid_internal_frame_step(void)
 }
 
 /*
- * Fast-forward changes QEMU's virtual clock scaling, which timer and vCPU
- * threads read while the guest runs. Apply it on the core's main loop so the
- * scale is updated with the same locking discipline as every other guest-time
- * change instead of racing the vCPU from the shell's thread. The request is
- * atomic, so a rapid toggle still ends at the last value the shell chose.
+ * Fast-forward requests go through xemu_request_speed_multiplier: the
+ * requested multiplier is published atomically right away for readback and
+ * pacing, and the virtual-clock scale update is coalesced onto the core's
+ * main loop. Rapid toggles therefore always leave the latest request applied.
  */
-static void xgrid_core_apply_speed(void *opaque)
-{
-    (void)opaque;
-    xemu_set_speed_multiplier(qatomic_read(&g_requested_speed));
-}
-
-/** Sets the presentation pace used for fast-forward. */
+/** Sets the presentation and guest-clock speed multiplier (1..8). */
 int xgrid_internal_set_speed(int multiplier)
 {
     if (multiplier < 1 || multiplier > 8) {
@@ -1400,14 +1390,7 @@ int xgrid_internal_set_speed(int multiplier)
         return -1;
     }
 
-    qatomic_set(&g_requested_speed, multiplier);
-
-    AioContext *context = qemu_get_aio_context();
-    if (context != NULL) {
-        aio_bh_schedule_oneshot(context, xgrid_core_apply_speed, NULL);
-    } else {
-        xemu_set_speed_multiplier(multiplier);
-    }
+    xemu_request_speed_multiplier(multiplier);
     return 0;
 }
 

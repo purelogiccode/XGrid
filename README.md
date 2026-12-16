@@ -191,7 +191,7 @@ areas:
 | --- | --- | --- |
 | **Hosting** | Standalone `xemu` with its own SDL window | The same standalone core, launched by the shell as a separate process with its own game window on every host; a token-authenticated loopback control channel carries playback, snapshots, disc changes, memory units, recording, input and diagnostics |
 | **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
-| **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together |
+| **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together with a core-drawn speed badge |
 | **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the control channel; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
 | **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), final-blit brightness/contrast/saturation/gamma, integer scaling and overscan, FPS overlay, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording, and a headless frame sink |
 | **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink with a rumble return path for the shell; Chihiro JVS, light guns, card readers and force feedback |

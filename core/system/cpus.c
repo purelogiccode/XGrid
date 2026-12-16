@@ -46,6 +46,7 @@
 #include "system/runstate.h"
 #include "system/cpu-timers.h"
 #include "system/whpx.h"
+#include "xgrid-core/display/xgrid-speed.h"
 #include "hw/boards.h"
 #include "hw/hw.h"
 #include "trace.h"
@@ -242,11 +243,13 @@ static int64_t virtual_clock_scale_anchor;
 static int64_t virtual_clock_apply_scale(int64_t raw, int scale,
                                          int64_t base, int64_t anchor)
 {
-    if (scale == 1) {
-        return raw;
-    }
-
-    return base + (raw - anchor) * scale;
+    /*
+     * Apply the affine scale for every multiplier including 1. Returning the
+     * raw clock at 1x discards the accumulated fast-forward offset and makes
+     * QEMU_CLOCK_VIRTUAL jump backwards when the user leaves fast-forward,
+     * which strands virtual timers (audio included) far in the future.
+     */
+    return xgrid_speed_apply_virtual_scale(raw, scale, base, anchor);
 }
 
 int64_t cpus_get_virtual_clock(void)
@@ -285,9 +288,7 @@ int64_t cpus_get_virtual_clock(void)
 
 void cpus_set_virtual_clock_scale(int scale)
 {
-    if (scale < 1) {
-        scale = 1;
-    }
+    scale = xgrid_speed_clamp(scale);
 
     seqlock_write_begin(&virtual_clock_scale_lock);
 
@@ -310,6 +311,24 @@ void cpus_set_virtual_clock_scale(int scale)
     }
 
     seqlock_write_end(&virtual_clock_scale_lock);
+}
+
+int cpus_get_virtual_clock_scale(void)
+{
+    if (cpus_accel && cpus_accel->get_virtual_clock) {
+        /* icount/qtest own the virtual clock and bypass scaling. */
+        return 1;
+    }
+
+    unsigned start;
+    int scale;
+
+    do {
+        start = seqlock_read_begin(&virtual_clock_scale_lock);
+        scale = virtual_clock_scale;
+    } while (seqlock_read_retry(&virtual_clock_scale_lock, start));
+
+    return xgrid_speed_clamp(scale);
 }
 
 /*

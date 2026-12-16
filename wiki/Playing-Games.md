@@ -52,10 +52,13 @@ Both go through the core's local control channel.
 ## Fast-forward
 
 Press **Space** or **Emulation → Fast-Forward** to toggle 4× speed. Press again to return to 1×.
-The core scales the guest clock and vblank together. Uses the control channel,
-with the core window's speed message as a fallback. The game window handles
-Space and mirrors the reported pace to the shell. Space is reserved for this
-shortcut.
+The core scales the guest clock and vblank together, and the clock stays
+continuous on return so timers and audio resume at normal speed. A core-drawn
+badge shows **Fast-forward x4** (or **x8** for control-channel multipliers) and
+briefly **Normal speed (1x)** when returning to real time. Uses the control
+channel, with the core window's speed message as a fallback. The game window
+handles Space and mirrors the reported pace to the shell. Space is reserved for
+this shortcut.
 
 ## Discs
 

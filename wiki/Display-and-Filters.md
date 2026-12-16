@@ -69,7 +69,10 @@ built-in default. The core reports the winning values as `config` events.
   own surface probe at launch. The Activity page and headless reports show the
   presentation mode actually selected after fallback.
 - **Frame-rate limit** — Unlimited or a fixed 30/60/90/120/144/240 fps cap on
-  presentation. The guest clock is unchanged; fast-forward scales the limit.
+  presentation. At normal speed the guest clock is unchanged; fast-forward scales
+  both the guest virtual clock and the limit. The core also draws a speed badge
+  (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return) over its
+  picture.
 - **Skip missed frames** — drop late presentations instead of showing a catch-up
   burst. Applies only with a limit.
 

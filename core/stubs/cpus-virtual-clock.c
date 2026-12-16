@@ -11,3 +11,13 @@ void cpus_set_virtual_clock(int64_t new_time)
 {
     /* do nothing */
 }
+
+void cpus_set_virtual_clock_scale(int scale)
+{
+    (void)scale;
+}
+
+int cpus_get_virtual_clock_scale(void)
+{
+    return 1;
+}

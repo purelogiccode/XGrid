@@ -49,6 +49,7 @@
 #include "xemu-present.hh"
 #include "../xgrid-core/events/xgrid-events.h"
 #include "../xgrid-core/display/xgrid-display.h"
+#include "../xgrid-core/display/xgrid-speed.h"
 #include "../xgrid-core/display/xgrid-frame-sink.h"
 #include "../xgrid-core/record/xgrid-record.h"
 #include "../xgrid-core/command/xgrid-command.h"
@@ -107,28 +108,27 @@ uint64_t vblank_interval_ns = 16666666LL;
 bool use_vblank_timer_thread = true;
 
 /*
- * XGrid: fast-forward runs the vblank pace faster without changing the guest's
- * clock. The shell sets it from its own thread; the vblank thread reads it once
- * per frame, so the value is atomic.
+ * XGrid: fast-forward scales the vblank pace and the guest's virtual clock
+ * together. The shell and the core window's Space handler both request a
+ * multiplier; the requested value is published atomically immediately so the
+ * vblank thread, present loop, overlay and speed readback agree, while the
+ * virtual-clock scale itself is applied on the main loop where timers and the
+ * vCPU may safely observe it.
  */
 static int xemu_speed_multiplier = 1;
-static const int XEMU_MAX_SPEED_MULTIPLIER = 8;
 
-static int xemu_clamp_speed_multiplier(int multiplier)
+static void xemu_apply_speed_scale(void *opaque)
 {
-    if (multiplier < 1) {
-        return 1;
-    }
-    if (multiplier > XEMU_MAX_SPEED_MULTIPLIER) {
-        return XEMU_MAX_SPEED_MULTIPLIER;
-    }
-    return multiplier;
-}
+    int multiplier;
+    (void)opaque;
 
-void xemu_set_speed_multiplier(int multiplier)
-{
-    multiplier = xemu_clamp_speed_multiplier(multiplier);
-    qatomic_set(&xemu_speed_multiplier, multiplier);
+    /*
+     * Read the latest request rather than a captured value: one-shot BHs are
+     * queued LIFO, so several quick toggles must all converge on the final
+     * atomic request instead of letting an older BH win last.
+     */
+    multiplier = xgrid_speed_clamp(qatomic_read(&xemu_speed_multiplier));
+    xgrid_input_set_speed(multiplier);
 
     /*
      * Guest timers run on QEMU_CLOCK_VIRTUAL. Scaling that clock is what makes
@@ -136,30 +136,27 @@ void xemu_set_speed_multiplier(int multiplier)
      * display refresh to it.
      */
     cpus_set_virtual_clock_scale(multiplier);
-    xgrid_input_set_speed(multiplier);
 }
 
-/*
- * The speed key/message path runs on the UI thread, which does not hold the
- * BQL. Apply the virtual-clock scale from the main loop, like the ABI's speed
- * request; the atomic pace is visible immediately for the vblank thread.
- */
-static void xemu_apply_speed_scale(void *opaque)
+void xemu_set_speed_multiplier(int multiplier)
 {
-    xemu_set_speed_multiplier((int)(intptr_t)opaque);
-}
-
-static void xemu_request_speed_multiplier(int multiplier)
-{
-    multiplier = xemu_clamp_speed_multiplier(multiplier);
+    multiplier = xgrid_speed_clamp(multiplier);
     qatomic_set(&xemu_speed_multiplier, multiplier);
+    xemu_apply_speed_scale(NULL);
+}
+
+void xemu_request_speed_multiplier(int multiplier)
+{
+    multiplier = xgrid_speed_clamp(multiplier);
+    qatomic_set(&xemu_speed_multiplier, multiplier);
+    /* Publish the speed for the shell's shared-section readback immediately. */
+    xgrid_input_set_speed(multiplier);
 
     AioContext *context = qemu_get_aio_context();
     if (context != NULL) {
-        aio_bh_schedule_oneshot(context, xemu_apply_speed_scale,
-                                (void *)(intptr_t)multiplier);
+        aio_bh_schedule_oneshot(context, xemu_apply_speed_scale, NULL);
     } else {
-        xemu_set_speed_multiplier(multiplier);
+        xemu_apply_speed_scale(NULL);
     }
 }
 
@@ -189,7 +186,8 @@ bool xgrid_speed_message_handle(void *opaque)
 
     if (xgrid_speed_message != 0 && msg->message == xgrid_speed_message) {
         int multiplier = (int)msg->wParam;
-        if (multiplier >= 1 && multiplier <= XEMU_MAX_SPEED_MULTIPLIER) {
+        if (multiplier >= XGRID_SPEED_MIN &&
+            multiplier <= XGRID_SPEED_MAX) {
             xemu_request_speed_multiplier(multiplier);
         }
         return true;

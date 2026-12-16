@@ -71,7 +71,7 @@ internal sealed class RemotePlayback : ICorePlayback
             long now = Environment.TickCount64;
             if (now >= _nextSpeedQuery)
             {
-                _nextSpeedQuery = now + 1000;
+                _nextSpeedQuery = now + 250;
                 if (_client.TryGetInt("SPEED", out int speed, out _) && speed is >= 1 and <= 8)
                 {
                     _speed = speed;

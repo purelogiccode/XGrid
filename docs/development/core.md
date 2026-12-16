@@ -598,10 +598,22 @@ the fallback when the display sink is off, because then no frame is published.
 
 The speed multiplier scales the guest's `QEMU_CLOCK_VIRTUAL` and the vblank pace
 together, so the vCPU timers, the Xbox TSC and the presented frame rate all run
-at the same faster pace. The scale update is queued on the core's main loop, and
-`system/cpus.c` publishes the scale/base/anchor triple through a seqlock so the
-timer and vCPU readers never see a torn value. The shell returns to 1× on the
-next toggle, pause or session end.
+at the same faster pace. The affine virtual-clock mapping stays continuous at
+every scale change, including back to 1x, so timers do not jump into the future;
+`util/qemu-timer.c` converts virtual-clock deadlines into host poll timeouts by
+the active scale, keeping timers (including the QEMU audio timer) on time while
+fast-forward runs. A request publishes its multiplier atomically for vblank
+pacing, overlay and readback, then coalesces the scale update onto the core's
+main loop; `system/cpus.c` publishes the scale/base/anchor triple through a
+seqlock so timer and vCPU readers never see a torn value. The shell returns to
+1x on the next toggle, pause or session end.
+
+The core draws a speed badge in `ui/xemu-overlay.cc`: **Fast-forward xN** while
+the multiplier is above 1 (including x4 and x8) and a short **Normal speed (1x)**
+notice after returning to real time. It follows the core overlay style and is
+never recorded or written into a screenshot. `xgrid-core/display/xgrid-speed.h`
+holds the shared clamp, clock-map, timeout and label helpers covered by
+`test-xgrid-speed`.
 
 A separate core process receives pause/step, speed, snapshots and disc changes
 over the loopback control channel. The registered `XGrid.SetSpeed` window message

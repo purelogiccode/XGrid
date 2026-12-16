@@ -45,5 +45,7 @@ int64_t cpus_get_elapsed_ticks(void);
 
 /* Scales the guest's VIRTUAL clock (1 is real time, 4 is four times faster). */
 void cpus_set_virtual_clock_scale(int scale);
+/* Returns the active virtual-clock multiplier (1 when unscaled). */
+int cpus_get_virtual_clock_scale(void);
 
 #endif /* SYSTEM_CPU_TIMERS_H */

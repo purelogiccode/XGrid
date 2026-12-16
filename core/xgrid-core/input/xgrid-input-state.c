@@ -283,7 +283,7 @@ void xgrid_input_state_set_speed(int multiplier)
     }
 
     speed = (uint32_t)multiplier;
-    memcpy(input->view + 12, &speed, sizeof(speed));
+    __atomic_store_n((uint32_t *)(input->view + 12), speed, __ATOMIC_RELEASE);
 }
 
 bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right)

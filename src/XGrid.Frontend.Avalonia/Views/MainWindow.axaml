@@ -57,6 +57,9 @@
         <MenuItem x:Name="StepFrameMenuItem" Header="Step One Frame" InputGesture="F10"
                   Command="{Binding StepFrameCommand}"
                   ToolTip.Tip="Advance a paused machine by one frame." />
+        <MenuItem x:Name="FastForwardMenuItem" Header="Fast-Forward"
+                  Command="{Binding ToggleFastForwardCommand}"
+                  ToolTip.Tip="Toggle 4x fast-forward (Space)" />
         <Separator />
         <MenuItem Header="{Binding InputRecordMenuText}"
                   Command="{Binding ToggleInputRecordingCommand}"

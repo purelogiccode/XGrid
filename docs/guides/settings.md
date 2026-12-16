@@ -109,6 +109,7 @@ saving.
 | **Tone-map** | clip/soft | Clip cuts highlights at peak white; soft rolls them off smoothly below it. |
 | **Frame-rate overlay** | on/off | The core draws the presented frame rate and average present frame time over its picture. Applies live. |
 | **Diagnostics Overlay** | on/off | The core draws the full diagnostics panel over its picture. Applies live; Activity shows the same counters as text. |
+| **Speed badge** | always core-drawn | The core shows `Fast-forward x4` (or `x8` for control-channel multipliers) while active and `Normal speed (1x)` briefly on return. Not affected by overlay toggles and never in screenshots or recordings. |
 | **Frame-rate limit** | Unlimited, 30, 60, 90, 120, 144, 240 fps | Caps presented frames without changing the guest clock. Unlimited is the historical pace; 60 is a fixed real-time target. Fast-forward scales the chosen limit. |
 | **Skip missed frames** | on/off | Drops late presentations instead of showing a catch-up burst. Applies only with a frame-rate limit. |
 | **Brightness**, **contrast**, **saturation** | -100 to 100% | Final-blit colour adjustments. 0 is neutral; -100 saturation is greyscale. |

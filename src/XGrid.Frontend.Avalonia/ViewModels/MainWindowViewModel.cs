@@ -167,6 +167,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isFastForward;
 
+    private int _fastForwardMultiplier = FastForwardMultiplier;
     private long _fastForwardRequestedAt;
 
     [ObservableProperty]
@@ -808,7 +809,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ? IsPaused
                     ? Localizer.Translate("ui.paused")
                     : IsFastForward
-                        ? Localizer.Format("ui.running_multiplier", FastForwardMultiplier)
+                        ? Localizer.Format("ui.running_multiplier", _fastForwardMultiplier)
                         : Localizer.Translate("ui.running")
                 : Localizer.Translate("ui.ready");
 
@@ -2339,6 +2340,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _playback = new PlaybackController(_core.Playback);
         IsPaused = false;
         IsFastForward = false;
+        _fastForwardMultiplier = FastForwardMultiplier;
+        _fastForwardRequestedAt = 0;
         OnPropertyChanged(nameof(HasPlayback));
         TogglePauseCommand.NotifyCanExecuteChanged();
         StepFrameCommand.NotifyCanExecuteChanged();
@@ -2420,6 +2423,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (playback.TrySetSpeed(1, out string speedProblem))
             {
+                _fastForwardMultiplier = FastForwardMultiplier;
                 IsFastForward = false;
             }
             else
@@ -2448,7 +2452,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanToggleFastForward))]
     public void ToggleFastForward()
     {
-        SetFastForward(!IsFastForward);
+        // Prefer the core's live speed over the shell's cached flag: Space in
+        // the game window can change the pace before the UI poll catches up.
+        int multiplier = IsRunning && _core.IsRunning && _core.HasSpeedReadback
+            && Environment.TickCount64 - _fastForwardRequestedAt >= 250
+            ? _core.SpeedMultiplier
+            : IsFastForward ? _fastForwardMultiplier : 1;
+        SetFastForward(multiplier <= 1);
     }
 
     private bool CanToggleFastForward()
@@ -2510,17 +2520,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <param name="enabled">True to run at 4x, false to return to real time.</param>
     public void SetFastForward(bool enabled)
     {
-        if (enabled == IsFastForward)
-        {
-            return;
-        }
-
         if (enabled && (!IsRunning || IsPaused))
         {
             return;
         }
 
         int multiplier = enabled ? FastForwardMultiplier : 1;
+        if (enabled == IsFastForward)
+        {
+            // Do not skip a request when the core reports a different pace:
+            // the flag may be stale after a toggle in the core window.
+            bool coreMatches = !_core.IsRunning || !_core.HasSpeedReadback
+                               || Environment.TickCount64 - _fastForwardRequestedAt < 250
+                               || (_core.SpeedMultiplier > 1) == enabled;
+            if (coreMatches)
+            {
+                return;
+            }
+        }
+
         PlaybackController? playback = _playback;
         bool accepted = playback is not null
                         && playback.IsSupported
@@ -2544,12 +2562,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _fastForwardMultiplier = multiplier;
         IsFastForward = enabled;
         _fastForwardRequestedAt = Environment.TickCount64;
         StatusText = IsPaused ? "Paused" : "Running";
         StatusDetail = (CurrentGame?.Title ?? "Xbox dashboard")
-            + (IsPaused ? " - paused" : enabled ? $" - {FastForwardMultiplier}x fast-forward" : string.Empty);
-        AddLog(LogLevel.Info, enabled ? $"Fast forward {FastForwardMultiplier}x." : "Fast forward off.");
+            + (IsPaused ? " - paused" : enabled ? $" - {_fastForwardMultiplier}x fast-forward" : string.Empty);
+        AddLog(LogLevel.Info, enabled ? $"Fast forward {_fastForwardMultiplier}x." : "Fast forward off.");
     }
 
     /// <summary>
@@ -2564,24 +2583,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // A request just sent by SetFastForward is applied by the core on its
-        // own loop. Do not mistake that short gap for an external change.
-        if (Environment.TickCount64 - _fastForwardRequestedAt < 1000)
+        // A fallback speed message just posted by SetFastForward may still be
+        // queued on the core's window thread. Do not mistake that short gap
+        // for an external change.
+        if (Environment.TickCount64 - _fastForwardRequestedAt < 250)
         {
             return;
         }
 
-        bool fastForward = _core.SpeedMultiplier > 1;
-        if (fastForward == IsFastForward)
+        int multiplier = _core.SpeedMultiplier;
+        bool fastForward = multiplier > 1;
+        if (fastForward == IsFastForward &&
+            (!fastForward || multiplier == _fastForwardMultiplier))
         {
             return;
         }
 
+        _fastForwardMultiplier = fastForward ? multiplier : FastForwardMultiplier;
         IsFastForward = fastForward;
         StatusText = "Running";
         StatusDetail = (CurrentGame?.Title ?? "Xbox dashboard")
-            + (fastForward ? $" - {FastForwardMultiplier}x fast-forward" : string.Empty);
-        AddLog(LogLevel.Info, fastForward ? $"Fast forward {FastForwardMultiplier}x." : "Fast forward off.");
+            + (fastForward ? $" - {_fastForwardMultiplier}x fast-forward" : string.Empty);
+        AddLog(LogLevel.Info, fastForward ? $"Fast forward {_fastForwardMultiplier}x." : "Fast forward off.");
     }
 
     /// <summary>Public command: runs one frame while paused (F10).</summary>
@@ -5015,6 +5038,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!value)
         {
             IsFastForward = false;
+            _fastForwardMultiplier = FastForwardMultiplier;
             _fastForwardRequestedAt = 0;
             _pendingPatches = [];
             _pendingPatchTitleId = 0;

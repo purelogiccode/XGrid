@@ -12,6 +12,10 @@
 
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * Runs one machine to completion.
  *
@@ -28,11 +32,18 @@ int xemu_run(int argc, char **argv);
 void xemu_request_shutdown(void);
 
 /**
- * Sets the vblank pace multiplier used by the shell's fast-forward control.
- * 1 is real time; 4 presents four times as many frames per real second. Safe
- * to call from any thread while the machine runs.
+ * Sets the vblank pace and guest virtual-clock multiplier used by the shell's
+ * fast-forward control. 1 is real time; 4 is four times faster. Safe to call
+ * from any thread while the machine runs.
  */
 void xemu_set_speed_multiplier(int multiplier);
+
+/**
+ * Publishes a speed request immediately for the vblank pace, overlay and
+ * readback, then applies the virtual-clock scale on the main loop. Safe to
+ * call from any thread that is not holding the BQL.
+ */
+void xemu_request_speed_multiplier(int multiplier);
 
 /** Returns the current vblank pace multiplier (1 is real time). */
 int xemu_get_speed_multiplier(void);
@@ -45,6 +56,10 @@ int xemu_get_speed_multiplier(void);
  * @return True when the message was the fast-forward request and was consumed.
  */
 bool xgrid_speed_message_handle(void *message);
+#endif
+
+#ifdef __cplusplus
+}
 #endif
 
 #endif /* XEMU_RUN_H */

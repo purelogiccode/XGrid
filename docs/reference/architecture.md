@@ -154,9 +154,10 @@ per-frame copy and a shell redraw into the hot path.
 Presentation pacing is a core decision. The guest's vblank thread decides when
 new guest frames exist; the render loop decides how often the latest one is
 presented. A frame-rate limit and frame skipping therefore live in the core next
-to the filter, and the shell only selects them. The guest clock is
-not touched, so a 60 fps limit changes the presentation rate, not the game
-speed. Fast-forward scales the limit with the speed multiplier.
+to the filter, and the shell only selects them. At normal speed the guest clock
+is untouched, so a 60 fps limit changes the presentation rate, not the game
+speed; fast-forward scales both the guest virtual clock and the limit with the
+speed multiplier.
 
 The presentation target is fully cleared and initialized before every blit. A
 clear only covers the scissor rectangle and writes enabled color channels, so
@@ -300,10 +301,15 @@ toolbar and a badge over the picture.
 
 Fast-forward scales the guest's `QEMU_CLOCK_VIRTUAL` and the vblank interval
 together, so the vCPU timers, the Xbox TSC and the presented frame rate all run
-at 4×. The shell toggles it with Space or **Emulation → Fast-Forward** and restores
-1× on the next press, pause or session end. The separate process receives the
-change over the control channel, with the registered `XGrid.SetSpeed` window
-message as a fallback.
+at 1-8×. The mapping stays continuous across scale changes (including returning
+to 1×) and virtual-clock timer deadlines are converted to host poll timeouts, so
+guest timers and audio do not stall when fast-forward ends. The core draws a
+speed badge over its own picture (`Fast-forward x4`, `x8` or another multiplier,
+then a short `Normal speed (1x)` notice). The shell toggles 4× with Space or
+**Emulation → Fast-Forward** and restores 1× on the next press, pause or session
+end. The separate process receives the change over the control channel, with
+the registered `XGrid.SetSpeed` window message as a fallback; the shared input
+header carries the current speed for immediate shell readback.
 
 ## Control channel
 

@@ -1,0 +1,753 @@
+diff --git a/core/include/system/cpu-timers.h b/core/include/system/cpu-timers.h
+index 07e8859d..0eb9a816 100644
+--- a/core/include/system/cpu-timers.h
++++ b/core/include/system/cpu-timers.h
+@@ -45,5 +45,7 @@ int64_t cpus_get_elapsed_ticks(void);
+ 
+ /* Scales the guest's VIRTUAL clock (1 is real time, 4 is four times faster). */
+ void cpus_set_virtual_clock_scale(int scale);
++/* Returns the active virtual-clock multiplier (1 when unscaled). */
++int cpus_get_virtual_clock_scale(void);
+ 
+ #endif /* SYSTEM_CPU_TIMERS_H */
+diff --git a/core/stubs/cpus-virtual-clock.c b/core/stubs/cpus-virtual-clock.c
+index 0b83a925..fbd77ff2 100644
+--- a/core/stubs/cpus-virtual-clock.c
++++ b/core/stubs/cpus-virtual-clock.c
+@@ -11,3 +11,13 @@ void cpus_set_virtual_clock(int64_t new_time)
+ {
+     /* do nothing */
+ }
++
++void cpus_set_virtual_clock_scale(int scale)
++{
++    (void)scale;
++}
++
++int cpus_get_virtual_clock_scale(void)
++{
++    return 1;
++}
+diff --git a/core/system/cpus.c b/core/system/cpus.c
+index acfbdae9..bd70211b 100644
+--- a/core/system/cpus.c
++++ b/core/system/cpus.c
+@@ -46,6 +46,7 @@
+ #include "system/runstate.h"
+ #include "system/cpu-timers.h"
+ #include "system/whpx.h"
++#include "xgrid-core/display/xgrid-speed.h"
+ #include "hw/boards.h"
+ #include "hw/hw.h"
+ #include "trace.h"
+@@ -242,11 +243,13 @@ static int64_t virtual_clock_scale_anchor;
+ static int64_t virtual_clock_apply_scale(int64_t raw, int scale,
+                                          int64_t base, int64_t anchor)
+ {
+-    if (scale == 1) {
+-        return raw;
+-    }
+-
+-    return base + (raw - anchor) * scale;
++    /*
++     * Apply the affine scale for every multiplier including 1. Returning the
++     * raw clock at 1x discards the accumulated fast-forward offset and makes
++     * QEMU_CLOCK_VIRTUAL jump backwards when the user leaves fast-forward,
++     * which strands virtual timers (audio included) far in the future.
++     */
++    return xgrid_speed_apply_virtual_scale(raw, scale, base, anchor);
+ }
+ 
+ int64_t cpus_get_virtual_clock(void)
+@@ -285,9 +288,7 @@ int64_t cpus_get_virtual_clock(void)
+ 
+ void cpus_set_virtual_clock_scale(int scale)
+ {
+-    if (scale < 1) {
+-        scale = 1;
+-    }
++    scale = xgrid_speed_clamp(scale);
+ 
+     seqlock_write_begin(&virtual_clock_scale_lock);
+ 
+@@ -312,6 +313,24 @@ void cpus_set_virtual_clock_scale(int scale)
+     seqlock_write_end(&virtual_clock_scale_lock);
+ }
+ 
++int cpus_get_virtual_clock_scale(void)
++{
++    if (cpus_accel && cpus_accel->get_virtual_clock) {
++        /* icount/qtest own the virtual clock and bypass scaling. */
++        return 1;
++    }
++
++    unsigned start;
++    int scale;
++
++    do {
++        start = seqlock_read_begin(&virtual_clock_scale_lock);
++        scale = virtual_clock_scale;
++    } while (seqlock_read_retry(&virtual_clock_scale_lock, start));
++
++    return xgrid_speed_clamp(scale);
++}
++
+ /*
+  * Signal the new virtual time to the accelerator. This is only needed
+  * by accelerators that need to track the changes as we warp time.
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index 1e0a3493..e13616f1 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -73,6 +73,7 @@ tests = {
+     '../../xgrid-core/events/xgrid-events.c',
+   ],
+   'test-xgrid-graphs': ['../../xgrid-core/diagnostics/xgrid-graphs.c'],
++  'test-xgrid-speed': [],
+   'test-xgrid-mailbox': ['../../xgrid-core/display/xgrid-frame-mailbox.c'],
+   'test-xgrid-frame': [
+     '../../xgrid-core/display/xgrid-frame.c',
+diff --git a/core/tests/unit/test-xgrid-speed.c b/core/tests/unit/test-xgrid-speed.c
+new file mode 100644
+index 00000000..bb7640ea
+--- /dev/null
++++ b/core/tests/unit/test-xgrid-speed.c
+@@ -0,0 +1,117 @@
++/*
++ * XGrid fast-forward speed and clock-scaling tests.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++
++#include "../../xgrid-core/display/xgrid-speed.h"
++
++static void test_clamp(void)
++{
++    g_assert_cmpint(xgrid_speed_clamp(-4), ==, XGRID_SPEED_MIN);
++    g_assert_cmpint(xgrid_speed_clamp(0), ==, 1);
++    g_assert_cmpint(xgrid_speed_clamp(1), ==, 1);
++    g_assert_cmpint(xgrid_speed_clamp(4), ==, 4);
++    g_assert_cmpint(xgrid_speed_clamp(8), ==, 8);
++    g_assert_cmpint(xgrid_speed_clamp(9), ==, XGRID_SPEED_MAX);
++}
++
++static void test_virtual_clock_round_trip_is_continuous(void)
++{
++    int64_t raw = 1000;
++    int64_t base = 0;
++    int64_t anchor = 0;
++    int scale = 1;
++
++    /* 1x: the initial anchor still maps the raw clock one-to-one. */
++    g_assert_cmpint(xgrid_speed_apply_virtual_scale(raw, scale, base, anchor),
++                    ==, raw);
++
++    /* 1x -> 4x anchors at the current virtual time. */
++    base = xgrid_speed_apply_virtual_scale(raw, scale, base, anchor);
++    anchor = raw;
++    scale = 4;
++    raw += 250;
++    g_assert_cmpint(xgrid_speed_apply_virtual_scale(raw, scale, base, anchor),
++                    ==, 2000);
++
++    /* 4x -> 1x must keep the virtual time instead of snapping back to raw. */
++    base = xgrid_speed_apply_virtual_scale(raw, scale, base, anchor);
++    anchor = raw;
++    scale = 1;
++    g_assert_cmpint(xgrid_speed_apply_virtual_scale(raw, scale, base, anchor),
++                    ==, 2000);
++    /* If 1x returned the raw clock, this reading would jump back to 1250. */
++    g_assert_cmpint(raw, ==, 1250);
++    raw += 250;
++    g_assert_cmpint(xgrid_speed_apply_virtual_scale(raw, scale, base, anchor),
++                    ==, 2250);
++
++    /* Repeated 1x -> 8x -> 1x transitions stay continuous too. */
++    base = xgrid_speed_apply_virtual_scale(raw, scale, base, anchor);
++    anchor = raw;
++    scale = 8;
++    raw += 100;
++    g_assert_cmpint(xgrid_speed_apply_virtual_scale(raw, scale, base, anchor),
++                    ==, 3050);
++    base = xgrid_speed_apply_virtual_scale(raw, scale, base, anchor);
++    anchor = raw;
++    scale = 1;
++    g_assert_cmpint(xgrid_speed_apply_virtual_scale(raw, scale, base, anchor),
++                    ==, 3050);
++}
++
++static void test_virtual_delay_converts_to_host_timeout(void)
++{
++    const int64_t max = INT64_MAX;
++
++    g_assert_cmpint(xgrid_speed_virtual_delay_to_host_ns(0, 4), ==, 0);
++    g_assert_cmpint(xgrid_speed_virtual_delay_to_host_ns(-10, 4), ==, 0);
++    g_assert_cmpint(xgrid_speed_virtual_delay_to_host_ns(1000, 1), ==, 1000);
++    g_assert_cmpint(xgrid_speed_virtual_delay_to_host_ns(1000, 4), ==, 250);
++    g_assert_cmpint(xgrid_speed_virtual_delay_to_host_ns(1001, 4), ==, 251);
++    g_assert_cmpint(xgrid_speed_virtual_delay_to_host_ns(1, 8), ==, 1);
++    g_assert_cmpint(xgrid_speed_virtual_delay_to_host_ns(max, 8), ==,
++                    max / 8 + 1);
++}
++
++static void test_speed_label(void)
++{
++    char label[64];
++
++    xgrid_speed_format_label(label, sizeof(label), 1);
++    g_assert_nonnull(strstr(label, "Normal"));
++    g_assert_nonnull(strstr(label, "1x"));
++
++    xgrid_speed_format_label(label, sizeof(label), 4);
++    g_assert_nonnull(strstr(label, "x4"));
++
++    xgrid_speed_format_label(label, sizeof(label), 8);
++    g_assert_nonnull(strstr(label, "x8"));
++
++    xgrid_speed_format_label(label, sizeof(label), 0);
++    g_assert_nonnull(strstr(label, "Normal"));
++
++    xgrid_speed_format_label(label, sizeof(label), 12);
++    g_assert_nonnull(strstr(label, "x8"));
++
++    /* NULL and zero-sized buffers are ignored. */
++    xgrid_speed_format_label(NULL, sizeof(label), 4);
++    xgrid_speed_format_label(label, 0, 4);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++
++    g_test_add_func("/xgrid/speed/clamp", test_clamp);
++    g_test_add_func("/xgrid/speed/virtual-clock-continuity",
++                    test_virtual_clock_round_trip_is_continuous);
++    g_test_add_func("/xgrid/speed/host-timeout",
++                    test_virtual_delay_converts_to_host_timeout);
++    g_test_add_func("/xgrid/speed/label", test_speed_label);
++
++    return g_test_run();
++}
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index 4b8dd2e7..3ec5f55b 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -15,9 +15,11 @@
+ #include <string.h>
+ 
+ #include "ui/xemu-overlay.h"
++#include "ui/xemu-run.h"
+ #include "ui/xemu-settings.h"
+ #include "ui/vgafont.h"
+ #include "../xgrid-core/display/xgrid-display.h"
++#include "../xgrid-core/display/xgrid-speed.h"
+ #include "../xgrid-core/diagnostics/xgrid-graphs.h"
+ #include "../xgrid-core/diagnostics/xgrid-host-usage.h"
+ 
+@@ -36,6 +38,8 @@ extern "C" {
+ #define XEMU_OVERLAY_STATS_INTERVAL_US (250 * 1000)
+ #define XEMU_OVERLAY_FPS_INTERVAL_US (500 * 1000)
+ #define XEMU_OVERLAY_HOST_INTERVAL_US (500 * 1000)
++/* How long the "Normal speed" badge stays after leaving fast-forward. */
++#define XEMU_OVERLAY_SPEED_NOTICE_US (2000 * 1000)
+ 
+ typedef struct OverlayStyle {
+     int scale;
+@@ -47,9 +51,12 @@ static uint8_t *g_pixels;
+ static int g_pixels_width;
+ static int g_pixels_height;
+ static uint32_t g_serial;
+-static char g_last_text[2048];
++static char g_last_text[4096];
+ static OverlayStyle g_last_style;
+ static int64_t g_last_render_us;
++static bool g_speed_initialized;
++static int g_last_speed = XGRID_SPEED_MIN;
++static int64_t g_speed_changed_us;
+ 
+ static int64_t g_last_present_us;
+ static int64_t g_fps_window_us;
+@@ -559,6 +566,11 @@ static void overlay_rasterise(const char *text, const OverlayStyle *style)
+     g_serial++;
+ }
+ 
++static void overlay_speed_text(char *text, size_t size, int multiplier)
++{
++    xgrid_speed_format_label(text, size, multiplier);
++}
++
+ bool xemu_overlay_frame(int surface_width, int surface_height,
+                         int picture_width, int picture_height,
+                         XemuOverlayFrame *frame)
+@@ -571,9 +583,25 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         return false;
+     }
+ 
++    int speed = xgrid_speed_clamp(xemu_get_speed_multiplier());
++    bool speed_changed = !g_speed_initialized || speed != g_last_speed;
++    if (speed_changed) {
++        g_speed_initialized = true;
++        g_last_speed = speed;
++        g_speed_changed_us = now;
++    }
++    /*
++     * Fast-forward keeps its badge visible for the whole run. Returning to
++     * normal time shows the normal badge briefly so the change is visible
++     * without leaving a permanent panel over ordinary play.
++     */
++    bool speed_notice =
++        speed > XGRID_SPEED_MIN ||
++        now - g_speed_changed_us < XEMU_OVERLAY_SPEED_NOTICE_US;
++
+     overlay_count_present(now);
+ 
+-    if (!fps && !diagnostics) {
++    if (!fps && !diagnostics && !speed_notice) {
+         g_overlay_visible = false;
+         return false;
+     }
+@@ -584,6 +612,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ 
+     bool overlay_shown = g_overlay_visible;
+     g_overlay_visible = true;
++    bool speed_only = !fps && !diagnostics;
+ 
+     XGridPresentOverlayOptions options;
+     xgrid_present_overlay_options(&options);
+@@ -593,7 +622,10 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         options.scale > 0 ? options.scale : overlay_scale(surface_height);
+     style.opacity = overlay_clamp(options.opacity, 20, 100);
+     style.detail = overlay_clamp(options.detail, 0, 2);
+-    if (!diagnostics && style.detail < 2) {
++    if (speed_only) {
++        /* The speed badge is always a compact one-line panel. */
++        style.detail = 0;
++    } else if (!diagnostics && style.detail < 2) {
+         /* The one-line frame-rate overlay stays compact unless Detail is Full.
+          */
+         style.detail = 0;
+@@ -610,12 +642,22 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         overlay_push_frame_sample();
+     }
+ 
+-    char text[2048];
++    char speed_label[64];
++    overlay_speed_text(speed_label, sizeof(speed_label), speed);
+ 
+-    if (diagnostics) {
+-        overlay_diagnostics_text(text, sizeof(text), style.detail);
++    char text[4096];
++    if (diagnostics || fps) {
++        char detail_text[2048];
++
++        if (diagnostics) {
++            overlay_diagnostics_text(detail_text, sizeof(detail_text),
++                                     style.detail);
++        } else {
++            overlay_fps_text(detail_text, sizeof(detail_text));
++        }
++        snprintf(text, sizeof(text), "%s\n%s", speed_label, detail_text);
+     } else {
+-        overlay_fps_text(text, sizeof(text));
++        snprintf(text, sizeof(text), "%s", speed_label);
+     }
+ 
+     int unscaled_width;
+@@ -638,6 +680,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+                          style.opacity != g_last_style.opacity ||
+                          style.detail != g_last_style.detail;
+     bool due = g_pixels == NULL || g_last_render_us == 0 || !overlay_shown ||
++               speed_changed ||
+                now - g_last_render_us >= (int64_t)options.interval_ms * 1000;
+     bool changed = strcmp(g_last_text, text) != 0;
+     bool graphs_changed = graphs &&
+@@ -683,6 +726,9 @@ void xemu_overlay_shutdown(void)
+     g_last_text[0] = '\0';
+     memset(&g_last_style, 0, sizeof(g_last_style));
+     g_last_render_us = 0;
++    g_speed_initialized = false;
++    g_last_speed = XGRID_SPEED_MIN;
++    g_speed_changed_us = 0;
+     g_graph_generation = 0;
+     g_last_graph_generation = 0;
+     g_overlay_visible = false;
+diff --git a/core/ui/xemu-run.h b/core/ui/xemu-run.h
+index 6007098f..c4f4c1c2 100644
+--- a/core/ui/xemu-run.h
++++ b/core/ui/xemu-run.h
+@@ -12,6 +12,10 @@
+ 
+ #include <stdbool.h>
+ 
++#ifdef __cplusplus
++extern "C" {
++#endif
++
+ /**
+  * Runs one machine to completion.
+  *
+@@ -28,12 +32,19 @@ int xemu_run(int argc, char **argv);
+ void xemu_request_shutdown(void);
+ 
+ /**
+- * Sets the vblank pace multiplier used by the shell's fast-forward control.
+- * 1 is real time; 4 presents four times as many frames per real second. Safe
+- * to call from any thread while the machine runs.
++ * Sets the vblank pace and guest virtual-clock multiplier used by the shell's
++ * fast-forward control. 1 is real time; 4 is four times faster. Safe to call
++ * from any thread while the machine runs.
+  */
+ void xemu_set_speed_multiplier(int multiplier);
+ 
++/**
++ * Publishes a speed request immediately for the vblank pace, overlay and
++ * readback, then applies the virtual-clock scale on the main loop. Safe to
++ * call from any thread that is not holding the BQL.
++ */
++void xemu_request_speed_multiplier(int multiplier);
++
+ /** Returns the current vblank pace multiplier (1 is real time). */
+ int xemu_get_speed_multiplier(void);
+ 
+@@ -47,4 +58,8 @@ int xemu_get_speed_multiplier(void);
+ bool xgrid_speed_message_handle(void *message);
+ #endif
+ 
++#ifdef __cplusplus
++}
++#endif
++
+ #endif /* XEMU_RUN_H */
+diff --git a/core/ui/xemu.c b/core/ui/xemu.c
+index fa7c28b5..b42994a0 100644
+--- a/core/ui/xemu.c
++++ b/core/ui/xemu.c
+@@ -49,6 +49,7 @@
+ #include "xemu-present.hh"
+ #include "../xgrid-core/events/xgrid-events.h"
+ #include "../xgrid-core/display/xgrid-display.h"
++#include "../xgrid-core/display/xgrid-speed.h"
+ #include "../xgrid-core/display/xgrid-frame-sink.h"
+ #include "../xgrid-core/record/xgrid-record.h"
+ #include "../xgrid-core/command/xgrid-command.h"
+@@ -107,28 +108,27 @@ uint64_t vblank_interval_ns = 16666666LL;
+ bool use_vblank_timer_thread = true;
+ 
+ /*
+- * XGrid: fast-forward runs the vblank pace faster without changing the guest's
+- * clock. The shell sets it from its own thread; the vblank thread reads it once
+- * per frame, so the value is atomic.
++ * XGrid: fast-forward scales the vblank pace and the guest's virtual clock
++ * together. The shell and the core window's Space handler both request a
++ * multiplier; the requested value is published atomically immediately so the
++ * vblank thread, present loop, overlay and speed readback agree, while the
++ * virtual-clock scale itself is applied on the main loop where timers and the
++ * vCPU may safely observe it.
+  */
+ static int xemu_speed_multiplier = 1;
+-static const int XEMU_MAX_SPEED_MULTIPLIER = 8;
+ 
+-static int xemu_clamp_speed_multiplier(int multiplier)
++static void xemu_apply_speed_scale(void *opaque)
+ {
+-    if (multiplier < 1) {
+-        return 1;
+-    }
+-    if (multiplier > XEMU_MAX_SPEED_MULTIPLIER) {
+-        return XEMU_MAX_SPEED_MULTIPLIER;
+-    }
+-    return multiplier;
+-}
++    int multiplier;
++    (void)opaque;
+ 
+-void xemu_set_speed_multiplier(int multiplier)
+-{
+-    multiplier = xemu_clamp_speed_multiplier(multiplier);
+-    qatomic_set(&xemu_speed_multiplier, multiplier);
++    /*
++     * Read the latest request rather than a captured value: one-shot BHs are
++     * queued LIFO, so several quick toggles must all converge on the final
++     * atomic request instead of letting an older BH win last.
++     */
++    multiplier = xgrid_speed_clamp(qatomic_read(&xemu_speed_multiplier));
++    xgrid_input_set_speed(multiplier);
+ 
+     /*
+      * Guest timers run on QEMU_CLOCK_VIRTUAL. Scaling that clock is what makes
+@@ -136,30 +136,27 @@ void xemu_set_speed_multiplier(int multiplier)
+      * display refresh to it.
+      */
+     cpus_set_virtual_clock_scale(multiplier);
+-    xgrid_input_set_speed(multiplier);
+ }
+ 
+-/*
+- * The speed key/message path runs on the UI thread, which does not hold the
+- * BQL. Apply the virtual-clock scale from the main loop, like the ABI's speed
+- * request; the atomic pace is visible immediately for the vblank thread.
+- */
+-static void xemu_apply_speed_scale(void *opaque)
++void xemu_set_speed_multiplier(int multiplier)
+ {
+-    xemu_set_speed_multiplier((int)(intptr_t)opaque);
++    multiplier = xgrid_speed_clamp(multiplier);
++    qatomic_set(&xemu_speed_multiplier, multiplier);
++    xemu_apply_speed_scale(NULL);
+ }
+ 
+-static void xemu_request_speed_multiplier(int multiplier)
++void xemu_request_speed_multiplier(int multiplier)
+ {
+-    multiplier = xemu_clamp_speed_multiplier(multiplier);
++    multiplier = xgrid_speed_clamp(multiplier);
+     qatomic_set(&xemu_speed_multiplier, multiplier);
++    /* Publish the speed for the shell's shared-section readback immediately. */
++    xgrid_input_set_speed(multiplier);
+ 
+     AioContext *context = qemu_get_aio_context();
+     if (context != NULL) {
+-        aio_bh_schedule_oneshot(context, xemu_apply_speed_scale,
+-                                (void *)(intptr_t)multiplier);
++        aio_bh_schedule_oneshot(context, xemu_apply_speed_scale, NULL);
+     } else {
+-        xemu_set_speed_multiplier(multiplier);
++        xemu_apply_speed_scale(NULL);
+     }
+ }
+ 
+@@ -189,7 +186,8 @@ bool xgrid_speed_message_handle(void *opaque)
+ 
+     if (xgrid_speed_message != 0 && msg->message == xgrid_speed_message) {
+         int multiplier = (int)msg->wParam;
+-        if (multiplier >= 1 && multiplier <= XEMU_MAX_SPEED_MULTIPLIER) {
++        if (multiplier >= XGRID_SPEED_MIN &&
++            multiplier <= XGRID_SPEED_MAX) {
+             xemu_request_speed_multiplier(multiplier);
+         }
+         return true;
+diff --git a/core/util/qemu-timer.c b/core/util/qemu-timer.c
+index 650030c9..7fcff5bd 100644
+--- a/core/util/qemu-timer.c
++++ b/core/util/qemu-timer.c
+@@ -30,6 +30,7 @@
+ #include "exec/icount.h"
+ #include "system/replay.h"
+ #include "system/cpus.h"
++#include "xgrid-core/display/xgrid-speed.h"
+ 
+ #ifdef CONFIG_POSIX
+ #include <pthread.h>
+@@ -626,8 +627,20 @@ int64_t timerlistgroup_deadline_ns(QEMUTimerListGroup *tlg)
+     QEMUClockType type;
+     for (type = 0; type < QEMU_CLOCK_MAX; type++) {
+         if (qemu_clock_use_for_deadline(type)) {
+-            deadline = qemu_soonest_timeout(deadline,
+-                                            timerlist_deadline_ns(tlg->tl[type]));
++            int64_t next = timerlist_deadline_ns(tlg->tl[type]);
++
++            if (type == QEMU_CLOCK_VIRTUAL && next > 0) {
++                /*
++                 * QEMU_CLOCK_VIRTUAL advances `scale` times faster than the
++                 * host clock during fast-forward. The main loop and AIO layers
++                 * pass this deadline to host pollers, which expect host time,
++                 * so convert the virtual delay or every virtual timer wakes
++                 * `scale` times late and drifts behind the guest.
++                 */
++                next = xgrid_speed_virtual_delay_to_host_ns(
++                    next, cpus_get_virtual_clock_scale());
++            }
++            deadline = qemu_soonest_timeout(deadline, next);
+         }
+     }
+     return deadline;
+diff --git a/core/xgrid-core/abi/xgrid-core.c b/core/xgrid-core/abi/xgrid-core.c
+index 8c2de5ce..eb91b369 100644
+--- a/core/xgrid-core/abi/xgrid-core.c
++++ b/core/xgrid-core/abi/xgrid-core.c
+@@ -76,7 +76,6 @@ typedef struct XGridCoreAbiState {
+     bool running;
+     int stats_interval_ms;
+     gint64 stats_next_us;
+-    int requested_speed;
+ 
+     QemuMutex snapshot_mutex;
+     bool snapshot_mutex_ready;
+@@ -132,7 +131,6 @@ static XGridCoreAbiState *xgrid_core_abi_state(void)
+ #define g_running (xgrid_core_abi_state()->running)
+ #define g_stats_interval_ms (xgrid_core_abi_state()->stats_interval_ms)
+ #define g_stats_next_us (xgrid_core_abi_state()->stats_next_us)
+-#define g_requested_speed (xgrid_core_abi_state()->requested_speed)
+ 
+ #define g_snapshot_mutex (xgrid_core_abi_state()->snapshot_mutex)
+ #define g_snapshot_mutex_ready (xgrid_core_abi_state()->snapshot_mutex_ready)
+@@ -177,7 +175,6 @@ static XGridContext *xgrid_core_ensure_context_ex(char *error, size_t size)
+ 
+     if (xgrid_context_private(context) == NULL) {
+         XGridCoreAbiState *state = g_malloc0(sizeof(*state));
+-        state->requested_speed = 1;
+         xgrid_context_set_private(context, state, xgrid_core_abi_destroy);
+         g_abi_state = state;
+     } else {
+@@ -1378,19 +1375,12 @@ int xgrid_internal_frame_step(void)
+ }
+ 
+ /*
+- * Fast-forward changes QEMU's virtual clock scaling, which timer and vCPU
+- * threads read while the guest runs. Apply it on the core's main loop so the
+- * scale is updated with the same locking discipline as every other guest-time
+- * change instead of racing the vCPU from the shell's thread. The request is
+- * atomic, so a rapid toggle still ends at the last value the shell chose.
++ * Fast-forward requests go through xemu_request_speed_multiplier: the
++ * requested multiplier is published atomically right away for readback and
++ * pacing, and the virtual-clock scale update is coalesced onto the core's
++ * main loop. Rapid toggles therefore always leave the latest request applied.
+  */
+-static void xgrid_core_apply_speed(void *opaque)
+-{
+-    (void)opaque;
+-    xemu_set_speed_multiplier(qatomic_read(&g_requested_speed));
+-}
+-
+-/** Sets the presentation pace used for fast-forward. */
++/** Sets the presentation and guest-clock speed multiplier (1..8). */
+ int xgrid_internal_set_speed(int multiplier)
+ {
+     if (multiplier < 1 || multiplier > 8) {
+@@ -1400,14 +1390,7 @@ int xgrid_internal_set_speed(int multiplier)
+         return -1;
+     }
+ 
+-    qatomic_set(&g_requested_speed, multiplier);
+-
+-    AioContext *context = qemu_get_aio_context();
+-    if (context != NULL) {
+-        aio_bh_schedule_oneshot(context, xgrid_core_apply_speed, NULL);
+-    } else {
+-        xemu_set_speed_multiplier(multiplier);
+-    }
++    xemu_request_speed_multiplier(multiplier);
+     return 0;
+ }
+ 
+diff --git a/core/xgrid-core/display/xgrid-speed.h b/core/xgrid-core/display/xgrid-speed.h
+new file mode 100644
+index 00000000..d817922b
+--- /dev/null
++++ b/core/xgrid-core/display/xgrid-speed.h
+@@ -0,0 +1,100 @@
++/*
++ * XGrid fast-forward speed helpers.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * The core's speed multiplier drives the guest's QEMU_CLOCK_VIRTUAL scale,
++ * the presentation/vblank pace and the overlay label. Keeping the clamping,
++ * clock continuity and host-timeout conversion here lets the timer and UI
++ * paths share one implementation and keeps the arithmetic unit-testable.
++ */
++
++#ifndef XGRID_SPEED_H
++#define XGRID_SPEED_H
++
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define XGRID_SPEED_MIN 1
++#define XGRID_SPEED_MAX 8
++
++/** Clamps a speed multiplier to the supported 1..8 range. */
++static inline int xgrid_speed_clamp(int multiplier)
++{
++    if (multiplier < XGRID_SPEED_MIN) {
++        return XGRID_SPEED_MIN;
++    }
++    if (multiplier > XGRID_SPEED_MAX) {
++        return XGRID_SPEED_MAX;
++    }
++    return multiplier;
++}
++
++/**
++ * Maps a monotonic raw clock (ns) to the scaled guest virtual clock (ns).
++ *
++ * The mapping is affine around the anchor sampled when the scale changed, so
++ * switching back to 1x keeps the virtual clock continuous instead of jumping
++ * backwards onto the raw host timeline. A backwards jump leaves timers that
++ * were scheduled in the old virtual timeline far in the future (notably the
++ * QEMU audio timer, which then stops draining until the jump is repaid).
++ */
++static inline int64_t xgrid_speed_apply_virtual_scale(int64_t raw, int scale,
++                                                      int64_t base,
++                                                      int64_t anchor)
++{
++    scale = xgrid_speed_clamp(scale);
++    return base + (raw - anchor) * (int64_t)scale;
++}
++
++/**
++ * Converts a virtual-clock delay (ns) into the host poll timeout (ns).
++ *
++ * QEMU timer deadlines are expressed in clock nanoseconds. QEMU_CLOCK_VIRTUAL
++ * advances `scale` times faster than host time while fast-forward runs, so a
++ * poll wait of that many host nanoseconds would only wake after the virtual
++ * deadline has already passed by `scale` times. Round up for positive delays
++ * so sub-nanosecond divisions keep making progress.
++ */
++static inline int64_t xgrid_speed_virtual_delay_to_host_ns(int64_t delay_ns,
++                                                           int scale)
++{
++    scale = xgrid_speed_clamp(scale);
++    if (delay_ns <= 0) {
++        return 0;
++    }
++    if (scale == 1) {
++        return delay_ns;
++    }
++    return delay_ns / scale + (delay_ns % scale != 0);
++}
++
++/**
++ * Formats the overlay's speed line: "Normal speed (1x)" at real time or
++ * "Fast-forward xN" while fast-forward runs.
++ */
++static inline void xgrid_speed_format_label(char *text, size_t size,
++                                            int multiplier)
++{
++    if (text == NULL || size == 0) {
++        return;
++    }
++
++    multiplier = xgrid_speed_clamp(multiplier);
++    if (multiplier == XGRID_SPEED_MIN) {
++        snprintf(text, size, "Normal speed (1x)");
++    } else {
++        snprintf(text, size, "Fast-forward x%d", multiplier);
++    }
++}
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif /* XGRID_SPEED_H */
+diff --git a/core/xgrid-core/input/xgrid-input-state.c b/core/xgrid-core/input/xgrid-input-state.c
+index 66db6e86..61a8f130 100644
+--- a/core/xgrid-core/input/xgrid-input-state.c
++++ b/core/xgrid-core/input/xgrid-input-state.c
+@@ -283,7 +283,7 @@ void xgrid_input_state_set_speed(int multiplier)
+     }
+ 
+     speed = (uint32_t)multiplier;
+-    memcpy(input->view + 12, &speed, sizeof(speed));
++    __atomic_store_n((uint32_t *)(input->view + 12), speed, __ATOMIC_RELEASE);
+ }
+ 
+ bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right)

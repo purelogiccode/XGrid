@@ -30,6 +30,7 @@
 #include "exec/icount.h"
 #include "system/replay.h"
 #include "system/cpus.h"
+#include "xgrid-core/display/xgrid-speed.h"
 
 #ifdef CONFIG_POSIX
 #include <pthread.h>
@@ -626,8 +627,20 @@ int64_t timerlistgroup_deadline_ns(QEMUTimerListGroup *tlg)
     QEMUClockType type;
     for (type = 0; type < QEMU_CLOCK_MAX; type++) {
         if (qemu_clock_use_for_deadline(type)) {
-            deadline = qemu_soonest_timeout(deadline,
-                                            timerlist_deadline_ns(tlg->tl[type]));
+            int64_t next = timerlist_deadline_ns(tlg->tl[type]);
+
+            if (type == QEMU_CLOCK_VIRTUAL && next > 0) {
+                /*
+                 * QEMU_CLOCK_VIRTUAL advances `scale` times faster than the
+                 * host clock during fast-forward. The main loop and AIO layers
+                 * pass this deadline to host pollers, which expect host time,
+                 * so convert the virtual delay or every virtual timer wakes
+                 * `scale` times late and drifts behind the guest.
+                 */
+                next = xgrid_speed_virtual_delay_to_host_ns(
+                    next, cpus_get_virtual_clock_scale());
+            }
+            deadline = qemu_soonest_timeout(deadline, next);
         }
     }
     return deadline;

@@ -28,6 +28,7 @@ tests=(
     test-xgrid-diagnostics
     test-xgrid-events
     test-xgrid-graphs
+    test-xgrid-speed
     test-xgrid-mailbox
     test-xgrid-frame
     test-xgrid-host-input
