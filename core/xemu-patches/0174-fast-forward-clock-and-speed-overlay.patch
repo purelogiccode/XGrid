@@ -1,3 +1,136 @@
+diff --git a/core/hw/xbox/mcpx/apu/apu.c b/core/hw/xbox/mcpx/apu/apu.c
+index 7b8c986a..f3bb95be 100644
+--- a/core/hw/xbox/mcpx/apu/apu.c
++++ b/core/hw/xbox/mcpx/apu/apu.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include "apu_int.h"
++#include "system/cpu-timers.h"
+ 
+ MCPXAPUState *g_state; // Used via debug handlers
+ 
+@@ -102,10 +103,11 @@ static const MemoryRegionOps mcpx_apu_mmio_ops = {
+     .write = mcpx_apu_write,
+ };
+ 
+-static void throttle_update_debug(MCPXAPUState *d, int64_t now_us)
++static void throttle_update_debug(MCPXAPUState *d, int64_t now_us,
++                                  int64_t frame_us)
+ {
+     if (d->throttle.deviation.last_us > 0) {
+-        int64_t dev = (now_us - d->throttle.deviation.last_us) - EP_FRAME_US;
++        int64_t dev = (now_us - d->throttle.deviation.last_us) - frame_us;
+         if (d->throttle.deviation.count == 0) {
+             d->throttle.deviation.min_us = d->throttle.deviation.max_us = dev;
+         } else {
+@@ -168,15 +170,21 @@ static void throttle_record_queue(MCPXAPUState *d, int queued_bytes)
+ 
+ static void throttle(MCPXAPUState *d)
+ {
++    int scale = cpus_get_virtual_clock_scale();
++    int64_t frame_us = EP_FRAME_US / scale;
++
+     if (d->ep_frame_div % 8) {
+         return;
+     }
++    if (frame_us < 1) {
++        frame_us = 1;
++    }
+ 
+     int64_t start_us = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
+-    throttle_update_debug(d, start_us);
++    throttle_update_debug(d, start_us, frame_us);
+     int queued_bytes = -1;
+ 
+-    if (d->monitor.stream) {
++    if (scale == 1 && d->monitor.stream) {
+         queued_bytes = xgrid_host_audio_queued(d->monitor.stream);
+         if (queued_bytes >= 0) {
+             throttle_record_queue(d, queued_bytes);
+@@ -193,22 +201,27 @@ static void throttle(MCPXAPUState *d)
+     if (queued_bytes < 0 || queued_bytes > d->monitor.queued_bytes_low) {
+         int64_t now_us = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
+         if (d->next_frame_time_us == 0 ||
+-            now_us - d->next_frame_time_us > EP_FRAME_US) {
++            now_us - d->next_frame_time_us > frame_us) {
+             d->next_frame_time_us = now_us;
+         }
+         while (!d->pause_requested) {
+             now_us = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
+-            int64_t remaining_ms = (d->next_frame_time_us - now_us) / 1000;
++            int64_t remaining_us = d->next_frame_time_us - now_us;
++            if (remaining_us <= 0) {
++                break;
++            }
++            int64_t remaining_ms =
++                scale == 1 ? remaining_us / 1000 : (remaining_us + 999) / 1000;
+             if (remaining_ms > 0) {
+-                qemu_cond_timedwait(&d->cond, &d->lock, remaining_ms);
++                qemu_cond_timedwait(&d->cond, &d->lock, (int)remaining_ms);
+             } else {
+                 break;
+             }
+         }
+-        d->next_frame_time_us += EP_FRAME_US;
++        d->next_frame_time_us += frame_us;
+ 
+         /* Avoid drift toward watermark */
+-        if (queued_bytes >= 0) {
++        if (scale == 1 && queued_bytes >= 0) {
+             int mid = (d->monitor.queued_bytes_low +
+                        d->monitor.queued_bytes_high) / 2;
+             d->next_frame_time_us += (queued_bytes > mid) - (queued_bytes < mid);
+diff --git a/core/hw/xbox/mcpx/apu/monitor.c b/core/hw/xbox/mcpx/apu/monitor.c
+index 24f007a8..3897d1be 100644
+--- a/core/hw/xbox/mcpx/apu/monitor.c
++++ b/core/hw/xbox/mcpx/apu/monitor.c
+@@ -19,6 +19,7 @@
+ 
+ #include "apu_int.h"
+ #include "qemu/error-report.h"
++#include "system/cpu-timers.h"
+ 
+ #include "../../../../xgrid-core/record/xgrid-record.h"
+ 
+@@ -171,6 +172,17 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+         return;
+     }
+ 
++    /*
++     * Fast-forward drives the APU at guest-virtual pace, which is faster than
++     * the real-time host endpoint can play. Mute the host paths while scaled
++     * instead of blocking the APU on their queue; the guest still observes the
++     * accelerated frame counter, voices and notifiers.
++     */
++    if (cpus_get_virtual_clock_scale() > 1) {
++        memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
++        return;
++    }
++
+     /*
+      * The same mixed buffer feeds the recorder's audio track. It is captured
+      * even when no host audio device opened, so headless recordings keep
+diff --git a/core/hw/xbox/mcpx/apu/vp/vp.c b/core/hw/xbox/mcpx/apu/vp/vp.c
+index d2a34577..1ebb9063 100644
+--- a/core/hw/xbox/mcpx/apu/vp/vp.c
++++ b/core/hw/xbox/mcpx/apu/vp/vp.c
+@@ -1746,7 +1746,15 @@ voice_work_dispatch(MCPXAPUState *d,
+         // Signal workers and wait for completion
+         voice_work_schedule(d);
+         qemu_cond_broadcast(&vwd->work_pending);
++        /*
++         * The voice workers only touch guest RAM and the private mix
++         * buffers, so let the guest run APU MMIO while they process. Without
++         * this the frame thread holds d->lock across the worker round-trip and
++         * starves the guest when fast-forward runs the APU faster.
++         */
++        qemu_mutex_unlock(&d->lock);
+         qemu_cond_wait(&vwd->work_finished, &vwd->lock);
++        qemu_mutex_lock(&d->lock);
+         assert(!vwd->workers_pending);
+         vwd->queue_len = 0;
+ 
 diff --git a/core/include/system/cpu-timers.h b/core/include/system/cpu-timers.h
 index 07e8859d..0eb9a816 100644
 --- a/core/include/system/cpu-timers.h
@@ -109,10 +242,10 @@ index 1e0a3493..e13616f1 100644
      '../../xgrid-core/display/xgrid-frame.c',
 diff --git a/core/tests/unit/test-xgrid-speed.c b/core/tests/unit/test-xgrid-speed.c
 new file mode 100644
-index 00000000..bb7640ea
+index 00000000..c253f7fc
 --- /dev/null
 +++ b/core/tests/unit/test-xgrid-speed.c
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,129 @@
 +/*
 + * XGrid fast-forward speed and clock-scaling tests.
 + *
@@ -131,6 +264,17 @@ index 00000000..bb7640ea
 +    g_assert_cmpint(xgrid_speed_clamp(4), ==, 4);
 +    g_assert_cmpint(xgrid_speed_clamp(8), ==, 8);
 +    g_assert_cmpint(xgrid_speed_clamp(9), ==, XGRID_SPEED_MAX);
++}
++
++static void test_cycle(void)
++{
++    g_assert_cmpint(xgrid_speed_next_cycle(1), ==, 4);
++    g_assert_cmpint(xgrid_speed_next_cycle(4), ==, 8);
++    g_assert_cmpint(xgrid_speed_next_cycle(8), ==, 1);
++    g_assert_cmpint(xgrid_speed_next_cycle(0), ==, 4);
++    g_assert_cmpint(xgrid_speed_next_cycle(2), ==, 4);
++    g_assert_cmpint(xgrid_speed_next_cycle(5), ==, 8);
++    g_assert_cmpint(xgrid_speed_next_cycle(12), ==, 1);
 +}
 +
 +static void test_virtual_clock_round_trip_is_continuous(void)
@@ -222,6 +366,7 @@ index 00000000..bb7640ea
 +    g_test_init(&argc, &argv, NULL);
 +
 +    g_test_add_func("/xgrid/speed/clamp", test_clamp);
++    g_test_add_func("/xgrid/speed/cycle", test_cycle);
 +    g_test_add_func("/xgrid/speed/virtual-clock-continuity",
 +                    test_virtual_clock_round_trip_is_continuous);
 +    g_test_add_func("/xgrid/speed/host-timeout",
@@ -421,7 +566,7 @@ index 6007098f..c4f4c1c2 100644
 +
  #endif /* XEMU_RUN_H */
 diff --git a/core/ui/xemu.c b/core/ui/xemu.c
-index fa7c28b5..b42994a0 100644
+index fa7c28b5..4ae027f3 100644
 --- a/core/ui/xemu.c
 +++ b/core/ui/xemu.c
 @@ -49,6 +49,7 @@
@@ -528,6 +673,25 @@ index fa7c28b5..b42994a0 100644
              xemu_request_speed_multiplier(multiplier);
          }
          return true;
+@@ -732,14 +730,13 @@ static void handle_keydown(SDL_Event *ev)
+     /*
+      * XGrid: Space is reserved for fast-forward. The shell normally receives
+      * it, but the core's own window also gets it when it has focus (standalone
+-     * launches, Linux/macOS and a focusable Chihiro picture). Toggle the same
+-     * 1x/4x pace and consume the key so the guest never sees it.
++     * launches, Linux/macOS and a focusable Chihiro picture). Cycle the same
++     * 1x -> 4x -> 8x -> 1x pace and consume the key so the guest never sees it.
+      */
+     if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_SPACE) {
+         if (!ev->key.repeat) {
+-            xemu_request_speed_multiplier(xemu_get_speed_multiplier() > 1
+-                                              ? 1
+-                                              : 4);
++            xemu_request_speed_multiplier(
++                xgrid_speed_next_cycle(xemu_get_speed_multiplier()));
+             xgrid_speed_key_down = true;
+         }
+         return;
 diff --git a/core/util/qemu-timer.c b/core/util/qemu-timer.c
 index 650030c9..7fcff5bd 100644
 --- a/core/util/qemu-timer.c
@@ -634,10 +798,10 @@ index 8c2de5ce..eb91b369 100644
  
 diff --git a/core/xgrid-core/display/xgrid-speed.h b/core/xgrid-core/display/xgrid-speed.h
 new file mode 100644
-index 00000000..d817922b
+index 00000000..4b09df3e
 --- /dev/null
 +++ b/core/xgrid-core/display/xgrid-speed.h
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,117 @@
 +/*
 + * XGrid fast-forward speed helpers.
 + *
@@ -673,6 +837,23 @@ index 00000000..d817922b
 +        return XGRID_SPEED_MAX;
 +    }
 +    return multiplier;
++}
++
++/**
++ * Returns the next multiplier in the Space fast-forward cycle:
++ * normal (1x) -> 4x -> 8x -> normal (1x). A control-channel multiplier
++ * between steps advances to the next step in the same cycle.
++ */
++static inline int xgrid_speed_next_cycle(int multiplier)
++{
++    multiplier = xgrid_speed_clamp(multiplier);
++    if (multiplier < 4) {
++        return 4;
++    }
++    if (multiplier < XGRID_SPEED_MAX) {
++        return XGRID_SPEED_MAX;
++    }
++    return XGRID_SPEED_MIN;
 +}
 +
 +/**

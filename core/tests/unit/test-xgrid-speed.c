@@ -18,6 +18,17 @@ static void test_clamp(void)
     g_assert_cmpint(xgrid_speed_clamp(9), ==, XGRID_SPEED_MAX);
 }
 
+static void test_cycle(void)
+{
+    g_assert_cmpint(xgrid_speed_next_cycle(1), ==, 4);
+    g_assert_cmpint(xgrid_speed_next_cycle(4), ==, 8);
+    g_assert_cmpint(xgrid_speed_next_cycle(8), ==, 1);
+    g_assert_cmpint(xgrid_speed_next_cycle(0), ==, 4);
+    g_assert_cmpint(xgrid_speed_next_cycle(2), ==, 4);
+    g_assert_cmpint(xgrid_speed_next_cycle(5), ==, 8);
+    g_assert_cmpint(xgrid_speed_next_cycle(12), ==, 1);
+}
+
 static void test_virtual_clock_round_trip_is_continuous(void)
 {
     int64_t raw = 1000;
@@ -107,6 +118,7 @@ int main(int argc, char **argv)
     g_test_init(&argc, &argv, NULL);
 
     g_test_add_func("/xgrid/speed/clamp", test_clamp);
+    g_test_add_func("/xgrid/speed/cycle", test_cycle);
     g_test_add_func("/xgrid/speed/virtual-clock-continuity",
                     test_virtual_clock_round_trip_is_continuous);
     g_test_add_func("/xgrid/speed/host-timeout",

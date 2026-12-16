@@ -197,8 +197,9 @@ Xbox Live account credentials. See [Insignia mode](insignia.md).
 ## Shortcuts
 
 The **Shortcuts** tab maps nine shell actions to one key each: power, pause,
-step, quick save, quick load, screenshot, recording, fullscreen and 4x
-fast-forward. Click a row, press the new key (or **Esc** to cancel) and save.
+step, quick save, quick load, screenshot, recording, fullscreen and the
+fast-forward 4x/8x/normal cycle. Click a row, press the new key (or **Esc** to
+cancel) and save.
 A key can belong to only one action; a captured key already in use is refused
 with the conflicting action named. The refresh button resets one row and
 **Reset all shortcuts** restores the shipped defaults. The menus show the

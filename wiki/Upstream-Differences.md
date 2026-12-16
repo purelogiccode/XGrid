@@ -142,7 +142,7 @@ The patch record is `core/xemu-patches/0007`-`0174`:
 | 0154 | Turn a lost Vulkan device into a renderer event and clean exit so the shell restarts with OpenGL |
 | 0155 | Record the active renderer and graphics device for the core diagnostics snapshot |
 | 0170 | Move recording to asynchronous capture-ring leases so the render thread neither allocates nor waits per sample |
-| 0174 | Repair fast-forward virtual-clock continuity and host timer pacing, coalesce speed requests, and add the core-drawn speed badge |
+| 0174 | Repair fast-forward virtual-clock continuity and host timer pacing, pace the APU at virtual speed with host audio muted and the APU lock released across voice workers, cycle Space through 4× → 8× → 1×, coalesce speed requests, and add the core-drawn speed badge |
 
 107 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

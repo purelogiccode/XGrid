@@ -51,7 +51,7 @@ hooks.
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, integer scaling and overscan cropping selected by the shell |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
-| **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace and guest virtual-clock scale with a core-drawn speed badge; the shell uses 4× or selects it over the control channel |
+| **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace, guest virtual-clock scale and virtual-rate APU pacing with host audio muted while scaled and a core-drawn speed badge; Space cycles 4× → 8× → 1×, or the shell selects 1–8× over the control channel |
 | **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the control channel |
 | **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports, exports, organizes and deletes 8 MB FATX card entries |
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
@@ -201,7 +201,7 @@ read the current location from the map at the end of this page.
 | `0167-swizzle-test-clock.patch` | Use C `clock()` for the swizzle benchmark timing so the Windows ARM64 test binary links without the mingw-w64 `clock_gettime64` helper | `tests/xbox/swizzle/swizzle-test.c` |
 | `0168-vulkan-swapchain-idle.patch` | Force an idle-device swapchain recreation on display out-of-date/surface reset instead of destroying render targets while presentation work may still own them | `ui/xemu-vk-present.cc` |
 | `0170-recording-capture-ring.patch` | Move recording onto asynchronous capture leases from the persistent GL/Vulkan rings so the render thread does not allocate or wait per sample; the encode worker waits for the slot and releases it | `ui/xemu.c`, `ui/xemu-present.cc`, `ui/xemu-present.hh`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h`, `ui/xemu-vk-present-stub.c` |
-| `0174-fast-forward-clock-and-speed-overlay.patch` | Keep the virtual clock continuous across every scale change (fixing audio/timer stalls on return to 1×), convert virtual-clock deadlines to host poll timeouts, coalesce speed requests in one path, and draw a core speed badge (`Fast-forward x4`/`x8`, brief `Normal speed (1x)`) | `include/system/cpu-timers.h`, `system/cpus.c`, `util/qemu-timer.c`, `stubs/cpus-virtual-clock.c`, `ui/xemu.c`, `ui/xemu-run.h`, `ui/xemu-overlay.cc`, `tests/unit/meson.build`, `tests/unit/test-xgrid-speed.c`, `xgrid-core/abi/xgrid-core.c`, `xgrid-core/display/xgrid-speed.h`, `xgrid-core/input/xgrid-input-state.c` |
+| `0174-fast-forward-clock-and-speed-overlay.patch` | Keep the virtual clock continuous across every scale change (fixing audio/timer stalls on return to 1×), convert virtual-clock deadlines to host poll timeouts, coalesce speed requests in one path, pace the APU frame loop at the virtual-clock rate while muting host audio and releasing the APU lock across voice-worker dispatch, cycle Space through 4× → 8× → 1×, and draw a core speed badge (`Fast-forward x4`/`x8`, brief `Normal speed (1x)`) | `include/system/cpu-timers.h`, `system/cpus.c`, `util/qemu-timer.c`, `stubs/cpus-virtual-clock.c`, `ui/xemu.c`, `ui/xemu-run.h`, `ui/xemu-overlay.cc`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-speed.c`, `xgrid-core/abi/xgrid-core.c`, `xgrid-core/display/xgrid-speed.h`, `xgrid-core/input/xgrid-input-state.c` |
 
 Later patch records 0056-0174 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
@@ -364,8 +364,10 @@ Upstream's run loop has no shell-facing pause/step/speed control. XGrid adds:
 
 - pause/resume queued on the core's main loop;
 - single-frame step while paused;
-- a 1–8× speed multiplier that scales `QEMU_CLOCK_VIRTUAL` and the vblank pace
-  together, so guest timers, the Xbox TSC and presentation all speed up; the
+- a 1–8× speed multiplier that scales `QEMU_CLOCK_VIRTUAL`, the APU frame
+  loop and the vblank pace together, so guest timers, the Xbox TSC and
+  presentation all speed up; host audio is muted while scaled, and the APU lock
+  is released across voice-worker dispatch so the guest keeps running; the
   virtual-clock scale uses a seqlock because timer/vCPU threads read it while the
   shell changes it, stays continuous at every scale change (including returning
   to 1x), converts virtual-clock timer deadlines to host poll timeouts, and
@@ -375,9 +377,9 @@ Upstream's run loop has no shell-facing pause/step/speed control. XGrid adds:
   control;
 - a 50 ms fallback when no display sink is publishing frames.
 
-The shell exposes 4× on `Space` or **Emulation → Fast-Forward** and restores 1× on the next
-toggle, pause or session end. The core draws a speed badge over its picture for
-the active multiplier and a brief normal-speed notice on return.
+The shell cycles 4× → 8× → 1× on `Space` or **Emulation → Fast-Forward** and
+restores 1× on pause or session end. The core draws a speed badge over its
+picture for the active multiplier and a brief normal-speed notice on return.
 
 ### Guest memory
 

@@ -324,7 +324,7 @@ Full walkthrough: [Quick start](docs/getting-started/quick-start.md) ·
 | `F8` | Screenshot |
 | `F9` | Start / stop video recording |
 | `F11` | Toggle fullscreen |
-| `Space` | Toggle 4× fast-forward |
+| `Space` | Cycle fast-forward 4× → 8× → normal |
 | `Ctrl+O` | Open or swap a disc |
 | `Ctrl+E` | Eject the disc |
 | `Ctrl+S` | Save settings (Settings page) |

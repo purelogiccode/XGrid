@@ -36,6 +36,23 @@ static inline int xgrid_speed_clamp(int multiplier)
 }
 
 /**
+ * Returns the next multiplier in the Space fast-forward cycle:
+ * normal (1x) -> 4x -> 8x -> normal (1x). A control-channel multiplier
+ * between steps advances to the next step in the same cycle.
+ */
+static inline int xgrid_speed_next_cycle(int multiplier)
+{
+    multiplier = xgrid_speed_clamp(multiplier);
+    if (multiplier < 4) {
+        return 4;
+    }
+    if (multiplier < XGRID_SPEED_MAX) {
+        return XGRID_SPEED_MAX;
+    }
+    return XGRID_SPEED_MIN;
+}
+
+/**
  * Maps a monotonic raw clock (ns) to the scaled guest virtual clock (ns).
  *
  * The mapping is affine around the anchor sampled when the scale changed, so

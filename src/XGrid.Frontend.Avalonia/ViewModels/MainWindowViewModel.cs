@@ -41,8 +41,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _toastTimer;
     private readonly DispatcherTimer _appNotificationTimer;
 
-    /// <summary>The pace Space holds the console at (four times real time).</summary>
+    /// <summary>The first fast-forward step (four times real time).</summary>
     public const int FastForwardMultiplier = 4;
+
+    /// <summary>The highest step in the Space fast-forward cycle (8x).</summary>
+    public const int FastForwardMaxMultiplier = 8;
+
+    /// <summary>
+    /// Returns the next speed in the Space cycle: normal (1x) -> 4x -> 8x ->
+    /// normal (1x). A control-channel multiplier between steps advances to the
+    /// next step in the same cycle.
+    /// </summary>
+    /// <param name="multiplier">The core's current speed multiplier.</param>
+    /// <returns>The multiplier to request on the next press.</returns>
+    internal static int NextFastForwardMultiplier(int multiplier)
+    {
+        if (multiplier < FastForwardMultiplier)
+        {
+            return FastForwardMultiplier;
+        }
+
+        return multiplier < FastForwardMaxMultiplier ? FastForwardMaxMultiplier : 1;
+    }
 
     /// <summary>
     /// How many refresh ticks to wait for the core to open its HDD and report
@@ -2448,7 +2468,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return IsRunning && _playback?.IsSupported == true;
     }
 
-    /// <summary>Toggles 4x fast-forward on or off (Space).</summary>
+    /// <summary>Cycles fast-forward 4x -> 8x -> normal (Space).</summary>
     [RelayCommand(CanExecute = nameof(CanToggleFastForward))]
     public void ToggleFastForward()
     {
@@ -2458,7 +2478,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && Environment.TickCount64 - _fastForwardRequestedAt >= 250
             ? _core.SpeedMultiplier
             : IsFastForward ? _fastForwardMultiplier : 1;
-        SetFastForward(multiplier <= 1);
+        SetFastForwardMultiplier(NextFastForwardMultiplier(multiplier));
     }
 
     private bool CanToggleFastForward()
@@ -2514,25 +2534,44 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Turns 4x fast-forward on or off. The status bar shows the active pace so
-    /// the state is never silent.
+    /// Enables 4x fast-forward or returns to normal speed. Space and the menu
+    /// use the 4x -> 8x -> normal cycle through
+    /// <see cref="ToggleFastForward"/>; this entry keeps direct callers on 4x.
     /// </summary>
     /// <param name="enabled">True to run at 4x, false to return to real time.</param>
     public void SetFastForward(bool enabled)
     {
+        SetFastForwardMultiplier(enabled ? FastForwardMultiplier : 1);
+    }
+
+    /// <summary>
+    /// Requests a speed step (1, 4 or 8 in the Space cycle; 1-8 accepted for
+    /// control-channel pacing). The status bar shows the active pace so the
+    /// state is never silent.
+    /// </summary>
+    private void SetFastForwardMultiplier(int multiplier)
+    {
+        if (multiplier < 1 || multiplier > FastForwardMaxMultiplier)
+        {
+            return;
+        }
+
+        bool enabled = multiplier > 1;
         if (enabled && (!IsRunning || IsPaused))
         {
             return;
         }
 
-        int multiplier = enabled ? FastForwardMultiplier : 1;
-        if (enabled == IsFastForward)
+        bool sameState = enabled
+            ? IsFastForward && multiplier == _fastForwardMultiplier
+            : !IsFastForward;
+        if (sameState)
         {
             // Do not skip a request when the core reports a different pace:
             // the flag may be stale after a toggle in the core window.
             bool coreMatches = !_core.IsRunning || !_core.HasSpeedReadback
                                || Environment.TickCount64 - _fastForwardRequestedAt < 250
-                               || (_core.SpeedMultiplier > 1) == enabled;
+                               || _core.SpeedMultiplier == multiplier;
             if (coreMatches)
             {
                 return;
@@ -2562,13 +2601,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _fastForwardMultiplier = multiplier;
+        _fastForwardMultiplier = enabled ? multiplier : FastForwardMultiplier;
         IsFastForward = enabled;
         _fastForwardRequestedAt = Environment.TickCount64;
         StatusText = IsPaused ? "Paused" : "Running";
         StatusDetail = (CurrentGame?.Title ?? "Xbox dashboard")
-            + (IsPaused ? " - paused" : enabled ? $" - {_fastForwardMultiplier}x fast-forward" : string.Empty);
-        AddLog(LogLevel.Info, enabled ? $"Fast forward {_fastForwardMultiplier}x." : "Fast forward off.");
+            + (IsPaused ? " - paused" : enabled ? $" - {multiplier}x fast-forward" : string.Empty);
+        AddLog(LogLevel.Info, enabled ? $"Fast forward {multiplier}x." : "Fast forward off.");
     }
 
     /// <summary>

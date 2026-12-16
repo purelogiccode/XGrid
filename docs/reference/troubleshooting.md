@@ -110,7 +110,7 @@ checking that it does not contain guest memory you want to keep private.
 | Sticks drift | Dead zone too low. | Raise the radial dead zone. |
 | Player 2–4 does nothing | No controller slot assigned to that port. | Assign a slot in **Settings → Input → Players**. |
 | No input on Linux or macOS | SDL3 could not load or the pad is unassigned. | Check the Activity log for a pad backend error and assign the controller slot under **Settings → Input → Players**. Keyboard mappings need the shell window focused. |
-| Space does not fast-forward | A text field has focus, the game is paused, or the game window is not focused. | Focus the game window and resume the game; the core handles Space there. |
+| Space does not fast-forward | A text field has focus, the game is paused, or the game window is not focused. Fast-forward is also bounded by host CPU: a title that already saturates CPU emulation cannot reach the requested multiplier. | Focus the game window and resume the game; the core handles Space there. |
 
 ## Audio problems
 

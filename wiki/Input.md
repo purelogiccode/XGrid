@@ -16,7 +16,8 @@ the shell input sink empty; the cabinet reads its controls in the core.
 | White / Black | `Q` / `E` |
 | Left / right trigger | `Z` / `C` |
 
-**Space** is reserved for 4× fast-forward and is never stored as a pad binding.
+**Space** is reserved for the fast-forward 4× → 8× → normal cycle and is never
+stored as a pad binding.
 
 ## Remapping
 

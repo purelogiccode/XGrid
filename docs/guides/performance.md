@@ -110,16 +110,18 @@ Changes apply live through the control channel.
 
 ## Fast-forward
 
-`Space` toggles 4× fast-forward while a game runs in the core process.
-The core scales the guest virtual clock and the vblank pace, so guest
-timers, the Xbox TSC and the picture run faster; the presentation limit follows
-the multiplier. Returning to 1x keeps the virtual clock continuous, so timers
-and audio resume at normal speed. A core-drawn speed badge shows **Fast-forward
-x4** (or **x8** for control-channel multipliers) and briefly **Normal speed
-(1x)** on return.
+`Space` cycles fast-forward **4x → 8x → normal** while a game runs in the core
+process. The core scales the guest virtual clock, the APU frame pace and the
+vblank pace, so guest timers, the Xbox TSC and the picture run faster; the
+presentation limit follows the multiplier and host audio is muted during
+fast-forward. Returning to 1x keeps the virtual clock continuous, so timers and
+audio resume at normal speed. A core-drawn speed badge shows **Fast-forward
+x4**/`x8` and briefly **Normal speed (1x)** on return.
 
-If fast-forward feels slow, the host is already at its rendering limit. Lower
-the internal resolution before increasing the multiplier.
+Fast-forward is limited by host CPU throughput as well as rendering. If it
+feels slow, lower the internal resolution first when graphics-bound; a title
+that already saturates single-core CPU emulation (CPU-bound gameplay) can only
+run as fast as the host emulates it.
 
 ## Recording
 

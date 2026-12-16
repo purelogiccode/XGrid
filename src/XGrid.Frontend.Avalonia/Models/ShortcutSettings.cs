@@ -32,7 +32,7 @@ public enum ShortcutAction
     /// <summary>Toggle fullscreen on the game window or shell (default F11).</summary>
     ToggleFullscreen,
 
-    /// <summary>Toggle 4x fast-forward (default Space).</summary>
+    /// <summary>Cycles fast-forward 4x -> 8x -> normal (default Space).</summary>
     ToggleFastForward,
 }
 

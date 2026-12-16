@@ -59,7 +59,7 @@
                   ToolTip.Tip="Advance a paused machine by one frame." />
         <MenuItem x:Name="FastForwardMenuItem" Header="Fast-Forward"
                   Command="{Binding ToggleFastForwardCommand}"
-                  ToolTip.Tip="Toggle 4x fast-forward (Space)" />
+                  ToolTip.Tip="Cycle fast-forward 4x, 8x, normal (Space)" />
         <Separator />
         <MenuItem Header="{Binding InputRecordMenuText}"
                   Command="{Binding ToggleInputRecordingCommand}"

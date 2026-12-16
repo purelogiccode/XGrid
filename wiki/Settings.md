@@ -157,8 +157,9 @@ Xbox Live credentials. See [Insignia mode](Insignia).
 ## Shortcuts
 
 The **Shortcuts** tab maps nine shell actions to one key each: power, pause,
-step, quick save, quick load, screenshot, recording, fullscreen and 4x
-fast-forward. Click a row, press the new key (Esc cancels) and save. Duplicate
+step, quick save, quick load, screenshot, recording, fullscreen and the
+fast-forward 4×/8×/normal cycle. Click a row, press the new key (Esc cancels)
+and save. Duplicate
 keys are refused with the conflicting action named; the refresh button resets
 one row and **Reset all shortcuts** restores the defaults. See
 [Keyboard shortcuts](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/shortcuts.md).

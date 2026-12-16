@@ -20,6 +20,7 @@
  */
 
 #include "apu_int.h"
+#include "system/cpu-timers.h"
 
 MCPXAPUState *g_state; // Used via debug handlers
 
@@ -102,10 +103,11 @@ static const MemoryRegionOps mcpx_apu_mmio_ops = {
     .write = mcpx_apu_write,
 };
 
-static void throttle_update_debug(MCPXAPUState *d, int64_t now_us)
+static void throttle_update_debug(MCPXAPUState *d, int64_t now_us,
+                                  int64_t frame_us)
 {
     if (d->throttle.deviation.last_us > 0) {
-        int64_t dev = (now_us - d->throttle.deviation.last_us) - EP_FRAME_US;
+        int64_t dev = (now_us - d->throttle.deviation.last_us) - frame_us;
         if (d->throttle.deviation.count == 0) {
             d->throttle.deviation.min_us = d->throttle.deviation.max_us = dev;
         } else {
@@ -168,15 +170,21 @@ static void throttle_record_queue(MCPXAPUState *d, int queued_bytes)
 
 static void throttle(MCPXAPUState *d)
 {
+    int scale = cpus_get_virtual_clock_scale();
+    int64_t frame_us = EP_FRAME_US / scale;
+
     if (d->ep_frame_div % 8) {
         return;
     }
+    if (frame_us < 1) {
+        frame_us = 1;
+    }
 
     int64_t start_us = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
-    throttle_update_debug(d, start_us);
+    throttle_update_debug(d, start_us, frame_us);
     int queued_bytes = -1;
 
-    if (d->monitor.stream) {
+    if (scale == 1 && d->monitor.stream) {
         queued_bytes = xgrid_host_audio_queued(d->monitor.stream);
         if (queued_bytes >= 0) {
             throttle_record_queue(d, queued_bytes);
@@ -193,22 +201,27 @@ static void throttle(MCPXAPUState *d)
     if (queued_bytes < 0 || queued_bytes > d->monitor.queued_bytes_low) {
         int64_t now_us = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
         if (d->next_frame_time_us == 0 ||
-            now_us - d->next_frame_time_us > EP_FRAME_US) {
+            now_us - d->next_frame_time_us > frame_us) {
             d->next_frame_time_us = now_us;
         }
         while (!d->pause_requested) {
             now_us = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
-            int64_t remaining_ms = (d->next_frame_time_us - now_us) / 1000;
+            int64_t remaining_us = d->next_frame_time_us - now_us;
+            if (remaining_us <= 0) {
+                break;
+            }
+            int64_t remaining_ms =
+                scale == 1 ? remaining_us / 1000 : (remaining_us + 999) / 1000;
             if (remaining_ms > 0) {
-                qemu_cond_timedwait(&d->cond, &d->lock, remaining_ms);
+                qemu_cond_timedwait(&d->cond, &d->lock, (int)remaining_ms);
             } else {
                 break;
             }
         }
-        d->next_frame_time_us += EP_FRAME_US;
+        d->next_frame_time_us += frame_us;
 
         /* Avoid drift toward watermark */
-        if (queued_bytes >= 0) {
+        if (scale == 1 && queued_bytes >= 0) {
             int mid = (d->monitor.queued_bytes_low +
                        d->monitor.queued_bytes_high) / 2;
             d->next_frame_time_us += (queued_bytes > mid) - (queued_bytes < mid);

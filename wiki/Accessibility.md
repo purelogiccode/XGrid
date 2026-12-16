@@ -25,7 +25,7 @@ detection, reset); menus show the saved gesture. Defaults:
 | `F11` / `Alt+Enter` | Fullscreen on the game window, or the shell when idle |
 | `Esc` | Leave the game window's fullscreen; pause and leave shell fullscreen; stop the game and show the library; close XGrid |
 | `Ctrl+O` / `Ctrl+E` | Open/swap disc / eject |
-| `Space` | 4× fast-forward while running |
+| `Space` | Cycle fast-forward 4× → 8× → normal while running |
 
 ## Focus
 

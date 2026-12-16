@@ -305,11 +305,14 @@ at 1-8×. The mapping stays continuous across scale changes (including returning
 to 1×) and virtual-clock timer deadlines are converted to host poll timeouts, so
 guest timers and audio do not stall when fast-forward ends. The core draws a
 speed badge over its own picture (`Fast-forward x4`, `x8` or another multiplier,
-then a short `Normal speed (1x)` notice). The shell toggles 4× with Space or
-**Emulation → Fast-Forward** and restores 1× on the next press, pause or session
+then a short `Normal speed (1x)` notice). The shell cycles 4× → 8× → 1× with
+`Space` or **Emulation → Fast-Forward** and restores 1× on pause or session
 end. The separate process receives the change over the control channel, with
 the registered `XGrid.SetSpeed` window message as a fallback; the shared input
-header carries the current speed for immediate shell readback.
+header carries the current speed for immediate shell readback. The core also
+paces the APU frame loop with the virtual-clock scale and mutes host audio
+while scaled, so titles driven by APU timing and notifiers run at the requested
+pace and resume cleanly at 1×.
 
 ## Control channel
 

@@ -94,18 +94,22 @@ Pause and frame step go through the control channel.
 
 ## Fast-forward
 
-Press `Space` or use **Emulation → Fast-Forward** to toggle 4× fast-forward.
-Press it again to return to 1×. The status bar shows **Running 4x** while it is
-active.
+Press `Space` or use **Emulation → Fast-Forward** to cycle **4x → 8x →
+normal (1x)**. The status bar shows **Running 4x** or **Running 8x** while
+fast-forward is active.
 
-The core scales the guest virtual clock and the vblank pace together, so guest
-timers, the Xbox TSC and the picture all run four times faster. The virtual
-clock stays continuous when returning to 1x, so timers and audio resume at
-normal speed instead of waiting out the fast-forward offset. The core draws a
-one-line speed badge over its own picture: **Fast-forward x4** (or **x8** for a
-control-channel multiplier up to 8x) while active, and **Normal speed (1x)**
-briefly when returning to real time. The badge is not recorded or included in
-screenshots.
+The core scales the guest virtual clock, the APU frame pace and the vblank pace
+together, so guest timers, the Xbox TSC and the picture all run faster. Host
+audio is muted while fast-forward is active and resumes at normal speed when it
+ends. The virtual clock stays continuous when returning to 1x, so timers and
+audio resume at normal speed instead of waiting out the fast-forward offset. The
+core draws a one-line speed badge over its own picture: **Fast-forward x4** or
+**Fast-forward x8** while active, and **Normal speed (1x)** briefly when
+returning to real time. The badge is not recorded or included in screenshots.
+
+Fast-forward is bounded by host CPU throughput as well as rendering. A title
+that already saturates single-core CPU emulation runs at its fastest achievable
+rate rather than the full requested multiplier.
 
 Fast-forward goes through the control channel, with the registered speed
 message on the core window as a fallback. The game window handles `Space`

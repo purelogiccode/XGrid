@@ -1746,7 +1746,15 @@ voice_work_dispatch(MCPXAPUState *d,
         // Signal workers and wait for completion
         voice_work_schedule(d);
         qemu_cond_broadcast(&vwd->work_pending);
+        /*
+         * The voice workers only touch guest RAM and the private mix
+         * buffers, so let the guest run APU MMIO while they process. Without
+         * this the frame thread holds d->lock across the worker round-trip and
+         * starves the guest when fast-forward runs the APU faster.
+         */
+        qemu_mutex_unlock(&d->lock);
         qemu_cond_wait(&vwd->work_finished, &vwd->lock);
+        qemu_mutex_lock(&d->lock);
         assert(!vwd->workers_pending);
         vwd->queue_len = 0;
 

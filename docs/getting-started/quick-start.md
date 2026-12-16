@@ -86,7 +86,7 @@ Press `Ctrl+E` to eject, or `F5` to power off.
 | `F8` | Screenshot |
 | `F9` | Start or stop recording |
 | `F11` | Fullscreen on the running game's window, or the shell when idle |
-| `Space` | Toggle 4× fast-forward |
+| `Space` | Cycle fast-forward 4× → 8× → normal |
 | `Ctrl+O` / `Ctrl+E` | Open or swap a disc / eject |
 | `Esc` | Pause and leave shell fullscreen; stop the game; close XGrid |
 

@@ -289,8 +289,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        // One press toggles 4x on or off. Keep the physical-key latch so the
-        // OS key repeat does not toggle it back and forth while held.
+        // One press cycles 4x -> 8x -> normal. Keep the physical-key latch so
+        // the OS key repeat does not cycle while held.
         if (_fastForwardKeyDown)
         {
             e.Handled = true;
@@ -431,8 +431,8 @@ public partial class MainWindow : Window
         }
 
         // A key released in another window never reaches this one; clear the
-        // latch so the next fast-forward press toggles normally. The chosen 4x
-        // state stays until the key is pressed again, paused, or the session ends.
+        // latch so the next fast-forward press cycles normally. The chosen
+        // speed stays until the key is pressed again, paused, or the session ends.
         _fastForwardKeyDown = false;
         _fastForwardKey = Key.None;
 

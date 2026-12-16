@@ -271,12 +271,13 @@ core samples the same composed texture; the shell never receives frames. See
 - **P** (or **Emulation → Pause / Resume**) stops the machine on the next frame
   boundary and keeps the last picture on screen with a **Paused** badge.
 - **F10** advances exactly one frame while paused.
-- **Space** toggles 4× fast-forward while a game runs. The shell sends the change
-  through the control channel, with the core window's registered speed message as
-  a fallback. The game window handles the core's keyboard shortcuts; the shell
-  keeps its own menu and controller shortcuts. The core draws a speed badge
-  (`Fast-forward x4`, `x8` or another control-channel multiplier, then a short
-  `Normal speed (1x)` notice on return) over its own picture.
+- **Space** cycles fast-forward **4x → 8x → normal** while a game runs. The
+  shell sends the change through the control channel, with the core window's
+  registered speed message as a fallback. The game window handles the core's
+  keyboard shortcuts; the shell keeps its own menu and controller shortcuts. The
+  core draws a speed badge (`Fast-forward x4`, `x8` or another control-channel
+  multiplier, then a short `Normal speed (1x)` notice on return) over its own
+  picture.
 
 Pause and frame step work through the control channel through the core control
 channel. See [Playing games](playing-games.md).

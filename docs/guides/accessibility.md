@@ -33,7 +33,7 @@ important defaults are:
 | `F11` | Toggle fullscreen on the running game's window, or the shell when idle |
 | `Esc` | Pause and leave shell fullscreen; stop the game and show the library; close the shell |
 | `Ctrl+O` / `Ctrl+E` | Open or swap a disc / eject |
-| `Space` | Toggle 4× fast-forward while running |
+| `Space` | Cycle fast-forward 4× → 8× → normal while running |
 
 Text boxes and other typing targets keep their normal editing keys; the pad
 handler ignores input while a text control has focus.

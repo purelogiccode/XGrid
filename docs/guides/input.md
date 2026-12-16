@@ -31,8 +31,9 @@ The shell publishes pads for the whole running session. Keyboard input is
 cleared when the shell loses focus, but assigned gamepads keep publishing while
 the separate game window is active.
 
-**Space** is reserved: press it to toggle 4× fast-forward while a game runs. It
-is never stored as a pad binding, even if an older settings file listed it.
+**Space** is reserved: press it to cycle fast-forward **4x → 8x → normal**
+while a game runs. It is never stored as a pad binding, even if an older
+settings file listed it.
 
 ## Remapping
 
@@ -140,7 +141,7 @@ These are shell shortcuts, not gamepad bindings:
 | `F8` | Save a screenshot |
 | `F9` | Start or stop recording |
 | `F11` | Toggle fullscreen on the running game's window, or the shell when idle |
-| `Space` | Toggle 4× fast-forward |
+| `Space` | Cycle fast-forward 4× → 8× → normal |
 | `Esc` | Pause and leave shell fullscreen; stop the game and show the library; close XGrid |
 | `Ctrl+O` | Open a disc image (swaps the disc while running) |
 | `Ctrl+E` | Eject the inserted disc |

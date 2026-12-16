@@ -19,6 +19,7 @@
 
 #include "apu_int.h"
 #include "qemu/error-report.h"
+#include "system/cpu-timers.h"
 
 #include "../../../../xgrid-core/record/xgrid-record.h"
 
@@ -168,6 +169,17 @@ void mcpx_apu_monitor_finalize(MCPXAPUState *d)
 void mcpx_apu_monitor_frame(MCPXAPUState *d)
 {
     if ((d->ep_frame_div + 1) % 8) {
+        return;
+    }
+
+    /*
+     * Fast-forward drives the APU at guest-virtual pace, which is faster than
+     * the real-time host endpoint can play. Mute the host paths while scaled
+     * instead of blocking the APU on their queue; the guest still observes the
+     * accelerated frame counter, voices and notifiers.
+     */
+    if (cpus_get_virtual_clock_scale() > 1) {
+        memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
         return;
     }
 

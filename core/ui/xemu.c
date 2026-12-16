@@ -730,14 +730,13 @@ static void handle_keydown(SDL_Event *ev)
     /*
      * XGrid: Space is reserved for fast-forward. The shell normally receives
      * it, but the core's own window also gets it when it has focus (standalone
-     * launches, Linux/macOS and a focusable Chihiro picture). Toggle the same
-     * 1x/4x pace and consume the key so the guest never sees it.
+     * launches, Linux/macOS and a focusable Chihiro picture). Cycle the same
+     * 1x -> 4x -> 8x -> 1x pace and consume the key so the guest never sees it.
      */
     if (!gui_key_modifier_pressed && ev->key.scancode == SDL_SCANCODE_SPACE) {
         if (!ev->key.repeat) {
-            xemu_request_speed_multiplier(xemu_get_speed_multiplier() > 1
-                                              ? 1
-                                              : 4);
+            xemu_request_speed_multiplier(
+                xgrid_speed_next_cycle(xemu_get_speed_multiplier()));
             xgrid_speed_key_down = true;
         }
         return;

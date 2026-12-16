@@ -18,7 +18,7 @@ restores these defaults. Menus show the configured gesture.
 | `F9` | Start or stop a core-side MP4 video recording (MJPEG AVI without x264) |
 | `F11` | Toggle fullscreen: the running game's own window, or the shell when no game is running |
 | `Alt+Enter` | Toggle fullscreen on the core's game window |
-| `Space` | Toggle 4× fast-forward while a game is running |
+| `Space` | Cycle fast-forward 4× → 8× → normal while a game is running |
 | `Esc` | Leave the core window's fullscreen; in the shell, pause and leave fullscreen, stop the game and show the library, then close XGrid |
 | `Ctrl+O` | Open a disc image (swaps the disc while running) |
 | `Ctrl+E` | Eject the inserted disc |

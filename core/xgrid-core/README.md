@@ -161,7 +161,11 @@ path; `SPEED_GET` returns the current multiplier. `system/cpus.c` stores the
 scale, anchor and base in a seqlock, so timer and vCPU readers always see one
 consistent snapshot while the shell changes the pace.
 `xemu_set_speed_multiplier` also scales the vblank interval, so the guest
-timers, the Xbox TSC and the presented frame rate move together.
+timers, the Xbox TSC and the presented frame rate move together. The APU frame
+loop paces itself from the same scale, mutes host audio while scaled and
+releases `d->lock` across voice-worker dispatch so the guest keeps running.
+Space in the core window cycles the shared `xgrid_speed_next_cycle` sequence
+1 → 4 → 8 → 1.
 
 A separate core process reaches the same controls through the loopback control
 channel. The registered `XGrid.SetSpeed` window message in `ui/xemu.c` remains
