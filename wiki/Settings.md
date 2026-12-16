@@ -163,9 +163,11 @@ one row and **Reset all shortcuts** restores the defaults. See
 - **Tray icon** - optional **Show a tray icon** with Show, Pause/Resume, Power
   off and Quit. **Minimize to tray** and **Close to tray** hide the shell; use
   **Quit** in the tray menu to exit and stop the console.
-- **Discord Rich Presence** - opt-in and off by default. Publishes the running
-  title, title ID, elapsed time and pause state to the local Discord client; no
-  paths, settings or guest data are sent and no native dependency is added.
+- **Discord Rich Presence** - opt-in and off by default. Requires
+  `XGRID_DISCORD_CLIENT_ID` set to the numeric Discord application id; publishes
+  the running title, title ID, elapsed time and pause state to the local Discord
+  client; no paths, settings or guest data are sent and no native dependency is
+  added.
 - **Steam shortcuts** - **Create Steam shortcut** in the Library context menu
   backs up `shortcuts.vdf`, refuses while Steam is running, preserves existing
   shortcuts and offers a copy-ready manual launch command when it cannot write.

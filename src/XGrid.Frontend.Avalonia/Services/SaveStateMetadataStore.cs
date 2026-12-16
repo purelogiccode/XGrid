@@ -118,7 +118,7 @@ public sealed class SaveStateMetadataStore
             SaveStateCatalog catalog = LoadLocked(out _);
             int removed = catalog.Items.RemoveAll(candidate =>
                 string.Equals(candidate.SnapshotName, snapshotName, StringComparison.Ordinal));
-            return removed == 0 || SaveLocked(catalog);
+            return removed > 0 && SaveLocked(catalog);
         }
     }
 

@@ -55,12 +55,21 @@ function Get-CropPixelHash([string]$path, [double[]]$fractions) {
         try {
             $rowBytes = $width * 3
             $buffer = [byte[]]::new($rowBytes * $height)
-            for ($row = 0; $row -lt $height; $row++) {
+            $row = [byte[]]::new($rowBytes)
+            for ($y = 0; $y -lt $height; $y++) {
                 $source = [IntPtr]::Add(
                     $data.Scan0,
-                    (($top + $row) * $data.Stride) + ($left * 3))
+                    (($top + $y) * $data.Stride) + ($left * 3))
                 [System.Runtime.InteropServices.Marshal]::Copy(
-                    $source, $buffer, $row * $rowBytes, $rowBytes)
+                    $source, $row, 0, $rowBytes)
+                # Format24bppRgb memory is BGR; hash tightly packed RGB like
+                # frame-diff.py so anchors match across hosts.
+                for ($x = 0; $x -lt $rowBytes; $x += 3) {
+                    $dest = ($y * $rowBytes) + $x
+                    $buffer[$dest] = $row[$x + 2]
+                    $buffer[$dest + 1] = $row[$x + 1]
+                    $buffer[$dest + 2] = $row[$x]
+                }
             }
         }
         finally {

@@ -390,7 +390,7 @@ Generate or inspect the key with:
 
 ```powershell
 pwsh -File scripts/update-signing-key.ps1
-pwsh -File scripts/update-signing-key.ps1 -PrivateKeyPath ..\data\update-signing-key.pem
+pwsh -File scripts/update-signing-key.ps1 -PrivateKeyPath data\update-signing-key.pem
 ```
 
 `scripts/update-manifest.ps1` reads `dist/package-manifest.json`, selects one

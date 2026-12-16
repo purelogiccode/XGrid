@@ -38,6 +38,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     private bool _disposed;
     private bool _stopRequested;
     private readonly Lock _logGate = new();
+    private readonly ManualResetEventSlim _outputClosed = new(false);
+    private readonly ManualResetEventSlim _errorClosed = new(false);
 
     /// <summary>Creates a host for one core launch.</summary>
     /// <param name="settings">Validated launch settings.</param>
@@ -685,8 +687,30 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             _exitCode = null;
             _stopRequested = false;
             Process started = _process;
-            started.OutputDataReceived += (_, args) => AppendLogLine(args.Data);
-            started.ErrorDataReceived += (_, args) => AppendLogLine(args.Data);
+            _outputClosed.Reset();
+            _errorClosed.Reset();
+            started.OutputDataReceived += (_, args) =>
+            {
+                if (args.Data is null)
+                {
+                    _outputClosed.Set();
+                }
+                else
+                {
+                    AppendLogLine(args.Data);
+                }
+            };
+            started.ErrorDataReceived += (_, args) =>
+            {
+                if (args.Data is null)
+                {
+                    _errorClosed.Set();
+                }
+                else
+                {
+                    AppendLogLine(args.Data);
+                }
+            };
             started.BeginOutputReadLine();
             started.BeginErrorReadLine();
             if (OperatingSystem.IsWindows())
@@ -932,21 +956,36 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         }
     }
 
-    private static void DrainOutput(Process process)
+    private void DrainOutput(Process process)
     {
         try
         {
-            // WaitForExit() without a timeout also waits for redirected output
-            // readers, so the final crash lines are on disk before ReadLogTail.
-            // A stuck descendant must not hang stop/dispose forever.
-            if (!process.WaitForExit(TimeSpan.FromSeconds(5)))
+            // Wait for the process, then give the asynchronous output readers a
+            // bounded chance to raise their final EOF callbacks so the last
+            // crash lines reach the log before ReadLogTail. A stuck descendant
+            // holding the pipes must not hang stop or dispose forever.
+            if (!process.HasExited && !process.WaitForExit(TimeSpan.FromSeconds(5)))
             {
-                Log.Debug("The core process did not finish draining output in time");
+                Log.Debug("The core process did not exit while draining output");
+                return;
             }
+
+            long deadline = Environment.TickCount64 + 5000;
+            WaitForClosed(_outputClosed, deadline, "stdout");
+            WaitForClosed(_errorClosed, deadline, "stderr");
         }
         catch (InvalidOperationException exception)
         {
             Log.Debug(exception, "The core process was already released");
+        }
+    }
+
+    private static void WaitForClosed(ManualResetEventSlim signal, long deadline, string stream)
+    {
+        int remaining = (int)Math.Clamp(deadline - Environment.TickCount64, 0, 5000);
+        if (!signal.Wait(remaining))
+        {
+            Log.Debug("The core {Stream} reader did not finish draining in time", stream);
         }
     }
 
@@ -1048,6 +1087,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         _control.Dispose();
         process?.Dispose();
         _process = null;
+        _outputClosed.Dispose();
+        _errorClosed.Dispose();
     }
 
     private static string Quote(string value)

@@ -166,6 +166,10 @@ public sealed class XemuLaunchPlanTests : IDisposable
             XemuLaunchPlan.CacheNamespace(0, game, 0x11223344, 0x00200000),
             XemuLaunchPlan.CacheNamespace(0, game, 0x11223344, 0x00200001),
             StringComparer.Ordinal);
+        Assert.StartsWith(
+            XemuLaunchPlan.CacheNamespace(0, game) + "-",
+            XemuLaunchPlan.CacheNamespace(0, game, 0x11223344, 0x00200000),
+            StringComparison.Ordinal);
         Assert.Equal(
             "title-4D530004-11223344-00200000",
             XemuLaunchPlan.CacheNamespace(0x4D530004, game, 0x11223344, 0x00200000));

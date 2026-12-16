@@ -40,6 +40,20 @@ int main(void)
     assert(!pgraph_texture_range_fits(vram, UINT64_MAX, 1));
     assert(!pgraph_texture_range_fits(vram, 1, SIZE_MAX));
 
+    assert(pgraph_texture_linear_pitch_valid(8, 2, 4));
+    assert(!pgraph_texture_linear_pitch_valid(4, 2, 4));
+    assert(!pgraph_texture_linear_pitch_valid(6, 2, 4));
+    assert(!pgraph_texture_linear_pitch_valid(0, 1, 4));
+    assert(!pgraph_texture_linear_pitch_valid(0, UINT64_MAX, 4));
+
+    /* The last row ends at (height - 1) * pitch + width * bpp. */
+    assert(pgraph_texture_linear_length(2, 3, 8, 4) == 24);
+    assert(pgraph_texture_linear_length(2, 3, 16, 4) == 40);
+    assert(pgraph_texture_linear_length(0, 3, 16, 4) == 0);
+    assert(pgraph_texture_linear_length(2, 0, 16, 4) == 0);
+    assert(pgraph_texture_linear_length(2, 3, 4, 4) == SIZE_MAX);
+    assert(pgraph_texture_linear_length(UINT64_MAX, 2, 16, 4) == SIZE_MAX);
+
     puts("texture bounds ok");
     return 0;
 }

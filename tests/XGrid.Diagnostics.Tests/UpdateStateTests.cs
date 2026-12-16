@@ -53,6 +53,32 @@ public sealed class UpdateStateTests : IDisposable
     }
 
     [Fact]
+    public void Load_WhenTheFileCannotBeRead_IsReadOnlyAndDoesNotOverwriteIt()
+    {
+        string path = Path.Combine(_directory, "update-state.json");
+        _ = Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            path,
+            """{"SchemaVersion":1,"Channel":"beta","SkippedVersion":"1.4.0"}""");
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var store = new UpdateStateStore(path);
+
+            UpdateState loaded = store.Load();
+            Assert.True(store.IsReadOnly);
+            Assert.Equal(UpdateChannels.Stable, loaded.Channel);
+            Assert.False(store.Save(new UpdateState { Channel = "stable" }));
+        }
+
+        var reloaded = new UpdateStateStore(path);
+        UpdateState restored = reloaded.Load();
+        Assert.False(reloaded.IsReadOnly);
+        Assert.Equal(UpdateChannels.Beta, restored.Channel);
+        Assert.Equal("1.4.0", restored.SkippedVersion);
+    }
+
+    [Fact]
     public void State_IsDueOnlyWhenTheIntervalElapsed()
     {
         var now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);

@@ -34,6 +34,8 @@ public sealed class SdlGamepadReader : IHostPadReader
     private const int RumbleRefreshMilliseconds = 500;
 
     private static readonly Lock LoadLock = new();
+    private static readonly Lock OwnerLock = new();
+    private static readonly HashSet<int> OwnedInstances = [];
     private static SdlApi? s_api;
     private static string? s_loadProblem;
     private static bool s_loadTried;
@@ -41,6 +43,7 @@ public sealed class SdlGamepadReader : IHostPadReader
     private readonly SdlApi? _api;
     private readonly bool _initialized;
     private IntPtr _handle;
+    private int _instanceId = -1;
     private string? _guid;
     private string? _deviceName;
     private int _assignedSlot = -1;
@@ -229,30 +232,19 @@ public sealed class SdlGamepadReader : IHostPadReader
             return false;
         }
 
-        int chosen = -1;
-        if (_guid is not null)
+        string?[] guids = new string?[pads.Length];
+        for (int i = 0; i < pads.Length; i++)
         {
-            for (int i = 0; i < pads.Length; i++)
-            {
-                if (string.Equals(_api.GetGuid(pads[i]), _guid, StringComparison.OrdinalIgnoreCase))
-                {
-                    chosen = i;
-                    break;
-                }
-            }
-        }
-        else if (Slot < pads.Length)
-        {
-            chosen = Slot;
+            guids[i] = _api.GetGuid(pads[i]);
         }
 
-        if (chosen < 0 && Slot < pads.Length)
+        HashSet<int> owned;
+        lock (OwnerLock)
         {
-            // The remembered controller is gone. Reclaim the configured slot
-            // with whatever pad is present instead of leaving it dead.
-            chosen = Slot;
+            owned = [.. OwnedInstances];
         }
 
+        int chosen = ChoosePad(pads, guids, _guid, Slot, owned);
         if (chosen < 0)
         {
             return false;
@@ -264,13 +256,79 @@ public sealed class SdlGamepadReader : IHostPadReader
             return false;
         }
 
+        lock (OwnerLock)
+        {
+            if (!OwnedInstances.Add(pads[chosen]))
+            {
+                _api.Close(handle);
+                return false;
+            }
+        }
+
         _handle = handle;
+        _instanceId = pads[chosen];
         _deviceName = _api.GetName(handle);
-        _guid = _api.GetGuid(pads[chosen]);
+        _guid = guids[chosen] ?? _api.GetGuid(pads[chosen]);
         _assignedSlot = chosen;
         _lastLeft = -1;
         _lastRight = -1;
         return true;
+    }
+
+    internal static int ChoosePad(
+        IReadOnlyList<int> instanceIds,
+        IReadOnlyList<string?> guids,
+        string? rememberedGuid,
+        int configuredSlot,
+        IReadOnlySet<int> ownedInstances)
+    {
+        ArgumentNullException.ThrowIfNull(instanceIds);
+        ArgumentNullException.ThrowIfNull(guids);
+        ArgumentNullException.ThrowIfNull(ownedInstances);
+        if (instanceIds.Count != guids.Count)
+        {
+            throw new ArgumentException("Instance and GUID lists must have the same length.");
+        }
+
+        if (!string.IsNullOrEmpty(rememberedGuid))
+        {
+            for (int i = 0; i < instanceIds.Count; i++)
+            {
+                if (!ownedInstances.Contains(instanceIds[i])
+                    && string.Equals(guids[i], rememberedGuid, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            if (configuredSlot >= 0
+                && configuredSlot < instanceIds.Count
+                && !ownedInstances.Contains(instanceIds[configuredSlot]))
+            {
+                return configuredSlot;
+            }
+
+            // The remembered controller is gone; reclaim any pad another slot
+            // does not own so two readers never open the same controller.
+            for (int i = 0; i < instanceIds.Count; i++)
+            {
+                if (!ownedInstances.Contains(instanceIds[i]))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        if (configuredSlot >= 0
+            && configuredSlot < instanceIds.Count
+            && !ownedInstances.Contains(instanceIds[configuredSlot]))
+        {
+            return configuredSlot;
+        }
+
+        return -1;
     }
 
     private void Close()
@@ -283,6 +341,15 @@ public sealed class SdlGamepadReader : IHostPadReader
         _api.Rumble(_handle, 0, 0, 0);
         _api.Close(_handle);
         _handle = IntPtr.Zero;
+        if (_instanceId >= 0)
+        {
+            lock (OwnerLock)
+            {
+                _ = OwnedInstances.Remove(_instanceId);
+            }
+
+            _instanceId = -1;
+        }
     }
 
     private static bool TryLoadApi(out SdlApi? api, out string? problem)
@@ -541,7 +608,7 @@ public sealed class SdlGamepadReader : IHostPadReader
             string[] names = OperatingSystem.IsWindows()
                 ? ["SDL3.dll"]
                 : OperatingSystem.IsMacOS()
-                    ? ["libSDL3.dylib", "SDL3"]
+                    ? ["libSDL3.dylib", "libSDL3.0.dylib", "SDL3"]
                     : ["libSDL3.so.0", "libSDL3.so", "SDL3"];
 
             foreach (string name in names)

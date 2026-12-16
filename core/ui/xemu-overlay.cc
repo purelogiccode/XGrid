@@ -66,6 +66,8 @@ static int64_t g_host_sample_us;
 
 static XGridGraph g_frame_graph;
 static XGridGraph g_fps_graph;
+static uint64_t g_graph_generation;
+static uint64_t g_last_graph_generation;
 static bool g_overlay_visible;
 
 static int overlay_scale(int surface_height)
@@ -177,6 +179,7 @@ static void overlay_count_present(int64_t now)
         g_fps_window_us = now;
         xgrid_graph_push(&g_fps_graph,
                          overlay_clamp_sample(g_present_fps * 10.0));
+        g_graph_generation++;
     }
 }
 
@@ -234,6 +237,7 @@ static void overlay_push_frame_sample(void)
     }
 
     xgrid_graph_push(&g_frame_graph, overlay_clamp_sample(value));
+    g_graph_generation++;
 }
 
 static void overlay_diagnostics_text(char *text, size_t size, int detail)
@@ -636,16 +640,19 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
     bool due = g_pixels == NULL || g_last_render_us == 0 || !overlay_shown ||
                now - g_last_render_us >= (int64_t)options.interval_ms * 1000;
     bool changed = strcmp(g_last_text, text) != 0;
+    bool graphs_changed = graphs &&
+                          g_graph_generation != g_last_graph_generation;
 
     /*
-     * Rebuild only when the panel is due and the content or style changed.
-     * The serial drives the presenter's texture upload, so an unchanged panel
-     * is free.
+     * Rebuild only when the panel is due and the content, style or visible
+     * graph history changed. The serial drives the presenter's texture
+     * upload, so an unchanged panel is free.
      */
-    if (g_pixels == NULL || style_changed || (due && changed)) {
+    if (g_pixels == NULL || style_changed || (due && (changed || graphs_changed))) {
         overlay_rasterise(text, &style);
         snprintf(g_last_text, sizeof(g_last_text), "%s", text);
         g_last_style = style;
+        g_last_graph_generation = g_graph_generation;
         g_last_render_us = now;
     }
 
@@ -676,6 +683,8 @@ void xemu_overlay_shutdown(void)
     g_last_text[0] = '\0';
     memset(&g_last_style, 0, sizeof(g_last_style));
     g_last_render_us = 0;
+    g_graph_generation = 0;
+    g_last_graph_generation = 0;
     g_overlay_visible = false;
     g_stats_valid = false;
     g_last_present_us = 0;

@@ -518,22 +518,22 @@ public static class XemuLaunchPlan
             sanitized = sanitized[..48].TrimEnd('-');
         }
 
-        ulong hash = 14695981039346656037UL;
+        ulong pathHash = 14695981039346656037UL;
         foreach (char character in discPath)
         {
-            hash ^= char.ToLowerInvariant(character);
-            hash *= 1099511628211UL;
+            pathHash ^= char.ToLowerInvariant(character);
+            pathHash *= 1099511628211UL;
         }
 
-        if (xbeTimestamp != 0 || xbeImageSize != 0)
+        string folder = sanitized + "-" + pathHash.ToString("x16", CultureInfo.InvariantCulture);
+        if (xbeTimestamp == 0 && xbeImageSize == 0)
         {
-            hash ^= xbeTimestamp;
-            hash *= 1099511628211UL;
-            hash ^= xbeImageSize;
-            hash *= 1099511628211UL;
+            return folder;
         }
 
-        return sanitized + "-" + hash.ToString("x16", CultureInfo.InvariantCulture);
+        return folder
+               + "-" + xbeTimestamp.ToString("x8", CultureInfo.InvariantCulture)
+               + "-" + xbeImageSize.ToString("x8", CultureInfo.InvariantCulture);
     }
 
     private static string HddFormatFor(string path)

@@ -81,4 +81,30 @@ public sealed class DiscordPresenceTests
         Assert.Equal(1, document.RootElement.GetProperty("v").GetInt32());
         Assert.Equal("12345", document.RootElement.GetProperty("client_id").GetString());
     }
+
+    [Fact]
+    public void BuildHandshake_RejectsANonNumericClientId()
+    {
+        Assert.Throws<ArgumentException>(() => DiscordPresencePayload.BuildHandshake("XGrid"));
+        Assert.Throws<ArgumentException>(() => DiscordPresencePayload.BuildHandshake("12345abc"));
+    }
+
+    [Fact]
+    public void ClientId_RequiresANumericEnvironmentValue()
+    {
+        string? previous = Environment.GetEnvironmentVariable("XGRID_DISCORD_CLIENT_ID");
+        try
+        {
+            Environment.SetEnvironmentVariable("XGRID_DISCORD_CLIENT_ID", null);
+            Assert.Null(DiscordPresence.ClientId);
+            Environment.SetEnvironmentVariable("XGRID_DISCORD_CLIENT_ID", "XGrid");
+            Assert.Null(DiscordPresence.ClientId);
+            Environment.SetEnvironmentVariable("XGRID_DISCORD_CLIENT_ID", " 123456789012345678 ");
+            Assert.Equal("123456789012345678", DiscordPresence.ClientId);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XGRID_DISCORD_CLIENT_ID", previous);
+        }
+    }
 }

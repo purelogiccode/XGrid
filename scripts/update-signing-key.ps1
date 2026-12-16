@@ -22,7 +22,7 @@ public key constant and shipping that build before signing new manifests.
 pwsh -File scripts/update-signing-key.ps1
 
 .EXAMPLE
-pwsh -File scripts/update-signing-key.ps1 -PrivateKeyPath ..\data\update-signing-key.pem
+pwsh -File scripts/update-signing-key.ps1 -PrivateKeyPath data\update-signing-key.pem
 #>
 [CmdletBinding()]
 param(
@@ -36,6 +36,10 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path $PSScriptRoot -Parent
 $generated = $false
+if (-not [string]::IsNullOrWhiteSpace($PrivateKeyPath) -and
+    -not [System.IO.Path]::IsPathRooted($PrivateKeyPath)) {
+    $PrivateKeyPath = Join-Path $repo $PrivateKeyPath
+}
 if ([string]::IsNullOrWhiteSpace($PrivateKeyPath)) {
     $directory = if ([System.IO.Path]::IsPathRooted($OutputDirectory)) {
         $OutputDirectory

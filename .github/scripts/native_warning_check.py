@@ -43,10 +43,12 @@ def normalize(path: str) -> str:
         value = value[3:]
     if ":" in value[:3]:
         value = value.split(":", 1)[1].lstrip("/")
-    marker = "core/"
-    index = value.find(marker)
-    if index >= 0:
-        value = value[index + len(marker):]
+    # Strip only a real core/ path component; xgrid-core/ is first-party code
+    # itself and must keep its prefix.
+    if value.startswith("core/"):
+        value = value[len("core/"):]
+    elif "/core/" in value:
+        value = value.split("/core/", 1)[1]
     return value
 
 

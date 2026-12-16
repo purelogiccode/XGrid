@@ -98,13 +98,39 @@ public static class DiscordPresencePayload
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    /// <summary>Returns true when the value is a numeric Discord application id.</summary>
+    /// <param name="clientId">Configured client id.</param>
+    /// <returns>True when the id is non-empty decimal digits.</returns>
+    internal static bool IsValidClientId(string? clientId)
+    {
+        if (string.IsNullOrWhiteSpace(clientId) || clientId.Length > 20)
+        {
+            return false;
+        }
+
+        foreach (char character in clientId)
+        {
+            if (character < '0' || character > '9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Builds the IPC v1 handshake payload.</summary>
     /// <param name="clientId">Discord application id.</param>
     /// <returns>Compact JSON for the IPC frame body.</returns>
     public static string BuildHandshake(string clientId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
-        return "{\"v\":1,\"client_id\":\"" + clientId.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"}";
+        if (!IsValidClientId(clientId))
+        {
+            throw new ArgumentException("The Discord client id must be numeric.", nameof(clientId));
+        }
+
+        return "{\"v\":1,\"client_id\":\"" + clientId + "\"}";
     }
 
     /// <summary>Builds the Discord state line with pause state and title id.</summary>
@@ -151,7 +177,7 @@ public static class DiscordPresencePayload
 /// </summary>
 public sealed class DiscordPresence : IDisposable
 {
-    private const string DefaultClientId = "XGrid";
+    private const string ClientIdEnvironmentVariable = "XGRID_DISCORD_CLIENT_ID";
     private const int OpcodeHandshake = 0;
     private const int OpcodeFrame = 1;
     private const int OpcodePing = 3;
@@ -166,15 +192,25 @@ public sealed class DiscordPresence : IDisposable
     private bool _wantActive;
     private bool _pumping;
     private bool _disposed;
+    private bool _missingClientIdLogged;
     private long _lastConnectAttempt;
 
-    /// <summary>Gets the Discord application id used for the handshake.</summary>
-    public static string ClientId
+    /// <summary>
+    /// Gets the configured numeric Discord application id, or null when
+    /// <c>XGRID_DISCORD_CLIENT_ID</c> is missing or not numeric.
+    /// </summary>
+    public static string? ClientId
     {
         get
         {
-            string? configured = Environment.GetEnvironmentVariable("XGRID_DISCORD_CLIENT_ID");
-            return string.IsNullOrWhiteSpace(configured) ? DefaultClientId : configured.Trim();
+            string? configured = Environment.GetEnvironmentVariable(ClientIdEnvironmentVariable);
+            if (string.IsNullOrWhiteSpace(configured))
+            {
+                return null;
+            }
+
+            string trimmed = configured.Trim();
+            return DiscordPresencePayload.IsValidClientId(trimmed) ? trimmed : null;
         }
     }
 
@@ -445,7 +481,32 @@ public sealed class DiscordPresence : IDisposable
             {
                 return true;
             }
+        }
 
+        string? clientId = ClientId;
+        if (clientId is null)
+        {
+            bool shouldLog;
+            lock (_gate)
+            {
+                shouldLog = !_missingClientIdLogged;
+                _missingClientIdLogged = true;
+                _lastConnectAttempt = Environment.TickCount64;
+            }
+
+            if (shouldLog)
+            {
+                Log.Warning(
+                    "Discord Rich Presence is enabled but {Variable} is not set to a numeric Discord application id; presence is inactive.",
+                    ClientIdEnvironmentVariable);
+            }
+
+            return false;
+        }
+
+        lock (_gate)
+        {
+            _missingClientIdLogged = false;
             long now = Environment.TickCount64;
             if (now - _lastConnectAttempt < RetryInterval.TotalMilliseconds
                 && _lastConnectAttempt != 0)
@@ -465,7 +526,7 @@ public sealed class DiscordPresence : IDisposable
                 return false;
             }
 
-            WriteFrame(stream, OpcodeHandshake, DiscordPresencePayload.BuildHandshake(ClientId));
+            WriteFrame(stream, OpcodeHandshake, DiscordPresencePayload.BuildHandshake(clientId));
             bool ready = await TryReadReadyAsync(stream, timeout.Token).ConfigureAwait(false);
             if (!ready)
             {

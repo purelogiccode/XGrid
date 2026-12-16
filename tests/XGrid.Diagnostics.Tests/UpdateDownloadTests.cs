@@ -309,11 +309,11 @@ public sealed class UpdateDownloadTests : IDisposable
             CancellationToken.None);
 
         Assert.True(result.Succeeded, result.Error);
-        Assert.All(handler.Requests, request =>
+        foreach (RecordedRequest request in handler.Requests)
         {
             Assert.StartsWith("https://api.github.com/", request.Uri, StringComparison.Ordinal);
             Assert.Equal("Bearer token", request.Authorization);
-        });
+        }
     }
 
     [Fact]

@@ -36,4 +36,48 @@ static inline bool pgraph_texture_range_fits(uint64_t vram_size,
     return offset < vram_size && length <= vram_size - offset;
 }
 
+/*
+ * A linear texture row must be pixel-aligned, and its pitch must hold at
+ * least the width pixels the uploader copies for each row.
+ */
+static inline bool pgraph_texture_linear_pitch_valid(uint64_t pitch,
+                                                     uint64_t width,
+                                                     uint64_t bytes_per_pixel)
+{
+    if (bytes_per_pixel == 0 || pitch % bytes_per_pixel != 0) {
+        return false;
+    }
+    if (width > (uint64_t)SIZE_MAX / bytes_per_pixel) {
+        return false;
+    }
+    return pitch >= width * bytes_per_pixel;
+}
+
+/*
+ * Returns the byte extent a linear 2D texture uploader reads: each row starts
+ * at y * pitch, and the final row exposes width * bytes_per_pixel bytes.
+ * SIZE_MAX means the descriptor is invalid or its extent overflows.
+ */
+static inline size_t pgraph_texture_linear_length(uint64_t width,
+                                                  uint64_t height,
+                                                  uint64_t pitch,
+                                                  uint64_t bytes_per_pixel)
+{
+    uint64_t row_bytes;
+    uint64_t max_bytes = (uint64_t)SIZE_MAX;
+
+    if (width == 0 || height == 0) {
+        return 0;
+    }
+    if (!pgraph_texture_linear_pitch_valid(pitch, width, bytes_per_pixel)) {
+        return SIZE_MAX;
+    }
+
+    row_bytes = width * bytes_per_pixel;
+    if (height - 1 > (max_bytes - row_bytes) / pitch) {
+        return SIZE_MAX;
+    }
+    return (size_t)((height - 1) * pitch + row_bytes);
+}
+
 #endif

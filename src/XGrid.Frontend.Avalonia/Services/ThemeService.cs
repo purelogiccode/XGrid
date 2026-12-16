@@ -15,7 +15,6 @@ public sealed class ThemePalette
 
     private ThemePalette(bool isLight)
     {
-        IsLight = isLight;
         _colors = isLight ? CreateLight() : CreateDark();
     }
 
@@ -24,9 +23,6 @@ public sealed class ThemePalette
 
     /// <summary>Gets the light palette.</summary>
     public static ThemePalette Light { get; } = new(isLight: true);
-
-    /// <summary>Gets a value indicating whether this is the light palette.</summary>
-    public bool IsLight { get; }
 
     /// <summary>Gets every named palette colour.</summary>
     public IReadOnlyDictionary<string, Color> Colors => _colors;

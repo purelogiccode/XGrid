@@ -20,6 +20,7 @@
  */
 
 #include "hw/xbox/nv2a/nv2a_int.h"
+#include "texture-bounds.h"
 #include "texture.h"
 #include "util.h"
 
@@ -161,7 +162,9 @@ size_t pgraph_get_texture_length(PGRAPHState *pg, TextureShape *shape)
         if (shape->dimensionality != 2 || shape->cubemap) {
             return 0;
         }
-        return (size_t)shape->height * shape->pitch;
+        return pgraph_texture_linear_length(shape->width, shape->height,
+                                            shape->pitch,
+                                            f.bytes_per_pixel);
     }
 
     if (shape->dimensionality < 2) {

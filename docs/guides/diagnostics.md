@@ -146,10 +146,12 @@ StackTrace
 ```
 
 A faulted core adds a `=== Core Details ===` block with the core version,
-commit, renderer, graphics device, exit code, uptime and the newest crash
-report path. The exception section then uses `Type: XGridCoreFault`,
-`Source: xgrid-core` and the native backtrace instead of a managed exception.
-The minidump or crash dump file is never uploaded.
+commit, renderer, graphics device, exit code, uptime, the newest crash report
+path, recent core events and the tail of the core log. The exception section
+then uses `Type: XGridCoreFault`, `Source: xgrid-core` and the native backtrace
+instead of a managed exception. The minidump or crash dump file is never
+uploaded. The core log tail can contain local file paths that appeared in the
+core's own messages; see [Privacy and data](../legal/privacy.md#bug-reports).
 
 Set `XGRID_DISABLE_BUG_REPORTS=1` to disable forwarding. The log file is still
 written.

@@ -337,24 +337,12 @@ else {
     }
 
     Write-Output 'screenshots are not byte-identical; measuring the picture diff:'
-    if (Get-Command python -ErrorAction SilentlyContinue) {
-        $diffArguments = @($glPng, $vkPng)
-        if ($cropActive) {
-            $diffArguments += @('--crop', $Crop)
-        }
-        $diffLines = & python (Join-Path $root 'scripts/frame-diff.py') @diffArguments 2>&1
+    $diffFractions = if ($cropActive) { $cropValues } else { @(0.0, 0.0, 1.0, 1.0) }
+    try {
+        $diffLines = @(Get-CropDiff $glPng $vkPng $diffFractions)
     }
-    elseif ($cropActive) {
-        try {
-            $diffLines = @(Get-CropDiff $glPng $vkPng $cropValues)
-        }
-        catch {
-            Write-Output "RESULT: FAIL (could not measure the cropped picture: $($_.Exception.Message))"
-            exit 1
-        }
-    }
-    else {
-        Write-Output 'RESULT: FAIL (screenshots differ and no picture-diff tool is available)'
+    catch {
+        Write-Output "RESULT: FAIL (could not measure the picture: $($_.Exception.Message))"
         exit 1
     }
 

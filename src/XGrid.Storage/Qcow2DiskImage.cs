@@ -19,79 +19,99 @@ public sealed class Qcow2DiskImage : IDiskImage
     public Qcow2DiskImage(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-
-        Span<byte> header = stackalloc byte[104];
-        _stream.ReadExactly(header);
-        if (BinaryPrimitives.ReadUInt32BigEndian(header) != 0x514649FB)
+        FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        int clusterBits;
+        uint l2Entries;
+        ulong[] l1;
+        uint sectorCount;
+        try
         {
-            throw new InvalidDataException("Not a qcow2 image.");
+            Span<byte> header = stackalloc byte[104];
+            stream.ReadExactly(header);
+            if (BinaryPrimitives.ReadUInt32BigEndian(header) != 0x514649FB)
+            {
+                throw new InvalidDataException("Not a qcow2 image.");
+            }
+
+            int version = (int)BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
+            if (version is not (2 or 3))
+            {
+                throw new InvalidDataException($"Unsupported qcow2 version {version}.");
+            }
+
+            uint cryptMethod = BinaryPrimitives.ReadUInt32BigEndian(header[32..]);
+            if (cryptMethod != 0)
+            {
+                throw new InvalidDataException("Encrypted qcow2 images are not supported.");
+            }
+
+            if (version >= 3)
+            {
+                ulong incompatibleFeatures = BinaryPrimitives.ReadUInt64BigEndian(header[72..]);
+                const ulong DataFile = 1UL << 2;
+                const ulong Compression = 1UL << 3;
+                const ulong ExtendedL2 = 1UL << 4;
+                if ((incompatibleFeatures & (DataFile | Compression | ExtendedL2)) != 0)
+                {
+                    throw new InvalidDataException(
+                        "Compressed, external-data and extended-L2 qcow2 images are not supported.");
+                }
+            }
+
+            clusterBits = (int)BinaryPrimitives.ReadUInt32BigEndian(header[20..]);
+            if (clusterBits is < 9 or > 21)
+            {
+                throw new InvalidDataException($"Unsupported qcow2 cluster bits {clusterBits}.");
+            }
+
+            ulong virtualSize = BinaryPrimitives.ReadUInt64BigEndian(header[24..]);
+            uint l1Size = BinaryPrimitives.ReadUInt32BigEndian(header[36..]);
+            ulong l1Offset = BinaryPrimitives.ReadUInt64BigEndian(header[40..]);
+            if (virtualSize == 0 || (virtualSize & 511) != 0
+                || virtualSize / 512 > uint.MaxValue)
+            {
+                throw new InvalidDataException("The qcow2 virtual size is not a valid disk size.");
+            }
+
+            ulong clusterSize = 1UL << clusterBits;
+            ulong l2EntryCount = clusterSize / 8;
+            ulong clusters = (virtualSize + clusterSize - 1) / clusterSize;
+            ulong requiredL1 = (clusters + l2EntryCount - 1) / l2EntryCount;
+            if (l1Size < requiredL1)
+            {
+                throw new InvalidDataException(
+                    $"The qcow2 L1 table has {l1Size} entries, expected at least {requiredL1}.");
+            }
+
+            if (l1Offset > (ulong)stream.Length
+                || (ulong)l1Size * 8 > (ulong)stream.Length - l1Offset)
+            {
+                throw new InvalidDataException("The qcow2 L1 table is outside the file.");
+            }
+
+            sectorCount = (uint)(virtualSize / 512);
+            l2Entries = (uint)l2EntryCount;
+            l1 = new ulong[l1Size];
+
+            stream.Position = (long)l1Offset;
+            Span<byte> entry = stackalloc byte[8];
+            for (uint i = 0; i < l1Size; i++)
+            {
+                stream.ReadExactly(entry);
+                l1[i] = BinaryPrimitives.ReadUInt64BigEndian(entry);
+            }
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
         }
 
-        int version = (int)BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
-        if (version is not (2 or 3))
-        {
-            throw new InvalidDataException($"Unsupported qcow2 version {version}.");
-        }
-
-        uint cryptMethod = BinaryPrimitives.ReadUInt32BigEndian(header[32..]);
-        if (cryptMethod != 0)
-        {
-            throw new InvalidDataException("Encrypted qcow2 images are not supported.");
-        }
-
-        ulong incompatibleFeatures = BinaryPrimitives.ReadUInt64BigEndian(header[72..]);
-        const ulong DataFile = 1UL << 2;
-        const ulong Compression = 1UL << 3;
-        const ulong ExtendedL2 = 1UL << 4;
-        if ((incompatibleFeatures & (DataFile | Compression | ExtendedL2)) != 0)
-        {
-            throw new InvalidDataException(
-                "Compressed, external-data and extended-L2 qcow2 images are not supported.");
-        }
-
-        _clusterBits = (int)BinaryPrimitives.ReadUInt32BigEndian(header[20..]);
-        if (_clusterBits is < 9 or > 21)
-        {
-            throw new InvalidDataException($"Unsupported qcow2 cluster bits {_clusterBits}.");
-        }
-
-        ulong virtualSize = BinaryPrimitives.ReadUInt64BigEndian(header[24..]);
-        uint l1Size = BinaryPrimitives.ReadUInt32BigEndian(header[36..]);
-        ulong l1Offset = BinaryPrimitives.ReadUInt64BigEndian(header[40..]);
-        if (virtualSize == 0 || (virtualSize & 511) != 0
-            || virtualSize / 512 > uint.MaxValue)
-        {
-            throw new InvalidDataException("The qcow2 virtual size is not a valid disk size.");
-        }
-
-        ulong clusterSize = 1UL << _clusterBits;
-        ulong l2Entries = clusterSize / 8;
-        ulong clusters = (virtualSize + clusterSize - 1) / clusterSize;
-        ulong requiredL1 = (clusters + l2Entries - 1) / l2Entries;
-        if (l1Size != requiredL1)
-        {
-            throw new InvalidDataException(
-                $"The qcow2 L1 table has {l1Size} entries, expected {requiredL1}.");
-        }
-
-        if (l1Offset > (ulong)_stream.Length
-            || (ulong)l1Size * 8 > (ulong)_stream.Length - l1Offset)
-        {
-            throw new InvalidDataException("The qcow2 L1 table is outside the file.");
-        }
-
-        SectorCount = (uint)(virtualSize / 512);
-        _l2Entries = (uint)l2Entries;
-        _l1 = new ulong[l1Size];
-
-        _stream.Position = (long)l1Offset;
-        Span<byte> entry = stackalloc byte[8];
-        for (uint i = 0; i < l1Size; i++)
-        {
-            _stream.ReadExactly(entry);
-            _l1[i] = BinaryPrimitives.ReadUInt64BigEndian(entry);
-        }
+        _stream = stream;
+        _clusterBits = clusterBits;
+        _l2Entries = l2Entries;
+        _l1 = l1;
+        SectorCount = sectorCount;
     }
 
     /// <summary>Gets the number of 512-byte sectors from the qcow2 virtual size in the header.</summary>

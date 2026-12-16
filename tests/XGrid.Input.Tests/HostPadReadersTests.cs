@@ -29,4 +29,50 @@ public sealed class HostPadReadersTests
         Assert.Null(HostPadReaders.Create(-1));
         Assert.Null(HostPadReaders.Create(HostPadReaders.MaxSlots));
     }
+
+    [Fact]
+    public void ChoosePad_ReclaimsAnUnownedPadWhenTheRememberedControllerIsGone()
+    {
+        int[] instances = [10, 11];
+        string?[] guids = ["pad-a", "pad-b"];
+        var owned = new HashSet<int> { 10 };
+
+        int chosen = SdlGamepadReader.ChoosePad(instances, guids, "pad-a", 0, owned);
+
+        Assert.Equal(1, chosen);
+    }
+
+    [Fact]
+    public void ChoosePad_NeverDuplicatesAPadOwnedByAnotherReader()
+    {
+        int[] instances = [10, 11];
+        string?[] guids = ["same-model", "same-model"];
+        var owned = new HashSet<int> { 10 };
+
+        int chosen = SdlGamepadReader.ChoosePad(instances, guids, "same-model", 0, owned);
+
+        Assert.Equal(1, chosen);
+    }
+
+    [Fact]
+    public void ChoosePad_ReturnsMinusOneWhenEveryPadIsOwned()
+    {
+        int[] instances = [10];
+        string?[] guids = ["pad-a"];
+        var owned = new HashSet<int> { 10 };
+
+        Assert.Equal(-1, SdlGamepadReader.ChoosePad(instances, guids, "pad-a", 0, owned));
+        Assert.Equal(-1, SdlGamepadReader.ChoosePad(instances, guids, null, 0, owned));
+    }
+
+    [Fact]
+    public void ChoosePad_UsesTheConfiguredSlotForANewReader()
+    {
+        int[] instances = [10, 11, 12];
+        string?[] guids = ["pad-a", "pad-b", "pad-c"];
+        var owned = new HashSet<int> { 10 };
+
+        Assert.Equal(1, SdlGamepadReader.ChoosePad(instances, guids, null, 1, owned));
+        Assert.Equal(-1, SdlGamepadReader.ChoosePad(instances, guids, null, 0, owned));
+    }
 }

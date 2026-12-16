@@ -121,6 +121,9 @@ public sealed class UpdateServiceTests : IDisposable
 
         Assert.Equal(UpdateCheckStatus.Skipped, result.Status);
         Assert.Equal("3.0.0", _store.Load().SkippedVersion);
+        Assert.Equal("3.0.0", _store.Load().AvailableVersion);
+        Assert.NotNull(_store.Load().ReleaseNotesUrl);
+        Assert.Equal("3.0.0", result.State.AvailableVersion);
     }
 
     [Fact]
@@ -139,6 +142,33 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.Equal(UpdateCheckStatus.Untrusted, second.Status);
         Assert.NotNull(_store.Load().RejectedManifestSha256);
         Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Check_AfterKeyRotation_DoesNotReuseTheRejectedManifestHashAsync()
+    {
+        using ECDsa rotated = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        (byte[] json, string signature) = CreateManifest("3.0.0", signingKey: rotated);
+        var handler = new UpdateHandler()
+            .Map("https://example.test/stable.json", json)
+            .Map("https://example.test/stable.json.sig", Encoding.UTF8.GetBytes(signature));
+
+        UpdateService oldService = CreateService(handler);
+        UpdateCheckResult rejected = await oldService.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.Untrusted, rejected.Status);
+        Assert.Equal(
+            Convert.ToHexStringLower(SHA256.HashData(json)),
+            _store.Load().RejectedManifestSha256);
+
+        UpdateService rotatedService = CreateService(
+            handler,
+            publicKeyPem: rotated.ExportSubjectPublicKeyInfoPem());
+        UpdateCheckResult accepted = await rotatedService.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.Available, accepted.Status);
+        Assert.NotNull(accepted.Manifest);
+        Assert.Equal("3.0.0", accepted.Manifest.Version);
     }
 
     [Fact]
@@ -215,14 +245,15 @@ public sealed class UpdateServiceTests : IDisposable
     private UpdateService CreateService(
         UpdateHandler handler,
         bool online = true,
-        bool metered = false)
+        bool metered = false,
+        string? publicKeyPem = null)
     {
         return new UpdateService(
             _options,
             _store,
             _time,
             new HttpClient(handler),
-            _key.ExportSubjectPublicKeyInfoPem(),
+            publicKeyPem ?? _key.ExportSubjectPublicKeyInfoPem(),
             () => online,
             () => metered);
     }
@@ -230,8 +261,10 @@ public sealed class UpdateServiceTests : IDisposable
     private (byte[] Json, string Signature) CreateManifest(
         string version,
         string channel = "stable",
-        string rid = "win-x64")
+        string rid = "win-x64",
+        ECDsa? signingKey = null)
     {
+        ECDsa signer = signingKey ?? _key;
         const string url = "https://example.test/XGrid-win-x64.zip";
         byte[] content = Encoding.UTF8.GetBytes("xgrid-update-payload");
         var asset = new UpdateManifestAsset
@@ -243,7 +276,7 @@ public sealed class UpdateServiceTests : IDisposable
             InstallerKind = UpdatePackageKind.Archive,
         };
         string assetSignature = Convert.ToBase64String(
-            _key.SignData(
+            signer.SignData(
                 Encoding.UTF8.GetBytes(UpdateManifestCodec.CreateAssetSignaturePayload(asset)),
                 HashAlgorithmName.SHA256));
         string json = JsonSerializer.Serialize(new
@@ -267,7 +300,7 @@ public sealed class UpdateServiceTests : IDisposable
             },
         });
         byte[] bytes = Encoding.UTF8.GetBytes(json);
-        return (bytes, Convert.ToBase64String(_key.SignData(bytes, HashAlgorithmName.SHA256)));
+        return (bytes, Convert.ToBase64String(signer.SignData(bytes, HashAlgorithmName.SHA256)));
     }
 
     private sealed class MutableTimeProvider : TimeProvider

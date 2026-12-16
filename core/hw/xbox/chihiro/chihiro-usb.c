@@ -794,8 +794,8 @@ static const VMStateDescription vmstate_cpu8051 = {
 
 static const VMStateDescription vmstate_an2131 = {
     .name = "chihiro-usb/an2131",
-    .version_id = 1,
-    .minimum_version_id = 1,
+    .version_id = 2,
+    .minimum_version_id = 2,
     .fields = (const VMStateField[]) {
         VMSTATE_STRUCT(cpu, AN2131State, 1, vmstate_cpu8051, Cpu8051State),
         VMSTATE_UINT8_ARRAY(ram, AN2131State, AN2131_RAM_SIZE),
@@ -953,10 +953,14 @@ static const VMStateDescription vmstate_chihiro_usb_backup_half = {
     }
 };
 
+/*
+ * Version 2 widened the AN2131 JVS buffers. Version 1 streams have the old
+ * buffer sizes and cannot be read into this layout; refuse them cleanly.
+ */
 static const VMStateDescription vmstate_chihiro_usb = {
     .name = "chihiro-usb",
-    .version_id = 1,
-    .minimum_version_id = 1,
+    .version_id = 2,
+    .minimum_version_id = 2,
     .pre_load = chihiro_usb_pre_load,
     .post_load = chihiro_usb_post_load,
     .fields = (const VMStateField[]) {

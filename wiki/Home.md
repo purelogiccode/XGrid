@@ -12,7 +12,7 @@ display/input plumbing, screenshots and packaging.
 
 | Page | What it covers |
 | --- | --- |
-| [What's new](Whats-New) | The 0.6.0 highlights, downloads and upgrade notes. |
+| [What's new](Whats-New) | The 0.7.0 highlights, downloads and upgrade notes. |
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
 | [Updating](Updating) | Automatic/manual update, rollback and portable data. |
 | [Game library](Game-Library) | Scan folders, search, favorites, play time, collections, notes/flags, custom covers, game info and render badges. |
@@ -53,8 +53,8 @@ display/input plumbing, screenshots and packaging.
 - **Core:** XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386;
   NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI,
   IDE/ATAPI, USB/OHCI, SMBus.
-- **Shell:** Library, Play history, automatic game view, Settings, Activity,
-  About.
+- **Shell:** Library, Play history, Save states, Patches, automatic game view,
+  Settings, Activity, About.
 - **Hosting:** one separate core process per session with its own game window,
   driven by a local control channel for playback, save states, disc changes,
   memory units and guest memory.
@@ -73,12 +73,14 @@ display/input plumbing, screenshots and packaging.
   creation, attach/eject, browsing, folder organization and save
   import/export/rename/delete.
 - **Patches:** user-supplied JSON per-title patches matched by XBE title ID and
-  certificate version.
+  certificate version, with per-patch toggles, apply order and conflict
+  reporting.
 - **Tooling:** RAM-only guest memory read/write and a polling change hash
   through the control channel, plus core-side input recording and replay.
 - **Network play:** two-player Xbox System Link through the lobby, with local
   DHCP/ARP bridging and direct-or-relay UDP transport; a two-cabinet Chihiro
-  link uses the lobby TCP relay.
+  link uses the lobby TCP relay; and an optional Xbox Live (Insignia) profile
+  with a core NAT DNS override and connectivity test.
 - **Automation:** command-line settings overrides and headless runs with JSON
   reports.
 - **Diagnostics:** Serilog rolling logs, warning/error bug reports, startup usage

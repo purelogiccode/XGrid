@@ -84,7 +84,7 @@ static bool check_texture_dirty(NV2AState *d, hwaddr addr, hwaddr size)
 {
     hwaddr end = TARGET_PAGE_ALIGN(addr + size);
     addr &= TARGET_PAGE_MASK;
-    assert(end < memory_region_size(d->vram));
+    assert(end <= memory_region_size(d->vram));
     return memory_region_test_and_clear_dirty(d->vram, addr, end - addr,
                                               DIRTY_MEMORY_NV2A_TEX);
 }
@@ -250,6 +250,7 @@ void pgraph_gl_bind_textures(NV2AState *d)
         if (filter & NV_PGRAPH_TEXFILTER0_BSIGNED) NV2A_UNIMPLEMENTED("NV_PGRAPH_TEXFILTER0_BSIGNED");
 
         TextureShape state = pgraph_get_texture_shape(pg, i);
+        BasicColorFormatInfo format = kelvin_color_format_info_map[state.color_format];
         hwaddr texture_vram_offset, palette_vram_offset = 0;
         size_t length, palette_length = 0;
 
@@ -264,7 +265,12 @@ void pgraph_gl_bind_textures(NV2AState *d)
         }
 
         const uint64_t vram_size = memory_region_size(d->vram);
+        bool linear_pitch_invalid =
+            format.linear &&
+            !pgraph_texture_linear_pitch_valid(state.pitch, state.width,
+                                               format.bytes_per_pixel);
         bool texture_out_of_range =
+            linear_pitch_invalid ||
             !pgraph_texture_range_fits(vram_size, texture_vram_offset, length);
         bool palette_out_of_range =
             is_indexed &&
@@ -277,7 +283,8 @@ void pgraph_gl_bind_textures(NV2AState *d)
              * emulator must not read outside its VRAM allocation. Skip the
              * texture and leave the sampler unbound for this draw.
              */
-            warn_report_once("nv2a: skipping out-of-range texture %d "
+            warn_report_once("nv2a: skipping invalid or out-of-range "
+                             "texture %d "
                              "(offset 0x%" PRIx64 ", length %zu, "
                              "palette 0x%" PRIx64 "/%zu, VRAM %" PRIu64 ")",
                              i, (uint64_t)texture_vram_offset,

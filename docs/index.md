@@ -11,11 +11,13 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
-> **New since 0.6.0 (unreleased):** library collections, notes and flags, custom
-> covers, a Play history page, per-title overrides and input, per-title save
-> states and patch management, native diagnostics in crash reports, and the first
-> full render-gallery regression gate (1,057 CHDs; 1,031 render, 0 pending, 0 code
-> regressions). Read [What's new](whatsnew.md).
+> **New in 0.7.0:** library collections, notes and flags, custom covers, a Play
+> history page, per-title overrides, input profiles, save states and patch
+> management, Insignia mode, comfort and integration features, signed update
+> manifests, headless scripted input, native diagnostics in crash reports, and
+> the first full render-gallery regression gate (1,057 CHDs; 1,031 render, 0
+> pending, 0 code regressions). Read [What's new](whatsnew.md) and the
+> [0.7.0 release notes](release-notes/v0.7.0.md).
 
 ## New to XGrid?
 

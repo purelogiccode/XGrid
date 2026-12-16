@@ -27,6 +27,9 @@ typedef bool (*XGridRecordEncodeFrame)(void *opaque, const uint8_t *rgb,
                                        int64_t pts_us, int64_t now_us,
                                        bool live_due, bool replay_due);
 
+/** Runs one worker-ordered callback behind every frame queued before it. */
+typedef void (*XGridRecordQueueBarrier)(void *opaque);
+
 typedef struct XGridRecordQueue XGridRecordQueue;
 
 /** Creates the queue once; later calls return the same queue. */
@@ -55,6 +58,17 @@ bool xgrid_record_queue_push_capture(XGridRecordQueue *queue,
                                      int source_width, int width, int height,
                                      int64_t pts_us, int64_t now_us,
                                      bool live_due, bool replay_due);
+
+/**
+ * Queues a worker callback behind every frame already queued, without
+ * blocking the caller. Use this to finalize a recording or drop a replay ring
+ * from the render thread when pending frames may still hold asynchronous
+ * capture leases whose readback needs that same thread's capture poll.
+ * Returns false when no barrier slot is available.
+ */
+bool xgrid_record_queue_push_barrier(XGridRecordQueue *queue,
+                                     XGridRecordQueueBarrier callback,
+                                     void *opaque);
 
 /** Waits until every queued frame and the current encode have finished. */
 void xgrid_record_queue_drain(XGridRecordQueue *queue);

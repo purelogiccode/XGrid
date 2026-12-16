@@ -6247,58 +6247,67 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         DateTime requestedAt = DateTime.UtcNow;
         _previewScreenshotRequestedUtc = requestedAt;
-        if (!_core.TryRequestScreenshot())
-        {
-            _previewScreenshotRequestedUtc = DateTime.MinValue;
-            return;
-        }
-
-        string? screenshot = await WaitForNewScreenshotAsync(
-                directory,
-                requestedAt,
-                existing,
-                TimeSpan.FromSeconds(5))
-            .ConfigureAwait(false);
-        if (screenshot is null)
-        {
-            Dispatcher.UIThread.Post(() => AddLog(
-                LogLevel.Info,
-                "The save-state preview was not captured in time.",
-                reportBug: false));
-            return;
-        }
-
-        if (!_slotPreviews.TryCopy(screenshot, snapshotName, out string previewPath, out string problem))
-        {
-            Dispatcher.UIThread.Post(() => AddLog(
-                LogLevel.Warning,
-                "Could not store the save-state preview: " + problem,
-                reportBug: false));
-            return;
-        }
-
+        string? screenshot = null;
         try
         {
-            // The capture exists only to become a preview; keep the Screenshots
-            // page for player-requested F8 captures.
-            File.Delete(screenshot);
-        }
-        catch (Exception exception) when (exception is IOException
-                                              or UnauthorizedAccessException
-                                              or NotSupportedException)
-        {
-            Log.Debug(exception, "Could not remove the temporary save-state screenshot");
-        }
-
-        _previewScreenshotRequestedUtc = DateTime.MinValue;
-        Dispatcher.UIThread.Post(() =>
-        {
-            _ = _slotStateStore.UpdatePreview(snapshotName, previewPath);
-            if (SaveStates.IsActive)
+            if (!_core.TryRequestScreenshot())
             {
-                SaveStates.RefreshSaveStates();
+                return;
             }
-        });
+
+            screenshot = await WaitForNewScreenshotAsync(
+                    directory,
+                    requestedAt,
+                    existing,
+                    TimeSpan.FromSeconds(5))
+                .ConfigureAwait(false);
+            if (screenshot is null)
+            {
+                Dispatcher.UIThread.Post(() => AddLog(
+                    LogLevel.Info,
+                    "The save-state preview was not captured in time.",
+                    reportBug: false));
+                return;
+            }
+
+            if (!_slotPreviews.TryCopy(screenshot, snapshotName, out string previewPath, out string problem))
+            {
+                Dispatcher.UIThread.Post(() => AddLog(
+                    LogLevel.Warning,
+                    "Could not store the save-state preview: " + problem,
+                    reportBug: false));
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                _ = _slotStateStore.UpdatePreview(snapshotName, previewPath);
+                if (SaveStates.IsActive)
+                {
+                    SaveStates.RefreshSaveStates();
+                }
+            });
+        }
+        finally
+        {
+            if (screenshot is not null)
+            {
+                try
+                {
+                    // The capture exists only to become a preview; keep the
+                    // Screenshots page for player-requested F8 captures.
+                    File.Delete(screenshot);
+                }
+                catch (Exception exception) when (exception is IOException
+                                                      or UnauthorizedAccessException
+                                                      or NotSupportedException)
+                {
+                    Log.Debug(exception, "Could not remove the temporary save-state screenshot");
+                }
+            }
+
+            _previewScreenshotRequestedUtc = DateTime.MinValue;
+        }
     }
 
     private static async Task<string?> WaitForNewScreenshotAsync(

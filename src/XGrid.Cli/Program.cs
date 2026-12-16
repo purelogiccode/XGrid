@@ -3298,6 +3298,7 @@ internal static class Program
         string? signaturePath = null;
         bool json = false;
         bool downloadAfterCheck = false;
+        string? positional = null;
         for (int i = 2; i < args.Length; i++)
         {
             switch (args[i])
@@ -3321,6 +3322,14 @@ internal static class Program
                     downloadAfterCheck = true;
                     break;
                 default:
+                    if (action is "skip" or "channel"
+                        && positional is null
+                        && !args[i].StartsWith("--", StringComparison.Ordinal))
+                    {
+                        positional = args[i];
+                        break;
+                    }
+
                     Console.Error.WriteLine($"Unknown update option: {args[i]}");
                     PrintUpdateUsage();
                     return 1;
@@ -3442,20 +3451,20 @@ internal static class Program
 
             case "skip":
                 {
-                    if (args.Length < 3)
+                    if (positional is null)
                     {
                         Console.Error.WriteLine("update skip needs a version");
                         return 1;
                     }
 
-                    service.SkipVersion(args[2]);
-                    Console.WriteLine($"UPDATE SKIPPED: {args[2].TrimStart('v', 'V')}");
+                    service.SkipVersion(positional);
+                    Console.WriteLine($"UPDATE SKIPPED: {positional.TrimStart('v', 'V')}");
                     return 0;
                 }
 
             case "channel":
                 {
-                    if (args.Length < 3 || !UpdateChannels.TryParse(args[2], out UpdateChannel selected))
+                    if (positional is null || !UpdateChannels.TryParse(positional, out UpdateChannel selected))
                     {
                         Console.Error.WriteLine("update channel needs stable or beta");
                         return 1;

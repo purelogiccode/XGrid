@@ -449,7 +449,7 @@ static bool check_texture_dirty(NV2AState *d, hwaddr addr, hwaddr size)
 {
     hwaddr end = TARGET_PAGE_ALIGN(addr + size);
     addr &= TARGET_PAGE_MASK;
-    assert(end < memory_region_size(d->vram));
+    assert(end <= memory_region_size(d->vram));
     return memory_region_test_and_clear_dirty(d->vram, addr, end - addr,
                                               DIRTY_MEMORY_NV2A_TEX);
 }
@@ -1111,7 +1111,12 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
     }
 
     const uint64_t vram_size = memory_region_size(d->vram);
+    bool linear_pitch_invalid =
+        f_basic.linear &&
+        !pgraph_texture_linear_pitch_valid(state.pitch, state.width,
+                                           f_basic.bytes_per_pixel);
     bool texture_out_of_range =
+        linear_pitch_invalid ||
         !pgraph_texture_range_fits(vram_size, texture_vram_offset,
                                    texture_length);
     bool palette_out_of_range =
@@ -1125,7 +1130,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
          * must not read outside its VRAM allocation. Use the dummy texture
          * so the draw still has a valid sampler.
          */
-        warn_report_once("nv2a: skipping out-of-range texture %d "
+        warn_report_once("nv2a: skipping invalid or out-of-range texture %d "
                          "(offset 0x%" PRIx64 ", length %zu, "
                          "palette 0x%" PRIx64 "/%zu, VRAM %" PRIu64 ")",
                          texture_idx, (uint64_t)texture_vram_offset,

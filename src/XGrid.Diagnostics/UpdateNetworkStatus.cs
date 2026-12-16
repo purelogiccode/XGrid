@@ -10,7 +10,7 @@ public static class UpdateNetworkStatus
 {
     private const int ErrorSuccess = 0;
     private const uint RegDword = 0x00000010;
-    private const uint ReadRegDword = 0x00000010;
+    private const uint TypeDword = 4;
 
     /// <summary>Gets whether the host has an active network connection.</summary>
     /// <returns><see langword="true"/> when at least one interface is available.</returns>
@@ -93,7 +93,7 @@ public static class UpdateNetworkStatus
             out type,
             out data,
             ref size);
-        return result == ErrorSuccess && size == sizeof(uint) && type == ReadRegDword
+        return result == ErrorSuccess && size == sizeof(uint) && type == TypeDword
             ? data
             : null;
     }

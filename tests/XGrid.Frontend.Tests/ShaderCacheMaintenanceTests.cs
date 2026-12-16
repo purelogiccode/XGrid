@@ -126,6 +126,30 @@ public sealed class ShaderCacheMaintenanceTests : IDisposable
     }
 
     [Fact]
+    public void GetAndClearTitle_MatchTitleIdLessNamespaceVariants()
+    {
+        string game = Path.Combine(_working, "media", "game.iso");
+        string baseName = XemuLaunchPlan.CacheNamespace(0, game);
+        string variantName = XemuLaunchPlan.CacheNamespace(0, game, 0x11223344, 0x00200000);
+        string baseRoot = Path.Combine(_working, "shader-cache", baseName);
+        string variantRoot = Path.Combine(_working, "shader-cache", variantName);
+        string otherRoot = Path.Combine(_working, "shader-cache", "other-0000000000000000");
+        _ = Write(baseRoot, "a.bin", 300, -2);
+        _ = Write(variantRoot, "b.bin", 700, -1);
+        string other = Write(otherRoot, "c.bin", 900, -1);
+
+        ShaderCacheTitleStats stats = new ShaderCacheMaintenance(_working).GetTitleStats(0, game);
+        Assert.Equal(2, stats.FileCount);
+        Assert.Equal(1000, stats.Bytes);
+
+        long freed = new ShaderCacheMaintenance(_working).ClearTitle(0, game);
+        Assert.Equal(1000, freed);
+        Assert.False(Directory.Exists(baseRoot));
+        Assert.False(Directory.Exists(variantRoot));
+        Assert.True(File.Exists(other));
+    }
+
+    [Fact]
     public void GetTitleStats_WhenTheTitleHasNoCache_ReturnsEmpty()
     {
         _ = Write(Path.Combine(_working, "shader-cache", "title-4D530004"), "a.bin", 300, -1);

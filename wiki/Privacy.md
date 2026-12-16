@@ -22,11 +22,12 @@ include third-party analytics SDKs.
 
 - **Usage hit:** application ID and version only.
 - **Bug report:** environment, version, message and exception. A faulted core
-  also adds the core build, renderer, graphics device, exit code and native
-  backtrace text. No game data, firmware, save states, screenshots, binary
-  crash dumps or file contents. Paths may appear in an exception. Expected input
-  failures, such as a wrong path, an invalid image or a truncated snapshot, stay
-  local.
+  also adds the core build, renderer, graphics device, exit code, newest crash
+  report path, recent core events, the core log tail and native backtrace text.
+  No game data, firmware, save states, screenshots, binary crash dumps or file
+  contents. Paths may appear in an exception, core event or the core log tail.
+  Expected input failures, such as a wrong path, an invalid image or a truncated
+  snapshot, stay local.
 - **Donation email:** stored locally; sent only to the verification API; never
   logged or attached to bug reports.
 - **Network play:** sends the emulator tag, game content id, display name, player
@@ -34,11 +35,11 @@ include third-party analytics SDKs.
   frames or the Chihiro cabinet-link TCP stream and does not inspect game data.
 - **Covers:** matching runs locally. The catalog host receives the catalog and
   image requests, not your library contents.
-- **Discord Rich Presence:** opt-in and off by default. Talks only to the local
-  Discord client IPC endpoint and sends the display title, title ID, elapsed
-  time and pause state, process id and nonce; never paths, settings or guest
-  data. Disabling clears the activity. `XGRID_DISCORD_CLIENT_ID` can override
-  the Discord application id.
+- **Discord Rich Presence:** opt-in and off by default; requires
+  `XGRID_DISCORD_CLIENT_ID` set to the numeric Discord application id. Talks
+  only to the local Discord client IPC endpoint and sends the display title,
+  title ID, elapsed time and pause state, process id and nonce; never paths,
+  settings or guest data. Disabling clears the activity.
 - **Insignia:** optional external Xbox Live replacement. Selecting the Insignia
   profile routes the guest through normal core NAT to Insignia services; XGrid
   never stores Insignia email, subscription codes, gamertags or passwords. The

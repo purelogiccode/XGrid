@@ -36,6 +36,7 @@ public static class StartupTasks
                 // Older releases predate the signed manifest. Keep the GitHub
                 // release check as the read-only fallback until one is published.
                 await ShowGitHubReleasePromptAsync(owner, options, viewModel).ConfigureAwait(true);
+                viewModel.Updates.Refresh();
                 return;
             }
 

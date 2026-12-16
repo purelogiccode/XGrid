@@ -75,6 +75,12 @@ public sealed record UpdateState
     /// </summary>
     public string? RejectedManifestSha256 { get; init; }
 
+    /// <summary>
+    /// Gets the SHA-256 of the embedded public key that rejected the manifest.
+    /// A cached rejection is ignored after the update key is rotated.
+    /// </summary>
+    public string? RejectedManifestKeySha256 { get; init; }
+
     /// <summary>Returns a state with every value inside its accepted range.</summary>
     /// <returns>The normalized state.</returns>
     public UpdateState Normalize()
@@ -108,6 +114,7 @@ public sealed record UpdateState
             StagedPath = stagedPath,
             StagedKind = stagedKind,
             RejectedManifestSha256 = Clean(RejectedManifestSha256)?.ToLowerInvariant(),
+            RejectedManifestKeySha256 = Clean(RejectedManifestKeySha256)?.ToLowerInvariant(),
         };
     }
 
@@ -169,10 +176,18 @@ public sealed class UpdateStateStore
     /// <summary>Gets the state file path.</summary>
     public string FilePath { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the store is read-only after a
+    /// transient read failure. Saving is suppressed so an empty state cannot
+    /// replace an intact file.
+    /// </summary>
+    public bool IsReadOnly { get; private set; }
+
     /// <summary>Loads the state, returning defaults when the file is missing or unreadable.</summary>
     /// <returns>The normalized state.</returns>
     public UpdateState Load()
     {
+        IsReadOnly = false;
         if (!File.Exists(FilePath))
         {
             return new UpdateState();
@@ -182,12 +197,27 @@ public sealed class UpdateStateStore
         {
             string json = File.ReadAllText(FilePath);
             UpdateState? state = JsonSerializer.Deserialize<UpdateState>(json, JsonOptions);
-            return (state ?? new UpdateState()).Normalize();
+            if (state is null)
+            {
+                Log.Warning("The update state was empty; backing it up and using defaults");
+                TryBackup();
+                return new UpdateState();
+            }
+
+            return state.Normalize();
         }
         catch (Exception exception) when (exception is IOException
-                                              or UnauthorizedAccessException
-                                              or JsonException
-                                              or NotSupportedException)
+                                              or UnauthorizedAccessException)
+        {
+            IsReadOnly = true;
+            Log.Warning(
+                exception,
+                "The update state could not be read; saving is disabled for this run to protect it");
+            return new UpdateState();
+        }
+        catch (Exception exception) when (exception is JsonException
+                                              or NotSupportedException
+                                              or InvalidOperationException)
         {
             Log.Warning(exception, "The update state could not be read; using defaults");
             TryBackup();
@@ -201,6 +231,14 @@ public sealed class UpdateStateStore
     public bool Save(UpdateState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        if (IsReadOnly)
+        {
+            Log.Warning(
+                "The update state is read-only after a load failure; saving was skipped: {Path}",
+                FilePath);
+            return false;
+        }
+
         string temporary = FilePath + ".tmp";
         try
         {

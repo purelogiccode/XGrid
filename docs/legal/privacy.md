@@ -43,13 +43,15 @@ service. A report contains:
 - the warning/error message;
 - the exception type, message, source and stack trace, when an exception exists;
 - for a faulted native core, a `=== Core Details ===` block with the core
-  version, commit, renderer, graphics device, exit code, uptime and newest crash
-  report path, plus the native backtrace text.
+  version, commit, renderer, graphics device, exit code, uptime, newest crash
+  report path, recent core events and the tail of the core log, plus the native
+  backtrace text.
 
 Reports do not contain firmware, disc images, save states, screenshots,
 recordings, the contents of game files or the binary crash dump. Paths may
-appear in an exception message if the code that failed included them. The local
-log file contains the same event and is useful when a report cannot be sent.
+appear in an exception message, the core log tail or core events if the code
+that failed included them. The local log file contains the same event and is
+useful when a report cannot be sent.
 
 Expected input failures, such as a wrong path, an invalid image or a truncated
 snapshot, are written to the local log only and are not submitted.
@@ -101,9 +103,9 @@ the running game's display title, XBE title ID, elapsed time and
 running/paused state, plus the process id and a nonce required by the IPC
 protocol. It never sends file paths, settings, media, firmware, save states or
 any other guest data, and it adds no native dependency. A Discord client must
-be running locally; disabling the option clears the activity and closes the
-connection. `XGRID_DISCORD_CLIENT_ID` can override the Discord application id
-used for the handshake.
+be running locally and `XGRID_DISCORD_CLIENT_ID` must be set to the numeric
+Discord application id used for the handshake; without it the option stays
+inactive. Disabling the option clears the activity and closes the connection.
 
 ## Insignia mode
 

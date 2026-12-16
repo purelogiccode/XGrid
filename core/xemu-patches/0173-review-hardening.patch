@@ -1,0 +1,249 @@
+diff --git a/core/hw/xbox/chihiro/chihiro-usb.c b/core/hw/xbox/chihiro/chihiro-usb.c
+index e21eaa6f..20017b81 100644
+--- a/core/hw/xbox/chihiro/chihiro-usb.c
++++ b/core/hw/xbox/chihiro/chihiro-usb.c
+@@ -794,8 +794,8 @@ static const VMStateDescription vmstate_cpu8051 = {
+ 
+ static const VMStateDescription vmstate_an2131 = {
+     .name = "chihiro-usb/an2131",
+-    .version_id = 1,
+-    .minimum_version_id = 1,
++    .version_id = 2,
++    .minimum_version_id = 2,
+     .fields = (const VMStateField[]) {
+         VMSTATE_STRUCT(cpu, AN2131State, 1, vmstate_cpu8051, Cpu8051State),
+         VMSTATE_UINT8_ARRAY(ram, AN2131State, AN2131_RAM_SIZE),
+@@ -953,10 +953,14 @@ static const VMStateDescription vmstate_chihiro_usb_backup_half = {
+     }
+ };
+ 
++/*
++ * Version 2 widened the AN2131 JVS buffers. Version 1 streams have the old
++ * buffer sizes and cannot be read into this layout; refuse them cleanly.
++ */
+ static const VMStateDescription vmstate_chihiro_usb = {
+     .name = "chihiro-usb",
+-    .version_id = 1,
+-    .minimum_version_id = 1,
++    .version_id = 2,
++    .minimum_version_id = 2,
+     .pre_load = chihiro_usb_pre_load,
+     .post_load = chihiro_usb_post_load,
+     .fields = (const VMStateField[]) {
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/texture.c b/core/hw/xbox/nv2a/pgraph/gl/texture.c
+index bb7ec2fc..f32aa7e1 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/texture.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/texture.c
+@@ -84,7 +84,7 @@ static bool check_texture_dirty(NV2AState *d, hwaddr addr, hwaddr size)
+ {
+     hwaddr end = TARGET_PAGE_ALIGN(addr + size);
+     addr &= TARGET_PAGE_MASK;
+-    assert(end < memory_region_size(d->vram));
++    assert(end <= memory_region_size(d->vram));
+     return memory_region_test_and_clear_dirty(d->vram, addr, end - addr,
+                                               DIRTY_MEMORY_NV2A_TEX);
+ }
+@@ -250,6 +250,7 @@ void pgraph_gl_bind_textures(NV2AState *d)
+         if (filter & NV_PGRAPH_TEXFILTER0_BSIGNED) NV2A_UNIMPLEMENTED("NV_PGRAPH_TEXFILTER0_BSIGNED");
+ 
+         TextureShape state = pgraph_get_texture_shape(pg, i);
++        BasicColorFormatInfo format = kelvin_color_format_info_map[state.color_format];
+         hwaddr texture_vram_offset, palette_vram_offset = 0;
+         size_t length, palette_length = 0;
+ 
+@@ -264,7 +265,12 @@ void pgraph_gl_bind_textures(NV2AState *d)
+         }
+ 
+         const uint64_t vram_size = memory_region_size(d->vram);
++        bool linear_pitch_invalid =
++            format.linear &&
++            !pgraph_texture_linear_pitch_valid(state.pitch, state.width,
++                                               format.bytes_per_pixel);
+         bool texture_out_of_range =
++            linear_pitch_invalid ||
+             !pgraph_texture_range_fits(vram_size, texture_vram_offset, length);
+         bool palette_out_of_range =
+             is_indexed &&
+@@ -277,7 +283,8 @@ void pgraph_gl_bind_textures(NV2AState *d)
+              * emulator must not read outside its VRAM allocation. Skip the
+              * texture and leave the sampler unbound for this draw.
+              */
+-            warn_report_once("nv2a: skipping out-of-range texture %d "
++            warn_report_once("nv2a: skipping invalid or out-of-range "
++                             "texture %d "
+                              "(offset 0x%" PRIx64 ", length %zu, "
+                              "palette 0x%" PRIx64 "/%zu, VRAM %" PRIu64 ")",
+                              i, (uint64_t)texture_vram_offset,
+diff --git a/core/hw/xbox/nv2a/pgraph/texture-bounds.h b/core/hw/xbox/nv2a/pgraph/texture-bounds.h
+index fa846ed5..ff5257b1 100644
+--- a/core/hw/xbox/nv2a/pgraph/texture-bounds.h
++++ b/core/hw/xbox/nv2a/pgraph/texture-bounds.h
+@@ -36,4 +36,48 @@ static inline bool pgraph_texture_range_fits(uint64_t vram_size,
+     return offset < vram_size && length <= vram_size - offset;
+ }
+ 
++/*
++ * A linear texture row must be pixel-aligned, and its pitch must hold at
++ * least the width pixels the uploader copies for each row.
++ */
++static inline bool pgraph_texture_linear_pitch_valid(uint64_t pitch,
++                                                     uint64_t width,
++                                                     uint64_t bytes_per_pixel)
++{
++    if (bytes_per_pixel == 0 || pitch % bytes_per_pixel != 0) {
++        return false;
++    }
++    if (width > (uint64_t)SIZE_MAX / bytes_per_pixel) {
++        return false;
++    }
++    return pitch >= width * bytes_per_pixel;
++}
++
++/*
++ * Returns the byte extent a linear 2D texture uploader reads: each row starts
++ * at y * pitch, and the final row exposes width * bytes_per_pixel bytes.
++ * SIZE_MAX means the descriptor is invalid or its extent overflows.
++ */
++static inline size_t pgraph_texture_linear_length(uint64_t width,
++                                                  uint64_t height,
++                                                  uint64_t pitch,
++                                                  uint64_t bytes_per_pixel)
++{
++    uint64_t row_bytes;
++    uint64_t max_bytes = (uint64_t)SIZE_MAX;
++
++    if (width == 0 || height == 0) {
++        return 0;
++    }
++    if (!pgraph_texture_linear_pitch_valid(pitch, width, bytes_per_pixel)) {
++        return SIZE_MAX;
++    }
++
++    row_bytes = width * bytes_per_pixel;
++    if (height - 1 > (max_bytes - row_bytes) / pitch) {
++        return SIZE_MAX;
++    }
++    return (size_t)((height - 1) * pitch + row_bytes);
++}
++
+ #endif
+diff --git a/core/hw/xbox/nv2a/pgraph/texture.c b/core/hw/xbox/nv2a/pgraph/texture.c
+index 925fca3f..4a1bc435 100644
+--- a/core/hw/xbox/nv2a/pgraph/texture.c
++++ b/core/hw/xbox/nv2a/pgraph/texture.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include "hw/xbox/nv2a/nv2a_int.h"
++#include "texture-bounds.h"
+ #include "texture.h"
+ #include "util.h"
+ 
+@@ -161,7 +162,9 @@ size_t pgraph_get_texture_length(PGRAPHState *pg, TextureShape *shape)
+         if (shape->dimensionality != 2 || shape->cubemap) {
+             return 0;
+         }
+-        return (size_t)shape->height * shape->pitch;
++        return pgraph_texture_linear_length(shape->width, shape->height,
++                                            shape->pitch,
++                                            f.bytes_per_pixel);
+     }
+ 
+     if (shape->dimensionality < 2) {
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/texture.c b/core/hw/xbox/nv2a/pgraph/vk/texture.c
+index f939602e..83bfbd1c 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/texture.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/texture.c
+@@ -449,7 +449,7 @@ static bool check_texture_dirty(NV2AState *d, hwaddr addr, hwaddr size)
+ {
+     hwaddr end = TARGET_PAGE_ALIGN(addr + size);
+     addr &= TARGET_PAGE_MASK;
+-    assert(end < memory_region_size(d->vram));
++    assert(end <= memory_region_size(d->vram));
+     return memory_region_test_and_clear_dirty(d->vram, addr, end - addr,
+                                               DIRTY_MEMORY_NV2A_TEX);
+ }
+@@ -1111,7 +1111,12 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
+     }
+ 
+     const uint64_t vram_size = memory_region_size(d->vram);
++    bool linear_pitch_invalid =
++        f_basic.linear &&
++        !pgraph_texture_linear_pitch_valid(state.pitch, state.width,
++                                           f_basic.bytes_per_pixel);
+     bool texture_out_of_range =
++        linear_pitch_invalid ||
+         !pgraph_texture_range_fits(vram_size, texture_vram_offset,
+                                    texture_length);
+     bool palette_out_of_range =
+@@ -1125,7 +1130,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
+          * must not read outside its VRAM allocation. Use the dummy texture
+          * so the draw still has a valid sampler.
+          */
+-        warn_report_once("nv2a: skipping out-of-range texture %d "
++        warn_report_once("nv2a: skipping invalid or out-of-range texture %d "
+                          "(offset 0x%" PRIx64 ", length %zu, "
+                          "palette 0x%" PRIx64 "/%zu, VRAM %" PRIu64 ")",
+                          texture_idx, (uint64_t)texture_vram_offset,
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index 6b0f167c..4b8dd2e7 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -66,6 +66,8 @@ static int64_t g_host_sample_us;
+ 
+ static XGridGraph g_frame_graph;
+ static XGridGraph g_fps_graph;
++static uint64_t g_graph_generation;
++static uint64_t g_last_graph_generation;
+ static bool g_overlay_visible;
+ 
+ static int overlay_scale(int surface_height)
+@@ -177,6 +179,7 @@ static void overlay_count_present(int64_t now)
+         g_fps_window_us = now;
+         xgrid_graph_push(&g_fps_graph,
+                          overlay_clamp_sample(g_present_fps * 10.0));
++        g_graph_generation++;
+     }
+ }
+ 
+@@ -234,6 +237,7 @@ static void overlay_push_frame_sample(void)
+     }
+ 
+     xgrid_graph_push(&g_frame_graph, overlay_clamp_sample(value));
++    g_graph_generation++;
+ }
+ 
+ static void overlay_diagnostics_text(char *text, size_t size, int detail)
+@@ -636,16 +640,19 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     bool due = g_pixels == NULL || g_last_render_us == 0 || !overlay_shown ||
+                now - g_last_render_us >= (int64_t)options.interval_ms * 1000;
+     bool changed = strcmp(g_last_text, text) != 0;
++    bool graphs_changed = graphs &&
++                          g_graph_generation != g_last_graph_generation;
+ 
+     /*
+-     * Rebuild only when the panel is due and the content or style changed.
+-     * The serial drives the presenter's texture upload, so an unchanged panel
+-     * is free.
++     * Rebuild only when the panel is due and the content, style or visible
++     * graph history changed. The serial drives the presenter's texture
++     * upload, so an unchanged panel is free.
+      */
+-    if (g_pixels == NULL || style_changed || (due && changed)) {
++    if (g_pixels == NULL || style_changed || (due && (changed || graphs_changed))) {
+         overlay_rasterise(text, &style);
+         snprintf(g_last_text, sizeof(g_last_text), "%s", text);
+         g_last_style = style;
++        g_last_graph_generation = g_graph_generation;
+         g_last_render_us = now;
+     }
+ 
+@@ -676,6 +683,8 @@ void xemu_overlay_shutdown(void)
+     g_last_text[0] = '\0';
+     memset(&g_last_style, 0, sizeof(g_last_style));
+     g_last_render_us = 0;
++    g_graph_generation = 0;
++    g_last_graph_generation = 0;
+     g_overlay_visible = false;
+     g_stats_valid = false;
+     g_last_present_us = 0;

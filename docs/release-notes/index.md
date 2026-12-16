@@ -6,6 +6,7 @@ notes.
 
 | Version | Date | Summary |
 | --- | --- | --- |
+| [0.7.0](v0.7.0.md) | 2026-12-15 | Library management, per-title control, Insignia mode, comfort features, signed updates, render-gallery regression gate |
 | [0.6.0](v0.6.0.md) | 2026-12-09 | Developer mode and gdbstub, compatibility gallery, timed headless captures, Vulkan device-loss recovery |
 | [0.5.0](v0.5.0.md) | 2026-12-07 | HDR/VRR presentation, separate-process core, faster rendering, performance preset and a safer FSR path |
 | [0.4.0](v0.4.0.md) | 2026-12-01 | Memory cards, recording audio, verified update download |

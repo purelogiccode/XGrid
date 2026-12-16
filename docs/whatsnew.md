@@ -1,10 +1,12 @@
 # What's new
 
-## Since 0.6.0 (unreleased)
+## XGrid 0.7.0
 
-This build turns the library into a curated collection, gives each title its own
-controls, save-state slots and patches, and ships the first full render-gallery
-regression gate together with the core fixes that gate found.
+XGrid 0.7.0 is the seventh alpha release. It turns the library into a curated
+collection, gives each title its own controls, save-state slots, input profiles
+and patches, and ships Insignia mode, comfort features, signed update manifests,
+headless scripted input and the first full render-gallery regression gate with
+the core fixes that gate found.
 
 ### Library management
 
@@ -28,8 +30,33 @@ separately from the per-game play-time counters. See
   policy, stored in `xemu/xgrid-slots.json`. See
   [Save states: Per-title slots](guides/save-states.md#per-title-slots).
 - **Patches:** a patch manager for user-supplied per-title JSON files matched by
-  title ID and certificate version, with conflict reporting. See
-  [Per-title patches](guides/patches.md).
+  title ID and certificate version, with conflict reporting, per-patch toggles
+  and apply order. See [Per-title patches](guides/patches.md).
+
+### Headless scripted input and captures
+
+- **Guest-frame captures:** `--screenshot-frame 27000,28000` writes PNGs at
+  guest flip counts alongside `--screenshot-at` elapsed seconds.
+- **Scripted presses:** `--press` and `--press-frame` send buttons at elapsed
+  seconds or guest flip counts with per-press holds; `--press-hold-ms` and
+  `--press-pad` set the defaults. This drives dashboard launches and
+  deterministic frame-parity scenes. See
+  [Command line and headless](guides/headless.md).
+
+### Signed updates
+
+- **Manifest verification:** releases can publish `update-manifest.json` and
+  its ECDSA P-256 detached signature with per-package signatures over RID, URL,
+  size, SHA-256 and package kind. The shell and `XGrid.Cli` refuse a bad
+  signature, wrong channel, downgrade or version below `minimumVersion`, and
+  record the rejected manifest hash. See
+  [Updating XGrid](getting-started/updating.md).
+- **Verified download and state:** **Settings → Updates**, the About page and
+  `XGrid.Cli update check|download|verify|status|skip|channel` share the update
+  state, skipped version and verified download folder. Opening a verified
+  package is still an explicit action; staged install and rollback remain in
+  progress. When no signed manifest is published, the read-only GitHub release
+  check is the fallback.
 
 ### Comfort and integrations
 
@@ -41,7 +68,8 @@ separately from the per-game play-time counters. See
 - **Tray:** optional tray icon with Show, Pause/Resume, Power off and Quit,
   including minimize-to-tray and close-to-tray.
 - **Discord Rich Presence:** opt-in local presence with title, title ID,
-  elapsed time and pause state; no paths and no native dependency.
+  elapsed time and pause state, using the numeric `XGRID_DISCORD_CLIENT_ID`
+  application id; no paths and no native dependency.
 - **Steam shortcuts:** context-menu writer with a `shortcuts.vdf` backup,
   Steam-running refusal and a manual launch-command fallback.
 - **Appearance:** Dark, Light and System themes, a 75%-150% UI scale and visible
@@ -94,9 +122,14 @@ shader-cache panel with refresh and clear actions. See
   list, and shutdown records the active library session.
 - Native memory dumps, WAV captures and qtest logs are created owner-only, and
   keymap parsing checks the line buffer before reading it. Texture bounds now
-  include border, 3D and cubemap reads; DSP Y-space peripheral writes and the
-  reference cycle counts are applied; maximum-length JVS frames fit their
-  buffers.
+  include border, 3D and cubemap reads and validate linear pitch and last-row
+  extent; DSP Y-space peripheral writes and the reference cycle counts are
+  applied; maximum-length JVS frames fit their buffers.
+- Review fixes cover metered update checks, skipped-update state, verified
+  package manifests, read-only sidecars, title-id-less shader-cache cleanup,
+  save-state preview cleanup, numeric Discord application ids and recording
+  resolution changes. Chihiro save states created before 0.7.0 are rejected
+  because the JVS buffers in the snapshot layout changed.
 
 ### Compatibility and core
 
@@ -117,7 +150,12 @@ shader-cache panel with refresh and clear actions. See
   first-party warning gate is clean.
 - Vulkan swapchain recreation waits for the device before replacing an
   out-of-date swapchain; the still-scene GL/Vulkan parity gate is
-  byte-identical again.
+  byte-identical again. Vulkan screenshots, recordings and display-sink
+  readbacks apply the DAC palette and user colour curve so they match the
+  presented picture.
+- Recording leases capture-ring slots asynchronously: the render thread hands a
+  fenceable capture lease to the encode worker instead of copying a frame
+  synchronously.
 - The shell remains usable when the SDL3 runtime is missing.
 - The macOS portable archive now bundles the core's Homebrew runtime dylibs
   under `core/xgrid/libs`, matching the DMG and needing no Homebrew install.
@@ -126,8 +164,10 @@ shader-cache panel with refresh and clear actions. See
 
 - Library state is versioned and migrates on first open; existing favorites,
   play time and settings are preserved.
-- Per-title overrides, save-state slots and patches are optional; titles without
-  them keep the global settings.
+- Per-title overrides, save-state slots, input profiles and patches are optional;
+  titles without them keep the global settings.
+- Update preferences, verified packages and the skipped version live in the
+  platform local application-data folder under `XGrid/updates`.
 - The render gallery is a render smoke test, not a playability rating.
 
 ## XGrid 0.6.0

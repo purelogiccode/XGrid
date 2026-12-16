@@ -46,7 +46,7 @@ Write an unsigned manifest for local inspection. The client rejects it.
 
 .EXAMPLE
 pwsh -File scripts/update-manifest.ps1 -Dist dist -Tag v0.7.0 `
-  -Repository purelogiccode/XGrid -SigningKeyPath ..\data\update-signing-key.pem
+  -Repository purelogiccode/XGrid -SigningKeyPath data\update-signing-key.pem
 #>
 [CmdletBinding()]
 param(
@@ -135,7 +135,13 @@ if (-not $NoSign) {
         [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($SigningKeyBase64))
     }
     else {
-        Get-Content $SigningKeyPath -Raw
+        $resolvedKeyPath = if ([System.IO.Path]::IsPathRooted($SigningKeyPath)) {
+            $SigningKeyPath
+        }
+        else {
+            Join-Path $repo $SigningKeyPath
+        }
+        Get-Content $resolvedKeyPath -Raw
     }
     $key = [System.Security.Cryptography.ECDsa]::Create()
     $key.ImportFromPem($pem)
@@ -156,9 +162,10 @@ foreach ($rid in @($byRid.Keys | Sort-Object)) {
     }
 
     $url = "https://github.com/$Repository/releases/download/$Tag/$file"
+    $sizeText = $size.ToString([System.Globalization.CultureInfo]::InvariantCulture)
     $assetSignature = ''
     if ($key) {
-        $payload = "xgrid-update-asset-v1`n$rid`n$url`n$size`n$sha256`n$kind"
+        $payload = "xgrid-update-asset-v1`n$rid`n$url`n$sizeText`n$sha256`n$kind"
         $assetSignature = [Convert]::ToBase64String(
             $key.SignData(
                 [System.Text.Encoding]::UTF8.GetBytes($payload),
@@ -212,7 +219,8 @@ if ($key) {    $signature = [Convert]::ToBase64String(
     try {
         $publicKey.ImportFromPem($publicMatch.Value)
         foreach ($asset in $assets) {
-            $payload = "xgrid-update-asset-v1`n$($asset.rid)`n$($asset.url)`n$($asset.size)`n$($asset.sha256)`n$($asset.installerKind)"
+            $assetSize = ([long]$asset.size).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+            $payload = "xgrid-update-asset-v1`n$($asset.rid)`n$($asset.url)`n$assetSize`n$($asset.sha256)`n$($asset.installerKind)"
             $assetSignature = [Convert]::FromBase64String([string]$asset.signature)
             if (-not $publicKey.VerifyData(
                     [System.Text.Encoding]::UTF8.GetBytes($payload),

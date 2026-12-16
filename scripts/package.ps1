@@ -216,7 +216,12 @@ try {
     # The output directory is this script's product: clear a previous run so a
     # subset build cannot leave a stale archive in the release tree.
     foreach ($stale in Get-ChildItem $outputPath -File |
-        Where-Object { $_.Name -like 'XGrid-*' -or $_.Name -like 'SHA256SUMS*' -or $_.Name -eq 'package-manifest.json' }) {
+        Where-Object {
+            $_.Name -like 'XGrid-*'
+            -or $_.Name -like 'SHA256SUMS*'
+            -or $_.Name -like 'update-manifest.json*'
+            -or $_.Name -eq 'package-manifest.json'
+        }) {
         Remove-Item -Force $stale.FullName
     }
 

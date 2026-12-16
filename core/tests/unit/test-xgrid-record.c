@@ -423,11 +423,90 @@ static void test_live_recording_capture(void)
     g_assert_cmpint(g_rmdir(directory), ==, 0);
 }
 
+static void test_live_recording_resolution_change(void)
+{
+    const char *extension = xgrid_record_file_extension();
+    GError *error = NULL;
+    g_autofree char *directory =
+        g_dir_make_tmp("xgrid-record-resize-XXXXXX", &error);
+    g_autofree char *path = NULL;
+    RecordContainerInfo info;
+    uint8_t *small;
+
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    path = g_strdup_printf("%s/resize.%s", directory, extension);
+
+    g_assert_true(xgrid_record_start(path, 30, 80));
+    feed_frames(64, 48, 60);
+    feed_audio(2);
+    small = g_malloc(32 * 24 * 3);
+    fill_frame(small, 32, 24, 3);
+    g_assert_false(xgrid_record_add_frame(small, 32, 24,
+                                          g_get_monotonic_time() + 5000000));
+    g_free(small);
+    xgrid_record_stop();
+
+    g_assert_true(g_file_test(path, G_FILE_TEST_EXISTS));
+    g_assert_true(validate_container(path, extension, &info));
+    g_assert_cmpint(info.video_streams, ==, 1);
+    g_assert_cmpint(info.audio_streams, ==, 1);
+    g_assert_cmpuint(info.media_bytes, >, 0);
+    g_assert_nonnull(strstr(xgrid_record_last_error(), "resolution"));
+    g_assert_cmpint(g_remove(path), ==, 0);
+    g_assert_cmpint(g_rmdir(directory), ==, 0);
+}
+
+static void test_live_recording_capture_resolution_change(void)
+{
+    const char *extension = xgrid_record_file_extension();
+    GError *error = NULL;
+    g_autofree char *directory =
+        g_dir_make_tmp("xgrid-record-capture-resize-XXXXXX", &error);
+    g_autofree char *path = NULL;
+    RecordContainerInfo info;
+    TestCaptureFrame frame = { 0 };
+    TestCaptureFrame *frames;
+    XGridFrameCapture capture;
+
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    path = g_strdup_printf("%s/capture-resize.%s", directory, extension);
+
+    g_assert_true(xgrid_record_start(path, 30, 80));
+    frames = feed_capture_frames(64, 48, 60);
+    feed_audio(2);
+    frame.rgb = g_malloc(32 * 24 * 3);
+    fill_frame(frame.rgb, 32, 24, 3);
+    capture.opaque = &frame;
+    capture.acquire = test_capture_acquire;
+    capture.release = test_capture_release;
+    g_assert_false(xgrid_record_add_capture(
+        &capture, 32, 24, g_get_monotonic_time() + 5000000));
+    g_assert_true(frame.released);
+    xgrid_record_stop();
+    free_capture_frames(frames, 60);
+    g_free(frame.rgb);
+
+    g_assert_true(g_file_test(path, G_FILE_TEST_EXISTS));
+    g_assert_true(validate_container(path, extension, &info));
+    g_assert_cmpint(info.video_streams, ==, 1);
+    g_assert_cmpint(info.audio_streams, ==, 1);
+    g_assert_cmpuint(info.media_bytes, >, 0);
+    g_assert_nonnull(strstr(xgrid_record_last_error(), "resolution"));
+    g_assert_cmpint(g_remove(path), ==, 0);
+    g_assert_cmpint(g_rmdir(directory), ==, 0);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/xgrid/record/live", test_live_recording);
     g_test_add_func("/xgrid/record/live-capture",
                     test_live_recording_capture);
+    g_test_add_func("/xgrid/record/live-resize",
+                    test_live_recording_resolution_change);
+    g_test_add_func("/xgrid/record/live-capture-resize",
+                    test_live_recording_capture_resolution_change);
     return g_test_run();
 }

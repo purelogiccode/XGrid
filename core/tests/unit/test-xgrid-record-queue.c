@@ -15,11 +15,14 @@
 static GMutex test_lock;
 static GCond test_cond;
 static bool block_encode;
+static bool block_capture;
 static int encoded_count;
 static int64_t encoded_pts[128];
 static int order_errors;
 static int capture_acquires;
 static int capture_releases;
+static int barrier_calls;
+static int encoded_before_barrier;
 static int capture_marker;
 static uint8_t capture_rgb[2 * 2 * 3];
 
@@ -52,10 +55,13 @@ static void reset_counters(void)
 {
     g_mutex_lock(&test_lock);
     block_encode = false;
+    block_capture = false;
     encoded_count = 0;
     order_errors = 0;
     capture_acquires = 0;
     capture_releases = 0;
+    barrier_calls = 0;
+    encoded_before_barrier = -1;
     memset(encoded_pts, 0, sizeof(encoded_pts));
     g_cond_broadcast(&test_cond);
     g_mutex_unlock(&test_lock);
@@ -76,6 +82,10 @@ static const uint8_t *test_capture_acquire(void *opaque)
     g_assert_true(opaque == &capture_marker);
     g_mutex_lock(&test_lock);
     capture_acquires++;
+    g_cond_broadcast(&test_cond);
+    while (block_capture) {
+        g_cond_wait(&test_cond, &test_lock);
+    }
     g_mutex_unlock(&test_lock);
     return capture_rgb;
 }
@@ -213,6 +223,63 @@ static void test_drop_when_full(void)
     g_assert_cmpuint(dropped, >=, 15);
 }
 
+static void test_barrier_callback(void *opaque)
+{
+    g_assert_true(opaque == &capture_marker);
+    g_mutex_lock(&test_lock);
+    barrier_calls++;
+    encoded_before_barrier = encoded_count;
+    g_mutex_unlock(&test_lock);
+}
+
+static void test_barrier_runs_after_queued_frames(void)
+{
+    XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
+
+    reset_counters();
+    xgrid_record_queue_reset(queue);
+    push_frames(queue, 2);
+    g_assert_true(xgrid_record_queue_push_barrier(
+        queue, test_barrier_callback, &capture_marker));
+    xgrid_record_queue_drain(queue);
+
+    g_assert_cmpint(encoded_count, ==, 2);
+    g_assert_cmpint(barrier_calls, ==, 1);
+    g_assert_cmpint(encoded_before_barrier, ==, 2);
+}
+
+static void test_barrier_does_not_block_on_capture(void)
+{
+    XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
+    XGridFrameCapture capture = make_capture();
+
+    reset_counters();
+    xgrid_record_queue_reset(queue);
+    g_mutex_lock(&test_lock);
+    block_capture = true;
+    g_mutex_unlock(&test_lock);
+
+    g_assert_true(xgrid_record_queue_push_capture(
+        queue, &capture, 2, 2, 2, 1000, 0, true, false));
+    g_assert_true(xgrid_record_queue_push_barrier(
+        queue, test_barrier_callback, &capture_marker));
+
+    g_mutex_lock(&test_lock);
+    while (capture_acquires == 0) {
+        g_cond_wait(&test_cond, &test_lock);
+    }
+    g_assert_cmpint(barrier_calls, ==, 0);
+    block_capture = false;
+    g_cond_broadcast(&test_cond);
+    g_mutex_unlock(&test_lock);
+
+    xgrid_record_queue_drain(queue);
+    g_assert_cmpint(encoded_count, ==, 1);
+    g_assert_cmpint(capture_releases, ==, 1);
+    g_assert_cmpint(barrier_calls, ==, 1);
+    g_assert_cmpint(encoded_before_barrier, ==, 1);
+}
+
 static void test_reset_clears_dropped(void)
 {
     XGridRecordQueue *queue = xgrid_record_queue_get(encode_frame, NULL);
@@ -233,6 +300,10 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/record-queue/capture-lease", test_capture_lease);
     g_test_add_func("/xgrid/record-queue/capture-rejected",
                     test_capture_rejected_keeps_owner);
+    g_test_add_func("/xgrid/record-queue/barrier-order",
+                    test_barrier_runs_after_queued_frames);
+    g_test_add_func("/xgrid/record-queue/barrier-capture",
+                    test_barrier_does_not_block_on_capture);
     g_test_add_func("/xgrid/record-queue/reset", test_reset_clears_dropped);
 
     return g_test_run();

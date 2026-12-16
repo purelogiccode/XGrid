@@ -90,6 +90,7 @@ public sealed class UpdateService
     private readonly HttpClient _client;
     private readonly HttpClient? _downloadClient;
     private readonly string _publicKeyPem;
+    private readonly string _publicKeyFingerprint;
     private readonly Func<bool> _isOnline;
     private readonly Func<bool> _isMetered;
 
@@ -134,6 +135,8 @@ public sealed class UpdateService
         _publicKeyPem = string.IsNullOrWhiteSpace(publicKeyPem)
             ? UpdateSigningKeys.PublicKeyPem
             : publicKeyPem;
+        _publicKeyFingerprint = Convert.ToHexStringLower(
+            SHA256.HashData(Encoding.UTF8.GetBytes(_publicKeyPem)));
         _isOnline = isOnline ?? UpdateNetworkStatus.IsOnline;
         _isMetered = isMetered ?? UpdateNetworkStatus.IsMetered;
         State = store.Load();
@@ -261,7 +264,8 @@ public sealed class UpdateService
         }
 
         string manifestSha256 = Convert.ToHexStringLower(SHA256.HashData(manifestBytes));
-        if (string.Equals(State.RejectedManifestSha256, manifestSha256, StringComparison.Ordinal))
+        if (string.Equals(State.RejectedManifestSha256, manifestSha256, StringComparison.Ordinal)
+            && string.Equals(State.RejectedManifestKeySha256, _publicKeyFingerprint, StringComparison.Ordinal))
         {
             return Result(
                 UpdateCheckStatus.Untrusted,
@@ -310,6 +314,7 @@ public sealed class UpdateService
             State = State with
             {
                 RejectedManifestSha256 = manifestSha256,
+                RejectedManifestKeySha256 = _publicKeyFingerprint,
                 LastCheckUtc = now,
                 LastResult = UpdateCheckResults.Untrusted,
                 LastError = error,
@@ -476,15 +481,15 @@ public sealed class UpdateService
         bool success = status is UpdateCheckStatus.Available
             or UpdateCheckStatus.UpToDate
             or UpdateCheckStatus.Skipped;
+        bool hasVersion = status is UpdateCheckStatus.Available
+            or UpdateCheckStatus.Skipped;
         State = State with
         {
             LastCheckUtc = now,
             LastResult = ToKey(status),
             LastError = success ? null : message,
-            AvailableVersion = success && status == UpdateCheckStatus.Available
-                ? manifest?.Version
-                : null,
-            ReleaseNotesUrl = status == UpdateCheckStatus.Available ? manifest?.ReleaseNotesUrl : null,
+            AvailableVersion = hasVersion ? manifest?.Version : null,
+            ReleaseNotesUrl = hasVersion ? manifest?.ReleaseNotesUrl : null,
         };
         _ = _store.Save(State);
         return Result(status, message, manifest);

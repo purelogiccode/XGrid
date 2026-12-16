@@ -55,7 +55,7 @@ dump; the dump stays local.
 | Game pauses when switching windows | Turn off **Pause when unfocused** or **Pause when minimized** under **Settings → System → Session**, or resume. |
 | XGrid disappeared on close | **Close to tray** is enabled; use **Show XGrid** in the tray or **Quit** to exit and stop the console. |
 | Shortcut does nothing or conflicts | Check **Settings → Shortcuts**; duplicate keys are refused. Game-window forwarding covers F6, F7, F9, P and F10. |
-| Discord Rich Presence missing | Enable it under **Settings → Integrations**; start Discord; `XGRID_DISCORD_CLIENT_ID` overrides the application id. |
+| Discord Rich Presence missing | Enable it under **Settings → Integrations**; start Discord; set `XGRID_DISCORD_CLIENT_ID` to the numeric Discord application id. |
 | Steam shortcut refused | Close Steam or use the manual launch command from the fallback dialog; `shortcuts.vdf.bak` keeps the previous file. |
 | Theme or UI scale wrong | Change Dark/Light/System theme or 75%-150% UI scale under **Settings → Appearance** and save. |
 

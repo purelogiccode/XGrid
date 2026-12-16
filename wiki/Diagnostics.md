@@ -39,8 +39,8 @@ macOS too.
 
 The core's `DIAGNOSTICS` command returns build identity, OS, CPU, renderer,
 graphics device, recent structured events and the newest crash report. A
-faulted-session bug report includes that snapshot and the native backtrace text;
-the binary dump stays local.
+faulted-session bug report includes that snapshot, the core log tail and the
+native backtrace text; the binary dump stays local.
 
 ## Bug reports and statistics
 

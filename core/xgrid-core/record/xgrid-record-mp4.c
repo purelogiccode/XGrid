@@ -304,7 +304,7 @@ static void record_replay_free_frames_locked(void)
     replay.frames = NULL;
 }
 
-static void record_replay_clear_locked(void)
+static void record_replay_clear_ring_locked(void)
 {
     record_replay_free_frames_locked();
     g_free(replay.avcc);
@@ -317,6 +317,11 @@ static void record_replay_clear_locked(void)
     replay.audio_start = 0;
     replay.audio_frames = 0;
     G_UNLOCK(xgrid_audio_lock);
+}
+
+static void record_replay_clear_locked(void)
+{
+    record_replay_clear_ring_locked();
     replay.width = 0;
     replay.height = 0;
 }
@@ -949,6 +954,36 @@ static void record_stop_live_locked(void)
     }
 }
 
+static void record_deferred_stop_live(void *opaque)
+{
+    (void)opaque;
+
+    G_LOCK(xgrid_record_lock);
+    if (live.stopping) {
+        record_stop_live_locked();
+    }
+    G_UNLOCK(xgrid_record_lock);
+}
+
+static void record_deferred_clear_replay(void *opaque)
+{
+    (void)opaque;
+
+    G_LOCK(xgrid_record_lock);
+    if (replay.active) {
+        /*
+         * The new generation's dimensions and timestamp were recorded while
+         * the render thread queued this barrier; keep them and only drop the
+         * old ring and encoder.
+         */
+        record_replay_clear_ring_locked();
+        if (!live.active) {
+            record_encoder_close();
+        }
+    }
+    G_UNLOCK(xgrid_record_lock);
+}
+
 bool xgrid_record_start(const char *path, int fps, int quality)
 {
     if (path == NULL || path[0] == '\0' ||
@@ -1215,15 +1250,16 @@ bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
     if (live_due && live.width != 0 &&
         (live.width != width || live.height != height)) {
         record_set_error("recording resolution changed; start a new recording");
-        live.stopping = true;
-        G_UNLOCK(xgrid_record_lock);
-
-        /* The worker may be writing the previous frame; finish it first. */
-        xgrid_record_queue_drain(xgrid_record_queue_peek());
-
-        G_LOCK(xgrid_record_lock);
-        if (live.stopping) {
-            record_stop_live_locked();
+        /*
+         * Queue the stop behind frames already waiting on the worker. The
+         * caller can be the render thread, and queued capture leases may need
+         * its capture poll before the worker can finish them; draining here
+         * would deadlock.
+         */
+        if (xgrid_record_queue_push_barrier(
+                xgrid_record_queue_get(record_queue_encode, NULL),
+                record_deferred_stop_live, NULL)) {
+            live.stopping = true;
         }
         G_UNLOCK(xgrid_record_lock);
         return false;
@@ -1232,21 +1268,14 @@ bool xgrid_record_add_frame(const uint8_t *rgb, int width, int height,
     if (replay_due && replay.width != 0 &&
         (replay.width != width || replay.height != height)) {
         /*
-         * Drain before clearing: a queued frame from the old size must not be
-         * encoded into the new replay generation.
+         * Queue the replay reset behind old-size frames so they finish with
+         * the old ring and encoder, and the new generation starts fresh.
          */
-        XGridRecordQueue *queue = xgrid_record_queue_peek();
-
-        G_UNLOCK(xgrid_record_lock);
-        xgrid_record_queue_drain(queue);
-        G_LOCK(xgrid_record_lock);
-        if (replay.active) {
-            record_replay_clear_locked();
-            replay.width = 0;
-            replay.height = 0;
-            if (!live.active) {
-                record_encoder_close();
-            }
+        if (!xgrid_record_queue_push_barrier(
+                xgrid_record_queue_get(record_queue_encode, NULL),
+                record_deferred_clear_replay, NULL)) {
+            G_UNLOCK(xgrid_record_lock);
+            return false;
         }
     }
 
@@ -1281,6 +1310,7 @@ bool xgrid_record_add_capture(const XGridFrameCapture *capture, int width,
     bool replay_due;
     int64_t now;
     bool pushed;
+    int source_width = width;
 
     if (!xgrid_frame_capture_valid(capture)) {
         return false;
@@ -1323,15 +1353,15 @@ bool xgrid_record_add_capture(const XGridFrameCapture *capture, int width,
     if (live_due && live.width != 0 &&
         (live.width != width || live.height != height)) {
         record_set_error("recording resolution changed; start a new recording");
-        live.stopping = true;
-        G_UNLOCK(xgrid_record_lock);
-
-        /* The worker may be writing the previous frame; finish it first. */
-        xgrid_record_queue_drain(xgrid_record_queue_peek());
-
-        G_LOCK(xgrid_record_lock);
-        if (live.stopping) {
-            record_stop_live_locked();
+        /*
+         * The render thread can hold the queued capture leases that the
+         * worker waits on, so never drain synchronously here. Put the stop
+         * behind the queued frames instead and refuse this capture.
+         */
+        if (xgrid_record_queue_push_barrier(
+                xgrid_record_queue_get(record_queue_encode, NULL),
+                record_deferred_stop_live, NULL)) {
+            live.stopping = true;
         }
         G_UNLOCK(xgrid_record_lock);
         capture->release(capture->opaque);
@@ -1341,21 +1371,15 @@ bool xgrid_record_add_capture(const XGridFrameCapture *capture, int width,
     if (replay_due && replay.width != 0 &&
         (replay.width != width || replay.height != height)) {
         /*
-         * Drain before clearing: a queued frame from the old size must not be
-         * encoded into the new replay generation.
+         * Queue the replay reset behind old-size frames so they finish with
+         * the old ring and encoder, and the new generation starts fresh.
          */
-        XGridRecordQueue *queue = xgrid_record_queue_peek();
-
-        G_UNLOCK(xgrid_record_lock);
-        xgrid_record_queue_drain(queue);
-        G_LOCK(xgrid_record_lock);
-        if (replay.active) {
-            record_replay_clear_locked();
-            replay.width = 0;
-            replay.height = 0;
-            if (!live.active) {
-                record_encoder_close();
-            }
+        if (!xgrid_record_queue_push_barrier(
+                xgrid_record_queue_get(record_queue_encode, NULL),
+                record_deferred_clear_replay, NULL)) {
+            G_UNLOCK(xgrid_record_lock);
+            capture->release(capture->opaque);
+            return false;
         }
     }
 
@@ -1371,8 +1395,8 @@ bool xgrid_record_add_capture(const XGridFrameCapture *capture, int width,
     }
 
     pushed = xgrid_record_queue_push_capture(
-        xgrid_record_queue_get(record_queue_encode, NULL), capture, width,
-        width, height, pts_us, now, live_due, replay_due);
+        xgrid_record_queue_get(record_queue_encode, NULL), capture,
+        source_width, width, height, pts_us, now, live_due, replay_due);
     G_UNLOCK(xgrid_record_lock);
     if (!pushed) {
         capture->release(capture->opaque);

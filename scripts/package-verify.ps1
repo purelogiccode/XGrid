@@ -59,6 +59,39 @@ Push-Location $repo
 try {
     $failures = [System.Collections.Generic.List[string]]::new()
     function Fail([string]$message) { $script:failures.Add($message) }
+    function Test-UpdateSignature(
+        [System.Security.Cryptography.ECDsa]$Key,
+        [byte[]]$Data,
+        [string]$SignatureText,
+        [string]$Label) {
+        if ($null -eq $Key) {
+            Fail "$Label cannot be verified without the embedded release key"
+            return $false
+        }
+        if ([string]::IsNullOrWhiteSpace($SignatureText)) {
+            Fail "$Label signature is empty"
+            return $false
+        }
+        try {
+            $signature = [Convert]::FromBase64String($SignatureText.Trim())
+        }
+        catch {
+            Fail "$Label signature is not valid base64"
+            return $false
+        }
+        if ($signature.Length -eq 0) {
+            Fail "$Label signature is empty"
+            return $false
+        }
+        if (-not $Key.VerifyData(
+                $Data,
+                $signature,
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256)) {
+            Fail "$Label signature does not match the embedded release key"
+            return $false
+        }
+        return $true
+    }
 
     # `pwsh -File` passes "-Rids win-x64,linux-x64" as one literal string.
     $Rids = @($Rids | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -139,49 +172,122 @@ try {
     $updateManifestPath = Join-Path $distPath 'update-manifest.json'
     if (Test-Path $updateManifestPath) {
         Write-Host 'UPDATE MANIFEST'
-        $updateManifest = Get-Content $updateManifestPath -Raw | ConvertFrom-Json
-        $updateSignaturePath = $updateManifestPath + '.sig'
-        if (-not (Test-Path $updateSignaturePath)) {
-            Fail 'update-manifest.json has no .sig file'
+        $updateManifest = $null
+        $updateManifestBytes = [System.IO.File]::ReadAllBytes($updateManifestPath)
+        try {
+            $updateManifest = [System.Text.Encoding]::UTF8.GetString($updateManifestBytes) | ConvertFrom-Json
         }
-        elseif ([string]::IsNullOrWhiteSpace((Get-Content $updateSignaturePath -Raw))) {
-            Fail 'update-manifest.json.sig is empty'
+        catch {
+            Fail "update-manifest.json is not valid JSON: $($_.Exception.Message)"
         }
-        if ([int]$updateManifest.schema -ne 1) {
-            Fail "update-manifest.json schema is $($updateManifest.schema), expected 1"
-        }
-        if ([string]$updateManifest.version -ne $Version) {
-            Fail "update-manifest.json version '$($updateManifest.version)' does not match '$Version'"
-        }
-        if ($updateManifest.channel -notin @('stable', 'beta')) {
-            Fail "update-manifest.json channel '$($updateManifest.channel)' is not stable or beta"
-        }
-        $assetRids = @($updateManifest.assets | ForEach-Object { [string]$_.rid })
-        foreach ($rid in $Rids) {
-            if ($assetRids -contains $rid) { continue }
-            Fail "update-manifest.json has no package for $rid"
-        }
-        foreach ($asset in @($updateManifest.assets)) {
-            $rid = [string]$asset.rid
-            if ([string]$asset.url -notmatch '^https://') {
-                Fail "update-manifest.json $rid URL is not HTTPS"
+        if ($null -ne $updateManifest) {
+            $updateSignaturePath = $updateManifestPath + '.sig'
+            $signatureText = ''
+            if (-not (Test-Path $updateSignaturePath)) {
+                Fail 'update-manifest.json has no .sig file'
             }
-            if ([string]::IsNullOrWhiteSpace([string]$asset.sha256) -or ([string]$asset.sha256).Length -ne 64) {
-                Fail "update-manifest.json $rid SHA-256 is not valid"
-            }
-            if ([string]::IsNullOrWhiteSpace([string]$asset.signature)) {
-                Fail "update-manifest.json $rid has no package signature"
-            }
-            $file = Split-Path ([uri]$asset.url).AbsolutePath -Leaf
-            $filePath = Join-Path $distPath $file
-            if (Test-Path $filePath) {
-                $bytes = (Get-Item $filePath).Length
-                if ([long]$asset.size -ne $bytes) {
-                    Fail "update-manifest.json $rid size $($asset.size) does not match $file ($bytes)"
+            else {
+                $signatureText = Get-Content $updateSignaturePath -Raw
+                if ([string]::IsNullOrWhiteSpace($signatureText)) {
+                    Fail 'update-manifest.json.sig is empty'
                 }
-                $hash = (Get-FileHash $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
-                if ([string]$asset.sha256 -ne $hash) {
-                    Fail "update-manifest.json $rid SHA-256 does not match $file"
+            }
+            if ([int]$updateManifest.schema -ne 1) {
+                Fail "update-manifest.json schema is $($updateManifest.schema), expected 1"
+            }
+            if ([string]$updateManifest.version -ne $Version) {
+                Fail "update-manifest.json version '$($updateManifest.version)' does not match '$Version'"
+            }
+            if ($updateManifest.channel -notin @('stable', 'beta')) {
+                Fail "update-manifest.json channel '$($updateManifest.channel)' is not stable or beta"
+            }
+
+            $updateSourcePath = Join-Path $repo 'src/XGrid.Diagnostics/UpdateManifest.cs'
+            $updateSource = if (Test-Path $updateSourcePath) {
+                Get-Content $updateSourcePath -Raw
+            }
+            else {
+                ''
+            }
+            $publicMatch = [regex]::Match(
+                $updateSource,
+                '(?s)-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----')
+            $publicKey = $null
+            if (-not $publicMatch.Success) {
+                Fail "the embedded release public key is missing from $updateSourcePath"
+            }
+            else {
+                try {
+                    $publicKey = [System.Security.Cryptography.ECDsa]::Create()
+                    $publicKey.ImportFromPem($publicMatch.Value)
+                }
+                catch {
+                    Fail "the embedded release public key could not be loaded: $($_.Exception.Message)"
+                    $publicKey.Dispose()
+                    $publicKey = $null
+                }
+            }
+
+            try {
+                if ($publicKey -and -not [string]::IsNullOrWhiteSpace($signatureText)) {
+                    _ = Test-UpdateSignature $publicKey $updateManifestBytes $signatureText 'update-manifest.json'
+                    if ($failures.Count -eq 0) {
+                        Write-Host '  update-manifest.json signature verified'
+                    }
+                }
+
+                $assets = @($updateManifest.assets)
+                if ($assets.Count -eq 0) {
+                    Fail 'update-manifest.json lists no packages'
+                }
+                $assetRids = @($assets | ForEach-Object { [string]$_.rid })
+                foreach ($rid in $Rids) {
+                    if ($assetRids -contains $rid) { continue }
+                    Fail "update-manifest.json has no package for $rid"
+                }
+                foreach ($asset in $assets) {
+                    $rid = [string]$asset.rid
+                    $url = [string]$asset.url
+                    $sha = [string]$asset.sha256
+                    $shaLower = if ($sha) { $sha.ToLowerInvariant() } else { '' }
+                    $kind = [string]$asset.installerKind
+                    if ($url -notmatch '^https://') {
+                        Fail "update-manifest.json $rid URL is not HTTPS"
+                    }
+                    if ($sha -notmatch '^[0-9a-fA-F]{64}$') {
+                        Fail "update-manifest.json $rid SHA-256 is not valid"
+                    }
+                    if ($kind -notin @('installer', 'archive', 'appimage', 'dmg')) {
+                        Fail "update-manifest.json $rid package kind '$kind' is unknown"
+                    }
+                    if ([long]$asset.size -le 0) {
+                        Fail "update-manifest.json $rid size is not positive"
+                    }
+                    $sizeText = ([long]$asset.size).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+                    $payload = "xgrid-update-asset-v1`n$rid`n$url`n$sizeText`n$shaLower`n$kind"
+                    _ = Test-UpdateSignature $publicKey (
+                        [System.Text.Encoding]::UTF8.GetBytes($payload)
+                    ) ([string]$asset.signature) "update-manifest.json $rid package"
+
+                    $file = Split-Path ([uri]$url).AbsolutePath -Leaf
+                    $filePath = Join-Path $distPath $file
+                    if ([string]::IsNullOrWhiteSpace($file) -or -not (Test-Path $filePath)) {
+                        Fail "update-manifest.json $rid references a missing package: $file"
+                        continue
+                    }
+                    $bytes = (Get-Item $filePath).Length
+                    if ([long]$asset.size -ne $bytes) {
+                        Fail "update-manifest.json $rid size $($asset.size) does not match $file ($bytes)"
+                    }
+                    $hash = (Get-FileHash $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($sha -ne $hash) {
+                        Fail "update-manifest.json $rid SHA-256 does not match $file"
+                    }
+                }
+            }
+            finally {
+                if ($publicKey) {
+                    $publicKey.Dispose()
                 }
             }
         }

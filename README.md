@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.6.0.md"><img alt="Version: 0.6.0 alpha" src="https://img.shields.io/badge/version-0.6.0-blue"></a>
+  <a href="docs/release-notes/v0.7.0.md"><img alt="Version: 0.7.0 alpha" src="https://img.shields.io/badge/version-0.7.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <a href="https://purelogiccode.github.io/XGrid/compatibility.html"><img alt="Render gallery" src="https://img.shields.io/badge/gallery-render%20proofs-2E7D32"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
@@ -92,20 +92,33 @@ application.
   rolling logs and a searchable Activity page. The portable bundle and installer
   include `XGrid.Cli.exe` beside the shell.
 
-## What's new since 0.6.0 (unreleased)
+## What's new in 0.7.0
 
 - **Library management:** collections, notes and flags, custom titles and covers,
-  a game information panel, batch play-time reset, collection removal and title
-  reset. The curated state is versioned and persisted.
+  a game information panel, render-test badges and hover previews, expanded
+  filters/sorts, batch actions, desktop and Start-menu shortcuts and keyboard
+  navigation. The curated state is versioned and persisted.
 - **Play history:** a dedicated page records what was played, when and for how
   long, separately from the per-game play-time counters.
-- **Per-title control:** overrides for video, audio and input; per-title
-  save-state slots with names, previews and a boot policy; and a patch manager
-  for user-supplied patches matched by title ID and certificate version.
-- **Diagnostics:** core-fault reports attach the native core's diagnostics; the
-  core-drawn overlay adds frame-time/frame-rate graphs, style controls and host
-  CPU/thread load. Activity gains filters, export and a host-load header, and
-  Game info shows a per-title shader-cache panel.
+- **Per-title control:** nullable overrides with inherit/reset and effective
+  settings comparison; per-title input profiles and an input test panel;
+  per-title save-state slots with names, previews and a boot policy; and a patch
+  manager with per-patch toggles, apply order and conflict explanations.
+- **Insignia mode:** optional Xbox Live network profile using the core NAT with
+  a guest DNS override, a DHCP/DNS/TCP connectivity test, an account link and a
+  **Live** badge for 216 supported titles.
+- **Comfort and integrations:** auto-pause when minimized or unfocused, a
+  configurable shortcut map with core-window forwarding, tray icon, opt-in
+  Discord Rich Presence, Steam shortcut writer, and Dark/Light/System themes with
+  UI scaling.
+- **Diagnostics and updates:** core-fault reports attach the native core's
+  diagnostics; the core-drawn overlay adds frame-time/frame-rate graphs, style
+  controls and host CPU/thread load; Activity gains filters/export/host load and
+  Game info shows shader-cache state. Releases can publish ECDSA P-256 signed
+  update manifests verified by the shell and CLI before a download.
+- **Headless automation:** `--screenshot-frame` captures at guest flip counts,
+  and `--press`, `--press-frame`, `--press-hold-ms` and `--press-pad` script
+  timed or frame-based button presses.
 - **Compatibility:** the first full render-gallery regression gate covers 1,057
   CHDs with 1,031 render, 26 not render and 0 pending. The 954-title baseline has
   2 fixes and **0 code regressions**.
@@ -113,14 +126,14 @@ application.
   save-state files are preserved; title-id migrations merge curation, favorites
   and play time; save states follow the launched guest and validate the XBE
   version. Native dumps, WAV captures and qtest logs are owner-only and keymap
-  parsing is bounds-checked. The review also fixed title-identity migration,
-  play-session accounting, cover refresh, play-history reloads and release
-  provenance gates.
-- **Core:** texture-bounds, DSP interpreter and headless-DXGI fixes, plus the
-  dsp56300 1.0.0 and libchdr refresh. The shell remains usable when SDL3 is
-  missing.
+  parsing is bounds-checked.
+- **Core:** texture-bounds, DSP interpreter, headless-DXGI and Vulkan readback
+  colour fixes; asynchronous recording capture-ring leases; dsp56300 1.0.0 and
+  libchdr refresh; macOS portable runtime dylibs. The shell remains usable when
+  SDL3 is missing.
 
-See [What's new](docs/whatsnew.md) and the guides for the details.
+See [What's new](docs/whatsnew.md) and the
+[0.7.0 release notes](docs/release-notes/v0.7.0.md) for the details.
 
 ## What's new in 0.6.0
 
@@ -143,7 +156,7 @@ See [What's new](docs/whatsnew.md) and the guides for the details.
   dependencies were refreshed (SDL3 3.4.22, analyzers and test SDK).
 
 See [What's new](docs/whatsnew.md) and the
-[0.6.0 release notes](docs/release-notes/v0.6.0.md).
+[0.6.0 release notes](docs/release-notes/v0.6.0.md) for the previous release.
 
 ## At a glance
 
@@ -157,11 +170,11 @@ See [What's new](docs/whatsnew.md) and the
 | **Display** | Core-owned top-level game window on every host, 13 GPU presentation filters (nearest through FSR 1.0), colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and XInput mapping for players 1-4, radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
-| **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves |
-| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, play history, per-title overrides, EEPROM region/language/video profiles, screenshots, video recording, accent themes |
-| **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version |
-| **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; also a two-cabinet Chihiro link over the lobby TCP relay |
-| **Diagnostics** | Serilog rolling logs, Activity page, warning/error bug reports, optional usage statistics, GitHub update check with verified download |
+| **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves; per-title save-state slots with previews and a boot-with policy |
+| **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, play history, per-title overrides and input profiles, EEPROM region/language/video profiles, screenshots, video recording, auto-pause, tray icon, Discord Rich Presence, Steam shortcuts, Dark/Light/System themes and UI scaling |
+| **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-patch toggles, apply order and conflict reporting |
+| **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; a two-cabinet Chihiro link over the lobby TCP relay; and the optional Xbox Live (Insignia) profile |
+| **Diagnostics** | Serilog rolling logs, Activity page with filters/export, warning/error bug reports with native core diagnostics, optional usage statistics, signed update manifest verification and verified download |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks; `XGrid.Cli.exe` ships beside the shell in the same portable bundle, installer and version |
 | **Platforms** | Windows 10/11 x64 and ARM64 (installer and portable), Linux x64 and ARM64 (archives and AppImages), macOS Apple Silicon (DMG). |
 
@@ -205,7 +218,7 @@ release-for-release.
 ## Requirements
 
 XGrid ships a per-user Windows installer, portable archives for Windows and
-Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.6.0 release bundles
+Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.7.0 release bundles
 a native core on every supported platform.
 
 ### Host

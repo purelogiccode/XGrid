@@ -182,7 +182,19 @@ public sealed class SaveStateMetadataStoreTests : IDisposable
         Assert.True(store.Remove("a"));
         Assert.True(store.TryLoad(out SaveStateCatalog catalog, out _));
         Assert.Empty(catalog.Items);
-        Assert.True(store.Remove("missing"));
+        Assert.False(store.Remove("missing"));
+    }
+
+    [Fact]
+    public void Remove_WhenTheSchemaIsNewer_DoesNotOverwriteTheFile()
+    {
+        var store = new SaveStateMetadataStore(_directory);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(store.FilePath)!);
+        const string newer = """{"SchemaVersion":99,"Entries":[{"SnapshotName":"a"}]}""";
+        File.WriteAllText(store.FilePath, newer);
+
+        Assert.False(store.Remove("a"));
+        Assert.Equal(newer, File.ReadAllText(store.FilePath));
     }
 
     [Fact]

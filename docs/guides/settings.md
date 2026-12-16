@@ -221,9 +221,10 @@ console. The tray icon is off by default.
 **Enable Discord Rich Presence** is opt-in and off by default. While a game runs
 XGrid publishes the title, title ID, elapsed time and pause state to the local
 Discord client through its local IPC endpoint; it never sends file paths,
-settings or guest data and adds no native dependency. Discord must be running.
-Set `XGRID_DISCORD_CLIENT_ID` to the Discord application id if you need a
-custom id.
+settings or guest data and adds no native dependency. Discord must be running,
+and `XGRID_DISCORD_CLIENT_ID` must be set to the numeric Discord application id
+created in the Discord Developer Portal. Without that value the option stays
+inactive and XGrid logs a warning.
 
 ### Steam shortcuts
 
