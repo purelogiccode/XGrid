@@ -260,11 +260,11 @@ public sealed record LaunchArguments
           --screenshot-at <seconds>   Capture additional PNGs at comma-separated elapsed seconds.
           --screenshot-frame <frame>  Capture additional PNGs at comma-separated guest frames.
           --press-at <seconds>        Press A once at this headless elapsed time.
-          --press <seconds>:<button>[:<ms>]
-                                      Press a button once (repeatable); buttons: a, b, x, y, start, back,
+          --press <seconds>:<button>[:<ms>][,...]
+                                      Press a button once (repeatable, comma-separated); buttons: a, b, x, y, start, back,
                                       white, black, dleft, dup, dright, ddown, l3, r3, lt, rt.
-          --press-frame <frame>:<button>[:<ms>]
-                                      Press a button at a guest flip count (repeatable).
+          --press-frame <frame>:<button>[:<ms>][,...]
+                                      Press a button at a guest flip count (repeatable, comma-separated).
           --press-hold-ms <ms>        Hold each scripted press for ms milliseconds (default 150).
           --press-pad <0-3>           Send each scripted press on one pad instead of all four.
           --gdb                       Open the QEMU gdbstub (headless).
@@ -830,40 +830,53 @@ public sealed record LaunchArguments
                 return true;
             }
 
-            string[] parts = value.Split(':');
-            if (parts.Length is < 2 or > 3 || parts[0].Length == 0 || parts[1].Length == 0)
+            string[] specs = value.Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (specs.Length == 0)
             {
                 Errors.Add($"--press needs <seconds>:<button>[:<hold-ms>], not '{value}'.");
                 return true;
             }
 
-            int hold = 0;
-            if (parts.Length == 3 &&
-                (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out hold)
-                 || hold is < 1 or > 60_000))
+            foreach (string spec in specs)
             {
-                Errors.Add($"--press hold needs milliseconds from 1 to 60000, not '{parts[2]}'.");
-                return true;
+                string[] parts = spec.Split(':');
+                if (parts.Length is < 2 or > 3 || parts[0].Length == 0 || parts[1].Length == 0)
+                {
+                    Errors.Add($"--press needs <seconds>:<button>[:<hold-ms>], not '{spec}'.");
+                    continue;
+                }
+
+                int hold = 0;
+                if (parts.Length == 3 &&
+                    (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out hold)
+                     || hold is < 1 or > 60_000))
+                {
+                    Errors.Add($"--press hold needs milliseconds from 1 to 60000, not '{parts[2]}'.");
+                    continue;
+                }
+
+                string secondsText = parts[0];
+                string buttonText = parts[1];
+                if (!double.TryParse(secondsText, NumberStyles.AllowDecimalPoint,
+                        CultureInfo.InvariantCulture, out double seconds)
+                    || seconds is < 0 or > 86400)
+                {
+                    Errors.Add($"--press needs seconds from 0 to 86400, not '{secondsText}'.");
+                    continue;
+                }
+
+                uint buttons = ButtonMask(buttonText);
+                if (buttons == 0)
+                {
+                    Errors.Add($"--press button '{buttonText}' is not a recognized button.");
+                    continue;
+                }
+
+                _presses.Add(new HeadlessPress(seconds, buttons, hold));
             }
 
-            string secondsText = parts[0];
-            string buttonText = parts[1];
-            if (!double.TryParse(secondsText, NumberStyles.AllowDecimalPoint,
-                    CultureInfo.InvariantCulture, out double seconds)
-                || seconds is < 0 or > 86400)
-            {
-                Errors.Add($"--press needs seconds from 0 to 86400, not '{secondsText}'.");
-                return true;
-            }
-
-            uint buttons = ButtonMask(buttonText);
-            if (buttons == 0)
-            {
-                Errors.Add($"--press button '{buttonText}' is not a recognized button.");
-                return true;
-            }
-
-            _presses.Add(new HeadlessPress(seconds, buttons, hold));
             return true;
         }
 
@@ -874,40 +887,53 @@ public sealed record LaunchArguments
                 return true;
             }
 
-            string[] parts = value.Split(':');
-            if (parts.Length is < 2 or > 3 || parts[0].Length == 0 || parts[1].Length == 0)
+            string[] specs = value.Split(
+                ',',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (specs.Length == 0)
             {
                 Errors.Add($"--press-frame needs <frame>:<button>[:<hold-ms>], not '{value}'.");
                 return true;
             }
 
-            int hold = 0;
-            if (parts.Length == 3 &&
-                (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out hold)
-                 || hold is < 1 or > 60_000))
+            foreach (string spec in specs)
             {
-                Errors.Add($"--press-frame hold needs milliseconds from 1 to 60000, not '{parts[2]}'.");
-                return true;
+                string[] parts = spec.Split(':');
+                if (parts.Length is < 2 or > 3 || parts[0].Length == 0 || parts[1].Length == 0)
+                {
+                    Errors.Add($"--press-frame needs <frame>:<button>[:<hold-ms>], not '{spec}'.");
+                    continue;
+                }
+
+                int hold = 0;
+                if (parts.Length == 3 &&
+                    (!int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out hold)
+                     || hold is < 1 or > 60_000))
+                {
+                    Errors.Add($"--press-frame hold needs milliseconds from 1 to 60000, not '{parts[2]}'.");
+                    continue;
+                }
+
+                string frameText = parts[0];
+                string buttonText = parts[1];
+                if (!long.TryParse(frameText, NumberStyles.None,
+                        CultureInfo.InvariantCulture, out long frame)
+                    || frame is < 1 or > 100000000)
+                {
+                    Errors.Add($"--press-frame needs a frame from 1 to 100000000, not '{frameText}'.");
+                    continue;
+                }
+
+                uint buttons = ButtonMask(buttonText);
+                if (buttons == 0)
+                {
+                    Errors.Add($"--press-frame button '{buttonText}' is not a recognized button.");
+                    continue;
+                }
+
+                _framePresses.Add(new HeadlessFramePress(frame, buttons, hold));
             }
 
-            string frameText = parts[0];
-            string buttonText = parts[1];
-            if (!long.TryParse(frameText, NumberStyles.None,
-                    CultureInfo.InvariantCulture, out long frame)
-                || frame is < 1 or > 100000000)
-            {
-                Errors.Add($"--press-frame needs a frame from 1 to 100000000, not '{frameText}'.");
-                return true;
-            }
-
-            uint buttons = ButtonMask(buttonText);
-            if (buttons == 0)
-            {
-                Errors.Add($"--press-frame button '{buttonText}' is not a recognized button.");
-                return true;
-            }
-
-            _framePresses.Add(new HeadlessFramePress(frame, buttons, hold));
             return true;
         }
 

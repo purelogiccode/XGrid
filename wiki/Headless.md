@@ -35,8 +35,9 @@ still publishes a picture. Use a still point in the scene for repeatable images.
 
 `--press-frame 27000:start,29000:a` sends scripted buttons at guest flip counts;
 `--press 22:a` does the same at elapsed seconds. Each value is
-`<when>:<button>[:<hold-ms>]`, the default hold is 150 ms, and
-`--press-pad 0` sends the press to one pad instead of all four.
+`<when>:<button>[:<hold-ms>]`, the default hold is 150 ms, and both switches
+accept comma-separated specs or may be repeated. `--press-pad 0` sends the press
+to one pad instead of all four.
 
 Benchmark with a fixed frame budget (600 frames by default):
 

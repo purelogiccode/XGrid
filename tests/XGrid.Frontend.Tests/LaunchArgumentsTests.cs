@@ -329,6 +329,66 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_ReadsCommaSeparatedPressesInOrder()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--headless", "--press", "20.5:start,10:a:250"]);
+
+        Assert.True(options.Headless);
+        Assert.Equal(2, options.Presses.Count);
+        Assert.Equal(10.0, options.Presses[0].Seconds);
+        Assert.Equal(1u, options.Presses[0].Buttons);
+        Assert.Equal(250, options.Presses[0].HoldMilliseconds);
+        Assert.Equal(20.5, options.Presses[1].Seconds);
+        Assert.Equal(1u << 9, options.Presses[1].Buttons);
+        Assert.Equal(0, options.Presses[1].HoldMilliseconds);
+        Assert.False(options.HasErrors);
+    }
+
+    [Fact]
+    public void Parse_ReadsCommaSeparatedFramePressesInOrder()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--headless", "--press-frame", "1200:start,900:a:300,14000:lt"]);
+
+        Assert.True(options.Headless);
+        Assert.Equal(3, options.FramePresses.Count);
+        Assert.Equal(900, options.FramePresses[0].Frame);
+        Assert.Equal(1u, options.FramePresses[0].Buttons);
+        Assert.Equal(300, options.FramePresses[0].HoldMilliseconds);
+        Assert.Equal(1200, options.FramePresses[1].Frame);
+        Assert.Equal(1u << 9, options.FramePresses[1].Buttons);
+        Assert.Equal(0, options.FramePresses[1].HoldMilliseconds);
+        Assert.Equal(14000, options.FramePresses[2].Frame);
+        Assert.Equal(1u << 30, options.FramePresses[2].Buttons);
+        Assert.False(options.HasErrors);
+    }
+
+    [Fact]
+    public void Parse_ReadsMultipleFramePressesOnOneFrame()
+    {
+        LaunchArguments options = LaunchArguments.Parse(
+            ["--headless", "--press-frame", "14000:start,14000:a"]);
+
+        Assert.False(options.HasErrors);
+        Assert.Equal(2, options.FramePresses.Count);
+        Assert.Equal(14000, options.FramePresses[0].Frame);
+        Assert.Equal(1u << 9, options.FramePresses[0].Buttons);
+        Assert.Equal(14000, options.FramePresses[1].Frame);
+        Assert.Equal(1u, options.FramePresses[1].Buttons);
+    }
+
+    [Fact]
+    public void Parse_RejectsBadCommaSeparatedPressSpecs()
+    {
+        Assert.True(LaunchArguments.Parse(["--press", ","]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press", "12:a,10:nope"]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-frame", ","]).HasErrors);
+        Assert.True(LaunchArguments.Parse(["--press-frame", "900:a,1200:nope"]).HasErrors);
+        Assert.False(LaunchArguments.Parse(["--press-frame", "900:a,,1200:b"]).HasErrors);
+    }
+
+    [Fact]
     public void Parse_RejectsBadFramePressSpecs()
     {
         Assert.True(LaunchArguments.Parse(["--press-frame", "1200"]).HasErrors);

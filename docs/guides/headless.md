@@ -55,7 +55,8 @@ once at 22 elapsed seconds, which is useful for the dashboard's disc launch.
 `--press-frame 27000:start,29000:a` sends scripted buttons at guest flip counts,
 and `--press 22:a` does the same at elapsed seconds. Each value is
 `<when>:<button>[:<hold-ms>]`; the default hold is 150 ms and a per-press hold
-overrides it. Buttons are `a`, `b`, `x`, `y`, `start`, `back`, `white`, `black`,
+overrides it. Both switches accept comma-separated specs or may be repeated.
+Buttons are `a`, `b`, `x`, `y`, `start`, `back`, `white`, `black`,
 `dleft`, `dup`, `dright`, `ddown`, `l3`, `r3`, `lt` and `rt`. A press goes to
 all four pads by default so the dashboard finds the active port; use
 `--press-pad 0` for a menu that reads every pad and would otherwise move several
