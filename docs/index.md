@@ -51,7 +51,7 @@ change next.
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download |
-| **Automation** | Bundled `XGrid.Cli.exe` for headless runs, media identity and JSON reports; session overrides |
+| **Automation** | Bundled `XGrid.Cli.exe` for headless runs, scripted render test batches with core screenshots, JSON/HTML reports, media identity and session overrides |
 
 ## Highlights
 

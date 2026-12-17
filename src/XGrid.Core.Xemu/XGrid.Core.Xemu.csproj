@@ -25,6 +25,9 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="XGrid.Core.Tests" />
+    <InternalsVisibleTo Include="XGrid.Frontend.Tests" />
+    <InternalsVisibleTo Include="XGrid.Testing" />
+    <InternalsVisibleTo Include="XGrid.Testing.Tests" />
   </ItemGroup>
 
 </Project>

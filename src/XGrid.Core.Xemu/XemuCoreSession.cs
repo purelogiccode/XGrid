@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using XGrid.Core.Xemu;
 
-namespace XGrid.Frontend.Avalonia.Services;
+namespace XGrid.Core.Xemu;
 
 /// <summary>Reports that the core process ended.</summary>
 /// <param name="faulted">True when the core exited with a non-zero code.</param>
@@ -688,7 +687,7 @@ public sealed class XemuCoreSession : IDisposable
 
         if (window == IntPtr.Zero)
         {
-            FrontendTrace.Write($"core window not found yet (pid {runtime.ProcessId})");
+            Serilog.Log.Debug("core window not found yet (pid {ProcessId})", runtime.ProcessId);
             return;
         }
 
@@ -696,14 +695,14 @@ public sealed class XemuCoreSession : IDisposable
         {
             _gameWindowReported = true;
             _gameWindowFocusDeadline = Environment.TickCount64 + FocusRetryMilliseconds;
-            FrontendTrace.Write($"core window 0x{window.ToInt64():X} found");
+            Serilog.Log.Debug("core window 0x{Window:X} found", window.ToInt64());
             Log?.Invoke(this, "The game is running in its own window.");
         }
 
         if (XemuHostWindow.TryFocus(window))
         {
             _gameWindowFocused = true;
-            FrontendTrace.Write($"core window 0x{window.ToInt64():X} focused");
+            Serilog.Log.Debug("core window 0x{Window:X} focused", window.ToInt64());
         }
     }
 

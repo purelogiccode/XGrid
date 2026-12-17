@@ -5,9 +5,9 @@ without opening the shell window. The core still boots and renders off-screen;
 the run counts published frames for scripts and benchmarks.
 
 The portable bundle and installer include `XGrid.Cli.exe` beside `XGrid.exe`.
-It shares the same core and version and provides `boot`, `disc title|browse`,
-`fatx`, `xdvdfs`, `xbe`, `sector` and the Chihiro converters for automation and
-media checks.
+It shares the same core and version and provides `test` for scripted render
+test batches plus `boot`, `disc title|browse`, `fatx`, `xdvdfs`, `xbe`,
+`sector` and the Chihiro converters for automation and media checks.
 
 ## Examples
 
@@ -93,6 +93,35 @@ and `--benchmark` imply `--headless`.
 Without a limit, a headless run stops after 60 seconds and a benchmark stops
 after 600 frames. A frame or guest-frame limit with no time cap runs until that
 many frames or guest flips.
+
+## Scripted render tests
+
+`XGrid.Cli test` runs one or many Xbox disc images headlessly, captures
+core-written PNG screenshots and writes `report.json`, `report.html`, per-title
+logs and screenshots. It never opens the Avalonia shell or a game window.
+
+```text
+XGrid.Cli.exe test --folder "E:\Microsoft Xbox" --out D:\XGridTests\run
+XGrid.Cli.exe test --disc "D:\Games\Halo.iso" --scenario render-smoke --out D:\XGridTests\halo
+```
+
+The built-in `render-smoke` scenario uses OpenGL 1x nearest, no audio, captures
+at 20s and 30s and retries at 45s/60s in a fresh hidden core run when needed.
+Each title gets an isolated scratch copy of the EEPROM and hard disk. The
+dashboard baseline is captured once per output folder and cached. Use `--resume`
+to reuse completed results, `--rerun-failed`, `--fail-fast`, `--no-dashboard`,
+`--no-html`, `--keep-scratch`, and the same `--core`, `--data-dir`, firmware,
+renderer, scale, filtering and audio overrides as a headless run.
+
+Custom JSON scenarios define `captures` (`atSeconds` or `atGuestFrame`),
+`presses` (`button`, `atSeconds`/`atGuestFrame`, `holdMs`, `pad`) and
+`retryCaptures`. Statuses are `rendered`, `dashboard`, `boot`, `black`,
+`no-capture`, `timeout`, `core-error`, `canceled` or `captured`
+(`requireRendered: false`). A render pass means a core screenshot was non-black,
+not the boot animation and not the dashboard; it is not a playability rating.
+Exit codes: `0` all passed, `1` failure or canceled, `2` invalid configuration.
+
+Full details: [Command line and headless](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/headless.md).
 
 ## Output and exit codes
 

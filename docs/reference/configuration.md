@@ -105,7 +105,11 @@ XGrid.exe --headless --seconds 30 --disc "D:\Games\Halo.iso"
 ```
 
 The console output and JSON report are documented in
-[Command line and headless](../guides/headless.md). Exit codes are:
+[Command line and headless](../guides/headless.md). For scripted batches over
+many titles, core-captured screenshots and a gallery report, use
+`XGrid.Cli.exe test --out <dir> --folder <games>`; see the
+[scripted render tests](../guides/headless.md#scripted-render-tests) section.
+Exit codes are:
 
 | Code | Meaning |
 | --- | --- |

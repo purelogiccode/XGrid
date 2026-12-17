@@ -1,6 +1,5 @@
 using System;
 using XGrid.Core.Xemu;
-using XGrid.Frontend.Avalonia.Services;
 using Xunit;
 
 namespace XGrid.Frontend.Tests;

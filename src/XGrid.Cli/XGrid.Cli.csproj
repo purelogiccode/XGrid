@@ -17,6 +17,7 @@
     <ProjectReference Include="..\XGrid.GpuGl\XGrid.GpuGl.csproj" />
     <ProjectReference Include="..\XGrid.Host\XGrid.Host.csproj" />
     <ProjectReference Include="..\XGrid.Storage\XGrid.Storage.csproj" />
+    <ProjectReference Include="..\XGrid.Testing\XGrid.Testing.csproj" />
     <ProjectReference Include="..\XGrid.Xbe\XGrid.Xbe.csproj" />
     <ProjectReference Include="..\XGrid.XboxFs\XGrid.XboxFs.csproj" />
   </ItemGroup>

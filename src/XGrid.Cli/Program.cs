@@ -97,6 +97,8 @@ internal static class Program
                     return Xbe(args);
                 case "disc":
                     return Disc(args);
+                case "test":
+                    return TestCommand.Run(args);
                 case "update":
                     return Update(args);
                 default:
@@ -3646,6 +3648,9 @@ internal static class Program
         Console.WriteLine("  disc browse <path> [index...] [--json]");
         Console.WriteLine(
             "                   List a directory of an ISO/XISO, CHD, CCI, ZArchive or FATX memory-unit image");
+        Console.WriteLine("  test --out <dir> (--disc <path> | --folder <dir> | --list <file>)... [options]");
+        Console.WriteLine(
+            "                   Run scripted headless render tests and write JSON/HTML reports + core screenshots");
         Console.WriteLine("  update check [--channel stable|beta] [--json] [--download]");
         Console.WriteLine("                   Check the signed release manifest and optionally download it");
         Console.WriteLine("  update download [--manifest <path> --signature <path>] [--rid <rid>] [--json]");

@@ -11,10 +11,11 @@ run, for example `--locale de`, `--locale ja` or `--locale pt-br`.
 
 The release bundle and installer ship two executables: `XGrid.exe` for the
 desktop shell and `XGrid.Cli.exe` for scripted work. The CLI shares the same
-core and version and exposes `boot`, `testrom`, `fatx`, `xdvdfs`, `xbe`,
-`disc title|browse`, `sector`, the Chihiro converters and the diagnostics
-probes. Keep it beside `XGrid.exe`; it is the supported surface for automation,
-media identity checks, benchmarks and headless runs.
+core and version and exposes `test`, `boot`, `testrom`, `fatx`, `xdvdfs`,
+`xbe`, `disc title|browse`, `sector`, the Chihiro converters and the
+diagnostics probes. Keep it beside `XGrid.exe`; it is the supported surface
+for automation, media identity checks, benchmarks, render-test batches and
+headless runs.
 
 ## Quick start
 
@@ -135,6 +136,118 @@ xgrid disc browse "D:\cards\player.bin" --json
 starts a short-lived machine-less media service; no game window or guest boot is
 involved. `xgrid fatx` and `xgrid xdvdfs` remain for low-level filesystem
 inspection.
+
+## Scripted render tests
+
+`XGrid.Cli test` runs one or more games headlessly, captures screenshots
+through the core's own screenshot path and writes per-title and aggregate
+reports. No Avalonia window and no game window are shown; the core keeps its
+offscreen display context and its window hidden, like a `--headless` run.
+
+Test every supported Xbox image under a folder:
+
+```text
+XGrid.Cli.exe test --folder "E:\Microsoft Xbox" --out D:\XGridTests\run
+```
+
+Test explicit images or a path list:
+
+```text
+XGrid.Cli.exe test --disc "D:\Games\Halo.iso" --out D:\XGridTests\halo
+XGrid.Cli.exe test --list games.txt --scenario render-smoke --out D:\XGridTests\run
+```
+
+The built-in `render-smoke` scenario uses OpenGL, 1x scale, nearest filtering
+and no audio, captures at 20 s and 30 s, and retries in a fresh hidden core run
+at 45 s and 60 s when the first captures are not a render. It compares captures
+with a dashboard baseline captured once per output folder (reused while the
+scenario and firmware paths are unchanged). Use `--no-dashboard` to capture
+without dashboard classification, `--no-html` to skip the gallery, and
+`--seconds <n>` to override the per-attempt wall-clock limit.
+
+Core, firmware and storage come from `settings.json` (`--data-dir <dir>`) or
+the usual core lookup, and can be overridden for one batch with `--core`,
+`--bios`, `--mcpx`, `--eeprom` and `--hdd`. Graphics can be overridden with
+`--renderer`, `--scale`, `--filtering`, `--filter`, `--audio` and
+`--audio-device`.
+
+Batch controls:
+
+| Switch | Meaning |
+| --- | --- |
+| `--resume` | Reuse results already in `report.json`; new titles still run. |
+| `--rerun-failed` | With `--resume`, also retry titles that previously failed. |
+| `--fail-fast` | Stop the batch after the first failed title. |
+| `--keep-scratch` | Keep the per-attempt scratch HDD/EEPROM folders. |
+| `--dashboard-distance <0-64>` | Perceptual-hash tolerance when matching the dashboard (default 8). |
+
+Every attempt copies the EEPROM and hard disk into its own scratch folder, so
+tests do not modify the configured storage or leak save data between titles.
+The core's stdout/stderr log is copied beside the title's evidence. Output:
+
+```text
+<out>/
+  report.json                 aggregate report and resolved scenario
+  report.html                 filterable gallery of screenshots and verdicts
+  dashboard/
+    baseline.json             cached dashboard hashes
+    captures/*.png
+  titles/<slug>/
+    attempt-1.log, attempt-2.log
+    captures/<label>.png
+  shader-cache/<slug>/
+```
+
+Each title reports one status:
+
+| Status | Meaning |
+| --- | --- |
+| `rendered` | At least one core-captured frame was non-black, not the boot animation and not the dashboard. |
+| `dashboard` | Captures matched the dashboard baseline: the disc did not launch. |
+| `boot` | Only the Xbox boot animation was captured. |
+| `black` | Captures were black or empty of visible content. |
+| `no-capture` / `timeout` | A capture point was missed or the run hit its limit. |
+| `core-error` / `canceled` | The core failed, did not start, or the batch was interrupted. |
+| `captured` | The scenario set `requireRendered: false`; captures are evidence without a render verdict. |
+
+A render verdict is a smoke test, not a playability rating: a logo, menu or FMV
+counts, and the scenario does not prove gameplay or stability. Exit codes are
+`0` when every tested title passed, `1` when a title failed or the run was
+canceled, and `2` for invalid configuration, firmware or media inputs.
+
+Custom JSON scenarios control renderer, scale, filtering, audio, capture times
+or guest flips, scripted button presses and retry captures:
+
+```json
+{
+  "name": "title-check",
+  "renderer": "OPENGL",
+  "surfaceScale": 1,
+  "filtering": "nearest",
+  "presentationFilter": "nearest",
+  "audio": "none",
+  "maxSeconds": 120,
+  "requireRendered": true,
+  "captures": [
+    { "label": "20s", "atSeconds": 20 },
+    { "label": "menu", "atGuestFrame": 600 }
+  ],
+  "presses": [
+    { "button": "start", "atSeconds": 5, "holdMs": 150, "pad": -1 }
+  ],
+  "retryCaptures": [
+    { "label": "45s", "atSeconds": 45 }
+  ]
+}
+```
+
+`captures` and `presses` need either `atSeconds` or `atGuestFrame`; button
+names match `--press`, combinations use `+` (for example `a+start`), `holdMs`
+is 1 to 2000, and `pad` is `-1` for all four pads or `0` to `3`. Capture
+labels must be unique and filesystem-safe. The batch runs titles sequentially
+so GPU load and timings stay deterministic; pressing Ctrl+C stops the current
+core cleanly and writes the partial report. Classification runs after each
+core exits, so it adds no per-frame work to emulation.
 
 ## Isolated run
 
