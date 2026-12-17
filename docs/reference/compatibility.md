@@ -102,6 +102,11 @@ layout, conversion commands, cabinet settings and troubleshooting.
 - A build without Vulkan hides Vulkan in Settings and coerces a saved Vulkan
   choice to OpenGL.
 - OpenGL is the compatibility default; Vulkan is used when the core build includes it.
+- The core includes the adopted xemu 0.8.141 NV2A fixes: OpenGL/Vulkan logic
+  operations, YB16YA16 textures, degenerate-primitive suppression,
+  vertex-shader context constants, and Vulkan occlusion-query,
+  compute-workgroup and uniform-copy fixes. Vulkan logic operations require the
+  device feature; a host without it keeps the previous blend path.
 - The NULL renderer runs the machine with no picture; use it for diagnostics.
 
 ## Media notes

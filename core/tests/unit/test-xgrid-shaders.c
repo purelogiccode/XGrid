@@ -6,6 +6,7 @@
 
 #include "qemu/osdep.h"
 
+#include "../../hw/xbox/nv2a/pgraph/glsl/geom.h"
 #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.h"
 #include "../../hw/xbox/nv2a/pgraph/glsl/psh.h"
 #include "../../hw/xbox/nv2a/pgraph/texture.h"
@@ -112,6 +113,67 @@ static void test_shadow_depth_component_swizzle(void)
     shader = generate_pixel(&state, true);
     g_assert_nonnull(
         strstr(shader, "t0_depth = vec4(t0_depth.x, 0.0, 1.0, 0.0);"));
+    g_free(shader);
+}
+
+static void test_yb16ya16_texture_encoding(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.tex_encoding[0] = TEX_ENCODING_YB16YA16;
+
+    shader = generate_pixel(&state, false);
+    g_assert_nonnull(strstr(shader, "uint round_half_up(float v)"));
+    g_assert_nonnull(strstr(shader, "vec4 yb16ya16_to_rgba(vec2 ya_yb)"));
+    g_assert_nonnull(strstr(shader, "t0 = yb16ya16_to_rgba(t0.rg);"));
+    g_free(shader);
+
+    init_pixel_state(&state);
+    state.tex_encoding[0] = TEX_ENCODING_YB16YA16;
+    shader = generate_pixel(&state, true);
+    g_assert_nonnull(strstr(shader, "t0 = yb16ya16_to_rgba(t0.rg);"));
+    g_free(shader);
+}
+
+static char *generate_geometry(const GeomState *state)
+{
+    GenGeomGlslOptions opts = {
+        .vulkan = true,
+    };
+    MString *code = pgraph_glsl_gen_geom(state, opts);
+    char *result = g_strdup(mstring_get_str(code));
+
+    mstring_unref(code);
+    return result;
+}
+
+static void test_degenerate_primitive_suppression(void)
+{
+    GeomState state;
+    char *shader;
+
+    memset(&state, 0, sizeof(state));
+    state.primitive_mode = PRIM_TYPE_TRIANGLES;
+    state.polygon_front_mode = POLY_MODE_FILL;
+    state.polygon_back_mode = POLY_MODE_FILL;
+    state.first_vertex_is_provoking = true;
+
+    shader = generate_geometry(&state);
+    g_assert_nonnull(strstr(shader, "bool is_degenerate_triangle("));
+    g_assert_nonnull(strstr(shader, "emit_triangle(v[0], v[1], v[2], pz);"));
+    g_free(shader);
+
+    memset(&state, 0, sizeof(state));
+    state.primitive_mode = PRIM_TYPE_LINES;
+    state.polygon_front_mode = POLY_MODE_FILL;
+    state.polygon_back_mode = POLY_MODE_FILL;
+    state.first_vertex_is_provoking = true;
+
+    shader = generate_geometry(&state);
+    g_assert_nonnull(
+        strstr(shader, "if (v_vtxPos[i0].xy == v_vtxPos[i1].xy)"));
     g_free(shader);
 }
 
@@ -222,5 +284,9 @@ int main(int argc, char **argv)
                     test_texture_component_swizzle_identity);
     g_test_add_func("/xgrid/shaders/texture-swizzle-depth",
                     test_shadow_depth_component_swizzle);
+    g_test_add_func("/xgrid/shaders/texture-yb16ya16",
+                    test_yb16ya16_texture_encoding);
+    g_test_add_func("/xgrid/shaders/degenerate-primitives",
+                    test_degenerate_primitive_suppression);
     return g_test_run();
 }

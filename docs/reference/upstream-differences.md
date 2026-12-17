@@ -17,9 +17,9 @@ described in the guides.
 | Upstream baseline | xemu 0.8.139 in `References2/xemu-0.8.139` |
 | XGrid core | xemu 0.8.139 lineage + XGrid changes in `core/`, now evolving separately |
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
-| Reviewed upstream commit | `04ff7fb4a750496e311498550bfb8ce5f54b7534` (`core/XEMU_REVIEWED_COMMIT`) |
+| Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0155`; 149 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0175`; 169 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 107 |
-| Patch files in the current record | 149 |
+| Patch files in the current record | 169 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -203,7 +203,9 @@ read the current location from the map at the end of this page.
 | `0170-recording-capture-ring.patch` | Move recording onto asynchronous capture leases from the persistent GL/Vulkan rings so the render thread does not allocate or wait per sample; the encode worker waits for the slot and releases it | `ui/xemu.c`, `ui/xemu-present.cc`, `ui/xemu-present.hh`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h`, `ui/xemu-vk-present-stub.c` |
 | `0174-fast-forward-clock-and-speed-overlay.patch` | Keep the virtual clock continuous across every scale change (fixing audio/timer stalls on return to 1×), convert virtual-clock deadlines to host poll timeouts, coalesce speed requests in one path, pace the APU frame loop at the virtual-clock rate while muting host audio and releasing the APU lock across voice-worker dispatch, cycle Space through 4× → 8× → 1×, and draw a core speed badge (`Fast-forward x4`/`x8`, brief `Normal speed (1x)`) | `include/system/cpu-timers.h`, `system/cpus.c`, `util/qemu-timer.c`, `stubs/cpus-virtual-clock.c`, `ui/xemu.c`, `ui/xemu-run.h`, `ui/xemu-overlay.cc`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-speed.c`, `xgrid-core/abi/xgrid-core.c`, `xgrid-core/display/xgrid-speed.h`, `xgrid-core/input/xgrid-input-state.c` |
 
-Later patch records 0056-0174 are kept in the same directory; this table is
+| `0175-xemu-0.8.141-nv2a-updates.patch` | Port the xemu 0.8.141 NV2A updates: OpenGL/Vulkan logic ops, YB16YA16 texture formats with border-color conversion and pixel-shader decoding, degenerate triangle/line suppression, PGRAPH context vertex-shader constant save/restore, Vulkan occlusion queries kept inside the render pass, compute workgroup-size loop fix, uniform-copy fast path and `glslang` 16.7.0 | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/pgraph/gl/constants.h`, `gl/display.c`, `gl/draw.c`, `gl/renderer.h`, `gl/surface.c`, `gl/texture.c`, `glsl/geom.c`, `glsl/psh.c`, `glsl/psh.h`, `pgraph.c`, `pgraph.h`, `rdi.c`, `texture.c`, `vk/constants.h`, `vk/draw.c`, `vk/glsl.h`, `vk/instance.c`, `vk/renderer.h`, `vk/surface-compute.c`, `vk/texture.c`, `subprojects/glslang.wrap`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shaders.c` |
+
+Later patch records 0056-0175 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -555,13 +557,22 @@ because they carry more than one feature.
   release remains required when the temporary texture is deleted.
 - The xemu 0.8.140 Vulkan display-UUID selection is not ported; see the Vulkan
   device selection note above.
+- The xemu 0.8.141 Vulkan logic-op feature is enabled only when the device
+  supports it, matching XGrid's optional `geometryShader` handling for
+  MoltenVK. A device without logic ops keeps the previous blend pipeline
+  instead of failing device creation.
+- The xemu 0.8.141 FreeBSD build support, CI workflow updates, cross-toolchain
+  Dockerfile changes and the FreeBSD-only `dsp56300` source-build fallback are
+  not ported: XGrid targets Windows, Linux and macOS, keeps its own CI, and
+  pins verified `dsp56300` 1.0.0 release archives.
 - The XBE, XDVDFS and FATX readers and the upstream snapshot format are
   unchanged.
 - The standalone `XGridCore.exe` still exists and still uses the upstream UI. The
   XGrid shell launches it as a separate process; it does not reimplement the
   Xbox.
-- Game compatibility is inherited from xemu 0.8.139, plus the media drivers and
-  Chihiro support documented in [Compatibility](compatibility.md).
+- Game compatibility is inherited from xemu 0.8.139, plus the media drivers,
+  Chihiro support and the selected upstream fixes through xemu 0.8.141
+  documented in [Compatibility](compatibility.md).
 
 ## Rebuilding and checking the comparison
 

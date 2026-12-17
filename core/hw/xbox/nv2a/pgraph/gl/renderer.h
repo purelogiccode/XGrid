@@ -179,6 +179,8 @@ typedef struct PGRAPHGLDrawState {
     GLenum blend_dfactor;
     GLenum blend_equation;
     GLfloat blend_color[4];
+    bool color_logic_op;
+    GLenum logic_op;
 
     bool cull_face;
     GLenum cull_mode;

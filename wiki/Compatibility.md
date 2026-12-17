@@ -46,6 +46,11 @@ Known platform limits:
   0.8.140; they are upstream limitations, not XGrid regressions. Pro Fishing
   Challenge is black in XGrid after the DSP crash fix, but crashes upstream at
   the same DSP instruction.
+- The core includes the adopted xemu 0.8.141 NV2A fixes: OpenGL/Vulkan logic
+  operations, YB16YA16 textures, degenerate-primitive suppression,
+  vertex-shader context constants, and Vulkan occlusion-query,
+  compute-workgroup and uniform-copy fixes. Vulkan logic operations require the
+  device feature; a host without it keeps the previous blend path.
 - No firmware, HDD image or game data is distributed with XGrid.
 
 See [Troubleshooting](Troubleshooting) and

@@ -183,6 +183,7 @@ static void draw_state_capability(PGRAPHGLDrawState *s, GLenum cap,
     bool *cached;
     switch (cap) {
     case GL_BLEND: cached = &s->blend; break;
+    case GL_COLOR_LOGIC_OP: cached = &s->color_logic_op; break;
     case GL_CULL_FACE: cached = &s->cull_face; break;
     case GL_DEPTH_TEST: cached = &s->depth_test; break;
     case GL_STENCIL_TEST: cached = &s->stencil_test; break;
@@ -231,6 +232,14 @@ static void draw_state_blend_color(PGRAPHGLDrawState *s, const GLfloat color[4])
         s->blend_color[3] != color[3]) {
         glBlendColor(color[0], color[1], color[2], color[3]);
         memcpy(s->blend_color, color, sizeof(s->blend_color));
+    }
+}
+
+static void draw_state_logic_op(PGRAPHGLDrawState *s, GLenum op)
+{
+    if (!s->valid || s->logic_op != op) {
+        glLogicOp(op);
+        s->logic_op = op;
     }
 }
 
@@ -427,6 +436,13 @@ void pgraph_gl_draw_begin(NV2AState *d)
             GLfloat gl_blend_color[4];
             pgraph_argb_pack32_to_rgba_float(blend_color, gl_blend_color);
             draw_state_blend_color(s, gl_blend_color);
+        }
+        bool logicop_enabled = !!(blend & NV_PGRAPH_BLEND_LOGICOP_ENABLE);
+        draw_state_capability(s, GL_COLOR_LOGIC_OP, logicop_enabled);
+        if (logicop_enabled) {
+            uint32_t logic_op = GET_MASK(blend, NV_PGRAPH_BLEND_LOGICOP);
+            assert(logic_op < ARRAY_SIZE(pgraph_blend_logicop_gl_map));
+            draw_state_logic_op(s, pgraph_blend_logicop_gl_map[logic_op]);
         }
     }
 

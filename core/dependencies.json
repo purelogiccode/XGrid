@@ -77,7 +77,7 @@
       "id": "glslang",
       "kind": "wrap-git",
       "track": "commits",
-      "pin": "e1b562a8bed273a02f30b59b66a5d499793cede5",
+      "pin": "d1af4663be4afac702c852479b233a93272165b9",
       "upstream": "https://github.com/KhronosGroup/glslang",
       "license": "BSD-3-Clause",
       "location": "core/subprojects/glslang.wrap",

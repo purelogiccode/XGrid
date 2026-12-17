@@ -74,12 +74,12 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Compatibility | 1057-title render gallery: **1031 render / 26 not render**, 0 pending, 6,303 proof images including 4,093 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the direct-launch re-tests are recorded, and the curated playability matrix is **deferred** by product decision (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
 
-The core is **xemu 0.8.139** (`aa54c34c`, October 2026). Upstream **v0.8.140**
-is available (`04ff7fb4a750`). The 0.8.140 source review is complete, SDL3 is on
-3.4.22, dsp56300 is on 1.0.0 and libchdr carries miniz 3.1.2/zstd 1.6.0; the
-remaining upstream work is the diff-driven assimilation of useful 0.8.140
-changes tracked in §3.9. The render gallery is the regression suite for that
-review.
+The core is **xemu 0.8.139** (`aa54c34c`, October 2026). The xemu 0.8.140 and
+0.8.141 reviews are complete; the tracked tree has selectively assimilated the
+useful upstream changes through 0.8.141 (`9896f073e739`) in patch `0175`,
+SDL3 is on 3.4.22, `glslang` is on 16.7.0, dsp56300 is on 1.0.0 and libchdr
+carries miniz 3.1.2/zstd 1.6.0. The render gallery is the regression suite for
+those reviews.
 
 ## 1. Shipped
 
@@ -697,18 +697,27 @@ surface-texture release change are intentionally not ported: XGrid's Vulkan
 path is GL-free and its framebuffer mailbox claims the surface before
 acquisition. `docs/reference/upstream-differences.md` records both decisions.
 
-The remaining upstream work is the diff-driven assimilation of any useful
-0.8.140 change; do not replay the historical patch files, they are records, not
-a script.
+The 0.8.141 review (`9896f073e739`) is ported as patch `0175`: OpenGL and
+Vulkan logic operations, YB16YA16 textures (format tables, border colors and
+pixel-shader decoding), degenerate triangle/line suppression, PGRAPH context
+vertex-shader constant save/restore, Vulkan occlusion queries kept inside the
+render pass, the compute workgroup-size infinite-loop fix, the uniform-copy
+fast path and the `glslang` 16.7.0 fallback pin. The Vulkan `logicOp` device
+feature is optional so MoltenVK without logic operations still initializes; it
+keeps the previous blend path there. The upstream FreeBSD build support, CI
+workflow updates, cross-toolchain Dockerfile changes and FreeBSD-only
+`dsp56300` source-build fallback are intentionally skipped because XGrid
+targets Windows, Linux and macOS and pins verified 1.0.0 release archives.
+SDL3 was already on the 0.8.141 3.4.22 pin. Tests cover the new YB16YA16 shader
+decoding and degenerate-primitive geometry shader output.
 
-**Next step.** The SDL3 fallback wrap is on 3.4.22. The lineage markers stay at
-0.8.139 and XGrid does not rebase onto an upstream release: the reviewed commit
-is 0.8.140, and useful changes arrive as patches. dsp56300 1.0.0 and libchdr
-miniz 3.1.2/zstd 1.6.0 were adopted after the dedicated dependency pass: the
-1.0.0 archive is ABI-additive, the native suite and JIT runs pass, and a
-zstd-compressed CHD plus a retail CHD boot cleanly. Upstream xemu still pins
-dsp56300 0.1.3; XGrid carries the newer library deliberately. Evaluate any future
-dsp56300 or libchdr update the same way.
+Do not replay the historical patch files; they are records, not a script.
+
+**Next step.** The lineage markers stay at 0.8.139 and XGrid does not rebase
+onto an upstream release: the reviewed commit is 0.8.141, and useful changes
+arrive as patches. dsp56300 1.0.0 and libchdr miniz 3.1.2/zstd 1.6.0 remain
+adopted from the earlier dependency pass; evaluate any future dsp56300 or
+libchdr update the same way.
 
 **Acceptance.** The upstream report is green, the provenance check reports no
 unrecorded edit, the native suite passes against the new headers, the reviewed
