@@ -711,6 +711,25 @@ targets Windows, Linux and macOS and pins verified 1.0.0 release archives.
 SDL3 was already on the 0.8.141 3.4.22 pin. Tests cover the new YB16YA16 shader
 decoding and degenerate-primitive geometry shader output.
 
+The 0.8.141 gate is complete. The native suite passes (21 unit and 8 Xbox tests),
+Linux ASan+UBSan and scoped TSan pass, the provenance and dependency reports are
+green, and the managed build, tests and format verification pass. The gate also
+fixed an uninitialized frame-mailbox `bool` read (`e958c965`) and a Linux
+headless X11 focus crash (`2a9b8f02`). The recorded win-x64 OpenGL benchmark
+stayed within its limits: 1% low 16 -> 14 fps (-12.5%, limit -15%), p50 31.26 ->
+24.46 ms and p99 61.12 -> 69.86 ms (+14.29%, limit +15%).
+
+The full 1057-title render gallery was rerun across linuxgpu and PAOLA-NOTEBOOK
+with the 0.8.141 core and compared with the published 1031 render / 26 not render
+baseline. Raw host runs differed on 12 titles; reference-Windows rechecks with
+`XGrid.Cli test` resolved all 12 as host or environment timing differences. The
+seven apparent Linux fixes were slow-boot captures of the green boot logo, and
+were dashboard or black on the reference host. Playboy - The Mansion, Brute
+Force and Top Gear - RPM Tuning rendered on the reference host, and Midway
+Arcade Treasures 3 rendered on Windows. Star Wars - The Clone Wars + Tetris
+Worlds matched the baseline with the recorded Complex_4627Debug.bin BIOS. Final
+diff: **1057 unchanged, 0 fixes, 0 code regressions**.
+
 Do not replay the historical patch files; they are records, not a script.
 
 **Next step.** The lineage markers stay at 0.8.139 and XGrid does not rebase
@@ -721,10 +740,10 @@ libchdr update the same way.
 
 **Acceptance.** The upstream report is green, the provenance check reports no
 unrecorded edit, the native suite passes against the new headers, the reviewed
-commit is current, and the 1057-title gallery has no code regression (952
-unchanged, 2 fixes, 0 regressions); the one apparent baseline change was the
-BIOS-dependent Star Wars - The Clone Wars + Tetris Worlds, resolved with the
-4627 debug BIOS.
+commit is current, and the 1057-title gallery has no code regression (1057
+unchanged, 0 fixes, 0 code regressions against the 1031 render / 26 not render
+baseline, after reference-host rechecks of the host-only timing differences and
+the BIOS-dependent Star Wars - The Clone Wars + Tetris Worlds).
 
 ## 4. Product roadmap
 
@@ -1440,10 +1459,11 @@ one logical change with tests, docs and provenance.
 29. [x] Fix the two core crashes (Hitman 2 texture bounds, 0156; Pro Fishing
     DSP instructions, 0157) and classify the 7 black titles: all are also black
     in upstream xemu 0.8.140, so they are upstream limitations (§4.2).
-30. [~] Review the xemu 0.8.140 diff, assimilate the useful changes and refresh
-    dsp56300 and libchdr; SDL3 is on 3.4.22, dsp56300 1.0.0 and libchdr miniz
-    3.1.2/zstd 1.6.0 are adopted, and the 0.8.140 source review is done. Run the
-    full gallery before and after (§3.9).
+30. [x] Review the xemu 0.8.140/0.8.141 diffs, assimilate the useful changes
+    and refresh dsp56300 and libchdr; SDL3 is on 3.4.22, dsp56300 1.0.0 and
+    libchdr miniz 3.1.2/zstd 1.6.0 are adopted, and the 0.8.141 source review
+    and full gallery gate are complete (1057 unchanged, 0 code regressions,
+    §3.9).
 31. [ ] Publish the release-to-release gallery diff and the curated playability
     matrix (§4.2). **Deferred by product decision** (2026-12-12).
 32. [x] Extend the ARM64 and macOS columns to all ten titles and verify the
