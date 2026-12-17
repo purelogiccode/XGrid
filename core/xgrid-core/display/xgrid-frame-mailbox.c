@@ -12,7 +12,7 @@
 
 void xgrid_frame_mailbox_init(XGridFrameMailbox *mailbox)
 {
-    if (mailbox == NULL || mailbox->initialized) {
+    if (mailbox == NULL) {
         return;
     }
 

@@ -171,6 +171,20 @@ static void test_mailboxes_are_independent(void)
     xgrid_frame_mailbox_destroy(&second);
 }
 
+static void test_init_over_uninitialized_storage(void)
+{
+    XGridFrameMailbox mailbox;
+
+    /* Callers may hand init raw storage; it must not read the old flags. */
+    memset(&mailbox, 0xA5, sizeof(mailbox));
+    xgrid_frame_mailbox_init(&mailbox);
+
+    g_assert_false(xgrid_frame_mailbox_in_use(&mailbox));
+    g_assert_true(xgrid_frame_mailbox_begin_publish(&mailbox));
+    xgrid_frame_mailbox_abort_publish(&mailbox);
+    xgrid_frame_mailbox_destroy(&mailbox);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -186,6 +200,8 @@ int main(int argc, char **argv)
                     test_discard_keeps_acquired_frame);
     g_test_add_func("/xgrid/mailbox/independent",
                     test_mailboxes_are_independent);
+    g_test_add_func("/xgrid/mailbox/init-uninitialized",
+                    test_init_over_uninitialized_storage);
 
     return g_test_run();
 }
