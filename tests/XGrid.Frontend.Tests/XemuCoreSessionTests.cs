@@ -1,4 +1,5 @@
 using System;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Services;
 using Xunit;
 
@@ -10,6 +11,17 @@ namespace XGrid.Frontend.Tests;
 /// </summary>
 public sealed class XemuCoreSessionTests
 {
+    [Fact]
+    public void ShouldFocusGameWindow_IsFalseForTheCountersOnlySink()
+    {
+        var launch = new XemuLaunchSettings
+        {
+            DisplaySinkCountersOnly = true,
+        };
+
+        Assert.False(XemuCoreSession.ShouldFocusGameWindow(launch));
+    }
+
     [Fact]
     public void DescribeFault_UsesTheLastNonEmptyCoreLogLine()
     {

@@ -281,6 +281,19 @@ public sealed class XemuCoreSession : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Returns whether a launch owns a game window the shell should try to
+    /// focus. The counters-only display sink is headless and has no visible
+    /// core window.
+    /// </summary>
+    /// <param name="launch">Validated launch settings.</param>
+    /// <returns>True when the shell should focus the core window.</returns>
+    internal static bool ShouldFocusGameWindow(XemuLaunchSettings launch)
+    {
+        ArgumentNullException.ThrowIfNull(launch);
+        return !launch.DisplaySinkCountersOnly && XemuHostWindow.IsSupported;
+    }
+
     /// <summary>Starts the core and its separate top-level game window.</summary>
     /// <param name="launch">Validated launch settings.</param>
     public void Start(XemuLaunchSettings launch)
@@ -293,7 +306,9 @@ public sealed class XemuCoreSession : IDisposable
         }
 
         _gameWindowReported = false;
-        _gameWindowFocused = false;
+        // A counters-only (headless) run has no game window to focus; on X11
+        // an XSetInputFocus against the hidden core window is a fatal BadMatch.
+        _gameWindowFocused = !ShouldFocusGameWindow(launch);
         _gameWindowFocusDeadline = 0;
         _coreEventSequence = 0;
 
