@@ -39,6 +39,37 @@ extern "C" {
 /** Playback state: the last sample is held until playback is stopped. */
 #define XGRID_CORE_INPUT_PLAY_FINISHED 2
 
+/** Live input-recording/replay status returned by INPUT INFO. */
+typedef struct XGridCoreInputInfo {
+    uint32_t play_state;
+    uint32_t record_active;
+    uint64_t play_elapsed_ns;
+    uint64_t play_frame;
+    uint64_t play_offset_ns;
+    uint64_t record_entries;
+} XGridCoreInputInfo;
+
+#if defined(__cplusplus)
+static_assert(sizeof(XGridCoreInputInfo) == 40, "XGridCoreInputInfo layout");
+#else
+_Static_assert(sizeof(XGridCoreInputInfo) == 40, "XGridCoreInputInfo layout");
+#endif
+
+/** Hash of one presented core frame; returned by FRAME HASH. */
+typedef struct XGridCoreFrameHash {
+    uint64_t frame_count;
+    uint32_t hash;
+    uint32_t width;
+    uint32_t height;
+    uint32_t reserved;
+} XGridCoreFrameHash;
+
+#if defined(__cplusplus)
+static_assert(sizeof(XGridCoreFrameHash) == 24, "XGridCoreFrameHash layout");
+#else
+_Static_assert(sizeof(XGridCoreFrameHash) == 24, "XGridCoreFrameHash layout");
+#endif
+
 /*
  * Statistics snapshot.
  *

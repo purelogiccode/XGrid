@@ -110,6 +110,7 @@ dump; the dump stays local.
 | Resume did not run | Start from Power, not the Library; check Activity. |
 | Input replay does not match | Load the save state that was current when recording started. |
 | Input file rejected | The `.xgin` is damaged or from a newer format; check Activity. |
+| Replay refused | The version 2 recording was written by another core build, belongs to another title, or the loaded state's RAM hash does not match. | Use the matching core, title and bound save state; TAS studio loads it automatically. |
 
 ## Chihiro
 

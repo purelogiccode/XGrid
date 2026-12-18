@@ -20,6 +20,7 @@ static void clear_environment(void)
     g_unsetenv("XGRID_FRAME_SKIP");
     g_unsetenv("XGRID_FPS_OVERLAY");
     g_unsetenv("XGRID_DIAGNOSTIC_OVERLAY");
+    g_unsetenv("XGRID_INPUT_OVERLAY");
 }
 
 static void reset_settings(void)
@@ -62,6 +63,9 @@ static void test_defaults(void)
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_MARGIN, &source), ==,
         12);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_INPUT_OVERLAY, &source), ==,
+        0);
 }
 
 static void test_precedence(void)
@@ -212,6 +216,10 @@ static void test_parse_assignment(void)
     g_assert_true(
         xgrid_setting_parse("present.sink-mode=on", &key, &value));
     g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_SINK_MODE);
+    g_assert_cmpint(value, ==, 1);
+    g_assert_true(
+        xgrid_setting_parse("present.input-overlay=on", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_INPUT_OVERLAY);
     g_assert_cmpint(value, ==, 1);
 
     g_assert_true(

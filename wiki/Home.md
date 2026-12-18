@@ -24,7 +24,7 @@ display/input plumbing, screenshots and packaging.
 | [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
 | [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
 | [Video recording](Recording) | F9 MP4 recording (AVI fallback) and the recordings folder. |
-| [Input recording and replay](Input-Recording) | `.xgin` pad capture and virtual-time replay over a save state. |
+| [Input recording and replay](Input-Recording) | `.xgin` pad capture, TAS studio timeline/rerecording and deterministic frame-aligned replay over a save state. |
 | [Input](Input) | Keyboard defaults, controller players 1-4, dead zones and shell-pad rumble. |
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
 | [Save states](Save-States) | Four per-title slots, previews, F6/F7, boot-with-state and automatic resume. |

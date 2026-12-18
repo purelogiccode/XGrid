@@ -37,7 +37,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
   parsing, the one-thread media worker and the probe cache.
 - `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, the headless `XGDS` frame sink and the asynchronous capture-lease contract.
-- `core/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and virtual-time replayer.
+- `core/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and frame-aligned replayer.
 - `core/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `core/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
 - `core/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,

@@ -219,12 +219,28 @@ sink. The shell's `IHostPadReader` is the matching host-side interface for
 XInput and SDL.
 
 When input recording is enabled, the core samples the four records it reads and
-writes a changed sample with a QEMU virtual-time offset and guest frame number.
-Replay sits in front of the live section and returns recorded samples at the
-same virtual times, so the guest sees the same pad history after a save-state
-load. The `INPUT` command selects start/stop and reports state/error; the shell
-never receives or rewrites the input stream. See
+writes a changed sample with a guest frame number and a QEMU virtual-time offset
+for display. Version 2 recordings also store the core build, title ID, guest RAM
+hash at record start, and the end frame/offset; the core refuses replay from
+another core build, a different title or a machine state whose RAM hash does not
+match. Replay sits in front of the live section and returns recorded samples at
+the same guest frames, so the guest sees the same pad history after a save-state
+load. `INPUT INFO`, `INPUT PLAY UNTIL` (replay to a guest frame and pause) and
+`INPUT RERECORD START` (replay a prefix in guest frames then record live tail
+input) support the shell's TAS studio timeline, rerecord loop and deterministic
+scrub/verification.
+The shell never receives or rewrites the input stream. See
 [Input recording and replay](../guides/input-recording.md).
+
+The TAS studio page edits the timeline in the shell: markers, frame counts and
+four input lanes are drawn from recording metadata, never from a frame. The
+shell-owned input display panel is page chrome; the optional overlay over the
+picture is a core-drawn overlay selected with `DISPLAY INPUT-OVERLAY`.
+Determinism checks compare the core's guest RAM hash (`MEMORY HASH`) with a
+core-side frame hash (`FRAME HASH`): the core hashes its own rendered frame and
+returns only a 32-bit hash and geometry. The matching save state for a TAS
+recording is captured and loaded through the existing save-state commands and
+stored by name in the recording sidecar.
 
 ## Core statistics
 

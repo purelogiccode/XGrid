@@ -8,9 +8,81 @@
  * in xgrid-input-state.c; this file adds the recorder/replayer layer.
  */
 
+#include "qemu/osdep.h"
+#include "qemu/atomic.h"
+
 #include "xgrid-input.h"
 #include "xgrid-input-record.h"
 #include "xgrid-input-state.h"
+
+static uint32_t g_display_seq[XGRID_INPUT_PADS];
+static uint32_t g_display_values[XGRID_INPUT_PADS][7];
+static int g_display_source;
+
+static void input_display_update(int pad, uint32_t buttons, int32_t lx,
+                                 int32_t ly, int32_t rx, int32_t ry,
+                                 int32_t lt, int32_t rt, int source)
+{
+    uint32_t sequence = qatomic_read(&g_display_seq[pad]);
+
+    qatomic_set(&g_display_seq[pad], sequence + 1);
+    qatomic_set(&g_display_values[pad][0], buttons);
+    qatomic_set(&g_display_values[pad][1], (uint32_t)lx);
+    qatomic_set(&g_display_values[pad][2], (uint32_t)ly);
+    qatomic_set(&g_display_values[pad][3], (uint32_t)rx);
+    qatomic_set(&g_display_values[pad][4], (uint32_t)ry);
+    qatomic_set(&g_display_values[pad][5], (uint32_t)lt);
+    qatomic_set(&g_display_values[pad][6], (uint32_t)rt);
+    qatomic_set(&g_display_source, source);
+    qatomic_set(&g_display_seq[pad], sequence + 2);
+}
+
+void xgrid_input_display_pad(int pad, XGridInputDisplayPad *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    out->valid = false;
+    out->buttons = 0;
+    out->lx = 0;
+    out->ly = 0;
+    out->rx = 0;
+    out->ry = 0;
+    out->lt = 0;
+    out->rt = 0;
+    if (pad < 0 || pad >= XGRID_INPUT_PADS) {
+        return;
+    }
+
+    for (int attempt = 0; attempt < 4; attempt++) {
+        uint32_t before = qatomic_read(&g_display_seq[pad]);
+        uint32_t values[7];
+
+        if ((before & 1u) != 0) {
+            continue;
+        }
+        for (int index = 0; index < 7; index++) {
+            values[index] = qatomic_read(&g_display_values[pad][index]);
+        }
+        uint32_t after = qatomic_read(&g_display_seq[pad]);
+        if (before == after) {
+            out->valid = true;
+            out->buttons = values[0];
+            out->lx = (int32_t)values[1];
+            out->ly = (int32_t)values[2];
+            out->rx = (int32_t)values[3];
+            out->ry = (int32_t)values[4];
+            out->lt = (int32_t)values[5];
+            out->rt = (int32_t)values[6];
+            return;
+        }
+    }
+}
+
+int xgrid_input_display_source(void)
+{
+    return qatomic_read(&g_display_source);
+}
 
 void xgrid_input_set_sink(const char *name)
 {
@@ -31,7 +103,16 @@ bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
         return false;
     }
 
+    xgrid_input_rerecord_tick();
     if (xgrid_input_play_read(pad, buttons, lx, ly, rx, ry, lt, rt)) {
+        input_display_update(pad,
+                             buttons != NULL ? *buttons : 0,
+                             lx != NULL ? *lx : 0,
+                             ly != NULL ? *ly : 0,
+                             rx != NULL ? *rx : 0,
+                             ry != NULL ? *ry : 0,
+                             lt != NULL ? *lt : 0,
+                             rt != NULL ? *rt : 0, 1);
         return true;
     }
 
@@ -67,6 +148,10 @@ bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
         *rt = (int32_t)values[6];
     }
 
+    input_display_update(pad, values[0], (int32_t)values[1],
+                         (int32_t)values[2], (int32_t)values[3],
+                         (int32_t)values[4], (int32_t)values[5],
+                         (int32_t)values[6], 0);
     xgrid_input_record_observe(pad, values[0], (int32_t)values[1],
                                (int32_t)values[2], (int32_t)values[3],
                                (int32_t)values[4], (int32_t)values[5],

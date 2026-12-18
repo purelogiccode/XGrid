@@ -121,6 +121,21 @@ typedef enum XGridCommandId {
     XGRID_CMD_INPUT_PLAY_STATE = 85,
     /** Returns the last input recording/replay error in the result text. */
     XGRID_CMD_INPUT_ERROR = 86,
+    /** Returns XGridCoreInputInfo in the result data. */
+    XGRID_CMD_INPUT_INFO = 87,
+    /**
+     * text: base64 "playback path\nrecording path"; args: replay-until
+     * relative guest frame, high word then low word. Replays the old
+     * recording for that many frames and then records live input to the new
+     * path.
+     */
+    XGRID_CMD_INPUT_RERECORD_START = 88,
+    /**
+     * text: base64 path; args: stop relative guest frame, high word then low
+     * word. Replays the recording and pauses the machine when that frame is
+     * reached.
+     */
+    XGRID_CMD_INPUT_PLAY_UNTIL = 89,
     /** Returns the guest RAM size in the result value. */
     XGRID_CMD_MEMORY_SIZE = 90,
     /** args: address, size; returns the bytes in the result data. */
@@ -129,6 +144,8 @@ typedef enum XGridCommandId {
     XGRID_CMD_MEMORY_WRITE = 92,
     /** args: address, size; returns the FNV hash in the result value. */
     XGRID_CMD_MEMORY_HASH = 93,
+    /** Returns XGridCoreFrameHash for the next presented core frame. */
+    XGRID_CMD_FRAME_HASH = 94,
     /** args[0]: presentation filter id. */
     XGRID_CMD_PRESENT_FILTER = 100,
     /** args[0]: frame-rate limit, 0 is unlimited. */
@@ -148,6 +165,8 @@ typedef enum XGridCommandId {
      * overlay option live. CONFIG SET accepts the same keys for bulk use.
      */
     XGRID_CMD_PRESENT_OVERLAY = 107,
+    /** args[0]: non-zero to draw the core-side input display overlay. */
+    XGRID_CMD_PRESENT_INPUT_OVERLAY = 108,
     /**
      * args[0]: 0 returns the active host backend name, 1 selects a backend
      * (text), 2 selects a device (text), 3 reopens the output endpoint.

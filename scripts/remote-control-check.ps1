@@ -260,6 +260,12 @@ try {
     if (-not $inputState.Ok -or $inputState.Payload -ne '1') {
         throw "INPUT RECORD STATE was $($inputState.Payload)"
     }
+    $inputInfo = Send 'INPUT INFO'
+    if (-not $inputInfo.Ok) { throw "INPUT INFO failed: $($inputInfo.Payload)" }
+    $inputInfoBytes = [Convert]::FromBase64String($inputInfo.Payload)
+    if ($inputInfoBytes.Length -lt 40) {
+        throw "INPUT INFO returned $($inputInfoBytes.Length) bytes"
+    }
     if (-not (Send 'INPUT RECORD STOP').Ok) { throw 'INPUT RECORD STOP failed' }
     if (-not (Test-Path $inputPath)) { throw 'the core did not write the input recording' }
 
@@ -339,6 +345,7 @@ try {
             'DISPLAY FPS 60',
             'DISPLAY OVERLAY 1',
             'DISPLAY DIAGNOSTIC 0',
+            'DISPLAY INPUT-OVERLAY 1',
             'DISPLAY OVERLAY-POSITION 3',
             'DISPLAY OVERLAY-SCALE 2',
             'DISPLAY OVERLAY-OPACITY 80',

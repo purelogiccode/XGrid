@@ -36,6 +36,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** Number of pads the shell publishes, one per Xbox port. */
 #define XGRID_INPUT_PADS 4
 
@@ -71,6 +75,24 @@ void xgrid_input_set_sink(const char *name);
 bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
                       int32_t *rx, int32_t *ry, int32_t *lt, int32_t *rt);
 
+/** One pad snapshot for the core-drawn input display overlay. */
+typedef struct XGridInputDisplayPad {
+    bool valid;
+    uint32_t buttons;
+    int32_t lx;
+    int32_t ly;
+    int32_t rx;
+    int32_t ry;
+    int32_t lt;
+    int32_t rt;
+} XGridInputDisplayPad;
+
+/** Reads the last pad state returned to the guest for the input display. */
+void xgrid_input_display_pad(int pad, XGridInputDisplayPad *out);
+
+/** Returns 1 while the input display is showing replay samples, 0 for live. */
+int xgrid_input_display_source(void);
+
 /**
  * Publishes the core's current speed multiplier to the shell.
  *
@@ -87,5 +109,9 @@ void xgrid_input_set_speed(int multiplier);
  * @return True when the shell's section accepted the update.
  */
 bool xgrid_input_write_rumble(int pad, uint16_t left, uint16_t right);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* XGRID_INPUT_H */

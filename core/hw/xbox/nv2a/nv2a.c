@@ -404,21 +404,37 @@ static void nv2a_reset_hold(Object *obj, ResetType type)
     nv2a_reset(s);
 }
 
-// Note: This is handled as a VM state change and not as a `pre_save` callback
-// because we want to halt the FIFO before any VM state is saved/restored to
-// avoid corruption.
+/*
+ * Halt the FIFO and drain pending pgraph work before writing the VM state.
+ * The FIFO and PGRAPH locks stay held across the device serialization and
+ * nv2a_post_save() releases them.
+ */
+static void nv2a_save_enter(NV2AState *d)
+{
+    if (d->pfifo.save_locked) {
+        return;
+    }
+
+    nv2a_lock_fifo(d);
+    qatomic_set(&d->pfifo.halt, true);
+    pgraph_pre_savevm_trigger(d);
+    nv2a_unlock_fifo(d);
+    bql_unlock();
+    pgraph_pre_savevm_wait(d);
+    bql_lock();
+    nv2a_lock_fifo(d);
+    d->pfifo.save_locked = true;
+}
+
+// Note: This is handled as a VM state change and not only as a `pre_save`
+// callback because we want to halt the FIFO before any VM state is saved or
+// restored to avoid corruption. A snapshot taken while the VM is paused never
+// leaves the running state, so nv2a_pre_save() also arms the same guard.
 static void nv2a_vm_state_change(void *opaque, bool running, RunState state)
 {
     NV2AState *d = opaque;
     if (state == RUN_STATE_SAVE_VM) {
-        nv2a_lock_fifo(d);
-        qatomic_set(&d->pfifo.halt, true);
-        pgraph_pre_savevm_trigger(d);
-        nv2a_unlock_fifo(d);
-        bql_unlock();
-        pgraph_pre_savevm_wait(d);
-        bql_lock();
-        nv2a_lock_fifo(d);
+        nv2a_save_enter(d);
     } else if (state == RUN_STATE_RESTORE_VM) {
         nv2a_lock_fifo(d);
         qatomic_set(&d->pfifo.halt, true);
@@ -437,10 +453,22 @@ static void nv2a_vm_state_change(void *opaque, bool running, RunState state)
     }
 }
 
+static int nv2a_pre_save(void *opaque)
+{
+    NV2AState *d = opaque;
+
+    nv2a_save_enter(d);
+    return 0;
+}
+
 static int nv2a_post_save(void *opaque)
 {
     NV2AState *d = opaque;
-    nv2a_unlock_fifo(d);
+
+    if (d->pfifo.save_locked) {
+        d->pfifo.save_locked = false;
+        nv2a_unlock_fifo(d);
+    }
     return 0;
 }
 
@@ -483,6 +511,7 @@ static const VMStateDescription vmstate_nv2a = {
     .name = "nv2a",
     .version_id = 5,
     .minimum_version_id = 1,
+    .pre_save = nv2a_pre_save,
     .post_save = nv2a_post_save,
     .post_load = nv2a_post_load,
     .pre_load = nv2a_pre_load,

@@ -8,8 +8,10 @@
  * header and top-down BGRA frame, so the shell reads either one the same way.
  */
 
-#include "xgrid-display.h"
+#include "qemu/osdep.h"
+#include "qemu/thread.h"
 
+#include "xgrid-display.h"
 #include "../context/xgrid-context.h"
 #include "../settings/xgrid-settings.h"
 
@@ -54,6 +56,19 @@ struct XGridDisplay {
     atomic_uint readback_us;
     atomic_uint encode_us;
 
+    /* One outstanding core-frame hash request for the render thread. */
+    QemuMutex frame_hash_mutex;
+    QemuCond frame_hash_cond;
+    bool frame_hash_lock_ready;
+    bool frame_hash_pending;
+    bool frame_hash_success;
+    uint64_t frame_hash_generation;
+    uint64_t frame_hash_result_frame;
+    uint32_t frame_hash_hash;
+    uint32_t frame_hash_width;
+    uint32_t frame_hash_height;
+    atomic_bool frame_hash_requested;
+
 #ifdef _WIN32
     HANDLE mapping;
 #else
@@ -79,6 +94,10 @@ XGridDisplay *xgrid_display_create(void)
     atomic_init(&display->capture_us, 0);
     atomic_init(&display->readback_us, 0);
     atomic_init(&display->encode_us, 0);
+    atomic_init(&display->frame_hash_requested, false);
+    qemu_mutex_init(&display->frame_hash_mutex);
+    qemu_cond_init(&display->frame_hash_cond);
+    display->frame_hash_lock_ready = true;
 #ifndef _WIN32
     display->fd = -1;
 #endif
@@ -93,6 +112,10 @@ void xgrid_display_destroy(XGridDisplay *display)
     }
 
     platform_release_section(display, true);
+    if (display->frame_hash_lock_ready) {
+        qemu_cond_destroy(&display->frame_hash_cond);
+        qemu_mutex_destroy(&display->frame_hash_mutex);
+    }
     if (g_process_display == display) {
         g_process_display = NULL;
     }
@@ -153,6 +176,125 @@ bool xgrid_present_diagnostic_overlay(void)
 {
     return xgrid_setting_get(XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY, NULL) !=
            0;
+}
+
+void xgrid_present_set_input_overlay(bool enabled)
+{
+    xgrid_present_setting(XGRID_SETTING_PRESENT_INPUT_OVERLAY, enabled ? 1 : 0);
+}
+
+bool xgrid_present_input_overlay(void)
+{
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_INPUT_OVERLAY, NULL) != 0;
+}
+
+bool xgrid_display_frame_hash_pending(uint64_t *generation)
+{
+    XGridDisplay *display = display_current();
+    bool pending;
+
+    if (display == NULL ||
+        !atomic_load_explicit(&display->frame_hash_requested,
+                              memory_order_acquire)) {
+        return false;
+    }
+
+    qemu_mutex_lock(&display->frame_hash_mutex);
+    pending = display->frame_hash_pending;
+    if (pending && generation != NULL) {
+        *generation = display->frame_hash_generation;
+    }
+    qemu_mutex_unlock(&display->frame_hash_mutex);
+    return pending;
+}
+
+void xgrid_display_report_frame_hash(uint32_t hash, uint64_t frame_count,
+                                     uint32_t width, uint32_t height,
+                                     uint64_t generation)
+{
+    XGridDisplay *display = display_current();
+
+    if (display == NULL) {
+        return;
+    }
+
+    qemu_mutex_lock(&display->frame_hash_mutex);
+    if (display->frame_hash_pending &&
+        display->frame_hash_generation == generation) {
+        display->frame_hash_success = width > 0 && height > 0;
+        display->frame_hash_hash = hash;
+        display->frame_hash_result_frame = frame_count;
+        display->frame_hash_width = width;
+        display->frame_hash_height = height;
+        display->frame_hash_pending = false;
+        atomic_store_explicit(&display->frame_hash_requested, false,
+                              memory_order_release);
+        qemu_cond_broadcast(&display->frame_hash_cond);
+    }
+    qemu_mutex_unlock(&display->frame_hash_mutex);
+}
+
+int xgrid_display_request_frame_hash(uint32_t *hash, uint64_t *frame_count,
+                                     uint32_t *width, uint32_t *height,
+                                     int timeout_ms)
+{
+    XGridDisplay *display = display_current();
+    int64_t deadline;
+    int status = 0;
+
+    if (display == NULL) {
+        return -1;
+    }
+    if (timeout_ms <= 0) {
+        timeout_ms = 2000;
+    }
+
+    qemu_mutex_lock(&display->frame_hash_mutex);
+    if (display->frame_hash_pending) {
+        qemu_mutex_unlock(&display->frame_hash_mutex);
+        return -2;
+    }
+
+    display->frame_hash_generation++;
+    display->frame_hash_pending = true;
+    display->frame_hash_success = false;
+    atomic_store_explicit(&display->frame_hash_requested, true,
+                          memory_order_release);
+    deadline = g_get_monotonic_time() + (int64_t)timeout_ms * 1000;
+
+    while (display->frame_hash_pending) {
+        int64_t remaining = deadline - g_get_monotonic_time();
+        if (remaining <= 0) {
+            display->frame_hash_pending = false;
+            atomic_store_explicit(&display->frame_hash_requested, false,
+                                  memory_order_release);
+            status = -1;
+            break;
+        }
+        qemu_cond_timedwait(&display->frame_hash_cond,
+                            &display->frame_hash_mutex,
+                            (int)MAX(1, (remaining + 999) / 1000));
+    }
+
+    if (status == 0 && !display->frame_hash_success) {
+        status = -1;
+    }
+    if (status == 0) {
+        if (hash != NULL) {
+            *hash = display->frame_hash_hash;
+        }
+        if (frame_count != NULL) {
+            *frame_count = display->frame_hash_result_frame;
+        }
+        if (width != NULL) {
+            *width = display->frame_hash_width;
+        }
+        if (height != NULL) {
+            *height = display->frame_hash_height;
+        }
+    }
+    qemu_mutex_unlock(&display->frame_hash_mutex);
+    return status;
 }
 
 void xgrid_present_overlay_options(XGridPresentOverlayOptions *options)

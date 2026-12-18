@@ -180,6 +180,9 @@ public sealed class XemuCoreSession : IDisposable
     /// </summary>
     public ICoreInputRecording? InputRecording => _runtime?.InputRecording;
 
+    /// <summary>Gets the core's frame-hash service, or null when unavailable.</summary>
+    public ICoreFrameHash? FrameHash => _runtime?.FrameHash;
+
     /// <summary>Reads the running machine's diagnostic counters.</summary>
     /// <param name="stats">Receives the snapshot when the call succeeds.</param>
     /// <returns>True when the running core filled the snapshot.</returns>
@@ -420,6 +423,14 @@ public sealed class XemuCoreSession : IDisposable
     public bool TrySetDiagnosticOverlay(bool enabled)
     {
         return _runtime?.TrySetDiagnosticOverlay(enabled) == true;
+    }
+
+    /// <summary>Turns the core-drawn input display overlay on or off.</summary>
+    /// <param name="enabled">True to draw the input display.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetInputOverlay(bool enabled)
+    {
+        return _runtime?.TrySetInputOverlay(enabled) == true;
     }
 
     /// <summary>Changes the core-drawn overlay style while the machine runs.</summary>

@@ -70,6 +70,12 @@ public interface IXemuCoreRuntime : IDisposable
     ICoreInputRecording? InputRecording { get; }
 
     /// <summary>
+    /// Gets the core's frame-hash service for deterministic replay checks, or
+    /// null when the running core or core build cannot reach it.
+    /// </summary>
+    ICoreFrameHash? FrameHash { get; }
+
+    /// <summary>
     /// Reads the running machine's diagnostic counters. Returns false when the
     /// running core or its build does not expose them.
     /// </summary>
@@ -155,6 +161,13 @@ public interface IXemuCoreRuntime : IDisposable
     /// </summary>
     /// <param name="enabled">True to draw the diagnostics overlay.</param>
     bool TrySetDiagnosticOverlay(bool enabled);
+
+    /// <summary>
+    /// Enables or disables the core-drawn input display overlay. Returns false
+    /// when the running core cannot change it while the machine runs.
+    /// </summary>
+    /// <param name="enabled">True to draw the input display.</param>
+    bool TrySetInputOverlay(bool enabled);
 
     /// <summary>
     /// Changes the core-drawn overlay position, scale, opacity, detail, update

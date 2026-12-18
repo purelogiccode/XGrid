@@ -496,6 +496,64 @@ static bool control_parse_input(char **parts, int count,
             request->result = XGRID_CONTROL_RESULT_PLAIN;
             return true;
         }
+        if (count == 6 && strcmp(parts[2], "UNTIL") == 0) {
+            char *path = control_decode_path(parts[3]);
+            uint32_t high;
+            uint32_t low;
+
+            if (path == NULL ||
+                !control_parse_u32(parts[4], UINT32_MAX, &high) ||
+                !control_parse_u32(parts[5], UINT32_MAX, &low)) {
+                g_free(path);
+                return false;
+            }
+
+            request->id = XGRID_CMD_INPUT_PLAY_UNTIL;
+            request->argc = 2;
+            request->args[0] = (int32_t)high;
+            request->args[1] = (int32_t)low;
+            request->text = path;
+            request->result = XGRID_CONTROL_RESULT_PLAIN;
+            return true;
+        }
+    }
+
+    if (count == 2 && strcmp(parts[1], "INFO") == 0) {
+        return control_parse_simple(request, XGRID_CMD_INPUT_INFO,
+                                    XGRID_CONTROL_RESULT_DATA);
+    }
+
+    if (count == 6 && strcmp(parts[1], "RERECORD") == 0 &&
+        strcmp(parts[2], "START") == 0) {
+        uint32_t high;
+        uint32_t low;
+        char *paths = control_decode_path(parts[3]);
+
+        if (paths == NULL ||
+            !control_parse_u32(parts[4], UINT32_MAX, &high) ||
+            !control_parse_u32(parts[5], UINT32_MAX, &low)) {
+            g_free(paths);
+            return false;
+        }
+
+        request->id = XGRID_CMD_INPUT_RERECORD_START;
+        request->argc = 2;
+        request->args[0] = (int32_t)high;
+        request->args[1] = (int32_t)low;
+        request->text = paths;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    return false;
+}
+
+static bool control_parse_frame(char **parts, int count,
+                                XGridControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "HASH") == 0) {
+        return control_parse_simple(request, XGRID_CMD_FRAME_HASH,
+                                    XGRID_CONTROL_RESULT_DATA);
     }
 
     return false;
@@ -645,6 +703,17 @@ static bool control_parse_display(char **parts, int count,
             return false;
         }
         request->id = XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "INPUT-OVERLAY") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_INPUT_OVERLAY;
         request->argc = 1;
         request->args[0] = args[0];
         request->result = XGRID_CONTROL_RESULT_PLAIN;
@@ -826,6 +895,9 @@ static bool control_parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "MEMORY") == 0) {
         return control_parse_memory(parts, count, request);
+    }
+    if (strcmp(parts[0], "FRAME") == 0) {
+        return control_parse_frame(parts, count, request);
     }
     if (strcmp(parts[0], "DISPLAY") == 0) {
         return control_parse_display(parts, count, request);

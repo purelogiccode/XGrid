@@ -278,6 +278,19 @@ public sealed class CoreControlClientTests : IDisposable
                     return "OK 2";
                 }
 
+                if (string.Equals(line, "INPUT INFO", StringComparison.Ordinal))
+                {
+                    byte[] status = new byte[40];
+                    BitConverter.TryWriteBytes(status.AsSpan(0), 1u);
+                    BitConverter.TryWriteBytes(status.AsSpan(4), 1u);
+                    BitConverter.TryWriteBytes(status.AsSpan(8), 250UL);
+                    BitConverter.TryWriteBytes(status.AsSpan(16), 42UL);
+                    BitConverter.TryWriteBytes(status.AsSpan(24), 100UL);
+                    BitConverter.TryWriteBytes(status.AsSpan(32), 7UL);
+                    return "OK " + Convert.ToBase64String(status);
+                }
+
+                const string tailPath = @"C:\captures\tail.xgin";
                 if (string.Equals(
                         line,
                         "INPUT RECORD START " + CoreControlClient.Encode(inputPath),
@@ -287,7 +300,19 @@ public sealed class CoreControlClientTests : IDisposable
                         line,
                         "INPUT PLAY START " + CoreControlClient.Encode(inputPath),
                         StringComparison.Ordinal)
-                    || string.Equals(line, "INPUT PLAY STOP", StringComparison.Ordinal))
+                    || string.Equals(line, "INPUT PLAY STOP", StringComparison.Ordinal)
+                    || string.Equals(
+                        line,
+                        "INPUT RERECORD START "
+                        + CoreControlClient.Encode(inputPath + "\n" + tailPath)
+                        + " 0 1000",
+                        StringComparison.Ordinal)
+                    || string.Equals(
+                        line,
+                        "INPUT PLAY UNTIL "
+                        + CoreControlClient.Encode(inputPath)
+                        + " 0 2000",
+                        StringComparison.Ordinal))
                 {
                     return "OK";
                 }
@@ -300,6 +325,13 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.True(input.IsRecording);
         Assert.True(input.IsPlaying);
         Assert.True(input.IsFinished);
+        Assert.True(input.TryGetInfo(out CoreInputInfo info, out string infoProblem), infoProblem);
+        Assert.Equal(CoreInputPlayState.Playing, info.PlayState);
+        Assert.True(info.IsRecording);
+        Assert.Equal(250ul, info.PlayElapsedNanoseconds);
+        Assert.Equal(42ul, info.PlayFrame);
+        Assert.Equal(100ul, info.PlayOffsetNanoseconds);
+        Assert.Equal(7ul, info.RecordEntries);
         Assert.True(
             input.TryStartRecording(inputPath, out string recordProblem),
             recordProblem);
@@ -308,10 +340,42 @@ public sealed class CoreControlClientTests : IDisposable
             input.TryStartPlayback(inputPath, out string playProblem),
             playProblem);
         input.StopPlayback();
+        Assert.True(
+            input.TryStartRerecord(inputPath, @"C:\captures\tail.xgin", 1000, out string rerecordProblem),
+            rerecordProblem);
+        Assert.True(
+            input.TryStartPlaybackUntil(inputPath, 2000, out string untilProblem),
+            untilProblem);
         Assert.Contains(
             "INPUT RECORD START " + CoreControlClient.Encode(inputPath),
             received,
             StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void RemoteFrameHash_UsesFrameHashCommand()
+    {
+        const string token = "0123456789abcdef";
+        string portFile = Path.Combine(_root, "control.port");
+        byte[] payload = new byte[24];
+        BitConverter.TryWriteBytes(payload.AsSpan(0), 1234UL);
+        BitConverter.TryWriteBytes(payload.AsSpan(8), 0xAABBCCDDu);
+        BitConverter.TryWriteBytes(payload.AsSpan(12), 640u);
+        BitConverter.TryWriteBytes(payload.AsSpan(16), 480u);
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line => string.Equals(line, "FRAME HASH", StringComparison.Ordinal)
+                ? "OK " + Convert.ToBase64String(payload)
+                : "ERR -2");
+        using var client = new CoreControlClient(portFile, token);
+        var frameHash = new RemoteFrameHash(client);
+
+        Assert.True(frameHash.TryGetFrameHash(out CoreFrameHash frame, out string problem), problem);
+        Assert.Equal(1234ul, frame.FrameCount);
+        Assert.Equal(0xAABBCCDDu, frame.Hash);
+        Assert.Equal(640u, frame.Width);
+        Assert.Equal(480u, frame.Height);
     }
 
     [Fact]
@@ -387,6 +451,7 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.True(presentation.TrySetFilter(XemuPresentationFilter.Crt));
         Assert.True(presentation.TrySetFpsOverlay(true));
         Assert.True(presentation.TrySetDiagnosticOverlay(false));
+        Assert.True(presentation.TrySetInputOverlay(true));
         Assert.True(presentation.TrySetFrameRateLimit(60));
         Assert.True(presentation.TrySetFrameSkip(true));
         Assert.True(presentation.TrySetColorAdjust(10, 20, 30, 40));
@@ -395,6 +460,7 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.Contains("DISPLAY FILTER 3", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY OVERLAY 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY DIAGNOSTIC 0", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY INPUT-OVERLAY 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FPS 60", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FRAMESKIP 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY COLOR 10 20 30 40", received, StringComparer.Ordinal);

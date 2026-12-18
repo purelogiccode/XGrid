@@ -74,6 +74,7 @@
 
 #include "hw/xbox/smbus.h" // For eject, drive tray
 #include "hw/xbox/nv2a/nv2a.h"
+#include "hw/xbox/nv2a/debug.h"
 #include "hw/xbox/nv2a/debug_gl.h"
 #include "ui/xemu-notifications.h"
 
@@ -1543,6 +1544,72 @@ static const XGridFrameSink g_xemu_frame_sink = {
     .capture_poll = xemu_frame_sink_capture_poll,
 };
 
+static uint32_t xgrid_hash_rgb(uint32_t hash, const uint8_t *pixels,
+                               size_t pixel_count)
+{
+    for (size_t i = 0; i < pixel_count * 3; i++) {
+        hash = (hash ^ pixels[i]) * 16777619u;
+    }
+    return hash;
+}
+
+static uint32_t xgrid_hash_rgba(uint32_t hash, const uint8_t *pixels,
+                                size_t pixel_count)
+{
+    for (size_t i = 0; i < pixel_count; i++) {
+        hash = (hash ^ pixels[i * 4 + 0]) * 16777619u;
+        hash = (hash ^ pixels[i * 4 + 1]) * 16777619u;
+        hash = (hash ^ pixels[i * 4 + 2]) * 16777619u;
+    }
+    return hash;
+}
+
+/*
+ * Hashes the core-owned picture for a TAS determinism check. The pixels are
+ * read inside the core and only the 32-bit hash leaves it.
+ */
+static bool xgrid_hash_frame_surface(const XGridFrameSurface *surface,
+                                     bool flip, uint32_t *hash, uint32_t *width,
+                                     uint32_t *height)
+{
+    const uint32_t offset = 2166136261u;
+
+    *hash = 0;
+    *width = 0;
+    *height = 0;
+    if (surface == NULL) {
+        return false;
+    }
+
+    if (surface->kind == XGRID_FRAME_KIND_MEMORY) {
+        size_t size = 0;
+        uint8_t *rgba = xgrid_frame_copy_rgba8(surface, &size);
+        if (rgba == NULL || surface->width == 0 || surface->height == 0) {
+            g_free(rgba);
+            return false;
+        }
+        *hash = xgrid_hash_rgba(offset, rgba, size / 4);
+        *width = surface->width;
+        *height = surface->height;
+        g_free(rgba);
+        return true;
+    }
+
+    int read_width = 0;
+    int read_height = 0;
+    uint8_t *rgb = xgrid_frame_sink_read_rgb(surface, flip, &read_width,
+                                              &read_height);
+    if (rgb == NULL || read_width <= 0 || read_height <= 0) {
+        g_free(rgb);
+        return false;
+    }
+    *hash = xgrid_hash_rgb(offset, rgb, (size_t)read_width * read_height);
+    *width = (uint32_t)read_width;
+    *height = (uint32_t)read_height;
+    g_free(rgb);
+    return true;
+}
+
 /**
  * Renders the main interface. Usually called from the main thread,
  * but may sometimes be called from another thread.
@@ -1709,6 +1776,21 @@ static bool gl_render_frame(struct xemu_console *scon)
             (void)xgrid_frame_sink_screenshot(&frame_surface, flip_required);
         }
         xemu_main_loop_unlock();
+    }
+
+    uint64_t frame_hash_generation = 0;
+    if (xgrid_display_frame_hash_pending(&frame_hash_generation)) {
+        uint32_t frame_hash = 0;
+        uint32_t frame_hash_width = 0;
+        uint32_t frame_hash_height = 0;
+        bool hashed = xgrid_hash_frame_surface(
+            &frame_surface, flip_required, &frame_hash, &frame_hash_width,
+            &frame_hash_height);
+        xgrid_display_report_frame_hash(
+            hashed ? frame_hash : 0,
+            qatomic_read(&g_nv2a_stats.frame_count),
+            hashed ? frame_hash_width : 0, hashed ? frame_hash_height : 0,
+            frame_hash_generation);
     }
 
     /*

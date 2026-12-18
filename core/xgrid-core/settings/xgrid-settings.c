@@ -46,6 +46,9 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY] = {
         "present.diagnostic-overlay", "XGRID_DIAGNOSTIC_OVERLAY", 0, 1, 0,
     },
+    [XGRID_SETTING_PRESENT_INPUT_OVERLAY] = {
+        "present.input-overlay", "XGRID_INPUT_OVERLAY", 0, 1, 0,
+    },
     [XGRID_SETTING_PRESENT_INTEGER_SCALE] = {
         "present.integer-scale", NULL, 0, 1, 0,
     },
@@ -202,6 +205,7 @@ static bool xgrid_setting_is_bool(XGridSettingKey key)
     case XGRID_SETTING_PRESENT_FRAME_SKIP:
     case XGRID_SETTING_PRESENT_FPS_OVERLAY:
     case XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY:
+    case XGRID_SETTING_PRESENT_INPUT_OVERLAY:
     case XGRID_SETTING_PRESENT_INTEGER_SCALE:
     case XGRID_SETTING_PRESENT_SINK_MODE:
     case XGRID_SETTING_PRESENT_HDR:

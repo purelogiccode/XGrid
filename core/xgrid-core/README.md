@@ -23,7 +23,7 @@ is a patch rebase, not a re-port.
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with the effective JSON and `config` events. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
-| `input/xgrid-input-record.c` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
+| `input/xgrid-input-record.c` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
 | `control/xgrid-control.c` | Token-authenticated loopback control channel for the separate-process host. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer with a PCM audio track; samples the core's composed picture and encodes through x264. |
@@ -262,13 +262,21 @@ recorded with the Chihiro patch.
 ### Input recording and replay
 
 `input/xgrid-input-record.c` writes the four-pad stream the core reads to a
-small `.xgin` container. It stores a sample only when a pad changes, with a
-`QEMU_CLOCK_VIRTUAL` offset and the guest frame number; the 64-byte header
-carries the start frame and XBE title ID. `xgrid_input_play_read()` sits in
-front of the live `XGDI` read and applies the latest recorded sample for the
-current virtual time, so pause, frame step and fast-forward stay aligned.
-Playback holds the last sample until the shell stops it. A save state supplies
-the machine state; input recording is independent of video recording.
+small `.xgin` container. It stores a sample only when a pad changes, with the
+guest frame number and a `QEMU_CLOCK_VIRTUAL` offset for timeline display.
+Version 2 uses a 128-byte header carrying the start frame, XBE title ID, guest
+RAM hash at start, core version/commit and end frame/offset; legacy version 1
+headers (64 bytes) remain readable. Playback refuses a version 2 file from
+another core build, another title or a machine whose guest RAM hash differs from
+the recorded start state. `xgrid_input_play_read()` sits in front of the live
+`XGDI` read and applies the latest recorded sample for the elapsed guest frame,
+so pause, frame step and fast-forward stay aligned. Bounded replay pauses when
+the target guest frame is reached, and rerecord replay switches to live tail
+recording at the cut frame. Playback holds the last sample until the shell stops
+it. A save state supplies the machine state; input recording is independent of
+video recording. `xgrid_input_display_pad()` publishes the last pad states for
+the core-drawn input display overlay, and `FRAME HASH` hashes the presented core
+picture internally without sending pixels.
 
 ### Memory units (XMU)
 

@@ -85,7 +85,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
 | `patches/` | Only if you do not need the patches | User-supplied JSON files; toggles live in `xemu/xgrid-patches.json`. See [Per-title patches](../guides/patches.md). |
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
-| `recordings/` | Only if you do not need the videos or input files | MP4 recordings; MJPEG AVI without x264. Input recordings use `.xgin`. |
+| `recordings/` | Only if you do not need the videos or input files | MP4 recordings; MJPEG AVI without x264. Input recordings use `.xgin`; TAS studio timeline markers and the bound snapshot name are stored beside them in `.xgin.tas.json`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
 | `xemu/xgrid.log` | Yes | Core log. |
 | `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |

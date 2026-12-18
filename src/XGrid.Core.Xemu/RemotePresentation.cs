@@ -39,6 +39,12 @@ internal sealed class RemotePresentation
         return Send("DISPLAY DIAGNOSTIC " + (enabled ? "1" : "0"));
     }
 
+    /// <summary>Turns the core-drawn input display overlay on or off.</summary>
+    public bool TrySetInputOverlay(bool enabled)
+    {
+        return Send("DISPLAY INPUT-OVERLAY " + (enabled ? "1" : "0"));
+    }
+
     private static readonly string[] OverlayOptionNames =
     [
         "OVERLAY-POSITION",
