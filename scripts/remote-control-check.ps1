@@ -1,14 +1,17 @@
 # Separate-process control channel acceptance check.
 #
-# Starts XGridCore.exe with a token-authenticated loopback control channel and
-# verifies the operations the shell performs in separate-process mode: pause and
-# frame step, snapshots, disc change, playback, presentation, recording, instant
-# replay, input recording, guest memory, media probe, XMU status, CONFIG, the
-# diagnostics snapshot and the HTTP transport. The core captures its own picture and input stream; this
-# script only sends paths, options and memory ranges.
+# Starts XGridCore.exe with a token-authenticated loopback control channel and a
+# session-local input section, then verifies the operations the shell performs in
+# separate-process mode: pause and frame step, snapshots, disc change, XMU live
+# attach/detach/path, presentation, fullscreen, screenshots, recording, input
+# recording and replay, guest memory, media probe/browse, CONFIG, statistics,
+# events, the diagnostics snapshot and the HTTP transport. The core captures its
+# own picture and input stream; this script only sends paths, options, input
+# state and memory ranges.
 #
-# It uses a private HDD copy. Pass -Relaunch to stop the core and verify a
-# second session with the same configuration and token.
+# It uses a private HDD copy and a freshly formatted 8 MiB FATX memory card.
+# Pass -Relaunch to stop the core and verify a second session with the same
+# configuration and token.
 #
 # Needs the built core, development firmware and a bootable disc.
 #
@@ -32,6 +35,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $portFile = Join-Path $work 'control.port'
 $token = [Guid]::NewGuid().ToString('N')
 $configPath = Join-Path $work 'xemu.toml'
+$xmuPath = Join-Path $work 'xmu-card.img'
 
 foreach ($required in @(
         $core,
@@ -48,6 +52,32 @@ foreach ($required in @(
 $hdd = Join-Path $work 'hdd.qcow2'
 Remove-Item $hdd -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $fw 'xbox_hdd.qcow2') $hdd -Force
+
+# Create a blank 8 MiB FATX memory card matching the shell's New Image layout:
+# a 4096-byte superblock, the FAT after it, and an empty root directory.
+Remove-Item $xmuPath -Force -ErrorAction SilentlyContinue
+$superblock = [byte[]]::new(4096)
+[Array]::Fill($superblock, [byte]0xFF)
+$superblock[0] = 0x46 # 'FATX' in little-endian order
+$superblock[1] = 0x41
+$superblock[2] = 0x54
+$superblock[3] = 0x58
+for ($i = 8; $i -le 17; $i++) { $superblock[$i] = 0 }
+$superblock[8] = 4 # cluster size in 512-byte sectors
+$superblock[12] = 1 # root directory cluster
+$fat = [byte[]]@(0xF8, 0xFF, 0xFF, 0xFF)
+$xmuStream = [IO.File]::Open(
+    $xmuPath, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+try {
+    $xmuStream.SetLength(8MB)
+    $xmuStream.Position = 0
+    $xmuStream.Write($superblock, 0, $superblock.Length)
+    $xmuStream.Write($fat, 0, $fat.Length)
+    $xmuStream.Flush()
+}
+finally {
+    $xmuStream.Dispose()
+}
 
 @"
 [general]
@@ -83,14 +113,64 @@ function Encode([string]$text) {
     return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
 }
 
+function Decode([string]$text) {
+    if ([string]::IsNullOrEmpty($text)) { return '' }
+    return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text))
+}
+
+# The core only binds controllers when the shared input section is requested,
+# and XMU attach plus input recording/replay exercise that path. Publish a
+# neutral four-pad section (16-byte header, four 48-byte pad records).
+$inputSinkName = 'Local\XGridInput-' + [Guid]::NewGuid().ToString('N')
+$inputSize = 208
+$inputMapping = [System.IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew(
+    $inputSinkName, $inputSize)
+$inputView = $inputMapping.CreateViewAccessor(
+    0, $inputSize, [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite)
+$inputView.Write(0, [uint32]0x49444758) # 'XGDI'
+$inputView.Write(4, [uint32]3)
+$inputView.Write(8, [uint32]4)
+$inputView.Write(12, [uint32]1)
+$script:inputView = $inputView
+$script:inputSequence = 0
+
+function Set-InputPad {
+    param(
+        [uint32]$Buttons,
+        [int]$Lx = 0,
+        [int]$Ly = 0,
+        [int]$Rx = 0,
+        [int]$Ry = 0,
+        [int]$Lt = 0,
+        [int]$Rt = 0
+    )
+    $offset = 16
+    $view = $script:inputView
+    $script:inputSequence++
+    $view.Write($offset + 28, [uint32]$script:inputSequence)
+    $view.Write($offset, [uint32]$Buttons)
+    $view.Write($offset + 4, [int32]$Lx)
+    $view.Write($offset + 8, [int32]$Ly)
+    $view.Write($offset + 12, [int32]$Rx)
+    $view.Write($offset + 16, [int32]$Ry)
+    $view.Write($offset + 20, [int32]$Lt)
+    $view.Write($offset + 24, [int32]$Rt)
+    $script:inputSequence++
+    $view.Write($offset + 28, [uint32]$script:inputSequence)
+}
+Set-InputPad -Buttons 0
+
 $env:XGRID_CONTROL_FILE = $portFile
 $env:XGRID_CONTROL_TOKEN = $token
+$env:XGRID_INPUT_SHM = $inputSinkName
 Remove-Item $portFile -Force -ErrorAction SilentlyContinue
-$process = Start-Process -FilePath $core -ArgumentList @('-config_path', $configPath) -PassThru -WindowStyle Minimized
+$process = $null
 $client = $null
 $reader = $null
 $writer = $null
 try {
+    $process = Start-Process -FilePath $core -ArgumentList @('-config_path', $configPath) `
+        -PassThru -WindowStyle Minimized
     $deadline = (Get-Date).AddSeconds(30)
     while (-not (Test-Path $portFile) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 250
@@ -123,7 +203,7 @@ try {
         $status = Wait-SnapshotSettled $timeoutSeconds
         if ($status -eq 3) {
             $errorText = Send 'SNAPSHOT ERROR'
-            throw "snapshot failed: $($errorText.Payload)"
+            throw "snapshot failed: $(Decode $errorText.Payload)"
         }
         if ($status -ne 2) {
             throw "snapshot did not complete (status $status)"
@@ -141,14 +221,70 @@ try {
         throw 'snapshot did not settle in time'
     }
 
+    function Wait-XmuSettled([int]$timeoutSeconds = 15) {
+        $deadline = (Get-Date).AddSeconds($timeoutSeconds)
+        while ((Get-Date) -lt $deadline) {
+            $status = Send 'XMU STATUS'
+            if (-not $status.Ok) { throw "XMU STATUS failed: $($status.Payload)" }
+            if ($status.Payload -ne '1') { return [int]$status.Payload }
+            Start-Sleep -Milliseconds 100
+        }
+        throw 'XMU request did not settle in time'
+    }
+
+    function Wait-XmuCompleted([string]$action) {
+        $status = Wait-XmuSettled
+        if ($status -eq 3) {
+            $errorText = Send 'XMU ERROR'
+            $detail = if ($errorText.Ok) { Decode $errorText.Payload } else { $errorText.Payload }
+            throw "XMU $action failed: $detail"
+        }
+        if ($status -ne 2) { throw "XMU $action did not complete (status $status)" }
+        $errorText = Send 'XMU ERROR'
+        if (-not $errorText.Ok) { throw 'XMU ERROR failed' }
+        $detail = Decode $errorText.Payload
+        if ($detail -ne '') { throw "XMU ERROR after $action was: $detail" }
+    }
+
+    function Wait-PlayFinished([int]$timeoutSeconds = 10) {
+        $deadline = (Get-Date).AddSeconds($timeoutSeconds)
+        while ((Get-Date) -lt $deadline) {
+            $state = Send 'INPUT PLAY STATE'
+            if (-not $state.Ok) { throw "INPUT PLAY STATE failed: $($state.Payload)" }
+            if ($state.Payload -eq '2') { return }
+            if ($state.Payload -eq '0') { throw 'input replay stopped unexpectedly' }
+            Start-Sleep -Milliseconds 100
+        }
+        throw 'input replay did not finish in time'
+    }
+
+    function Wait-Screenshot([int]$timeoutSeconds = 15) {
+        $deadline = (Get-Date).AddSeconds($timeoutSeconds)
+        while ((Get-Date) -lt $deadline) {
+            $candidates = Get-ChildItem -Path $work -Filter 'xemu-*.png' -File `
+                -ErrorAction SilentlyContinue
+            foreach ($candidate in $candidates) {
+                if ($candidate.Length -lt 8) { continue }
+                $bytes = [IO.File]::ReadAllBytes($candidate.FullName)
+                if ($bytes[0] -eq 0x89 -and $bytes[1] -eq 0x50 -and
+                    $bytes[2] -eq 0x4E -and $bytes[3] -eq 0x47 -and
+                    $bytes[4] -eq 0x0D -and $bytes[5] -eq 0x0A -and
+                    $bytes[6] -eq 0x1A -and $bytes[7] -eq 0x0A) {
+                    return $candidate
+                }
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        throw 'the core did not write a screenshot'
+    }
+
     Start-Sleep -Seconds $BootSeconds
 
     if (-not (Send 'PING').Ok) { throw 'PING failed' }
 
     $diagnostics = Send 'DIAGNOSTICS'
     if (-not $diagnostics.Ok) { throw 'DIAGNOSTICS failed' }
-    $diagnosticsJson = [Text.Encoding]::UTF8.GetString(
-        [Convert]::FromBase64String($diagnostics.Payload))
+    $diagnosticsJson = Decode $diagnostics.Payload
     foreach ($field in @('"coreVersion"', '"coreCommit"', '"os"', '"renderer"', '"events"')) {
         if (-not $diagnosticsJson.Contains($field)) {
             throw "DIAGNOSTICS returned no $field"
@@ -176,6 +312,10 @@ try {
         throw 'SNAPSHOT SAVE failed'
     }
     Wait-Snapshot
+    $snapshotError = Send 'SNAPSHOT ERROR'
+    if (-not $snapshotError.Ok -or (Decode $snapshotError.Payload) -ne '') {
+        throw "SNAPSHOT ERROR was: $(Decode $snapshotError.Payload)"
+    }
     if (-not (Send 'SNAPSHOT REFRESH').Ok) { throw 'SNAPSHOT REFRESH failed' }
     Wait-Snapshot
     $snapshotCount = Send 'SNAPSHOT COUNT'
@@ -183,8 +323,12 @@ try {
         throw "SNAPSHOT COUNT was $($snapshotCount.Payload)"
     }
     $snapshotNames = Send 'SNAPSHOT NAME 0'
-    if (-not $snapshotNames.Ok -or [string]::IsNullOrEmpty($snapshotNames.Payload)) {
+    if (-not $snapshotNames.Ok -or [string]::IsNullOrWhiteSpace((Decode $snapshotNames.Payload))) {
         throw 'SNAPSHOT NAME returned no name'
+    }
+    $snapshotSize = Send 'SNAPSHOT SIZE 0'
+    if (-not $snapshotSize.Ok -or [int]$snapshotSize.Payload -le 0) {
+        throw "SNAPSHOT SIZE was $($snapshotSize.Payload)"
     }
     if (-not (Send "SNAPSHOT LOAD $snapshotEncoded").Ok) {
         throw 'SNAPSHOT LOAD failed'
@@ -202,13 +346,56 @@ try {
     }
     Start-Sleep -Seconds 2
     if (-not (Send 'DISC STATUS').Ok) { throw 'DISC STATUS failed after load' }
+    $discError = Send 'DISC ERROR'
+    if (-not $discError.Ok -or (Decode $discError.Payload) -ne '') {
+        throw "DISC ERROR was: $(Decode $discError.Payload)"
+    }
 
     if (-not (Send 'XMU STATUS').Ok) { throw 'XMU STATUS failed' }
     if (-not (Send 'XMU ERROR').Ok) { throw 'XMU ERROR failed' }
     $attached = Send 'XMU ATTACHED 0:0'
-    if (-not $attached.Ok) { throw 'XMU ATTACHED failed' }
+    if (-not $attached.Ok -or $attached.Payload -ne '0') {
+        throw "XMU ATTACHED 0:0 was $($attached.Payload) before attach"
+    }
+    $emptyPath = Send 'XMU PATH 0:0'
+    if (-not $emptyPath.Ok -or (Decode $emptyPath.Payload) -ne '') {
+        throw 'XMU PATH returned a path before attach'
+    }
+    if (-not (Send "XMU ATTACH 0:0:$(Encode $xmuPath)").Ok) {
+        throw 'XMU ATTACH failed'
+    }
+    Wait-XmuCompleted 'attach'
+    $attached = Send 'XMU ATTACHED 0:0'
+    if (-not $attached.Ok -or $attached.Payload -ne '1') {
+        throw "XMU ATTACHED 0:0 was $($attached.Payload) after attach"
+    }
+    $cardPath = Send 'XMU PATH 0:0'
+    if (-not $cardPath.Ok -or (Decode $cardPath.Payload) -ne $xmuPath) {
+        throw "XMU PATH 0:0 was '$(Decode $cardPath.Payload)' after attach"
+    }
+    $cardBrowse = Send "MEDIA BROWSE $(Encode $xmuPath)"
+    if (-not $cardBrowse.Ok) {
+        throw "MEDIA BROWSE of the memory card failed: $($cardBrowse.Payload)"
+    }
+    $cardBrowseJson = Decode $cardBrowse.Payload
+    if (-not $cardBrowseJson.Contains('"fileSystem":"fatx"')) {
+        throw "MEDIA BROWSE of the memory card returned: $cardBrowseJson"
+    }
+    if (-not (Send 'XMU DETACH 0:0').Ok) { throw 'XMU DETACH failed' }
+    Wait-XmuCompleted 'detach'
+    $attached = Send 'XMU ATTACHED 0:0'
+    if (-not $attached.Ok -or $attached.Payload -ne '0') {
+        throw "XMU ATTACHED 0:0 was $($attached.Payload) after detach"
+    }
+    $cardPath = Send 'XMU PATH 0:0'
+    if (-not $cardPath.Ok -or (Decode $cardPath.Payload) -ne '') {
+        throw "XMU PATH 0:0 was '$(Decode $cardPath.Payload)' after detach"
+    }
 
-    if (-not (Send 'WINDOW FULLSCREEN 0').Ok) { throw 'WINDOW FULLSCREEN failed' }
+    if (-not (Send 'WINDOW FULLSCREEN 1').Ok) { throw 'WINDOW FULLSCREEN 1 failed' }
+    Start-Sleep -Milliseconds 500
+    if (-not (Send 'WINDOW FULLSCREEN 2').Ok) { throw 'WINDOW FULLSCREEN 2 failed' }
+    Start-Sleep -Milliseconds 500
     if (-not (Send 'AUDIO').Ok) { throw 'AUDIO failed' }
     if (-not (Send 'CONFIG SET present.fps-limit=60').Ok) {
         throw 'CONFIG SET failed'
@@ -227,6 +414,10 @@ try {
 
     $extension = Send 'RECORD EXTENSION'
     if (-not $extension.Ok) { throw 'RECORD EXTENSION failed' }
+    $extensionText = Decode $extension.Payload
+    if ($extensionText -notin @('mp4', 'avi')) {
+        throw "RECORD EXTENSION was $extensionText"
+    }
     $recordPath = Join-Path $work 'remote-record.mp4'
     Remove-Item $recordPath -Force -ErrorAction SilentlyContinue
     if (-not (Send "RECORD START $(Encode $recordPath) 30 80").Ok) {
@@ -238,30 +429,64 @@ try {
     if (-not (Send 'RECORD STOP').Ok) { throw 'RECORD STOP failed' }
     Start-Sleep -Seconds 2
     if (-not (Test-Path $recordPath)) { throw 'the core did not write the recording' }
-
-    $replay = Send 'REPLAY START 10 30 80'
-    if (-not $replay.Ok) { throw "REPLAY START failed: $($replay.Payload)" }
-    Start-Sleep -Seconds 3
-    $count = Send 'REPLAY COUNT'
-    if (-not $count.Ok -or [int]$count.Payload -lt 1) { throw "REPLAY COUNT was $($count.Payload)" }
-    $replayPath = Join-Path $work 'remote-replay.mp4'
-    Remove-Item $replayPath -Force -ErrorAction SilentlyContinue
-    if (-not (Send "REPLAY SAVE $(Encode $replayPath)").Ok) { throw 'REPLAY SAVE failed' }
-    if (-not (Send 'REPLAY STOP').Ok) { throw 'REPLAY STOP failed' }
-    if (-not (Test-Path $replayPath)) { throw 'the core did not write the replay' }
+    $recordError = Send 'RECORD ERROR'
+    if (-not $recordError.Ok -or (Decode $recordError.Payload) -ne '') {
+        throw "RECORD ERROR was: $(Decode $recordError.Payload)"
+    }
 
     $inputPath = Join-Path $work 'remote-input.xgin'
     Remove-Item $inputPath -Force -ErrorAction SilentlyContinue
     if (-not (Send "INPUT RECORD START $(Encode $inputPath)").Ok) {
         throw 'INPUT RECORD START failed'
     }
-    Start-Sleep -Seconds 2
     $inputState = Send 'INPUT RECORD STATE'
     if (-not $inputState.Ok -or $inputState.Payload -ne '1') {
         throw "INPUT RECORD STATE was $($inputState.Payload)"
     }
+    Start-Sleep -Milliseconds 300
+    Set-InputPad -Buttons 0x1000
+    Start-Sleep -Milliseconds 300
+    Set-InputPad -Buttons 0
+    Start-Sleep -Milliseconds 300
+    $inputState = Send 'INPUT RECORD STATE'
+    if (-not $inputState.Ok -or $inputState.Payload -ne '1') {
+        throw "INPUT RECORD STATE was $($inputState.Payload) before stop"
+    }
     if (-not (Send 'INPUT RECORD STOP').Ok) { throw 'INPUT RECORD STOP failed' }
+    $inputState = Send 'INPUT RECORD STATE'
+    if (-not $inputState.Ok -or $inputState.Payload -ne '0') {
+        throw "INPUT RECORD STATE was $($inputState.Payload) after stop"
+    }
     if (-not (Test-Path $inputPath)) { throw 'the core did not write the input recording' }
+    $inputLength = (Get-Item $inputPath).Length
+    if ($inputLength -lt (64 + 144) -or ($inputLength - 64) % 144 -ne 0) {
+        throw "the input recording has invalid size $inputLength"
+    }
+    $inputSampleCount = [int](($inputLength - 64) / 144)
+    if ($inputSampleCount -lt 3) {
+        throw "the input recording captured $inputSampleCount sample(s)"
+    }
+    $inputError = Send 'INPUT ERROR'
+    if (-not $inputError.Ok -or (Decode $inputError.Payload) -ne '') {
+        throw "INPUT ERROR was: $(Decode $inputError.Payload)"
+    }
+    if (-not (Send "INPUT PLAY START $(Encode $inputPath)").Ok) {
+        throw 'INPUT PLAY START failed'
+    }
+    $playState = Send 'INPUT PLAY STATE'
+    if (-not $playState.Ok -or $playState.Payload -eq '0') {
+        throw "INPUT PLAY STATE was $($playState.Payload) after start"
+    }
+    Wait-PlayFinished
+    if (-not (Send 'INPUT PLAY STOP').Ok) { throw 'INPUT PLAY STOP failed' }
+    $playState = Send 'INPUT PLAY STATE'
+    if (-not $playState.Ok -or $playState.Payload -ne '0') {
+        throw "INPUT PLAY STATE was $($playState.Payload) after stop"
+    }
+    $inputError = Send 'INPUT ERROR'
+    if (-not $inputError.Ok -or (Decode $inputError.Payload) -ne '') {
+        throw "INPUT ERROR after replay was: $(Decode $inputError.Payload)"
+    }
 
     $memorySize = Send 'MEMORY SIZE'
     if (-not $memorySize.Ok -or [int]$memorySize.Payload -lt 67108864) {
@@ -281,23 +506,40 @@ try {
         throw 'MEMORY HASH returned an invalid payload'
     }
 
-    foreach ($query in @('EVENTS', 'STATS', 'CONFIG')) {
-        $result = Send $query
-        if (-not $result.Ok -or [string]::IsNullOrEmpty($result.Payload)) {
-            throw "$query returned no payload"
-        }
+    $eventsResult = Send 'EVENTS'
+    if (-not $eventsResult.Ok) { throw "EVENTS failed: $($eventsResult.Payload)" }
+    $eventsText = Decode $eventsResult.Payload
+    if (-not $eventsText.StartsWith('[')) { throw "EVENTS returned: $eventsText" }
+    $statsResult = Send 'STATS'
+    if (-not $statsResult.Ok) { throw "STATS failed: $($statsResult.Payload)" }
+    $statsBytes = [Convert]::FromBase64String($statsResult.Payload)
+    if ($statsBytes.Length -lt 176 -or
+        [BitConverter]::ToUInt32($statsBytes, 0) -lt 176 -or
+        [BitConverter]::ToUInt32($statsBytes, 4) -lt 2) {
+        throw "STATS returned $($statsBytes.Length) bytes with an invalid header"
     }
+    $configResult = Send 'CONFIG'
+    if (-not $configResult.Ok) { throw "CONFIG failed: $($configResult.Payload)" }
+    $configText = Decode $configResult.Payload
+    if (-not $configText.StartsWith('{')) { throw "CONFIG returned: $configText" }
 
     $media = Send "MEDIA PROBE $(Encode $discPath)"
     if (-not $media.Ok) { throw "MEDIA PROBE failed: $($media.Payload)" }
-    $mediaJson = [Text.Encoding]::UTF8.GetString(
-        [Convert]::FromBase64String($media.Payload))
+    $mediaJson = Decode $media.Payload
     if (-not $mediaJson.Contains('"format"')) {
         throw "MEDIA PROBE returned no format: $mediaJson"
     }
     $mediaAgain = Send "MEDIA PROBE $(Encode $discPath)"
     if (-not $mediaAgain.Ok -or $mediaAgain.Payload -ne $media.Payload) {
         throw 'the cached MEDIA PROBE result changed'
+    }
+    $discBrowse = Send "MEDIA BROWSE $(Encode $discPath)"
+    if (-not $discBrowse.Ok) {
+        throw "MEDIA BROWSE failed: $($discBrowse.Payload)"
+    }
+    $discBrowseJson = Decode $discBrowse.Payload
+    if (-not $discBrowseJson.Contains('"fileSystem":"xdvdfs"')) {
+        throw "MEDIA BROWSE returned: $discBrowseJson"
     }
 
     $httpPortFile = $portFile + '.http'
@@ -357,11 +599,18 @@ try {
     if (-not $speed.Ok -or $speed.Payload -ne '4') { throw "SPEED was $($speed.Payload)" }
     if (-not (Send 'SPEED 1').Ok) { throw 'SPEED 1 failed' }
 
+    Remove-Item (Join-Path $work 'xemu-*.png') -Force -ErrorAction SilentlyContinue
+    if (-not (Send 'SCREENSHOT').Ok) { throw 'SCREENSHOT failed' }
+    $screenshot = Wait-Screenshot
+
     if ($Relaunch) {
         try { $writer.WriteLine('STOP') } catch { }
         $writer.Dispose()
         $reader.Dispose()
         $client.Dispose()
+        $writer = $null
+        $reader = $null
+        $client = $null
         if (-not $process.WaitForExit(15000)) { $process.Kill($true) }
         Remove-Item $portFile -Force -ErrorAction SilentlyContinue
         Remove-Item ($portFile + '.http') -Force -ErrorAction SilentlyContinue
@@ -386,6 +635,10 @@ try {
         $writer.WriteLine("HELLO $token")
         if ($reader.ReadLine() -ne 'OK') { throw 'relaunch authentication failed' }
         if (-not (Send 'PING').Ok) { throw 'relaunch PING failed' }
+        $relaunchXmu = Send 'XMU ATTACHED 0:0'
+        if (-not $relaunchXmu.Ok -or $relaunchXmu.Payload -ne '0') {
+            throw "relaunch XMU ATTACHED 0:0 was $($relaunchXmu.Payload)"
+        }
         $writer.WriteLine('STOP')
         $writer.Flush()
         if (-not $process.WaitForExit(15000)) { $process.Kill($true) }
@@ -393,15 +646,24 @@ try {
     }
 
     "REMOTE CONTROL OK: record=$((Get-Item $recordPath).Length) bytes, " +
-        "replay=$($count.Payload) frames, memory=$($memorySize.Payload) bytes"
+        "input=$inputSampleCount samples, screenshot=$($screenshot.Name), " +
+        "xmu=ok, memory=$($memorySize.Payload) bytes"
 }
 finally {
     try { if ($null -ne $writer) { $writer.WriteLine('STOP'); $writer.Dispose() } } catch { }
     try { if ($null -ne $reader) { $reader.Dispose() } } catch { }
     try { if ($null -ne $client) { $client.Dispose() } } catch { }
-    if (-not $process.HasExited) {
+    if ($null -ne $process -and -not $process.HasExited) {
         if (-not $process.WaitForExit(15000)) { $process.Kill($true) }
+    }
+    if ($null -ne $inputView) {
+        try { Set-InputPad -Buttons 0 } catch { }
+        try { $inputView.Dispose() } catch { }
+    }
+    if ($null -ne $inputMapping) {
+        try { $inputMapping.Dispose() } catch { }
     }
     Remove-Item Env:\XGRID_CONTROL_FILE -ErrorAction SilentlyContinue
     Remove-Item Env:\XGRID_CONTROL_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item Env:\XGRID_INPUT_SHM -ErrorAction SilentlyContinue
 }

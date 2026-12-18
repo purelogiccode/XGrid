@@ -166,15 +166,20 @@ pwsh -File scripts/remote-control-check.ps1
 pwsh -File scripts/remote-control-check.ps1 -Relaunch
 ```
 
-It starts `XGridCore.exe` against a private HDD copy, authenticates to the
-loopback channel, pauses and steps, saves/loads/deletes a snapshot, ejects and
-reloads the disc, checks XMU status, records a short clip, saves a replay,
-records input, reads/writes/hashes guest memory, probes the disc twice through
-the media cache and applies live presentation, CONFIG and audio settings. It
-also reads the HTTP port, sends an authenticated `POST /command` and
-`GET /events`, and checks that a bad token is rejected. `-Relaunch` stops the
-core and verifies a second session with the same configuration and token. It
-needs the built core, development firmware and a bootable disc.
+It starts `XGridCore.exe` against a private HDD copy and a session-local shared
+input section, authenticates to the loopback channel, pauses and steps,
+saves/loads/deletes a snapshot (with size and error queries), ejects and reloads
+the disc (checking `DISC ERROR`), attaches and detaches a freshly formatted
+8 MiB FATX memory card while checking `XMU ATTACHED` and `XMU PATH`, records a
+short clip, records controller input and replays it to completion, reads,
+writes and hashes guest memory, validates the binary `STATS` header, reads
+`EVENTS` and `CONFIG`, probes the disc twice through the media cache, browses
+the disc and the card, captures a core-side screenshot, and applies live
+fullscreen enter/leave, presentation and audio settings. It also reads the HTTP
+port, sends an authenticated `POST /command` and `GET /events`, and checks that
+a bad token is rejected. `-Relaunch` stops the core and verifies a second
+session with the same configuration and token, including a clean memory-card
+slot. It needs the built core, development firmware and a bootable disc.
 
 The native build is checked for first-party warnings:
 

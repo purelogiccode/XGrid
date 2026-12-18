@@ -346,14 +346,13 @@ the core has no native host ABI.
    session. Remove the shell's in-process host, the hosting setting, the UI
    choice and the DLL build/package. Record the chosen host in the launch plan
    and logs.
-2. [~] **Feature parity.** Exercise every command over the control channel:
+2. [x] **Feature parity.** Exercise every command over the control channel:
    snapshots, disc load/eject, XMU, recording, input recording/replay, guest
    memory, presentation, fullscreen, screenshots, statistics, events and CONFIG.
-   The repeated start/stop/start part is covered by
-   `scripts/remote-control-check.ps1 -Relaunch`; that script still sends the
-   removed video `REPLAY` commands and does not exercise live XMU
-   attach/detach/path, so the full green run remains. The crash path stays in
-   `crash-report-check.ps1`.
+   `scripts/remote-control-check.ps1 -Relaunch` is green with a session-local
+   input section, live XMU attach/detach/path, input replay, a core-side
+   screenshot and the repeated start/stop/start pass; the stale video `REPLAY`
+   checks are gone. The crash path stays in `crash-report-check.ps1`.
 3. [x] **Supervisor.** One `XemuCoreProcess` owns the child: job-object kill on
    shell exit (`CoreProcessJob`), startup control-channel handshake with connect
    and receive timeouts, port/token cleanup, log capture, graceful `STOP`, crash
