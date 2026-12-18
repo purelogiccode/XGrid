@@ -1,13 +1,15 @@
 # Video recording
 
 XGrid records the console picture **inside the core**. On a build with x264 the
-core encodes H.264 and writes a standard MP4 file; a build without x264 falls
-back to MJPEG AVI. The shell only chooses the name and settings, and drives the
-core through its local control channel. The render thread submits each sample
-to a persistent GPU capture ring without waiting for the readback or allocating
-a CPU frame; a core worker waits for the slot, encodes the frame and writes the
-container. If the encoder falls behind, the newest frame is dropped and `STATS`
-reports the queue depth and dropped count.
+core encodes H.264 or AV1 and writes a standard MP4 file, using a runtime-probed
+hardware encoder (NVENC, AMF, QSV or VideoToolbox) when available and falling
+back to x264; a build without x264 falls back to MJPEG AVI. The shell only
+chooses the name and settings, and drives the core through its local control
+channel. The render thread submits each sample to a persistent GPU capture ring
+without waiting for the readback or allocating a CPU frame; a core worker waits
+for the slot, encodes the frame and writes the container. If the encoder falls
+behind, the newest frame is dropped and `STATS` reports the queue depth and
+dropped count.
 
 ## Shortcuts
 
@@ -41,6 +43,13 @@ limit. Recordings include the core's APU mix as 48 kHz stereo PCM: a `sowt`
 PCM track in MP4 and an `auds` PCM stream in AVI. FFmpeg, mpv and VLC read both.
 Captured audio is resampled to the video duration when the host runs slower
 than wall-clock time, so the tracks stay aligned.
+
+The hardware probe loads the host's vendor runtime at run time and never bundles
+it. Scripts can choose a backend with the optional `RECORD START` encoder token
+(`auto`, `hardware`, `software`/`x264`, `nvenc`, `amf`, `qsv`, `videotoolbox`,
+`av1`) and read the active name from `RECORD ENCODER`. On an HDR host, captures
+use the SDR tone-mapped display image, so both hardware and software encoders
+receive SDR frames.
 
 Input recording is a separate core feature; see
 [Input recording and replay](Input-Recording).

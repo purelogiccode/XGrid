@@ -430,6 +430,13 @@ inside the core process on the asynchronous capture ring and one encode worker:
   recording-YYYYMMDD-HHMMSS.mp4
 ```
 
+The core probes hardware H.264/AV1 encoders at run time (NVENC, AMF, QSV and
+macOS VideoToolbox) and falls back to x264, then to MJPEG AVI when the build has
+no x264. The vendor runtimes are loaded from the host and are not bundled. The
+control channel can pass an optional encoder preference to
+`RECORD START` (`auto`, `hardware`, `software`/`x264`, `nvenc`, `amf`, `qsv`,
+`videotoolbox`, `av1`) and query the active backend with `RECORD ENCODER`.
+
 `Recording` in `settings.json` holds the frame rate (1-120) and video quality
 (1-100). MP4 uses 64-bit chunk offsets; the AVI fallback stops at the AVI 1.0
 4 GiB limit. Recording includes the core's mixed 48 kHz stereo audio. See

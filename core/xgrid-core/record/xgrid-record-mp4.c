@@ -16,8 +16,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <x264.h>
-
 #include "xgrid-mp4.h"
 #include "xgrid-record.h"
 #include "xgrid-record-queue.h"
@@ -40,25 +38,15 @@ typedef struct XGridEncodedFrame {
     bool keyframe;
 } XGridEncodedFrame;
 
-typedef struct XGridEncoder {
-    x264_t *encoder;
-    x264_param_t param;
-    x264_picture_t picture;
-    int width;
-    int height;
-    int fps;
-    int quality;
-    int64_t frame_index;
-    uint8_t *avcc;
-    size_t avcc_size;
-    bool force_idr;
-} XGridEncoder;
-
 G_LOCK_DEFINE_STATIC(xgrid_record_lock);
 G_LOCK_DEFINE_STATIC(xgrid_audio_lock);
 
 static char record_error[512];
-static XGridEncoder *encoder;
+static XGridVideoEncoder *encoder;
+static int encoder_width;
+static int encoder_height;
+static int encoder_fps;
+static int encoder_quality;
 
 static struct {
     bool active;
@@ -67,6 +55,8 @@ static struct {
     char audio_path[XGRID_RECORD_MAX_PATH + 16];
     int fps;
     int quality;
+    XGridRecordEncoderPreference encoder_preference;
+    XGridVideoCodec codec;
     int width;
     int height;
     int64_t last_pts;
@@ -84,6 +74,8 @@ static struct {
     int seconds;
     int fps;
     int quality;
+    XGridRecordEncoderPreference encoder_preference;
+    XGridVideoCodec codec;
     int width;
     int height;
     int64_t last_pts;
@@ -126,6 +118,18 @@ void xgrid_record_queue_info(uint32_t *depth, uint64_t *dropped)
 const char *xgrid_record_file_extension(void)
 {
     return "mp4";
+}
+
+const char *xgrid_record_encoder_name(void)
+{
+    const char *name;
+
+    G_LOCK(xgrid_record_lock);
+    name = encoder != NULL && encoder->info.name != NULL ?
+               encoder->info.name :
+               "none";
+    G_UNLOCK(xgrid_record_lock);
+    return name;
 }
 
 static void record_audio_close_locked(void)
@@ -268,19 +272,6 @@ static int64_t record_next_pts(int64_t last_pts, int fps, int64_t now)
     return last_pts + interval;
 }
 
-static int record_crf(int quality)
-{
-    int crf = 43 - (quality * 25) / 100;
-
-    if (crf < 18) {
-        return 18;
-    }
-    if (crf > 40) {
-        return 40;
-    }
-    return crf;
-}
-
 static void record_encoded_frame_free(XGridEncodedFrame *frame)
 {
     if (frame != NULL) {
@@ -310,6 +301,7 @@ static void record_replay_clear_ring_locked(void)
     g_free(replay.avcc);
     replay.avcc = NULL;
     replay.avcc_size = 0;
+    replay.codec = XGRID_VIDEO_CODEC_H264;
     G_LOCK(xgrid_audio_lock);
     g_free(replay.audio);
     replay.audio = NULL;
@@ -331,326 +323,92 @@ static void record_encoder_close(void)
     if (encoder == NULL) {
         return;
     }
-
-    if (encoder->encoder != NULL) {
-        x264_encoder_close(encoder->encoder);
-    }
-    x264_picture_clean(&encoder->picture);
-    g_free(encoder->avcc);
-    g_free(encoder);
+    xgrid_video_encoder_close(encoder);
     encoder = NULL;
+    encoder_width = 0;
+    encoder_height = 0;
+    encoder_fps = 0;
+    encoder_quality = 0;
 }
 
-static bool record_build_avcc(x264_nal_t *nals, int count, uint8_t **avcc,
-                              size_t *avcc_size)
+static void record_encoder_sync_extradata_locked(void)
 {
-    const uint8_t *sps = NULL;
-    const uint8_t *pps = NULL;
-    int sps_size = 0;
-    int pps_size = 0;
-    GByteArray *record;
+    const uint8_t *extradata;
+    size_t extradata_size = 0;
 
-    for (int i = 0; i < count; i++) {
-        x264_nal_t *nal = &nals[i];
-
-        if (nal->i_payload <= 4) {
-            continue;
-        }
-
-        const uint8_t *data = nal->p_payload + 4;
-        int size = nal->i_payload - 4;
-        int type = data[0] & 0x1F;
-
-        if (type == 7 && sps == NULL) {
-            sps = data;
-            sps_size = size;
-        } else if (type == 8 && pps == NULL) {
-            pps = data;
-            pps_size = size;
-        }
+    if (!replay.active || encoder == NULL) {
+        return;
     }
-
-    if (sps == NULL || pps == NULL || sps_size < 4) {
-        record_set_error("the encoder did not produce SPS/PPS headers");
-        return false;
+    extradata = xgrid_video_encoder_extradata(encoder, &extradata_size);
+    if (extradata == NULL || extradata_size == 0) {
+        return;
     }
-
-    record = g_byte_array_new();
-    guint8 version = 1;
-    guint8 profile = sps[1];
-    guint8 compatibility = sps[2];
-    guint8 level = sps[3];
-    guint8 length_size = 0xFC | 3;
-    guint8 sps_count = 0xE0 | 1;
-    guint8 pps_count = 1;
-
-    g_byte_array_append(record, &version, 1);
-    g_byte_array_append(record, &profile, 1);
-    g_byte_array_append(record, &compatibility, 1);
-    g_byte_array_append(record, &level, 1);
-    g_byte_array_append(record, &length_size, 1);
-    g_byte_array_append(record, &sps_count, 1);
-    guint8 sps_length[2] = { (guint8)(sps_size >> 8), (guint8)sps_size };
-    g_byte_array_append(record, sps_length, 2);
-    g_byte_array_append(record, sps, sps_size);
-    g_byte_array_append(record, &pps_count, 1);
-    guint8 pps_length[2] = { (guint8)(pps_size >> 8), (guint8)pps_size };
-    g_byte_array_append(record, pps_length, 2);
-    g_byte_array_append(record, pps, pps_size);
-
-    *avcc_size = record->len;
-    *avcc = g_byte_array_free(record, FALSE);
-    return true;
-}
-
-static bool record_encoder_open(int width, int height, int fps, int quality)
-{
-    XGridEncoder *next;
-    x264_nal_t *nals = NULL;
-    int nal_count = 0;
-
-    if ((width & 1) != 0 || (height & 1) != 0) {
-        record_set_error("the H.264 encoder needs an even picture size");
-        return false;
+    if (replay.avcc != NULL && replay.avcc_size == extradata_size &&
+        memcmp(replay.avcc, extradata, extradata_size) == 0) {
+        return;
     }
-
-    next = g_new0(XGridEncoder, 1);
-    next->width = width;
-    next->height = height;
-    next->fps = fps;
-    next->quality = quality;
-    next->force_idr = true;
-
-    if (x264_param_default_preset(&next->param, "veryfast", "zerolatency") <
-        0) {
-        record_set_error("x264 could not initialise its encoder parameters");
-        g_free(next);
-        return false;
-    }
-
-    next->param.i_width = width;
-    next->param.i_height = height;
-    next->param.i_csp = X264_CSP_I420;
-    next->param.i_fps_num = fps;
-    next->param.i_fps_den = 1;
-    next->param.b_vfr_input = 0;
-    next->param.b_annexb = 0;
-    next->param.b_aud = 0;
-    next->param.i_bframe = 0;
-    next->param.i_keyint_max = MAX(1, fps);
-    next->param.i_keyint_min = MAX(1, fps / 2);
-    next->param.rc.i_rc_method = X264_RC_CRF;
-    next->param.rc.f_rf_constant = record_crf(quality);
-    next->param.rc.f_rf_constant_max = record_crf(quality);
-    next->param.vui.b_fullrange = 0;
-    next->param.i_log_level = X264_LOG_ERROR;
-
-    if (x264_param_apply_profile(&next->param, "high") < 0) {
-        record_set_error("x264 rejected the H.264 High profile");
-        g_free(next);
-        return false;
-    }
-
-    next->encoder = x264_encoder_open(&next->param);
-    if (next->encoder == NULL) {
-        record_set_error("x264 could not open the encoder");
-        g_free(next);
-        return false;
-    }
-
-    if (x264_picture_alloc(&next->picture, X264_CSP_I420, width, height) < 0) {
-        record_set_error("x264 could not allocate the picture buffer");
-        x264_encoder_close(next->encoder);
-        g_free(next);
-        return false;
-    }
-
-    if (x264_encoder_headers(next->encoder, &nals, &nal_count) < 0 ||
-        !record_build_avcc(nals, nal_count, &next->avcc, &next->avcc_size)) {
-        x264_picture_clean(&next->picture);
-        x264_encoder_close(next->encoder);
-        g_free(next);
-        return false;
-    }
-
-    encoder = next;
-    return true;
-}
-
-static uint8_t clamp_byte(int value)
-{
-    if (value < 0) {
-        return 0;
-    }
-    if (value > 255) {
-        return 255;
-    }
-    return (uint8_t)value;
-}
-
-static void record_rgb_to_i420(const uint8_t *rgb, int source_width, int width,
-                               int height, x264_picture_t *picture)
-{
-    uint8_t *y_plane = picture->img.plane[0];
-    uint8_t *u_plane = picture->img.plane[1];
-    uint8_t *v_plane = picture->img.plane[2];
-    int y_stride = picture->img.i_stride[0];
-    int u_stride = picture->img.i_stride[1];
-    int v_stride = picture->img.i_stride[2];
-
-    for (int row = 0; row < height; row += 2) {
-        int rows = MIN(2, height - row);
-
-        for (int column = 0; column < width; column += 2) {
-            int columns = MIN(2, width - column);
-            int count = rows * columns;
-            int r_sum = 0;
-            int g_sum = 0;
-            int b_sum = 0;
-
-            for (int dy = 0; dy < rows; dy++) {
-                const uint8_t *source =
-                    rgb + ((size_t)(row + dy) * source_width + column) * 3;
-                uint8_t *target = y_plane + (row + dy) * y_stride + column;
-
-                for (int dx = 0; dx < columns; dx++) {
-                    int r = source[dx * 3 + 0];
-                    int g = source[dx * 3 + 1];
-                    int b = source[dx * 3 + 2];
-                    int luma = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
-
-                    target[dx] = clamp_byte(luma);
-                    r_sum += r;
-                    g_sum += g;
-                    b_sum += b;
-                }
-            }
-
-            int u = ((-38 * r_sum - 74 * g_sum + 112 * b_sum + 128 * count) /
-                     (256 * count)) +
-                    128;
-            int v = ((112 * r_sum - 94 * g_sum - 18 * b_sum + 128 * count) /
-                     (256 * count)) +
-                    128;
-
-            u_plane[(row / 2) * u_stride + column / 2] = clamp_byte(u);
-            v_plane[(row / 2) * v_stride + column / 2] = clamp_byte(v);
-        }
-    }
-}
-
-static bool record_build_sample(x264_nal_t *nals, int count, bool keyframe,
-                                uint8_t **data, size_t *size)
-{
-    GByteArray *sample = g_byte_array_new();
-
-    for (int i = 0; i < count; i++) {
-        x264_nal_t *nal = &nals[i];
-        int type = (nal->i_payload > 4 ? nal->p_payload[4] & 0x1F : -1);
-
-        if (type == 7 || type == 8 || type == 9 || nal->i_payload <= 4) {
-            continue;
-        }
-
-        g_byte_array_append(sample, nal->p_payload, nal->i_payload);
-    }
-
-    if (sample->len == 0) {
-        g_byte_array_free(sample, TRUE);
-        return false;
-    }
-
-    *size = sample->len;
-    *data = g_byte_array_free(sample, FALSE);
-    (void)keyframe;
-    return true;
-}
-
-/*
- * Encodes one RGB frame. The x264 picture is filled in place and the returned
- * sample owns its buffer. The caller must free it with g_free().
- */
-static bool record_encode_locked(const uint8_t *rgb, int source_width,
-                                 int width, int height, uint8_t **data,
-                                 size_t *size, bool *keyframe)
-{
-    x264_picture_t output;
-    x264_nal_t *nals = NULL;
-    int nal_count = 0;
-    int bytes;
-
-    if (encoder == NULL) {
-        record_set_error("the H.264 encoder is not open");
-        return false;
-    }
-
-    if (encoder->width != width || encoder->height != height) {
-        record_set_error("the encoded picture size changed");
-        return false;
-    }
-
-    record_rgb_to_i420(rgb, source_width, width, height, &encoder->picture);
-    encoder->picture.i_pts = encoder->frame_index++;
-    encoder->picture.i_type =
-        encoder->force_idr ? X264_TYPE_IDR : X264_TYPE_AUTO;
-    encoder->force_idr = false;
-
-    bytes = x264_encoder_encode(encoder->encoder, &nals, &nal_count,
-                                &encoder->picture, &output);
-    if (bytes < 0) {
-        record_set_error("x264 could not encode a frame");
-        return false;
-    }
-
-    *keyframe = output.b_keyframe != 0;
-    if (!record_build_sample(nals, nal_count, *keyframe, data, size)) {
-        record_set_error("x264 produced no video slice for a frame");
-        return false;
-    }
-
-    return true;
+    g_free(replay.avcc);
+    replay.avcc = g_memdup2(extradata, extradata_size);
+    replay.avcc_size = extradata_size;
+    replay.codec = encoder->info.codec;
 }
 
 static bool record_ensure_encoder_locked(int width, int height, int fps,
-                                         int quality)
+                                         int quality,
+                                         XGridRecordEncoderPreference
+                                             preference)
 {
+    char error[256] = "";
+
     if (encoder != NULL) {
-        if (encoder->width != width || encoder->height != height) {
+        if (encoder_width != width || encoder_height != height) {
             record_set_error(
                 "the picture resolution changed; start a new recording");
             return false;
         }
-        if (encoder->fps != fps) {
-            record_set_error("the frame rate changed; start a new recording");
+        if (encoder_fps != fps) {
+            record_set_error(
+                "the frame rate changed; start a new recording");
             return false;
         }
-        if (replay.active && replay.avcc == NULL) {
+        if (replay.active) {
             replay.width = width;
             replay.height = height;
-            replay.fps = encoder->fps;
-            replay.avcc = g_memdup2(encoder->avcc, encoder->avcc_size);
-            replay.avcc_size = encoder->avcc_size;
+            replay.fps = encoder_fps;
+            replay.codec = encoder->info.codec;
+            record_encoder_sync_extradata_locked();
         }
         return true;
     }
 
-    if (!record_encoder_open(width, height, fps, quality)) {
+    encoder = xgrid_video_encoder_open(width, height, fps, quality,
+                                       preference, error, sizeof(error));
+    if (encoder == NULL) {
+        record_set_error("%s", error[0] != '\0' ? error :
+                                            "could not open a video encoder");
         return false;
     }
+    encoder_width = width;
+    encoder_height = height;
+    encoder_fps = fps;
+    encoder_quality = quality;
 
     if (replay.active) {
         replay.width = width;
         replay.height = height;
-        replay.fps = encoder->fps;
+        replay.fps = encoder_fps;
+        replay.codec = encoder->info.codec;
         g_free(replay.avcc);
-        replay.avcc = g_memdup2(encoder->avcc, encoder->avcc_size);
-        replay.avcc_size = encoder->avcc_size;
+        replay.avcc = NULL;
+        replay.avcc_size = 0;
+        record_encoder_sync_extradata_locked();
     }
 
     if (live.active) {
         live.width = width;
         live.height = height;
-        live.fps = encoder->fps;
+        live.fps = encoder_fps;
+        live.codec = encoder->info.codec;
     }
 
     return true;
@@ -658,15 +416,32 @@ static bool record_ensure_encoder_locked(int width, int height, int fps,
 
 static bool record_open_live_writer_locked(void)
 {
+    const uint8_t *extradata;
+    size_t extradata_size = 0;
+    char error[256];
+
     if (live.writer != NULL) {
         return true;
     }
-
-    char error[256];
+    if (encoder == NULL) {
+        record_set_error("the video encoder is not open");
+        return false;
+    }
+    extradata = xgrid_video_encoder_extradata(encoder, &extradata_size);
+    if (extradata == NULL || extradata_size == 0) {
+        record_set_error(
+            "the video encoder did not provide codec headers");
+        live.active = false;
+        if (!replay.active) {
+            record_encoder_close();
+        }
+        return false;
+    }
+    record_encoder_sync_extradata_locked();
 
     live.writer = xgrid_mp4_writer_open(
-        live.path, live.width, live.height, live.fps, encoder->avcc,
-        encoder->avcc_size, error, sizeof(error));
+        live.path, live.width, live.height, live.fps, encoder->info.codec,
+        extradata, extradata_size, error, sizeof(error));
     if (live.writer == NULL) {
         record_set_error(
             "%s", error[0] != '\0' ? error : "could not open the MP4 file");
@@ -872,13 +647,61 @@ static void record_replay_push_locked(const uint8_t *data, size_t size,
     }
 }
 
-static void record_dispatch_sample_locked(const uint8_t *data, size_t size,
-                                          bool keyframe)
+typedef struct XGridCollectOutput {
+    GQueue frames;
+} XGridCollectOutput;
+
+static bool record_collect_output(void *opaque, const uint8_t *data, size_t size,
+                                  bool keyframe, char *error,
+                                  size_t error_size)
 {
-    if (live.active && live.writer != NULL) {
+    XGridCollectOutput *collect = opaque;
+    XGridEncodedFrame *frame;
+
+    if (size == 0 || data == NULL) {
+        return true;
+    }
+    frame = g_try_new0(XGridEncodedFrame, 1);
+    if (frame == NULL) {
+        snprintf(error, error_size, "not enough memory for an encoded frame");
+        return false;
+    }
+    frame->data = g_try_malloc(size);
+    if (frame->data == NULL) {
+        g_free(frame);
+        snprintf(error, error_size, "not enough memory for an encoded frame");
+        return false;
+    }
+    memcpy(frame->data, data, size);
+    frame->size = size;
+    frame->keyframe = keyframe;
+    g_queue_push_tail(&collect->frames, frame);
+    return true;
+}
+
+static void record_collect_free(XGridCollectOutput *collect)
+{
+    XGridEncodedFrame *frame;
+
+    while ((frame = g_queue_pop_head(&collect->frames)) != NULL) {
+        record_encoded_frame_free(frame);
+    }
+}
+
+static bool record_dispatch_sample_locked(const uint8_t *data, size_t size,
+                                          bool keyframe, bool live_due,
+                                          bool replay_due)
+{
+    bool ok = true;
+
+    if (live_due && live.active) {
         char error[256];
 
-        if (!xgrid_mp4_writer_add(live.writer, data, size, keyframe, error,
+        if (live.writer == NULL && !record_open_live_writer_locked()) {
+            return false;
+        }
+        if (live.writer != NULL &&
+            !xgrid_mp4_writer_add(live.writer, data, size, keyframe, error,
                                   sizeof(error))) {
             record_set_error("%s", error[0] != '\0' ?
                                        error :
@@ -886,36 +709,44 @@ static void record_dispatch_sample_locked(const uint8_t *data, size_t size,
             (void)xgrid_mp4_writer_close(live.writer, error, sizeof(error));
             live.writer = NULL;
             live.active = false;
-        } else {
+            if (!replay.active) {
+                record_encoder_close();
+            }
+            ok = false;
+        } else if (live.active) {
             live.video_frames++;
         }
     }
 
-    if (replay.active) {
+    if (ok && replay_due && replay.active) {
         record_replay_push_locked(data, size, keyframe);
     }
+    return ok;
 }
 
 static void record_drain_encoder_locked(void)
 {
-    while (encoder != NULL &&
-           x264_encoder_delayed_frames(encoder->encoder) > 0) {
-        x264_picture_t output;
-        x264_nal_t *nals = NULL;
-        int nal_count = 0;
-        uint8_t *data = NULL;
-        size_t size = 0;
+    XGridCollectOutput collect = { 0 };
+    XGridEncodedFrame *frame;
+    char error[256] = "";
 
-        if (x264_encoder_encode(encoder->encoder, &nals, &nal_count, NULL,
-                                &output) < 0 ||
-            !record_build_sample(nals, nal_count, output.b_keyframe != 0, &data,
-                                 &size)) {
-            break;
-        }
-
-        record_dispatch_sample_locked(data, size, output.b_keyframe != 0);
-        g_free(data);
+    if (encoder == NULL) {
+        return;
     }
+    g_queue_init(&collect.frames);
+    if (!xgrid_video_encoder_flush(encoder, record_collect_output, &collect,
+                                   error, sizeof(error))) {
+        record_set_error("%s", error[0] != '\0' ? error :
+                                            "the video encoder could not flush");
+    }
+    while ((frame = g_queue_pop_head(&collect.frames)) != NULL) {
+        record_encoder_sync_extradata_locked();
+        (void)record_dispatch_sample_locked(frame->data, frame->size,
+                                            frame->keyframe, live.active,
+                                            replay.active);
+        record_encoded_frame_free(frame);
+    }
+    record_collect_free(&collect);
 }
 
 static void record_stop_live_locked(void)
@@ -984,7 +815,8 @@ static void record_deferred_clear_replay(void *opaque)
     G_UNLOCK(xgrid_record_lock);
 }
 
-bool xgrid_record_start(const char *path, int fps, int quality)
+bool xgrid_record_start_with_encoder(const char *path, int fps, int quality,
+                                     XGridRecordEncoderPreference preference)
 {
     if (path == NULL || path[0] == '\0' ||
         strlen(path) >= XGRID_RECORD_MAX_PATH) {
@@ -1003,10 +835,16 @@ bool xgrid_record_start(const char *path, int fps, int quality)
         record_set_error("recording quality must be between 1 and 100");
         return false;
     }
+    if (preference < XGRID_RECORD_ENCODER_AUTO ||
+        preference > XGRID_RECORD_ENCODER_AV1) {
+        record_set_error("unknown recording encoder");
+        return false;
+    }
 
     G_LOCK(xgrid_record_lock);
     if (encoder != NULL &&
-        (encoder->fps != fps || encoder->quality != quality) &&
+        (encoder_fps != fps || encoder_quality != quality ||
+         (replay.active && replay.encoder_preference != preference)) &&
         replay.active) {
         record_set_error(
             "stop instant replay before changing the recording settings");
@@ -1023,7 +861,8 @@ bool xgrid_record_start(const char *path, int fps, int quality)
     record_stop_live_locked();
 
     if (encoder != NULL &&
-        (encoder->fps != fps || encoder->quality != quality)) {
+        (encoder_fps != fps || encoder_quality != quality ||
+         preference != replay.encoder_preference)) {
         if (replay.active) {
             record_set_error(
                 "stop instant replay before changing the recording settings");
@@ -1038,6 +877,8 @@ bool xgrid_record_start(const char *path, int fps, int quality)
     live.stopping = false;
     live.fps = fps;
     live.quality = quality;
+    live.encoder_preference = preference;
+    live.codec = XGRID_VIDEO_CODEC_H264;
     live.width = 0;
     live.height = 0;
     live.last_pts = 0;
@@ -1060,12 +901,18 @@ bool xgrid_record_start(const char *path, int fps, int quality)
     G_UNLOCK(xgrid_audio_lock);
 
     if (encoder != NULL) {
-        encoder->force_idr = true;
+        xgrid_video_encoder_request_keyframe(encoder);
     }
 
     record_clear_error();
     G_UNLOCK(xgrid_record_lock);
     return true;
+}
+
+bool xgrid_record_start(const char *path, int fps, int quality)
+{
+    return xgrid_record_start_with_encoder(path, fps, quality,
+                                           XGRID_RECORD_ENCODER_AUTO);
 }
 
 void xgrid_record_stop(void)
@@ -1114,10 +961,10 @@ static bool record_queue_encode(void *opaque, const uint8_t *rgb,
                                 int64_t pts_us, int64_t now_us,
                                 bool live_due, bool replay_due)
 {
+    XGridCollectOutput collect = { 0 };
+    XGridEncodedFrame *frame;
+    char error[256] = "";
     bool ok = true;
-    uint8_t *data = NULL;
-    size_t size = 0;
-    bool keyframe = false;
 
     (void)opaque;
     (void)pts_us;
@@ -1133,7 +980,10 @@ static bool record_queue_encode(void *opaque, const uint8_t *rgb,
 
     int fps = live_due ? live.fps : replay.fps;
     int quality = live_due ? live.quality : replay.quality;
-    if (!record_ensure_encoder_locked(width, height, fps, quality)) {
+    XGridRecordEncoderPreference preference =
+        live_due ? live.encoder_preference : replay.encoder_preference;
+    if (!record_ensure_encoder_locked(width, height, fps, quality,
+                                      preference)) {
         if (live_due) {
             record_stop_live_locked();
         }
@@ -1144,11 +994,6 @@ static bool record_queue_encode(void *opaque, const uint8_t *rgb,
         if (!live.active && !replay.active) {
             record_encoder_close();
         }
-        G_UNLOCK(xgrid_record_lock);
-        return false;
-    }
-
-    if (live_due && !record_open_live_writer_locked()) {
         G_UNLOCK(xgrid_record_lock);
         return false;
     }
@@ -1157,13 +1002,22 @@ static bool record_queue_encode(void *opaque, const uint8_t *rgb,
      * The encoder and the live writer are owned by the worker between start
      * and stop: every stop/start/save path drains this queue before touching
      * them. Encoding outside xgrid_record_lock keeps the render thread's
-     * schedule path from waiting for x264.
+     * schedule path from waiting for the encoder.
      */
     G_UNLOCK(xgrid_record_lock);
 
-    if (!record_encode_locked(rgb, source_width, width, height, &data, &size,
-                              &keyframe)) {
-        G_LOCK(xgrid_record_lock);
+    g_queue_init(&collect.frames);
+    if (!xgrid_video_encoder_encode(encoder, rgb, source_width, width, height,
+                                    record_collect_output, &collect, error,
+                                    sizeof(error))) {
+        ok = false;
+    }
+
+    G_LOCK(xgrid_record_lock);
+    if (!ok) {
+        if (error[0] != '\0') {
+            record_set_error("%s", error);
+        }
         if (live_due) {
             record_stop_live_locked();
         }
@@ -1174,37 +1028,19 @@ static bool record_queue_encode(void *opaque, const uint8_t *rgb,
         if (!live.active && !replay.active) {
             record_encoder_close();
         }
-        G_UNLOCK(xgrid_record_lock);
-        return false;
-    }
-
-    G_LOCK(xgrid_record_lock);
-    if (live_due && live.active) {
-        char error[256];
-
-        if (!xgrid_mp4_writer_add(live.writer, data, size, keyframe, error,
-                                  sizeof(error))) {
-            record_set_error("%s", error[0] != '\0' ?
-                                       error :
-                                       "could not write a video sample");
-            (void)xgrid_mp4_writer_close(live.writer, error, sizeof(error));
-            live.writer = NULL;
-            live.active = false;
-            if (!replay.active) {
-                record_encoder_close();
+    } else {
+        record_encoder_sync_extradata_locked();
+        while ((frame = g_queue_pop_head(&collect.frames)) != NULL) {
+            if (!record_dispatch_sample_locked(frame->data, frame->size,
+                                               frame->keyframe, live_due,
+                                               replay_due)) {
+                ok = false;
             }
-            ok = false;
-        } else {
-            live.video_frames++;
+            record_encoded_frame_free(frame);
         }
     }
-
-    if (ok && replay_due && replay.active) {
-        record_replay_push_locked(data, size, keyframe);
-    }
-
-    g_free(data);
     G_UNLOCK(xgrid_record_lock);
+    record_collect_free(&collect);
     return ok;
 }
 
@@ -1432,7 +1268,7 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
 
     G_LOCK(xgrid_record_lock);
     if (encoder != NULL &&
-        (encoder->fps != fps || encoder->quality != quality)) {
+        (encoder_fps != fps || encoder_quality != quality)) {
         if (live.active) {
             record_set_error(
                 "stop the recording before changing the replay settings");
@@ -1449,6 +1285,9 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
     replay.seconds = seconds;
     replay.fps = fps;
     replay.quality = quality;
+    replay.encoder_preference = live.active ? live.encoder_preference :
+                                              XGRID_RECORD_ENCODER_AUTO;
+    replay.codec = XGRID_VIDEO_CODEC_H264;
     replay.width = 0;
     replay.height = 0;
     replay.last_pts = 0;
@@ -1465,7 +1304,7 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
     }
 
     if (encoder != NULL) {
-        encoder->force_idr = true;
+        xgrid_video_encoder_request_keyframe(encoder);
     }
 
     record_clear_error();
@@ -1554,6 +1393,7 @@ bool xgrid_replay_save(const char *path)
     xgrid_record_queue_drain(xgrid_record_queue_peek());
 
     G_LOCK(xgrid_record_lock);
+    record_encoder_sync_extradata_locked();
     if (replay.frames == NULL || replay.frames->length == 0 ||
         replay.avcc == NULL) {
         record_set_error("the replay ring has no encoded frames");
@@ -1608,8 +1448,8 @@ bool xgrid_replay_save(const char *path)
     }
 
     ok = xgrid_mp4_write_file(path, replay.width, replay.height, replay.fps,
-                              replay.avcc, replay.avcc_size, samples,
-                              sample_count, audio, audio_frames, error,
+                              replay.codec, replay.avcc, replay.avcc_size,
+                              samples, sample_count, audio, audio_frames, error,
                               sizeof(error));
     if (!ok) {
         record_set_error(

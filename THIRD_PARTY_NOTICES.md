@@ -79,10 +79,18 @@ Vendored inside the core additions:
 | stb_image_write | 1.16 | Public domain OR MIT (Copyright Sean Barrett) | Baseline JPEG encoding for the MJPEG AVI fallback recorder and instant replay (`xgrid-core/record/`); vendored as a single header. |
 | x264 | 0.165.r3222.b35605a (host) | GPL-2.0-or-later | H.264 encoding for MP4 recording and instant replay (`xgrid-core/record/`); detected by pkg-config and linked from the host. |
 | LZ4 | 1.10.0 (host) | BSD-2-Clause | CCI block decode/encode; linked from the host. |
+| NVIDIA NVENC API header (`ffnvcodec`) | 13.0 (2024 header) | MIT (Copyright 2010-2024 NVIDIA Corporation) | Runtime-loaded NVENC interface definitions for the core hardware encoder (`xgrid-core/record/xgrid-record-nvenc.c`); `nvEncodeAPI.h` and its `LICENSE` are vendored under `core/xgrid-core/thirdparty/ffnvcodec/`. |
+| AMD AMF headers | 1.5.3 | MIT (Copyright 2016 Advanced Micro Devices, Inc.; includes AMD's media-technology notice) | Runtime-loaded AMF interface definitions for the core H.264/AV1 encoder (`xgrid-core/record/xgrid-record-amf.c`); the selected headers and `LICENSE` are vendored under `core/xgrid-core/thirdparty/amf/`. |
+| Intel oneVPL headers | 2.17 | MIT (Copyright 2020 Intel Corporation) | Runtime-loaded oneVPL interface definitions for the core QSV encoder (`xgrid-core/record/xgrid-record-qsv.c`); the selected headers and `LICENSE` are vendored under `core/xgrid-core/thirdparty/vpl/`. |
 
 libchdr's source tree also contains miniz 3.1.2 (MIT) and a single-file zstd
 1.6.0 decoder (BSD-3-Clause). The XGrid build compiles only the LZMA decoder and
 uses the host zlib/zstd; the copies remain in the corresponding source tree.
+
+The hardware encoder backends load the vendor runtime at run time from the host
+OS or driver (`nvEncodeAPI64.dll`/CUDA, `amfrt64.dll` or `libamfrt64.so.1`,
+`libvpl-2.dll` or `libvpl.so.2`, and the macOS VideoToolbox frameworks). XGrid
+does not link, bundle or redistribute those vendor runtime libraries.
 
 ### Localization catalogs
 
@@ -154,7 +162,7 @@ Every archive carries `licenses/` beside `COPYING` and `LICENSE`:
 | `LGPL-3.0.txt` | libidn2, libunistring |
 | `GPL-3.0.txt`, `GCC-exception-3.1.txt` | The GCC runtime DLLs |
 | `Apache-2.0.txt` | OpenSSL |
-| `MIT.txt` | NuGet runtime dependencies, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads, stb_image_write |
+| `MIT.txt` | NuGet runtime dependencies, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads, stb_image_write, NVIDIA NVENC API header, AMD AMF headers, Intel oneVPL headers |
 | `BSD-2-Clause.txt` | libsamplerate, LZ4, xxHash |
 | `BSD-3-Clause.txt` | libchdr, PCRE2, libssh2, libslirp, Zstandard, winpthreads |
 | `Zlib.txt` | SDL3, zlib |

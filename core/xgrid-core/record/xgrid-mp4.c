@@ -54,6 +54,7 @@ struct XGridMp4Writer {
     int width;
     int height;
     int fps;
+    XGridMp4Codec codec;
     uint8_t *avcc;
     size_t avcc_size;
     int64_t mdat_size_pos;
@@ -172,7 +173,7 @@ static uint32_t duration_ms(size_t sample_count, int fps)
     return duration > UINT32_MAX ? UINT32_MAX : (uint32_t)duration;
 }
 
-static void write_ftyp(GByteArray *buffer)
+static void write_ftyp(GByteArray *buffer, XGridMp4Codec codec)
 {
     guint box = box_begin(buffer, "ftyp");
 
@@ -180,7 +181,7 @@ static void write_ftyp(GByteArray *buffer)
     put_u32(buffer, 0x00000200);
     put_u32(buffer, 0x69736F6D); /* isom */
     put_u32(buffer, 0x69736F32); /* iso2 */
-    put_u32(buffer, 0x61766331); /* avc1 */
+    put_u32(buffer, codec == XGRID_MP4_CODEC_AV1 ? 0x61763031 : 0x61766331);
     put_u32(buffer, 0x6D703431); /* mp41 */
     box_end(buffer, box);
 }
@@ -216,6 +217,37 @@ static void write_avc1(GByteArray *buffer, const XGridMp4Writer *writer)
     box_end(buffer, avc1);
 }
 
+static void write_av01(GByteArray *buffer, const XGridMp4Writer *writer)
+{
+    guint av01 = box_begin(buffer, "av01");
+    uint8_t compressor[32] = { 0 };
+
+    compressor[0] = 8;
+    memcpy(compressor + 1, "XGrid AV1", 8);
+
+    g_byte_array_append(buffer, (const guint8 *)"\0\0\0\0\0\0", 6);
+    put_u16(buffer, 1);
+    g_byte_array_append(buffer,
+                        (const guint8 *)"\0\0\0\0\0\0\0\0"
+                                        "\0\0\0\0\0\0\0\0",
+                        16);
+    put_u16(buffer, (uint16_t)writer->width);
+    put_u16(buffer, (uint16_t)writer->height);
+    put_u32(buffer, 0x00480000);
+    put_u32(buffer, 0x00480000);
+    put_u32(buffer, 0);
+    put_u16(buffer, 1);
+    g_byte_array_append(buffer, compressor, sizeof(compressor));
+    put_u16(buffer, 0x0018);
+    put_u16(buffer, 0xFFFF);
+
+    guint av1c = box_begin(buffer, "av1C");
+    g_byte_array_append(buffer, writer->avcc, (guint)writer->avcc_size);
+    box_end(buffer, av1c);
+
+    box_end(buffer, av01);
+}
+
 static void write_stbl(GByteArray *buffer, const XGridMp4Writer *writer)
 {
     guint stbl = box_begin(buffer, "stbl");
@@ -232,7 +264,11 @@ static void write_stbl(GByteArray *buffer, const XGridMp4Writer *writer)
 
     guint stsd = full_box_begin(buffer, "stsd", 0, 0);
     put_u32(buffer, 1);
-    write_avc1(buffer, writer);
+    if (writer->codec == XGRID_MP4_CODEC_AV1) {
+        write_av01(buffer, writer);
+    } else {
+        write_avc1(buffer, writer);
+    }
     box_end(buffer, stsd);
 
     guint stts = full_box_begin(buffer, "stts", 0, 0);
@@ -534,9 +570,9 @@ static void write_moov(GByteArray *buffer, const XGridMp4Writer *writer)
 }
 
 XGridMp4Writer *xgrid_mp4_writer_open(const char *path, int width, int height,
-                                      int fps, const uint8_t *avcc,
-                                      size_t avcc_size, char *error,
-                                      size_t error_size)
+                                      int fps, XGridMp4Codec codec,
+                                      const uint8_t *avcc, size_t avcc_size,
+                                      char *error, size_t error_size)
 {
     GByteArray *header = NULL;
     XGridMp4Writer *writer = NULL;
@@ -544,7 +580,8 @@ XGridMp4Writer *xgrid_mp4_writer_open(const char *path, int width, int height,
     uint64_t zero = 0;
 
     if (path == NULL || path[0] == '\0' || width <= 0 || height <= 0 ||
-        fps <= 0 || avcc == NULL || avcc_size == 0) {
+        fps <= 0 || avcc == NULL || avcc_size == 0 ||
+        (codec != XGRID_MP4_CODEC_H264 && codec != XGRID_MP4_CODEC_AV1)) {
         set_error(error, error_size, "invalid MP4 writer parameters");
         return NULL;
     }
@@ -553,6 +590,7 @@ XGridMp4Writer *xgrid_mp4_writer_open(const char *path, int width, int height,
     writer->width = width;
     writer->height = height;
     writer->fps = fps;
+    writer->codec = codec;
     writer->avcc = g_memdup2(avcc, avcc_size);
     writer->avcc_size = avcc_size;
     writer->samples = g_array_new(FALSE, FALSE, sizeof(XGridMp4SampleInfo));
@@ -565,7 +603,7 @@ XGridMp4Writer *xgrid_mp4_writer_open(const char *path, int width, int height,
     }
 
     header = g_byte_array_new();
-    write_ftyp(header);
+    write_ftyp(header, codec);
     if (fwrite(header->data, 1, header->len, writer->file) != header->len) {
         set_error(error, error_size, "could not write the MP4 header");
         goto fail;
@@ -733,10 +771,11 @@ bool xgrid_mp4_writer_close(XGridMp4Writer *writer, char *error,
 }
 
 bool xgrid_mp4_write_file(const char *path, int width, int height, int fps,
-                          const uint8_t *avcc, size_t avcc_size,
-                          const XGridMp4Sample *samples, size_t count,
-                          const int16_t *audio, size_t audio_frames,
-                          char *error, size_t error_size)
+                          XGridMp4Codec codec, const uint8_t *avcc,
+                          size_t avcc_size, const XGridMp4Sample *samples,
+                          size_t count, const int16_t *audio,
+                          size_t audio_frames, char *error,
+                          size_t error_size)
 {
     XGridMp4Writer *writer;
 
@@ -749,8 +788,8 @@ bool xgrid_mp4_write_file(const char *path, int width, int height, int fps,
         return false;
     }
 
-    writer = xgrid_mp4_writer_open(path, width, height, fps, avcc, avcc_size,
-                                   error, error_size);
+    writer = xgrid_mp4_writer_open(path, width, height, fps, codec, avcc,
+                                   avcc_size, error, error_size);
     if (writer == NULL) {
         return false;
     }

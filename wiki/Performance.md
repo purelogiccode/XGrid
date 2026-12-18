@@ -59,9 +59,12 @@ The core applies pacing live through the control channel.
 ## Recording
 
 The render thread submits frames to a persistent GPU capture ring without
-waiting for the readback; H.264 encoding and container writes run on a core
-worker and cost CPU and memory. Lower the recording frame rate or video quality
-when encoding itself is the bottleneck. See [Video recording](Recording).
+waiting for the readback; H.264/AV1 encoding and container writes run on a core
+worker. The core prefers NVENC, AMF, QSV or VideoToolbox hardware encoding via
+a runtime probe and falls back to x264, reducing CPU cost when a supported GPU
+encoder is available. `STATS` reports the recording queue depth and dropped
+frames. Lower the recording frame rate or video quality when encoding itself is
+the bottleneck. See [Video recording](Recording).
 
 ## Storage and network
 

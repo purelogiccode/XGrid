@@ -17,6 +17,7 @@
 #include "../media/xgrid-media-worker.h"
 #include "../media/xgrid-media.h"
 #include "../memory/xgrid-memory.h"
+#include "../record/xgrid-record-encoder.h"
 #include "../settings/xgrid-settings.h"
 #include "xgrid-command.h"
 #include "xgrid-commands.h"
@@ -564,7 +565,9 @@ static int xgrid_cmd_record_start(void *opaque, const XGridCommand *command,
         result->value = -2;
     } else {
         result->value = xgrid_internal_record_start(
-            command->text, command->args[0], command->args[1]);
+            command->text, command->args[0], command->args[1],
+            command->argc >= 3 ? command->args[2] :
+                                 XGRID_RECORD_ENCODER_AUTO);
     }
     return XGRID_STATUS_OK;
 }
@@ -604,6 +607,16 @@ static int xgrid_cmd_record_extension(void *opaque,
     (void)opaque;
     (void)command;
     result->text = xgrid_internal_record_extension();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_record_encoder(void *opaque,
+                                    const XGridCommand *command,
+                                    XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->text = xgrid_internal_record_encoder();
     return XGRID_STATUS_OK;
 }
 
@@ -955,7 +968,7 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                  xgrid_cmd_window_fullscreen);
 
     (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_START,
-                                          "RECORD", 2, 2,
+                                          "RECORD", 2, 3,
                                           xgrid_cmd_record_start);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_STOP,
                                           "RECORD", 0, 0,
@@ -969,6 +982,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_EXTENSION,
                                           "RECORD", 0, 0,
                                           xgrid_cmd_record_extension);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_ENCODER,
+                                          "RECORD", 0, 0,
+                                          xgrid_cmd_record_encoder);
     (void)xgrid_command_registry_register(registry,
                                           XGRID_CMD_INPUT_RECORD_START, "INPUT",
                                           0, 0,

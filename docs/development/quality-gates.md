@@ -278,15 +278,24 @@ pwsh -File scripts/recording-audio-check.ps1 -Disc 'D:\Games\Halo.iso' -Renderer
 ```
 
 It records a short video through the control channel, then uses `ffprobe` to
-verify one 48 kHz stereo PCM stream, matching audio/video durations, and packet
-timestamps whose start offset and end drift stay within the limits (50 ms and
-200 ms by default; adjust with `-MaxStartOffsetMs` and `-MaxEndDriftMs`). It also
-asks the core for a screenshot and checks that the PNG is non-empty, so both the
-recording and the still capture exercise the ring. The
-second run exercises the Vulkan readback ring; the default run exercises the GL
-capture framebuffer and PBO ring, including the asynchronous recording lease.
-Use `-Seconds 10` (or longer) to catch slow
-drift; the script works with both the x264 MP4 build and the MJPEG AVI fallback.
+verify the selected video codec (`h264`, `av1` or `mjpeg`), one 48 kHz stereo
+PCM stream, matching audio/video durations, and packet timestamps whose start
+offset and end drift stay within the limits (50 ms and 200 ms by default; adjust
+with `-MaxStartOffsetMs` and `-MaxEndDriftMs`); `ffmpeg` must decode the file
+cleanly and count its video frames. `-Encoder auto|hardware|software|x264|nvenc|amf|qsv|videotoolbox|av1`
+passes the optional `RECORD START` preference and checks `RECORD ENCODER`
+against the resolved codec; `-RequireHardware` fails when the core falls back to
+x264/mjpeg; and `-CompareSoftware` records a second software file and verifies
+the same dimensions, frame-count tolerance and duration (the second file may be
+video-only when the guest stopped producing APU audio; its audio is still
+checked when present). It also asks the core
+for a screenshot and checks that the PNG is non-empty, so both the recording and
+the still capture exercise the ring. The second run exercises the Vulkan
+readback ring; the default run exercises the GL capture framebuffer and PBO ring,
+including the asynchronous recording lease. Use `-Seconds 10` (or longer) to
+catch slow drift; the script works with both the x264 MP4 build and the MJPEG
+AVI fallback. The hardware/software parity legs are part of the self-hosted GPU
+checks.
 
 The core baseline and disc boot checks are in
 [The native core](core.md#build-and-validation).
@@ -558,8 +567,11 @@ They feed synthetic frames and 48 kHz stereo audio through the live recorder
 and the container encoder, then parse the produced file. Each file must contain
 one video and one audio stream, media data and (for MP4) a duration of at least
 one second. The AVI target always builds and covers the MJPEG fallback; the MP4
-target builds when x264 is available. The container tests cover both the copied
-frame path and the asynchronous capture-lease path. The queue test checks
+target builds when x264 is available and also covers encoder preference parsing,
+runtime hardware probes with x264 fallback, direct NVENC/AMF/QSV/VideoToolbox
+probes when a host provides them, the AV1 `av1C` configuration builder and
+hardware-sized recording for H.264 and AV1. The container tests cover both the
+copied frame path and the asynchronous capture-lease path. The queue test checks
 in-order delivery, capture-lease ownership and rejection release, the
 dropped-frame counter on a full queue and reset. Because encoding runs on the
 worker, the container tests save or stop first, which drains the queue.

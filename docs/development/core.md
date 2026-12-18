@@ -41,14 +41,20 @@ core/
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
-| `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `.h` | Core-side H.264 MP4 writer with x264, PCM audio and one bounded encode worker. |
-| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio and the  used when x264 is not available. |
+| `record/xgrid-record-mp4.c`, `record/xgrid-record-x264.c` | Core-side recorder and x264 software backend: H.264 or AV1 MP4, PCM audio and one bounded encode worker. |
+| `record/xgrid-mp4.c`, `.h` | MP4 writer for `avc1`/`avcC` H.264 or `av01`/`av1C` AV1 video and `sowt` PCM audio. |
+| `record/xgrid-record-encoder.c`, `.h`, `record/xgrid-record-encoder-names.c` | Encoder preference parser, runtime probe order and shared RGB-to-NV12/I420 and H.264 AVCC/AV1 `av1C` helpers. |
+| `record/xgrid-record-nvenc.c`, `record/xgrid-record-amf.c`, `record/xgrid-record-qsv.c`, `record/xgrid-record-videotoolbox.c`, `record/xgrid-dynlib.c`, `.h` | Hardware encoder backends behind the runtime probe: NVENC, AMF, oneVPL/QSV and macOS VideoToolbox, with H.264 or AV1 as available. Vendor runtimes are loaded from the host and never bundled. |
+| `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio, used when x264 is not available. |
 | `record/xgrid-record-queue.c`, `.h` | Bounded encode queue and one worker; recording hands it capture-ring leases instead of copying frames. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. The loopback and HTTP transports share the command dispatcher. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 (public domain or MIT) for the AVI fallback encoder. |
-| host `x264` | Optional H.264 encoder detected by pkg-config; the MP4 recorder is built when it is available. |
+| `thirdparty/ffnvcodec/` | Vendored NVIDIA NVENC API 13.0 header (MIT) for the runtime-loaded NVENC backend. |
+| `thirdparty/amf/` | Vendored AMD AMF 1.5.3 core/component headers (MIT, including AMD's media-technology notice) for the runtime-loaded AMF backend. |
+| `thirdparty/vpl/` | Vendored Intel oneVPL 2.17 encoder/dispatcher headers (MIT) for the runtime-loaded QSV backend. |
+| host `x264` | Optional software H.264 encoder detected by pkg-config; it is the hardware-encode and MP4 fallback and the MP4 recorder is built when it is available. |
 | `meson.build` | Wires the additions into the xemu build. |
 
 ### `xemu-patches/`
@@ -505,28 +511,39 @@ blocking. The single encode worker calls the lease's `acquire()`
 to get top-down RGB8 pixels, encodes the frame, and calls `release()` to return
 the slot to the ring, so x264/JPEG work, the fence wait and disk writes never
 block presentation. The shell never receives a pixel. A build with x264
-converts the frame to I420, encodes H.264 and appends the sample to an MP4; a
-build without x264 encodes JPEG with stb_image_write and appends it to an
-MJPEG AVI. Stop drains the queue before finalizing; a full queue drops the
-newest frame and increments the dropped counter in `STATS`.
+selects an encoder once per recording: `auto`/`hardware` probes NVENC, AMF,
+oneVPL/QSV and VideoToolbox (loading vendor entry points from the host at run
+time) before falling back to x264; explicit preferences try their backend and
+then x264, and `av1` prefers hardware AV1 before x264 H.264. The worker converts
+the frame to NV12/I420, encodes H.264 or AV1 and appends samples to an MP4
+(`avc1`/`avcC` or `av01`/`av1C`); a build without x264 encodes JPEG with
+stb_image_write and appends it to an MJPEG AVI. Hardware backends supply
+extradata lazily after the first encoded frame when required. Stop flushes and
+drains the queue before finalizing; a full queue drops the newest frame and
+increments the dropped counter in `STATS`.
 
 | Command | Arguments / text | Result |
 | --- | --- | --- |
-| `RECORD_START` | text path, fps, quality | 0 started |
+| `RECORD_START` | text path, fps, quality, optional encoder | 0 started |
 | `RECORD_STOP` | - | finalizes the file |
 | `RECORD_STATUS` | - | 1 while recording |
 | `RECORD_ERROR` | - | last error text |
 | `RECORD_EXTENSION` | - | `mp4` or `avi` |
+| `RECORD_ENCODER` | - | active encoder name (`h264_nvenc`, `av1_nvenc`, `h264_amf`, `h264_qsv`, `h264_videotoolbox`, `x264`, `mjpeg`) or `none` |
 
-MP4 stores 64-bit chunk offsets, so the container is not limited by the AVI
-1.0 4 GiB boundary. The AVI fallback keeps its 32-bit size limit and stops a
-file cleanly. The shell only supplies paths and options.
+The optional `RECORD_START` encoder token accepts `auto`, `hardware`,
+`software`/`x264`, `nvenc`, `amf`, `qsv`, `videotoolbox` or `av1`
+(case-insensitive). MP4 stores 64-bit chunk offsets, so the container is not
+limited by the AVI 1.0 4 GiB boundary. The AVI fallback keeps its 32-bit size
+limit and stops a file cleanly. The shell only supplies paths and options.
 
 The APU's mixed frame buffer feeds the recorder as 48 kHz stereo S16LE. Live
 audio is spooled beside the video and resampled while it is muxed, so long
 recordings do not need a full copy in memory. MP4 writes a QuickTime `sowt` PCM
 track; AVI writes an `auds` PCM stream. `scripts/recording-audio-check.ps1`
-verifies the track and A/V duration against a booted core.
+verifies the codec, decodes the file, checks the track and A/V duration against
+a booted core, and can require a hardware encoder and compare hardware/software
+parity with `-Encoder`, `-RequireHardware` and `-CompareSoftware`.
 
 Input recording and replay are separate from the picture and use the `INPUT`
 command family: `INPUT_RECORD_START` (text path), `INPUT_RECORD_STOP`,
@@ -717,6 +734,8 @@ the source ISO.
 ## Licensing
 
 XGrid's additions are GPL-2.0-or-later. libchdr is BSD-3-Clause; libCCI is
-GPL-2.0-or-later. The vendored xemu/QEMU files keep their original notices. See
+GPL-2.0-or-later; the vendored NVENC, AMF and oneVPL interface headers are MIT
+and their vendor runtimes are loaded from the host. The vendored xemu/QEMU
+files keep their original notices. See
 [Licensing](../legal/licensing.md) and
 [Porting and provenance](../legal/porting-policy.md).

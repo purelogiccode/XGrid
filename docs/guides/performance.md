@@ -126,10 +126,14 @@ run as fast as the host emulates it.
 ## Recording
 
 The render thread submits frames to a persistent GPU capture ring without
-waiting for the readback; H.264 encoding and container writes run on a core
-worker and cost CPU and memory. Lower the frame rate or video quality before
-lowering the internal resolution when recording itself is the bottleneck. `F9`
-live recording writes to disk; keep the recordings folder on local storage.
+waiting for the readback; H.264/AV1 encoding and container writes run on a core
+worker. The core's runtime probe prefers NVENC, AMF, QSV or VideoToolbox
+hardware encoding and falls back to x264, so recording costs much less CPU when
+a supported encoder is available; the worker still converts the RGB frame to
+NV12/I420 and writes the file. `STATS` reports the recording queue depth and
+dropped frames. Lower the frame rate or video quality before lowering the
+internal resolution when recording itself is the bottleneck. `F9` live
+recording writes to disk; keep the recordings folder on local storage.
 
 Video encoding never moves the picture into the shell, so it cannot improve or
 bypass the core's rendering cost. See

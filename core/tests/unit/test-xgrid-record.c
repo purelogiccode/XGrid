@@ -7,6 +7,7 @@
 #include "qemu/osdep.h"
 #include <glib/gstdio.h>
 
+#include "../../xgrid-core/record/xgrid-record-queue.h"
 #include "../../xgrid-core/record/xgrid-record.h"
 
 typedef struct RecordContainerInfo {
@@ -395,6 +396,32 @@ static void test_live_recording(void)
     g_assert_cmpint(g_rmdir(directory), ==, 0);
 }
 
+static void test_live_recording_repeat(void)
+{
+    const char *extension = xgrid_record_file_extension();
+    GError *error = NULL;
+    g_autofree char *directory =
+        g_dir_make_tmp("xgrid-record-repeat-XXXXXX", &error);
+    g_autofree char *path = NULL;
+
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    path = g_strdup_printf("%s/repeat.%s", directory, extension);
+    for (int i = 0; i < 2; i++) {
+        RecordContainerInfo info;
+
+        g_assert_true(xgrid_record_start(path, 30, 80));
+        feed_frames(64, 48, 60);
+        feed_audio(2);
+        xgrid_record_stop();
+        g_assert_true(validate_container(path, extension, &info));
+        g_assert_cmpint(info.video_streams, ==, 1);
+        g_assert_cmpint(info.audio_streams, ==, 1);
+        g_remove(path);
+    }
+    g_assert_cmpint(g_rmdir(directory), ==, 0);
+}
+
 static void test_live_recording_capture(void)
 {
     const char *extension = xgrid_record_file_extension();
@@ -498,15 +525,394 @@ static void test_live_recording_capture_resolution_change(void)
     g_assert_cmpint(g_rmdir(directory), ==, 0);
 }
 
+static void test_encoders(void)
+{
+    const char *extension = xgrid_record_file_extension();
+    GError *error = NULL;
+    g_autofree char *directory =
+        g_dir_make_tmp("xgrid-record-encoders-XXXXXX", &error);
+    const XGridRecordEncoderPreference explicit_prefs[] = {
+        XGRID_RECORD_ENCODER_SOFTWARE,
+        XGRID_RECORD_ENCODER_NVENC,
+        XGRID_RECORD_ENCODER_AMF,
+        XGRID_RECORD_ENCODER_QSV,
+        XGRID_RECORD_ENCODER_VIDEOTOOLBOX,
+        XGRID_RECORD_ENCODER_AV1,
+    };
+
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    for (size_t i = 0; i < G_N_ELEMENTS(explicit_prefs); i++) {
+        g_autofree char *path = g_strdup_printf(
+            "%s/encoder-%zu.%s", directory, i, extension);
+        g_assert_true(xgrid_record_start_with_encoder(
+            path, 30, 80, explicit_prefs[i]));
+        feed_frames(64, 48, 4);
+        xgrid_record_queue_drain(xgrid_record_queue_peek());
+        g_test_message("preference %s -> %s",
+                       xgrid_record_encoder_preference_name(
+                           explicit_prefs[i]),
+                       xgrid_record_encoder_name());
+        xgrid_record_stop();
+    }
+    g_rmdir(directory);
+}
+
+#ifdef XGRID_RECORD_TEST_MP4
+
+typedef struct EncoderCapture {
+    size_t samples;
+    size_t bytes;
+    bool saw_keyframe;
+    bool first_keyframe;
+} EncoderCapture;
+
+static bool capture_encoder_sample(void *opaque, const uint8_t *data,
+                                   size_t size, bool keyframe, char *error,
+                                   size_t error_size)
+{
+    EncoderCapture *capture = opaque;
+
+    (void)data;
+    (void)error;
+    (void)error_size;
+    if (capture->samples == 0) {
+        capture->first_keyframe = keyframe;
+    }
+    capture->samples++;
+    capture->bytes += size;
+    capture->saw_keyframe |= keyframe;
+    return true;
+}
+
+static void exercise_encoder(XGridVideoEncoder *encoder, int width,
+                             int height, int frames)
+{
+    uint8_t *rgb = g_malloc((size_t)width * height * 3);
+    EncoderCapture capture = { 0 };
+    char error[256] = "";
+
+    for (int i = 0; i < frames; i++) {
+        fill_frame(rgb, width, height, i);
+        g_assert_true(xgrid_video_encoder_encode(
+            encoder, rgb, width, width, height, capture_encoder_sample,
+            &capture, error, sizeof(error)));
+        g_assert_cmpstr(error, ==, "");
+    }
+    g_assert_true(xgrid_video_encoder_flush(encoder, capture_encoder_sample,
+                                            &capture, error, sizeof(error)));
+    g_assert_cmpstr(error, ==, "");
+    g_assert_cmpuint(capture.samples, >=, 1);
+    g_assert_cmpuint(capture.bytes, >, 0);
+    g_assert_true(capture.saw_keyframe);
+    g_assert_true(capture.first_keyframe);
+    g_free(rgb);
+}
+
+static void test_encoder_selection(void)
+{
+    const struct {
+        XGridRecordEncoderPreference preference;
+        const char *const names[4];
+        bool av1;
+    } cases[] = {
+        { XGRID_RECORD_ENCODER_NVENC, { "h264_nvenc", "x264", NULL, NULL },
+          false },
+        { XGRID_RECORD_ENCODER_AMF, { "h264_amf", "x264", NULL, NULL },
+          false },
+        { XGRID_RECORD_ENCODER_QSV, { "h264_qsv", "x264", NULL, NULL },
+          false },
+        { XGRID_RECORD_ENCODER_VIDEOTOOLBOX,
+          { "h264_videotoolbox", "x264", NULL, NULL }, false },
+        { XGRID_RECORD_ENCODER_AV1,
+          { "av1_nvenc", "av1_amf", "av1_qsv", "x264" }, true },
+    };
+    char error[256] = "";
+    XGridVideoEncoder *encoder = xgrid_video_encoder_open(
+        64, 48, 30, 80, XGRID_RECORD_ENCODER_SOFTWARE, error,
+        sizeof(error));
+    size_t extra_size = 0;
+    const uint8_t *extra;
+
+    g_assert_nonnull(encoder);
+    g_assert_cmpstr(encoder->info.name, ==, "x264");
+    g_assert_false(encoder->info.hardware);
+    g_assert_cmpint(encoder->info.codec, ==, XGRID_VIDEO_CODEC_H264);
+    xgrid_video_encoder_close(encoder);
+
+    for (size_t i = 0; i < G_N_ELEMENTS(cases); i++) {
+        bool matched = false;
+
+        error[0] = '\0';
+        encoder = xgrid_video_encoder_open(
+            256, 256, 30, 80, cases[i].preference, error, sizeof(error));
+        g_assert_nonnull(encoder);
+        for (size_t j = 0; j < G_N_ELEMENTS(cases[i].names); j++) {
+            if (cases[i].names[j] != NULL &&
+                strcmp(encoder->info.name, cases[i].names[j]) == 0) {
+                matched = true;
+                break;
+            }
+        }
+        g_assert_true(matched);
+        g_test_message("selection %s -> %s (%s) error=%s",
+                       xgrid_record_encoder_preference_name(
+                           cases[i].preference),
+                       encoder->info.name,
+                       encoder->info.hardware ? "hardware" : "software",
+                       error);
+        if (encoder->info.hardware) {
+            g_assert_cmpint(encoder->info.codec, ==,
+                            cases[i].av1 ? XGRID_VIDEO_CODEC_AV1 :
+                                           XGRID_VIDEO_CODEC_H264);
+            exercise_encoder(encoder, 256, 256, 8);
+            extra = xgrid_video_encoder_extradata(encoder, &extra_size);
+            g_assert_nonnull(extra);
+            g_assert_cmpuint(extra_size, >, 0);
+            if (cases[i].av1) {
+                g_assert_cmpuint(extra_size, >=, 5);
+                g_assert_cmpint(extra[0], ==, 0x81);
+            } else {
+                g_assert_cmpint(extra[0], ==, 1);
+            }
+        } else {
+            g_assert_cmpstr(encoder->info.name, ==, "x264");
+        }
+        xgrid_video_encoder_close(encoder);
+    }
+}
+
+static void test_hardware_preferences(void)
+{
+    const XGridRecordEncoderPreference prefs[] = {
+        XGRID_RECORD_ENCODER_HARDWARE,
+        XGRID_RECORD_ENCODER_AV1,
+    };
+    char error[256] = "";
+
+    for (size_t i = 0; i < G_N_ELEMENTS(prefs); i++) {
+        XGridVideoEncoder *encoder = xgrid_video_encoder_open(
+            256, 256, 30, 80, prefs[i], error, sizeof(error));
+
+        g_assert_nonnull(encoder);
+        g_test_message("open %s -> %s error=%s",
+                       xgrid_record_encoder_preference_name(prefs[i]),
+                       encoder->info.name, error);
+        if (encoder->info.hardware) {
+            size_t extra_size = 0;
+            const uint8_t *extra;
+
+            exercise_encoder(encoder, 256, 256, 8);
+            extra = xgrid_video_encoder_extradata(encoder, &extra_size);
+            g_assert_nonnull(extra);
+            g_assert_cmpuint(extra_size, >, 0);
+        } else {
+            g_assert_cmpstr(encoder->info.name, ==, "x264");
+            g_assert_cmpint(encoder->info.codec, ==, XGRID_VIDEO_CODEC_H264);
+        }
+        xgrid_video_encoder_close(encoder);
+    }
+}
+
+XGridVideoEncoder *xgrid_nvenc_encoder_open(int width, int height, int fps,
+                                            int quality, XGridVideoCodec codec,
+                                            char *error, size_t error_size);
+XGridVideoEncoder *xgrid_amf_encoder_open(int width, int height, int fps,
+                                          int quality, XGridVideoCodec codec,
+                                          char *error, size_t error_size);
+XGridVideoEncoder *xgrid_qsv_encoder_open(int width, int height, int fps,
+                                          int quality, XGridVideoCodec codec,
+                                          char *error, size_t error_size);
+XGridVideoEncoder *xgrid_videotoolbox_encoder_open(int width, int height,
+                                                   int fps, int quality,
+                                                   XGridVideoCodec codec,
+                                                   char *error,
+                                                   size_t error_size);
+
+typedef XGridVideoEncoder *(*DirectEncoderOpen)(int width, int height, int fps,
+                                                int quality,
+                                                XGridVideoCodec codec,
+                                                char *error,
+                                                size_t error_size);
+
+static void probe_direct_encoder(const char *label, DirectEncoderOpen open,
+                                 XGridVideoCodec codec)
+{
+    char error[256] = "";
+    XGridVideoEncoder *encoder =
+        open(256, 256, 30, 80, codec, error, sizeof(error));
+
+    g_test_message("direct %s/%s probe: %s error=%s", label,
+                   codec == XGRID_VIDEO_CODEC_AV1 ? "av1" : "h264",
+                   encoder != NULL ? encoder->info.name : "none", error);
+    if (encoder == NULL) {
+        return;
+    }
+    g_assert_true(encoder->info.hardware);
+    g_assert_cmpint(encoder->info.codec, ==, codec);
+    exercise_encoder(encoder, 256, 256, 8);
+    {
+        size_t extra_size = 0;
+        const uint8_t *extra =
+            xgrid_video_encoder_extradata(encoder, &extra_size);
+
+        g_assert_nonnull(extra);
+        g_assert_cmpuint(extra_size, >, 0);
+        if (codec == XGRID_VIDEO_CODEC_AV1) {
+            g_assert_cmpuint(extra_size, >=, 5);
+            g_assert_cmpint(extra[0], ==, 0x81);
+        } else {
+            g_assert_cmpint(extra[0], ==, 1);
+        }
+    }
+    xgrid_video_encoder_close(encoder);
+}
+
+static void test_direct_hardware_backends(void)
+{
+    probe_direct_encoder("nvenc", xgrid_nvenc_encoder_open,
+                         XGRID_VIDEO_CODEC_H264);
+    probe_direct_encoder("nvenc", xgrid_nvenc_encoder_open,
+                         XGRID_VIDEO_CODEC_AV1);
+    probe_direct_encoder("amf", xgrid_amf_encoder_open,
+                         XGRID_VIDEO_CODEC_H264);
+    probe_direct_encoder("amf", xgrid_amf_encoder_open,
+                         XGRID_VIDEO_CODEC_AV1);
+    probe_direct_encoder("qsv", xgrid_qsv_encoder_open,
+                         XGRID_VIDEO_CODEC_H264);
+    probe_direct_encoder("qsv", xgrid_qsv_encoder_open,
+                         XGRID_VIDEO_CODEC_AV1);
+    probe_direct_encoder("videotoolbox", xgrid_videotoolbox_encoder_open,
+                         XGRID_VIDEO_CODEC_H264);
+    probe_direct_encoder("videotoolbox", xgrid_videotoolbox_encoder_open,
+                         XGRID_VIDEO_CODEC_AV1);
+}
+
+static void test_av1_av1c(void)
+{
+    /* Sequence-header OBUs produced by NVENC and libaom for 256x256 4:2:0. */
+    static const uint8_t nvenc_obu[] = {
+        0x0a, 0x0b, 0x00, 0x00, 0x00, 0x0c, 0x43, 0xfd,
+        0xfe, 0x01, 0x0c, 0xc0, 0x20,
+    };
+    static const uint8_t nvenc_expected[] = {
+        0x81, 0x01, 0x0c, 0x00, 0x0a, 0x0b, 0x00, 0x00, 0x00,
+        0x0c, 0x43, 0xfd, 0xfe, 0x01, 0x0c, 0xc0, 0x20,
+    };
+    static const uint8_t aom_obu[] = {
+        0x0a, 0x0b, 0x00, 0x00, 0x00, 0x03, 0xbf, 0xff,
+        0xf9, 0xb5, 0xf2, 0x00, 0x80,
+    };
+    static const uint8_t aom_expected[] = {
+        0x81, 0x00, 0x0c, 0x00, 0x0a, 0x0b, 0x00, 0x00, 0x00,
+        0x03, 0xbf, 0xff, 0xf9, 0xb5, 0xf2, 0x00, 0x80,
+    };
+    char error[256] = "";
+    uint8_t *config = NULL;
+    size_t config_size = 0;
+
+    g_assert_true(xgrid_av1_build_av1c(
+        nvenc_obu, sizeof(nvenc_obu), &config, &config_size, error,
+        sizeof(error)));
+    g_assert_cmpuint(config_size, ==, sizeof(nvenc_expected));
+    g_assert_cmpmem(config, config_size, nvenc_expected,
+                    sizeof(nvenc_expected));
+    g_free(config);
+    config = NULL;
+
+    /* A bare sequence-header payload gets the same canonical OBU wrapper. */
+    g_assert_true(xgrid_av1_build_av1c(
+        nvenc_obu + 2, sizeof(nvenc_obu) - 2, &config, &config_size, error,
+        sizeof(error)));
+    g_assert_cmpuint(config_size, ==, sizeof(nvenc_expected));
+    g_assert_cmpmem(config, config_size, nvenc_expected,
+                    sizeof(nvenc_expected));
+    g_free(config);
+    config = NULL;
+
+    g_assert_true(xgrid_av1_build_av1c(
+        aom_obu, sizeof(aom_obu), &config, &config_size, error,
+        sizeof(error)));
+    g_assert_cmpuint(config_size, ==, sizeof(aom_expected));
+    g_assert_cmpmem(config, config_size, aom_expected,
+                    sizeof(aom_expected));
+    g_free(config);
+    {
+        static const uint8_t bogus[] = { 0x00, 0x00 };
+
+        config = NULL;
+        config_size = 0;
+        g_assert_false(xgrid_av1_build_av1c(
+            bogus, sizeof(bogus), &config, &config_size, error,
+            sizeof(error)));
+        g_assert_null(config);
+        g_assert_cmpuint(config_size, ==, 0);
+    }
+}
+
+static void test_hardware_sized_recording(void)
+{
+    const char *extension = xgrid_record_file_extension();
+    GError *error = NULL;
+    g_autofree char *directory =
+        g_dir_make_tmp("xgrid-record-hw-XXXXXX", &error);
+    g_autofree char *path = NULL;
+    const XGridRecordEncoderPreference prefs[] = {
+        XGRID_RECORD_ENCODER_NVENC,
+        XGRID_RECORD_ENCODER_AMF,
+        XGRID_RECORD_ENCODER_QSV,
+        XGRID_RECORD_ENCODER_VIDEOTOOLBOX,
+        XGRID_RECORD_ENCODER_AV1,
+    };
+
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    path = g_strdup_printf("%s/hw.%s", directory, extension);
+    for (size_t i = 0; i < G_N_ELEMENTS(prefs); i++) {
+        RecordContainerInfo info;
+
+        g_assert_true(xgrid_record_start_with_encoder(
+            path, 30, 80, prefs[i]));
+        feed_frames(256, 256, 40);
+        feed_audio(2);
+        xgrid_record_queue_drain(xgrid_record_queue_peek());
+        g_test_message("256x256 %s preference selected %s",
+                       xgrid_record_encoder_preference_name(prefs[i]),
+                       xgrid_record_encoder_name());
+        xgrid_record_stop();
+        g_assert_true(validate_container(path, extension, &info));
+        g_assert_cmpint(info.video_streams, ==, 1);
+        g_assert_cmpint(info.audio_streams, ==, 1);
+        g_assert_cmpuint(info.media_bytes, >, 0);
+        g_assert_cmpint(g_remove(path), ==, 0);
+    }
+    g_assert_cmpint(g_rmdir(directory), ==, 0);
+}
+
+#endif
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/xgrid/record/live", test_live_recording);
+    g_test_add_func("/xgrid/record/live-repeat", test_live_recording_repeat);
     g_test_add_func("/xgrid/record/live-capture",
                     test_live_recording_capture);
     g_test_add_func("/xgrid/record/live-resize",
                     test_live_recording_resolution_change);
     g_test_add_func("/xgrid/record/live-capture-resize",
                     test_live_recording_capture_resolution_change);
+    g_test_add_func("/xgrid/record/encoders", test_encoders);
+#ifdef XGRID_RECORD_TEST_MP4
+    g_test_add_func("/xgrid/record/encoder-selection",
+                    test_encoder_selection);
+    g_test_add_func("/xgrid/record/hardware-preferences",
+                    test_hardware_preferences);
+    g_test_add_func("/xgrid/record/hardware-backends",
+                    test_direct_hardware_backends);
+    g_test_add_func("/xgrid/record/av1-av1c", test_av1_av1c);
+    g_test_add_func("/xgrid/record/hardware-sized",
+                    test_hardware_sized_recording);
+#endif
     return g_test_run();
 }
