@@ -25,6 +25,10 @@ on:
         description: Publish the release instead of leaving a draft
         type: boolean
         default: false
+      previous_tag:
+        description: Previous release tag for the update gate (defaults to the latest published release)
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -333,9 +337,67 @@ jobs:
         shell: pwsh
         run: pwsh -File scripts/package-smoke.ps1 -Dist dist -Rid win-arm64
 
+  update-gate:
+    name: Update gate (${{ matrix.rid }})
+    needs: package
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-latest
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: osx-arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: xgrid-release-dist
+          path: dist
+
+      - name: Check the signed update manifest
+        id: manifest
+        shell: pwsh
+        run: |
+          if (Test-Path 'dist/update-manifest.json') {
+            "present=true" >> $env:GITHUB_OUTPUT
+          }
+          else {
+            "present=false" >> $env:GITHUB_OUTPUT
+            Write-Host '::warning title=Update gate skipped::No signed update manifest was published; configure XGRID_UPDATE_SIGNING_KEY to run the N-1 to N update gate.'
+          }
+
+      - name: Install previous release and apply the new one
+        if: steps.manifest.outputs.present == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        run: |
+          $arguments = @(
+            '-File', 'scripts/update-release-gate.ps1',
+            '-Dist', 'dist',
+            '-Repository', '${{ github.repository }}',
+            '-Rid', '${{ matrix.rid }}'
+          )
+          if (-not [string]::IsNullOrWhiteSpace($env:PREVIOUS_TAG)) {
+            $arguments += @('-PreviousTag', $env:PREVIOUS_TAG)
+          }
+          & pwsh @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   release:
     name: Draft or publish the release
-    needs: [package, sbom, smoke-linux-x64, smoke-linux-arm64, smoke-macos, smoke-win-arm64]
+    needs: [package, sbom, smoke-linux-x64, smoke-linux-arm64, smoke-macos, smoke-win-arm64, update-gate]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

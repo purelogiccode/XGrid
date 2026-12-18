@@ -2829,8 +2829,7 @@
                           ToolTip.Tip="Download the package in the background after a check finds a newer release" />
                 <CheckBox IsChecked="{Binding Updates.InstallAutomatically, Mode=TwoWay}"
                           Content="Install a staged update automatically"
-                          IsEnabled="False"
-                          ToolTip.Tip="Reserved for the staged installer; this build still asks before opening a verified package" />
+                          ToolTip.Tip="Queue a verified staged update to install when XGrid exits; portable archives still ask before replacing the folder" />
               </StackPanel>
             </Border>
 
@@ -2871,6 +2870,24 @@
                           IsVisible="{Binding Updates.CanSkip}"
                           ToolTip.Tip="Hide this version until a newer release is published">
                     Skip this version
+                  </Button>
+                  <Button Classes="primary"
+                          Command="{Binding Updates.InstallNowCommand}"
+                          IsVisible="{Binding Updates.CanInstallNow}"
+                          ToolTip.Tip="Close XGrid, install the verified update and start the new version">
+                    Install now
+                  </Button>
+                  <Button Classes="ghost"
+                          Command="{Binding Updates.QueueInstallOnExitCommand}"
+                          IsVisible="{Binding Updates.CanInstallOnExit}"
+                          ToolTip.Tip="Install the verified update when XGrid exits">
+                    Install on restart
+                  </Button>
+                  <Button Classes="ghost"
+                          Command="{Binding Updates.CancelQueuedInstallCommand}"
+                          IsVisible="{Binding Updates.CanCancelQueuedInstall}"
+                          ToolTip.Tip="Cancel the queued update install">
+                    Cancel queued install
                   </Button>
                   <Button Classes="ghost"
                           Command="{Binding Updates.OpenStagedCommand}"

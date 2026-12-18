@@ -416,7 +416,26 @@ that build, and only then start signing manifests with the new private key.
 Keep the old public key in the verifier until the last release signed with the
 old key is outside the supported `minimumVersion` window. The update state
 records a rejected manifest hash; a rotated key therefore requires a new
-manifest (not a retry of the rejected bytes).
+manifest (not a retry of the rejected bytes). Recovery from a lost key needs a
+release signed by a still-trusted key or a manual install.
+
+### Update gate
+
+The release workflow's `update-gate` job downloads the previous release,
+installs (or extracts) it into a temporary folder, applies the new signed
+package with the new `XGrid.Cli update apply` and verifies the installed
+version plus an unchanged `settings.json` and save-state file. Run it locally
+with:
+
+```powershell
+pwsh -File scripts/update-release-gate.ps1 -Dist dist -PreviousTag v0.7.0
+```
+
+Linux uses the AppImage path. Windows uses the installer path when the new
+installer has a valid Authenticode signature and otherwise falls back to the
+portable archive, because an unsigned installer is refused by design. macOS
+uses the portable archive unless `-Native` is given, because the ad-hoc DMG is
+refused until Developer ID signing and notarization are configured.
 
 See [Updating XGrid](../getting-started/updating.md) for the client behavior.
 

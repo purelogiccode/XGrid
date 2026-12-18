@@ -68,6 +68,60 @@ public sealed record UpdateState
     /// <summary>Gets the staged package kind key.</summary>
     public string? StagedKind { get; init; }
 
+    /// <summary>Gets the signed SHA-256 of the staged package.</summary>
+    public string? StagedSha256 { get; init; }
+
+    /// <summary>Gets the signed size of the staged package in bytes.</summary>
+    public long? StagedSize { get; init; }
+
+    /// <summary>Gets a value indicating whether the staged package installs when XGrid next exits.</summary>
+    public bool InstallOnExit { get; init; }
+
+    /// <summary>Gets the result key of the last apply, rollback or startup handshake.</summary>
+    public string? LastUpdateResult { get; init; }
+
+    /// <summary>Gets a readable description of the last apply, rollback or startup handshake.</summary>
+    public string? LastUpdateMessage { get; init; }
+
+    /// <summary>Gets when the last apply, rollback or startup handshake completed.</summary>
+    public DateTimeOffset? LastUpdateUtc { get; init; }
+
+    /// <summary>Gets the newly installed version waiting for its first successful start.</summary>
+    public string? PendingVersion { get; init; }
+
+    /// <summary>Gets the version that was installed before the pending update.</summary>
+    public string? PendingPreviousVersion { get; init; }
+
+    /// <summary>Gets the pending package kind key.</summary>
+    public string? PendingKind { get; init; }
+
+    /// <summary>Gets the application path that the pending update replaced.</summary>
+    public string? PendingInstallPath { get; init; }
+
+    /// <summary>Gets the backup of the previous application path kept for rollback.</summary>
+    public string? PendingRollbackPath { get; init; }
+
+    /// <summary>Gets when the pending update was applied.</summary>
+    public DateTimeOffset? PendingStartedUtc { get; init; }
+
+    /// <summary>Gets the number of starts of the pending version that did not reach the handshake.</summary>
+    public int PendingFailedStarts { get; init; }
+
+    /// <summary>Gets a value indicating whether the pending version is currently starting.</summary>
+    public bool PendingStartInProgress { get; init; }
+
+    /// <summary>Gets the previous version whose application backup is retained.</summary>
+    public string? PreviousVersion { get; init; }
+
+    /// <summary>Gets the previous package kind key.</summary>
+    public string? PreviousKind { get; init; }
+
+    /// <summary>Gets the application path that the last update replaced.</summary>
+    public string? PreviousInstallPath { get; init; }
+
+    /// <summary>Gets the retained backup of the previous version.</summary>
+    public string? PreviousBackupPath { get; init; }
+
     /// <summary>
     /// Gets the SHA-256 of a manifest that failed signature verification. The
     /// updater refuses the same bytes again instead of retrying an untrusted
@@ -98,6 +152,49 @@ public sealed record UpdateState
             stagedKind = null;
         }
 
+        string? stagedSha256 = Clean(StagedSha256)?.ToLowerInvariant();
+        if (stagedSha256 is null || stagedSha256.Length != 64 || !IsHex(stagedSha256))
+        {
+            stagedSha256 = null;
+        }
+
+        long? stagedSize = StagedSize is > 0 ? StagedSize : null;
+        bool installOnExit = InstallOnExit && stagedVersion is not null;
+
+        string? pendingVersion = Clean(PendingVersion);
+        string? pendingPreviousVersion = Clean(PendingPreviousVersion);
+        string? pendingKind = Clean(PendingKind);
+        string? pendingInstallPath = Clean(PendingInstallPath);
+        string? pendingRollbackPath = Clean(PendingRollbackPath);
+        if (pendingVersion is null
+            || pendingPreviousVersion is null
+            || pendingKind is null
+            || pendingInstallPath is null
+            || pendingRollbackPath is null)
+        {
+            pendingVersion = null;
+            pendingPreviousVersion = null;
+            pendingKind = null;
+            pendingInstallPath = null;
+            pendingRollbackPath = null;
+        }
+
+        string? previousVersion = Clean(PreviousVersion);
+        string? previousKind = Clean(PreviousKind);
+        string? previousInstallPath = Clean(PreviousInstallPath);
+        string? previousBackupPath = Clean(PreviousBackupPath);
+        if (previousVersion is null
+            || previousKind is null
+            || previousInstallPath is null
+            || previousBackupPath is null)
+        {
+            previousVersion = null;
+            previousKind = null;
+            previousInstallPath = null;
+            previousBackupPath = null;
+        }
+
+        bool pendingActive = pendingVersion is not null;
         return this with
         {
             SchemaVersion = CurrentSchema,
@@ -113,9 +210,39 @@ public sealed record UpdateState
             StagedVersion = stagedVersion,
             StagedPath = stagedPath,
             StagedKind = stagedKind,
+            StagedSha256 = stagedSha256,
+            StagedSize = stagedSize,
+            InstallOnExit = installOnExit,
+            LastUpdateResult = Clean(LastUpdateResult),
+            LastUpdateMessage = Clean(LastUpdateMessage),
+            PendingVersion = pendingVersion,
+            PendingPreviousVersion = pendingPreviousVersion,
+            PendingKind = pendingKind,
+            PendingInstallPath = pendingInstallPath,
+            PendingRollbackPath = pendingRollbackPath,
+            PendingStartedUtc = pendingActive ? PendingStartedUtc : null,
+            PendingFailedStarts = pendingActive ? Math.Max(0, PendingFailedStarts) : 0,
+            PendingStartInProgress = pendingActive && PendingStartInProgress,
+            PreviousVersion = previousVersion,
+            PreviousKind = previousKind,
+            PreviousInstallPath = previousInstallPath,
+            PreviousBackupPath = previousBackupPath,
             RejectedManifestSha256 = Clean(RejectedManifestSha256)?.ToLowerInvariant(),
             RejectedManifestKeySha256 = Clean(RejectedManifestKeySha256)?.ToLowerInvariant(),
         };
+    }
+
+    private static bool IsHex(string value)
+    {
+        foreach (char character in value)
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Returns whether an automatic startup check is due.</summary>
@@ -167,14 +294,26 @@ public sealed class UpdateStateStore
     }
 
     /// <summary>Gets the default state file under the per-user local application data folder.</summary>
-    public static string DefaultFilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "XGrid",
-        "updates",
-        "update-state.json");
+    public static string DefaultFilePath
+    {
+        get
+        {
+            string? overridePath = Environment.GetEnvironmentVariable("XGRID_UPDATE_STATE_PATH");
+            return string.IsNullOrWhiteSpace(overridePath)
+                ? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "XGrid",
+                    "updates",
+                    "update-state.json")
+                : Path.GetFullPath(overridePath);
+        }
+    }
 
     /// <summary>Gets the state file path.</summary>
     public string FilePath { get; }
+
+    /// <summary>Gets the updates folder that holds downloads, backups and the apply helper.</summary>
+    public string UpdatesDirectory => Path.GetDirectoryName(FilePath) ?? Path.GetTempPath();
 
     /// <summary>
     /// Gets a value indicating whether the store is read-only after a
@@ -328,5 +467,27 @@ public static class UpdateCheckResults
     public const string NoManifest = "no-manifest";
 
     /// <summary>The check failed for another reason.</summary>
+    public const string Failed = "failed";
+}
+
+/// <summary>Maps apply, rollback and startup handshake result keys to stable persisted strings.</summary>
+public static class UpdateResultKeys
+{
+    /// <summary>An update was installed and is waiting for its startup handshake.</summary>
+    public const string Installed = "installed";
+
+    /// <summary>The staged update was scheduled to install when XGrid exits.</summary>
+    public const string Scheduled = "scheduled";
+
+    /// <summary>The newly installed version completed its startup handshake.</summary>
+    public const string Confirmed = "confirmed";
+
+    /// <summary>The failed update was rolled back to the previous version.</summary>
+    public const string RolledBack = "rolled-back";
+
+    /// <summary>A queued install was cancelled.</summary>
+    public const string Cancelled = "cancelled";
+
+    /// <summary>The update or rollback failed.</summary>
     public const string Failed = "failed";
 }

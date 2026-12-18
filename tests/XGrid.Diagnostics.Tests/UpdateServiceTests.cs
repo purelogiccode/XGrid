@@ -209,6 +209,44 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Download_RecordsTheSignedHashAndSizeInTheStagedStateAsync()
+    {
+        const string version = "99.99.99";
+        (byte[] json, string signature) = CreateManifest(version);
+        byte[] content = Encoding.UTF8.GetBytes("xgrid-update-payload");
+        var handler = new UpdateHandler()
+            .Map("https://example.test/stable.json", json)
+            .Map("https://example.test/stable.json.sig", Encoding.UTF8.GetBytes(signature))
+            .Map("https://example.test/XGrid-win-x64.zip", content);
+        var downloadHandler = new UpdateHandler()
+            .Map("https://example.test/XGrid-win-x64.zip", content);
+        UpdateService service = CreateService(
+            handler,
+            downloadClient: new HttpClient(downloadHandler));
+        UpdateCheckResult check = await service.CheckAsync(manual: true);
+        UpdateManifest manifest = Assert.IsType<UpdateManifest>(check.Manifest);
+        string downloadDirectory = GitHubUpdateDownloader.DefaultDownloadDirectory(version);
+        try
+        {
+            UpdateDownloadResult download = await service.DownloadAsync(manifest, "win-x64");
+
+            Assert.True(download.Succeeded, download.Error);
+            UpdateState state = _store.Load();
+            Assert.Equal(version, state.StagedVersion);
+            Assert.Equal(download.Sha256, state.StagedSha256);
+            Assert.Equal(content.Length, state.StagedSize);
+            Assert.Equal(UpdatePackageKinds.Archive, state.StagedKind);
+        }
+        finally
+        {
+            if (Directory.Exists(downloadDirectory))
+            {
+                Directory.Delete(downloadDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task DownloadVerified_WhenTheHashDiffers_RemovesTheFileAsync()
     {
         byte[] content = Encoding.UTF8.GetBytes("xgrid-update-payload");
@@ -246,7 +284,8 @@ public sealed class UpdateServiceTests : IDisposable
         UpdateHandler handler,
         bool online = true,
         bool metered = false,
-        string? publicKeyPem = null)
+        string? publicKeyPem = null,
+        HttpClient? downloadClient = null)
     {
         return new UpdateService(
             _options,
@@ -255,7 +294,8 @@ public sealed class UpdateServiceTests : IDisposable
             new HttpClient(handler),
             publicKeyPem ?? _key.ExportSubjectPublicKeyInfoPem(),
             () => online,
-            () => metered);
+            () => metered,
+            downloadClient);
     }
 
     private (byte[] Json, string Signature) CreateManifest(

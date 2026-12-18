@@ -1,40 +1,70 @@
 # Updating XGrid
 
 XGrid is portable. An update replaces the application folder, not your data,
-firmware, HDD or games.
+firmware, HDD or games. The shell checks a signed release manifest at most once
+per day, verifies the package size and SHA-256, and installs only the version
+you choose unless automatic staged install is enabled.
 
 ## Automatic check
 
-After the main window opens, XGrid checks a signed release manifest at most once
-per day. The manifest lists the version, channel and one package per platform,
-and every package row carries its signed size and SHA-256. If a newer version
-exists, the dialog offers **Download update**, **Open GitHub**, **Skip this
-version** or **Later**.
+After the main window opens, XGrid checks the signed manifest for the selected
+channel at most once per day. The manifest lists the version, channel and one
+package per platform, and every package row carries its signed size and
+SHA-256. If a newer version exists, the dialog offers **Download update**,
+**Open GitHub**, **Skip this version** or **Later**.
 
 The check is best-effort and never blocks startup. Offline and metered
 connections skip the automatic check. Disable it with
-`XGRID_DISABLE_UPDATE_CHECK=1`, or use **Settings → Updates** to change the
+`XGRID_DISABLE_UPDATE_CHECK=1`, or use **Settings  Updates** to change the
 channel (`stable` or `beta`), run **Check now**, or turn the startup check off.
 
 No signed manifest is published for older releases, so XGrid falls back to the
 read-only GitHub release check. Set `XGRID_GITHUB_TOKEN` only to raise the
 GitHub API rate limit.
 
-## Download from the app
+## Download and install
 
 **Download update** fetches the package named by the manifest and writes it to
 the platform local application-data folder in `XGrid/updates/<version>/`.
 XGrid checks the exact signed size and SHA-256, retries a failed download a
 bounded number of times and deletes every failed partial file. After
-verification the dialog offers:
+verification the package is staged and Settings  Updates, About and the
+update prompt can start installation:
 
-- **Run installer** on Windows (the installer only starts when you choose it);
-- **Open disk image** on macOS;
-- **Show download folder** when the release is an archive or AppImage.
+- **Install now** closes XGrid, applies the staged package after the shell and
+  core exit, and starts the new version;
+- **Install on restart** queues the package to install when XGrid next exits;
+- **Cancel queued install** removes the queued request;
+- **Open verified package** still opens the installer or folder manually.
 
-The update state (`update-state.json`), last check and skipped version live
-beside the verified downloads and are shared with `XGrid.Cli`. Nothing is
-installed silently.
+An update is never applied while a game, recording or save-state write is in
+flight. The shell and core update together from the same signed bundle. The
+update state (`update-state.json`), last check, staged package, pending startup
+handshake and rollback record live beside the verified downloads and are shared
+with `XGrid.Cli`.
+
+## Platform rules
+
+- **Windows:** the per-user installer must be Authenticode signed. Unsigned
+  installers are refused and can still be opened manually from the release page.
+- **Linux:** the verified AppImage replaces the AppImage file atomically and
+  keeps the previous file for rollback. Portable `tar.gz` folders update only
+  with explicit consent and only when writable.
+- **macOS:** the verified DMG is mounted read-only and its `.app` must be
+  Developer ID signed and notarized (accepted by Gatekeeper). Ad-hoc builds are
+  refused and can still be opened manually.
+- **Development/read-only:** a git checkout or read-only folder is never
+  replaced; download the release instead.
+
+## Rollback
+
+Before replacing the application, XGrid keeps one previous version under
+`XGrid/updates/rollback/<previous-version>/`. The new version must complete its
+startup handshake; if it fails to start twice in a row, the previous version is
+restored automatically on the next start and the update result is recorded as
+rolled back. Settings, save states and user data are never overwritten. Close
+XGrid and run `XGrid.Cli update rollback` to restore a pending previous version
+manually.
 
 ## Skip a version
 
@@ -48,12 +78,15 @@ release is published.
 XGrid.Cli update check [--channel stable|beta] [--json] [--download]
 XGrid.Cli update download [--manifest <path> --signature <path>]
 XGrid.Cli update verify --manifest <path> --signature <path>
+XGrid.Cli update apply [--restart] [--portable-consent] [--json]
+XGrid.Cli update rollback [--restart] [--json]
 XGrid.Cli update status
 XGrid.Cli update skip <version>
 XGrid.Cli update channel stable|beta
 ```
 
-The CLI uses the same manifest, signature and trust rules as the shell.
+The CLI uses the same manifest, signature, downgrade and rollback rules as the
+shell.
 
 ## Manual update
 
@@ -64,15 +97,15 @@ The CLI uses the same manifest, signature and trust rules as the shell.
 5. Start XGrid.
 
 Keep `<data>/settings.json`, covers, screenshots, recordings, the HDD image and
-its snapshot store. Save states live in the HDD image or its snapshot store, not in the
-application folder.
+its snapshot store. Save states live in the HDD image or its snapshot store, not
+in the application folder.
 
 ## What survives
 
 | Item | Survives |
 | --- | --- |
 | `settings.json` | Yes |
-| Update preferences and last check | Yes |
+| Update preferences, staged package and rollback result | Yes |
 | Local covers, screenshots and recordings | Yes |
 | Online cover cache | Yes; safe to delete |
 | Save states | Yes |
@@ -80,18 +113,6 @@ application folder.
 | Logs | Yes |
 
 See [Data folders](Data-Folders) for the full map.
-
-## Roll back
-
-Keep the previous application folder until the new build has booted a title.
-Restore it to roll back. Keep a copy of `settings.json` when testing a major
-update; the loader repairs invalid values but cannot restore a removed field.
-
-The automatic staged install and rollback path is being delivered in stages.
-Windows and macOS need a production signing/notarization identity before XGrid
-may replace its own application folder; Linux AppImage replacement is validated
-on the native release runners. Until then, opening the verified package is an
-explicit action.
 
 ## More
 

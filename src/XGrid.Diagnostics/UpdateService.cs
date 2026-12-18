@@ -455,6 +455,9 @@ public sealed class UpdateService
             StagedVersion = manifest.Version,
             StagedPath = result.FilePath,
             StagedKind = UpdatePackageKinds.ToKey(asset.InstallerKind),
+            StagedSha256 = result.Sha256,
+            StagedSize = result.Bytes,
+            InstallOnExit = false,
         };
         _ = _store.Save(State);
         return result;
@@ -468,6 +471,9 @@ public sealed class UpdateService
             StagedVersion = null,
             StagedPath = null,
             StagedKind = null,
+            StagedSha256 = null,
+            StagedSize = null,
+            InstallOnExit = false,
         };
         _ = _store.Save(State);
     }

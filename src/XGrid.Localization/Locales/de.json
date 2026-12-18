@@ -1168,6 +1168,13 @@
     "ui.connectivity_test": "Connectivity test",
     "ui.insignia_and_system_link_are_mutually_exclusive_per_launch_system_link_rooms_use_the_local_lan_bridge_and_ignore_the_ins": "Insignia and System Link are mutually exclusive per launch. System Link rooms use the local LAN bridge and ignore the Insignia profile. The dashboard must be a retail-compatible build and signed in with an Insignia account created at the account page; XGrid never stores Xbox Live credentials.",
     "ui.fast_forward": "Schnellvorlauf",
-    "ui.toggle_4x_fast_forward_space": "Schnellvorlauf 4x, 8x, normal umschalten (Leertaste)"
+    "ui.toggle_4x_fast_forward_space": "Schnellvorlauf 4x, 8x, normal umschalten (Leertaste)",
+    "ui.install_now": "Jetzt installieren",
+    "ui.close_xgrid_install_the_verified_update_and_start_the_new_version": "XGrid schließen, das verifizierte Update installieren und die neue Version starten",
+    "ui.install_on_restart": "Beim Neustart installieren",
+    "ui.install_the_verified_update_when_xgrid_exits": "Das verifizierte Update installieren, wenn XGrid beendet wird",
+    "ui.cancel_queued_install": "Geplanten Installationsvorgang abbrechen",
+    "ui.cancel_the_queued_update_install": "Den geplanten Update-Installationsvorgang abbrechen",
+    "ui.queue_a_verified_staged_update_to_install_when_xgrid_exits_portable_archives_still_ask_before_replacing_the_folder": "Ein verifiziertes bereitgestelltes Update für die Installation beim Beenden von XGrid vormerken; portable Archive fragen weiterhin vor dem Ersetzen des Ordners"
   }
 }

@@ -77,6 +77,45 @@ internal static class Program
                 return HeadlessRunner.ConfigurationError;
             }
 
+            if (!options.Headless)
+            {
+                var updateService = new UpdateApplyService(diagnostics);
+                UpdateStartupHandshakeResult handshake = updateService.BeginStartup();
+                if (handshake.Status == UpdateStartupHandshakeStatus.RollbackRequired)
+                {
+                    Log.Warning("{Message}", handshake.Message);
+                    UpdateApplyResult scheduled = updateService.LaunchRollbackAfterExit(Environment.ProcessId);
+                    if (scheduled.Succeeded)
+                    {
+                        Log.Information("{Message}", scheduled.Message);
+                        return 0;
+                    }
+
+                    Log.Warning(
+                        "The detached rollback helper could not start ({Message}); rolling back in place.",
+                        scheduled.Message);
+                    UpdateApplyResult rollback = updateService.RollbackPending();
+                    if (rollback.Succeeded)
+                    {
+                        if (TryRestartRestoredShell(rollback.RestartPath, args))
+                        {
+                            return 0;
+                        }
+
+                        Log.Error("The restored version could not be started: {Path}", rollback.RestartPath);
+                        return 1;
+                    }
+
+                    Log.Error("The update rollback failed: {Message}", rollback.Message);
+                    return 1;
+                }
+
+                if (handshake.Status == UpdateStartupHandshakeStatus.Pending)
+                {
+                    Log.Information("{Message}", handshake.Message);
+                }
+            }
+
             AppDiagnostics.LogStartup(
                 options.DataDirectory ?? SettingsStore.ResolveDirectory(),
                 string.Join(' ', args));
@@ -119,6 +158,38 @@ internal static class Program
         catch (AggregateException exception)
         {
             Log.Debug(exception, "A startup task failed");
+        }
+    }
+
+    private static bool TryRestartRestoredShell(string? path, string[] originalArguments)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var info = new ProcessStartInfo(path)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(path) ?? Path.GetTempPath(),
+            };
+            foreach (string argument in originalArguments)
+            {
+                info.ArgumentList.Add(argument);
+            }
+
+            using Process? process = Process.Start(info);
+            return process is not null;
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
+                                              or InvalidOperationException
+                                              or IOException
+                                              or UnauthorizedAccessException)
+        {
+            Log.Warning(exception, "Could not start the restored XGrid version");
+            return false;
         }
     }
 

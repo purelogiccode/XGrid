@@ -34,6 +34,35 @@ Include:
 - Firmware or game images you do not have the right to use.
 - Unsupported Linux/macOS core configurations.
 
+## Update signing and recovery
+
+Automatic updates trust two independent layers:
+
+- an offline ECDSA P-256 release key whose public half is embedded in
+  `src/XGrid.Diagnostics/UpdateManifest.cs`; the detached signature covers the
+  exact manifest bytes and every package row has its own signature over RID,
+  HTTPS URL, size, SHA-256 and package kind;
+- the platform identity of the package: Authenticode for Windows installers
+  and Developer ID signing plus notarization (Gatekeeper) for macOS bundles.
+  Linux AppImages are verified by signed size, SHA-256 and ELF validation before
+  the atomic replacement.
+
+Clients reject a manifest with a bad or missing signature, a package whose
+size or SHA-256 differs, a wrong channel, a manifest below its
+`minimumVersion`, and a staged package that is not newer than the running
+version. A rejected manifest is cached by its SHA-256 and public-key
+fingerprint so the same bytes are not fetched again.
+
+The private key is never stored in the repository; releases read it from the
+`XGRID_UPDATE_SIGNING_KEY` secret or an offline PEM file. Rotate by generating a
+new key, embedding its public key in a shipped release, and only then signing
+manifests with the new key. Keep the old public key in the verifier until old
+supported releases are outside the update window. If the key is lost, recover
+with a release signed by a still-trusted key or a manual install; an invalid
+signature never bypasses verification. The full client behavior, trust model
+and rollback path are documented in
+[`docs/getting-started/updating.md`](docs/getting-started/updating.md).
+
 ## Supported versions
 
 Security fixes target the latest release and the current development branch. There

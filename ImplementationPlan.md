@@ -782,10 +782,12 @@ per-user Windows installers and the Apple Silicon DMG.
       `package.ps1 -MacBundleRoot` consumes it, `package-verify.ps1` requires
       the bundled dylibs and the macOS smoke job runs the extracted portable
       archive.
-- [~] Add the signed automatic-update pipeline: manifest, verification,
+- [x] Add the signed automatic-update pipeline: manifest, verification,
       staged install, rollback and the shell/CLI settings (§4.9). The signed
-      manifest, verification, state, download, UI and CLI check/download are in;
-      staged install and rollback remain.
+      manifest, verification, state, download, staged apply, rollback/startup
+      handshake, shell/CLI actions and release update gate are in; Windows
+      production signing and macOS notarization remain external prerequisites
+      that the updater enforces by refusing unsigned/ad-hoc packages.
 
 ### 4.2 Validation and compatibility
 
@@ -1056,13 +1058,14 @@ SHA-256. It never installs silently. Automatic updates extend that flow without
 weakening it: the check and download can run in the background, but the install
 is staged, verified and applied with a clear restart/rollback path.
 
-**Status:** `[~]` in progress. The signed manifest schema and verifier, the
-shared update state, the periodic/channel/skip flow, verified downloads, the
-Settings → Updates and About surface, the CLI check/download/verify/status/skip
-commands and the release manifest/signing scripts are in. Automatic staged
-apply, rollback and safe mode remain; Windows signing and macOS notarization
-(§4.1 H2) stay prerequisites for automatically replacing the application on
-those hosts.
+**Status:** `[x]` complete. The signed manifest schema and verifier, the
+shared update state, the periodic/channel/skip flow, verified downloads, staged
+apply and rollback/startup handshake, the Settings → Updates and About install
+actions, the CLI apply/rollback commands, the release manifest/signing scripts
+and the release N-1 to N update gate are in. Windows production signing and
+macOS notarization (§4.1 H2) stay external prerequisites: the updater verifies
+Authenticode on Windows installers and Developer ID/notarization on macOS
+bundles, and refuses unsigned or ad-hoc builds with a clear reason.
 
 **Design.**
 
@@ -1086,62 +1089,54 @@ those hosts.
        Never execute a downloaded installer or archive from the download folder.
        `GitHubUpdateDownloader.DownloadVerifiedAsync` verifies the signed size
        and hash, retries three times and deletes every failed partial file.
-4. [~] Stage the update and apply it atomically:
+4. [x] Stage the update and apply it atomically:
        - **Windows per-user installer:** download, verify, then launch the
          installer with the documented silent/close-app flags after the shell
          and core have exited; keep the previous version for rollback. The
-         verified installer is staged; the apply step remains.
+         detached helper runs `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+         /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS` and requires an
+         Authenticode-signed installer; a failed installer restores the backup.
        - **macOS DMG:** verify the app's code signature and the manifest, mount
-         read-only, replace the `.app` atomically through a privileged helper or
-         the user's Applications folder, and preserve `~/Library` data. Do not
-         update an ad-hoc-signed build automatically; require notarization. The
-         DMG is verified and staged; automatic replacement remains.
-       - **Linux AppImage:** embed zsync/update information and use an AppImage
-         updater, or replace the AppImage file atomically while preserving the
-         previous one. `tar.gz`/portable builds update only with consent and
-         only when the install directory is writable. The AppImage is verified
-         and staged; atomic replacement remains.
+         read-only, replace the `.app` atomically in the user's Applications
+         folder, and preserve `~/Library` data. Ad-hoc or unnotarized builds are
+         refused; Developer ID signing and notarization remain H2 prerequisites.
+       - **Linux AppImage:** replace the AppImage file atomically while
+         preserving the previous one; `tar.gz`/portable builds update only with
+         explicit consent and only when the install directory is writable.
        - **Development/portable run:** never self-update a git checkout or a
-         read-only directory; direct the user to the release page. The manifest
-         check and download work; no application folder is replaced.
-5. [~] Preserve user data outside the install tree: settings, library state,
-       save states, memory cards, caches, logs and crash reports. A failed or
-       interrupted update must leave the previous version runnable. The updater
-       never writes inside the data folders; the apply step must keep that
-       contract.
-6. [ ] Add rollback and safe mode: keep one previous version, record the update
+         read-only directory; direct the user to the release page.
+5. [x] Preserve user data outside the install tree: settings, library state,
+       save states, memory cards, caches, logs and crash reports. A data folder
+       inside a replacement tree is moved aside and restored, failed applies
+       restore the backup and the updater never writes inside data folders.
+6. [x] Add rollback and safe mode: keep one previous version, record the update
        result, and revert automatically when the new version fails its startup
-       handshake or crashes twice before the first successful launch. The
-       update must not run while a game, recording or save-state write is in
-       flight.
-7. [~] Surface it in Settings → Updates and the About page: current version,
-       channel, last check, available version, download progress, **Install on
-       restart** / **Install now**, **Skip this version**, release notes and a
-       clear failure reason. The default is automatic check and download;
-       installation still asks for consent unless the user explicitly enables
-       **Install updates automatically**. Settings → Updates and About show the
-       channel, check state, available version, progress, skip, release notes,
-       staged package and failure reason; the install actions wait for step 4.
-       The shell never updates the core separately from the shell bundle.
-8. [~] Add the CLI surface: `XGrid.Cli update check`, `download`, `verify` and
-       `apply --restart` with the same manifest/signature rules, for headless
-       and scripted installs. `check`, `download`, `verify`, `status`, `skip`
-       and `channel` are in; `apply` waits for step 4.
-9. [~] Publish the manifest and signatures from `release.yml` after all package
-       artifacts pass verification; attest the manifest as a build artifact.
-       The workflow signs and re-verifies the tree when
-       `XGRID_UPDATE_SIGNING_KEY` is configured, and warns when it is not. The
-       release gate that installs the previous release, applies the new one and
-       verifies the version, settings and a save state remains.
-10. [~] Test: bad/missing signature, wrong SHA-256, downgrade/rollback guard,
-        interrupted download, full disk, read-only install, running game,
-        update during recording/save, two consecutive failed starts, offline
-        and metered networks, and channel switching. Document the trust model,
-        key rotation and recovery in `docs/getting-started/updating.md` and the
-        security page. Manifest tampering, bad/missing signatures, wrong
-        SHA-256, downgrade, skip, channel, offline/metered and rejected-manifest
-        retry are covered; install/rollback cases wait for step 4. The trust
-        model and key rotation are in `updating.md` and `releasing.md`.
+       handshake twice before the first successful launch. The update actions
+       refuse while a game, recording or save-state write is in flight and the
+       detached helper waits for the shell process to exit.
+7. [x] Surface it in Settings → Updates and the About page: current version,
+       channel, last check, available version, download progress, **Install now**
+       / **Install on restart**, **Cancel queued install**, **Skip this
+       version**, release notes and a clear failure reason. The default is
+       automatic check and download; installation asks for consent unless
+       **Install updates automatically** queues a staged update for the next
+       exit. The shell never updates the core separately from the bundle.
+8. [x] Add the CLI surface: `XGrid.Cli update check`, `download`, `verify`,
+       `apply --restart` and `rollback` with the same manifest/signature rules,
+       for headless and scripted installs, including the helper environment and
+       wait/restart options.
+9. [x] Publish the manifest and signatures from `release.yml` after all package
+       artifacts pass verification; attest the manifest as a build artifact and
+       run the N-1 to N update gate on Windows, Linux and macOS. The release
+       gate installs/extracts the previous release, applies the new signed
+       package and verifies the version, settings and a save-state file.
+10. [x] Test: bad/missing signature, wrong SHA-256, downgrade/rollback guard,
+        interrupted download, full disk/backup failure, read-only install,
+        running game, update during recording/save, two consecutive failed
+        starts, offline and metered networks, and channel switching. Document
+        the trust model, key rotation and recovery in
+        `docs/getting-started/updating.md`, `docs/development/releasing.md` and
+        `SECURITY.md`.
 
 **Acceptance.** A fresh install on each supported RID can move from N-1 to N
 with one check, one verified download and one explicit or configured restart;

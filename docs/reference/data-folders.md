@@ -113,6 +113,13 @@ shell data folder, under the platform local application-data folder:
 The folder contains the installer, AppImage or DMG and nothing else. It is safe
 to delete after the update; XGrid downloads the file again when asked.
 
+`XGrid/updates/` also holds the shared `update-state.json`, the detached apply
+helper under `helper/`, the installer log and the one previous version kept for
+rollback under `rollback/<previous-version>/`. Those files are local
+application files, never the shell data folder, and can be removed after no
+update is pending. `XGRID_UPDATE_STATE_PATH` overrides the state file path for
+isolated tests.
+
 ## Save states
 
 Save states are QEMU/xemu snapshots, not files in the shell data folder:

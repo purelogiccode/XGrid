@@ -148,10 +148,15 @@ repository. It sends a user-agent built from the application name and version.
 `XGRID_GITHUB_TOKEN` is optional and only raises the API rate limit; it is never
 logged.
 
-Downloading an update is a separate, user-initiated request. XGrid fetches the
-release asset and its `SHA256SUMS` file from GitHub, uses them only to verify the
-download, and stores the verified file under the local application-data folder
-in `XGrid/updates/<version>/`. The download is never installed automatically.
+Downloading an update is a separate request driven by the signed manifest or
+an explicit download action. XGrid fetches the release manifest, the package
+and (on the fallback path) its `SHA256SUMS` file from GitHub, uses them only to
+verify the download, and stores the verified file under the local
+application-data folder in `XGrid/updates/<version>/`. Installation asks for
+consent unless the user enables automatic staged install; the update state,
+pending startup handshake and rollback backup stay local in `XGrid/updates/`
+and never contain user game data. No update request contacts any other
+service.
 
 ## Website
 

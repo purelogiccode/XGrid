@@ -93,6 +93,14 @@ public sealed partial class UpdatesViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasStaged;
 
+    /// <summary>Gets a value indicating whether an applied update is waiting for its startup handshake.</summary>
+    [ObservableProperty]
+    private bool _hasPendingUpdate;
+
+    /// <summary>Gets a value indicating whether the staged package will install when XGrid exits.</summary>
+    [ObservableProperty]
+    private bool _installOnExit;
+
     /// <summary>Gets a value indicating whether the release-notes link is available.</summary>
     [ObservableProperty]
     private bool _hasReleaseNotes;
@@ -111,6 +119,15 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     /// <summary>Gets a value indicating whether the staged package can be opened.</summary>
     public bool CanOpenStaged => !IsBusy && HasStaged;
+
+    /// <summary>Gets a value indicating whether the staged package can be installed and restarted now.</summary>
+    public bool CanInstallNow => !IsBusy && HasStaged && !HasPendingUpdate;
+
+    /// <summary>Gets a value indicating whether the staged package can be queued for the next exit.</summary>
+    public bool CanInstallOnExit => !IsBusy && HasStaged && !HasPendingUpdate && !InstallOnExit;
+
+    /// <summary>Gets a value indicating whether a queued install can be cancelled.</summary>
+    public bool CanCancelQueuedInstall => !IsBusy && InstallOnExit;
 
     /// <summary>Re-reads the shared state file and refreshes every label.</summary>
     public void Refresh()
@@ -287,6 +304,195 @@ public sealed partial class UpdatesViewModel : ObservableObject
         }
     }
 
+    /// <summary>Installs the staged package after this shell exits and restarts the new version.</summary>
+    [RelayCommand]
+    private void InstallNow()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        Progress = 0;
+        try
+        {
+            var apply = new UpdateApplyService(AppDiagnostics.Options);
+            UpdateActivity activity = _shell.GetUpdateActivity();
+            UpdateApplyResult validation = apply.ValidateStaged(activity, portableConsent: true);
+            if (!validation.Succeeded)
+            {
+                ReportApplyFailure(validation);
+                return;
+            }
+
+            UpdateApplyResult launch = apply.LaunchApplyAfterExit(
+                restart: true,
+                Environment.ProcessId,
+                portableConsent: true);
+            if (!launch.Succeeded)
+            {
+                ReportApplyFailure(launch);
+                return;
+            }
+
+            LoadFromState(_service.ReloadState(), launch.Message);
+            _shell.AddLog(LogLevel.Info, launch.Message, reportBug: false);
+            _shell.ShowToast("XGrid " + (launch.Version ?? string.Empty) + " will install and restart.");
+            _shell.RequestQuit();
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or ArgumentException)
+        {
+            LastError = "The update could not be installed: " + exception.Message;
+            StatusText = "The update could not be installed.";
+            Log.Warning(exception, "The update install could not be prepared");
+        }
+        finally
+        {
+            IsBusy = false;
+            RaiseCommandState();
+        }
+    }
+
+    /// <summary>Queues the staged package to install when XGrid exits.</summary>
+    [RelayCommand]
+    private void QueueInstallOnExit()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        LastError = null;
+        Progress = 0;
+        try
+        {
+            UpdateActivity activity = _shell.GetUpdateActivity();
+            string? block = activity.DescribeBlock();
+            if (block is not null)
+            {
+                LastError = block;
+                StatusText = "The update cannot be scheduled while work is in flight.";
+                return;
+            }
+
+            var apply = new UpdateApplyService(AppDiagnostics.Options);
+            UpdateApplyResult result = apply.QueueInstallOnExit(portableConsent: true);
+            if (!result.Succeeded)
+            {
+                ReportApplyFailure(result);
+                return;
+            }
+
+            LoadFromState(_service.ReloadState(), result.Message);
+            _shell.AddLog(LogLevel.Info, result.Message, reportBug: false);
+            _shell.ShowToast("XGrid " + (result.Version ?? string.Empty) + " will install when XGrid exits.");
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or ArgumentException)
+        {
+            LastError = "The update could not be scheduled: " + exception.Message;
+            StatusText = "The update could not be scheduled.";
+            Log.Warning(exception, "The update install could not be scheduled");
+        }
+        finally
+        {
+            IsBusy = false;
+            RaiseCommandState();
+        }
+    }
+
+    /// <summary>Cancels a queued install-on-exit request.</summary>
+    [RelayCommand]
+    private void CancelQueuedInstall()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var apply = new UpdateApplyService(AppDiagnostics.Options);
+        UpdateApplyResult result = apply.CancelInstallOnExit();
+        LoadFromState(_service.ReloadState(), result.Message);
+        _shell.ShowToast("Queued update install cancelled.");
+    }
+
+    /// <summary>Queues the staged package when the automatic-install preference is enabled.</summary>
+    public void QueueAutomaticInstallOnExit()
+    {
+        UpdateState state = _service.ReloadState();
+        if (!state.InstallAutomatically
+            || state.PendingVersion is not null
+            || string.IsNullOrWhiteSpace(state.StagedVersion)
+            || string.IsNullOrWhiteSpace(state.StagedPath)
+            || !File.Exists(state.StagedPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var apply = new UpdateApplyService(AppDiagnostics.Options);
+            UpdateApplyResult result = apply.QueueInstallOnExit(portableConsent: false);
+            if (result.Succeeded)
+            {
+                LoadFromState(_service.ReloadState(), result.Message);
+                _shell.AddLog(LogLevel.Info, result.Message, reportBug: false);
+            }
+            else
+            {
+                Log.Debug("The automatic staged install was not queued: {Message}", result.Message);
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or ArgumentException)
+        {
+            Log.Warning(exception, "The automatic staged install could not be queued");
+        }
+    }
+
+    /// <summary>Starts the detached helper for a queued install when XGrid exits.</summary>
+    public void LaunchQueuedInstallOnExit()
+    {
+        UpdateState state = _service.ReloadState();
+        if (!state.InstallOnExit
+            || state.PendingVersion is not null
+            || string.IsNullOrWhiteSpace(state.StagedVersion))
+        {
+            return;
+        }
+
+        var apply = new UpdateApplyService(AppDiagnostics.Options);
+        UpdateApplyResult result = apply.LaunchApplyAfterExit(
+            restart: false,
+            Environment.ProcessId,
+            portableConsent: true);
+        if (!result.Succeeded)
+        {
+            Log.Warning("The queued update helper could not start: {Message}", result.Message);
+        }
+    }
+
+    private void ReportApplyFailure(UpdateApplyResult result)
+    {
+        LastError = result.Message;
+        StatusText = "The update could not be installed.";
+        Log.Warning("The update install was refused: {Message}", result.Message);
+        _shell.AddLog(
+            LogLevel.Warning,
+            "Update install: " + result.Message,
+            reportBug: false);
+    }
+
     partial void OnSelectedChannelChanged(string value)
     {
         if (_loading || !UpdateChannels.TryParse(value, out UpdateChannel channel))
@@ -338,6 +544,18 @@ public sealed partial class UpdatesViewModel : ObservableObject
         RaiseCommandState();
     }
 
+    partial void OnHasPendingUpdateChanged(bool value)
+    {
+        _ = value;
+        RaiseCommandState();
+    }
+
+    partial void OnInstallOnExitChanged(bool value)
+    {
+        _ = value;
+        RaiseCommandState();
+    }
+
     private void SavePreference(Func<UpdateState, UpdateState> change)
     {
         if (_loading)
@@ -357,7 +575,15 @@ public sealed partial class UpdatesViewModel : ObservableObject
             CheckOnStartup = state.CheckOnStartup;
             DownloadAutomatically = state.DownloadAutomatically;
             InstallAutomatically = state.InstallAutomatically;
-            LastError = state.LastError;
+            InstallOnExit = state.InstallOnExit;
+            HasPendingUpdate = state.PendingVersion is not null;
+            LastError = state.LastError
+                        ?? (string.Equals(
+                            state.LastUpdateResult,
+                            UpdateResultKeys.Failed,
+                            StringComparison.Ordinal)
+                            ? state.LastUpdateMessage
+                            : null);
             LastCheckText = state.LastCheckUtc is null
                 ? "Never checked."
                 : "Last checked " + state.LastCheckUtc.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) + ".";
@@ -377,8 +603,12 @@ public sealed partial class UpdatesViewModel : ObservableObject
                     ? "XGrid " + state.AvailableVersion + " is skipped."
                     : "No update is available.";
             StagedText = HasStaged
-                ? "XGrid " + state.StagedVersion + " is verified at " + state.StagedPath + "."
-                : "No verified package is waiting.";
+                ? state.InstallOnExit
+                    ? "XGrid " + state.StagedVersion + " is verified and will install when XGrid exits."
+                    : "XGrid " + state.StagedVersion + " is verified at " + state.StagedPath + "."
+                : HasPendingUpdate
+                    ? "XGrid " + state.PendingVersion + " was installed and is waiting for its first start."
+                    : "No verified package is waiting.";
             StatusText = message ?? state.LastResult switch
             {
                 UpdateCheckResults.UpToDate => "XGrid is up to date.",
@@ -408,9 +638,15 @@ public sealed partial class UpdatesViewModel : ObservableObject
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(CanSkip));
         OnPropertyChanged(nameof(CanOpenStaged));
+        OnPropertyChanged(nameof(CanInstallNow));
+        OnPropertyChanged(nameof(CanInstallOnExit));
+        OnPropertyChanged(nameof(CanCancelQueuedInstall));
         CheckNowCommand.NotifyCanExecuteChanged();
         DownloadCommand.NotifyCanExecuteChanged();
         SkipVersionCommand.NotifyCanExecuteChanged();
         OpenStagedCommand.NotifyCanExecuteChanged();
+        InstallNowCommand.NotifyCanExecuteChanged();
+        QueueInstallOnExitCommand.NotifyCanExecuteChanged();
+        CancelQueuedInstallCommand.NotifyCanExecuteChanged();
     }
 }

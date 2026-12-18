@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using Serilog;
 using XGrid.Audio;
 using XGrid.Bus.Net;
@@ -892,8 +894,8 @@ internal static class Program
 
             ulong executed = 0;
             bool breakHit = false;
-            System.Diagnostics.Stopwatch? benchWatch =
-                bench ? System.Diagnostics.Stopwatch.StartNew() : null;
+            Stopwatch? benchWatch =
+                bench ? Stopwatch.StartNew() : null;
             if (breakAddress is null && breakLogAddresses.Count > 0)
             {
                 int logAdvance = 0;
@@ -2102,9 +2104,9 @@ internal static class Program
             Console.WriteLine(
                 $"Jit stats blocks={machine.Cpu.JitBlocksBuilt} served={machine.Cpu.JitServedTotal} " +
                 $"invocations={machine.Cpu.JitInvocations} calls={machine.Cpu.JitCallCount} faults={machine.Cpu.JitFaults} " +
-                $"runnerMs={machine.Cpu.JitRunnerTicks / (double)System.Diagnostics.Stopwatch.Frequency * 1000.0:F0} " +
-                $"outerMs={machine.Cpu.JitOuterTicks / (double)System.Diagnostics.Stopwatch.Frequency * 1000.0:F0} " +
-                $"nonJitMs={machine.Cpu.NonJitTicks / (double)System.Diagnostics.Stopwatch.Frequency * 1000.0:F0} " +
+                $"runnerMs={machine.Cpu.JitRunnerTicks / (double)Stopwatch.Frequency * 1000.0:F0} " +
+                $"outerMs={machine.Cpu.JitOuterTicks / (double)Stopwatch.Frequency * 1000.0:F0} " +
+                $"nonJitMs={machine.Cpu.NonJitTicks / (double)Stopwatch.Frequency * 1000.0:F0} " +
                 $"nonJitCalls={machine.Cpu.NonJitCalls} nonJitInstructions={machine.Cpu.NonJitInstructions} " +
                 $"slowMembers={machine.Cpu.JitSlowMembers} slowMem={machine.Cpu.RawSlowMemoryMembers} slowDev={machine.Cpu.RawSlowDeviceMembers} " +
                 (machine.Cpu.JitRawBlocks ? $"rawBuilt={machine.Cpu.JitRawBlocksBuilt} rawInv={machine.Cpu.JitRawInvocations} rawServed={machine.Cpu.JitRawServedMembers} rawChained={machine.Cpu.JitRawChainedBlocks} rawBuildFails={XboxCpu.RawBuildFailures} " : string.Empty) +
@@ -3279,7 +3281,7 @@ internal static class Program
                 text.Append(' ');
             }
 
-            text.Append(CultureInfo.InvariantCulture, $"b{i}={buckets[i].Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0}ms/{buckets[i].Count}");
+            text.Append(CultureInfo.InvariantCulture, $"b{i}={buckets[i].Ticks * 1000.0 / Stopwatch.Frequency:F0}ms/{buckets[i].Count}");
         }
 
         return text.ToString();
@@ -3298,8 +3300,16 @@ internal static class Program
         string? rid = null;
         string? manifestPath = null;
         string? signaturePath = null;
+        string? installDirectory = null;
+        string? installFile = null;
+        string? appBundle = null;
+        string? dataDirectory = null;
+        string? runningVersion = null;
         bool json = false;
         bool downloadAfterCheck = false;
+        bool restart = false;
+        bool portableConsent = false;
+        int? waitPid = null;
         string? positional = null;
         for (int i = 2; i < args.Length; i++)
         {
@@ -3317,11 +3327,35 @@ internal static class Program
                 case "--signature":
                     signaturePath = NextValue(args, ref i);
                     break;
+                case "--install-dir":
+                    installDirectory = NextValue(args, ref i);
+                    break;
+                case "--install-file":
+                    installFile = NextValue(args, ref i);
+                    break;
+                case "--app-bundle":
+                    appBundle = NextValue(args, ref i);
+                    break;
+                case "--data-dir":
+                    dataDirectory = NextValue(args, ref i);
+                    break;
+                case "--running-version":
+                    runningVersion = NextValue(args, ref i);
+                    break;
+                case "--wait-pid":
+                    waitPid = int.Parse(NextValue(args, ref i), CultureInfo.InvariantCulture);
+                    break;
                 case "--json":
                     json = true;
                     break;
                 case "--download":
                     downloadAfterCheck = true;
+                    break;
+                case "--restart":
+                    restart = true;
+                    break;
+                case "--portable-consent":
+                    portableConsent = true;
                     break;
                 default:
                     if (action is "skip" or "channel"
@@ -3338,7 +3372,8 @@ internal static class Program
             }
         }
 
-        var service = new UpdateService(DiagnosticsOptions.CreateDefault(Version));
+        DiagnosticsOptions options = DiagnosticsOptions.CreateDefault(Version);
+        var service = new UpdateService(options);
         if (channel is not null)
         {
             if (!UpdateChannels.TryParse(channel, out UpdateChannel parsedChannel))
@@ -3428,6 +3463,77 @@ internal static class Program
                     return DownloadUpdate(service, manifest, rid, json);
                 }
 
+            case "apply":
+                {
+                    if (waitPid is { } pid && !WaitForProcessExit(pid))
+                    {
+                        Console.Error.WriteLine($"UPDATE APPLY FAILED: process {pid} did not exit in time.");
+                        return 1;
+                    }
+
+                    UpdateApplyEnvironment environment = CreateApplyEnvironment(
+                        options.Version,
+                        portableConsent,
+                        installDirectory,
+                        installFile,
+                        appBundle,
+                        dataDirectory,
+                        runningVersion);
+                    var applyService = new UpdateApplyService(options, environment: environment);
+                    UpdateApplyResult result = applyService.ApplyStaged(
+                        new UpdateActivity(),
+                        portableConsent: portableConsent);
+                    PrintApplyResult(result, json);
+                    if (!result.Succeeded)
+                    {
+                        return 1;
+                    }
+
+                    if (restart)
+                    {
+                        if (!TryRestartFrontend(result.RestartPath, out string restartError))
+                        {
+                            Console.Error.WriteLine($"UPDATE RESTART FAILED: {restartError}");
+                            return 1;
+                        }
+                    }
+
+                    return 0;
+                }
+
+            case "rollback":
+                {
+                    if (waitPid is { } pid && !WaitForProcessExit(pid))
+                    {
+                        Console.Error.WriteLine($"UPDATE ROLLBACK FAILED: process {pid} did not exit in time.");
+                        return 1;
+                    }
+
+                    UpdateApplyEnvironment environment = CreateApplyEnvironment(
+                        options.Version,
+                        portableConsent,
+                        installDirectory,
+                        installFile,
+                        appBundle,
+                        dataDirectory,
+                        runningVersion);
+                    var applyService = new UpdateApplyService(options, environment: environment);
+                    UpdateApplyResult result = applyService.RollbackPending();
+                    PrintApplyResult(result, json);
+                    if (!result.Succeeded)
+                    {
+                        return 1;
+                    }
+
+                    if (restart && !TryRestartFrontend(result.RestartPath, out string restartError))
+                    {
+                        Console.Error.WriteLine($"UPDATE RESTART FAILED: {restartError}");
+                        return 1;
+                    }
+
+                    return 0;
+                }
+
             case "status":
                 {
                     UpdateState state = service.ReloadState();
@@ -3445,7 +3551,17 @@ internal static class Program
                                           (string.IsNullOrEmpty(state.LastError) ? string.Empty : $" error={state.LastError}"));
                         Console.WriteLine($"available={state.AvailableVersion ?? "none"} " +
                                           $"skipped={state.SkippedVersion ?? "none"} " +
-                                          $"staged={state.StagedVersion ?? "none"}");
+                                          $"staged={state.StagedVersion ?? "none"} " +
+                                          $"install-on-exit={state.InstallOnExit} " +
+                                          $"pending={state.PendingVersion ?? "none"} " +
+                                          $"previous={state.PreviousVersion ?? "none"}");
+                        if (!string.IsNullOrEmpty(state.LastUpdateResult))
+                        {
+                            Console.WriteLine(
+                                $"last-update={state.LastUpdateUtc?.ToString("u", CultureInfo.InvariantCulture) ?? "unknown"} " +
+                                $"result={state.LastUpdateResult}" +
+                                (string.IsNullOrEmpty(state.LastUpdateMessage) ? string.Empty : $" message={state.LastUpdateMessage}"));
+                        }
                     }
 
                     return 0;
@@ -3485,6 +3601,176 @@ internal static class Program
                 PrintUpdateUsage();
                 return 1;
         }
+    }
+
+    private static UpdateApplyEnvironment CreateApplyEnvironment(
+        string productVersion,
+        bool portableConsent,
+        string? installDirectory,
+        string? installFile,
+        string? appBundle,
+        string? dataDirectory,
+        string? runningVersion)
+    {
+        UpdateApplyEnvironment environment = UpdateApplyEnvironment.Detect(
+            productVersion,
+            portableConsent);
+        if (!string.IsNullOrWhiteSpace(runningVersion))
+        {
+            string trimmed = runningVersion.TrimStart('v', 'V');
+            if (!IsVersionText(trimmed))
+            {
+                throw new ArgumentException(
+                    $"--running-version needs a dotted product version, not '{runningVersion}'.");
+            }
+
+            environment = environment with { RunningVersion = trimmed };
+        }
+
+        if (!string.IsNullOrWhiteSpace(installDirectory))
+        {
+            environment = environment with { InstallDirectory = Path.GetFullPath(installDirectory) };
+        }
+
+        if (!string.IsNullOrWhiteSpace(installFile))
+        {
+            environment = environment with { InstallFile = Path.GetFullPath(installFile) };
+        }
+
+        if (!string.IsNullOrWhiteSpace(appBundle))
+        {
+            environment = environment with { MacApplicationPath = Path.GetFullPath(appBundle) };
+        }
+
+        if (!string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            environment = environment with { DataDirectory = Path.GetFullPath(dataDirectory) };
+        }
+
+        return environment;
+    }
+
+    private static bool IsVersionText(string value)
+    {
+        int suffix = value.IndexOfAny(['-', '+']);
+        string core = suffix < 0 ? value : value[..suffix];
+        string[] parts = core.Split('.');
+        if (parts.Length is < 1 or > 4)
+        {
+            return false;
+        }
+
+        foreach (string part in parts)
+        {
+            if (part.Length == 0)
+            {
+                return false;
+            }
+
+            foreach (char character in part)
+            {
+                if (!char.IsAsciiDigit(character))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool WaitForProcessExit(int processId)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(processId);
+            if (!process.WaitForExit(120_000))
+            {
+                return false;
+            }
+        }
+        catch (ArgumentException)
+        {
+            // The process has already exited.
+        }
+        catch (InvalidOperationException)
+        {
+            // The process handle is no longer available.
+        }
+
+        Thread.Sleep(250);
+        return true;
+    }
+
+    private static bool TryRestartFrontend(string? path, out string error)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            error = "the updated frontend executable was not found.";
+            return false;
+        }
+
+        try
+        {
+            var info = new ProcessStartInfo(path)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(path) ?? Path.GetTempPath(),
+            };
+            using Process? process = Process.Start(info);
+            if (process is null)
+            {
+                error = "the updated frontend did not start.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
+                                              or InvalidOperationException
+                                              or IOException
+                                              or UnauthorizedAccessException)
+        {
+            error = exception.Message;
+            return false;
+        }
+    }
+
+    private static void PrintApplyResult(UpdateApplyResult result, bool json)
+    {
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                status = result.Status.ToString(),
+                succeeded = result.Succeeded,
+                message = result.Message,
+                version = result.Version,
+                installPath = result.InstallPath,
+                restartPath = result.RestartPath,
+                rollbackPath = result.RollbackPath,
+            }, DiscJsonOptions));
+            return;
+        }
+
+        if (result.Succeeded)
+        {
+            Console.WriteLine($"UPDATE {result.Status.ToString().ToUpperInvariant()}: {result.Message}");
+            if (!string.IsNullOrEmpty(result.Version))
+            {
+                Console.WriteLine($"  version={result.Version}");
+            }
+
+            if (!string.IsNullOrEmpty(result.RestartPath))
+            {
+                Console.WriteLine($"  restart={result.RestartPath}");
+            }
+
+            return;
+        }
+
+        Console.Error.WriteLine($"UPDATE {result.Status.ToString().ToUpperInvariant()}: {result.Message}");
     }
 
     private static int DownloadUpdate(UpdateService service, UpdateManifest manifest, string? rid, bool json)
@@ -3581,10 +3867,14 @@ internal static class Program
 
     private static void PrintUpdateUsage()
     {
-        Console.WriteLine("Usage: xgrid update <check|download|verify|status|skip|channel> [options]");
+        Console.WriteLine("Usage: xgrid update <check|download|verify|apply|rollback|status|skip|channel> [options]");
         Console.WriteLine("  check [--channel stable|beta] [--json] [--download]");
         Console.WriteLine("  download [--manifest <path> --signature <path>] [--rid <rid>] [--json]");
         Console.WriteLine("  verify --manifest <path> --signature <path>");
+        Console.WriteLine("  apply [--restart] [--wait-pid <pid>] [--portable-consent] [--json]");
+        Console.WriteLine("        [--install-dir <path>] [--install-file <path>] [--app-bundle <path>] [--data-dir <path>]");
+        Console.WriteLine("        [--running-version <version>]");
+        Console.WriteLine("  rollback [--restart] [--wait-pid <pid>] [--json]");
         Console.WriteLine("  status [--json]");
         Console.WriteLine("  skip <version>");
         Console.WriteLine("  channel stable|beta");
@@ -3657,6 +3947,10 @@ internal static class Program
         Console.WriteLine("                   Download and verify the package for this platform");
         Console.WriteLine("  update verify --manifest <path> --signature <path>");
         Console.WriteLine("                   Verify a detached manifest signature and every package record");
+        Console.WriteLine("  update apply [--restart] [--wait-pid <pid>] [--portable-consent] [--json]");
+        Console.WriteLine("                   Install the verified staged package and keep one previous version");
+        Console.WriteLine("  update rollback [--restart] [--wait-pid <pid>] [--json]");
+        Console.WriteLine("                   Restore the previous version kept by an update");
         Console.WriteLine("  update status [--json]");
         Console.WriteLine("                   Show the persisted channel, last check and staged package");
         Console.WriteLine("  update skip <version>");

@@ -1168,6 +1168,13 @@
     "ui.connectivity_test": "Connectivity test",
     "ui.insignia_and_system_link_are_mutually_exclusive_per_launch_system_link_rooms_use_the_local_lan_bridge_and_ignore_the_ins": "Insignia and System Link are mutually exclusive per launch. System Link rooms use the local LAN bridge and ignore the Insignia profile. The dashboard must be a retail-compatible build and signed in with an Insignia account created at the account page; XGrid never stores Xbox Live credentials.",
     "ui.fast_forward": "빠른 감기",
-    "ui.toggle_4x_fast_forward_space": "4배속, 8배속, 보통 속도 빠른 감기 전환 (Space)"
+    "ui.toggle_4x_fast_forward_space": "4배속, 8배속, 보통 속도 빠른 감기 전환 (Space)",
+    "ui.install_now": "지금 설치",
+    "ui.close_xgrid_install_the_verified_update_and_start_the_new_version": "XGrid를 닫고 검증된 업데이트를 설치한 뒤 새 버전을 시작합니다",
+    "ui.install_on_restart": "다시 시작할 때 설치",
+    "ui.install_the_verified_update_when_xgrid_exits": "XGrid가 종료될 때 검증된 업데이트를 설치합니다",
+    "ui.cancel_queued_install": "예약된 설치 취소",
+    "ui.cancel_the_queued_update_install": "예약된 업데이트 설치를 취소합니다",
+    "ui.queue_a_verified_staged_update_to_install_when_xgrid_exits_portable_archives_still_ask_before_replacing_the_folder": "검증된 준비된 업데이트를 XGrid 종료 시 설치하도록 예약합니다. 포터블 아카이브는 폴더를 바꾸기 전에 계속 확인합니다"
   }
 }

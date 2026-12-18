@@ -60,7 +60,13 @@ public static class StartupTasks
                 result.Manifest.Version,
                 options.Version);
 
-            if (result.State.DownloadAutomatically)
+            bool alreadyStaged = string.Equals(
+                                      result.State.StagedVersion,
+                                      result.Manifest.Version,
+                                      StringComparison.OrdinalIgnoreCase)
+                                  && result.State.StagedPath is { Length: > 0 } staged
+                                  && System.IO.File.Exists(staged);
+            if (result.State.DownloadAutomatically && !alreadyStaged)
             {
                 string? rid = GitHubUpdateDownloader.SelectTargetRid();
                 if (rid is not null)
@@ -84,6 +90,7 @@ public static class StartupTasks
                 }
             }
 
+            viewModel.Updates.QueueAutomaticInstallOnExit();
             viewModel.Updates.Refresh();
             var prompt = new UpdatePromptWindow(
                 new UpdatePromptViewModel(result, options, service));

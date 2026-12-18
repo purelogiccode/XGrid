@@ -931,6 +931,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _windowReady = true;
         try
         {
+            try
+            {
+                UpdateStartupHandshakeResult handshake = new UpdateApplyService(AppDiagnostics.Options).ConfirmStartup();
+                if (handshake.Status == UpdateStartupHandshakeStatus.Confirmed)
+                {
+                    AddLog(LogLevel.Info, handshake.Message, reportBug: false);
+                }
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or InvalidDataException)
+            {
+                Log.Debug(exception, "The update startup handshake could not be recorded");
+            }
+
             int crashes = _crashGuard.LoadStartupState();
             string? lastReport = CrashReports.Newest(
                 SettingsStore.ResolveDirectory(),
@@ -1131,6 +1146,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             reader?.Dispose();
         }
+
+        try
+        {
+            Updates.LaunchQueuedInstallOnExit();
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException)
+        {
+            Log.Warning(exception, "The queued update helper could not be started");
+        }
+    }
+
+    /// <summary>Returns the shell work that must be idle before an update is applied.</summary>
+    /// <returns>The current update activity.</returns>
+    public UpdateActivity GetUpdateActivity()
+    {
+        bool saveStateBusy = _saveStates?.IsBusy == true
+                             || _sessionSavePending
+                             || _sessionAutoSavePending;
+        return new UpdateActivity
+        {
+            GameRunning = IsRunning || _core.IsRunning,
+            Recording = IsRecording,
+            InputRecording = IsInputRecording,
+            SaveStateWrite = saveStateBusy,
+        };
     }
 
     /// <inheritdoc />

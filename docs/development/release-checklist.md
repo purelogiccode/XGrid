@@ -120,6 +120,9 @@ pwsh -File scripts/package-verify.ps1
 - [ ] `update-manifest.json` and `update-manifest.json.sig` are published beside
       the archives when `XGRID_UPDATE_SIGNING_KEY` is configured; the version
       and every package RID match the tree, and `xgrid update verify` passes.
+- [ ] The update gate installs the previous release, applies the new one and
+      verifies the installed version, settings and a save-state file:
+      `pwsh -File scripts/update-release-gate.ps1 -Dist dist -PreviousTag <tag>`.
 - [ ] SHA-256 files match the archives.
 - [ ] License files, notices and source-availability text are present.
 - [ ] No firmware, HDD image, game data, PDB or symbol files are included.
