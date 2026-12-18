@@ -134,13 +134,4 @@ public sealed record UpdateStartupHandshakeResult
 
     /// <summary>Gets a readable message.</summary>
     public string Message { get; init; } = string.Empty;
-
-    /// <summary>Gets the update version involved, when any.</summary>
-    public string? Version { get; init; }
-
-    /// <summary>Gets the previous version, when a rollback is required or confirmed.</summary>
-    public string? PreviousVersion { get; init; }
-
-    /// <summary>Gets the rollback backup path, when a rollback is required.</summary>
-    public string? RollbackPath { get; init; }
 }

@@ -255,7 +255,6 @@ public sealed class TestSetupTests : IDisposable
         return new TestFirmwareFiles
         {
             CorePath = core,
-            FirmwareDirectory = folder,
             BiosPath = bios,
             McpxPath = mcpx,
             EepromPath = eeprom,

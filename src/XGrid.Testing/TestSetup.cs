@@ -115,8 +115,6 @@ internal sealed class TestFirmwareFiles
 {
     public string CorePath { get; init; } = string.Empty;
 
-    public string FirmwareDirectory { get; init; } = string.Empty;
-
     public string BiosPath { get; init; } = string.Empty;
 
     public string McpxPath { get; init; } = string.Empty;
@@ -139,7 +137,6 @@ internal sealed class TestFirmwareFiles
         return new TestFirmwareFiles
         {
             CorePath = core,
-            FirmwareDirectory = firmwareDirectory,
             BiosPath = ResolveFile(
                 string.IsNullOrWhiteSpace(request.BiosPath) ? stored.BiosPath : request.BiosPath,
                 firmwareDirectory,

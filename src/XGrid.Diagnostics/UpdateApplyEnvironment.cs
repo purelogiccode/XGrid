@@ -29,9 +29,6 @@ public sealed record UpdateApplyEnvironment
     /// <summary>Gets the host operating system used for package selection.</summary>
     public UpdateHostPlatform Platform { get; init; } = DetectHostPlatform();
 
-    /// <summary>Gets the runtime identifier, when known.</summary>
-    public string? Rid { get; init; }
-
     /// <summary>Gets the installed application folder, when the install is a folder.</summary>
     public string? InstallDirectory { get; init; }
 
@@ -132,7 +129,6 @@ public sealed record UpdateApplyEnvironment
         {
             RunningVersion = runningVersion,
             Platform = platform,
-            Rid = GitHubUpdateDownloader.SelectTargetRid(),
             InstallDirectory = installDirectory,
             InstallFile = appImage,
             MacApplicationPath = macApplication,

@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace XGrid.Testing;
 
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are serialized and deserialized by System.Text.Json.")]
 internal sealed class TestCaptureReport
 {
     public int Attempt { get; set; }
@@ -49,6 +54,10 @@ internal sealed class TestCaptureReport
     public ulong HashValue { get; set; }
 }
 
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are serialized and deserialized by System.Text.Json.")]
 internal sealed class TestAttemptReport
 {
     public int Attempt { get; set; }
@@ -94,6 +103,10 @@ internal sealed class TestAttemptReport
     public List<TestCaptureReport> Captures { get; set; } = [];
 }
 
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are serialized and deserialized by System.Text.Json.")]
 internal sealed class TitleTestReport
 {
     public string Slug { get; set; } = string.Empty;
@@ -127,6 +140,10 @@ internal sealed class TitleTestReport
     public List<TestAttemptReport> Attempts { get; set; } = [];
 }
 
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are serialized and deserialized by System.Text.Json.")]
 internal sealed class DashboardBaselineCapture
 {
     public string Label { get; set; } = string.Empty;

@@ -275,10 +275,7 @@ public sealed class UpdateApplyTests : IDisposable
         SaveStaged("1.1.0", package, UpdatePackageKind.Installer);
         UpdateApplyEnvironment environment = Environment(
             platformValue: UpdateHostPlatform.Windows,
-            installDirectory: install) with
-        {
-            Rid = "win-x64",
-        };
+            installDirectory: install);
 
         string? observedArguments = null;
         var successRunner = new FakeProcessRunner((fileName, arguments, _, _) =>
@@ -799,11 +796,6 @@ public sealed class UpdateApplyTests : IDisposable
         {
             RunningVersion = "1.0.0",
             Platform = platformValue,
-            Rid = platformValue == UpdateHostPlatform.Windows
-                ? "win-x64"
-                : platformValue == UpdateHostPlatform.MacOs
-                    ? "osx-arm64"
-                    : "linux-x64",
             InstallDirectory = installDirectory,
             DataDirectory = dataDirectory,
             FrontendExecutablePath = installDirectory is null

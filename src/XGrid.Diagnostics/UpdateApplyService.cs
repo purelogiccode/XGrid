@@ -406,9 +406,6 @@ public sealed class UpdateApplyService
                 Message = string.Create(
                     CultureInfo.InvariantCulture,
                     $"XGrid {state.PendingVersion} did not finish starting after {failed} attempts; rolling back to XGrid {state.PendingPreviousVersion}."),
-                Version = state.PendingVersion,
-                PreviousVersion = state.PendingPreviousVersion,
-                RollbackPath = state.PendingRollbackPath,
             };
         }
 
@@ -425,9 +422,6 @@ public sealed class UpdateApplyService
             Message = string.Create(
                 CultureInfo.InvariantCulture,
                 $"XGrid {state.PendingVersion} is waiting for its startup handshake."),
-            Version = state.PendingVersion,
-            PreviousVersion = state.PendingPreviousVersion,
-            RollbackPath = state.PendingRollbackPath,
         };
     }
 
@@ -448,7 +442,6 @@ public sealed class UpdateApplyService
 
         DateTimeOffset now = _timeProvider.GetUtcNow();
         string version = state.PendingVersion;
-        string previous = state.PendingPreviousVersion ?? string.Empty;
         state = state with
         {
             LastUpdateResult = UpdateResultKeys.Confirmed,
@@ -471,9 +464,6 @@ public sealed class UpdateApplyService
         {
             Status = UpdateStartupHandshakeStatus.Confirmed,
             Message = state.LastUpdateMessage ?? string.Empty,
-            Version = version,
-            PreviousVersion = previous,
-            RollbackPath = state.PreviousBackupPath,
         };
     }
 
