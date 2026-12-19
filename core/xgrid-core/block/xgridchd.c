@@ -10,8 +10,9 @@
  *
  * Design notes:
  *  - Disc I/O is cold (a 12x DVD is ~16 MB/s), so a synchronous hunk decode in
- *    the read coroutine costs nothing measurable against emulation. The last
- *    hunk is kept, which makes the common 2048-byte sector walk a memcpy.
+ *    the read coroutine costs nothing measurable against emulation. A small
+ *    decoded hunk cache with optional sequential read-ahead keeps repeated
+ *    sector walks and overlapping reads as copies while preserving seeks.
  *  - Only reads are supported; a CHD is an archive, never a writable disk.
  */
 
@@ -21,6 +22,7 @@
 #include "qemu/module.h"
 #include "qemu/iov.h"
 #include "libchdr/chd.h"
+#include "xgrid-decode-cache.h"
 #include "xgrid-iso.h"
 
 #define XGRIDCHD_PROBE_SCORE 100
@@ -31,8 +33,7 @@
 typedef struct BDRVXgridChdState {
     chd_file *chd;
     const chd_header *header;
-    uint8_t *hunk;
-    uint32_t cached_hunk;
+    XGridDecodeCache *cache;
     uint64_t offset;
 } BDRVXgridChdState;
 
@@ -45,6 +46,19 @@ static int xgridchd_probe(const uint8_t *buf, int buf_size, const char *filename
     return XGRIDCHD_PROBE_SCORE;
 }
 
+static int xgridchd_decode_hunk(void *opaque, uint64_t block, uint8_t *out)
+{
+    BDRVXgridChdState *s = opaque;
+    chd_error err;
+
+    if (block > UINT32_MAX || block >= s->header->totalhunks) {
+        return -EIO;
+    }
+
+    err = chd_read(s->chd, (uint32_t)block, out);
+    return err == CHDERR_NONE ? 0 : -EIO;
+}
+
 /* Reads logical image bytes through the hunk cache, for partition probing. */
 static bool xgridchd_read_at(void *opaque, uint64_t offset, void *buffer,
                              size_t size)
@@ -53,20 +67,18 @@ static bool xgridchd_read_at(void *opaque, uint64_t offset, void *buffer,
     uint8_t *out = buffer;
 
     while (size > 0) {
-        uint32_t hunk = offset / s->header->hunkbytes;
+        uint64_t hunk = offset / s->header->hunkbytes;
         uint32_t within = offset % s->header->hunkbytes;
         uint32_t length = MIN((uint64_t)size,
                               (uint64_t)(s->header->hunkbytes - within));
+        const uint8_t *hunk_data;
 
-        if (s->cached_hunk != hunk) {
-            if (chd_read(s->chd, hunk, s->hunk) != CHDERR_NONE) {
-                return false;
-            }
-
-            s->cached_hunk = hunk;
+        if (xgrid_decode_cache_get(s->cache, xgridchd_decode_hunk, s, hunk,
+                                   &hunk_data) < 0) {
+            return false;
         }
 
-        memcpy(out, s->hunk + within, length);
+        memcpy(out, hunk_data + within, length);
         out += length;
         offset += length;
         size -= length;
@@ -108,8 +120,14 @@ static int xgridchd_open(BlockDriverState *bs, QDict *options, int flags,
         return -EINVAL;
     }
 
-    s->hunk = g_malloc(s->header->hunkbytes);
-    s->cached_hunk = UINT32_MAX;
+    s->cache = xgrid_decode_cache_new(s->header->hunkbytes, 8);
+    if (s->cache == NULL) {
+        error_setg(errp, "xgridchd: cannot allocate the hunk cache");
+        chd_close(s->chd);
+        s->chd = NULL;
+        return -ENOMEM;
+    }
+
     s->offset = xgrid_iso_find_game_offset(xgridchd_read_at, s,
                                            s->header->logicalbytes);
     if (s->offset == UINT64_MAX) {
@@ -126,8 +144,8 @@ static void xgridchd_close(BlockDriverState *bs)
 {
     BDRVXgridChdState *s = bs->opaque;
 
-    g_free(s->hunk);
-    s->hunk = NULL;
+    xgrid_decode_cache_free(s->cache);
+    s->cache = NULL;
 
     if (s->chd != NULL) {
         chd_close(s->chd);
@@ -144,21 +162,18 @@ xgridchd_co_preadv(BlockDriverState *bs, int64_t offset, int64_t bytes,
 
     while (done < bytes) {
         uint64_t position = s->offset + (uint64_t)offset + (uint64_t)done;
-        uint32_t hunk = position / s->header->hunkbytes;
+        uint64_t hunk = position / s->header->hunkbytes;
         uint32_t within = position % s->header->hunkbytes;
         uint32_t length = MIN((uint64_t)(bytes - done),
                               (uint64_t)(s->header->hunkbytes - within));
+        const uint8_t *hunk_data;
 
-        if (s->cached_hunk != hunk) {
-            chd_error err = chd_read(s->chd, hunk, s->hunk);
-            if (err != CHDERR_NONE) {
-                return -EIO;
-            }
-
-            s->cached_hunk = hunk;
+        if (xgrid_decode_cache_get(s->cache, xgridchd_decode_hunk, s, hunk,
+                                   &hunk_data) < 0) {
+            return -EIO;
         }
 
-        qemu_iovec_from_buf(qiov, done, s->hunk + within, length);
+        qemu_iovec_from_buf(qiov, done, hunk_data + within, length);
         done += length;
     }
 

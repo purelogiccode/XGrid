@@ -69,6 +69,17 @@ the offending entry. Entry-form archives have no such limit.
 > not the video partition. Use a packer that understands XGD layout, or start
 > from an optimized XISO.
 
+### Decoded-block cache and read-ahead
+
+CHD, CCI and ZArchive share a small decoded-block cache. It keeps up to eight
+recent blocks within a 2 MiB budget (CHD hunks, 2,048-byte CCI sectors or 64 KiB
+ZArchive blocks) so repeated sector walks and overlapping reads copy from memory.
+On sequential access the driver optionally decodes the next blocks ahead, which
+helps FMV and streaming reads; random seeks always decode the requested block, so
+positioning stays exact. Set `XGRID_MEDIA_READAHEAD` to `0` to disable
+read-ahead or to `1`-`4` to choose how many blocks are prefetched (default `2`).
+Nothing is extracted to disk and no compressed image is modified.
+
 ### Chihiro netboot (`.bin`) and GD-ROM sources
 
 A `.bin` in the library is a Sega Chihiro **FATX netboot image**: a raw image

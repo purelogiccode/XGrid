@@ -19,19 +19,63 @@
 #include "qemu/module.h"
 #include "qemu/iov.h"
 #include "cci/cci.h"
+#include "xgrid-decode-cache.h"
 #include "xgrid-iso.h"
 
 typedef struct BDRVXgridCciState {
     cci_volume *volume;
+    XGridDecodeCache *cache;
     uint64_t offset;
 } BDRVXgridCciState;
+
+static int xgridcci_decode_sector(void *opaque, uint64_t block, uint8_t *out)
+{
+    BDRVXgridCciState *s = opaque;
+
+    switch (cci_volume_read_sector(s->volume, block, out)) {
+    case CCI_OK:
+        return 0;
+    case CCI_ERR_NOMEM:
+        return -ENOMEM;
+    case CCI_ERR_RANGE:
+    case CCI_ERR_ARG:
+        return -EINVAL;
+    default:
+        return -EIO;
+    }
+}
+
+static int xgridcci_read_cached(BDRVXgridCciState *s, uint64_t offset,
+                                uint8_t *out, size_t bytes)
+{
+    size_t done = 0;
+
+    while (done < bytes) {
+        uint64_t position = offset + done;
+        uint64_t sector = position / CCI_SECTOR_SIZE;
+        uint32_t within = position % CCI_SECTOR_SIZE;
+        uint32_t length = MIN((uint64_t)(bytes - done),
+                              (uint64_t)(CCI_SECTOR_SIZE - within));
+        const uint8_t *sector_data;
+
+        if (xgrid_decode_cache_get(s->cache, xgridcci_decode_sector, s,
+                                   sector, &sector_data) < 0) {
+            return -EIO;
+        }
+
+        memcpy(out + done, sector_data + within, length);
+        done += length;
+    }
+
+    return 0;
+}
 
 static bool xgridcci_probe_read(void *opaque, uint64_t offset, void *buffer,
                                 size_t size)
 {
     BDRVXgridCciState *s = opaque;
 
-    return cci_volume_read(s->volume, offset, buffer, size) == CCI_OK;
+    return xgridcci_read_cached(s, offset, buffer, size) == 0;
 }
 
 static int xgridcci_error(int error)
@@ -96,6 +140,14 @@ static int xgridcci_open(BlockDriverState *bs, QDict *options, int flags,
         return -EINVAL;
     }
 
+    s->cache = xgrid_decode_cache_new(CCI_SECTOR_SIZE, 8);
+    if (s->cache == NULL) {
+        error_setg(errp, "xgridcci: cannot allocate the sector cache");
+        cci_volume_free(s->volume);
+        s->volume = NULL;
+        return -ENOMEM;
+    }
+
     s->offset = xgrid_iso_find_game_offset(xgridcci_probe_read, s, size);
     if (s->offset == UINT64_MAX) {
         s->offset = 0;
@@ -112,6 +164,9 @@ static void xgridcci_close(BlockDriverState *bs)
 {
     BDRVXgridCciState *s = bs->opaque;
 
+    xgrid_decode_cache_free(s->cache);
+    s->cache = NULL;
+
     if (s->volume != NULL) {
         cci_volume_free(s->volume);
         s->volume = NULL;
@@ -123,38 +178,31 @@ xgridcci_co_preadv(BlockDriverState *bs, int64_t offset, int64_t bytes,
                    QEMUIOVector *qiov, BdrvRequestFlags flags)
 {
     BDRVXgridCciState *s = bs->opaque;
-    uint8_t *buffer;
-    int ret;
+    int64_t done = 0;
 
     if (offset < 0 || bytes < 0 ||
         offset > INT64_MAX - (int64_t)s->offset) {
         return -EINVAL;
     }
 
-    if ((uint64_t)bytes > SIZE_MAX) {
-        return -EINVAL;
+    while (done < bytes) {
+        uint64_t position = s->offset + (uint64_t)offset + (uint64_t)done;
+        uint64_t sector = position / CCI_SECTOR_SIZE;
+        uint32_t within = position % CCI_SECTOR_SIZE;
+        uint32_t length = MIN((uint64_t)(bytes - done),
+                              (uint64_t)(CCI_SECTOR_SIZE - within));
+        const uint8_t *sector_data;
+
+        if (xgrid_decode_cache_get(s->cache, xgridcci_decode_sector, s,
+                                   sector, &sector_data) < 0) {
+            return -EIO;
+        }
+
+        qemu_iovec_from_buf(qiov, done, sector_data + within, length);
+        done += length;
     }
 
-    if (bytes == 0) {
-        return 0;
-    }
-
-    buffer = g_try_malloc((size_t)bytes);
-    if (buffer == NULL) {
-        return -ENOMEM;
-    }
-
-    ret = cci_volume_read(s->volume, s->offset + (uint64_t)offset, buffer,
-                          (size_t)bytes);
-    if (ret == CCI_OK) {
-        qemu_iovec_from_buf(qiov, 0, buffer, bytes);
-    }
-    else {
-        ret = xgridcci_error(ret);
-    }
-
-    g_free(buffer);
-    return ret;
+    return 0;
 }
 
 static int coroutine_fn GRAPH_RDLOCK

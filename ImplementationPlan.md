@@ -2075,9 +2075,15 @@ including value and string/UTF-16LE searches, watch lists and freeze cheats.
       nearest whole Hz (1..1000), stays unlimited while refresh is unknown,
       works through `DISPLAY FPS`, `present.fps-limit` and `XGRID_FPS_LIMIT`,
       and reports the configured and effective limits in `STATS` layout 9.
-- [ ] Measure compressed-media FMV/streaming and add a small multi-hunk decoded
+- [x] Measure compressed-media FMV/streaming and add a small multi-hunk decoded
       cache plus optional sequential read-ahead for CHD/CCI/ZAR; keep seeks
-      correct.
+      correct. `block/xgrid-decode-cache` keeps up to eight decoded blocks inside
+      a 2 MiB budget with LRU eviction and sequential prefetch (default 2,
+      `XGRID_MEDIA_READAHEAD=0..4`); CHD, CCI and ZAR decode through it while
+      random seeks always decode the requested block. On Windows x64 with
+      `Smashing Drive (USA).chd`, 600 guest frames and the same host/renderer:
+      p99 guest frame time 54.07 -> 48.47 ms (-10.4%), 1% low 18 -> 21 fps
+      (+16.7%), p50 16.64 -> 16.67 ms, first frame 0.90 -> 0.76 s.
 - [x] Expose shader/pipeline cache hits, misses, compile ms and evictions in
       Activity and the per-title panel; add warm-up only if the data justifies
       it. GL/Vulkan shader-binding and Vulkan pipeline counters saturate at the

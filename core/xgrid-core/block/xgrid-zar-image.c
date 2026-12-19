@@ -17,6 +17,7 @@
 #include "qapi/error.h"
 #include "qemu/bswap.h"
 #include <zstd.h>
+#include "xgrid-decode-cache.h"
 #include "xgrid-iso.h"
 #include "xgrid-zar-image.h"
 
@@ -47,9 +48,8 @@ struct XGridZarImage {
     uint64_t file_offset;
     uint64_t file_size;
     uint64_t game_offset;
-    uint8_t *block;
     uint8_t *compressed;
-    uint64_t cached_block;
+    XGridDecodeCache *cache;
     bool synthesized;
     XGridZarIsoNode *iso_nodes;
     uint32_t iso_node_count;
@@ -284,9 +284,12 @@ XGridZarImage *xgrid_zar_image_open(const char *path, Error **errp)
         }
     }
 
-    s->cached_block = UINT64_MAX;
-    s->block = g_malloc(XGRIDZAR_BLOCK_SIZE);
+    s->cache = xgrid_decode_cache_new(XGRIDZAR_BLOCK_SIZE, 8);
     s->compressed = g_malloc(XGRIDZAR_BLOCK_SIZE + 1);
+    if (s->cache == NULL) {
+        error_setg(errp, "xgridzar: cannot allocate the block cache");
+        goto fail;
+    }
 
     if (!found) {
         if (!zar_iso_build(s, errp)) {
@@ -324,10 +327,10 @@ void xgrid_zar_image_close(XGridZarImage *s)
     s->names = NULL;
     g_free(s->file_tree);
     s->file_tree = NULL;
-    g_free(s->block);
-    s->block = NULL;
     g_free(s->compressed);
     s->compressed = NULL;
+    xgrid_decode_cache_free(s->cache);
+    s->cache = NULL;
     zar_iso_free(s);
     g_free(s);
 }
@@ -341,7 +344,8 @@ uint64_t xgrid_zar_image_size(const XGridZarImage *s)
     return s->synthesized ? s->iso_size : s->file_size - s->game_offset;
 }
 
-static int xgridzar_read_block(XGridZarImage *s, uint64_t archive_block)
+static int xgridzar_read_block(XGridZarImage *s, uint64_t archive_block,
+                               uint8_t *out)
 {
     uint64_t record_index = archive_block / XGRIDZAR_ENTRIES_PER_RECORD;
     uint32_t sub_index = archive_block % XGRIDZAR_ENTRIES_PER_RECORD;
@@ -370,21 +374,26 @@ static int xgridzar_read_block(XGridZarImage *s, uint64_t archive_block)
     }
 
     if (compressed_size == XGRIDZAR_BLOCK_SIZE) {
-        memcpy(s->block, s->compressed, XGRIDZAR_BLOCK_SIZE);
+        memcpy(out, s->compressed, XGRIDZAR_BLOCK_SIZE);
         return 0;
     }
 
-    size_t decoded = ZSTD_decompress(s->block, XGRIDZAR_BLOCK_SIZE,
+    size_t decoded = ZSTD_decompress(out, XGRIDZAR_BLOCK_SIZE,
                                      s->compressed, compressed_size);
     if (ZSTD_isError(decoded) || decoded == 0) {
         return -EIO;
     }
 
     if (decoded < XGRIDZAR_BLOCK_SIZE) {
-        memset(s->block + decoded, 0, XGRIDZAR_BLOCK_SIZE - decoded);
+        memset(out + decoded, 0, XGRIDZAR_BLOCK_SIZE - decoded);
     }
 
     return 0;
+}
+
+static int xgridzar_decode_block(void *opaque, uint64_t block, uint8_t *out)
+{
+    return xgridzar_read_block(opaque, block, out);
 }
 
 /* Reads logical bytes at an absolute position in the uncompressed stream. */
@@ -395,16 +404,14 @@ static int zar_read_bytes(XGridZarImage *s, uint64_t absolute, uint8_t *out,
         uint64_t block = absolute / XGRIDZAR_BLOCK_SIZE;
         uint32_t within = absolute % XGRIDZAR_BLOCK_SIZE;
         uint32_t chunk = MIN(length, XGRIDZAR_BLOCK_SIZE - within);
-
-        if (s->cached_block != block) {
-            int ret = xgridzar_read_block(s, block);
-            if (ret < 0) {
-                return ret;
-            }
-            s->cached_block = block;
+        const uint8_t *block_data;
+        int ret = xgrid_decode_cache_get(s->cache, xgridzar_decode_block, s,
+                                         block, &block_data);
+        if (ret < 0) {
+            return ret;
         }
 
-        memcpy(out, s->block + within, chunk);
+        memcpy(out, block_data + within, chunk);
         out += chunk;
         absolute += chunk;
         length -= chunk;
@@ -1036,17 +1043,14 @@ static int zar_entry_read(XGridZarImage *s, uint64_t offset, uint8_t *out,
         uint32_t within = position % XGRIDZAR_BLOCK_SIZE;
         uint32_t length =
             MIN(bytes - done, (uint64_t)(XGRIDZAR_BLOCK_SIZE - within));
-
-        if (s->cached_block != archive_block) {
-            int ret = xgridzar_read_block(s, archive_block);
-            if (ret < 0) {
-                return ret;
-            }
-
-            s->cached_block = archive_block;
+        const uint8_t *block_data;
+        int ret = xgrid_decode_cache_get(s->cache, xgridzar_decode_block, s,
+                                         archive_block, &block_data);
+        if (ret < 0) {
+            return ret;
         }
 
-        memcpy(out + done, s->block + within, length);
+        memcpy(out + done, block_data + within, length);
         done += length;
     }
 

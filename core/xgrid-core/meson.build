@@ -58,6 +58,7 @@ xgrid_core_dep = declare_dependency(
 )
 
 block_ss.add(xgrid_core_dep)
+block_ss.add(files('block/xgrid-decode-cache.c'))
 block_ss.add(files('block/xgrid-iso.c'))
 block_ss.add(files('block/xgrid-zar-image.c'))
 block_ss.add(files('block/xgridcci.c'))

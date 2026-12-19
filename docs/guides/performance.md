@@ -156,8 +156,12 @@ bypass the core's rendering cost. See
 - Keep the HDD image, game images and screenshot folder on local storage.
 - A network share or a sleeping USB drive can stall a save, a dashboard load or
   a snapshot write.
-- A compressed image (CHD, CCI, ZAR) costs CPU during reads. Keep an ISO copy for
-  performance comparisons.
+- A compressed image (CHD, CCI, ZAR) costs CPU during reads. The drivers keep a
+  small bounded decoded-block cache (up to 2 MiB, at most eight blocks) and
+  optionally prefetch sequential blocks (two by default; set
+  `XGRID_MEDIA_READAHEAD=0` to disable, or `1`-`4` to tune). Random seeks
+  always decode the requested block, so seeking stays exact. Keep an ISO copy
+  for performance comparisons.
 - Save states write to the HDD image when it is writable, or to
   `xbox_snapshots.qcow2` otherwise. Keep free space available.
 
