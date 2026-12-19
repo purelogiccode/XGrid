@@ -1,0 +1,256 @@
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index 3ec5f55b..7c1ae275 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -22,6 +22,7 @@
+ #include "../xgrid-core/display/xgrid-speed.h"
+ #include "../xgrid-core/diagnostics/xgrid-graphs.h"
+ #include "../xgrid-core/diagnostics/xgrid-host-usage.h"
++#include "../xgrid-core/input/xgrid-input-record.h"
+ 
+ extern "C" {
+ #include "../xgrid-core/abi/xgrid-core-internal.h"
+@@ -315,6 +316,64 @@ static void overlay_fps_text(char *text, size_t size)
+              g_present_frame_ms);
+ }
+ 
++static void overlay_input_text(char *text, size_t size)
++{
++    char header[64];
++    size_t used = 0;
++    uint64_t frame = xgrid_input_play_frame();
++
++    if (text == NULL || size == 0) {
++        return;
++    }
++    text[0] = '\0';
++
++    if (xgrid_input_play_state() != 0) {
++        snprintf(header, sizeof(header), "Input replay  frame %llu",
++                 (unsigned long long)frame);
++    } else {
++        snprintf(header, sizeof(header), "Input live");
++    }
++    {
++        int written = snprintf(text, size, "%s", header);
++        if (written > 0) {
++            used = (size_t)written;
++            if (used >= size) {
++                used = size - 1;
++            }
++        }
++    }
++
++    for (int port = 0; port < XGRID_INPUT_PADS; port++) {
++        static const char names[16] = "ABXYLURDKSWB34G";
++        XGridInputDisplayPad pad;
++        char flags[16];
++        char line[160];
++
++        xgrid_input_display_pad(port, &pad);
++        if (!pad.valid) {
++            snprintf(line, sizeof(line), "P%d --", port + 1);
++        } else {
++            for (int bit = 0; bit < 15; bit++) {
++                flags[bit] = (pad.buttons & (1u << bit)) != 0 ? names[bit]
++                                                              : '-';
++            }
++            flags[15] = '\0';
++            snprintf(line, sizeof(line),
++                     "P%d %s LX%+06d LY%+06d RX%+06d RY%+06d LT%05d RT%05d",
++                     port + 1, flags, pad.lx, pad.ly, pad.rx, pad.ry, pad.lt,
++                     pad.rt);
++        }
++
++        if (used < size) {
++            int written = snprintf(text + used, size - used, "\n%s", line);
++            if (written > 0) {
++                size_t added = (size_t)written;
++                used = added < size - used ? used + added : size - 1;
++            }
++        }
++    }
++}
++
+ static int overlay_line_count(const char *text)
+ {
+     int lines = 1;
+@@ -577,6 +636,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ {
+     bool fps = xgrid_present_overlay();
+     bool diagnostics = xgrid_present_diagnostic_overlay();
++    bool input = xgrid_present_input_overlay();
+     int64_t now = g_get_monotonic_time();
+ 
+     if (frame == NULL) {
+@@ -601,7 +661,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ 
+     overlay_count_present(now);
+ 
+-    if (!fps && !diagnostics && !speed_notice) {
++    if (!fps && !diagnostics && !input && !speed_notice) {
+         g_overlay_visible = false;
+         return false;
+     }
+@@ -612,7 +672,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ 
+     bool overlay_shown = g_overlay_visible;
+     g_overlay_visible = true;
+-    bool speed_only = !fps && !diagnostics;
++    bool speed_only = !fps && !diagnostics && !input;
+ 
+     XGridPresentOverlayOptions options;
+     xgrid_present_overlay_options(&options);
+@@ -625,6 +685,9 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     if (speed_only) {
+         /* The speed badge is always a compact one-line panel. */
+         style.detail = 0;
++    } else if (!diagnostics && !fps && style.detail < 2) {
++        /* An input-only panel stays compact. */
++        style.detail = 0;
+     } else if (!diagnostics && style.detail < 2) {
+         /* The one-line frame-rate overlay stays compact unless Detail is Full.
+          */
+@@ -646,6 +709,8 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     overlay_speed_text(speed_label, sizeof(speed_label), speed);
+ 
+     char text[4096];
++    char primary[2048];
++
+     if (diagnostics || fps) {
+         char detail_text[2048];
+ 
+@@ -655,9 +720,24 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         } else {
+             overlay_fps_text(detail_text, sizeof(detail_text));
+         }
+-        snprintf(text, sizeof(text), "%s\n%s", speed_label, detail_text);
++        snprintf(primary, sizeof(primary), "%s\n%s", speed_label, detail_text);
++    } else if (speed_notice) {
++        snprintf(primary, sizeof(primary), "%s", speed_label);
++    } else {
++        primary[0] = '\0';
++    }
++
++    if (input) {
++        char input_text[2048];
++
++        overlay_input_text(input_text, sizeof(input_text));
++        if (primary[0] != '\0') {
++            snprintf(text, sizeof(text), "%s\n%s", primary, input_text);
++        } else {
++            snprintf(text, sizeof(text), "%s", input_text);
++        }
+     } else {
+-        snprintf(text, sizeof(text), "%s", speed_label);
++        snprintf(text, sizeof(text), "%s", primary);
+     }
+ 
+     int unscaled_width;
+diff --git a/core/ui/xemu.c b/core/ui/xemu.c
+index 4ae027f3..a1cfc49d 100644
+--- a/core/ui/xemu.c
++++ b/core/ui/xemu.c
+@@ -74,6 +74,7 @@
+ 
+ #include "hw/xbox/smbus.h" // For eject, drive tray
+ #include "hw/xbox/nv2a/nv2a.h"
++#include "hw/xbox/nv2a/debug.h"
+ #include "hw/xbox/nv2a/debug_gl.h"
+ #include "ui/xemu-notifications.h"
+ 
+@@ -1543,6 +1544,72 @@ static const XGridFrameSink g_xemu_frame_sink = {
+     .capture_poll = xemu_frame_sink_capture_poll,
+ };
+ 
++static uint32_t xgrid_hash_rgb(uint32_t hash, const uint8_t *pixels,
++                               size_t pixel_count)
++{
++    for (size_t i = 0; i < pixel_count * 3; i++) {
++        hash = (hash ^ pixels[i]) * 16777619u;
++    }
++    return hash;
++}
++
++static uint32_t xgrid_hash_rgba(uint32_t hash, const uint8_t *pixels,
++                                size_t pixel_count)
++{
++    for (size_t i = 0; i < pixel_count; i++) {
++        hash = (hash ^ pixels[i * 4 + 0]) * 16777619u;
++        hash = (hash ^ pixels[i * 4 + 1]) * 16777619u;
++        hash = (hash ^ pixels[i * 4 + 2]) * 16777619u;
++    }
++    return hash;
++}
++
++/*
++ * Hashes the core-owned picture for a TAS determinism check. The pixels are
++ * read inside the core and only the 32-bit hash leaves it.
++ */
++static bool xgrid_hash_frame_surface(const XGridFrameSurface *surface,
++                                     bool flip, uint32_t *hash, uint32_t *width,
++                                     uint32_t *height)
++{
++    const uint32_t offset = 2166136261u;
++
++    *hash = 0;
++    *width = 0;
++    *height = 0;
++    if (surface == NULL) {
++        return false;
++    }
++
++    if (surface->kind == XGRID_FRAME_KIND_MEMORY) {
++        size_t size = 0;
++        uint8_t *rgba = xgrid_frame_copy_rgba8(surface, &size);
++        if (rgba == NULL || surface->width == 0 || surface->height == 0) {
++            g_free(rgba);
++            return false;
++        }
++        *hash = xgrid_hash_rgba(offset, rgba, size / 4);
++        *width = surface->width;
++        *height = surface->height;
++        g_free(rgba);
++        return true;
++    }
++
++    int read_width = 0;
++    int read_height = 0;
++    uint8_t *rgb = xgrid_frame_sink_read_rgb(surface, flip, &read_width,
++                                              &read_height);
++    if (rgb == NULL || read_width <= 0 || read_height <= 0) {
++        g_free(rgb);
++        return false;
++    }
++    *hash = xgrid_hash_rgb(offset, rgb, (size_t)read_width * read_height);
++    *width = (uint32_t)read_width;
++    *height = (uint32_t)read_height;
++    g_free(rgb);
++    return true;
++}
++
+ /**
+  * Renders the main interface. Usually called from the main thread,
+  * but may sometimes be called from another thread.
+@@ -1711,6 +1778,21 @@ static bool gl_render_frame(struct xemu_console *scon)
+         xemu_main_loop_unlock();
+     }
+ 
++    uint64_t frame_hash_generation = 0;
++    if (xgrid_display_frame_hash_pending(&frame_hash_generation)) {
++        uint32_t frame_hash = 0;
++        uint32_t frame_hash_width = 0;
++        uint32_t frame_hash_height = 0;
++        bool hashed = xgrid_hash_frame_surface(
++            &frame_surface, flip_required, &frame_hash, &frame_hash_width,
++            &frame_hash_height);
++        xgrid_display_report_frame_hash(
++            hashed ? frame_hash : 0,
++            qatomic_read(&g_nv2a_stats.frame_count),
++            hashed ? frame_hash_width : 0, hashed ? frame_hash_height : 0,
++            frame_hash_generation);
++    }
++
+     /*
+      * Recording samples the same core-owned picture as a screenshot. The BQL is
+      * already released and the GL context is current. The sink submits an

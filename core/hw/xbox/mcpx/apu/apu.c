@@ -355,12 +355,22 @@ static void mcpx_apu_reset_locked(MCPXAPUState *d)
 static void mcpx_apu_reset_hold(Object *obj, ResetType type)
 {
     MCPXAPUState *d = MCPX_APU_DEVICE(obj);
+    bool was_paused;
 
     bql_unlock();
     qemu_mutex_lock(&d->lock);
+    /*
+     * A snapshot restore resets the device while the VM is still stopped.
+     * Keep the APU paused in that case: resuming its frame and voice threads
+     * would let them keep executing the restored DSP program and write to
+     * guest RAM before the machine is actually resumed.
+     */
+    was_paused = d->pause_requested;
     mcpx_apu_wait_for_idle(d);
     mcpx_apu_reset_locked(d);
-    mcpx_apu_resume(d);
+    if (!was_paused) {
+        mcpx_apu_resume(d);
+    }
     qemu_mutex_unlock(&d->lock);
     bql_lock();
 }

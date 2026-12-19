@@ -61,6 +61,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         MemoryCards = new RemoteMemoryCards(_control);
         Recorder = new RemoteRecorder(_control);
         InputRecording = new RemoteInputRecording(_control);
+        FrameHash = new RemoteFrameHash(_control);
         Memory = new RemoteMemory(_control);
     }
 
@@ -310,6 +311,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         return _presentation.TrySetDiagnosticOverlay(enabled);
     }
 
+    /// <inheritdoc />
+    public bool TrySetInputOverlay(bool enabled)
+    {
+        return _presentation.TrySetInputOverlay(enabled);
+    }
+
     /// <summary>Changes the core-drawn overlay style while the machine runs.</summary>
     public bool TrySetOverlayOptions(int position, int scale, int opacity, int detail, int intervalMs, int margin)
     {
@@ -487,6 +494,9 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     /// and replays it at the original virtual times over the control channel.
     /// </summary>
     public ICoreInputRecording? InputRecording { get; }
+
+    /// <inheritdoc />
+    public ICoreFrameHash? FrameHash { get; }
 
     /// <inheritdoc />
     public bool TryGetCoreStatistics(out CoreStatistics stats)

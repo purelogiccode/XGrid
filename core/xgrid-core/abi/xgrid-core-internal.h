@@ -33,6 +33,7 @@ void xgrid_internal_request_stop(void);
 int xgrid_internal_set_present_filter(int filter);
 void xgrid_internal_set_fps_overlay(int enabled);
 void xgrid_internal_set_diagnostic_overlay(int enabled);
+void xgrid_internal_set_input_overlay(int enabled);
 int xgrid_internal_set_fps_limit(int fps);
 void xgrid_internal_set_frame_skip(int enabled);
 int xgrid_internal_set_color_adjust(int brightness, int contrast,
@@ -54,6 +55,12 @@ int xgrid_internal_input_record_state(void);
 int xgrid_internal_input_play_start(const char *path);
 void xgrid_internal_input_play_stop(void);
 int xgrid_internal_input_play_state(void);
+int xgrid_internal_input_rerecord_start(const char *old_path,
+                                        const char *new_path,
+                                        uint64_t target_frame);
+int xgrid_internal_input_play_until(const char *path,
+                                    uint64_t stop_frame);
+int xgrid_internal_input_info(XGridCoreInputInfo *info);
 const char *xgrid_internal_input_error(void);
 
 int xgrid_internal_stats_subscribe(int interval_ms);
@@ -65,6 +72,7 @@ int xgrid_internal_memory_write(uint32_t address, const void *buffer,
                                 uint32_t size);
 int xgrid_internal_memory_hash(uint32_t address, uint32_t size,
                                uint32_t *hash);
+int xgrid_internal_frame_hash(XGridCoreFrameHash *frame);
 
 int xgrid_internal_snapshot_save(const char *name);
 int xgrid_internal_snapshot_load(const char *name);

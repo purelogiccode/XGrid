@@ -114,6 +114,7 @@ typedef struct XGridCoreAbiState {
 static XGridContext *xgrid_core_ensure_context_ex(char *error, size_t size);
 static void xgrid_core_abi_destroy(void *opaque);
 static void xgrid_core_display_frame(void *opaque);
+static void xgrid_core_cancel_frame_timer(void);
 static void xgrid_core_xmu_reset(void);
 static XGridCoreAbiState *g_abi_state;
 
@@ -332,11 +333,35 @@ static void xgrid_core_snapshot_run(void *opaque)
          * The reference stops the machine for the restore and only restarts it
          * when the load succeeded. A failed load must not leave the shell with
          * a frozen guest, so the machine is resumed here.
+         *
+         * A snapshot does not record the shell's pause intent. If the shell
+         * asked for a pause, stop the machine before restoring and keep it
+         * stopped afterwards; otherwise a snapshot saved while running would
+         * resume underneath a paused shell and change RAM during TAS checks.
          */
         bool was_running = runstate_is_running();
+        bool pause_requested = qatomic_read(&g_paused) != 0;
+
+        if (pause_requested && was_running) {
+            vm_stop(RUN_STATE_PAUSED);
+        }
+
         xemu_snapshots_load(name, &err);
-        if (err != NULL && was_running && !runstate_is_running()) {
-            vm_start();
+
+        if (pause_requested) {
+            if (runstate_is_running()) {
+                vm_stop(RUN_STATE_PAUSED);
+            }
+            xgrid_core_cancel_frame_timer();
+            qatomic_set(&g_pause_pending, 0);
+            qatomic_set(&g_step_armed, 0);
+            qatomic_set(&g_step_pending, 0);
+            qatomic_set(&g_vm_paused, 1);
+        } else {
+            if (!runstate_is_running() && (err == NULL || was_running)) {
+                vm_start();
+            }
+            qatomic_set(&g_vm_paused, 0);
         }
         break;
     }
@@ -531,11 +556,16 @@ static void xgrid_core_apply_pause(void *opaque)
     qatomic_set(&g_step_pending, 0);
 
     if (qatomic_read(&g_paused)) {
-        if (qatomic_read(&g_vm_paused)) {
+        /*
+         * Reconcile with the QEMU run state instead of trusting g_vm_paused
+         * alone: a snapshot restore or a failed step can resume the VM while
+         * the recorded pause flag still says it is stopped.
+         */
+        if (qatomic_read(&g_vm_paused) && !runstate_is_running()) {
             return;
         }
 
-        if (xgrid_display_enabled()) {
+        if (xgrid_display_enabled() && runstate_is_running()) {
             /* Stop on the next frame boundary the display path publishes. */
             xgrid_core_arm_frame_timer();
             qatomic_set(&g_pause_pending, 1);
@@ -543,10 +573,10 @@ static void xgrid_core_apply_pause(void *opaque)
             xgrid_core_mark_stopped();
         }
     } else {
+        qatomic_set(&g_vm_paused, 0);
         if (!runstate_is_running()) {
             vm_start();
         }
-        qatomic_set(&g_vm_paused, 0);
     }
 }
 
@@ -877,6 +907,12 @@ void xgrid_internal_set_diagnostic_overlay(int enabled)
     xgrid_present_set_diagnostic_overlay(enabled != 0);
 }
 
+/** Turns the core-drawn input display overlay on or off. */
+void xgrid_internal_set_input_overlay(int enabled)
+{
+    xgrid_present_set_input_overlay(enabled != 0);
+}
+
 /** Caps presented frames per second (0 is unlimited). */
 int xgrid_internal_set_fps_limit(int fps)
 {
@@ -1002,7 +1038,7 @@ int xgrid_internal_input_play_start(const char *path)
         return -2;
     }
 
-    return xgrid_input_play_start(path) ? 0 : -3;
+    return xgrid_input_play_start(path, xgrid_core_title_id()) ? 0 : -3;
 }
 
 void xgrid_internal_input_play_stop(void)
@@ -1013,6 +1049,61 @@ void xgrid_internal_input_play_stop(void)
 int xgrid_internal_input_play_state(void)
 {
     return xgrid_input_play_state();
+}
+
+int xgrid_internal_input_rerecord_start(const char *old_path,
+                                        const char *new_path,
+                                        uint64_t target_frame)
+{
+    if (old_path == NULL || old_path[0] == '\0' || new_path == NULL ||
+        new_path[0] == '\0' || !qatomic_read(&g_running)) {
+        return -1;
+    }
+    if (xgrid_input_record_active() ||
+        xgrid_input_play_state() != XGRID_CORE_INPUT_PLAY_IDLE) {
+        return -2;
+    }
+
+    return xgrid_input_rerecord_start(old_path, new_path, target_frame,
+                                      xgrid_core_title_id())
+               ? 0
+               : -3;
+}
+
+int xgrid_internal_input_play_until(const char *path,
+                                    uint64_t stop_frame)
+{
+    if (path == NULL || path[0] == '\0' || !qatomic_read(&g_running)) {
+        return -1;
+    }
+    if (xgrid_input_record_active() ||
+        xgrid_input_play_state() != XGRID_CORE_INPUT_PLAY_IDLE) {
+        return -2;
+    }
+
+    return xgrid_input_play_until(path, xgrid_core_title_id(), stop_frame)
+               ? 0
+               : -3;
+}
+
+int xgrid_internal_input_info(XGridCoreInputInfo *info)
+{
+    if (info == NULL) {
+        return -1;
+    }
+
+    memset(info, 0, sizeof(*info));
+    if (!qatomic_read(&g_running)) {
+        return -1;
+    }
+
+    info->play_state = (uint32_t)xgrid_input_play_state();
+    info->record_active = xgrid_input_record_active() ? 1u : 0u;
+    info->play_elapsed_ns = xgrid_input_play_elapsed();
+    info->play_frame = xgrid_input_play_frame();
+    info->play_offset_ns = xgrid_input_play_offset();
+    info->record_entries = xgrid_input_record_entries();
+    return 0;
 }
 
 const char *xgrid_internal_input_error(void)
@@ -1038,7 +1129,18 @@ void xgrid_internal_stats_tick(void)
     gint64 now;
     gint64 next;
 
-    if (interval <= 0 || !qatomic_read(&g_running)) {
+    if (!qatomic_read(&g_running)) {
+        return;
+    }
+
+    /*
+     * The render loop runs even when the guest does not poll its
+     * controllers, so this is the periodic tick that closes a bounded replay
+     * and switches a rerecord from replay to recording at the cut point.
+     */
+    xgrid_input_rerecord_tick();
+
+    if (interval <= 0) {
         return;
     }
 
@@ -1345,6 +1447,24 @@ int xgrid_internal_memory_hash(uint32_t address, uint32_t size, uint32_t *hash)
         return XGRID_MEMORY_NOT_READY;
     }
     return xgrid_memory_hash(address, size, hash);
+}
+
+int xgrid_internal_frame_hash(XGridCoreFrameHash *frame)
+{
+    int status;
+
+    if (frame == NULL) {
+        return -1;
+    }
+    memset(frame, 0, sizeof(*frame));
+    if (!qatomic_read(&g_running)) {
+        return -1;
+    }
+
+    status = xgrid_display_request_frame_hash(
+        &frame->hash, &frame->frame_count, &frame->width, &frame->height,
+        2000);
+    return status == 0 ? 0 : -1;
 }
 
 /** Queues a pause or a resume. */

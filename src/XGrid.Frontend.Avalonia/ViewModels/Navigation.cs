@@ -42,6 +42,9 @@ public enum PageKind
     /// <summary>Save-state manager.</summary>
     SaveStates,
 
+    /// <summary>TAS studio timeline and rerecording workflow.</summary>
+    TasStudio,
+
     /// <summary>Per-title patch manager.</summary>
     Patches,
 

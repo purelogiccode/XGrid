@@ -41,12 +41,12 @@ change next.
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording, input recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, frame-rate limit and frame skip |
-| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
+| **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay and the TAS studio timeline/rerecord/determinism workflow; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and host-pad mapping for players 1–4 (XInput on Windows, SDL3 on Linux and macOS), dead zones, trigger threshold, stick options, shell-pad rumble |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations |
-| **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, plus core-side input recording and replay |
+| **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, core-side input recording and replay, and the TAS studio timeline with deterministic replay verification |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, local and online cover art |
@@ -97,8 +97,13 @@ Read [Video recording](guides/recording.md).
 
 The core can also record the four-pad input stream. **Emulation > Record Input**
 writes a small `.xgin` file; after loading the matching save state, **Replay
-Input** feeds the same inputs back at the same emulated times. Pause, frame step
-and fast-forward stay aligned because the replay uses the core's virtual clock.
+Input** feeds the same inputs back at the same guest frames. Pause, frame step
+and fast-forward stay aligned because the replay is frame-based.
+**View > TAS studio** adds a four-pad input timeline with markers, frame counts,
+scrubbing, rerecording from the bound save state, insert/delete input, segment
+export, a core-drawn input display overlay and deterministic replay verification
+that compares guest RAM and core frame hashes. Version 2 recordings enforce the
+matching core build, title and state.
 
 Read [Input recording and replay](guides/input-recording.md).
 

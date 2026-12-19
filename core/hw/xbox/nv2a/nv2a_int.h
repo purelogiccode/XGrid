@@ -103,6 +103,8 @@ typedef struct NV2AState {
         QemuCond fifo_idle_cond;
         bool fifo_kick;
         bool halt;
+        /* Set while a save snapshot holds the FIFO/PGRAPH locks. */
+        bool save_locked;
     } pfifo;
 
     struct {

@@ -112,6 +112,16 @@ public sealed class PlaybackController
         return _playback.TryToggleFullscreen(out problem);
     }
 
+    /// <summary>
+    /// Mirrors a pause the core applied on its own, such as the point where a
+    /// bounded TAS replay stops.
+    /// </summary>
+    /// <param name="paused">True when the machine is paused.</param>
+    public void SyncPaused(bool paused)
+    {
+        IsPaused = paused;
+    }
+
     /// <summary>Forgets the playback state when the session ends.</summary>
     public void Reset()
     {

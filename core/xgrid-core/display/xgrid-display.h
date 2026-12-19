@@ -80,6 +80,36 @@ void xgrid_present_set_diagnostic_overlay(bool enabled);
 /** Returns true when the core should draw the diagnostics overlay. */
 bool xgrid_present_diagnostic_overlay(void);
 
+/** Enables or disables the core-drawn input display overlay. */
+void xgrid_present_set_input_overlay(bool enabled);
+
+/** Returns true when the core should draw the input display overlay. */
+bool xgrid_present_input_overlay(void);
+
+/**
+ * Returns true when the render thread should hash the next presented frame,
+ * and writes the request generation to @p generation.
+ */
+bool xgrid_display_frame_hash_pending(uint64_t *generation);
+
+/**
+ * Delivers the hash computed by the render thread for one request.
+ *
+ * A zero width or height reports that the core could not read the frame.
+ */
+void xgrid_display_report_frame_hash(uint32_t hash, uint64_t frame_count,
+                                     uint32_t width, uint32_t height,
+                                     uint64_t generation);
+
+/**
+ * Waits for the next presented frame and returns its core-side hash.
+ * Returns 0 on success, -1 on timeout or unreadable frame and -2 when another
+ * request is already pending.
+ */
+int xgrid_display_request_frame_hash(uint32_t *hash, uint64_t *frame_count,
+                                     uint32_t *width, uint32_t *height,
+                                     int timeout_ms);
+
 /** Selectable overlay corners. */
 typedef enum XGridOverlayPosition {
     XGRID_OVERLAY_TOP_LEFT = 0,

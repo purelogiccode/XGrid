@@ -1503,7 +1503,7 @@ accuracy work stays in §5.4. Those are not duplicated below.
 | Patch and recommended-settings catalog | Shell + service | M | `[ ]` |
 | Developer mode with gdbstub | Shell + core launch | S-M | `[x]` |
 | Memory/cheat workbench | Shell (+ optional core freeze) | M | `[ ]` |
-| TAS studio | Shell | M-L | `[ ]` |
+| TAS studio | Shell | M-L | `[x]` |
 | Cloud save sync | Shell service | M | `[ ]` |
 | Couch/controller navigation | Shell | M | `[ ]` |
 | Core-side remote play | Core + shell | L-XL | `[ ]` research |
@@ -1719,14 +1719,14 @@ already exist. The missing piece is a timeline and rerecording loop.
 
 **Work.**
 
-1. [ ] Add a timeline with markers, frame counts and input lanes for the four
+1. [x] Add a timeline with markers, frame counts and input lanes for the four
    pads; allow scrub, pause and frame advance from the shell.
-2. [ ] Add rerecord from a save state, insert/delete input and export a segment.
-3. [ ] Add an input display. If it is drawn over the picture it must be a
+2. [x] Add rerecord from a save state, insert/delete input and export a segment.
+3. [x] Add an input display. If it is drawn over the picture it must be a
    core-drawn overlay, not a shell layer.
-4. [ ] Verify determinism by replaying a `.xgin` against the matching state and
+4. [x] Verify determinism by replaying a `.xgin` against the matching state and
    comparing a memory hash and a core frame hash.
-5. [ ] Cover a rerecord cycle, a mismatched state, a truncated movie and a
+5. [x] Cover a rerecord cycle, a mismatched state, a truncated movie and a
    movie recorded on another core build.
 
 **Acceptance.** A user records, rerecords a segment and replays it

@@ -229,6 +229,11 @@ public partial class MainWindow : Window
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.SaveStates));
     }
 
+    private void OnMenuTasStudio(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.TasStudio));
+    }
+
     private void OnMenuPatches(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Patches));

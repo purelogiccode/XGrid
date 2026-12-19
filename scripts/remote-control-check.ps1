@@ -246,6 +246,22 @@ try {
         if ($detail -ne '') { throw "XMU ERROR after $action was: $detail" }
     }
 
+    function Step-Frame {
+        $deadline = (Get-Date).AddSeconds(10)
+        while ((Get-Date) -lt $deadline) {
+            $step = Send 'STEP'
+            if ($step.Ok) {
+                Start-Sleep -Milliseconds 150
+                return
+            }
+            if ($step.Payload -ne '-2' -and $step.Payload -ne '-3') {
+                throw "STEP failed: $($step.Payload)"
+            }
+            Start-Sleep -Milliseconds 200
+        }
+        throw 'STEP did not become available'
+    }
+
     function Wait-PlayFinished([int]$timeoutSeconds = 10) {
         $deadline = (Get-Date).AddSeconds($timeoutSeconds)
         while ((Get-Date) -lt $deadline) {
@@ -434,6 +450,20 @@ try {
         throw "RECORD ERROR was: $(Decode $recordError.Payload)"
     }
 
+    # Version 2 recordings bind the stream to the guest RAM state at record
+    # start. Save a paused snapshot first, record a few stepped pad changes,
+    # restore the snapshot, and then replay the bound recording.
+    $inputSnapshotName = 'remote-input-state'
+    $inputSnapshotEncoded = Encode $inputSnapshotName
+    if (-not (Send 'PAUSE 1').Ok) { throw 'PAUSE 1 failed before input recording' }
+    Step-Frame
+    $null = Send "SNAPSHOT DELETE $inputSnapshotEncoded"
+    $null = Wait-SnapshotSettled
+    if (-not (Send "SNAPSHOT SAVE $inputSnapshotEncoded").Ok) {
+        throw 'snapshot SAVE before input recording failed'
+    }
+    Wait-Snapshot
+
     $inputPath = Join-Path $work 'remote-input.xgin'
     Remove-Item $inputPath -Force -ErrorAction SilentlyContinue
     if (-not (Send "INPUT RECORD START $(Encode $inputPath)").Ok) {
@@ -443,11 +473,17 @@ try {
     if (-not $inputState.Ok -or $inputState.Payload -ne '1') {
         throw "INPUT RECORD STATE was $($inputState.Payload)"
     }
-    Start-Sleep -Milliseconds 300
     Set-InputPad -Buttons 0x1000
-    Start-Sleep -Milliseconds 300
+    Step-Frame
+    $inputInfo = Send 'INPUT INFO'
+    if (-not $inputInfo.Ok) { throw "INPUT INFO failed: $($inputInfo.Payload)" }
+    $inputInfoBytes = [Convert]::FromBase64String($inputInfo.Payload)
+    if ($inputInfoBytes.Length -lt 40) {
+        throw "INPUT INFO returned $($inputInfoBytes.Length) bytes"
+    }
     Set-InputPad -Buttons 0
-    Start-Sleep -Milliseconds 300
+    Step-Frame
+    Start-Sleep -Milliseconds 200
     $inputState = Send 'INPUT RECORD STATE'
     if (-not $inputState.Ok -or $inputState.Payload -ne '1') {
         throw "INPUT RECORD STATE was $($inputState.Payload) before stop"
@@ -458,18 +494,42 @@ try {
         throw "INPUT RECORD STATE was $($inputState.Payload) after stop"
     }
     if (-not (Test-Path $inputPath)) { throw 'the core did not write the input recording' }
+    $inputHeader = [byte[]]::new(16)
+    $inputFile = [IO.File]::OpenRead($inputPath)
+    try {
+        if ($inputFile.Read($inputHeader, 0, 16) -ne 16) {
+            throw 'the input recording header is truncated'
+        }
+    }
+    finally {
+        $inputFile.Dispose()
+    }
+    $inputMagic = [BitConverter]::ToUInt32($inputHeader, 0)
+    $inputVersion = [BitConverter]::ToUInt16($inputHeader, 4)
+    $inputHeaderSize = [BitConverter]::ToUInt16($inputHeader, 6)
+    $inputPadCount = [BitConverter]::ToUInt32($inputHeader, 8)
+    $inputSampleSize = [BitConverter]::ToUInt32($inputHeader, 12)
+    if ($inputMagic -ne 0x52494758 -or $inputVersion -ne 2 -or
+        $inputHeaderSize -ne 128 -or $inputPadCount -ne 4 -or $inputSampleSize -ne 144) {
+        throw "the input recording has an unexpected header (magic=$inputMagic version=$inputVersion header=$inputHeaderSize pads=$inputPadCount sample=$inputSampleSize)"
+    }
     $inputLength = (Get-Item $inputPath).Length
-    if ($inputLength -lt (64 + 144) -or ($inputLength - 64) % 144 -ne 0) {
+    if ($inputLength -lt ($inputHeaderSize + $inputSampleSize) -or
+        ($inputLength - $inputHeaderSize) % $inputSampleSize -ne 0) {
         throw "the input recording has invalid size $inputLength"
     }
-    $inputSampleCount = [int](($inputLength - 64) / 144)
-    if ($inputSampleCount -lt 3) {
+    $inputSampleCount = [int](($inputLength - $inputHeaderSize) / $inputSampleSize)
+    if ($inputSampleCount -lt 2) {
         throw "the input recording captured $inputSampleCount sample(s)"
     }
     $inputError = Send 'INPUT ERROR'
     if (-not $inputError.Ok -or (Decode $inputError.Payload) -ne '') {
         throw "INPUT ERROR was: $(Decode $inputError.Payload)"
     }
+    if (-not (Send "SNAPSHOT LOAD $inputSnapshotEncoded").Ok) {
+        throw 'snapshot LOAD before input replay failed'
+    }
+    Wait-Snapshot
     if (-not (Send "INPUT PLAY START $(Encode $inputPath)").Ok) {
         throw 'INPUT PLAY START failed'
     }
@@ -477,6 +537,7 @@ try {
     if (-not $playState.Ok -or $playState.Payload -eq '0') {
         throw "INPUT PLAY STATE was $($playState.Payload) after start"
     }
+    if (-not (Send 'PAUSE 0').Ok) { throw 'PAUSE 0 after input replay start failed' }
     Wait-PlayFinished
     if (-not (Send 'INPUT PLAY STOP').Ok) { throw 'INPUT PLAY STOP failed' }
     $playState = Send 'INPUT PLAY STATE'
@@ -487,6 +548,10 @@ try {
     if (-not $inputError.Ok -or (Decode $inputError.Payload) -ne '') {
         throw "INPUT ERROR after replay was: $(Decode $inputError.Payload)"
     }
+    if (-not (Send "SNAPSHOT DELETE $inputSnapshotEncoded").Ok) {
+        throw 'snapshot DELETE after input replay failed'
+    }
+    $null = Wait-SnapshotSettled
 
     $memorySize = Send 'MEMORY SIZE'
     if (-not $memorySize.Ok -or [int]$memorySize.Payload -lt 67108864) {
@@ -581,6 +646,7 @@ try {
             'DISPLAY FPS 60',
             'DISPLAY OVERLAY 1',
             'DISPLAY DIAGNOSTIC 0',
+            'DISPLAY INPUT-OVERLAY 1',
             'DISPLAY OVERLAY-POSITION 3',
             'DISPLAY OVERLAY-SCALE 2',
             'DISPLAY OVERLAY-OPACITY 80',

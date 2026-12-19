@@ -1,4 +1,6 @@
 using System;
+using System.Buffers.Binary;
+using System.Globalization;
 
 namespace XGrid.Core.Xemu;
 
@@ -73,6 +75,72 @@ internal sealed class RemoteInputRecording : ICoreInputRecording
     public void StopPlayback()
     {
         _ = _client.Send("INPUT PLAY STOP");
+    }
+
+    /// <inheritdoc />
+    public bool TryStartPlaybackUntil(
+        string path,
+        ulong untilFrame,
+        out string problem)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ulong high = untilFrame >> 32;
+        ulong low = untilFrame & 0xFFFFFFFFUL;
+        string command = "INPUT PLAY UNTIL "
+                         + CoreControlClient.Encode(path)
+                         + " " + high.ToString(CultureInfo.InvariantCulture)
+                         + " " + low.ToString(CultureInfo.InvariantCulture);
+        return Describe(_client.Send(command), "input replay", out problem);
+    }
+
+    /// <inheritdoc />
+    public bool TryGetInfo(out CoreInputInfo info, out string problem)
+    {
+        info = default;
+        if (!_client.TryGetBytes("INPUT INFO", out byte[] data, out problem))
+        {
+            return false;
+        }
+
+        if (data.Length < 40)
+        {
+            problem = "The core returned an invalid input status.";
+            return false;
+        }
+
+        uint playState = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        uint recordActive = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4));
+        ulong elapsed = BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(8));
+        ulong frame = BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(16));
+        ulong offset = BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(24));
+        ulong entries = BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(32));
+        info = new CoreInputInfo(
+            (CoreInputPlayState)(int)playState,
+            recordActive != 0,
+            elapsed,
+            frame,
+            offset,
+            entries);
+        problem = string.Empty;
+        return true;
+    }
+
+    /// <inheritdoc />
+    public bool TryStartRerecord(
+        string playbackPath,
+        string recordingPath,
+        ulong replayUntilFrame,
+        out string problem)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playbackPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(recordingPath);
+        ulong high = replayUntilFrame >> 32;
+        ulong low = replayUntilFrame & 0xFFFFFFFFUL;
+        string command = "INPUT RERECORD START "
+                         + CoreControlClient.Encode(playbackPath + "\n" + recordingPath)
+                         + " " + high.ToString(CultureInfo.InvariantCulture)
+                         + " " + low.ToString(CultureInfo.InvariantCulture);
+        return Describe(_client.Send(command), "input rerecord", out problem);
     }
 
     private bool Describe(ControlResponse response, string operation, out string problem)

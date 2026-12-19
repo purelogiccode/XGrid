@@ -1562,6 +1562,16 @@ void pgraph_gl_reset_after_load(NV2AState *d)
     QTAILQ_FOREACH_SAFE(surface, &r->surfaces, entry, next) {
         if (surface == r->color_binding || surface == r->zeta_binding) {
             surface->frame_time = pg->frame_time;
+            /*
+             * The GL texture still holds the pre-load picture, while VRAM now
+             * holds the restored snapshot's guest picture. Never download that
+             * stale texture back to VRAM on a CPU read (which would make the
+             * restored RAM depend on the previous session's GPU state); mark
+             * the binding for re-upload from VRAM instead.
+             */
+            surface->draw_dirty = false;
+            surface->download_pending = false;
+            surface->upload_pending = true;
             continue;
         }
         pgraph_gl_surface_invalidate(d, surface);

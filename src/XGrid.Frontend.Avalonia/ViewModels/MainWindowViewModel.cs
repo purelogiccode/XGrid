@@ -158,6 +158,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private ChihiroLinkSession? _chihiroLink;
     private string _recordingPath = string.Empty;
     private string _inputRecordingPath = string.Empty;
+    private string _inputRecordingSnapshot = string.Empty;
     private bool _inputFinishedReported;
     private string _lastInputError = string.Empty;
     private IReadOnlyList<TitlePatch> _pendingPatches = [];
@@ -303,6 +304,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Library = new LibraryViewModel(this);
         Screenshots = new ScreenshotsViewModel(this);
         SaveStates = new SaveStatesViewModel(this);
+        Tas = new TasStudioViewModel(this);
         Patches = new PatchesViewModel(this);
         History = new PlayHistoryViewModel(this);
         About = new AboutViewModel(this);
@@ -326,6 +328,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavigationItem(PageKind.History, "Play history", AppIcons.History, History),
             new NavigationItem(PageKind.Screenshots, "Screenshots", AppIcons.Gallery, Screenshots),
             new NavigationItem(PageKind.SaveStates, "Save states", AppIcons.Save, SaveStates),
+            new NavigationItem(PageKind.TasStudio, "TAS studio", AppIcons.Record, Tas),
             new NavigationItem(PageKind.Patches, "Patches", AppIcons.List, Patches),
             new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
@@ -360,6 +363,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the save-state manager.</summary>
     public SaveStatesViewModel SaveStates { get; }
+
+    /// <summary>Gets the TAS studio page.</summary>
+    public TasStudioViewModel Tas { get; }
 
     /// <summary>Gets the per-title patch manager.</summary>
     public PatchesViewModel Patches { get; }
@@ -421,6 +427,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the save-state manager is selected.</summary>
     public bool IsSaveStatesPage => SelectedNavigationItem?.Kind == PageKind.SaveStates;
+
+    /// <summary>Gets a value indicating whether the TAS studio is selected.</summary>
+    public bool IsTasStudioPage => SelectedNavigationItem?.Kind == PageKind.TasStudio;
 
     /// <summary>Gets a value indicating whether the patch manager is selected.</summary>
     public bool IsPatchesPage => SelectedNavigationItem?.Kind == PageKind.Patches;
@@ -521,6 +530,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (IsRunning && !_core.TrySetDiagnosticOverlay(value))
             {
                 ShowToast("The diagnostics overlay takes effect on the next launch for this core.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the core draws the input
+    /// display overlay. The choice is persisted in <c>settings.json</c> and the
+    /// core renders the pad display into its own picture.
+    /// </summary>
+    public bool ShowInputOverlay
+    {
+        get => Config.ShowInputOverlay;
+        set
+        {
+            if (Config.ShowInputOverlay == value)
+            {
+                return;
+            }
+
+            Config.ShowInputOverlay = value;
+            try
+            {
+                _settingsStore.Save(Config);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                AddLog(LogLevel.Warning, "Could not save the input overlay setting: " + exception.Message);
+            }
+
+            OnPropertyChanged();
+            if (IsRunning && !_core.TrySetInputOverlay(value))
+            {
+                ShowToast("The input display takes effect on the next launch for this core.");
             }
         }
     }
@@ -1481,6 +1523,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string previousFilter = Config.Filter;
         bool previousOverlay = Config.ShowFpsOverlay;
         bool previousDiagnosticOverlay = Config.ShowDiagnosticOverlay;
+        bool previousInputOverlay = Config.ShowInputOverlay;
         string previousAudioBackend = Config.Audio.Backend;
         string previousAudioDevice = Config.Audio.Device;
         int previousFrameRateLimit = Config.Graphics.FrameRateLimit;
@@ -1530,6 +1573,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && !_core.TrySetDiagnosticOverlay(Config.ShowDiagnosticOverlay))
         {
             AddLog(LogLevel.Info, "The diagnostics overlay applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && previousInputOverlay != Config.ShowInputOverlay
+            && !_core.TrySetInputOverlay(Config.ShowInputOverlay))
+        {
+            AddLog(LogLevel.Info, "The input display overlay applies on the next launch for a separate core process.");
         }
 
         if (IsRunning)
@@ -2400,6 +2449,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _saveStateRefreshFailures = 0;
         OnPropertyChanged(nameof(HasSaveStates));
         _playback = new PlaybackController(_core.Playback);
+        if (Config.ShowInputOverlay)
+        {
+            _ = _core.TrySetInputOverlay(true);
+        }
         IsPaused = false;
         IsFastForward = false;
         _fastForwardMultiplier = FastForwardMultiplier;
@@ -2948,7 +3001,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Public command: starts or stops the core's input recording.</summary>
     [RelayCommand(CanExecute = nameof(CanToggleInputRecording))]
-    private void ToggleInputRecording()
+    private async Task ToggleInputRecordingAsync()
     {
         ICoreInputRecording? input = _core.InputRecording;
         if (!IsRunning || input is null)
@@ -2960,9 +3013,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (input.IsRecording)
         {
             string path = _inputRecordingPath;
+            string snapshot = _inputRecordingSnapshot;
             input.StopRecording();
             _inputRecordingPath = string.Empty;
+            _inputRecordingSnapshot = string.Empty;
             IsInputRecording = false;
+            if (!string.IsNullOrEmpty(path)
+                && !string.IsNullOrEmpty(snapshot)
+                && InputRecordingDocument.TryLoad(path, out InputRecordingDocument? document, out _)
+                && document is not null)
+            {
+                document.StateSnapshotName = snapshot;
+                if (!document.Markers.Any(static marker => marker.Frame == 0))
+                {
+                    document.AddMarker(0, "Start state");
+                }
+
+                _ = document.TrySave(path, out _);
+            }
+
             string message = string.IsNullOrEmpty(path)
                 ? "Input recording stopped."
                 : "Input recording saved: " + Path.GetFileName(path);
@@ -2977,6 +3046,50 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (IsPaused)
+        {
+            if (!TrySetTasPaused(false, out string resumeProblem))
+            {
+                AddLog(LogLevel.Warning, "Could not resume for input recording: " + resumeProblem, category: LogCategory.Input);
+                ShowToast("Could not resume for input recording.");
+                return;
+            }
+
+            _ = await WaitForCoreRunningAsync().ConfigureAwait(true);
+        }
+
+        string stamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string snapshotName = "xgrid-input-" + stamp + "-" + Guid.NewGuid().ToString("N")[..4];
+        SaveStateResult save = await SaveTasSnapshotAsync(snapshotName).ConfigureAwait(true);
+        if (!save.Succeeded)
+        {
+            AddLog(LogLevel.Warning, "Could not save the input recording start state: " + save.Message, category: LogCategory.Input);
+            ShowToast("Could not save the matching start state.");
+            return;
+        }
+
+        _ = TryRegisterTasSnapshot(snapshotName, "Input recording " + stamp, out _);
+
+        if (!TrySetTasPaused(true, out string pauseProblem))
+        {
+            AddLog(LogLevel.Warning, "Could not pause for input recording: " + pauseProblem, category: LogCategory.Input);
+            ShowToast("Could not pause for input recording: " + pauseProblem);
+            return;
+        }
+
+        _ = await WaitForCorePausedAsync().ConfigureAwait(true);
+        SaveStateResult restore = await LoadTasSnapshotAsync(snapshotName).ConfigureAwait(true);
+        if (!restore.Succeeded)
+        {
+            _ = TrySetTasPaused(false, out _);
+            AddLog(LogLevel.Warning, "Could not restore the input recording start state: " + restore.Message, category: LogCategory.Input);
+            ShowToast("Could not restore the matching start state.");
+            return;
+        }
+
+        _ = TrySetTasPaused(true, out _);
+        _ = await WaitForCorePausedAsync().ConfigureAwait(true);
+
         try
         {
             string directory = RecordingNaming.Directory(SettingsStore.ResolveDirectory());
@@ -2984,28 +3097,86 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             string path = RecordingNaming.NextInputPath(directory, DateTimeOffset.Now);
             if (!input.TryStartRecording(path, out string problem))
             {
+                _ = TrySetTasPaused(false, out _);
                 AddLog(LogLevel.Warning, "Could not start input recording: " + problem, category: LogCategory.Input);
                 ShowToast("Could not start input recording: " + problem);
                 return;
             }
 
             _inputRecordingPath = path;
+            _inputRecordingSnapshot = snapshotName;
             _lastInputError = string.Empty;
             _inputFinishedReported = false;
             IsInputRecording = true;
+            _ = TrySetTasPaused(false, out _);
             AddLog(
                 LogLevel.Info,
-                $"Recording the four-pad input stream to {path}. For deterministic replay, keep the save state that was current when recording started.");
-            ShowToast("Input recording started.");
+                $"Recording the four-pad input stream to {path} from bound state '{snapshotName}'.");
+            ShowToast("Input recording started from the bound state.");
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
                                               or NotSupportedException
                                               or InvalidOperationException)
         {
+            _ = TrySetTasPaused(false, out _);
             AddLog(LogLevel.Error, "Could not start input recording: " + exception.Message, category: LogCategory.Input);
             ShowToast("Could not start input recording.");
         }
+    }
+
+    /// <summary>Waits until the running core advances a frame after a resume.</summary>
+    /// <returns>True when the guest frame counter moved.</returns>
+    internal async Task<bool> WaitForCoreRunningAsync()
+    {
+        if (!_core.TryGetCoreStatistics(out CoreStatistics first))
+        {
+            await Task.Delay(100).ConfigureAwait(true);
+            return true;
+        }
+
+        ulong initial = first.FrameCount;
+        long deadline = Environment.TickCount64 + 3000;
+        while (Environment.TickCount64 < deadline)
+        {
+            await Task.Delay(45).ConfigureAwait(true);
+            if (_core.TryGetCoreStatistics(out CoreStatistics current) && current.FrameCount != initial)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> WaitForCorePausedAsync()
+    {
+        ulong lastFrame = ulong.MaxValue;
+        int stable = 0;
+        long deadline = Environment.TickCount64 + 3000;
+        while (Environment.TickCount64 < deadline)
+        {
+            if (_core.TryGetCoreStatistics(out CoreStatistics stats))
+            {
+                if (stats.FrameCount == lastFrame)
+                {
+                    stable++;
+                    if (stable >= 2)
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    stable = 0;
+                    lastFrame = stats.FrameCount;
+                }
+            }
+
+            await Task.Delay(45).ConfigureAwait(true);
+        }
+
+        return false;
     }
 
     private bool CanToggleInputRecording()
@@ -3069,11 +3240,64 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 $"The input recording belongs to title {info.TitleIdText}, but the running title is {stats.TitleId:X8}.");
         }
 
+        string boundSnapshot = string.Empty;
+        if (InputRecordingDocument.TryLoad(path, out InputRecordingDocument? document, out _)
+            && document is not null
+            && !string.IsNullOrWhiteSpace(document.StateSnapshotName))
+        {
+            boundSnapshot = document.StateSnapshotName;
+            if (TryGetTasCoreIdentity(out string coreVersion, out string coreCommit)
+                && document.DescribeIncompatibility(
+                    coreVersion,
+                    coreCommit,
+                    CurrentTitleId,
+                    stateHash: null,
+                    requireBoundState: true) is { } mismatch)
+            {
+                AddLog(LogLevel.Warning, "Not replaying the input recording: " + mismatch + ".", category: LogCategory.Input);
+                ShowToast("The input recording does not match this launch: " + mismatch);
+                return;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(boundSnapshot))
+        {
+            if (!TrySetTasPaused(true, out string pauseProblem))
+            {
+                AddLog(LogLevel.Warning, "Could not pause before loading the bound state: " + pauseProblem, category: LogCategory.Input);
+                ShowToast("Could not pause before loading the bound state.");
+                return;
+            }
+
+            _ = await WaitForCorePausedAsync().ConfigureAwait(true);
+            SaveStateResult load = await LoadTasSnapshotAsync(boundSnapshot).ConfigureAwait(true);
+            if (!load.Succeeded)
+            {
+                _ = TrySetTasPaused(false, out _);
+                AddLog(LogLevel.Warning, "Could not load the bound save state: " + load.Message, category: LogCategory.Input);
+                ShowToast("Could not load the bound save state: " + load.Message);
+                return;
+            }
+
+            _ = TrySetTasPaused(true, out _);
+            _ = await WaitForCorePausedAsync().ConfigureAwait(true);
+        }
+
         if (!input.TryStartPlayback(path, out problem))
         {
+            if (!string.IsNullOrEmpty(boundSnapshot))
+            {
+                _ = TrySetTasPaused(false, out _);
+            }
+
             AddLog(LogLevel.Warning, "Could not start input replay: " + problem);
             ShowToast("Could not start input replay: " + problem);
             return;
+        }
+
+        if (!string.IsNullOrEmpty(boundSnapshot))
+        {
+            _ = TrySetTasPaused(false, out _);
         }
 
         _lastInputError = string.Empty;
@@ -3081,7 +3305,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsInputPlaying = true;
         AddLog(
             LogLevel.Info,
-            $"Replaying {info!.SampleCount:N0} input samples over {info.Duration.TotalSeconds:0.0} seconds from {Path.GetFileName(path)}. Load the matching save state if you have not already.");
+            $"Replaying {info!.SampleCount:N0} input samples over {info.Duration.TotalSeconds:0.0} seconds from {Path.GetFileName(path)}"
+            + (string.IsNullOrEmpty(boundSnapshot)
+                ? ". Load the matching save state if you have not already."
+                : $" from bound state '{boundSnapshot}'."));
         ShowToast("Input replay started.");
     }
 
@@ -4310,6 +4537,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsInputPlaying = false;
             _inputFinishedReported = false;
         }
+
+        Tas.OnSessionEnded();
     }
 
     /// <summary>Public command: stays on the home page.</summary>
@@ -4707,6 +4936,283 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the XBE version that belongs to the running guest.</summary>
     private uint CurrentXbeVersion => _runningGame?.XbeVersion ?? CurrentGame?.XbeVersion ?? 0;
+
+    /// <summary>Gets the running core's input-recording service for the TAS studio.</summary>
+    internal ICoreInputRecording? TasInput => IsRunning ? _core.InputRecording : null;
+
+    /// <summary>Gets the running core's save-state service for the TAS studio.</summary>
+    internal ISaveStateService? TasSaveStates => IsRunning ? _core.SaveStates : null;
+
+    /// <summary>Gets the running core's guest-memory service for the TAS studio.</summary>
+    internal ICoreMemory? TasMemory => IsRunning ? _core.Memory : null;
+
+    /// <summary>Gets the running core's frame-hash service for the TAS studio.</summary>
+    internal ICoreFrameHash? TasFrameHash => IsRunning ? _core.FrameHash : null;
+
+    /// <summary>Gets the recordings folder used by the TAS studio.</summary>
+    internal string TasRecordingsDirectory => RecordingNaming.Directory(
+        Path.GetDirectoryName(_settingsStore.FilePath) ?? SettingsStore.ResolveDirectory());
+
+    /// <summary>Gets the running core's current speed multiplier.</summary>
+    internal int TasSpeedMultiplier => _core.SpeedMultiplier;
+
+    /// <summary>Reads the running machine's statistics for TAS timing.</summary>
+    /// <param name="stats">Receives the counters.</param>
+    /// <returns>True when the core returned them.</returns>
+    internal bool TryGetTasStatistics(out CoreStatistics stats)
+    {
+        if (!IsRunning)
+        {
+            stats = default;
+            return false;
+        }
+
+        return _core.TryGetCoreStatistics(out stats);
+    }
+
+    /// <summary>Reads the active core build identity for recording checks.</summary>
+    /// <param name="coreVersion">Receives the core version.</param>
+    /// <param name="coreCommit">Receives the core commit.</param>
+    /// <returns>True when an identity was available.</returns>
+    internal bool TryGetTasCoreIdentity(out string coreVersion, out string coreCommit)
+    {
+        if (IsRunning && _core.TryGetDiagnostics(out CoreDiagnostics diagnostics))
+        {
+            coreVersion = diagnostics.CoreVersion;
+            coreCommit = diagnostics.CoreCommit;
+            return coreVersion.Length > 0 || coreCommit.Length > 0;
+        }
+
+        coreVersion = _activeCoreVersion;
+        coreCommit = _activeCoreBuild;
+        return coreVersion.Length > 0 || coreCommit.Length > 0;
+    }
+
+    /// <summary>Asks the core to pause or resume for the TAS studio.</summary>
+    /// <param name="paused">True to pause, false to resume.</param>
+    /// <param name="problem">Why the request was refused, if it was.</param>
+    /// <returns>True when the core accepted the request.</returns>
+    internal bool TrySetTasPaused(bool paused, out string problem)
+    {
+        PlaybackController? playback = _playback;
+        if (playback is null || !playback.IsSupported)
+        {
+            problem = "Pause control is not available for this core.";
+            return false;
+        }
+
+        if (!playback.SetPaused(paused, out problem))
+        {
+            return false;
+        }
+
+        if (IsPaused != paused)
+        {
+            ApplyPausedState(
+                paused,
+                paused ? "Emulator paused." : "Emulator resumed.");
+        }
+        else if (paused && IsFastForward)
+        {
+            ApplyPausedState(true, "Emulator paused.");
+        }
+
+        return true;
+    }
+
+    /// <summary>Mirrors a pause the core applied during a bounded TAS replay.</summary>
+    /// <param name="paused">True when the core is paused.</param>
+    internal void SyncTasPaused(bool paused)
+    {
+        _playback?.SyncPaused(paused);
+        if (IsPaused != paused)
+        {
+            ApplyPausedState(paused, paused ? "Emulator paused." : "Emulator resumed.");
+        }
+        else if (paused && IsFastForward)
+        {
+            ApplyPausedState(true, "Emulator paused.");
+        }
+    }
+
+    /// <summary>Runs one frame while paused for the TAS studio.</summary>
+    /// <param name="problem">Why the step was refused, if it was.</param>
+    /// <returns>True when the core accepted the step.</returns>
+    internal bool TryStepTasFrame(out string problem)
+    {
+        PlaybackController? playback = _playback;
+        if (playback is null || !playback.IsSupported)
+        {
+            problem = "Frame step is not available for this core.";
+            return false;
+        }
+
+        return playback.TryStepFrame(out problem);
+    }
+
+    /// <summary>Sets the core speed multiplier for a TAS replay phase.</summary>
+    /// <param name="multiplier">Speed multiplier from 1 to 8.</param>
+    /// <returns>True when the core accepted the change.</returns>
+    internal bool TrySetTasSpeed(int multiplier)
+    {
+        return _playback?.TrySetSpeed(multiplier, out _) == true;
+    }
+
+    /// <summary>Hashes all guest RAM through the running core.</summary>
+    /// <param name="hash">Receives the FNV-1a hash.</param>
+    /// <param name="problem">Why the hash failed, if it did.</param>
+    /// <returns>True when the core hashed guest RAM.</returns>
+    internal bool TryHashTasGuestMemory(out uint hash, out string problem)
+    {
+        hash = 0;
+        ICoreMemory? memory = TasMemory;
+        if (memory is null)
+        {
+            problem = "Guest memory hashing needs the core control channel.";
+            return false;
+        }
+
+        uint size = memory.RamSize;
+        if (size == 0)
+        {
+            problem = "The core did not report its guest RAM size.";
+            return false;
+        }
+
+        return memory.TryHash(0, size, out hash, out problem);
+    }
+
+    /// <summary>Saves an explicit TAS snapshot through the core save-state slot.</summary>
+    /// <param name="name">Snapshot name.</param>
+    /// <returns>The finished request result.</returns>
+    internal async Task<SaveStateResult> SaveTasSnapshotAsync(string name)
+    {
+        if (!IsRunning)
+        {
+            return new SaveStateResult(false, "Power on the console before saving a state.");
+        }
+
+        var runner = new SaveStateRunner(_core.SaveStates);
+        if (!runner.IsSupported)
+        {
+            return new SaveStateResult(false, "Save states need the core control channel.");
+        }
+
+        long waitDeadline = Environment.TickCount64 + 120_000;
+        while (_saveStates?.IsBusy == true && Environment.TickCount64 < waitDeadline)
+        {
+            await Task.Delay(25);
+        }
+
+        if (_saveStates?.IsBusy == true)
+        {
+            return new SaveStateResult(false, "The emulator is still working on the previous save state.");
+        }
+
+        CancelPendingSessionResume();
+        if (!runner.TrySaveNamed(name, out string problem))
+        {
+            return new SaveStateResult(false, problem);
+        }
+
+        return await WaitForSaveStateAsync(runner).ConfigureAwait(true);
+    }
+
+    /// <summary>Loads an explicit TAS snapshot through the core save-state slot.</summary>
+    /// <param name="name">Snapshot name.</param>
+    /// <returns>The finished request result.</returns>
+    internal async Task<SaveStateResult> LoadTasSnapshotAsync(string name)
+    {
+        if (!IsRunning)
+        {
+            return new SaveStateResult(false, "Power on the console before loading a state.");
+        }
+
+        var runner = new SaveStateRunner(_core.SaveStates);
+        if (!runner.IsSupported)
+        {
+            return new SaveStateResult(false, "Save states need the core control channel.");
+        }
+
+        long waitDeadline = Environment.TickCount64 + 120_000;
+        while (_saveStates?.IsBusy == true && Environment.TickCount64 < waitDeadline)
+        {
+            await Task.Delay(25);
+        }
+
+        if (_saveStates?.IsBusy == true)
+        {
+            return new SaveStateResult(false, "The emulator is still working on the previous save state.");
+        }
+
+        CancelPendingSessionResume();
+        if (!runner.TryLoadNamed(name, out string problem))
+        {
+            return new SaveStateResult(false, problem);
+        }
+
+        return await WaitForSaveStateAsync(runner).ConfigureAwait(true);
+    }
+
+    /// <summary>Records sidecar metadata for a TAS snapshot.</summary>
+    /// <param name="snapshotName">Snapshot name.</param>
+    /// <param name="label">Display label.</param>
+    /// <param name="problem">Why the metadata could not be stored, if it could not.</param>
+    /// <returns>True when the sidecar was updated.</returns>
+    internal bool TryRegisterTasSnapshot(string snapshotName, string label, out string problem)
+    {
+        _ = _slotStateStore.TryLoad(out SaveStateCatalog catalog, out _);
+        SaveStateEntry? existing = catalog.Find(snapshotName);
+        GameEntry? session = _runningGame ?? CurrentGame;
+        uint titleId = CurrentTitleId;
+        string title = session?.Title
+                       ?? (titleId == 0
+                           ? "Xbox dashboard"
+                           : string.Create(CultureInfo.InvariantCulture, $"Title {titleId:X8}"));
+        var entry = new SaveStateEntry
+        {
+            SnapshotName = snapshotName,
+            TitleId = titleId,
+            XbeVersion = session?.XbeVersion ?? 0,
+            Title = title,
+            Slot = 0,
+            Label = label,
+            StoreFingerprint = SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
+            StorePath = _activeSnapshotStorePath,
+            CoreVersion = _activeCoreVersion,
+            CoreBuild = _activeCoreBuild,
+            DiscPath = session?.LaunchPath ?? string.Empty,
+            HddPath = _activeHddPath,
+            PreviewPath = existing?.PreviewPath ?? string.Empty,
+            SavedAtUtc = DateTimeOffset.UtcNow,
+            SnapshotBytes = _saveStates?.SnapshotSize(snapshotName) ?? 0,
+        };
+        if (!_slotStateStore.Upsert(entry))
+        {
+            problem = "xemu/xgrid-slots.json could not be written";
+            return false;
+        }
+
+        problem = string.Empty;
+        return true;
+    }
+
+    private static async Task<SaveStateResult> WaitForSaveStateAsync(SaveStateRunner runner)
+    {
+        long deadline = Environment.TickCount64 + 120_000;
+        while (Environment.TickCount64 < deadline)
+        {
+            SaveStateResult? result = runner.Poll();
+            if (result is not null)
+            {
+                return result;
+            }
+
+            await Task.Delay(30).ConfigureAwait(true);
+        }
+
+        return new SaveStateResult(false, "The emulator did not answer the save-state request.");
+    }
 
     private bool TryDescribeStateMismatch(string snapshotName, out string problem)
     {
@@ -5223,6 +5729,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsHistoryPage));
         OnPropertyChanged(nameof(IsScreenshotsPage));
         OnPropertyChanged(nameof(IsSaveStatesPage));
+        OnPropertyChanged(nameof(IsTasStudioPage));
         OnPropertyChanged(nameof(IsPatchesPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(IsMemoryCardsPage));
@@ -5245,6 +5752,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else if (value?.Kind == PageKind.SaveStates)
         {
             SaveStates.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.TasStudio)
+        {
+            Tas.OnNavigatedTo();
         }
         else if (value?.Kind == PageKind.Patches)
         {
@@ -5723,6 +6234,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollDiscChange();
         PollRecording();
         PollInputRecording();
+        Tas.Poll();
         PollDiscordPresence();
         EvaluateAutoPause();
         PollCoreDiagnostics();
@@ -6621,6 +7133,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowDonationBanner));
         OnPropertyChanged(nameof(ShowFpsOverlay));
         OnPropertyChanged(nameof(ShowDiagnosticOverlay));
+        OnPropertyChanged(nameof(ShowInputOverlay));
         OnPropertyChanged(nameof(OverlayPosition));
         OnPropertyChanged(nameof(OverlayScale));
         OnPropertyChanged(nameof(OverlayOpacity));

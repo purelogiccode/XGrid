@@ -70,6 +70,12 @@ public sealed class EmulatorSettings
     /// </summary>
     public bool ShowDiagnosticOverlay { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the core draws the pad input
+    /// display overlay over the console picture.
+    /// </summary>
+    public bool ShowInputOverlay { get; set; }
+
     /// <summary>The overlay corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</summary>
     public int OverlayPosition { get; set; }
 
@@ -435,6 +441,7 @@ public sealed class EmulatorSettings
             XemuCorePath = XemuCorePath,
             ShowFpsOverlay = ShowFpsOverlay,
             ShowDiagnosticOverlay = ShowDiagnosticOverlay,
+            ShowInputOverlay = ShowInputOverlay,
             OverlayPosition = OverlayPosition,
             OverlayScale = OverlayScale,
             OverlayOpacity = OverlayOpacity,

@@ -22,6 +22,7 @@
 #include "../xgrid-core/display/xgrid-speed.h"
 #include "../xgrid-core/diagnostics/xgrid-graphs.h"
 #include "../xgrid-core/diagnostics/xgrid-host-usage.h"
+#include "../xgrid-core/input/xgrid-input-record.h"
 
 extern "C" {
 #include "../xgrid-core/abi/xgrid-core-internal.h"
@@ -315,6 +316,64 @@ static void overlay_fps_text(char *text, size_t size)
              g_present_frame_ms);
 }
 
+static void overlay_input_text(char *text, size_t size)
+{
+    char header[64];
+    size_t used = 0;
+    uint64_t frame = xgrid_input_play_frame();
+
+    if (text == NULL || size == 0) {
+        return;
+    }
+    text[0] = '\0';
+
+    if (xgrid_input_play_state() != 0) {
+        snprintf(header, sizeof(header), "Input replay  frame %llu",
+                 (unsigned long long)frame);
+    } else {
+        snprintf(header, sizeof(header), "Input live");
+    }
+    {
+        int written = snprintf(text, size, "%s", header);
+        if (written > 0) {
+            used = (size_t)written;
+            if (used >= size) {
+                used = size - 1;
+            }
+        }
+    }
+
+    for (int port = 0; port < XGRID_INPUT_PADS; port++) {
+        static const char names[16] = "ABXYLURDKSWB34G";
+        XGridInputDisplayPad pad;
+        char flags[16];
+        char line[160];
+
+        xgrid_input_display_pad(port, &pad);
+        if (!pad.valid) {
+            snprintf(line, sizeof(line), "P%d --", port + 1);
+        } else {
+            for (int bit = 0; bit < 15; bit++) {
+                flags[bit] = (pad.buttons & (1u << bit)) != 0 ? names[bit]
+                                                              : '-';
+            }
+            flags[15] = '\0';
+            snprintf(line, sizeof(line),
+                     "P%d %s LX%+06d LY%+06d RX%+06d RY%+06d LT%05d RT%05d",
+                     port + 1, flags, pad.lx, pad.ly, pad.rx, pad.ry, pad.lt,
+                     pad.rt);
+        }
+
+        if (used < size) {
+            int written = snprintf(text + used, size - used, "\n%s", line);
+            if (written > 0) {
+                size_t added = (size_t)written;
+                used = added < size - used ? used + added : size - 1;
+            }
+        }
+    }
+}
+
 static int overlay_line_count(const char *text)
 {
     int lines = 1;
@@ -577,6 +636,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
 {
     bool fps = xgrid_present_overlay();
     bool diagnostics = xgrid_present_diagnostic_overlay();
+    bool input = xgrid_present_input_overlay();
     int64_t now = g_get_monotonic_time();
 
     if (frame == NULL) {
@@ -601,7 +661,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
 
     overlay_count_present(now);
 
-    if (!fps && !diagnostics && !speed_notice) {
+    if (!fps && !diagnostics && !input && !speed_notice) {
         g_overlay_visible = false;
         return false;
     }
@@ -612,7 +672,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
 
     bool overlay_shown = g_overlay_visible;
     g_overlay_visible = true;
-    bool speed_only = !fps && !diagnostics;
+    bool speed_only = !fps && !diagnostics && !input;
 
     XGridPresentOverlayOptions options;
     xgrid_present_overlay_options(&options);
@@ -624,6 +684,9 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
     style.detail = overlay_clamp(options.detail, 0, 2);
     if (speed_only) {
         /* The speed badge is always a compact one-line panel. */
+        style.detail = 0;
+    } else if (!diagnostics && !fps && style.detail < 2) {
+        /* An input-only panel stays compact. */
         style.detail = 0;
     } else if (!diagnostics && style.detail < 2) {
         /* The one-line frame-rate overlay stays compact unless Detail is Full.
@@ -646,6 +709,8 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
     overlay_speed_text(speed_label, sizeof(speed_label), speed);
 
     char text[4096];
+    char primary[2048];
+
     if (diagnostics || fps) {
         char detail_text[2048];
 
@@ -655,9 +720,24 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
         } else {
             overlay_fps_text(detail_text, sizeof(detail_text));
         }
-        snprintf(text, sizeof(text), "%s\n%s", speed_label, detail_text);
+        snprintf(primary, sizeof(primary), "%s\n%s", speed_label, detail_text);
+    } else if (speed_notice) {
+        snprintf(primary, sizeof(primary), "%s", speed_label);
     } else {
-        snprintf(text, sizeof(text), "%s", speed_label);
+        primary[0] = '\0';
+    }
+
+    if (input) {
+        char input_text[2048];
+
+        overlay_input_text(input_text, sizeof(input_text));
+        if (primary[0] != '\0') {
+            snprintf(text, sizeof(text), "%s\n%s", primary, input_text);
+        } else {
+            snprintf(text, sizeof(text), "%s", input_text);
+        }
+    } else {
+        snprintf(text, sizeof(text), "%s", primary);
     }
 
     int unscaled_width;

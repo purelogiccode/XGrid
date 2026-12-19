@@ -38,7 +38,7 @@ core/
 | `gl/xgrid-host-gl.h` | Host GL entry-point contract used by the macOS debug loader; `ui/xemu-gl-context.c` implements it and owns the SDL offscreen context behind `gloffscreen.h`. |
 | `input/xgrid-host-input.c` | One pad record and source interface: the XGD shared sink is built in, SDL registers as a fallback, and controller/rumble dispatch no longer branches in the sink. |
 | `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
-| `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and virtual-time replayer. |
+| `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and frame-aligned replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-record-x264.c` | Core-side recorder and x264 software backend: H.264 or AV1 MP4, PCM audio and one bounded encode worker. |
@@ -548,16 +548,28 @@ parity with `-Encoder`, `-RequireHardware` and `-CompareSoftware`.
 Input recording and replay are separate from the picture and use the `INPUT`
 command family: `INPUT_RECORD_START` (text path), `INPUT_RECORD_STOP`,
 `INPUT_RECORD_STATE`, `INPUT_PLAY_START` (text path), `INPUT_PLAY_STOP`,
-`INPUT_PLAY_STATE` (0 idle, 1 applying, 2 finished) and `INPUT_ERROR`.
+`INPUT_PLAY_STATE` (0 idle, 1 applying, 2 finished), `INPUT_INFO` (status
+payload), `INPUT_PLAY_UNTIL` (text path and 64-bit split relative frame; replay
+to that guest frame and pause), `INPUT_RERECORD_START` (combined old/new paths
+and relative frame; replay a prefix then record live tail input) and
+`INPUT_ERROR`. `FRAME HASH`
+hashes the next presented core frame and returns a `XGridCoreFrameHash` payload;
+the core reads its own picture and sends only the hash and geometry.
+`DISPLAY INPUT-OVERLAY <0|1>` selects the core-drawn input display overlay
+alongside the FPS and diagnostics overlays.
 
 `xgrid-input-record.c` samples the four `XGDI` pad records the core actually
-reads. It writes a sample only when a pad changes, with a QEMU virtual-time
-offset and the guest frame number. Replay applies those samples at the same
-virtual times, so pause, frame step and fast-forward stay aligned. Playback
-holds the final sample until stopped. The `.xgin` header and sample layout are
-documented in [Input recording and replay](../guides/input-recording.md); the
-shell inspects the header before starting a replay. A matching save state
-supplies the machine state; the input file does not contain RAM or devices.
+reads. It writes a sample only when a pad changes, with a guest frame number and
+a QEMU virtual-time offset for the timeline readout. Version 2 files store the
+128-byte header with the core version/commit, title ID, guest RAM hash at start
+and end frame/offset; playback refuses another core build, another title or a
+mismatched RAM hash. Version 1 files remain readable. Replay applies samples at
+the same relative guest frames, so pause, frame step and fast-forward stay
+aligned; bounded replay pauses the machine at the requested guest frame for
+scrubbing and determinism checks. The `.xgin` header and sample layout are documented in
+[Input recording and replay](../guides/input-recording.md). A matching save
+state supplies the machine state; the input file does not contain RAM or
+devices.
 
 ### Separate-process control channel
 
@@ -581,8 +593,11 @@ The standalone run calls `xgrid_internal_machine_started()` once the machine is
 ready and `xgrid_internal_machine_stopped()` at shutdown. That state gates the
 core operations and installs the display frame hook. The shell's
 `XemuCoreProcess` maps the channel onto `ICorePlayback`, `ISaveStateService`,
-`ICoreDiscs`, `ICoreMemoryCards`, `ICoreRecorder`, `ICoreInputRecording` and
-`ICoreMemory`, so `MainWindowViewModel` uses one implementation.
+`ICoreDiscs`, `ICoreMemoryCards`, `ICoreRecorder`, `ICoreInputRecording`,
+`ICoreFrameHash` and `ICoreMemory`, so `MainWindowViewModel` uses one
+implementation. `FRAME HASH` asks the render loop to hash the next presented
+frame and returns only the hash and geometry; `MEMORY HASH` stays the guest-RAM
+hash.
 
 An optional HTTP listener starts beside the line channel and writes its port to
 `<port_file>.http`. It binds only `127.0.0.1` and requires

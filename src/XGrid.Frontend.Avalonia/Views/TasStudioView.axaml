@@ -1,0 +1,300 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:views="using:XGrid.Frontend.Avalonia.Views"
+             x:Class="XGrid.Frontend.Avalonia.Views.TasStudioView"
+             x:DataType="vm:TasStudioViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+      <StackPanel Spacing="4">
+        <TextBlock Text="TAS studio" Classes="h1" />
+        <TextBlock Classes="body"
+                   TextWrapping="Wrap"
+                   Text="Record input from a bound save state, edit the four-pad timeline, rerecord a segment and verify deterministic replay. The core owns the picture and the input stream; this page edits timeline metadata only." />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="ghost"
+              Content="Open recording..."
+              Command="{Binding OpenMovieCommand}"
+              ToolTip.Tip="Open a .xgin input recording into the timeline" />
+      <Button Grid.Column="2"
+              Classes="ghost"
+              Content="Save"
+              Command="{Binding SaveMovieCommand}"
+              ToolTip.Tip="Save the edited recording, markers and bound snapshot metadata" />
+      <Button Grid.Column="3"
+              Classes="ghost"
+              Content="Export segment..."
+              Command="{Binding ExportSegmentCommand}"
+              ToolTip.Tip="Export the selected timeline frames as a standalone .xgin recording" />
+    </Grid>
+
+    <Border Grid.Row="1" Classes="card tight" IsVisible="{Binding HasProblem}">
+      <TextBlock Text="{Binding ProblemText}"
+                 Classes="hint"
+                 Foreground="{DynamicResource XgWarningBrush}"
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <ScrollViewer Grid.Row="2"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="12" Margin="0,0,8,0">
+        <Border Classes="card tight">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="3">
+                <TextBlock Text="{Binding MovieTitle}" Classes="h3" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding MovieDetails}" Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                <Button Classes="ghost"
+                        Content="{Binding Shell.PauseButtonText}"
+                        Command="{Binding TogglePauseCommand}"
+                        ToolTip.Tip="Pause or resume the running machine (P)" />
+                <Button Classes="ghost"
+                        Content="Step frame"
+                        Command="{Binding StepFrameCommand}"
+                        ToolTip.Tip="Advance the paused machine by one frame (F10)" />
+                <Button Classes="ghost"
+                        Content="Fast-forward"
+                        Command="{Binding Shell.ToggleFastForwardCommand}"
+                        ToolTip.Tip="Cycle fast-forward 4x, 8x and normal speed" />
+              </StackPanel>
+            </Grid>
+
+            <Border Classes="divider" />
+
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="primary"
+                      Content="Record from state"
+                      Command="{Binding RecordFromStateCommand}"
+                      IsVisible="{Binding CanStartRecording}"
+                      ToolTip.Tip="Save a matching state, pause the machine and start recording input" />
+              <Button Classes="danger"
+                      Content="Stop recording"
+                      Command="{Binding StopRecordingCommand}"
+                      IsVisible="{Binding IsRecordingMovie}"
+                      ToolTip.Tip="Stop recording, finalize the .xgin and load it into the timeline" />
+              <Button Classes="ghost"
+                      Content="Rerecord from cursor"
+                      Command="{Binding RerecordFromCursorCommand}"
+                      IsVisible="{Binding CanRerecord}"
+                      ToolTip.Tip="Load the bound state, replay to the cursor and record a replacement tail" />
+              <Button Classes="danger"
+                      Content="Stop rerecord"
+                      Command="{Binding StopRerecordCommand}"
+                      IsVisible="{Binding IsRerecording}"
+                      ToolTip.Tip="Finish the new tail and splice it into the timeline" />
+              <Button Classes="ghost"
+                      Content="Play from start"
+                      Command="{Binding PlayFromStartCommand}"
+                      IsVisible="{Binding CanPlay}"
+                      ToolTip.Tip="Load the bound save state and replay the recording from frame zero" />
+              <Button Classes="ghost"
+                      Content="Stop replay"
+                      Command="{Binding StopPlaybackCommand}"
+                      IsVisible="{Binding IsPlayingMovie}"
+                      ToolTip.Tip="Stop input replay and pause the machine" />
+              <Button Classes="ghost"
+                      Content="Seek to cursor"
+                      Command="{Binding SeekToCursorCommand}"
+                      IsVisible="{Binding CanSeek}"
+                      ToolTip.Tip="Load the bound state, replay to the cursor frame and pause there" />
+              <Button Classes="ghost"
+                      Content="Verify deterministic replay"
+                      Command="{Binding VerifyDeterminismCommand}"
+                      IsVisible="{Binding CanVerify}"
+                      ToolTip.Tip="Replay the movie twice from the bound state and compare guest RAM and core frame hashes" />
+            </WrapPanel>
+
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding StatusText}" Classes="body" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding PlaybackInfo}"
+                         Classes="caption"
+                         IsVisible="{Binding HasPlaybackInfo}"
+                         TextWrapping="Wrap" />
+              <Border Classes="inset" IsVisible="{Binding HasVerification}">
+                <TextBlock Text="{Binding VerificationText}"
+                           Classes="mono"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource XgTextBrush}" />
+              </Border>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card tight">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Text="Timeline" Classes="h3" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                <Button Classes="ghost"
+                        Content="Set selection start"
+                        Command="{Binding SetSelectionStartCommand}"
+                        ToolTip.Tip="Use the cursor frame as the selection start" />
+                <Button Classes="ghost"
+                        Content="Set selection end"
+                        Command="{Binding SetSelectionEndCommand}"
+                        ToolTip.Tip="Use the cursor frame as the selection end" />
+                <Button Classes="ghost"
+                        Content="Select all"
+                        Command="{Binding SelectAllCommand}"
+                        ToolTip.Tip="Select every frame of the recording" />
+              </StackPanel>
+            </Grid>
+            <views:TasTimelineControl Height="190"
+                                     Document="{Binding Document}"
+                                     CursorFrame="{Binding CursorFrame, Mode=TwoWay}"
+                                     SelectionStartFrame="{Binding SelectionStartFrame}"
+                                     SelectionEndFrame="{Binding SelectionEndFrame}"
+                                     Revision="{Binding TimelineRevision}"
+                                     ToolTip.Tip="Click or drag to scrub the timeline cursor; markers and pad lanes are drawn from the recording" />
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+              <TextBlock Grid.Column="0" Text="{Binding CursorText}" Classes="mono" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding DurationText}" Classes="mono" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Text="{Binding SelectionText}" Classes="mono" VerticalAlignment="Center" />
+              <TextBox Grid.Column="4"
+                       Width="90"
+                       Text="{Binding CursorFrame, Mode=TwoWay}"
+                       ToolTip.Tip="Type a frame number to move the timeline cursor" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+          <Border Grid.Column="0" Classes="card tight">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Input editor" Classes="h3" />
+              <TextBlock Classes="hint" TextWrapping="Wrap"
+                         Text="Choose a pad, load its state from the cursor or build one, then insert or delete a change at the cursor." />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Pad" Classes="label" VerticalAlignment="Center" />
+                <ComboBox Width="80"
+                          ItemsSource="{Binding PadChoices}"
+                          SelectedItem="{Binding SelectedPad, Mode=TwoWay}"
+                          ToolTip.Tip="Pad lane to edit (players 1 to 4)" />
+                <Button Classes="ghost"
+                        Content="Load from cursor"
+                        Command="{Binding LoadEditStateCommand}"
+                        ToolTip.Tip="Copy the selected pad's input at the cursor into the editor" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding EditButtons}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TasPadButtonOption">
+                    <CheckBox Margin="0,2,8,2"
+                              Content="{Binding Label}"
+                              IsChecked="{Binding IsPressed, Mode=TwoWay}"
+                              ToolTip.Tip="{Binding Tooltip}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="4">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="LX" Classes="label" VerticalAlignment="Center" />
+                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding EditLeftX, Mode=TwoWay}"
+                         ToolTip.Tip="Left stick X, -32768 to 32767" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="LY" Classes="label" VerticalAlignment="Center" />
+                <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding EditLeftY, Mode=TwoWay}"
+                         ToolTip.Tip="Left stick Y, -32768 to 32767" />
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="RX" Classes="label" VerticalAlignment="Center" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding EditRightX, Mode=TwoWay}"
+                         ToolTip.Tip="Right stick X, -32768 to 32767" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="RY" Classes="label" VerticalAlignment="Center" />
+                <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding EditRightY, Mode=TwoWay}"
+                         ToolTip.Tip="Right stick Y, -32768 to 32767" />
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="LT" Classes="label" VerticalAlignment="Center" />
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding EditLeftTrigger, Mode=TwoWay}"
+                         ToolTip.Tip="Left trigger, 0 to 32767" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Text="RT" Classes="label" VerticalAlignment="Center" />
+                <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding EditRightTrigger, Mode=TwoWay}"
+                         ToolTip.Tip="Right trigger, 0 to 32767" />
+              </Grid>
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="ghost"
+                        Content="Insert input"
+                        Command="{Binding InsertInputCommand}"
+                        ToolTip.Tip="Insert or replace the selected pad's input at the cursor" />
+                <Button Classes="ghost"
+                        Content="Delete input"
+                        Command="{Binding DeleteInputCommand}"
+                        ToolTip.Tip="Remove the selected pad's input change at the cursor" />
+                <Button Classes="ghost"
+                        Content="Clear selection input"
+                        Command="{Binding ClearSelectionInputCommand}"
+                        ToolTip.Tip="Neutralize all four pads across the selected frame range" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <StackPanel Grid.Column="1" Spacing="12">
+            <Border Classes="card tight">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Input display" Classes="h3" />
+                  <TextBlock Grid.Column="1" Text="{Binding InputDisplaySource}" Classes="caption" VerticalAlignment="Center" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding InputDisplayPads}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TasInputPadDisplay">
+                      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                        <TextBlock Text="{Binding Name}" Classes="label" Width="24" />
+                        <TextBlock Text="{Binding Buttons}" Classes="mono" Width="150" />
+                        <TextBlock Text="{Binding Axes}" Classes="mono" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <CheckBox Content="Draw input display over the picture (core overlay)"
+                          IsChecked="{Binding Shell.ShowInputOverlay, Mode=TwoWay}"
+                          ToolTip.Tip="Let the core draw the live/replay pad display into its own picture; the shell never receives a frame" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card tight">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Markers" Classes="h3" />
+                <ListBox ItemsSource="{Binding Markers}"
+                         SelectedItem="{Binding SelectedMarker, Mode=TwoWay}"
+                         MaxHeight="140"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ToolTip.Tip="Timeline markers; select one to jump to or remove it">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TasMarkerItem">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding FrameText}" Classes="mono" />
+                        <TextBlock Text="{Binding Label}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBox Width="140"
+                           Text="{Binding MarkerLabel, Mode=TwoWay}"
+                           ToolTip.Tip="Label for the next marker" />
+                  <Button Classes="ghost"
+                          Content="Add"
+                          Command="{Binding AddMarkerCommand}"
+                          ToolTip.Tip="Add a marker at the cursor frame" />
+                  <Button Classes="ghost"
+                          Content="Jump"
+                          Command="{Binding JumpToMarkerCommand}"
+                          ToolTip.Tip="Move the cursor to the selected marker" />
+                  <Button Classes="ghost"
+                          Content="Remove"
+                          Command="{Binding RemoveMarkerCommand}"
+                          ToolTip.Tip="Remove the selected marker" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -1,0 +1,147 @@
+diff --git a/core/hw/xbox/mcpx/apu/apu.c b/core/hw/xbox/mcpx/apu/apu.c
+index f3bb95be..bbdf8176 100644
+--- a/core/hw/xbox/mcpx/apu/apu.c
++++ b/core/hw/xbox/mcpx/apu/apu.c
+@@ -355,12 +355,22 @@ static void mcpx_apu_reset_locked(MCPXAPUState *d)
+ static void mcpx_apu_reset_hold(Object *obj, ResetType type)
+ {
+     MCPXAPUState *d = MCPX_APU_DEVICE(obj);
++    bool was_paused;
+ 
+     bql_unlock();
+     qemu_mutex_lock(&d->lock);
++    /*
++     * A snapshot restore resets the device while the VM is still stopped.
++     * Keep the APU paused in that case: resuming its frame and voice threads
++     * would let them keep executing the restored DSP program and write to
++     * guest RAM before the machine is actually resumed.
++     */
++    was_paused = d->pause_requested;
+     mcpx_apu_wait_for_idle(d);
+     mcpx_apu_reset_locked(d);
+-    mcpx_apu_resume(d);
++    if (!was_paused) {
++        mcpx_apu_resume(d);
++    }
+     qemu_mutex_unlock(&d->lock);
+     bql_lock();
+ }
+diff --git a/core/hw/xbox/nv2a/nv2a.c b/core/hw/xbox/nv2a/nv2a.c
+index 6bd9af3c..e7fe4b0d 100644
+--- a/core/hw/xbox/nv2a/nv2a.c
++++ b/core/hw/xbox/nv2a/nv2a.c
+@@ -404,21 +404,37 @@ static void nv2a_reset_hold(Object *obj, ResetType type)
+     nv2a_reset(s);
+ }
+ 
+-// Note: This is handled as a VM state change and not as a `pre_save` callback
+-// because we want to halt the FIFO before any VM state is saved/restored to
+-// avoid corruption.
++/*
++ * Halt the FIFO and drain pending pgraph work before writing the VM state.
++ * The FIFO and PGRAPH locks stay held across the device serialization and
++ * nv2a_post_save() releases them.
++ */
++static void nv2a_save_enter(NV2AState *d)
++{
++    if (d->pfifo.save_locked) {
++        return;
++    }
++
++    nv2a_lock_fifo(d);
++    qatomic_set(&d->pfifo.halt, true);
++    pgraph_pre_savevm_trigger(d);
++    nv2a_unlock_fifo(d);
++    bql_unlock();
++    pgraph_pre_savevm_wait(d);
++    bql_lock();
++    nv2a_lock_fifo(d);
++    d->pfifo.save_locked = true;
++}
++
++// Note: This is handled as a VM state change and not only as a `pre_save`
++// callback because we want to halt the FIFO before any VM state is saved or
++// restored to avoid corruption. A snapshot taken while the VM is paused never
++// leaves the running state, so nv2a_pre_save() also arms the same guard.
+ static void nv2a_vm_state_change(void *opaque, bool running, RunState state)
+ {
+     NV2AState *d = opaque;
+     if (state == RUN_STATE_SAVE_VM) {
+-        nv2a_lock_fifo(d);
+-        qatomic_set(&d->pfifo.halt, true);
+-        pgraph_pre_savevm_trigger(d);
+-        nv2a_unlock_fifo(d);
+-        bql_unlock();
+-        pgraph_pre_savevm_wait(d);
+-        bql_lock();
+-        nv2a_lock_fifo(d);
++        nv2a_save_enter(d);
+     } else if (state == RUN_STATE_RESTORE_VM) {
+         nv2a_lock_fifo(d);
+         qatomic_set(&d->pfifo.halt, true);
+@@ -437,10 +453,22 @@ static void nv2a_vm_state_change(void *opaque, bool running, RunState state)
+     }
+ }
+ 
++static int nv2a_pre_save(void *opaque)
++{
++    NV2AState *d = opaque;
++
++    nv2a_save_enter(d);
++    return 0;
++}
++
+ static int nv2a_post_save(void *opaque)
+ {
+     NV2AState *d = opaque;
+-    nv2a_unlock_fifo(d);
++
++    if (d->pfifo.save_locked) {
++        d->pfifo.save_locked = false;
++        nv2a_unlock_fifo(d);
++    }
+     return 0;
+ }
+ 
+@@ -483,6 +511,7 @@ static const VMStateDescription vmstate_nv2a = {
+     .name = "nv2a",
+     .version_id = 5,
+     .minimum_version_id = 1,
++    .pre_save = nv2a_pre_save,
+     .post_save = nv2a_post_save,
+     .post_load = nv2a_post_load,
+     .pre_load = nv2a_pre_load,
+diff --git a/core/hw/xbox/nv2a/nv2a_int.h b/core/hw/xbox/nv2a/nv2a_int.h
+index bbc8b220..31855c40 100644
+--- a/core/hw/xbox/nv2a/nv2a_int.h
++++ b/core/hw/xbox/nv2a/nv2a_int.h
+@@ -103,6 +103,8 @@ typedef struct NV2AState {
+         QemuCond fifo_idle_cond;
+         bool fifo_kick;
+         bool halt;
++        /* Set while a save snapshot holds the FIFO/PGRAPH locks. */
++        bool save_locked;
+     } pfifo;
+ 
+     struct {
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/surface.c b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+index 6d16510f..c430e00d 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/surface.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+@@ -1562,6 +1562,16 @@ void pgraph_gl_reset_after_load(NV2AState *d)
+     QTAILQ_FOREACH_SAFE(surface, &r->surfaces, entry, next) {
+         if (surface == r->color_binding || surface == r->zeta_binding) {
+             surface->frame_time = pg->frame_time;
++            /*
++             * The GL texture still holds the pre-load picture, while VRAM now
++             * holds the restored snapshot's guest picture. Never download that
++             * stale texture back to VRAM on a CPU read (which would make the
++             * restored RAM depend on the previous session's GPU state); mark
++             * the binding for re-upload from VRAM instead.
++             */
++            surface->draw_dirty = false;
++            surface->download_pending = false;
++            surface->upload_pending = true;
+             continue;
+         }
+         pgraph_gl_surface_invalidate(d, surface);

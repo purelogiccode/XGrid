@@ -230,7 +230,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry selection, frame pacing and the headless shared-memory frame sink (`XGDS`). |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
 | `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
-| `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and virtual-time replayer for the four-pad stream. |
+| `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `memory/xgrid-memory.c`, `.h` | RAM-only guest physical memory read/write and a polling hash for tools. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `record/xgrid-record-queue.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks, asynchronous capture leases and one bounded encode worker. |
@@ -321,9 +321,17 @@ cabinet controls through the core's SDL path. Bindings are not written into the
 core configuration.
 
 The same input path feeds an optional `.xgin` recorder. It stores changed pad
-samples with virtual-time offsets and guest frame numbers; replay feeds them
-back ahead of the live section at the same virtual times. The shell selects the
-file, and a matching save state supplies the machine state. See
+samples with guest frame numbers and virtual-time offsets for display; version 2
+headers also bind the core build, title ID and guest RAM hash at start, and
+refuse a mismatch on replay. Replay feeds samples back ahead of the live section
+at the same guest frames; bounded replay pauses at a timeline frame and rerecord
+switches to a live tail recording. Snapshot restore while paused keeps the APU
+quiesced and does not download stale GL surfaces into restored VRAM, so loaded
+RAM is stable for determinism checks; snapshot save while paused uses the normal
+NV2A pre/post save FIFO lock pairing instead of leaving the FIFO lock
+inconsistent. The TAS studio timeline, markers, segment
+export, core-drawn input display overlay and `FRAME HASH`/`MEMORY HASH`
+determinism check build on these core operations. See
 [Input recording and replay](../guides/input-recording.md).
 
 The Chihiro path is separate: its JVS input, mouse/light-gun pointers, player 2
@@ -343,8 +351,8 @@ selection. XGrid keeps the picture in the core and adds:
   scaling and overscan cropping; the shell selects them through the `DISPLAY`
   commands and the core applies them to its own picture;
 - the core has no menus, dialogs or other user interface; it draws the
-  frame-rate and diagnostics overlays itself when the shell selects them, and
-  publishes guest and output frame
+  frame-rate, diagnostics and four-pad input display overlays itself when the
+  shell selects them, and publishes guest and output frame
   rates, frame times, draw calls, VRAM, renderer and audio statistics through
   the `STATS` command for the shell's Activity page;
 - a core-side presentation pacer with an unlimited or fixed frame-rate limit and
@@ -392,7 +400,9 @@ trainers, achievement watchers, save editors and TAS tooling:
   core's main loop;
 - `MEMORY_SIZE` reports the guest RAM size;
 - `MEMORY_HASH` returns a 32-bit FNV-1a hash for polling change detection. It is
-  not a CPU watchpoint.
+  not a CPU watchpoint;
+- `FRAME_HASH` hashes the next presented core frame internally and returns only
+  the 32-bit hash and geometry for deterministic TAS replay verification.
 
 Addresses are validated against RAM, so MMIO and device windows cannot be
 reached. The shell exposes the same calls through `ICoreMemory`; the control

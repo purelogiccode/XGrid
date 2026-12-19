@@ -122,6 +122,8 @@
                   ToolTip.Tip="Recent captures (F8). Click a picture to open it." />
         <MenuItem Header="Save states" Click="OnMenuSaveStates"
                   ToolTip.Tip="Browse per-title save states, previews and the automatic session state" />
+        <MenuItem Header="TAS studio" Click="OnMenuTasStudio"
+                  ToolTip.Tip="Edit input recording timelines, rerecord segments and verify deterministic replay" />
         <MenuItem Header="Patches" Click="OnMenuPatches"
                   ToolTip.Tip="Toggle per-title patch files and inspect conflicts" />
         <MenuItem Header="Settings" Click="OnMenuSettings"
@@ -158,6 +160,8 @@
                   ToolTip.Tip="Show the frame rate and average frame time over the console picture" />
         <MenuItem Header="Diagnostics Overlay" ToggleType="CheckBox" IsChecked="{Binding ShowDiagnosticOverlay, Mode=TwoWay}"
                   ToolTip.Tip="Show the core-drawn diagnostics overlay" />
+        <MenuItem Header="Input Display Overlay" ToggleType="CheckBox" IsChecked="{Binding ShowInputOverlay, Mode=TwoWay}"
+                  ToolTip.Tip="Show the core-drawn four-pad input display over the console picture" />
         <Separator />
         <MenuItem x:Name="ViewFullscreenMenuItem" Header="Fullscreen" InputGesture="F11" Click="OnMenuFullscreen"
                   ToolTip.Tip="Toggle fullscreen (F11)" />
@@ -354,6 +358,7 @@
       <views:PlayHistoryView DataContext="{Binding History}" IsVisible="{Binding IsActive}" />
       <views:ScreenshotsView DataContext="{Binding Screenshots}" IsVisible="{Binding IsActive}" />
       <views:SaveStatesView DataContext="{Binding SaveStates}" IsVisible="{Binding IsActive}" />
+      <views:TasStudioView DataContext="{Binding Tas}" IsVisible="{Binding IsActive}" />
       <views:PatchesView DataContext="{Binding Patches}" IsVisible="{Binding IsActive}" />
       <views:GameView DataContext="{Binding Game}" IsVisible="{Binding IsActive}" />
       <views:MemoryCardsView DataContext="{Binding MemoryCards}" IsVisible="{Binding IsActive}" />

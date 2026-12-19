@@ -699,6 +699,73 @@ static int xgrid_cmd_input_error(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_input_info(void *opaque, const XGridCommand *command,
+                                XGridCommandResult *result)
+{
+    XGridCoreInputInfo *info = g_new0(XGridCoreInputInfo, 1);
+
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_internal_input_info(info);
+    if (result->value == 0) {
+        result->data = info;
+        result->size = sizeof(*info);
+        result->release = g_free;
+        result->release_opaque = info;
+    } else {
+        g_free(info);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_play_until(void *opaque,
+                                      const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    uint64_t frame;
+
+    (void)opaque;
+
+    if (command->text == NULL || command->text[0] == '\0' ||
+        command->argc < 2) {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+    frame = ((uint64_t)(uint32_t)command->args[0] << 32) |
+            (uint64_t)(uint32_t)command->args[1];
+    result->value = xgrid_internal_input_play_until(command->text, frame);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_input_rerecord_start(void *opaque,
+                                          const XGridCommand *command,
+                                          XGridCommandResult *result)
+{
+    const char *text = command->text;
+    const char *separator;
+    char *old_path;
+    char *new_path;
+    uint64_t frame;
+
+    (void)opaque;
+
+    if (text == NULL || (separator = strchr(text, '\n')) == NULL ||
+        command->argc < 2) {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+
+    old_path = g_strndup(text, (gsize)(separator - text));
+    new_path = g_strdup(separator + 1);
+    frame = ((uint64_t)(uint32_t)command->args[0] << 32) |
+            (uint64_t)(uint32_t)command->args[1];
+    result->value =
+        xgrid_internal_input_rerecord_start(old_path, new_path, frame);
+    g_free(old_path);
+    g_free(new_path);
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_memory_size(void *opaque, const XGridCommand *command,
                                  XGridCommandResult *result)
 {
@@ -782,6 +849,25 @@ static int xgrid_cmd_memory_hash(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_frame_hash(void *opaque, const XGridCommand *command,
+                                XGridCommandResult *result)
+{
+    XGridCoreFrameHash *frame = g_new0(XGridCoreFrameHash, 1);
+
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_internal_frame_hash(frame);
+    if (result->value == 0) {
+        result->data = frame;
+        result->size = sizeof(*frame);
+        result->release = g_free;
+        result->release_opaque = frame;
+    } else {
+        g_free(frame);
+    }
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_present_filter(void *opaque,
                                     const XGridCommand *command,
                                     XGridCommandResult *result)
@@ -815,6 +901,15 @@ static int xgrid_cmd_present_diagnostic_overlay(
 {
     (void)opaque;
     xgrid_internal_set_diagnostic_overlay(command->args[0]);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_input_overlay(
+    void *opaque, const XGridCommand *command, XGridCommandResult *result)
+{
+    (void)opaque;
+    xgrid_internal_set_input_overlay(command->args[0]);
     result->value = 0;
     return XGRID_STATUS_OK;
 }
@@ -1012,6 +1107,17 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_INPUT_ERROR,
                                           "INPUT", 0, 0,
                                           xgrid_cmd_input_error);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_INPUT_INFO,
+                                          "INPUT", 0, 0,
+                                          xgrid_cmd_input_info);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_RERECORD_START,
+                                          "INPUT", 2, 2,
+                                          xgrid_cmd_input_rerecord_start);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_INPUT_PLAY_UNTIL,
+                                          "INPUT", 2, 2,
+                                          xgrid_cmd_input_play_until);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_MEMORY_SIZE,
                                           "MEMORY", 0, 0,
                                           xgrid_cmd_memory_size);
@@ -1024,6 +1130,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_MEMORY_HASH,
                                           "MEMORY", 2, 2,
                                           xgrid_cmd_memory_hash);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_FRAME_HASH,
+                                          "FRAME", 0, 0,
+                                          xgrid_cmd_frame_hash);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_PRESENT_FILTER,
                                           "DISPLAY", 1, 1,
                                           xgrid_cmd_present_filter);
@@ -1038,6 +1147,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(
         registry, XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY, "DISPLAY", 1, 1,
         xgrid_cmd_present_diagnostic_overlay);
+    (void)xgrid_command_registry_register(
+        registry, XGRID_CMD_PRESENT_INPUT_OVERLAY, "DISPLAY", 1, 1,
+        xgrid_cmd_present_input_overlay);
     (void)xgrid_command_registry_register(registry,
                                           XGRID_CMD_PRESENT_FRAME_SKIP,
                                           "DISPLAY", 1, 1,

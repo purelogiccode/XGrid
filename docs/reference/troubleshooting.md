@@ -143,8 +143,10 @@ checking that it does not contain guest memory you want to keep private.
 | Load leaves the guest frozen | The core resumed after a failed load; the state may not match. | Check Activity; power-cycle and try another slot. |
 | Automatic resume did not happen | Snapshot missing, unreadable, or the game was launched from the Library. | Start from Power On / Off (`F5`); check Activity. |
 | Chihiro load rejected | A different netboot image or cabinet link is active. | Use the same `.bin`; disable the link. |
-| Input replay does not match the recording | The save state was not the one current at record start. | Load the matching state, then start the replay. |
+| Input replay does not match the recording | The save state was not the one current at record start. | Load the matching state, then start the replay; version 2 playback refuses a mismatched state hash. |
+| "written by another core build" or a title mismatch | The `.xgin` version 2 recording is bound to a different core build, title or state. | Use the matching core build/title and the bound save state shown in TAS studio. |
 | "Not an input recording this build can read." | Damaged, truncated or newer `.xgin` file. | Use a file written by this build; check Activity. |
+| TAS studio cannot replay a segment | A segment exported from a frame after zero has no bound save state. | Export from frame zero to keep the bound state, or record a state at the segment start. |
 
 ## Chihiro problems
 
