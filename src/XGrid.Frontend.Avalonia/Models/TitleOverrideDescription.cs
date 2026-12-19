@@ -73,6 +73,164 @@ public static class TitleOverrideDescription
             : text.ToString().TrimEnd();
     }
 
+    /// <summary>
+    /// Describes every value set by a per-title delta, independent of the
+    /// current global defaults. Used by the signed patch catalog to list the
+    /// recommended settings exactly as published.
+    /// </summary>
+    /// <param name="title">Per-title delta.</param>
+    public static string DescribeDelta(TitleOverride title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        TitleOverride normalized = title.Clone();
+        normalized.Normalize();
+        var parts = new List<string>();
+        void Add(string label, string value)
+        {
+            parts.Add(label + ": " + value);
+        }
+
+        if (normalized.RamMb is { } ram)
+        {
+            Add("Guest memory", RamLabel(ram));
+        }
+
+        if (normalized.Filter is { } filter)
+        {
+            Add("Presentation filter", FilterLabel(filter));
+        }
+
+        if (normalized.Graphics is { } graphics)
+        {
+            if (graphics.Renderer is { } renderer)
+            {
+                Add("Renderer", RendererLabel(renderer));
+            }
+
+            if (graphics.PresentMode is { } presentMode)
+            {
+                Add("Presentation mode", PresentModeLabel(presentMode));
+            }
+
+            if (graphics.Hdr is { } hdr)
+            {
+                Add("HDR", BoolLabel(hdr));
+            }
+
+            if (graphics.HdrFormat is { } hdrFormat)
+            {
+                Add("HDR format", HdrFormatLabel(hdrFormat));
+            }
+
+            if (graphics.HdrPaperWhiteNits is { } paperWhite)
+            {
+                Add("HDR paper white", NitsLabel(paperWhite));
+            }
+
+            if (graphics.HdrPeakNits is { } peakNits)
+            {
+                Add("HDR peak white", NitsLabel(peakNits));
+            }
+
+            if (graphics.HdrToneMap is { } toneMap)
+            {
+                Add("HDR tone map", ToneMapLabel(toneMap));
+            }
+
+            if (graphics.SurfaceScale is { } surfaceScale)
+            {
+                Add("Surface scale", ScaleLabel(surfaceScale));
+            }
+
+            if (graphics.Brightness is { } brightness)
+            {
+                Add("Brightness", PercentLabel(brightness));
+            }
+
+            if (graphics.Contrast is { } contrast)
+            {
+                Add("Contrast", PercentLabel(contrast));
+            }
+
+            if (graphics.Saturation is { } saturation)
+            {
+                Add("Saturation", PercentLabel(saturation));
+            }
+
+            if (graphics.Gamma is { } gamma)
+            {
+                Add("Gamma", PercentLabel(gamma));
+            }
+
+            if (graphics.IntegerScale is { } integerScale)
+            {
+                Add("Integer scale", BoolLabel(integerScale));
+            }
+
+            if (graphics.Overscan is { } overscan)
+            {
+                Add("Overscan", PercentLabel(overscan));
+            }
+
+            if (graphics.Filtering is { } filtering)
+            {
+                Add("Texture filtering", FilteringLabel(filtering));
+            }
+
+            if (!string.IsNullOrWhiteSpace(graphics.StartupSize))
+            {
+                Add("Startup size", graphics.StartupSize);
+            }
+
+            if (graphics.VSync is { } vsync)
+            {
+                Add("VSync", BoolLabel(vsync));
+            }
+
+            if (graphics.FrameRateLimit is { } frameRate)
+            {
+                Add("Frame-rate limit", FrameRateLabel(frameRate));
+            }
+
+            if (graphics.FrameSkip is { } frameSkip)
+            {
+                Add("Frame skip", BoolLabel(frameSkip));
+            }
+
+            if (graphics.FullscreenOnStartup is { } fullscreen)
+            {
+                Add("Fullscreen on startup", BoolLabel(fullscreen));
+            }
+
+            if (graphics.FullscreenExclusive is { } exclusive)
+            {
+                Add("Exclusive fullscreen", BoolLabel(exclusive));
+            }
+
+            if (graphics.AspectRatio is { } aspect)
+            {
+                Add("Aspect ratio", AspectLabel(aspect));
+            }
+
+            if (graphics.Fit is { } fit)
+            {
+                Add("Fit", FitLabel(fit));
+            }
+
+            if (!string.IsNullOrWhiteSpace(graphics.AvPack))
+            {
+                Add("AV pack", graphics.AvPack);
+            }
+        }
+
+        if (normalized.Input is not null)
+        {
+            Add("Input profile", "Custom profile");
+        }
+
+        return string.Join(Environment.NewLine, parts);
+    }
+
     private static List<Line> BuildLines(TitleOverride title, EmulatorSettings global)
     {
         TitleOverride normalized = title.Clone();

@@ -74,7 +74,9 @@ display/input plumbing, screenshots and packaging.
   import/export/rename/delete.
 - **Patches:** user-supplied JSON per-title patches matched by XBE title ID and
   certificate version, with per-patch toggles, apply order and conflict
-  reporting.
+  reporting; an optional signed offline catalog can supply verified patches
+  and recommended settings from the game information panel, with one-click
+  undo.
 - **Tooling:** RAM-only guest memory read/write and a polling change hash
   through the control channel, plus core-side input recording and replay.
 - **Network play:** two-player Xbox System Link through the lobby, with local

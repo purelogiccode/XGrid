@@ -167,6 +167,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _patchApplyState;
     private readonly TitlePatchManager _patchManager =
         new(SettingsStore.ResolveDirectory());
+    private readonly PatchCatalogManager _patchCatalogManager =
+        new(SettingsStore.ResolveDirectory());
     private string _lastPatchApplySummary = string.Empty;
     private string? _bootStateName;
     private SaveStateEntry? _bootStateMetadata;
@@ -3806,6 +3808,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OpenFolder(directory, "patches");
     }
 
+    /// <summary>Public command: opens the optional signed patch catalog folder.</summary>
+    [RelayCommand]
+    private void OpenPatchCatalogFolder()
+    {
+        string directory = _patchCatalogManager.CatalogDirectory;
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(LogLevel.Error, "Could not create the patch catalog folder: " + exception.Message, category: LogCategory.Patches);
+            ShowToast("Could not create the patch catalog folder.");
+            return;
+        }
+
+        OpenFolder(directory, "patch catalog");
+    }
+
     /// <summary>
     /// Public command: opens the folder that holds the shell's configuration
     /// (<c>settings.json</c> and the generated core configuration).
@@ -4899,6 +4920,67 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the patch manager used by the shell and the patches page.</summary>
     internal TitlePatchManager PatchManager => _patchManager;
+
+    /// <summary>Gets the signed patch catalog manager used by the title page.</summary>
+    internal PatchCatalogManager PatchCatalog => _patchCatalogManager;
+
+    /// <summary>
+    /// Enables or disables one verified signed-catalog entry for a title,
+    /// applying or restoring its recommended per-title settings.
+    /// </summary>
+    /// <param name="entry">Catalog entry from the verified catalog.</param>
+    /// <param name="enabled">True to enable, false to restore and undo.</param>
+    /// <param name="problem">Receives the failure reason.</param>
+    /// <returns>True when the settings and catalog state were saved.</returns>
+    internal bool TrySetPatchCatalogEntry(PatchCatalogEntry entry, bool enabled, out string problem)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        EmulatorSettings current = Config;
+        bool ok = enabled
+            ? _patchCatalogManager.TryEnable(entry, current, SaveCatalogSettings, out _, out problem)
+            : _patchCatalogManager.TryDisable(entry, current, SaveCatalogSettings, out _, out problem);
+        if (!ok)
+        {
+            AddLog(
+                LogLevel.Warning,
+                "Patch catalog: " + problem,
+                reportBug: false,
+                category: LogCategory.Patches);
+            return false;
+        }
+
+        string action = enabled
+            ? $"Patch catalog: enabled '{entry.Id}' for title 0x{entry.TitleId:X8}; recommended settings and verified patches are active."
+            : $"Patch catalog: disabled '{entry.Id}' for title 0x{entry.TitleId:X8}; previous per-title settings restored.";
+        AddLog(LogLevel.Info, action, reportBug: false, category: LogCategory.Patches);
+        Patches.RefreshPatches();
+        return true;
+    }
+
+    private bool SaveCatalogSettings(EmulatorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.Normalize();
+        EmulatorSettings previous = Config;
+        Config = settings;
+        try
+        {
+            _settingsStore.Save(Config);
+            Settings.LoadFrom(Config);
+            NotifyConfigChanged();
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Config = previous;
+            AddLog(
+                LogLevel.Error,
+                "Could not save patch catalog settings: " + exception.Message,
+                reportBug: false,
+                category: LogCategory.Patches);
+            return false;
+        }
+    }
 
     private static string DescribePatchApply(TitlePatchApplyResult result)
     {

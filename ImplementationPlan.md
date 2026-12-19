@@ -1500,7 +1500,7 @@ accuracy work stays in §5.4. Those are not duplicated below.
 | Insignia mode | Shell + network config | M | `[x]` |
 | HDD manager | Shell + offline FATX writer | L | `[ ]` |
 | Four-console System Link rooms | Shell/lobby | M | `[ ]` |
-| Patch and recommended-settings catalog | Shell + service | M | `[ ]` |
+| Patch and recommended-settings catalog | Shell + service | M | `[x]` |
 | Developer mode with gdbstub | Shell + core launch | S-M | `[x]` |
 | Memory/cheat workbench | Shell (+ optional core freeze) | M | `[ ]` |
 | TAS studio | Shell | M-L | `[x]` |
@@ -1625,15 +1625,15 @@ hunting through forums, and the Activity page can show exactly what was applied.
 
 **Work.**
 
-1. [ ] Define a versioned manifest format with title ID, certificate version,
+1. [x] Define a versioned manifest format with title ID, certificate version,
    patch files, recommended settings, compatibility notes, author and license.
-2. [ ] Verify a detached signature and SHA-256 for the manifest and every
+2. [x] Verify a detached signature and SHA-256 for the manifest and every
    patch; reject unsigned or mismatched content and never apply silently.
-3. [ ] Add a title-page section that lists available patches and recommended
+3. [x] Add a title-page section that lists available patches and recommended
    settings, lets the user enable them per title, and records the result.
-4. [ ] Keep offline and user-supplied patches first-class; the catalog is an
+4. [x] Keep offline and user-supplied patches first-class; the catalog is an
    optional source, not a replacement.
-5. [ ] Add tests for a bad signature, a mismatched hash, an unknown title, a
+5. [x] Add tests for a bad signature, a mismatched hash, an unknown title, a
    patch conflict and an offline start.
 
 **Acceptance.** A catalog entry applies through the existing patch engine; a
@@ -2086,8 +2086,9 @@ renderer.
       default.
 - [ ] Localization audit for the new library/couch/settings strings; add locales
       only with a maintenance plan.
-- [ ] Revisit a signed patch/recommended-settings catalog (§8.4) after the local
-      patch manager lands.
+- [x] Revisit a signed patch/recommended-settings catalog (§8.4) after the local
+      patch manager lands. Shipped as the signed offline catalog with title-page
+      enable/undo.
 - [ ] Revisit library hover previews/video only if navigation stays smooth.
 
 **Done when.** Each research item has a go/no-go note and a test or data policy.
@@ -2120,7 +2121,8 @@ sequence is:
 3. [x] Per-game tuning (8.12.3) - builds on the existing override model.
 4. [x] Insignia mode (8.1) - shell/network profile, core NAT DNS override,
    Settings → Network test and Live badge.
-5. Patch catalog (8.4) - builds on the existing engine and UI.
+5. [x] Patch catalog (8.4) - signed manifest, verified patches and
+   recommended settings on the title page with undo.
 6. Memory/cheat workbench (8.6) - shares UI with the catalog.
 7. Four-console rooms (8.3) - lobby and bridge work.
 8. HDD manager (8.2) - the largest safety-sensitive shell feature.

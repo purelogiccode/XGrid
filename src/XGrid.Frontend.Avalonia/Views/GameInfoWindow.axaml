@@ -169,6 +169,100 @@
           </StackPanel>
         </Border>
 
+        <Border Classes="card" IsVisible="{Binding HasTitleCatalog, ElementName=GameInfoRoot}">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Signed patch catalog" Classes="h3" />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
+                         Text="Optional signed catalog entries can recommend renderer, resolution scale and other per-title settings and supply verified patch files. User-supplied patches in patches/ remain first-class. Existing per-title values win over recommendations; enabling an entry never applies automatically to a running game." />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
+                         Text="{Binding TitleCatalog.StatusText, ElementName=GameInfoRoot}" />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource XgWarningBrush}"
+                         Text="{Binding TitleCatalog.Warning, ElementName=GameInfoRoot}"
+                         IsVisible="{Binding TitleCatalog.HasWarning, ElementName=GameInfoRoot}" />
+            </StackPanel>
+
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="No verified catalog entries target this title. Add a signed catalog to patches/catalog or keep using local patch files."
+                       IsVisible="{Binding TitleCatalog.IsEmpty, ElementName=GameInfoRoot}" />
+
+            <ItemsControl ItemsSource="{Binding TitleCatalog.Entries, ElementName=GameInfoRoot}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PatchCatalogEntryItem">
+                  <Border Background="{DynamicResource XgSurfaceAltBrush}"
+                          BorderBrush="{DynamicResource XgBorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="6"
+                          Padding="10"
+                          Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Name}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding EntryId}" Classes="mono" FontSize="10.5" />
+                          <TextBlock Text="{Binding VersionText}" Classes="hint" />
+                          <TextBlock Text="{Binding StatusText}" Classes="hint" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding AuthorText}" Classes="hint" />
+                          <TextBlock Text="{Binding LicenseText}" Classes="hint" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding CompatibilityNotes}"
+                                   Classes="body"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasCompatibilityNotes}" />
+                        <TextBlock Text="{Binding RecommendedSettingsText}"
+                                   Classes="hint"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasRecommendedSettings}" />
+                        <TextBlock Text="{Binding PatchesText}"
+                                   Classes="hint"
+                                   TextWrapping="Wrap" />
+                        <Border IsVisible="{Binding HasConflicts}"
+                                Background="{DynamicResource XgSurfaceBrush}"
+                                BorderBrush="{DynamicResource XgWarningBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="8">
+                          <TextBlock Text="{Binding ConflictText}"
+                                     Classes="hint"
+                                     TextWrapping="Wrap"
+                                     Foreground="{DynamicResource XgWarningBrush}" />
+                        </Border>
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1"
+                                    IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                    OnContent=""
+                                    OffContent=""
+                                    VerticalAlignment="Top"
+                                    ToolTip.Tip="Enable verified catalog patches and recommended settings for this title, or undo them" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="ghost"
+                      Content="Refresh catalog"
+                      Command="{Binding TitleCatalog.RefreshCommand, ElementName=GameInfoRoot}"
+                      ToolTip.Tip="Re-verify the signed catalog and refresh this title's entries" />
+              <Button Classes="ghost"
+                      Content="Open catalog folder"
+                      Command="{Binding TitleCatalog.OpenFolderCommand, ElementName=GameInfoRoot}"
+                      ToolTip.Tip="Show the signed patch catalog folder" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
         <Border Classes="card" IsVisible="{Binding HasTitleCache, ElementName=GameInfoRoot}">
           <StackPanel Spacing="10">
             <StackPanel Spacing="3">

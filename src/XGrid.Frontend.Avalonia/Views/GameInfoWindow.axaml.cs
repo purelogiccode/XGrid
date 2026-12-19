@@ -30,6 +30,12 @@ public partial class GameInfoWindow : Window
         ArgumentNullException.ThrowIfNull(shell);
         DataContext = item;
         Title = "Game information - " + item.Title;
+        TitleCatalog = new TitlePatchCatalogViewModel(
+            item.Game.TitleId,
+            item.Game.XbeVersion,
+            shell.PatchCatalog,
+            shell);
+        HasTitleCatalog = true;
         TitleCache = new TitleShaderCacheViewModel(
             item.Game.TitleId,
             item.Path,
@@ -49,6 +55,12 @@ public partial class GameInfoWindow : Window
 
     /// <summary>Gets a value indicating whether the shader-cache panel is available.</summary>
     public bool HasTitleCache { get; }
+
+    /// <summary>Gets the per-title signed patch catalog panel, or null when created by the XAML loader.</summary>
+    public TitlePatchCatalogViewModel? TitleCatalog { get; }
+
+    /// <summary>Gets a value indicating whether the patch catalog panel is available.</summary>
+    public bool HasTitleCatalog { get; }
 
     private void OnClose(object? sender, RoutedEventArgs e)
     {

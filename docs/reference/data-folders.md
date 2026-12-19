@@ -51,6 +51,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     images/
   chihiro-cache/                prepared Chihiro GD-ROM FATX images
   patches/                      user-supplied per-title JSON patches
+    catalog/                    optional signed patch catalog (manifest + patches)
   screenshots/                  F8 captures
   recordings/                   F9 videos and input recordings
   xemu/
@@ -61,6 +62,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     xgrid-slots.json             per-title save-state sidecar
     xgrid-slots.corrupt.json     preserved unreadable slot sidecar
     xgrid-patches.json           per-patch enable toggles
+    xgrid-patch-catalog.json     enabled catalog entries and undo records
     save-state-previews/         bounded save-state preview PNGs
     xgrid-crash.json             crash marker and consecutive-exit count
     audio.wav                   WAV capture, when selected
@@ -84,6 +86,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `covers/xgrid-custom/` | Only if you do not need imported covers | Managed `Set cover…` files; **Remove custom cover** deletes them safely. |
 | `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
 | `patches/` | Only if you do not need the patches | User-supplied JSON files; toggles live in `xemu/xgrid-patches.json`. See [Per-title patches](../guides/patches.md). |
+| `patches/catalog/` | Only if you do not need the signed catalog | Optional offline `catalog.json`, `catalog.json.sig` and verified patch files. Never downloaded automatically; tampered or unsigned entries are refused. |
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
 | `recordings/` | Only if you do not need the videos or input files | MP4 recordings; MJPEG AVI without x264. Input recordings use `.xgin`; TAS studio timeline markers and the bound snapshot name are stored beside them in `.xgin.tas.json`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
@@ -93,6 +96,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/xgrid-slots.json` | No, unless you accept losing labels, previews and load validation | Records each managed quick slot's title, title id, store fingerprint, core build, time, size, preview and label. |
 | `xemu/xgrid-slots.corrupt.json` | Yes | Preserved copy of an unreadable slot sidecar; delete it after copying any data you need. |
 | `xemu/xgrid-patches.json` | No, unless you want the patch file defaults | Per-file enable toggles for the patch manager. |
+| `xemu/xgrid-patch-catalog.json` | No, unless you accept forgetting enabled catalog entries | Records enabled signed catalog entries, the previous per-title override needed to undo each one, and the verified patch list. |
 | `xemu/save-state-previews/` | Yes | Recreated on the next save; at most 64 files and 64 MiB. |
 | `xemu/xgrid-crash.json` | Yes, resets safe-mode tracking | Records an in-progress launch and the consecutive-crash count. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |

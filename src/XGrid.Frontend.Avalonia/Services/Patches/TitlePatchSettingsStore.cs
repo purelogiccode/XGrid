@@ -60,7 +60,7 @@ internal sealed class TitlePatchSettingsStore
     public bool IsEnabled(TitlePatch patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
-        return IsEnabled(patch.FileName) ?? patch.Enabled;
+        return IsEnabled(patch.EffectiveSettingsKey) ?? patch.Enabled;
     }
 
     /// <summary>Saves an enable override for one patch file.</summary>

@@ -131,6 +131,7 @@ Exit codes are:
   covers-cache/          online catalog and downloaded covers (safe to delete)
   chihiro-cache/         prepared Chihiro GD-ROM FATX images (safe to delete)
   patches/               user-supplied per-title JSON patches
+    catalog/             optional signed patch catalog (manifest + verified patches)
   xemu/
     xemu.toml            generated core configuration
     xgrid.log             core log
@@ -138,6 +139,7 @@ Exit codes are:
     xgrid-slots.json     per-title save-state sidecar: title, store, preview and label
     xgrid-slots.corrupt.json  preserved copy when the slot sidecar cannot be read
     xgrid-patches.json   per-patch enable toggles
+    xgrid-patch-catalog.json  enabled catalog entries and undo records
     xgrid-crash.json     crash marker and consecutive-exit count
     audio.wav            WAV capture, when selected
     save-state-previews/ bounded PNG previews copied from core screenshots
@@ -179,7 +181,7 @@ The shell writes indented JSON. The main fields are:
 | `ResumeStateOnStart` | Restore the automatic session snapshot when Power On / Off starts the dashboard. A successful restore deletes both session generations. |
 | `AutoSaveStateOnPause` | Write the automatic session snapshot when the console pauses. |
 | `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
-| `ApplyPatches` | Apply enabled, conflict-free user-supplied JSON patch files from `patches/` after a game starts. Per-file toggles live in `xemu/xgrid-patches.json`; the Patches page's Apply now still works when this is off. |
+| `ApplyPatches` | Apply enabled, conflict-free user-supplied and verified signed-catalog patches after a game starts. Per-file toggles live in `xemu/xgrid-patches.json`; the Patches page's Apply now still works when this is off. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
 | `Recording` | recording frame rate and video quality. |

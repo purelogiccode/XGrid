@@ -4,8 +4,10 @@ Per-title patches are optional JSON files that write a few bytes into the
 emulated Xbox's RAM when a matching game starts. They are useful for community
 widescreen, frame-rate, letterbox and debug-menu fixes.
 
-XGrid does not ship or download game patches. You supply the file, the address
-and the bytes.
+XGrid does not bundle or download game patches. You supply the file, the
+address and the bytes. An optional signed catalog in `patches/catalog/` can
+expose verified community patches and recommended settings on a game's
+information panel; local patch files remain first-class.
 
 ## Folder
 
@@ -68,6 +70,41 @@ The manager detects duplicate names, identical write sets and overlapping ranges
 that write different bytes. A conflict is explained and every involved file is
 skipped until you disable one; XGrid never chooses a winner. Identical bytes in
 an overlapping range are allowed.
+
+## Signed catalog
+
+A game's information panel has a **Signed patch catalog** section. It is
+optional and offline-safe: without `patches/catalog/catalog.json` it shows no
+entries and local patches continue to work.
+
+```text
+<data>/patches/catalog/
+  catalog.json
+  catalog.json.sig
+  patches/
+    halo-widescreen.json
+```
+
+- `catalog.json` is schema version `1` with `catalogVersion`, optional
+  `publishedUtc`, and `entries`. Each entry has `id`, `titleId`, optional
+  `version`, `title`, `author`, `license`, optional `compatibilityNotes`,
+  optional `recommendedSettings` (the `settings.json` per-title override
+  shape), and optional `patches`.
+- `catalog.json.sig` is the base64 ECDSA P-256/SHA-256 detached signature of
+  the exact manifest bytes against the embedded release key.
+- Each `patches` item has a relative `file` path inside the catalog folder,
+  its `sha256`, and a base64 detached signature of the exact patch file bytes.
+- A bad or missing manifest signature rejects the catalog; a tampered or
+  unsigned patch rejects its entry; unsafe relative paths are refused. Nothing
+  rejected is applied silently.
+- Enabling an entry is explicit from the title page. Recommended settings fill
+  only fields not already set in that title's override; verified patches join
+  the existing patch manager with a `Signed catalog` label and normal conflict
+  detection. Enabling does not write into a running game.
+- The applied record (`xemu/xgrid-patch-catalog.json`) stores the previous
+  override and patch list; disabling the entry restores the previous override
+  and removes its patches. If the signed catalog changes, a previously enabled
+  entry is skipped until reviewed and enabled again.
 
 ## Matching
 

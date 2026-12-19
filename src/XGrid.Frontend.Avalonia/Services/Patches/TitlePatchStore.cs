@@ -21,7 +21,7 @@ internal static class TitlePatchStore
     private const int MaxPatchBytes = 4 * 1024 * 1024;
 
     /// <summary>Largest JSON file the loader will read.</summary>
-    private const long MaxDocumentBytes = 2 * 1024 * 1024;
+    internal const long MaxDocumentBytes = 2 * 1024 * 1024;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -78,88 +78,22 @@ internal static class TitlePatchStore
                 }
 
                 string json = File.ReadAllText(path);
-                PatchDocument? document = JsonSerializer.Deserialize<PatchDocument>(json, JsonOptions);
-                if (document is null)
+                if (TryParseText(
+                        path,
+                        json,
+                        fileName,
+                        string.Empty,
+                        string.Empty,
+                        out TitlePatch? patch,
+                        out string parseError)
+                    && patch is not null)
                 {
-                    errors.Add(fileName + ": the patch file is empty.");
-                    continue;
+                    patches.Add(patch);
                 }
-
-                if (!TryParseTitleId(document.TitleId, out uint titleId))
+                else
                 {
-                    errors.Add(fileName + ": titleId must be an 8-digit XBE title id.");
-                    continue;
+                    errors.Add(fileName + ": " + parseError);
                 }
-
-                if (!TryParseVersion(document.Version, out uint? version, out string versionError))
-                {
-                    errors.Add(fileName + ": " + versionError);
-                    continue;
-                }
-
-                if (document.Writes is null || document.Writes.Count == 0)
-                {
-                    errors.Add(fileName + ": writes must contain at least one entry.");
-                    continue;
-                }
-
-                var writes = new List<TitlePatchWrite>(document.Writes.Count);
-                int totalBytes = 0;
-                bool valid = true;
-                for (int index = 0; index < document.Writes.Count; index++)
-                {
-                    PatchWriteDocument? entry = document.Writes[index];
-                    if (entry is null
-                        || !TryParseAddress(entry.Address, out uint address)
-                        || !TryParseBytes(entry.Bytes, out byte[] bytes))
-                    {
-                        errors.Add(fileName + $": write {index + 1} needs a hexadecimal address and bytes.");
-                        valid = false;
-                        break;
-                    }
-
-                    if (bytes.Length > MaxWriteBytes)
-                    {
-                        errors.Add(fileName + $": write {index + 1} is larger than 1 MiB.");
-                        valid = false;
-                        break;
-                    }
-
-                    totalBytes += bytes.Length;
-                    if (totalBytes > MaxPatchBytes)
-                    {
-                        errors.Add(fileName + ": the patch writes more than 4 MiB in total.");
-                        valid = false;
-                        break;
-                    }
-
-                    writes.Add(new TitlePatchWrite { Address = address, Bytes = bytes });
-                }
-
-                if (!valid)
-                {
-                    continue;
-                }
-
-                patches.Add(new TitlePatch
-                {
-                    FilePath = path,
-                    Name = string.IsNullOrWhiteSpace(document.Name)
-                        ? Path.GetFileNameWithoutExtension(path)
-                        : document.Name.Trim(),
-                    TitleId = titleId,
-                    Version = version,
-                    Author = CleanText(document.Author),
-                    Description = CleanText(document.Description),
-                    Notes = CleanText(document.Notes),
-                    Enabled = document.Enabled ?? true,
-                    Order = document.Order ?? 0,
-                    Writes = writes,
-                });
-            }
-            catch (JsonException exception)
-            {
-                errors.Add(fileName + ": invalid JSON: " + exception.Message);
             }
             catch (Exception exception) when (exception is IOException
                                                   or UnauthorizedAccessException
@@ -173,12 +107,115 @@ internal static class TitlePatchStore
         return new TitlePatchLoadResult { Patches = patches, Errors = errors };
     }
 
+    /// <summary>Parses one verified patch document without reading or writing files.</summary>
+    /// <param name="filePath">Source path stored on the patch.</param>
+    /// <param name="json">Patch JSON text.</param>
+    /// <param name="settingsKey">Toggle key for the patch.</param>
+    /// <param name="catalogEntryKey">Owning catalog entry key, or empty for a user patch.</param>
+    /// <param name="catalogEntryId">Owning catalog entry id, or empty for a user patch.</param>
+    /// <param name="patch">Receives the parsed patch.</param>
+    /// <param name="error">Receives the failure reason.</param>
+    /// <returns>True when the document is a valid patch.</returns>
+    internal static bool TryParseText(
+        string filePath,
+        string json,
+        string settingsKey,
+        string catalogEntryKey,
+        string catalogEntryId,
+        out TitlePatch? patch,
+        out string error)
+    {
+        patch = null;
+        error = string.Empty;
+        try
+        {
+            PatchDocument? document = JsonSerializer.Deserialize<PatchDocument>(json, JsonOptions);
+            if (document is null)
+            {
+                error = "the patch file is empty.";
+                return false;
+            }
+
+            if (!TryParseTitleId(document.TitleId, out uint titleId))
+            {
+                error = "titleId must be an 8-digit XBE title id.";
+                return false;
+            }
+
+            if (!TryParseVersion(document.Version, out uint? version, out string versionError))
+            {
+                error = versionError;
+                return false;
+            }
+
+            if (document.Writes is null || document.Writes.Count == 0)
+            {
+                error = "writes must contain at least one entry.";
+                return false;
+            }
+
+            var writes = new List<TitlePatchWrite>(document.Writes.Count);
+            int totalBytes = 0;
+            for (int index = 0; index < document.Writes.Count; index++)
+            {
+                PatchWriteDocument? entry = document.Writes[index];
+                if (entry is null
+                    || !TryParseAddress(entry.Address, out uint address)
+                    || !TryParseBytes(entry.Bytes, out byte[] bytes))
+                {
+                    error = $"write {index + 1} needs a hexadecimal address and bytes.";
+                    return false;
+                }
+
+                if (bytes.Length > MaxWriteBytes)
+                {
+                    error = $"write {index + 1} is larger than 1 MiB.";
+                    return false;
+                }
+
+                totalBytes += bytes.Length;
+                if (totalBytes > MaxPatchBytes)
+                {
+                    error = "the patch writes more than 4 MiB in total.";
+                    return false;
+                }
+
+                writes.Add(new TitlePatchWrite { Address = address, Bytes = bytes });
+            }
+
+            patch = new TitlePatch
+            {
+                FilePath = filePath,
+                SettingsKey = settingsKey,
+                CatalogEntryKey = catalogEntryKey,
+                CatalogEntryId = catalogEntryId,
+                Name = string.IsNullOrWhiteSpace(document.Name)
+                    ? Path.GetFileNameWithoutExtension(filePath)
+                    : document.Name.Trim(),
+                TitleId = titleId,
+                Version = version,
+                Author = CleanText(document.Author),
+                Description = CleanText(document.Description),
+                Notes = CleanText(document.Notes),
+                Enabled = document.Enabled ?? true,
+                Order = document.Order ?? 0,
+                Writes = writes,
+            };
+            return true;
+        }
+        catch (JsonException exception)
+        {
+            error = "invalid JSON: " + exception.Message;
+            return false;
+        }
+    }
+
     private static string CleanText(string? text)
     {
         return string.IsNullOrWhiteSpace(text) ? string.Empty : text.Trim();
     }
 
-    private static bool TryParseTitleId(string? text, out uint titleId)
+    internal static bool TryParseTitleId(string? text, out uint titleId)
     {
         titleId = 0;
         if (string.IsNullOrWhiteSpace(text))
@@ -198,7 +235,7 @@ internal static class TitlePatchStore
                && titleId != 0;
     }
 
-    private static bool TryParseVersion(string? text, out uint? version, out string error)
+    internal static bool TryParseVersion(string? text, out uint? version, out string error)
     {
         version = null;
         error = string.Empty;

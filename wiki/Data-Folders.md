@@ -36,6 +36,7 @@ folder or the application folder, so an update never replaces them.
   covers-cache/
   chihiro-cache/
   patches/
+    catalog/
   screenshots/
   recordings/
   xemu/
@@ -46,6 +47,7 @@ folder or the application folder, so an update never replaces them.
     xgrid-slots.json
     xgrid-slots.corrupt.json
     xgrid-patches.json
+    xgrid-patch-catalog.json
     save-state-previews/
     xgrid-crash.json
     audio.wav
@@ -64,14 +66,18 @@ used for the library badge. Imported covers live in `covers/xgrid-custom/`.
 `settings.json.newer` is kept when settings use a newer schema than this build.
 `screenshots/` holds F8 captures and `recordings/` holds F9 videos and `.xgin`
 input recordings. `patches/` holds optional
-user-supplied per-title JSON patch files. `xgrid-control.port` is a transient
+user-supplied per-title JSON patch files; `patches/catalog/` holds an optional
+signed offline catalog (`catalog.json`, `catalog.json.sig` and verified
+patch files). `xgrid-control.port` is a transient
 file that tells the shell which loopback port the core is using; it is removed
 on a clean stop. `xgrid-session.json` records the current automatic
 session generation and its compatibility, so keep it so Quick Resume restores
 the correct generation and checks the core build, title and HDD.
 `xgrid-slots.json` records per-title save-state labels, store identity and
 previews; `save-state-previews/` is bounded to 64 files and 64 MiB.
-`xgrid-patches.json` stores per-file patch toggles. `covers-cache/`,
+`xgrid-patches.json` stores per-file patch toggles and
+`xgrid-patch-catalog.json` records enabled signed-catalog entries plus the
+previous per-title overrides needed to undo them. `covers-cache/`,
 `chihiro-cache/`, `shader-cache/` and `xemu.toml` are safe to delete and are
 rebuilt. `renderer-state.json` records the last Vulkan launch result; AUTO stays
 on OpenGL after a failure until Vulkan is selected explicitly or the file is

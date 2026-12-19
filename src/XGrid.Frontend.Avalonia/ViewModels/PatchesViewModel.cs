@@ -67,6 +67,14 @@ public sealed class PatchItem : ObservableObject
     /// <summary>Gets the bare file name.</summary>
     public string FileName => _patch.FileName;
 
+    /// <summary>Gets a value indicating whether the patch came from a signed catalog.</summary>
+    public bool IsCatalogPatch => _patch.IsCatalogPatch;
+
+    /// <summary>Gets the signed catalog source label, or an empty string.</summary>
+    public string SourceText => _patch.IsCatalogPatch
+        ? "Signed catalog: " + _patch.CatalogEntryId
+        : string.Empty;
+
     /// <summary>Gets the version text.</summary>
     public string VersionText => _patch.Version is { } version
         ? $"version {version >> 24}.{(version >> 16) & 0xFF}.{(version >> 8) & 0xFF}.{version & 0xFF}"

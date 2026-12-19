@@ -1250,6 +1250,14 @@
     "ui.tas_type_a_frame_number_to_move_the_timeline_cursor": "Type a frame number to move the timeline cursor",
     "ui.tas_use_the_cursor_frame_as_the_selection_end": "Use the cursor frame as the selection end",
     "ui.tas_use_the_cursor_frame_as_the_selection_start": "Use the cursor frame as the selection start",
-    "ui.tas_verify_deterministic_replay": "Verify deterministic replay"
+    "ui.tas_verify_deterministic_replay": "Verify deterministic replay",
+    "ui.signed_patch_catalog": "Signed patch catalog",
+    "ui.optional_signed_catalog_entries_can_recommend_renderer_resolution_scale_an": "Optional signed catalog entries can recommend renderer, resolution scale and other per-title settings and supply verified patch files. User-supplied patches in patches/ remain first-class. Existing per-title values win over recommendations; enabling an entry never applies automatically to a running game.",
+    "ui.no_verified_catalog_entries_target_this_title_add_a_signed_catalog_to_pa": "No verified catalog entries target this title. Add a signed catalog to patches/catalog or keep using local patch files.",
+    "ui.refresh_catalog": "Refresh catalog",
+    "ui.re_verify_the_signed_catalog_and_refresh_this_title_s_entries": "Re-verify the signed catalog and refresh this title's entries",
+    "ui.open_catalog_folder": "Open catalog folder",
+    "ui.show_the_signed_patch_catalog_folder": "Show the signed patch catalog folder",
+    "ui.enable_verified_catalog_patches_and_recommended_settings_for_this_title": "Enable verified catalog patches and recommended settings for this title, or undo them"
   }
 }

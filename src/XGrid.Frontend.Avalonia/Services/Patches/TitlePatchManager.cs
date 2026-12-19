@@ -46,14 +46,26 @@ internal sealed class TitlePatchManager
 {
     private readonly string _directory;
     private readonly TitlePatchSettingsStore _settings;
+    private readonly PatchCatalogManager _catalog;
 
     /// <summary>Creates a manager for a shell data folder.</summary>
     /// <param name="dataDirectory">Shell data folder.</param>
     public TitlePatchManager(string dataDirectory)
+        : this(dataDirectory, null)
+    {
+    }
+
+    /// <summary>Creates a manager with an explicit catalog verification key.</summary>
+    /// <param name="dataDirectory">Shell data folder.</param>
+    /// <param name="catalogPublicKeyPem">Catalog public key, or null for the embedded release key.</param>
+    internal TitlePatchManager(string dataDirectory, string? catalogPublicKeyPem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         _directory = TitlePatchStore.Directory(dataDirectory);
         _settings = new TitlePatchSettingsStore(dataDirectory);
+        _catalog = catalogPublicKeyPem is null
+            ? new PatchCatalogManager(dataDirectory)
+            : new PatchCatalogManager(dataDirectory, catalogPublicKeyPem);
     }
 
     /// <summary>Gets the folder that holds the patch files.</summary>
@@ -65,15 +77,21 @@ internal sealed class TitlePatchManager
     public IReadOnlyList<TitlePatch> LoadAll(out IReadOnlyList<string> errors)
     {
         TitlePatchLoadResult result = TitlePatchStore.Load(_directory);
-        errors = result.Errors;
+        var allPatches = new List<TitlePatch>(result.Patches);
+        var allErrors = new List<string>(result.Errors);
+
+        IReadOnlyList<TitlePatch> catalogPatches = _catalog.LoadEnabledPatches(out IReadOnlyList<string> catalogErrors);
+        allPatches.AddRange(catalogPatches);
+        allErrors.AddRange(catalogErrors);
+        errors = allErrors;
 
         // The page reflects the effective launch set: a disabled side of a
         // conflict must not keep the enabled side marked as blocked.
-        IReadOnlyList<TitlePatch> enabled = result.Patches
+        IReadOnlyList<TitlePatch> enabled = allPatches
             .Where(IsEnabled)
             .ToArray();
         _ = TitlePatchConflictAnalyzer.Analyze(enabled);
-        return result.Patches;
+        return allPatches;
     }
 
     /// <summary>Gets the patches that match one title and version.</summary>
@@ -109,7 +127,7 @@ internal sealed class TitlePatchManager
     public bool SetEnabled(TitlePatch patch, bool enabled, out string problem)
     {
         ArgumentNullException.ThrowIfNull(patch);
-        return _settings.SetEnabled(patch.FileName, enabled, out problem);
+        return _settings.SetEnabled(patch.EffectiveSettingsKey, enabled, out problem);
     }
 
     /// <summary>

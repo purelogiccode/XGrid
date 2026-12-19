@@ -197,9 +197,12 @@ trigger threshold, inversion and stick swap for that title. An override the
 selected core cannot honour falls back to inherit.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
-`patches` folder, matched by XBE title ID and optional certificate version. See
-[Per-title patches](Patches). Guest memory is reached through the core control
-channel.
+`patches` folder, matched by XBE title ID and optional certificate version. An
+optional signed catalog in `patches/catalog/` adds verified patches and
+recommended settings on the game information panel; enabling there merges the
+recommended override and records undo state in `xemu/xgrid-patch-catalog.json`.
+See [Per-title patches](Patches). Guest memory is reached through the core
+control channel.
 
 ## Library
 

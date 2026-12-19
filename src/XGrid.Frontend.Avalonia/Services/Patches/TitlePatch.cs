@@ -31,8 +31,23 @@ internal sealed class TitlePatch
     /// <summary>Gets the source file path.</summary>
     public required string FilePath { get; init; }
 
-    /// <summary>Gets the bare file name used as the persistence key.</summary>
+    /// <summary>Gets the bare file name shown by the patch manager.</summary>
     public string FileName => System.IO.Path.GetFileName(FilePath);
+
+    /// <summary>Gets the persistence key used by the enable-toggle sidecar.</summary>
+    public string SettingsKey { get; init; } = string.Empty;
+
+    /// <summary>Gets the verified catalog entry key when this patch came from a catalog, or empty.</summary>
+    public string CatalogEntryKey { get; init; } = string.Empty;
+
+    /// <summary>Gets the verified catalog entry id when this patch came from a catalog, or empty.</summary>
+    public string CatalogEntryId { get; init; } = string.Empty;
+
+    /// <summary>Gets the key used to persist this patch's toggle.</summary>
+    public string EffectiveSettingsKey => string.IsNullOrWhiteSpace(SettingsKey) ? FileName : SettingsKey;
+
+    /// <summary>Gets a value indicating whether the patch came from a verified signed catalog.</summary>
+    public bool IsCatalogPatch => CatalogEntryKey.Length > 0;
 
     /// <summary>Gets the display name.</summary>
     public required string Name { get; init; }
@@ -79,6 +94,37 @@ internal sealed class TitlePatch
     public bool Matches(uint titleId, uint version)
     {
         return TitleId == titleId && (Version is null || Version == version);
+    }
+
+    /// <summary>
+    /// Returns a fresh copy tagged as coming from a verified catalog entry so
+    /// conflict analysis never mutates the loaded catalog document.
+    /// </summary>
+    /// <param name="settingsKey">Namespaced toggle key for the catalog patch.</param>
+    /// <param name="catalogEntryKey">Catalog entry key that owns the patch.</param>
+    /// <param name="catalogEntryId">Catalog entry display id.</param>
+    /// <returns>A copy of this patch with catalog provenance.</returns>
+    internal TitlePatch WithCatalogSource(
+        string settingsKey,
+        string catalogEntryKey,
+        string catalogEntryId)
+    {
+        return new TitlePatch
+        {
+            FilePath = FilePath,
+            SettingsKey = settingsKey,
+            CatalogEntryKey = catalogEntryKey,
+            CatalogEntryId = catalogEntryId,
+            Name = Name,
+            TitleId = TitleId,
+            Version = Version,
+            Author = Author,
+            Description = Description,
+            Notes = Notes,
+            Enabled = true,
+            Order = Order,
+            Writes = Writes,
+        };
     }
 
     /// <summary>Applies every write through the core's guest-memory command.</summary>

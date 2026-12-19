@@ -288,6 +288,10 @@ Per-title patches:
 - Per-file toggles live in `xemu/xgrid-patches.json`; **Apply now** on the
   Patches page still runs enabled files when the launch switch is off.
 - Patches work through the control channel.
+- An optional signed patch catalog in `patches/catalog/` adds verified catalog
+  patches and recommended settings to the game information panel; enabling or
+  disabling an entry there saves or restores that title's override and records
+  the change in `xemu/xgrid-patch-catalog.json`.
 
 ## Library
 

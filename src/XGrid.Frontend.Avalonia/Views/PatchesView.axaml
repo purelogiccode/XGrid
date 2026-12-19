@@ -134,6 +134,9 @@
                         <TextBlock Text="{Binding VersionText}" Classes="hint" />
                         <TextBlock Text="{Binding WriteCountText}" Classes="hint" />
                         <TextBlock Text="{Binding OrderText}" Classes="hint" />
+                        <TextBlock Text="{Binding SourceText}"
+                                   Classes="hint"
+                                   IsVisible="{Binding IsCatalogPatch}" />
                       </StackPanel>
                       <TextBlock Text="{Binding AuthorText}"
                                  Classes="hint"
