@@ -94,6 +94,12 @@ static void record_clear_error(void)
     record_error[0] = '\0';
 }
 
+static XGridMp4Codec record_mp4_codec(XGridVideoCodec codec)
+{
+    return codec == XGRID_VIDEO_CODEC_AV1 ? XGRID_MP4_CODEC_AV1
+                                          : XGRID_MP4_CODEC_H264;
+}
+
 static void record_set_error(const char *format, ...) G_GNUC_PRINTF(1, 2);
 
 static void record_set_error(const char *format, ...)
@@ -440,8 +446,9 @@ static bool record_open_live_writer_locked(void)
     record_encoder_sync_extradata_locked();
 
     live.writer = xgrid_mp4_writer_open(
-        live.path, live.width, live.height, live.fps, encoder->info.codec,
-        extradata, extradata_size, error, sizeof(error));
+        live.path, live.width, live.height, live.fps,
+        record_mp4_codec(encoder->info.codec), extradata, extradata_size,
+        error, sizeof(error));
     if (live.writer == NULL) {
         record_set_error(
             "%s", error[0] != '\0' ? error : "could not open the MP4 file");
@@ -1448,9 +1455,9 @@ bool xgrid_replay_save(const char *path)
     }
 
     ok = xgrid_mp4_write_file(path, replay.width, replay.height, replay.fps,
-                              replay.codec, replay.avcc, replay.avcc_size,
-                              samples, sample_count, audio, audio_frames, error,
-                              sizeof(error));
+                              record_mp4_codec(replay.codec), replay.avcc,
+                              replay.avcc_size, samples, sample_count, audio,
+                              audio_frames, error, sizeof(error));
     if (!ok) {
         record_set_error(
             "%s", error[0] != '\0' ? error : "could not write the replay MP4");

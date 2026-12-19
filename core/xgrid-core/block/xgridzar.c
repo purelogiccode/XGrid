@@ -41,6 +41,8 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
         return ret;
     }
 
+    GRAPH_RDLOCK_GUARD_MAINLOOP();
+
     filename = bs->file->bs->filename;
     s->image = xgrid_zar_image_open(filename, errp);
     if (s->image == NULL) {

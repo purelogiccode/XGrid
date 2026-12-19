@@ -88,6 +88,8 @@ static int xgridchd_open(BlockDriverState *bs, QDict *options, int flags,
         return ret;
     }
 
+    GRAPH_RDLOCK_GUARD_MAINLOOP();
+
     filename = bs->file->bs->filename;
     err = chd_open(filename, CHD_OPEN_READ, NULL, &s->chd);
     if (err != CHDERR_NONE) {

@@ -79,6 +79,8 @@ static int xgridcci_open(BlockDriverState *bs, QDict *options, int flags,
         return ret;
     }
 
+    GRAPH_RDLOCK_GUARD_MAINLOOP();
+
     filename = bs->file->bs->filename;
     ret = cci_open_file(&s->volume, filename);
     if (ret != CCI_OK) {

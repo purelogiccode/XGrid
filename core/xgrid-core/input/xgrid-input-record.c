@@ -85,7 +85,6 @@ static int64_t g_record_base_ns;
 static uint64_t g_record_last_offset;
 static uint64_t g_record_entries;
 static uint64_t g_record_start_frame;
-static uint32_t g_record_title_id;
 static uint8_t g_record_pads[XGRID_INPUT_RECORD_PADS]
                             [XGRID_INPUT_RECORD_PAD_BYTES];
 
@@ -310,7 +309,6 @@ static bool input_record_begin_locked(const char *path, uint32_t title_id,
 
     g_record_file = file;
     g_record_active = true;
-    g_record_title_id = title_id;
     g_record_start_frame = start_frame;
     g_record_base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
     g_record_last_offset = 0;

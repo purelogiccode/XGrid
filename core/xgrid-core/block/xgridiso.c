@@ -47,6 +47,8 @@ static int xgridiso_open(BlockDriverState *bs, QDict *options, int flags,
         return ret;
     }
 
+    GRAPH_RDLOCK_GUARD_MAINLOOP();
+
     length = bdrv_getlength(bs->file->bs);
     if (length < 0) {
         error_setg_errno(errp, -length, "xgridiso: cannot size the image");

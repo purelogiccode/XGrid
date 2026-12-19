@@ -471,7 +471,7 @@ XGridVideoEncoder *xgrid_videotoolbox_encoder_open(int width, int height,
         kCFBooleanTrue);
 
     status = VTCompressionSessionCreate(
-        kCFAllocatorDefault, width, height, kCMVideoCodecType_H264, NULL,
+        kCFAllocatorDefault, width, height, kCMVideoCodecType_H264,
         encoder_spec, NULL, NULL, vt_output_callback, vt, &vt->session);
     CFRelease(encoder_spec);
     encoder_spec = NULL;

@@ -1,0 +1,36 @@
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index 7c1ae275..3abc22d3 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -720,9 +720,11 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         } else {
+             overlay_fps_text(detail_text, sizeof(detail_text));
+         }
+-        snprintf(primary, sizeof(primary), "%s\n%s", speed_label, detail_text);
++        g_strlcpy(primary, speed_label, sizeof(primary));
++        g_strlcat(primary, "\n", sizeof(primary));
++        g_strlcat(primary, detail_text, sizeof(primary));
+     } else if (speed_notice) {
+-        snprintf(primary, sizeof(primary), "%s", speed_label);
++        g_strlcpy(primary, speed_label, sizeof(primary));
+     } else {
+         primary[0] = '\0';
+     }
+@@ -732,12 +734,14 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ 
+         overlay_input_text(input_text, sizeof(input_text));
+         if (primary[0] != '\0') {
+-            snprintf(text, sizeof(text), "%s\n%s", primary, input_text);
++            g_strlcpy(text, primary, sizeof(text));
++            g_strlcat(text, "\n", sizeof(text));
++            g_strlcat(text, input_text, sizeof(text));
+         } else {
+-            snprintf(text, sizeof(text), "%s", input_text);
++            g_strlcpy(text, input_text, sizeof(text));
+         }
+     } else {
+-        snprintf(text, sizeof(text), "%s", primary);
++        g_strlcpy(text, primary, sizeof(text));
+     }
+ 
+     int unscaled_width;
