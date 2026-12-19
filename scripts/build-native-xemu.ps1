@@ -168,7 +168,7 @@ Write-Host ("Native core build finished in {0:N1} s." -f $elapsed.TotalSeconds)
 $encoderDll = Get-ChildItem (Join-Path $tree 'dist/libx264-*.dll') -ErrorAction SilentlyContinue |
     Select-Object -First 1
 if ($encoderDll) {
-    Write-Host ("Recording encoder: x264 ({0})" -f $encoderDll.Name)
+    Write-Host ("Recording: x264 software fallback ({0}); NVENC, AMF, QSV and VideoToolbox are probed at run time" -f $encoderDll.Name)
 }
 else {
     Write-Warning 'x264 was not found; recording falls back to MJPEG AVI.'

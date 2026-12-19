@@ -50,6 +50,7 @@ tests = {
   'test-fifo': [],
   'test-xgrid-control-parse': [
     '../../xgrid-core/control/xgrid-control-parse.c',
+    '../../xgrid-core/record/xgrid-record-encoder-names.c',
   ],
   'test-xgrid-command': [
     '../../xgrid-core/command/xgrid-command.c',
@@ -329,6 +330,7 @@ record_avi = executable(
   'test-xgrid-record-avi',
   record_test + files(
     '../../xgrid-core/record/xgrid-record-avi.c',
+    '../../xgrid-core/record/xgrid-record-encoder-names.c',
     '../../xgrid-core/record/xgrid-record-queue.c',
     '../../xgrid-core/record/stb_image_write_impl.c',
   ),
@@ -344,14 +346,29 @@ test('test-xgrid-record-avi', record_avi,
 
 x264_test = dependency('x264', required: false)
 if x264_test.found()
+  record_mp4_deps = [qemuutil, libm, x264_test]
+  if host_machine.system() == 'darwin'
+    record_mp4_deps += dependency('appleframeworks', modules: [
+      'VideoToolbox', 'CoreMedia', 'CoreVideo', 'CoreFoundation',
+    ])
+  endif
   record_mp4 = executable(
     'test-xgrid-record-mp4',
     record_test + files(
       '../../xgrid-core/record/xgrid-mp4.c',
       '../../xgrid-core/record/xgrid-record-mp4.c',
+      '../../xgrid-core/record/xgrid-dynlib.c',
+      '../../xgrid-core/record/xgrid-record-encoder.c',
+      '../../xgrid-core/record/xgrid-record-encoder-names.c',
+      '../../xgrid-core/record/xgrid-record-x264.c',
+      '../../xgrid-core/record/xgrid-record-nvenc.c',
+      '../../xgrid-core/record/xgrid-record-amf.c',
+      '../../xgrid-core/record/xgrid-record-qsv.c',
+      '../../xgrid-core/record/xgrid-record-videotoolbox.c',
       '../../xgrid-core/record/xgrid-record-queue.c',
     ),
-    dependencies: [qemuutil, libm, x264_test],
+    c_args: ['-DXGRID_RECORD_TEST_MP4=1'],
+    dependencies: record_mp4_deps,
   )
   test('test-xgrid-record-mp4', record_mp4,
        args: ['--tap', '-k'],

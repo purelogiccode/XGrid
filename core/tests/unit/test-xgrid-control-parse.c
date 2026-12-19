@@ -7,6 +7,7 @@
 #include "qemu/osdep.h"
 
 #include "../../xgrid-core/control/xgrid-control-parse.h"
+#include "../../xgrid-core/record/xgrid-record-encoder.h"
 
 typedef struct TestCase {
     const char *line;
@@ -58,8 +59,14 @@ static const TestCase valid_cases[] = {
       XGRID_CONTROL_RESULT_STRING, false },
     { "MEDIA BROWSE aGVsbG8= 1 2", XGRID_CMD_MEDIA_BROWSE, 2, { 1, 2 },
       "hello", XGRID_CONTROL_RESULT_STRING, false },
-    { "RECORD START aGVsbG8= 60 80", XGRID_CMD_RECORD_START, 2, { 60, 80 },
-      "hello", XGRID_CONTROL_RESULT_PLAIN, false },
+    { "RECORD START aGVsbG8= 60 80", XGRID_CMD_RECORD_START, 3,
+      { 60, 80, XGRID_RECORD_ENCODER_AUTO }, "hello",
+      XGRID_CONTROL_RESULT_PLAIN, false },
+    { "RECORD START aGVsbG8= 60 80 nvenc", XGRID_CMD_RECORD_START, 3,
+      { 60, 80, XGRID_RECORD_ENCODER_NVENC }, "hello",
+      XGRID_CONTROL_RESULT_PLAIN, false },
+    { "RECORD ENCODER", XGRID_CMD_RECORD_ENCODER, 0, { 0 }, NULL,
+      XGRID_CONTROL_RESULT_STRING, false },
     { "INPUT RECORD START aGVsbG8=", XGRID_CMD_INPUT_RECORD_START, 0, { 0 },
       "hello", XGRID_CONTROL_RESULT_PLAIN, false },
     { "INPUT PLAY STOP", XGRID_CMD_INPUT_PLAY_STOP, 0, { 0 }, NULL,
@@ -120,6 +127,7 @@ static const char *invalid_cases[] = {
     "RECORD START aGVsbG8= 0 80",
     "RECORD START aGVsbG8= 60 101",
     "RECORD START aGVsbG8= 121 80",
+    "RECORD START aGVsbG8= 60 80 bogus",
     "MEMORY READ 0 0",
     "MEMORY READ 4294967296 1",
     "MEMORY HASH 0 0",

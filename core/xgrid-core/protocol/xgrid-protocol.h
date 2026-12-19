@@ -107,6 +107,8 @@ typedef enum XGridCommandId {
     XGRID_CMD_RECORD_ERROR = 73,
     /** Returns the container extension ("mp4" or "avi") in the result text. */
     XGRID_CMD_RECORD_EXTENSION = 74,
+    /** Returns the active encoder name ("x264", "nvenc", ...) or "none". */
+    XGRID_CMD_RECORD_ENCODER = 75,
     /** text: destination `.xgin` path. */
     XGRID_CMD_INPUT_RECORD_START = 80,
     /** Stops and finalizes input recording. */

@@ -139,13 +139,28 @@ system_ss.add(files('xmu/xgrid-xmu.c'))
 # encoder. The shared queue moves encoding and container writes to one worker
 # thread.
 system_ss.add(files('record/xgrid-record-queue.c'))
+# Encoder selection names are shared by the control parser even when x264 is
+# absent and recording falls back to MJPEG AVI.
+system_ss.add(files('record/xgrid-record-encoder-names.c'))
 x264 = dependency('x264', required: false)
 if x264.found()
   system_ss.add(files(
     'record/xgrid-mp4.c',
     'record/xgrid-record-mp4.c',
+    'record/xgrid-dynlib.c',
+    'record/xgrid-record-encoder.c',
+    'record/xgrid-record-x264.c',
+    'record/xgrid-record-nvenc.c',
+    'record/xgrid-record-amf.c',
+    'record/xgrid-record-qsv.c',
+    'record/xgrid-record-videotoolbox.c',
   ))
   system_ss.add(x264)
+  if host_machine.system() == 'darwin'
+    system_ss.add(dependency('appleframeworks', modules: [
+      'VideoToolbox', 'CoreMedia', 'CoreVideo', 'CoreFoundation',
+    ]))
+  endif
   message('XGrid recording: MP4 (x264 @ ' + x264.version() + ')')
 else
   stb_image_write_include = include_directories('thirdparty/stb_image_write')

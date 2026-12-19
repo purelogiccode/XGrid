@@ -263,7 +263,37 @@
       "upstream": "https://code.videolan.org/videolan/x264",
       "license": "GPL-2.0-or-later",
       "location": "core/xgrid-core/meson.build",
-      "notes": "Host libx264 is detected with pkg-config; the Windows release ships libx264-165.dll. Without x264 the core records MJPEG AVI instead of MP4."
+      "notes": "Host libx264 is detected with pkg-config; the Windows release ships libx264-165.dll. It is the software H.264 fallback for hardware encode and the MP4 recorder; without x264 the core records MJPEG AVI instead of MP4."
+    },
+    {
+      "id": "ffnvcodec",
+      "kind": "vendored",
+      "track": "none",
+      "version": "13.0",
+      "upstream": "https://github.com/FFmpeg/nv-codec-headers",
+      "license": "MIT",
+      "location": "core/xgrid-core/thirdparty/ffnvcodec",
+      "notes": "NVENC API 13.0 header (nvEncodeAPI.h) and MIT LICENSE used by the runtime-loaded NVENC H.264/AV1 backend; no NVIDIA runtime is linked or redistributed."
+    },
+    {
+      "id": "amf-headers",
+      "kind": "vendored",
+      "track": "none",
+      "version": "1.5.3",
+      "upstream": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF",
+      "license": "MIT",
+      "location": "core/xgrid-core/thirdparty/amf",
+      "notes": "AMF 1.5.3 core and component headers plus MIT LICENSE used by the runtime-loaded AMF H.264/AV1 backend; carries AMD's media-technology notice; no AMD runtime is linked or redistributed."
+    },
+    {
+      "id": "libvpl-headers",
+      "kind": "vendored",
+      "track": "none",
+      "version": "2.17",
+      "upstream": "https://github.com/intel/libvpl",
+      "license": "MIT",
+      "location": "core/xgrid-core/thirdparty/vpl",
+      "notes": "oneVPL 2.17 dispatcher and encoder headers plus MIT LICENSE used by the runtime-loaded QSV H.264/AV1 backend; no Intel runtime is linked or redistributed."
     },
     {
       "id": "libcci",

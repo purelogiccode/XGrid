@@ -17,6 +17,7 @@
 #include <stdint.h>
 
 #include "../display/xgrid-frame-capture.h"
+#include "xgrid-record-encoder.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,6 +37,17 @@ const char *xgrid_record_file_extension(void);
 
 /* Starts a live recording. The first frame fixes the dimensions. */
 bool xgrid_record_start(const char *path, int fps, int quality);
+
+/*
+ * Starts a live recording with an encoder preference. AUTO probes hardware
+ * encoders and falls back to x264; SOFTWARE forces x264; AV1 prefers hardware
+ * AV1 and falls back to x264.
+ */
+bool xgrid_record_start_with_encoder(const char *path, int fps, int quality,
+                                     XGridRecordEncoderPreference preference);
+
+/* Returns the active encoder name ("x264", "nvenc", ...), or "none". */
+const char *xgrid_record_encoder_name(void);
 
 /* Stops and finalizes the live recording, if any. */
 void xgrid_record_stop(void);

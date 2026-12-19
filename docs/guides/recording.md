@@ -1,13 +1,14 @@
 # Video recording
 
 XGrid records the emulated picture from inside the core. On a build with x264,
-the core encodes H.264 and writes a standard MP4 file; a build without x264
-falls back to MJPEG AVI 1.0. The shell only chooses the file name and settings;
-it never receives, copies or re-encodes the picture. The render thread submits
-the sample to a persistent GPU capture ring and returns without waiting for the
-readback or allocating a CPU frame; the encode worker waits for the ring slot,
-encodes the frame and writes the container. A full queue drops the newest frame
-and reports it in `STATS`.
+the core encodes H.264 or AV1 and writes a standard MP4 file, preferring a
+runtime-probed hardware encoder (NVENC, AMF, QSV or VideoToolbox) and falling
+back to x264; a build without x264 falls back to MJPEG AVI 1.0. The shell only
+chooses the file name and settings; it never receives, copies or re-encodes the
+picture. The render thread submits the sample to a persistent GPU capture ring
+and returns without waiting for the readback or allocating a CPU frame; the
+encode worker waits for the ring slot, encodes the frame and writes the
+container. A full queue drops the newest frame and reports it in `STATS`.
 
 Recording works through the control channel. The core always captures its own
 picture; the shell sends only the destination path and settings. There is no
@@ -59,13 +60,36 @@ Builds without x264 use `.avi` instead. Two files written in the same second get
 `-1`, `-2` and so on. The folder is documented in
 [Data folders](../reference/data-folders.md).
 
+## Hardware encoders
+
+The core probes hardware encoders at run time and loads only the host's vendor
+runtime (`nvEncodeAPI64.dll` and CUDA, `amfrt64.dll`/`libamfrt64.so.1`,
+`libvpl-2.dll`/`libvpl.so.2`, or the macOS VideoToolbox frameworks); no vendor
+runtime is bundled. If a backend is unavailable or cannot open the selected
+picture size, the core falls through to the next backend and finally to x264.
+
+| Preference | Selection |
+| --- | --- |
+| `auto` (default) | Probes NVENC, AMF, QSV and VideoToolbox for H.264, then x264. |
+| `hardware` | Same hardware probe; falls back to x264. |
+| `software` / `x264` | Forces the x264 software H.264 encoder. |
+| `nvenc`, `amf`, `qsv`, `videotoolbox` | Tries that vendor's H.264 backend, then x264. |
+| `av1` | Probes hardware AV1 (NVENC, AMF, QSV; VideoToolbox does not expose AV1 encoding), then x264 H.264. |
+
+The shell uses `auto`. Scripts and the control channel can pass the optional
+encoder token to `RECORD START <path> <fps> <quality> <encoder>` and query
+`RECORD ENCODER` for the active backend name (`h264_nvenc`, `av1_nvenc`,
+`h264_amf`, `h264_qsv`, `h264_videotoolbox`, `x264`, `mjpeg` or `none`).
+`RECORD START` accepts the preference names in the table case-insensitively.
+
 ## Format and limits
 
-- Container: MP4 (`ftyp`/`mdat`/`moov`) with one H.264 video track and one PCM
-  audio track when x264 is available.
-- Codec: H.264 High profile, 4:2:0, encoded by x264 in the core. The writer uses
-  64-bit chunk offsets, so MP4 files are not limited by the AVI 1.0 4 GiB
-  boundary.
+- Container: MP4 (`ftyp`/`mdat`/`moov`) with one H.264 or AV1 video track and
+  one PCM audio track when x264 is available.
+- Codec: H.264 High profile 4:2:0 (x264 or a hardware H.264 encoder) or AV1
+  Main profile 4:2:0 (hardware AV1). MP4 writes `avc1`/`avcC` or `av01`/`av1C`
+  sample entries. The writer uses 64-bit chunk offsets, so MP4 files are not
+  limited by the AVI 1.0 4 GiB boundary.
 - Fallback: builds without x264 write AVI 1.0 (`RIFF`/`AVI `) with one MJPEG
   video stream, one PCM audio stream and one `idx1` index. AVI 1.0 uses 32-bit
   sizes, so the writer stops cleanly at 4 GiB and leaves a playable file.
@@ -82,7 +106,8 @@ selected presentation filter, the colour adjustments and the overscan crop,
 with the core's own scaling. Integer scaling only changes the window
 presentation. Shell chrome such as the toolbar, log dock, notifications and
 dialogs is never included, and the core's presentation overlays are not sampled
-either.
+either. On an HDR host, captures read the SDR tone-mapped display image, so both
+hardware and software encoders receive SDR frames.
 
 ## Troubleshooting
 
@@ -91,6 +116,7 @@ either.
 | **Record** does nothing | Check the Activity log for a recorder error; the core must be running and the destination folder writable. |
 | The button is disabled | No console is running, or the core does not answer the record command. |
 | A recording stops by itself | The game changed resolution, the disk is full, or an AVI fallback build reached its 4 GiB limit. The Activity log names the reason. |
+| Requested hardware encoder is not used | The driver/runtime was unavailable or refused the picture size; the core fell back to x264. Query `RECORD ENCODER` to see the active backend. |
 | The file plays without sound | The guest may be muted or the title may be silent; the recorder captures the APU mix, not host volume. Check the core log and the game's audio settings. |
 
 ## Related pages

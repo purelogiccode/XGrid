@@ -148,6 +148,18 @@ const char *xgrid_record_file_extension(void)
     return "avi";
 }
 
+const char *xgrid_record_encoder_name(void)
+{
+    return "mjpeg";
+}
+
+bool xgrid_record_start_with_encoder(const char *path, int fps, int quality,
+                                     XGridRecordEncoderPreference preference)
+{
+    (void)preference;
+    return xgrid_record_start(path, fps, quality);
+}
+
 static int16_t *record_resample_audio(const int16_t *source,
                                       size_t source_frames,
                                       size_t target_frames)

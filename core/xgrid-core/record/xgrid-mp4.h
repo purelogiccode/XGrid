@@ -23,6 +23,12 @@ extern "C" {
 
 typedef struct XGridMp4Writer XGridMp4Writer;
 
+/** Video sample entry stored by the MP4 writer. */
+typedef enum XGridMp4Codec {
+    XGRID_MP4_CODEC_H264 = 0,
+    XGRID_MP4_CODEC_AV1 = 1,
+} XGridMp4Codec;
+
 typedef struct XGridMp4Sample {
     const uint8_t *data;
     size_t size;
@@ -43,9 +49,9 @@ typedef struct XGridMp4Sample {
  * @return The writer, or NULL on failure.
  */
 XGridMp4Writer *xgrid_mp4_writer_open(const char *path, int width, int height,
-                                      int fps, const uint8_t *avcc,
-                                      size_t avcc_size, char *error,
-                                      size_t error_size);
+                                      int fps, XGridMp4Codec codec,
+                                      const uint8_t *avcc, size_t avcc_size,
+                                      char *error, size_t error_size);
 
 /**
  * Appends one encoded AVCC sample to a live writer.
@@ -79,10 +85,11 @@ bool xgrid_mp4_writer_close(XGridMp4Writer *writer, char *error,
  * @return True on success.
  */
 bool xgrid_mp4_write_file(const char *path, int width, int height, int fps,
-                          const uint8_t *avcc, size_t avcc_size,
-                          const XGridMp4Sample *samples, size_t count,
-                          const int16_t *audio, size_t audio_frames,
-                          char *error, size_t error_size);
+                          XGridMp4Codec codec, const uint8_t *avcc,
+                          size_t avcc_size, const XGridMp4Sample *samples,
+                          size_t count, const int16_t *audio,
+                          size_t audio_frames, char *error,
+                          size_t error_size);
 
 #ifdef __cplusplus
 }

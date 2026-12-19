@@ -418,22 +418,30 @@ static bool control_parse_record(char **parts, int count,
         return control_parse_simple(request, XGRID_CMD_RECORD_EXTENSION,
                                     XGRID_CONTROL_RESULT_STRING);
     }
-    if (count == 5 && strcmp(parts[1], "START") == 0) {
+    if (count == 2 && strcmp(parts[1], "ENCODER") == 0) {
+        return control_parse_simple(request, XGRID_CMD_RECORD_ENCODER,
+                                    XGRID_CONTROL_RESULT_STRING);
+    }
+    if ((count == 5 || count == 6) && strcmp(parts[1], "START") == 0) {
         uint32_t fps;
         uint32_t quality;
+        XGridRecordEncoderPreference preference = XGRID_RECORD_ENCODER_AUTO;
         char *path = control_decode_path(parts[2]);
 
         if (!control_parse_u32(parts[3], XGRID_RECORD_MAX_FPS, &fps) ||
             fps < 1 || !control_parse_u32(parts[4], 100, &quality) ||
-            quality < 1 || path == NULL) {
+            quality < 1 || path == NULL ||
+            (count == 6 &&
+             !xgrid_record_encoder_parse(parts[5], &preference))) {
             g_free(path);
             return false;
         }
 
         request->id = XGRID_CMD_RECORD_START;
-        request->argc = 2;
+        request->argc = 3;
         request->args[0] = (int32_t)fps;
         request->args[1] = (int32_t)quality;
+        request->args[2] = (int32_t)preference;
         request->text = path;
         request->result = XGRID_CONTROL_RESULT_PLAIN;
         return true;

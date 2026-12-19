@@ -23,8 +23,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > recorded. The Windows 4x4
 > frame parity gate is enabled again with a cropped still title anchor.
 > Installer signing/notarization is
-> deferred. Rewind remains deferred by product decision. Texture packs,
-> core-native Chihiro GD-ROM and hardware encode wait on their prerequisites.
+> deferred. Rewind remains deferred by product decision. Texture packs and
+> core-native Chihiro GD-ROM wait on their prerequisites.
 
 ## 0. How the product is put together
 
@@ -69,7 +69,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Capture | Headless runs select the counters-only sink, so benchmarks publish only the header. The multi-slot Vulkan readback ring, the GL capture framebuffer/PBO ring, the capture timings, the benchmark script and the win-x64 reference baseline are in; screenshots and recordings use the rings. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
-| Recording | Core-side H.264 MP4 with PCM audio and MJPEG AVI fallback. Encoding runs on one bounded worker queue over a reused capture ring; the hardware path remains (§3.7). |
+| Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback. A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
 | Compatibility | 1057-title render gallery: **1031 render / 26 not render**, 0 pending, 6,303 proof images including 4,093 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the direct-launch re-tests are recorded, and the curated playability matrix is **deferred** by product decision (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
@@ -598,11 +598,17 @@ DirectSound are unchanged; the soak passes. Effort **M**; risk **medium**.
 
 **Current state.** Recording submits a persistent capture-ring slot lease into
 a bounded queue; one worker waits for the slot, obtains top-down RGB8 pixels,
-runs x264 or JPEG encoding and writes the container. The render thread allocates
-no CPU frame and waits for no GPU copy per sample. The queue depth and dropped
-frames are in `STATS`. The capture ring from §3.2 feeds both backends (a
-three-slot Vulkan readback ring and a three-slot GL PBO/CPU ring); the hardware
-encoder path remains.
+encodes with the selected backend and writes the container. The render thread
+allocates no CPU frame and waits for no GPU copy per sample. The queue depth and
+dropped frames are in `STATS`. The capture ring from §3.2 feeds both backends (a
+three-slot Vulkan readback ring and a three-slot GL PBO/CPU ring). The MP4
+writer stores H.264 (`avc1`/`avcC`) and AV1 (`av01`/`av1C`) video with PCM
+audio. A runtime probe loads vendor interfaces from the host: NVENC and CUDA,
+AMF, oneVPL/QSV and macOS VideoToolbox are tried in order for `auto`/`hardware`,
+explicit vendor preferences try their backend, and `av1` prefers hardware AV1;
+every fallback lands on the linked x264 software H.264 backend, and builds
+without x264 keep the MJPEG AVI path. The shell never receives pixels and the
+existing SDR capture/tone-map path feeds both hardware and software encoders.
 
 **Work.**
 
@@ -614,16 +620,25 @@ encoder path remains.
    persistent ring slot; the encode worker waits for the slot and returns it
    after encoding. The synchronous read API remains for screenshots and the
    headless pixel path.
-3. Phase 2: hardware H.264/AV1 through NVENC, AMF, QSV or VideoToolbox behind a
-   runtime probe, with x264/AVI fallback and SDR tone-mapping for captures.
-4. Tests: container tests cover the muxers; `recording-audio-check.ps1` covers
-   duration, A/V start offset and end drift, and capture readback on GL and
-   Vulkan. Hardware/software parity remains with the hardware encoder.
+3. [x] Phase 2: hardware H.264/AV1 through NVENC, AMF, QSV or VideoToolbox
+   behind a runtime probe, with x264/AVI fallback and SDR tone-mapping for
+   captures. The control channel accepts an optional encoder token on
+   `RECORD START` and reports the active backend through `RECORD ENCODER`.
+4. [x] Tests: container tests cover the muxers; `recording-audio-check.ps1`
+   covers duration, A/V start offset and end drift, and capture readback on GL
+   and Vulkan. It now also verifies the selected codec and `RECORD ENCODER`,
+   decodes the file, supports `-Encoder`, `-RequireHardware` and
+   `-CompareSoftware`, and checks hardware/software dimensions, frame counts and
+   durations. Native tests cover encoder selection/fallback, direct NVENC/AMF/
+   QSV/VideoToolbox probes when present, the AV1 `av1C` builder and
+   hardware-sized H.264/AV1 recording.
 
 **Acceptance.** 1080p60 recording stays within an agreed frame-time budget; the
 hardware path works on supported GPUs; the fallback is identical; the shell
-still never receives a pixel. Effort **L**; risk **medium-high** because of
-driver and licensing work.
+still never receives a pixel. The RTX 4070 reference host validates NVENC H.264
+and AV1 plus AMF H.264 recording and decoding, with x264 fallback and parity
+checks on the same host. Effort **L**; risk **medium-high** because of driver
+and licensing work.
 
 ### 3.8 Native hardening and performance gates
 
@@ -1045,7 +1060,8 @@ portability gaps and the deterministic parity scene pass.
       spool audio beside the file. `recording-audio-check.ps1` checks the A/V
       start offset and end drift from packet timestamps in addition to duration.
 - [x] Capture ring and counter-only sink (§3.2).
-- [x] Encode worker (software H.264/JPEG) (§3.7); hardware H.264/AV1 remains.
+- [x] Encode worker (software H.264/JPEG) (§3.7) and runtime-probed hardware
+      H.264/AV1 (NVENC, AMF, QSV, VideoToolbox) with x264/AVI fallback.
 - [x] HDR-to-SDR captures: the capture path reads the SDR display image
       before the HDR encode; an HDR-tagged capture remains a later option.
 
@@ -1191,7 +1207,7 @@ than by release. Effort is S (days), M (weeks) or L (months).
       the core instead of preparing a cached netboot image.
 - [x] **Input recording and replay (M)** - four-pad `XGDI` stream with
       virtual-time offsets and guest frames in `.xgin` files.
-- [ ] **Hardware encode (L)** - see §3.7.
+- [x] **Hardware encode (L)** - see §3.7.
 
 ### 5.4 Deep work
 
@@ -1427,7 +1443,7 @@ one logical change with tests, docs and provenance.
 19. [x] Add low-latency WASAPI and extend the soak (§3.6). The ten-minute 10 ms
     soak remains a release-host check.
 20. [x] Add the encode worker and use the capture ring (§3.7, steps 1-2).
-21. Add hardware H.264/AV1 behind a runtime probe (§3.7, step 3).
+21. [x] Add hardware H.264/AV1 behind a runtime probe (§3.7, step 3).
 
 ### Phase 6 - Modern display
 
@@ -1475,9 +1491,9 @@ core owns every emulated pixel, host operations go through the command
 contract, the shell never parses a frame and upstream edits need a patch
 record. Effort is S (days), M (weeks) or L (months).
 
-The automatic next-disc prompt stays in §4.5, texture packs, hardware encode,
-core-native Chihiro GD-ROM mounting and CPU clock control stay in §3.7 and
-§5.3-§5.4, and accuracy work stays in §5.4. Those are not duplicated below.
+The automatic next-disc prompt stays in §4.5, texture packs, core-native
+Chihiro GD-ROM mounting and CPU clock control stay in §3.7/§5.3-§5.4, and
+accuracy work stays in §5.4. Those are not duplicated below.
 
 | Candidate | Owner | Effort | Status |
 | --- | --- | --- | --- |
@@ -1798,8 +1814,8 @@ security work.
   Revisit if RA adds Xbox support. A local watch/achievement engine is possible
   but is a content project, not an emulator feature.
 - **Automatic next-disc prompt** - already tracked in §4.5.
-- **Texture packs, hardware encode, core-native Chihiro GD-ROM, CPU clock
-  control** - already tracked in §3.7 and §5.3-§5.4.
+- **Texture packs, core-native Chihiro GD-ROM, CPU clock control** - already
+  tracked in §3.7 and §5.3-§5.4.
 - **A new core-accuracy feature** - §5.4 remains first: XDVD security
   responses, PAL50/video timing, open NV2A edge cases and APU/Chihiro audio.
 

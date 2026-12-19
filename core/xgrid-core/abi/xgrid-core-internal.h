@@ -41,7 +41,9 @@ int xgrid_internal_set_geometry(int integer_scale, int overscan);
 int xgrid_internal_set_overlay_option(int option, int value);
 
 const char *xgrid_internal_record_extension(void);
-int xgrid_internal_record_start(const char *path, int fps, int quality);
+int xgrid_internal_record_start(const char *path, int fps, int quality,
+                                int encoder);
+const char *xgrid_internal_record_encoder(void);
 void xgrid_internal_record_stop(void);
 int xgrid_internal_record_is_active(void);
 const char *xgrid_internal_record_error(void);

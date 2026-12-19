@@ -923,17 +923,28 @@ const char *xgrid_internal_record_extension(void)
     return xgrid_record_file_extension();
 }
 
-int xgrid_internal_record_start(const char *path, int fps, int quality)
+int xgrid_internal_record_start(const char *path, int fps, int quality,
+                                int encoder)
 {
     if (!qatomic_read(&g_running)) {
         return -1;
     }
 
-    if (fps < 1 || fps > 120 || quality < 1 || quality > 100) {
+    if (fps < 1 || fps > 120 || quality < 1 || quality > 100 ||
+        encoder < XGRID_RECORD_ENCODER_AUTO ||
+        encoder > XGRID_RECORD_ENCODER_AV1) {
         return -2;
     }
 
-    return xgrid_record_start(path, fps, quality) ? 0 : -1;
+    return xgrid_record_start_with_encoder(
+               path, fps, quality, (XGridRecordEncoderPreference)encoder) ?
+               0 :
+               -1;
+}
+
+const char *xgrid_internal_record_encoder(void)
+{
+    return xgrid_record_encoder_name();
 }
 
 void xgrid_internal_record_stop(void)

@@ -11,6 +11,7 @@
 #   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -PresentMode vrr
 #   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -HdrMode scrg
 #   pwsh -File scripts/recording-audio-check.ps1 -Renderer VULKAN -DiagnosticsOverlay
+#   pwsh -File scripts/recording-audio-check.ps1 -Encoder nvenc -RequireHardware -CompareSoftware
 param(
     [string]$Disc = 'data/test-samples/corpus/hello.iso',
     [string]$Firmware = 'data/xemu',
@@ -23,6 +24,10 @@ param(
     [int]$PaperWhiteNits = 200,
     [int]$PeakWhiteNits = 1000,
     [switch]$DiagnosticsOverlay,
+    [ValidateSet('auto', 'hardware', 'software', 'x264', 'nvenc', 'amf', 'qsv', 'videotoolbox', 'av1')]
+    [string]$Encoder = 'auto',
+    [switch]$RequireHardware,
+    [switch]$CompareSoftware,
     [int]$Seconds = 5,
     [int]$MaxStartOffsetMs = 50,
     [int]$MaxEndDriftMs = 200
@@ -38,8 +43,10 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 $portFile = Join-Path $dir 'control.port'
 $token = [Guid]::NewGuid().ToString('N')
 $configPath = Join-Path $dir 'xemu.toml'
-Remove-Item (Join-Path $dir 'audio-check.mp4'), (Join-Path $dir 'audio-check.avi') `
+Remove-Item (Join-Path $dir 'audio-check.mp4'), (Join-Path $dir 'audio-check.avi'), `
+    (Join-Path $dir 'audio-check-software.mp4'), (Join-Path $dir 'audio-check-software.avi') `
     -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $dir '*.audio.tmp') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $dir 'xemu-*.png') -Force -ErrorAction SilentlyContinue
 
 foreach ($required in @(
@@ -105,6 +112,206 @@ function Encode([string]$text) {
     return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
 }
 
+function Decode-Text([string]$payload) {
+    if ([string]::IsNullOrEmpty($payload)) { return '' }
+    return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload))
+}
+
+function ToSeconds([object]$value) {
+    if ($null -eq $value) { return $null }
+    $text = [string]$value
+    if ([string]::IsNullOrWhiteSpace($text) -or $text -eq 'N/A') {
+        return $null
+    }
+    $parsed = 0.0
+    if ([double]::TryParse(
+            $text,
+            [Globalization.NumberStyles]::Float,
+            [Globalization.CultureInfo]::InvariantCulture,
+            [ref]$parsed)) {
+        return $parsed
+    }
+    return $null
+}
+
+$hardwareEncoders = @(
+    'h264_nvenc', 'av1_nvenc',
+    'h264_amf', 'av1_amf',
+    'h264_qsv', 'av1_qsv',
+    'h264_videotoolbox'
+)
+
+function Get-ExpectedVideoCodec([string]$encoderName, [string]$extensionName) {
+    if ($extensionName -eq 'avi') { return 'mjpeg' }
+    if ($encoderName -like 'av1_*') { return 'av1' }
+    return 'h264'
+}
+
+function Test-EncoderSelection([string]$selected, [string]$requested,
+                              [string]$extensionName) {
+    if ([string]::IsNullOrWhiteSpace($selected) -or $selected -eq 'none') {
+        throw 'the core did not report an active encoder'
+    }
+    if ($RequireHardware -and ($hardwareEncoders -notcontains $selected)) {
+        throw "hardware encoder required, but the core selected $selected"
+    }
+    if ($requested -in @('nvenc', 'amf', 'qsv', 'videotoolbox')) {
+        $expected = "h264_$requested"
+        if ($selected -notin @($expected, 'x264', 'mjpeg')) {
+            throw "encoder $requested resolved to unexpected backend $selected"
+        }
+        if ($RequireHardware -and $selected -ne $expected) {
+            throw "encoder $requested was not available (selected $selected)"
+        }
+    }
+    if ($requested -eq 'av1' -and $RequireHardware -and
+        ($selected -notlike 'av1_*')) {
+        throw "hardware AV1 encoder required, but the core selected $selected"
+    }
+}
+
+function Get-RecordingInfo([string]$path, [string]$label,
+                          [switch]$AllowVideoOnly) {
+    if (-not (Test-Path $path)) {
+        throw "$label recording is missing: $path"
+    }
+    $streams = ffprobe -v error -show_entries stream=index,codec_type,codec_name,width,height,sample_rate,channels,start_time,duration -of json $path | ConvertFrom-Json
+    $format = ffprobe -v error -show_entries format=duration -of json $path | ConvertFrom-Json
+    $video = @($streams.streams | Where-Object codec_type -eq 'video')
+    $audio = @($streams.streams | Where-Object codec_type -eq 'audio')
+    if ($video.Count -ne 1) { throw "${label}: expected one video stream, found $($video.Count)" }
+    $hasAudio = $audio.Count -eq 1
+    if (-not $hasAudio -and
+        ($audio.Count -gt 0 -or -not $AllowVideoOnly)) {
+        throw "${label}: expected one audio stream, found $($audio.Count)"
+    }
+
+    $videoDuration = [double]$video[0].duration
+    $audioDuration = $null
+    if ($hasAudio) {
+        if ($audio[0].codec_name -ne 'pcm_s16le') {
+            throw "${label}: unexpected audio codec $($audio[0].codec_name)"
+        }
+        if ([int]$audio[0].sample_rate -ne 48000) {
+            throw "${label}: unexpected sample rate $($audio[0].sample_rate)"
+        }
+        if ([int]$audio[0].channels -ne 2) {
+            throw "${label}: unexpected channel count $($audio[0].channels)"
+        }
+
+        # AVI PCM streams report no per-stream duration; the container
+        # duration covers the interleaved audio and video chunks.
+        $audioDurationText = [string]$audio[0].duration
+        $audioDuration = if ([string]::IsNullOrEmpty($audioDurationText) -or
+            $audioDurationText -eq 'N/A') {
+            [double]$format.format.duration
+        } else {
+            [double]$audioDurationText
+        }
+        if ([Math]::Abs($videoDuration - $audioDuration) -gt 0.2) {
+            throw "${label}: A/V duration mismatch: video=$videoDuration audio=$audioDuration"
+        }
+    }
+
+    $first = @{}
+    $last = @{}
+    $packetText = ffprobe -v error -show_entries packet=stream_index,pts_time,dts_time,duration_time -of csv=p=0 $path
+    foreach ($line in $packetText) {
+        $parts = $line -split ','
+        if ($parts.Count -lt 2) { continue }
+        $index = 0
+        if (-not [int]::TryParse($parts[0], [ref]$index)) { continue }
+        $pts = ToSeconds $parts[1]
+        $dts = if ($parts.Count -gt 2) { ToSeconds $parts[2] } else { $null }
+        $duration = if ($parts.Count -gt 3) { ToSeconds $parts[3] } else { $null }
+        $timestamp = if ($null -ne $pts) { $pts } elseif ($null -ne $dts) { $dts } else { $null }
+        if ($null -eq $timestamp) { continue }
+        $end = $timestamp + $(if ($null -ne $duration) { $duration } else { 0 })
+        if (-not $first.ContainsKey($index) -or $timestamp -lt $first[$index]) {
+            $first[$index] = $timestamp
+        }
+        if (-not $last.ContainsKey($index) -or $end -gt $last[$index]) {
+            $last[$index] = $end
+        }
+    }
+
+    $videoIndex = [int]$video[0].index
+    $videoStart = if ($first.ContainsKey($videoIndex)) {
+        $first[$videoIndex]
+    } else {
+        ToSeconds $video[0].start_time
+    }
+    $videoEnd = if ($last.ContainsKey($videoIndex)) {
+        $last[$videoIndex]
+    } else {
+        $start = ToSeconds $video[0].start_time
+        if ($null -ne $start) { $start + $videoDuration } else { $null }
+    }
+    if ($null -eq $videoStart -or $null -eq $videoEnd) {
+        throw "${label}: could not read video packet timestamps"
+    }
+
+    $startOffsetMs = 0
+    $endDriftMs = 0
+    if ($hasAudio) {
+        $audioIndex = [int]$audio[0].index
+        $audioStart = if ($first.ContainsKey($audioIndex)) {
+            $first[$audioIndex]
+        } else {
+            ToSeconds $audio[0].start_time
+        }
+        $audioEnd = if ($last.ContainsKey($audioIndex)) {
+            $last[$audioIndex]
+        } else {
+            $start = ToSeconds $audio[0].start_time
+            if ($null -ne $start) { $start + $audioDuration } else { $null }
+        }
+        if ($null -eq $audioStart -or $null -eq $audioEnd) {
+            throw "${label}: could not read audio packet timestamps"
+        }
+
+        $startOffsetMs = [Math]::Abs($audioStart - $videoStart) * 1000
+        $endDriftMs = [Math]::Abs($audioEnd - $videoEnd) * 1000
+        if ($startOffsetMs -gt $MaxStartOffsetMs) {
+            throw ("{0}: A/V start offset {1:F1} ms exceeds {2} ms: video={3} audio={4}" -f
+                $label, $startOffsetMs, $MaxStartOffsetMs, $videoStart, $audioStart)
+        }
+        if ($endDriftMs -gt $MaxEndDriftMs) {
+            throw ("{0}: A/V end drift {1:F1} ms exceeds {2} ms: video={3} audio={4}" -f
+                $label, $endDriftMs, $MaxEndDriftMs, $videoEnd, $audioEnd)
+        }
+    }
+
+    $frameText = ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 $path
+    $videoFrames = 0
+    if (-not [int]::TryParse(([string]$frameText).Trim(), [ref]$videoFrames)) {
+        $frameText = ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of default=noprint_wrappers=1:nokey=1 $path
+        if (-not [int]::TryParse(([string]$frameText).Trim(), [ref]$videoFrames)) {
+            $videoFrames = 0
+        }
+    }
+    if ($videoFrames -le 0) {
+        throw "${label}: no decoded video frames were counted"
+    }
+
+    $decodeErrors = & ffmpeg -v error -i $path -f null - 2>&1
+    if ($LASTEXITCODE -ne 0 -or $decodeErrors) {
+        throw "${label}: ffmpeg decode failed: $decodeErrors"
+    }
+
+    return [pscustomobject]@{
+        VideoCodec = [string]$video[0].codec_name
+        Width = [int]$video[0].width
+        Height = [int]$video[0].height
+        VideoDuration = $videoDuration
+        HasAudio = $hasAudio
+        AudioDuration = $audioDuration
+        VideoFrames = $videoFrames
+        StartOffsetMs = $startOffsetMs
+        EndDriftMs = $endDriftMs
+    }
+}
+
 $env:XGRID_CONTROL_FILE = $portFile
 $env:XGRID_CONTROL_TOKEN = $token
 Remove-Item $portFile -Force -ErrorAction SilentlyContinue
@@ -134,6 +341,9 @@ $client = $null
 $reader = $null
 $writer = $null
 $output = $null
+$activeEncoder = $null
+$softwareOutput = $null
+$softwareEncoder = $null
 try {
     $deadline = (Get-Date).AddSeconds(30)
     while (-not (Test-Path $portFile) -and (Get-Date) -lt $deadline) {
@@ -168,16 +378,60 @@ try {
     $extension = if ([string]::IsNullOrEmpty($extensionResult.Payload)) {
         'mp4'
     } else {
-        $extensionResult.Payload
+        (Decode-Text $extensionResult.Payload).Trim()
     }
     $output = Join-Path $dir "audio-check.$extension"
 
     Start-Sleep -Seconds 8
-    $recordStart = Send "RECORD START $(Encode $output) 30 80"
+    $recordStart = Send "RECORD START $(Encode $output) 30 80 $Encoder"
     if (-not $recordStart.Ok) { throw "recording start failed: $($recordStart.Payload)" }
+    $activeEncoder = 'none'
+    $encoderDeadline = (Get-Date).AddSeconds(3)
+    while ((Get-Date) -lt $encoderDeadline) {
+        $encoderReply = Send 'RECORD ENCODER'
+        if (-not $encoderReply.Ok) {
+            throw "RECORD ENCODER failed: $($encoderReply.Payload)"
+        }
+        $activeEncoder = (Decode-Text $encoderReply.Payload).Trim()
+        if (-not [string]::IsNullOrEmpty($activeEncoder) -and
+            $activeEncoder -ne 'none') {
+            break
+        }
+        Start-Sleep -Milliseconds 25
+    }
+    Test-EncoderSelection $activeEncoder $Encoder $extension
+    Write-Host "Active encoder: $activeEncoder (requested $Encoder)"
     Start-Sleep -Seconds $Seconds
     if (-not (Send 'RECORD STOP').Ok) { throw 'RECORD STOP failed' }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Milliseconds 100
+
+    if ($CompareSoftware) {
+        $softwareOutput = Join-Path $dir "audio-check-software.$extension"
+        $softwareStart = Send "RECORD START $(Encode $softwareOutput) 30 80 software"
+        if (-not $softwareStart.Ok) {
+            throw "software recording start failed: $($softwareStart.Payload)"
+        }
+        $softwareEncoder = 'none'
+        $softwareDeadline = (Get-Date).AddSeconds(3)
+        while ((Get-Date) -lt $softwareDeadline) {
+            $softwareEncoderReply = Send 'RECORD ENCODER'
+            if (-not $softwareEncoderReply.Ok) {
+                throw "software RECORD ENCODER failed: $($softwareEncoderReply.Payload)"
+            }
+            $softwareEncoder = (Decode-Text $softwareEncoderReply.Payload).Trim()
+            if (-not [string]::IsNullOrEmpty($softwareEncoder) -and
+                $softwareEncoder -ne 'none') {
+                break
+            }
+            Start-Sleep -Milliseconds 25
+        }
+        if ($softwareEncoder -notin @('x264', 'mjpeg')) {
+            throw "software recording selected unexpected backend $softwareEncoder"
+        }
+        Start-Sleep -Seconds $Seconds
+        if (-not (Send 'RECORD STOP').Ok) { throw 'software RECORD STOP failed' }
+        Start-Sleep -Seconds 2
+    }
 
     # Exercise the same capture path with a still image. The GL PBO ring and the
     # Vulkan readback ring both feed this command.
@@ -240,111 +494,42 @@ if ($null -eq $output -or -not (Test-Path $output)) {
     throw 'the core did not write the recording'
 }
 
-$streams = ffprobe -v error -show_entries stream=index,codec_type,codec_name,sample_rate,channels,start_time,duration -of json $output | ConvertFrom-Json
-$format = ffprobe -v error -show_entries format=duration -of json $output | ConvertFrom-Json
-$video = @($streams.streams | Where-Object codec_type -eq 'video')
-$audio = @($streams.streams | Where-Object codec_type -eq 'audio')
-if ($video.Count -ne 1) { throw "expected one video stream, found $($video.Count)" }
-if ($audio.Count -ne 1) { throw "expected one audio stream, found $($audio.Count)" }
-if ($audio[0].codec_name -ne 'pcm_s16le') { throw "unexpected audio codec $($audio[0].codec_name)" }
-if ([int]$audio[0].sample_rate -ne 48000) { throw "unexpected sample rate $($audio[0].sample_rate)" }
-if ([int]$audio[0].channels -ne 2) { throw "unexpected channel count $($audio[0].channels)" }
-
-$videoDuration = [double]$video[0].duration
-# AVI PCM streams report no per-stream duration; the container duration covers
-# the interleaved audio and video chunks.
-$audioDurationText = [string]$audio[0].duration
-$audioDuration = if ([string]::IsNullOrEmpty($audioDurationText) -or
-    $audioDurationText -eq 'N/A') {
-    [double]$format.format.duration
-} else {
-    [double]$audioDurationText
+$primary = Get-RecordingInfo -Path $output -Label 'primary'
+$expectedCodec = Get-ExpectedVideoCodec $activeEncoder $extension
+if ($primary.VideoCodec -ne $expectedCodec) {
+    throw "primary encoder $activeEncoder produced $($primary.VideoCodec), expected $expectedCodec"
 }
-if ([Math]::Abs($videoDuration - $audioDuration) -gt 0.2) {
-    throw "A/V duration mismatch: video=$videoDuration audio=$audioDuration"
-}
+Test-EncoderSelection $activeEncoder $Encoder $extension
 
-# Packet timestamps catch a stream that starts late or drifts by the end even
-# when both streams report the same duration. AVI PCM packets may omit the
-# duration; fall back to the stream-level start time when packet timing is not
-# available.
-function ToSeconds([object]$value) {
-    if ($null -eq $value) { return $null }
-    $text = [string]$value
-    if ([string]::IsNullOrWhiteSpace($text) -or $text -eq 'N/A') {
-        return $null
+$parityText = ''
+if ($CompareSoftware) {
+    # The guest can stop producing APU frames before the second recording
+    # starts; the core then writes a valid video-only file. Video parity is
+    # still checked, and audio is validated whenever this recording has it.
+    $software = Get-RecordingInfo -Path $softwareOutput -Label 'software' -AllowVideoOnly
+    $softwareExpected = Get-ExpectedVideoCodec $softwareEncoder $extension
+    if ($software.VideoCodec -ne $softwareExpected) {
+        throw "software encoder produced $($software.VideoCodec), expected $softwareExpected"
     }
-    $parsed = 0.0
-    if ([double]::TryParse(
-            $text,
-            [Globalization.NumberStyles]::Float,
-            [Globalization.CultureInfo]::InvariantCulture,
-            [ref]$parsed)) {
-        return $parsed
+    if ($primary.Width -ne $software.Width -or
+        $primary.Height -ne $software.Height) {
+        throw ("hardware/software dimension mismatch: {0}x{1} vs {2}x{3}" -f
+            $primary.Width, $primary.Height,
+            $software.Width, $software.Height)
     }
-    return $null
-}
-
-$first = @{}
-$last = @{}
-$packetText = ffprobe -v error -show_entries packet=stream_index,pts_time,dts_time,duration_time -of csv=p=0 $output
-foreach ($line in $packetText) {
-    $parts = $line -split ','
-    if ($parts.Count -lt 2) { continue }
-    $index = 0
-    if (-not [int]::TryParse($parts[0], [ref]$index)) { continue }
-    $pts = ToSeconds $parts[1]
-    $dts = if ($parts.Count -gt 2) { ToSeconds $parts[2] } else { $null }
-    $duration = if ($parts.Count -gt 3) { ToSeconds $parts[3] } else { $null }
-    $timestamp = if ($null -ne $pts) { $pts } elseif ($null -ne $dts) { $dts } else { $null }
-    if ($null -eq $timestamp) { continue }
-    $end = $timestamp + $(if ($null -ne $duration) { $duration } else { 0 })
-    if (-not $first.ContainsKey($index) -or $timestamp -lt $first[$index]) {
-        $first[$index] = $timestamp
+    $maxFrames = [Math]::Max($primary.VideoFrames, $software.VideoFrames)
+    $frameTolerance = [Math]::Max(3, [Math]::Ceiling($maxFrames * 0.15))
+    if ([Math]::Abs($primary.VideoFrames - $software.VideoFrames) -gt $frameTolerance) {
+        throw ("hardware/software frame count mismatch: {0} vs {1}" -f
+            $primary.VideoFrames, $software.VideoFrames)
     }
-    if (-not $last.ContainsKey($index) -or $end -gt $last[$index]) {
-        $last[$index] = $end
+    if ([Math]::Abs($primary.VideoDuration - $software.VideoDuration) -gt 0.5) {
+        throw ("hardware/software duration mismatch: {0:F3} s vs {1:F3} s" -f
+            $primary.VideoDuration, $software.VideoDuration)
     }
+    $softwareAudio = if ($software.HasAudio) { 'present' } else { 'absent' }
+    $parityText = " parity=ok softwareEncoder=$softwareEncoder softwareCodec=$($software.VideoCodec) softwareFrames=$($software.VideoFrames) softwareDuration=$([Math]::Round($software.VideoDuration, 3)) softwareAudio=$softwareAudio"
 }
 
-$videoIndex = [int]$video[0].index
-$audioIndex = [int]$audio[0].index
-$videoStart = if ($first.ContainsKey($videoIndex)) {
-    $first[$videoIndex]
-} else {
-    ToSeconds $video[0].start_time
-}
-$audioStart = if ($first.ContainsKey($audioIndex)) {
-    $first[$audioIndex]
-} else {
-    ToSeconds $audio[0].start_time
-}
-$videoEnd = if ($last.ContainsKey($videoIndex)) {
-    $last[$videoIndex]
-} else {
-    $start = ToSeconds $video[0].start_time
-    if ($null -ne $start) { $start + $videoDuration } else { $null }
-}
-$audioEnd = if ($last.ContainsKey($audioIndex)) {
-    $last[$audioIndex]
-} else {
-    $start = ToSeconds $audio[0].start_time
-    if ($null -ne $start) { $start + $audioDuration } else { $null }
-}
-if ($null -eq $videoStart -or $null -eq $audioStart -or
-    $null -eq $videoEnd -or $null -eq $audioEnd) {
-    throw 'could not read A/V packet timestamps'
-}
-
-$startOffsetMs = [Math]::Abs($audioStart - $videoStart) * 1000
-$endDriftMs = [Math]::Abs($audioEnd - $videoEnd) * 1000
-if ($startOffsetMs -gt $MaxStartOffsetMs) {
-    throw ("A/V start offset {0:F1} ms exceeds {1} ms: video={2} audio={3}" -f
-        $startOffsetMs, $MaxStartOffsetMs, $videoStart, $audioStart)
-}
-if ($endDriftMs -gt $MaxEndDriftMs) {
-    throw ("A/V end drift {0:F1} ms exceeds {1} ms: video={2} audio={3}" -f
-        $endDriftMs, $MaxEndDriftMs, $videoEnd, $audioEnd)
-}
-
-"RECORDING AUDIO OK: $([IO.Path]::GetFileName($output)) video=$videoDuration s audio=$audioDuration s codec=$($audio[0].codec_name) rate=$($audio[0].sample_rate) channels=$($audio[0].channels) startOffset=$([Math]::Round($startOffsetMs, 1)) ms endDrift=$([Math]::Round($endDriftMs, 1)) ms screenshot=$screenshotBytes bytes"
+$totalFramesText = if ($CompareSoftware) { " primaryFrames=$($primary.VideoFrames)" } else { '' }
+"RECORDING AUDIO OK: $([IO.Path]::GetFileName($output)) encoder=$activeEncoder codec=$($primary.VideoCodec) video=$([Math]::Round($primary.VideoDuration, 3)) s audio=$([Math]::Round($primary.AudioDuration, 3)) s frames=$($primary.VideoFrames)$totalFramesText audioCodec=pcm_s16le rate=48000 channels=2 startOffset=$([Math]::Round($primary.StartOffsetMs, 1)) ms endDrift=$([Math]::Round($primary.EndDriftMs, 1)) ms screenshot=$screenshotBytes bytes$parityText"

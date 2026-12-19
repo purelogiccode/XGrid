@@ -5,7 +5,7 @@ The core has three dependency surfaces, and each has one record:
 | Surface | Record | Covers |
 | --- | --- | --- |
 | Upstream lineage | `core/XEMU_VERSION`, `core/XEMU_COMMIT`, `core/XEMU_REVIEWED_COMMIT` | The xemu/QEMU release the core started from and the newest reviewed upstream commit. |
-| Third-party source | `core/dependencies.json` and `core/subprojects/*.wrap` | Meson git and file wraps, the downloaded `dsp56300` library, vendored libchdr/libCCI, stb_image_write, the host x264 entry and their nested codecs. |
+| Third-party source | `core/dependencies.json` and `core/subprojects/*.wrap` | Meson git and file wraps, the downloaded `dsp56300` library, vendored libchdr/libCCI, stb_image_write, the vendor hardware-encoder interface headers (NVIDIA NVENC, AMD AMF and Intel oneVPL), the host x264 entry and their nested codecs. |
 | Windows build host | `core/msys2-packages.lock` | The MSYS2 MINGW64 toolchain and runtime DLLs the release links and ships. |
 
 `THIRD_PARTY_NOTICES.md` remains the canonical license record, and `licenses/`
@@ -73,7 +73,7 @@ state.
 | --- | --- | --- |
 | `tags` | Release-pinned libraries: SDL3, `dsp56300`, libchdr, stb_image_write, miniz and zstd. | Adopt a newer release tag deliberately. Do not chase upstream `HEAD`. |
 | `commits` | xemu forks (`nv2a_vsh_cpu`, `genconfig`) and QEMU project pins. | Upstream moved; review the commits before changing the pin. A move is not automatically an update. |
-| `none` | QEMU copies, the LZMA SDK, the host x264 entry and fallback-only wraps such as curl and xxHash. | Recorded for inventory only; on Windows the shipped library comes from the host lock, and the other entries follow the xemu/QEMU lineage. |
+| `none` | QEMU copies, the LZMA SDK, the host x264 entry, the vendored NVENC/AMF/oneVPL interface headers and fallback-only wraps such as curl and xxHash. | Recorded for inventory only; on Windows the shipped library comes from the host lock, vendor encoder runtimes stay on the host, and the other entries follow the xemu/QEMU lineage. |
 
 Rules:
 
