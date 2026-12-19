@@ -6,7 +6,10 @@
 
 #include "qemu/osdep.h"
 
+#include "../../xgrid-core/abi/xgrid-core.h"
 #include "../../xgrid-core/command/xgrid-command.h"
+#include "../../xgrid-core/display/xgrid-display.h"
+#include "../../xgrid-core/settings/xgrid-settings.h"
 
 #define TEST_COMMAND_ID 9u
 
@@ -136,6 +139,42 @@ static void test_registries_are_independent(void)
     xgrid_command_registry_destroy(second);
 }
 
+static void test_frame_limit_resolution(void)
+{
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 59.94), ==, 60);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 119.88), ==, 120);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 165.0), ==, 165);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 0.0), ==, 0);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, -1.0), ==, 0);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 0.1), ==, 0);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 5000.0), ==,
+                    XGRID_FRAME_LIMIT_MAX);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(0, 144.0), ==, 0);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(60, 144.0), ==, 60);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(1001, 60.0), ==, 0);
+
+    xgrid_setting_reset();
+    g_assert_cmpint(xgrid_present_set_frame_limit(-2), ==, -1);
+    g_assert_cmpint(xgrid_present_set_frame_limit(1001), ==, -1);
+    g_assert_cmpint(xgrid_present_set_frame_limit(-1), ==, 0);
+    g_assert_cmpint(xgrid_present_frame_limit(), ==, XGRID_FRAME_LIMIT_AUTO);
+    g_assert_cmpint(xgrid_present_set_frame_limit(0), ==, 0);
+    g_assert_cmpint(xgrid_present_frame_limit(), ==, 0);
+    g_assert_cmpint(xgrid_present_set_frame_limit(60), ==, 0);
+    g_assert_cmpint(xgrid_present_frame_limit(), ==, 60);
+    xgrid_setting_reset();
+}
+
+static void test_stats_counter_saturation(void)
+{
+    g_assert_cmpuint(xgrid_stats_saturate_u32(0), ==, 0);
+    g_assert_cmpuint(xgrid_stats_saturate_u32(42), ==, 42);
+    g_assert_cmpuint(xgrid_stats_saturate_u32(UINT32_MAX), ==, UINT32_MAX);
+    g_assert_cmpuint(xgrid_stats_saturate_u32((uint64_t)UINT32_MAX + 1),
+                     ==, UINT32_MAX);
+    g_assert_cmpuint(xgrid_stats_saturate_u32(UINT64_MAX), ==, UINT32_MAX);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -157,6 +196,10 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/command/null", test_rejects_null_input);
     g_test_add_func("/xgrid/command/registries",
                     test_registries_are_independent);
+    g_test_add_func("/xgrid/command/frame-limit",
+                    test_frame_limit_resolution);
+    g_test_add_func("/xgrid/command/stats-saturation",
+                    test_stats_counter_saturation);
 
     return g_test_run();
 }

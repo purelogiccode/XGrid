@@ -117,6 +117,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _diagnosticsPollAttempts;
     private bool _statisticsSubscribed;
     private int _statisticsSubscribeTicks;
+    private ExtendedCoreStatistics? _lastCoreStats;
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
         new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
     private readonly HostLoadSampler _hostLoadSampler = new();
@@ -206,6 +207,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _coreStatsText = string.Empty;
+
+    [ObservableProperty]
+    private string _coreCacheText = string.Empty;
+
+    [ObservableProperty]
+    private string _coreAudioText = string.Empty;
 
     [ObservableProperty]
     private string _hostLoadText = string.Empty;
@@ -2947,8 +2954,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether the diagnostics counters are available.</summary>
     public bool HasCoreStats => CoreStatsText.Length != 0;
 
+    /// <summary>Gets a value indicating whether shader/pipeline cache diagnostics are available.</summary>
+    public bool HasCoreCache => CoreCacheText.Length != 0;
+
+    /// <summary>Gets a value indicating whether host audio buffer diagnostics are available.</summary>
+    public bool HasCoreAudio => CoreAudioText.Length != 0;
+
     /// <summary>Gets a value indicating whether a host-load sample is available.</summary>
     public bool HasHostLoad => HostLoadText.Length != 0;
+
+    /// <summary>Returns the running core's latest snapshot when it belongs to the requested title.</summary>
+    /// <param name="titleId">XBE title id, or 0 when unknown.</param>
+    /// <param name="path">Image path used when the title id is unknown.</param>
+    /// <returns>The latest snapshot, or null when another title or no console is running.</returns>
+    internal ExtendedCoreStatistics? GetRunningCoreStatisticsForTitle(uint titleId, string path)
+    {
+        if (!IsRunning || _lastCoreStats is not { } stats)
+        {
+            return null;
+        }
+
+        if (titleId != 0 && stats.TitleId != 0)
+        {
+            return stats.TitleId == titleId ? stats : null;
+        }
+
+        return string.Equals(CurrentGame?.Path, path, StringComparison.OrdinalIgnoreCase)
+            ? stats
+            : null;
+    }
 
     /// <summary>Public command: starts or stops the core-side live recording.</summary>
     [RelayCommand(CanExecute = nameof(CanToggleRecording))]
@@ -3607,44 +3641,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             PollTitlePatches(stats.ToCoreStatistics());
-            string text = string.Create(
-                CultureInfo.InvariantCulture,
-                $"Title {stats.TitleIdText} · {stats.FrameRate} fps · {stats.FrameTimeMicroseconds / 1000.0:0.0} ms · {stats.FrameCount:N0} frames · {stats.DrawCalls:N0} draws · {stats.VramMegabytes} MB VRAM");
-            if (stats.DisplayHz > 0)
-            {
-                text += string.Create(
-                    CultureInfo.InvariantCulture,
-                    $" · display {stats.DisplayHz} Hz");
-            }
-            if (stats.PresentModeText.Length != 0)
-            {
-                text += " · present " + stats.PresentModeText
-                    + " · " + stats.HdrModeText;
-            }
-            if (stats.AudioModeText.Length != 0)
-            {
-                double bufferMs = stats.AudioFrequency > 0
-                    ? stats.AudioBufferFrames * 1000.0 / stats.AudioFrequency
-                    : 0;
-                string period = stats.AudioPeriodFrames > 0 && stats.AudioFrequency > 0
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $" | period {stats.AudioPeriodFrames * 1000.0 / stats.AudioFrequency:0.0} ms")
-                    : string.Empty;
-                text += string.Create(
-                    CultureInfo.InvariantCulture,
-                    $" | WASAPI {stats.AudioModeText} {stats.AudioFrequency / 1000.0:0.#} kHz | {stats.AudioBufferFrames} frames ({bufferMs:0.0} ms){period} | {stats.AudioPaddingFrames}/{stats.AudioBufferFrames} queued | {stats.AudioUnderruns} underruns");
-            }
-
+            _lastCoreStats = stats;
+            string text = CoreStatisticsText.FormatPrimary(stats);
+            string cache = CoreStatisticsText.FormatCache(stats);
+            string audio = CoreStatisticsText.FormatAudio(stats);
             if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))
             {
                 CoreStatsText = text;
             }
+            if (!string.Equals(CoreCacheText, cache, StringComparison.Ordinal))
+            {
+                CoreCacheText = cache;
+            }
+            if (!string.Equals(CoreAudioText, audio, StringComparison.Ordinal))
+            {
+                CoreAudioText = audio;
+            }
         }
-        else if (CoreStatsText.Length != 0)
+        else if (CoreStatsText.Length != 0
+                 || CoreCacheText.Length != 0
+                 || CoreAudioText.Length != 0
+                 || _lastCoreStats is not null)
         {
-            CoreStatsText = string.Empty;
+            ClearCoreStatistics();
         }
+    }
+
+    /// <summary>Drops the mirrored core statistics after a session ends.</summary>
+    private void ClearCoreStatistics()
+    {
+        _lastCoreStats = null;
+        CoreStatsText = string.Empty;
+        CoreCacheText = string.Empty;
+        CoreAudioText = string.Empty;
     }
 
     /// <summary>Mirrors the core's recording state into the shell.</summary>
@@ -5875,6 +5904,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnCoreCacheTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasCoreCache));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnCoreAudioTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasCoreAudio));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnHostLoadTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasHostLoad));
@@ -6177,6 +6218,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ApplySessionInput(Config.Input);
             FinishInputTools();
             IsRunning = false;
+            ClearCoreStatistics();
             Memory.OnSessionEnded();
             _stopRequested = false;
             _stopWhenSaveStateIdle = false;
@@ -6404,6 +6446,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _ = builder.AppendLine("=== Core statistics ===");
             _ = builder.AppendLine(CoreStatsText);
+            if (CoreCacheText.Length > 0)
+            {
+                _ = builder.AppendLine(CoreCacheText);
+            }
+
+            if (CoreAudioText.Length > 0)
+            {
+                _ = builder.AppendLine(CoreAudioText);
+            }
         }
 
         if (_coreDiagnostics is { } diagnostics)

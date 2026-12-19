@@ -2067,23 +2067,41 @@ value scans, watch lists and freeze cheats, leaving string/UTF-16LE search.
 
 #### 8.12.6 Performance candidates (measure first)
 
-- [ ] Add an **Auto** frame limit that resolves to the active display refresh and
-      re-resolves on display/fullscreen changes.
+- [x] Add an **Auto** frame limit that resolves to the active display refresh and
+      re-resolves on display/fullscreen changes. `-1`/`auto` resolves to the
+      nearest whole Hz (1..1000), stays unlimited while refresh is unknown,
+      works through `DISPLAY FPS`, `present.fps-limit` and `XGRID_FPS_LIMIT`,
+      and reports the configured and effective limits in `STATS` layout 9.
 - [ ] Measure compressed-media FMV/streaming and add a small multi-hunk decoded
       cache plus optional sequential read-ahead for CHD/CCI/ZAR; keep seeks
       correct.
-- [ ] Expose shader/pipeline cache hits, misses, compile ms and evictions in
+- [x] Expose shader/pipeline cache hits, misses, compile ms and evictions in
       Activity and the per-title panel; add warm-up only if the data justifies
-      it.
+      it. GL/Vulkan shader-binding and Vulkan pipeline counters saturate at the
+      32-bit wire limit; Activity and Game info's **This session** line show
+      hits, misses, last compile time and LRU evictions. Later sessions reuse
+      the disk cache, so no warm-up step is added.
 - [ ] Measure slot/session save latency and add a progress/pending state;
       consider async snapshot writing only if the pause is material.
-- [ ] Make the library scan publish results incrementally and support
-      cancel/progress.
-- [ ] Surface audio buffer/underrun diagnostics in Activity; add a buffer
-      preference only if the backend supports it.
+- [x] Make the library scan publish results incrementally and support
+      cancel/progress. `GameLibraryService.Scan` accepts progress and
+      cancellation, publishes sorted partial snapshots, and the Library shows
+      file/folder progress with **Cancel scan** while keeping matches found so
+      far; a cached page stays visible until completion.
+- [x] Surface audio buffer/underrun diagnostics in Activity; add a buffer
+      preference only if the backend supports it. Activity shows WASAPI mode,
+      frequency, buffer frames/duration, engine period, queued frames and
+      atomic underrun counts; the existing 10/20/50 ms shared-mode latency
+      preference already covers the backend choice.
 - [ ] Add tests for frame-limit resolution, media cache behavior, counter
-      overflow, scan cancellation and audio counters.
-- [ ] Update performance, media, audio and save-state docs.
+      overflow, scan cancellation and audio counters. Frame-limit resolution,
+      counter overflow/saturation, incremental scan progress/cancellation and
+      audio/per-title counter tests ship; media-cache tests wait for the
+      unshipped media work.
+- [ ] Update performance, media, audio and save-state docs. Display, performance,
+      audio, library, settings, diagnostics, configuration, architecture, core
+      and upstream-difference docs/wiki are updated; media-cache and save-state
+      latency docs follow their unshipped items.
 
 **Files.** `Models/GraphicsSettings.cs`/`EmulatorSettings.cs`,
 `core/xgrid-core/block/xgridchd.c`, `xgridcci.c`, `xgridzar.c`,
@@ -2118,7 +2136,9 @@ renderer.
 5. [ ] 8.12.5 diagnostics refinements (overlay, cache panel, Activity filters
    and the §8.6 value scan/watch/freeze workbench shipped; string/UTF-16LE search
    remains).
-6. [ ] 8.12.6 measured performance work.
+6. [ ] 8.12.6 measured performance work (Auto frame limit, incremental library
+   scan, cache/audio diagnostics and tests shipped; media cache and
+   snapshot-latency work remain).
 7. [ ] 8.12.7 research items.
 
 The library pack is first because it is shell-only, touches no core ABI and is

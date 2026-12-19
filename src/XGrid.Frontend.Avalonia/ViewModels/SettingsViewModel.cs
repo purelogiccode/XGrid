@@ -1288,9 +1288,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         [
             .. GraphicsSettings.FrameRateLimits.Select(limit => new KeyedOption(
                 limit.ToString(CultureInfo.InvariantCulture),
-                limit == 0
-                    ? "Unlimited"
-                    : limit.ToString(CultureInfo.InvariantCulture) + " fps")),
+                limit == GraphicsSettings.FrameRateLimitAuto
+                    ? "Auto (display refresh)"
+                    : limit == 0
+                        ? "Unlimited"
+                        : limit.ToString(CultureInfo.InvariantCulture) + " fps")),
         ];
         AspectRatioOptions =
         [

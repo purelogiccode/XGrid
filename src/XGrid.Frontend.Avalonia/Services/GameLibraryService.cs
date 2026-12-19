@@ -1,16 +1,35 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using Serilog;
 using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
+/// <summary>
+/// One incremental snapshot of a library scan. Entries are sorted and exclude
+/// discs hidden by a playlist, matching the completed scan.
+/// </summary>
+/// <param name="Games">Games discovered so far.</param>
+/// <param name="FilesScanned">Files inspected so far.</param>
+/// <param name="FoldersCompleted">Library roots completed so far.</param>
+/// <param name="FolderCount">Total configured roots.</param>
+/// <param name="Completed">True for the final snapshot.</param>
+public sealed record LibraryScanUpdate(
+    IReadOnlyList<GameEntry> Games,
+    int FilesScanned,
+    int FoldersCompleted,
+    int FolderCount,
+    bool Completed);
+
 /// <summary>Scans configured folders for Xbox disc images and executables.</summary>
 public static class GameLibraryService
 {
     private const int MaxEntries = 4096;
+    private const int PublishBatchSize = 64;
 
     /// <summary>Scans the given folders recursively (missing folders are skipped).</summary>
     /// <param name="folders">Library roots.</param>
@@ -24,18 +43,31 @@ public static class GameLibraryService
     /// <param name="chihiroCoversDirectory">
     /// Chihiro cover folder, or null to reuse <paramref name="coversDirectory"/>.
     /// </param>
+    /// <param name="progress">
+    /// Optional receiver for progress and incremental snapshots. It is called
+    /// on the scan thread; marshalling to the UI thread is the caller's job.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels enumeration between files, folders and batch publications.
+    /// </param>
     public static List<GameEntry> Scan(
         IEnumerable<string> folders,
         string? coversDirectory = null,
         bool resolveTitleIds = true,
         CoverMatchOptions? coverOptions = null,
-        string? chihiroCoversDirectory = null)
+        string? chihiroCoversDirectory = null,
+        IProgress<LibraryScanUpdate>? progress = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(folders);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string[] roots = [.. folders];
         StringComparer pathComparer = OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var seen = new HashSet<string>(pathComparer);
+        var playlistDiscs = new HashSet<string>(pathComparer);
         var entries = new List<GameEntry>();
         LocalCoverIndex covers = LocalCoverIndex.Create(
             coversDirectory,
@@ -47,15 +79,60 @@ public static class GameLibraryService
                 : LocalCoverIndex.Create(
                     chihiroCoversDirectory,
                     coverOptions?.StripAnnotations ?? true);
-        foreach (string folder in folders)
+        int filesScanned = 0;
+        int foldersCompleted = 0;
+        int lastPublishedGames = 0;
+        long lastPublishTicks = Stopwatch.GetTimestamp();
+
+        List<GameEntry> Snapshot()
         {
+            var snapshot = new List<GameEntry>(entries.Count);
+            foreach (GameEntry entry in entries)
+            {
+                if (entry.Format != GameFormat.M3u && playlistDiscs.Contains(entry.Path))
+                {
+                    continue;
+                }
+
+                snapshot.Add(entry);
+            }
+
+            snapshot.Sort(static (left, right) =>
+                string.Compare(left.Title, right.Title, StringComparison.CurrentCultureIgnoreCase));
+            return snapshot;
+        }
+
+        void Publish(bool completed)
+        {
+            if (progress is null)
+            {
+                return;
+            }
+
+            progress.Report(new LibraryScanUpdate(
+                Snapshot(),
+                filesScanned,
+                foldersCompleted,
+                roots.Length,
+                completed));
+            lastPublishedGames = entries.Count;
+            lastPublishTicks = Stopwatch.GetTimestamp();
+        }
+
+        for (int folderIndex = 0; folderIndex < roots.Length; folderIndex++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             if (entries.Count >= MaxEntries)
             {
+                foldersCompleted = roots.Length;
                 break;
             }
 
+            string folder = roots[folderIndex];
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
             {
+                foldersCompleted = folderIndex + 1;
+                Publish(completed: false);
                 continue;
             }
 
@@ -70,6 +147,8 @@ public static class GameLibraryService
             {
                 foreach (string file in Directory.EnumerateFiles(folder, "*", options))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    filesScanned++;
                     if (entries.Count >= MaxEntries)
                     {
                         break;
@@ -77,6 +156,14 @@ public static class GameLibraryService
 
                     if (!IsGameCandidate(file) || !seen.Add(Path.GetFullPath(file)))
                     {
+                        if (progress is not null
+                            && (filesScanned & 63) == 0
+                            && Stopwatch.GetTimestamp() - lastPublishTicks
+                                >= Stopwatch.Frequency / 5)
+                        {
+                            Publish(completed: false);
+                        }
+
                         continue;
                     }
 
@@ -92,6 +179,20 @@ public static class GameLibraryService
                     if (entry is not null)
                     {
                         entries.Add(entry);
+                        if (entry.Format == GameFormat.M3u)
+                        {
+                            foreach (string disc in entry.Discs)
+                            {
+                                playlistDiscs.Add(disc);
+                            }
+                        }
+
+                        if (entries.Count - lastPublishedGames >= PublishBatchSize
+                            || Stopwatch.GetTimestamp() - lastPublishTicks
+                                >= Stopwatch.Frequency / 5)
+                        {
+                            Publish(completed: false);
+                        }
                     }
                 }
             }
@@ -103,29 +204,20 @@ public static class GameLibraryService
             {
                 Log.Debug(exception, "A library folder is not readable: {Folder}", folder);
             }
+
+            foldersCompleted = folderIndex + 1;
+            Publish(completed: false);
         }
 
-        var playlistDiscs = new HashSet<string>(pathComparer);
-        foreach (GameEntry entry in entries)
-        {
-            if (entry.Format == GameFormat.M3u)
-            {
-                foreach (string disc in entry.Discs)
-                {
-                    playlistDiscs.Add(disc);
-                }
-            }
-        }
-
-        if (playlistDiscs.Count > 0)
-        {
-            entries.RemoveAll(entry => entry.Format != GameFormat.M3u
-                                       && playlistDiscs.Contains(entry.Path));
-        }
-
-        entries.Sort(static (left, right) =>
-            string.Compare(left.Title, right.Title, StringComparison.CurrentCultureIgnoreCase));
-        return entries;
+        cancellationToken.ThrowIfCancellationRequested();
+        List<GameEntry> finished = Snapshot();
+        progress?.Report(new LibraryScanUpdate(
+            finished,
+            filesScanned,
+            foldersCompleted,
+            roots.Length,
+            Completed: true));
+        return finished;
     }
 
     /// <summary>Returns true when a path has a supported library extension.</summary>

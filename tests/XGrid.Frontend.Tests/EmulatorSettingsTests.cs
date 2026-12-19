@@ -292,6 +292,20 @@ public sealed class EmulatorSettingsTests
     }
 
     [Fact]
+    public void GraphicsNormalizeKeepsTheAutoFrameRateLimit()
+    {
+        var graphics = new GraphicsSettings
+        {
+            FrameRateLimit = GraphicsSettings.FrameRateLimitAuto,
+        };
+
+        graphics.Normalize();
+
+        Assert.Equal(GraphicsSettings.FrameRateLimitAuto, graphics.FrameRateLimit);
+        Assert.Contains(GraphicsSettings.FrameRateLimitAuto, GraphicsSettings.FrameRateLimits);
+    }
+
+    [Fact]
     public void GraphicsNormalizeRepairsAnUnsupportedFrameRateLimit()
     {
         var graphics = new GraphicsSettings { FrameRateLimit = 75 };

@@ -305,6 +305,8 @@ static void shader_cache_entry_post_evict(Lru *lru, LruNode *node)
     PGRAPHVkState *r = container_of(lru, PGRAPHVkState, shader_cache);
     ShaderBinding *snode = container_of(node, ShaderBinding, node);
 
+    qatomic_inc(&g_nv2a_stats.shader_cache_evictions);
+
     ShaderModuleInfo *modules[] = {
         snode->vsh.module_info,
         snode->geom.module_info,
@@ -419,12 +421,34 @@ static void shader_cache_finalize(PGRAPHState *pg)
     r->shader_module_cache_entries = NULL;
 }
 
+static bool shader_cache_contains(PGRAPHVkState *r, uint64_t hash,
+                                   const ShaderState *state)
+{
+    unsigned int bin = lru_hash_to_bin(&r->shader_cache, hash);
+    LruNode *iter;
+
+    QTAILQ_FOREACH(iter, &r->shader_cache.bins[bin], next_bin) {
+        if (iter->hash == hash &&
+            !r->shader_cache.compare_nodes(&r->shader_cache, iter, state)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static ShaderBinding *get_shader_binding_for_state(PGRAPHVkState *r,
                                                    const ShaderState *state)
 {
     uint64_t hash = fast_hash((void *)state, sizeof(*state));
+    bool hit = shader_cache_contains(r, hash, state);
     LruNode *node = lru_lookup(&r->shader_cache, hash, state);
     ShaderBinding *binding = container_of(node, ShaderBinding, node);
+    if (hit) {
+        qatomic_inc(&g_nv2a_stats.shader_cache_hits);
+    } else {
+        qatomic_inc(&g_nv2a_stats.shader_cache_misses);
+    }
     NV2A_VK_DPRINTF("shader state hash: %016" PRIx64 " %p", hash, binding);
     return binding;
 }

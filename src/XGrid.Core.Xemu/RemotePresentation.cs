@@ -85,10 +85,10 @@ internal sealed class RemotePresentation
         return ok;
     }
 
-    /// <summary>Caps presented frames per second; 0 is unlimited.</summary>
+    /// <summary>Caps presented frames per second; -1 is Auto, 0 is unlimited.</summary>
     public bool TrySetFrameRateLimit(int fps)
     {
-        return fps is >= 0 and <= 1000 && Send("DISPLAY FPS " + Number(fps));
+        return fps is >= -1 and <= 1000 && Send("DISPLAY FPS " + Number(fps));
     }
 
     /// <summary>Enables or disables dropping missed presentation deadlines.</summary>

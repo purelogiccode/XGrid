@@ -45,6 +45,16 @@
                    IsVisible="{Binding Shell.HasCoreStats}"
                    ToolTip.Tip="Live guest frame, draw-call and VRAM counters" />
         <TextBlock Classes="caption"
+                   Text="{Binding Shell.CoreCacheText}"
+                   TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding Shell.HasCoreCache}"
+                   ToolTip.Tip="Live shader and pipeline cache hits, misses, compile time and evictions" />
+        <TextBlock Classes="caption"
+                   Text="{Binding Shell.CoreAudioText}"
+                   TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding Shell.HasCoreAudio}"
+                   ToolTip.Tip="Live audio buffer, period, queued frames and underrun counters" />
+        <TextBlock Classes="caption"
                    Text="{Binding Shell.HostLoadText}"
                    TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding Shell.HasHostLoad}"

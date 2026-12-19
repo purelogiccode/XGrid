@@ -67,7 +67,10 @@ public sealed class TitleGraphicsOverride
     /// <summary>Gets or sets a value indicating whether the core waits for vertical sync.</summary>
     public bool? VSync { get; set; }
 
-    /// <summary>Gets or sets the per-title presented frame-rate limit; 0 is unlimited.</summary>
+    /// <summary>
+    /// Gets or sets the per-title presented frame-rate limit; -1 is Auto, 0 is
+    /// unlimited.
+    /// </summary>
     public int? FrameRateLimit { get; set; }
 
     /// <summary>Gets or sets a value indicating whether missed presentation deadlines are dropped.</summary>

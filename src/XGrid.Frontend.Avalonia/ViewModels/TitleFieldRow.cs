@@ -255,7 +255,11 @@ public sealed class TitleGraphicsEditor
             new(string.Empty, "Inherit (" + FrameRateLabel(global.Graphics.FrameRateLimit) + ")"),
             .. GraphicsSettings.FrameRateLimits.Select(limit => new KeyedOption(
                 limit.ToString(CultureInfo.InvariantCulture),
-                limit == 0 ? "Unlimited" : limit.ToString(CultureInfo.InvariantCulture) + " fps")),
+                limit == GraphicsSettings.FrameRateLimitAuto
+                    ? "Auto (display refresh)"
+                    : limit == 0
+                        ? "Unlimited"
+                        : limit.ToString(CultureInfo.InvariantCulture) + " fps")),
         ];
         KeyedOption[] aspectOptions =
         [
@@ -697,6 +701,11 @@ public sealed class TitleGraphicsEditor
 
     private static string FrameRateLabel(int limit)
     {
+        if (limit == GraphicsSettings.FrameRateLimitAuto)
+        {
+            return "Auto (display refresh)";
+        }
+
         return limit == 0
             ? "Unlimited"
             : limit.ToString(CultureInfo.InvariantCulture) + " fps";

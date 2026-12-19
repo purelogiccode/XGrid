@@ -888,10 +888,10 @@ static void *wasapi_get_buffer_out(HWVoiceOut *hw, size_t *size)
              */
             w->warmup = false;
         } else {
-            w->underruns++;
-            if (w->underruns == 1 || w->underruns % 100 == 0) {
+            uint64_t underruns = qatomic_add_fetch(&w->underruns, 1);
+            if (underruns == 1 || underruns % 100 == 0) {
                 warn_report("WASAPI underrun (%" PRIu64 " total)",
-                            w->underruns);
+                            underruns);
             }
         }
     } else if (w->started) {

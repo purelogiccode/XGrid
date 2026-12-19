@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Services;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
@@ -17,6 +18,7 @@ public sealed partial class TitleShaderCacheViewModel : ObservableObject
     private readonly uint _titleId;
     private readonly string? _discPath;
     private readonly Func<bool> _isRunningThisTitle;
+    private readonly Func<ExtendedCoreStatistics?>? _readStatistics;
     private readonly Action<string> _notify;
 
     [ObservableProperty]
@@ -24,6 +26,9 @@ public sealed partial class TitleShaderCacheViewModel : ObservableObject
 
     [ObservableProperty]
     private string _lastUsedText = string.Empty;
+
+    [ObservableProperty]
+    private string _runtimeText = "Not running this title.";
 
     [ObservableProperty]
     private bool _hasCache;
@@ -34,12 +39,16 @@ public sealed partial class TitleShaderCacheViewModel : ObservableObject
     /// <param name="cache">Shared shader-cache maintenance.</param>
     /// <param name="isRunningThisTitle">True while this title owns the running core.</param>
     /// <param name="notify">Shows the clear result to the user.</param>
+    /// <param name="readStatistics">
+    /// Optional live core snapshot provider used for the session cache counters.
+    /// </param>
     internal TitleShaderCacheViewModel(
         uint titleId,
         string? discPath,
         ShaderCacheMaintenance cache,
         Func<bool> isRunningThisTitle,
-        Action<string> notify)
+        Action<string> notify,
+        Func<ExtendedCoreStatistics?>? readStatistics = null)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(isRunningThisTitle);
@@ -48,6 +57,7 @@ public sealed partial class TitleShaderCacheViewModel : ObservableObject
         _discPath = discPath;
         _cache = cache;
         _isRunningThisTitle = isRunningThisTitle;
+        _readStatistics = readStatistics;
         _notify = notify;
         RefreshCommand = new RelayCommand(Refresh);
         ClearCommand = new RelayCommand(Clear);
@@ -73,6 +83,12 @@ public sealed partial class TitleShaderCacheViewModel : ObservableObject
         LastUsedText = stats.LastUsedUtc is { } lastUsed
             ? lastUsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
             : "Not used yet";
+        ExtendedCoreStatistics? core = _isRunningThisTitle()
+            ? _readStatistics?.Invoke()
+            : null;
+        RuntimeText = core is { } snapshot
+            ? CoreStatisticsText.FormatCache(snapshot)
+            : "Not running this title.";
     }
 
     private void Clear()

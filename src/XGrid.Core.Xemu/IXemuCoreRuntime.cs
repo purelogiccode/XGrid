@@ -183,7 +183,8 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetOverlayOptions(int position, int scale, int opacity, int detail, int intervalMs, int margin);
 
     /// <summary>
-    /// Caps presented frames per second (0 is unlimited). Returns false when
+    /// Caps presented frames per second (-1 Auto follows the active display
+    /// refresh; 0 is unlimited). Returns false when
     /// the running core cannot change the limit while the machine runs.
     /// </summary>
     /// <param name="fps">Frame-rate limit.</param>

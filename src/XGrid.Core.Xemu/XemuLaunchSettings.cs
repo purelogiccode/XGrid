@@ -444,8 +444,9 @@ public sealed record XemuLaunchSettings
     public bool HighPriorityCore { get; init; }
 
     /// <summary>
-    /// Gets the presented frame-rate limit. 0 is unlimited (the historical
-    /// behavior); 1..1000 caps how often the core presents the latest frame.
+    /// Gets the presented frame-rate limit. -1 is Auto (follow the active
+    /// display refresh); 0 is unlimited (the historical behavior); 1..1000 caps
+    /// how often the core presents the latest frame.
     /// </summary>
     public int FrameRateLimit { get; init; }
 
@@ -772,9 +773,10 @@ public sealed record XemuLaunchSettings
             errors.Add($"Unknown presentation filter '{PresentationFilter}'.");
         }
 
-        if (FrameRateLimit is < 0 or > 1000)
+        if (FrameRateLimit is < -1 or > 1000)
         {
-            errors.Add($"The frame-rate limit must be 0 (unlimited) or 1 to 1000, not {FrameRateLimit}.");
+            errors.Add(
+                $"The frame-rate limit must be -1 (auto), 0 (unlimited) or 1 to 1000, not {FrameRateLimit}.");
         }
 
         if (OverlayPosition is < 0 or > 3)

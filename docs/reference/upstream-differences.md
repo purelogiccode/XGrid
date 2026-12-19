@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0175`; 169 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0180`; 174 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 107 |
-| Patch files in the current record | 169 |
+| Existing upstream source/build files changed | 125 |
+| Patch files in the current record | 174 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 142 |
 
@@ -204,8 +204,9 @@ read the current location from the map at the end of this page.
 | `0174-fast-forward-clock-and-speed-overlay.patch` | Keep the virtual clock continuous across every scale change (fixing audio/timer stalls on return to 1×), convert virtual-clock deadlines to host poll timeouts, coalesce speed requests in one path, pace the APU frame loop at the virtual-clock rate while muting host audio and releasing the APU lock across voice-worker dispatch, cycle Space through 4× → 8× → 1×, and draw a core speed badge (`Fast-forward x4`/`x8`, brief `Normal speed (1x)`) | `include/system/cpu-timers.h`, `system/cpus.c`, `util/qemu-timer.c`, `stubs/cpus-virtual-clock.c`, `ui/xemu.c`, `ui/xemu-run.h`, `ui/xemu-overlay.cc`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-speed.c`, `xgrid-core/abi/xgrid-core.c`, `xgrid-core/display/xgrid-speed.h`, `xgrid-core/input/xgrid-input-state.c` |
 
 | `0175-xemu-0.8.141-nv2a-updates.patch` | Port the xemu 0.8.141 NV2A updates: OpenGL/Vulkan logic ops, YB16YA16 texture formats with border-color conversion and pixel-shader decoding, degenerate triangle/line suppression, PGRAPH context vertex-shader constant save/restore, Vulkan occlusion queries kept inside the render pass, compute workgroup-size loop fix, uniform-copy fast path and `glslang` 16.7.0 | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/pgraph/gl/constants.h`, `gl/display.c`, `gl/draw.c`, `gl/renderer.h`, `gl/surface.c`, `gl/texture.c`, `glsl/geom.c`, `glsl/psh.c`, `glsl/psh.h`, `pgraph.c`, `pgraph.h`, `rdi.c`, `texture.c`, `vk/constants.h`, `vk/draw.c`, `vk/glsl.h`, `vk/instance.c`, `vk/renderer.h`, `vk/surface-compute.c`, `vk/texture.c`, `subprojects/glslang.wrap`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shaders.c` |
+| `0180-auto-frame-limit-cache-stats.patch` | Add Auto frame-limit resolution from the active display refresh with display/fullscreen refresh re-reads, OpenGL/Vulkan shader and Vulkan pipeline cache hit, miss, compile and eviction counters, and atomic WASAPI underrun accounting | `audio/wasapiaudio.c`, `hw/xbox/nv2a/debug.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `ui/xemu.c` |
 
-Later patch records 0056-0175 are kept in the same directory; this table is
+Later patch records 0056-0180 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

@@ -453,6 +453,9 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.True(presentation.TrySetDiagnosticOverlay(false));
         Assert.True(presentation.TrySetInputOverlay(true));
         Assert.True(presentation.TrySetFrameRateLimit(60));
+        Assert.True(presentation.TrySetFrameRateLimit(-1));
+        Assert.False(presentation.TrySetFrameRateLimit(-2));
+        Assert.False(presentation.TrySetFrameRateLimit(1001));
         Assert.True(presentation.TrySetFrameSkip(true));
         Assert.True(presentation.TrySetColorAdjust(10, 20, 30, 40));
         Assert.True(presentation.TrySetGeometry(true, 5));
@@ -462,6 +465,7 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.Contains("DISPLAY DIAGNOSTIC 0", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY INPUT-OVERLAY 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FPS 60", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY FPS -1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FRAMESKIP 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY COLOR 10 20 30 40", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY GEOMETRY 1 5", received, StringComparer.Ordinal);

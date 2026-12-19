@@ -178,6 +178,8 @@ static void pipeline_cache_entry_post_evict(Lru *lru, LruNode *node)
             snode->draw_time < r->command_buffer_start_time) &&
            "Pipeline evicted while in use!");
 
+    qatomic_inc(&g_nv2a_stats.pipeline_cache_evictions);
+
     vkDestroyPipeline(r->device, snode->pipeline, NULL);
     snode->pipeline = VK_NULL_HANDLE;
 
@@ -564,6 +566,7 @@ static void create_clear_pipeline(PGRAPHState *pg)
 
     if (snode->pipeline != VK_NULL_HANDLE) {
         NV2A_VK_DPRINTF("Cache hit");
+        qatomic_inc(&g_nv2a_stats.pipeline_cache_hits);
         r->pipeline_binding_changed = r->pipeline_binding != snode;
         r->pipeline_binding = snode;
         NV2A_VK_DGROUP_END();
@@ -571,6 +574,7 @@ static void create_clear_pipeline(PGRAPHState *pg)
     }
 
     NV2A_VK_DPRINTF("Cache miss");
+    qatomic_inc(&g_nv2a_stats.pipeline_cache_misses);
     nv2a_profile_inc_counter(NV2A_PROF_PIPELINE_GEN);
     memcpy(&snode->key, &key, sizeof(key));
 
@@ -847,6 +851,7 @@ static void create_pipeline(PGRAPHState *pg)
     PipelineBinding *snode = container_of(node, PipelineBinding, node);
     if (snode->pipeline != VK_NULL_HANDLE) {
         NV2A_VK_DPRINTF("Cache hit");
+        qatomic_inc(&g_nv2a_stats.pipeline_cache_hits);
         r->pipeline_binding_changed = r->pipeline_binding != snode;
         r->pipeline_binding = snode;
         NV2A_VK_DGROUP_END();
@@ -854,6 +859,7 @@ static void create_pipeline(PGRAPHState *pg)
     }
 
     NV2A_VK_DPRINTF("Cache miss");
+    qatomic_inc(&g_nv2a_stats.pipeline_cache_misses);
     nv2a_profile_inc_counter(NV2A_PROF_PIPELINE_GEN);
 
     memcpy(&snode->key, &key, sizeof(key));

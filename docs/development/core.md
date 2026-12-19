@@ -417,15 +417,18 @@ Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument
 returns the active backend name, `AUDIO BACKEND <name>` and
 `AUDIO DEVICE <name>` record a choice for the next launch, and `AUDIO REOPEN`
-re-resolves the running WASAPI endpoint. `PRESENT_FPS_LIMIT` accepts 0 for the
-historical unlimited pace or a 1..1000 frames-per-second cap. Frame skipping
+re-resolves the running WASAPI endpoint. `PRESENT_FPS_LIMIT` accepts `-1` for
+Auto (follow the active display refresh and re-resolve on display or fullscreen
+changes; unknown refresh stays unlimited), `0` for the historical unlimited
+pace, or a `1..1000` frames-per-second cap. Frame skipping
 drops missed presentation deadlines instead of presenting a catch-up burst and
-only applies with a limit. The core draws the frame-rate and diagnostics
+only applies with an effective limit. The core draws the frame-rate and diagnostics
 overlays itself when the shell selects them; they are presentation features and
 never reach the recorded or captured picture. The shell reads the guest flip
-rate, the presentation-loop rate, frame times, draw calls, VRAM, the renderer
-and the audio pipeline counters from the `STATS` command and shows them in its
-own Activity page.
+rate, the presentation-loop rate, frame times, draw calls, VRAM, the renderer,
+the configured and resolved frame-rate limits, cache counters and the audio
+pipeline counters from the `STATS` command and shows them in its own Activity
+page.
 Colour values are percentages: brightness/contrast/saturation in -100..100 and
 gamma in 50..300. Geometry selects whole-multiple scaling and an overscan crop
 of 0..20% per edge. All of these live in the core's final blit; the guest clock
@@ -488,13 +491,16 @@ draw calls, VRAM size, the running XBE title ID and the WASAPI mode, buffer
 size, frequency, queued frames and underrun count. The extended snapshot keeps
 those fields and adds p50/p95/p99/max guest frame times, a p99-derived 1% low,
 present-late count and worst lateness, the last capture path's total, readback
-and encode time, the last GL shader/program compile and Vulkan pipeline
-creation time, the recording queue depth and dropped frames, the negotiated
-WASAPI shared-mode engine period, the monitor refresh rate, the resolved Vulkan
-presentation mode after fallback and the active HDR mode, texture uploads,
+and encode time, the last GL shader/program and Vulkan shader/pipeline compile
+times, shader and pipeline cache hits, misses and evictions, the recording queue
+depth and dropped frames, the negotiated WASAPI shared-mode engine period, the
+monitor refresh rate, the resolved Vulkan presentation mode after fallback and
+the active HDR mode, the configured frame-rate limit (`-1` Auto, `0` unlimited,
+`1..1000`) and its resolved effective limit, texture uploads,
 surface downloads/uploads, surface-to-texture fallbacks, shader generations,
-pipeline binds and inline draws. The caller passes its buffer size; the core
-writes the filled size and layout version. The
+pipeline binds and inline draws. Layout version 9 is 208 bytes; 64-bit cache,
+compile and underrun counts saturate at the 32-bit wire maximum. The caller
+passes its buffer size; the core writes the filled size and layout version. The
 endpoint is written to the core log. The Activity page and the headless reports
 read the same snapshot. Compiles over 16 ms also emit a core warning.
 

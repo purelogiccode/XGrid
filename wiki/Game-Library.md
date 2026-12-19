@@ -8,7 +8,11 @@ modifies your files.
 Use **View → Add library folder…**, **Add folder** in the empty state, or
 **Settings → Library → Add folder**. Scans are recursive, skip inaccessible
 folders and reparse points, read metadata only, and stop at **4,096 entries** per
-scan.
+scan. While a scan runs, the status bar shows files inspected, games found and
+completed folders, publishes matching entries incrementally, and offers
+**Cancel scan**, which stops between files or folders: a first scan keeps the
+matches found so far and a re-check keeps the cached page, which stays visible
+while its progress line updates.
 
 ## Recognized files
 

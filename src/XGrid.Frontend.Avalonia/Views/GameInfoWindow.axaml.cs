@@ -48,7 +48,8 @@ public partial class GameInfoWindow : Window
             {
                 shell.ShowToast(message);
                 shell.AddLog(LogLevel.Info, message, category: LogCategory.Display);
-            });
+            },
+            () => shell.GetRunningCoreStatisticsForTitle(item.Game.TitleId, item.Path));
         HasTitleCache = true;
     }
 

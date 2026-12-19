@@ -19,8 +19,6 @@
 
 #include <string.h>
 
-#define XGRID_SETTING_FPS_MAX 1000
-
 typedef struct XGridSettingDef {
     const char *name;
     const char *environment;
@@ -35,7 +33,8 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
         XGRID_FILTER_BILINEAR,
     },
     [XGRID_SETTING_PRESENT_FPS_LIMIT] = {
-        "present.fps-limit", "XGRID_FPS_LIMIT", 0, XGRID_SETTING_FPS_MAX, 0,
+        "present.fps-limit", "XGRID_FPS_LIMIT", XGRID_FRAME_LIMIT_AUTO,
+        XGRID_FRAME_LIMIT_MAX, 0,
     },
     [XGRID_SETTING_PRESENT_FRAME_SKIP] = {
         "present.frame-skip", "XGRID_FRAME_SKIP", 0, 1, 0,
@@ -314,6 +313,10 @@ bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
         if (xgrid_setting_parse_tone_map(text, value)) {
             return true;
         }
+    } else if (key == XGRID_SETTING_PRESENT_FPS_LIMIT &&
+               g_ascii_strcasecmp(text, "auto") == 0) {
+        *value = XGRID_FRAME_LIMIT_AUTO;
+        return true;
     } else if (xgrid_setting_is_bool(key)) {
         if (xgrid_setting_parse_bool(text, value)) {
             return true;

@@ -1127,7 +1127,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Frame-rate limit" Classes="label" />
-                    <TextBlock Text="Caps how often the core presents the latest frame. Unlimited keeps the historical behavior; fast-forward scales the chosen limit."
+                    <TextBlock Text="Caps how often the core presents the latest frame. Auto follows the active display refresh and re-resolves on display or fullscreen changes; Unlimited keeps the historical behavior; fast-forward scales the chosen limit."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ComboBox Grid.Column="1" Width="180"

@@ -134,6 +134,30 @@ public struct ExtendedCoreStatistics
     /// <summary>Active HDR mode: 0 SDR, 1 HDR10, 2 scRGB.</summary>
     public uint HdrMode;
 
+    /// <summary>Shader binding cache hits.</summary>
+    public uint ShaderCacheHits;
+
+    /// <summary>Shader binding cache misses (compiled shader programs).</summary>
+    public uint ShaderCacheMisses;
+
+    /// <summary>Shader binding cache LRU evictions.</summary>
+    public uint ShaderCacheEvictions;
+
+    /// <summary>Vulkan pipeline cache hits.</summary>
+    public uint PipelineCacheHits;
+
+    /// <summary>Vulkan pipeline cache misses (created pipelines).</summary>
+    public uint PipelineCacheMisses;
+
+    /// <summary>Vulkan pipeline cache LRU evictions.</summary>
+    public uint PipelineCacheEvictions;
+
+    /// <summary>Configured presentation limit: -1 Auto, 0 unlimited, 1..1000.</summary>
+    public int FrameRateLimit;
+
+    /// <summary>Resolved presentation limit in frames per second; 0 is unlimited.</summary>
+    public uint EffectiveFrameRateLimit;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"
@@ -189,6 +213,9 @@ public struct ExtendedCoreStatistics
 
     /// <summary>Gets the last Vulkan pipeline creation in milliseconds.</summary>
     public readonly double PipelineCompileMilliseconds => PipelineCompileMicroseconds / 1000.0;
+
+    /// <summary>Gets a value indicating whether the configured limit is Auto (-1).</summary>
+    public readonly bool FrameRateLimitIsAuto => FrameRateLimit < 0;
 
     /// <summary>Projects the compatible fields onto the original 56-byte snapshot.</summary>
     public readonly CoreStatistics ToCoreStatistics()

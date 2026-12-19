@@ -685,7 +685,7 @@ static bool control_parse_display(char **parts, int count,
     }
 
     if (count == 3 && strcmp(parts[1], "FPS") == 0) {
-        if (!control_parse_i32(parts[2], 0, 1000, &args[0])) {
+        if (!control_parse_i32(parts[2], -1, 1000, &args[0])) {
             return false;
         }
         request->id = XGRID_CMD_PRESENT_FPS_LIMIT;

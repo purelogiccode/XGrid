@@ -132,6 +132,13 @@ typedef struct NV2AStats {
     /* Last completed shader/pipeline compile, in microseconds. */
     uint32_t shader_compile_us;
     uint32_t pipeline_compile_us;
+    /* Shader binding and pipeline LRU cache counters. */
+    uint64_t shader_cache_hits;
+    uint64_t shader_cache_misses;
+    uint64_t shader_cache_evictions;
+    uint64_t pipeline_cache_hits;
+    uint64_t pipeline_cache_misses;
+    uint64_t pipeline_cache_evictions;
     struct {
         int mspf;
         int mspf_us;

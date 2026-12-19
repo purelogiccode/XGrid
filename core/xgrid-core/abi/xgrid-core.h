@@ -98,7 +98,7 @@ static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 _Static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 #endif
 
-#define XGRID_CORE_STATS_EX_VERSION 8u
+#define XGRID_CORE_STATS_EX_VERSION 9u
 
 /**
  * Extended statistics snapshot. The first two fields are negotiated in the
@@ -153,13 +153,27 @@ typedef struct XGridCoreStatsEx {
     uint32_t reserved2;             /* zero */
     uint32_t present_mode;          /* 1 vsync, 2 mailbox, 3 immediate, 4 vrr */
     uint32_t hdr_mode;              /* 0 SDR, 1 HDR10, 2 scRGB */
+    uint32_t shader_cache_hits;     /* shader binding cache hits */
+    uint32_t shader_cache_misses;   /* shader binding cache misses (compiled) */
+    uint32_t shader_cache_evictions;
+    uint32_t pipeline_cache_hits;   /* Vulkan pipeline cache hits */
+    uint32_t pipeline_cache_misses; /* Vulkan pipeline cache misses (created) */
+    uint32_t pipeline_cache_evictions;
+    int32_t frame_rate_limit;       /* -1 auto, 0 unlimited, 1..1000 cap */
+    uint32_t effective_frame_rate_limit; /* resolved limit, 0 unlimited */
 } XGridCoreStatsEx;
 
 #if defined(__cplusplus)
-static_assert(sizeof(XGridCoreStatsEx) == 176, "XGridCoreStatsEx wire layout");
+static_assert(sizeof(XGridCoreStatsEx) == 208, "XGridCoreStatsEx wire layout");
 #else
-_Static_assert(sizeof(XGridCoreStatsEx) == 176, "XGridCoreStatsEx wire layout");
+_Static_assert(sizeof(XGridCoreStatsEx) == 208, "XGridCoreStatsEx wire layout");
 #endif
+
+/** Saturates a 64-bit counter for the 32-bit statistics wire fields. */
+static inline uint32_t xgrid_stats_saturate_u32(uint64_t value)
+{
+    return value > UINT32_MAX ? UINT32_MAX : (uint32_t)value;
+}
 
 /*
  * Command-owned features.

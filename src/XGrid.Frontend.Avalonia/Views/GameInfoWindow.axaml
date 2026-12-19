@@ -337,12 +337,15 @@
                          Classes="hint"
                          TextWrapping="Wrap" />
             </StackPanel>
-            <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="8">
+            <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="8">
               <TextBlock Grid.Row="0" Grid.Column="0" Text="Size" Classes="label" />
               <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding TitleCache.StatsText, ElementName=GameInfoRoot}"
                          Classes="mono" TextWrapping="Wrap" />
               <TextBlock Grid.Row="1" Grid.Column="0" Text="Last used" Classes="label" />
               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TitleCache.LastUsedText, ElementName=GameInfoRoot}" />
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="This session" Classes="label" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TitleCache.RuntimeText, ElementName=GameInfoRoot}"
+                         Classes="mono" TextWrapping="Wrap" />
             </Grid>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Button Classes="ghost"

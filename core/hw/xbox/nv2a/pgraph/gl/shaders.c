@@ -570,6 +570,8 @@ static void shader_cache_entry_post_evict(Lru *lru, LruNode *node)
 {
     ShaderBinding *binding = container_of(node, ShaderBinding, node);
 
+    qatomic_inc(&g_nv2a_stats.shader_cache_evictions);
+
     if (binding->save_thread) {
         qemu_thread_join(binding->save_thread);
         g_free(binding->save_thread);
@@ -898,11 +900,14 @@ void pgraph_gl_bind_shaders(PGRAPHState *pg)
 
     bool binding_was_initialized = binding->initialized;
     if (!binding_was_initialized && !pgraph_gl_shader_load_from_memory(binding)) {
+        qatomic_inc(&g_nv2a_stats.shader_cache_misses);
         nv2a_profile_inc_counter(NV2A_PROF_SHADER_GEN);
         generate_shaders(r, binding);
         if (g_config.perf.cache_shaders) {
             pgraph_gl_shader_cache_to_disk(binding);
         }
+    } else {
+        qatomic_inc(&g_nv2a_stats.shader_cache_hits);
     }
     assert(binding->initialized);
     r->shader_binding = binding;

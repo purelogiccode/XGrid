@@ -129,8 +129,6 @@ static XGridDisplay *display_current(void)
     return context != NULL ? xgrid_context_display(context) : NULL;
 }
 
-#define XGRID_FRAME_LIMIT_MAX 1000
-
 static void xgrid_present_setting(XGridSettingKey key, int value)
 {
     char error[256];
@@ -500,7 +498,7 @@ bool xgrid_present_geometry(int *integer_scale, int *overscan)
 
 int xgrid_present_set_frame_limit(int fps)
 {
-    if (fps < 0 || fps > XGRID_FRAME_LIMIT_MAX) {
+    if (fps < XGRID_FRAME_LIMIT_AUTO || fps > XGRID_FRAME_LIMIT_MAX) {
         return -1;
     }
 
@@ -511,6 +509,25 @@ int xgrid_present_set_frame_limit(int fps)
 int xgrid_present_frame_limit(void)
 {
     return xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, NULL);
+}
+
+int xgrid_present_resolve_frame_limit(int configured, double display_hz)
+{
+    int resolved;
+
+    if (configured > 0) {
+        return configured <= XGRID_FRAME_LIMIT_MAX ? configured : 0;
+    }
+    if (configured != XGRID_FRAME_LIMIT_AUTO ||
+        !(display_hz > 0.0)) {
+        return 0;
+    }
+    if (display_hz >= (double)XGRID_FRAME_LIMIT_MAX) {
+        return XGRID_FRAME_LIMIT_MAX;
+    }
+
+    resolved = (int)(display_hz + 0.5);
+    return resolved > 0 ? resolved : 0;
 }
 
 void xgrid_present_set_frame_skip(bool enabled)

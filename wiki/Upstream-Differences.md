@@ -53,7 +53,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0175`:
+The patch record is `core/xemu-patches/0007`-`0180`:
 
 | Patch | Area |
 | --- | --- |
@@ -144,8 +144,9 @@ The patch record is `core/xemu-patches/0007`-`0175`:
 | 0170 | Move recording to asynchronous capture-ring leases so the render thread neither allocates nor waits per sample |
 | 0174 | Repair fast-forward virtual-clock continuity and host timer pacing, pace the APU at virtual speed with host audio muted and the APU lock released across voice workers, cycle Space through 4× → 8× → 1×, coalesce speed requests, and add the core-drawn speed badge |
 | 0175 | Port the xemu 0.8.141 NV2A updates: GL/Vulkan logic ops, YB16YA16 textures, degenerate primitive suppression, vertex-shader context constants, Vulkan occlusion queries, compute workgroup sizing, uniform copy and glslang 16.7.0 |
+| 0180 | Add Auto frame-limit resolution from the active display refresh with display/fullscreen refresh re-reads, shader/pipeline cache hit, miss, compile and eviction counters, and atomic WASAPI underrun accounting |
 
-107 existing source/build files are changed; `ui/xemu-input.c` carries
+125 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change

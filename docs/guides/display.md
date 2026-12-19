@@ -137,12 +137,15 @@ These belong to the emulator and affect the picture before the final blit:
   Windows reports it, the desktop SDR white level.
   Screenshots and recordings read the SDR display image, so they are unchanged.
 - **Frame-rate limit** — how often the core presents the latest guest frame.
+  **Auto** follows the active display refresh and re-resolves when the display
+  or fullscreen mode changes; while the refresh is unknown it stays unlimited.
   **Unlimited** is the historical pace; **60 fps** is a fixed real-time target.
   At normal speed the guest clock is unchanged; fast-forward scales both the
   guest virtual clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return).
-- **Skip missed frames** — when a frame-rate limit is set and the host is late,
-  drop the missed presentations instead of showing them in a burst.
+- **Skip missed frames** — when an effective frame-rate limit is set and the
+  host is late, drop the missed presentations instead of showing them in a
+  burst.
 - **Start fullscreen** and **Exclusive fullscreen**.
 - **Aspect ratio** — auto, native, 4:3 or 16:9.
 - **Fit mode** — scale, center or stretch.
@@ -293,13 +296,15 @@ in screenshots.
 
 - **Frame-rate overlay** shows the presented frame rate and the average present
   frame time.
-- **Diagnostics Overlay** adds guest and output rates, guest frame times with
-  p95/p99 and a 1% low, present lateness, draw calls, VRAM, the renderer, the
-  audio mode, format, queued frames and underruns, texture uploads, surface
-  download/upload traffic and surface-to-texture fallbacks.
+- **Diagnostics Overlay** adds configured and resolved frame-rate limits, guest
+  and output rates, guest frame times with p95/p99 and a 1% low, present
+  lateness, draw calls, shader/pipeline cache hits, misses, compile times and
+  evictions, VRAM, the renderer, the WASAPI mode, format, buffer length, engine
+  period, queued frames and underruns, texture uploads, surface download/upload
+  traffic and surface-to-texture fallbacks.
 
 Both toggles apply live through the control channel. The shell's **Activity** page
-shows the same counters as text.
+shows the same counters as text, including dedicated cache and audio lines.
 
 The core also draws a compact speed badge on its own picture, independent of
 the two overlay toggles: **Fast-forward x4** (or **x8** and other multipliers
@@ -308,19 +313,23 @@ selected over the control channel) while fast-forward runs, and **Normal speed
 corner, scale, opacity and margin as the core overlays and is never recorded or
 written into a screenshot.
 
-**Frame-rate limit** caps presented frames per second. **Unlimited** keeps the
-core's historical behavior of presenting as often as the host allows; the fixed
-choices (30, 60, 90, 120, 144 and 240 fps) limit presentation only. At normal
-speed the emulated machine keeps its own clock, so a frame-rate limit changes
-presentation rate, not game speed or audio. Fast-forward scales the guest
-virtual clock and the presentation limit with the speed multiplier, so a 60 fps
-choice presents up to 240 fps at 4×.
+**Frame-rate limit** caps presented frames per second. **Auto** resolves to the
+active display refresh (rounded to the nearest whole Hz) and re-resolves on
+display or fullscreen changes; it stays unlimited until the display reports a
+refresh rate, and the resolved cap appears in Activity and the diagnostics
+overlay. **Unlimited** keeps the core's historical behavior of presenting as
+often as the host allows; the fixed choices (30, 60, 90, 120, 144 and 240 fps)
+limit presentation only. At normal speed the emulated machine keeps its own
+clock, so a frame-rate limit changes presentation rate, not game speed or
+audio. Fast-forward scales the guest virtual clock and the presentation limit
+with the speed multiplier, so a 60 fps choice presents up to 240 fps at 4×.
 
-**Skip missed frames** changes what happens when the host cannot keep up with
-the chosen limit. With skipping off, the core catches up by presenting the late
+**Skip missed frames** changes what happens when the host cannot keep up with a
+resolved limit. With skipping off, the core catches up by presenting the late
 frames back-to-back. With skipping on, it drops the missed deadlines and resumes
 at the next interval, trading smoothness for a lighter, more even render load.
-The option has no effect while the limit is **Unlimited**.
+The option has no effect while the limit is **Unlimited** (or Auto with no known
+display refresh).
 
 The shell only selects these values; pacing and skipping run in the core's
 render loop. Changes apply live through the control channel.

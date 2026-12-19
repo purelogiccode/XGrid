@@ -446,7 +446,7 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetOverlayOptions(position, scale, opacity, detail, intervalMs, margin) == true;
     }
 
-    /// <summary>Caps presented frames per second (0 is unlimited).</summary>
+    /// <summary>Caps presented frames per second (-1 is Auto, 0 is unlimited).</summary>
     /// <param name="fps">Frame-rate limit.</param>
     /// <returns>True when the running core accepted the change.</returns>
     public bool TrySetFrameRateLimit(int fps)

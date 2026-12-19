@@ -1324,6 +1324,13 @@
     "ui.show_this_watched_address_in_the_hex_viewer": "Show this watched address in the hex viewer",
     "ui.remove_this_address_from_the_watch_list_and_per_title_cheat_file": "Remove this address from the watch list and per-title cheat file",
     "ui.safety": "Safety",
-    "ui.a_wrong_address_or_value_can_crash_or_corrupt_a_running_title_freeze_toggles_persist_in_the_per_title_cheat_file_and_re_apply_when_the_title_runs_again_remove_a_watch_entry_to_stop_it_permanently_firmware_game_images_and_memory_cards_are_never_modified_by_this_page": "A wrong address or value can crash or corrupt a running title. Freeze toggles persist in the per-title cheat file and re-apply when the title runs again; remove a watch entry to stop it permanently. Firmware, game images and memory cards are never modified by this page."
+    "ui.a_wrong_address_or_value_can_crash_or_corrupt_a_running_title_freeze_toggles_persist_in_the_per_title_cheat_file_and_re_apply_when_the_title_runs_again_remove_a_watch_entry_to_stop_it_permanently_firmware_game_images_and_memory_cards_are_never_modified_by_this_page": "A wrong address or value can crash or corrupt a running title. Freeze toggles persist in the per-title cheat file and re-apply when the title runs again; remove a watch entry to stop it permanently. Firmware, game images and memory cards are never modified by this page.",
+    "ui.frame_rate_limit_hint": "Limita la frequenza con cui il core presenta il fotogramma più recente. Auto segue la frequenza di aggiornamento dello schermo attivo e viene risolto di nuovo al cambio di schermo o di schermo intero; Illimitato mantiene il comportamento storico; l’avanzamento rapido ridimensiona il limite scelto.",
+    "ui.live_shader_and_pipeline_cache_counters": "Contatori in tempo reale di successi, mancati, tempo di compilazione ed espulsioni della cache di shader e pipeline",
+    "ui.live_audio_buffer_and_underrun_counters": "Contatori in tempo reale di buffer audio, periodo, frame in coda e underrun",
+    "ui.this_session": "Questa sessione",
+    "ui.cancel_the_running_library_scan": "Annulla la scansione della libreria in corso",
+    "ui.scan_progress": "Scansione · {0} file esaminati · {1} giochi trovati · cartella {2} di {3}",
+    "ui.scan_cancelled": "Scansione annullata. Vengono mostrati i {0} giochi trovati finora."
   }
 }

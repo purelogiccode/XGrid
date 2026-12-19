@@ -20,6 +20,13 @@ Folders are scanned recursively. A scan:
 - reads only file metadata (name, size, format). It does **not** hash the
   images, open the disc, or decompress a CHD.
 
+While a scan runs, the Library status bar reports files inspected, games found
+and completed folders, and publishes matching entries incrementally. When a
+cached page is already visible it stays on screen while the progress line
+updates, then refreshes if the scan found changes. **Cancel scan** stops
+between files or folders; a first scan keeps the matches found so far and a
+re-check keeps the cached page.
+
 Add as many roots as you need. Removing a folder from the list does not delete
 anything on disk.
 

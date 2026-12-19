@@ -155,7 +155,9 @@ per-frame copy and a shell redraw into the hot path.
 
 Presentation pacing is a core decision. The guest's vblank thread decides when
 new guest frames exist; the render loop decides how often the latest one is
-presented. A frame-rate limit and frame skipping therefore live in the core next
+presented. A frame-rate limit, including **Auto** resolved from the active
+display refresh and re-resolved on display or fullscreen changes, and frame
+skipping therefore live in the core next
 to the filter, and the shell only selects them. At normal speed the guest clock
 is untouched, so a 60 fps limit changes the presentation rate, not the game
 speed; fast-forward scales both the guest virtual clock and the limit with the
@@ -266,12 +268,16 @@ uint64 audio_underruns
 
 The extended tail adds p50/p95/p99 and maximum guest frame times, a
 p99-derived 1% low, present-late count and worst lateness, the last capture
-path's total/readback/encode time, the last GL shader/program compile and
-Vulkan pipeline creation time, the recording encode queue depth and dropped
-frames, the negotiated WASAPI shared-mode engine period, the monitor refresh
-rate, the Vulkan presentation and HDR modes, and the last completed frame's
-texture-upload, surface download/upload, surface-to-texture fallback,
-shader-generation, pipeline-bind and inline-draw counters.
+path's total/readback/encode time, the last GL shader/program and Vulkan
+shader/pipeline compile times, shader and pipeline cache hits, misses and LRU
+evictions, the recording encode queue depth and dropped frames, the negotiated
+WASAPI shared-mode engine period, the monitor refresh rate, the Vulkan
+presentation and HDR modes, the configured frame-rate limit (`-1` Auto, `0`
+unlimited, `1..1000`) with its resolved effective cap, and the last completed
+frame's texture-upload, surface download/upload, surface-to-texture fallback,
+shader-generation, pipeline-bind and inline-draw counters. The extended layout
+is version 9 at 208 bytes; counters wider than the wire fields saturate at
+their 32-bit maximum rather than wrapping.
 
 The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it

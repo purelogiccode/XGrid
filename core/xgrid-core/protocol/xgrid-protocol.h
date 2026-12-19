@@ -150,7 +150,7 @@ typedef enum XGridCommandId {
     XGRID_CMD_FRAME_HASH = 94,
     /** args[0]: presentation filter id. */
     XGRID_CMD_PRESENT_FILTER = 100,
-    /** args[0]: frame-rate limit, 0 is unlimited. */
+    /** args[0]: frame-rate limit: -1 auto, 0 unlimited, 1..1000 cap. */
     XGRID_CMD_PRESENT_FPS_LIMIT = 101,
     /** args[0]: non-zero for the frame-rate overlay. */
     XGRID_CMD_PRESENT_FPS_OVERLAY = 102,

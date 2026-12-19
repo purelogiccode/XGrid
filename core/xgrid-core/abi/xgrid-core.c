@@ -913,7 +913,7 @@ void xgrid_internal_set_input_overlay(int enabled)
     xgrid_present_set_input_overlay(enabled != 0);
 }
 
-/** Caps presented frames per second (0 is unlimited). */
+/** Caps presented frames per second (-1 auto, 0 unlimited, 1..1000 cap). */
 int xgrid_internal_set_fps_limit(int fps)
 {
     return xgrid_present_set_frame_limit(fps);
@@ -1300,8 +1300,12 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
 
     xgrid_stats_frame_percentiles(stats);
     xgrid_present_get_late(&late_count, &late_max_us);
-    stats->present_late_count = (uint32_t)MIN(late_count, UINT32_MAX);
+    stats->present_late_count = xgrid_stats_saturate_u32(late_count);
     stats->present_late_max_us = late_max_us;
+    stats->frame_rate_limit = xgrid_present_frame_limit();
+    stats->effective_frame_rate_limit = (uint32_t)
+        xgrid_present_resolve_frame_limit(stats->frame_rate_limit,
+                                          refresh_hz);
 
     stats->texture_uploads = (uint32_t)MAX(
         0, nv2a_profile_get_counter_value(NV2A_PROF_TEX_UPLOAD));
@@ -1329,13 +1333,24 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     stats->shader_compile_us = qatomic_read(&g_nv2a_stats.shader_compile_us);
     stats->pipeline_compile_us =
         qatomic_read(&g_nv2a_stats.pipeline_compile_us);
+    stats->shader_cache_hits = xgrid_stats_saturate_u32(
+        qatomic_read(&g_nv2a_stats.shader_cache_hits));
+    stats->shader_cache_misses = xgrid_stats_saturate_u32(
+        qatomic_read(&g_nv2a_stats.shader_cache_misses));
+    stats->shader_cache_evictions = xgrid_stats_saturate_u32(
+        qatomic_read(&g_nv2a_stats.shader_cache_evictions));
+    stats->pipeline_cache_hits = xgrid_stats_saturate_u32(
+        qatomic_read(&g_nv2a_stats.pipeline_cache_hits));
+    stats->pipeline_cache_misses = xgrid_stats_saturate_u32(
+        qatomic_read(&g_nv2a_stats.pipeline_cache_misses));
+    stats->pipeline_cache_evictions = xgrid_stats_saturate_u32(
+        qatomic_read(&g_nv2a_stats.pipeline_cache_evictions));
 
     uint32_t record_depth = 0;
     uint64_t record_dropped = 0;
     xgrid_record_queue_info(&record_depth, &record_dropped);
     stats->record_queue_depth = record_depth;
-    stats->record_dropped_frames =
-        (uint32_t)MIN(record_dropped, UINT32_MAX);
+    stats->record_dropped_frames = xgrid_stats_saturate_u32(record_dropped);
 
 #ifdef CONFIG_AUDIO_WASAPI
     WasapiAudioStats audio;

@@ -217,22 +217,38 @@ int xgrid_present_set_geometry(int integer_scale, int overscan);
  */
 bool xgrid_present_geometry(int *integer_scale, int *overscan);
 
+/** Auto frame-rate limit: follow the active display refresh. */
+#define XGRID_FRAME_LIMIT_AUTO (-1)
+/** Highest fixed frame-rate limit accepted by the presentation settings. */
+#define XGRID_FRAME_LIMIT_MAX 1000
+
 /**
  * Selects the presentation frame-rate limit. 0 means unlimited (the render
- * thread presents as often as the host allows); 1..1000 caps presented frames
- * per second. The guest's own clock and vblank pace are unchanged: the limit
- * only decides how often the core samples and presents the latest picture.
+ * thread presents as often as the host allows); -1 means Auto, which resolves
+ * to the active display refresh and re-resolves when the display or fullscreen
+ * mode changes; 1..1000 caps presented frames per second. The guest's own
+ * clock and vblank pace are unchanged: the limit only decides how often the
+ * core samples and presents the latest picture.
  *
- * Returns -1 for a value outside 0..1000.
+ * Returns -1 for a value outside -1..1000.
  */
 int xgrid_present_set_frame_limit(int fps);
 
 /**
- * Returns the active frame-rate limit (0 is unlimited). The DISPLAY command or
- * XGRID_FPS_LIMIT selects it; an unconfigured launch is unlimited so the core
- * keeps its historical behavior.
+ * Returns the configured frame-rate limit: -1 Auto, 0 unlimited or 1..1000.
+ * The DISPLAY command or XGRID_FPS_LIMIT selects it; an unconfigured launch is
+ * unlimited so the core keeps its historical behavior.
  */
 int xgrid_present_frame_limit(void);
+
+/**
+ * Resolves a configured frame-rate limit to the effective cap in frames per
+ * second. Fixed limits pass through, 0 stays unlimited, and Auto (-1) rounds
+ * display_hz to the nearest whole Hz (clamped to 1..1000). Auto stays
+ * unlimited while the display refresh is unknown (display_hz <= 0) and
+ * re-resolves on the next call after the display reports one.
+ */
+int xgrid_present_resolve_frame_limit(int configured, double display_hz);
 
 /**
  * Enables or disables frame skipping. With skipping on, a presenter that

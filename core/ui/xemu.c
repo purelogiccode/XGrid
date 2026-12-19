@@ -603,6 +603,7 @@ static void set_full_screen(struct xemu_console *scon, bool set)
         SDL_SetWindowFullscreenMode(scon->real_window, mode);
         SDL_free(modes);
         SDL_SetWindowFullscreen(scon->real_window, true);
+        update_window_refresh_hz();
         gui_saved_grab = gui_grab;
         grab_start(scon);
     } else {
@@ -610,6 +611,7 @@ static void set_full_screen(struct xemu_console *scon, bool set)
             grab_end(scon);
         }
         SDL_SetWindowFullscreen(scon->real_window, false);
+        update_window_refresh_hz();
     }
 }
 
@@ -953,6 +955,8 @@ static void handle_windowevent(SDL_Event *ev)
 
     switch (ev->type) {
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+    case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+    case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
         update_window_refresh_hz();
         break;
     case SDL_EVENT_WINDOW_RESIZED:
@@ -2739,7 +2743,8 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
          * guest keeps running at its own pace; the limit only decides how
          * often the latest guest picture is sampled and presented.
          */
-        int frame_limit = xgrid_present_frame_limit();
+        int frame_limit = xgrid_present_resolve_frame_limit(
+            xgrid_present_frame_limit(), xemu_get_window_refresh_hz());
         present_reconfigure(frame_limit > 0
                                 ? present_target_interval_ns(frame_limit)
                                 : 0);

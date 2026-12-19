@@ -36,6 +36,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private bool _loadingView;
     private bool _stateProblemLogged;
     private bool _hostedCatalogRefreshTried;
+    private bool _libraryStateDirty;
     private RenderTestCatalog _renderTests = RenderTestCatalog.Empty;
 
     private CancellationTokenSource? _scanCts;
@@ -81,6 +82,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     [ObservableProperty]
     private bool _isScanning;
+
+    [ObservableProperty]
+    private string _scanProgressText = string.Empty;
 
     [ObservableProperty]
     private bool _isResolvingCovers;
@@ -193,6 +197,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     /// <summary>Gets the translated scan status.</summary>
     public string StatusTextLocalized => Localizer.TranslateText(StatusText);
 
+    /// <summary>Gets the translated scan progress text.</summary>
+    public string ScanProgressTextLocalized => Localizer.TranslateText(ScanProgressText);
+
     /// <summary>Gets the translated cover status.</summary>
     public string CoverStatusTextLocalized => Localizer.TranslateText(CoverStatusText);
 
@@ -203,6 +210,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(EmptyDetail));
         OnPropertyChanged(nameof(StatusTextLocalized));
+        OnPropertyChanged(nameof(ScanProgressTextLocalized));
         OnPropertyChanged(nameof(CoverStatusTextLocalized));
     }
 
@@ -231,6 +239,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         var cts = new CancellationTokenSource();
         _scanCts = cts;
         int generation = ++_scanGeneration;
+        ScanProgressText = string.Empty;
 
         _coverService?.Dispose();
         _coverService = null;
@@ -244,6 +253,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         {
             ClearItems();
             IsScanning = false;
+            ScanProgressText = string.Empty;
             StatusText = Localizer.Translate("ui.no_folders_configured_yet");
             CoverStatusText = string.Empty;
             NotifyViewState();
@@ -280,6 +290,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 if (cts.IsCancellationRequested || generation != _scanGeneration)
                 {
                     IsScanning = false;
+                    ScanProgressText = string.Empty;
                     return;
                 }
 
@@ -294,6 +305,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             {
                 Log.Debug(exception, "The cached library scan was cancelled");
                 IsScanning = false;
+                ScanProgressText = string.Empty;
                 return;
             }
         }
@@ -311,6 +323,8 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 cachedEntries is null ? "ui.scanning_folders" : "ui.refreshing_folders",
                 folders.Length);
         NotifyViewState();
+        var scanProgress = new Progress<LibraryScanUpdate>(update =>
+            OnScanProgress(update, generation, cts, showEntries: cachedEntries is null));
         try
         {
             List<GameEntry> scanned = await Task.Run(
@@ -318,8 +332,10 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                         folders,
                         coverDirectory,
                         resolveTitleIds: false,
-                        matchOptions,
-                        chihiroCoverDirectory),
+                        coverOptions: matchOptions,
+                        chihiroCoversDirectory: chihiroCoverDirectory,
+                        progress: scanProgress,
+                        cancellationToken: cts.Token),
                     cts.Token)
                 .ConfigureAwait(true);
             if (cts.IsCancellationRequested || generation != _scanGeneration)
@@ -354,6 +370,14 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         catch (OperationCanceledException exception)
         {
             Log.Debug(exception, "The library scan was cancelled");
+            if (generation == _scanGeneration)
+            {
+                StatusText = Localizer.Format("ui.scan_cancelled", _all.Count);
+                Shell.AddLog(
+                    LogLevel.Info,
+                    "Library scan cancelled; showing " + _all.Count + " games found so far.",
+                    category: LogCategory.Library);
+            }
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException
                                               or UnauthorizedAccessException or ArgumentException
@@ -367,9 +391,44 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             if (generation == _scanGeneration)
             {
                 IsScanning = false;
+                ScanProgressText = string.Empty;
                 NotifyViewState();
             }
         }
+    }
+
+    private void OnScanProgress(
+        LibraryScanUpdate update,
+        int generation,
+        CancellationTokenSource cts,
+        bool showEntries)
+    {
+        if (generation != _scanGeneration
+            || cts.IsCancellationRequested
+            || update.Completed
+            || !IsScanning)
+        {
+            return;
+        }
+
+        string progress = Localizer.Format(
+            "ui.scan_progress",
+            update.FilesScanned,
+            update.Games.Count,
+            update.FoldersCompleted,
+            update.FolderCount);
+        if (!string.Equals(ScanProgressText, progress, StringComparison.Ordinal))
+        {
+            ScanProgressText = progress;
+        }
+
+        if (!showEntries || update.Games.Count == 0)
+        {
+            return;
+        }
+
+        ReplaceItems(update.Games, persistState: false);
+        ApplyView();
     }
 
     private CoverMatchOptions CreateMatchOptions()
@@ -414,6 +473,18 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private Task RescanAsync()
     {
         return RefreshAsync();
+    }
+
+    /// <summary>Public command: stops the running library scan and keeps matches found so far.</summary>
+    [RelayCommand(CanExecute = nameof(CanCancelScan))]
+    private void CancelScan()
+    {
+        _scanCts?.Cancel();
+    }
+
+    private bool CanCancelScan()
+    {
+        return IsScanning;
     }
 
     /// <summary>Public command: adds a folder and rescans.</summary>
@@ -811,6 +882,14 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     {
         NotifyViewState();
         OnPropertyChanged(nameof(ShowStatus));
+        CancelScanCommand.NotifyCanExecuteChanged();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnScanProgressTextChanged(string value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(ScanProgressTextLocalized));
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -993,8 +1072,17 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             : directory;
     }
 
-    private void ReplaceItems(IReadOnlyList<GameEntry> entries)
+    private void ReplaceItems(IReadOnlyList<GameEntry> entries, bool persistState = true)
     {
+        StringComparer pathComparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var existing = new Dictionary<string, GameListItem>(pathComparer);
+        foreach (GameListItem item in _all)
+        {
+            existing[item.Path] = item;
+        }
+
         _all.Clear();
         _visible.Clear();
         _loadedCount = 0;
@@ -1005,6 +1093,13 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         int previousStateCount = _libraryState.State.Games.Count;
         foreach (GameEntry entry in entries)
         {
+            if (existing.TryGetValue(entry.Path, out GameListItem? reused)
+                && ReferenceEquals(reused.Game, entry))
+            {
+                _all.Add(reused);
+                continue;
+            }
+
             if (entry.TitleId == 0
                 && Shell.Config.LibraryTitleIds.TryGetValue(
                     EmulatorSettings.NormalizeTitleKey(entry.Path),
@@ -1031,7 +1126,13 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
         if (_libraryState.State.Games.Count != previousStateCount)
         {
+            _libraryStateDirty = true;
+        }
+
+        if (persistState && _libraryStateDirty)
+        {
             SaveLibraryStateFile();
+            _libraryStateDirty = false;
         }
 
         OnPropertyChanged(nameof(CountText));

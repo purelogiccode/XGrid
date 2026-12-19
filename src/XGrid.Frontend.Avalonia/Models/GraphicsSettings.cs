@@ -130,9 +130,17 @@ public sealed class GraphicsSettings
     public bool VSync { get; set; }
 
     /// <summary>
-    /// Gets or sets the presented frame-rate limit. 0 is unlimited; the core
-    /// caps how often it presents the latest guest frame. The guest keeps its
-    /// own clock, so this is a presentation setting, not a speed setting.
+    /// Frame-rate limit sentinel that follows the active display refresh and
+    /// re-resolves when the display or fullscreen mode changes.
+    /// </summary>
+    public const int FrameRateLimitAuto = -1;
+
+    /// <summary>
+    /// Gets or sets the presented frame-rate limit. -1 is Auto (follow the
+    /// active display refresh); 0 is unlimited (the historical behavior);
+    /// 1..1000 caps how often the core presents the latest guest frame. The
+    /// guest keeps its own clock, so this is a presentation setting, not a
+    /// speed setting.
     /// </summary>
     public int FrameRateLimit { get; set; }
 
@@ -244,10 +252,12 @@ public sealed class GraphicsSettings
     }
 
     /// <summary>
-    /// Gets the presented frame-rate limits the shell offers. 0 is unlimited
-    /// (the core's historical behavior); 60 is the fixed-rate choice.
+    /// Gets the presented frame-rate limits the shell offers. -1 is Auto (the
+    /// active display refresh); 0 is Unlimited (the core's historical
+    /// behavior); 60 is the fixed-rate choice.
     /// </summary>
-    public static IReadOnlyList<int> FrameRateLimits { get; } = [0, 30, 60, 90, 120, 144, 240];
+    public static IReadOnlyList<int> FrameRateLimits { get; } =
+        [FrameRateLimitAuto, 0, 30, 60, 90, 120, 144, 240];
 
     /// <summary>Gets the startup-size keys xemu accepts.</summary>
     public static IReadOnlyList<string> StartupSizes { get; } =

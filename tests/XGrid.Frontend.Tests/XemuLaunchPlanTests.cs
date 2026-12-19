@@ -749,6 +749,38 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_CopiesAutoFrameRateLimitAndValidatesIt()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Graphics.FrameRateLimit = GraphicsSettings.FrameRateLimitAuto;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(GraphicsSettings.FrameRateLimitAuto, launch.FrameRateLimit);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Validate_RejectsAFrameRateLimitBelowAuto()
+    {
+        var launch = new XemuLaunchSettings
+        {
+            CorePath = Path.Combine(_root, "firmware", "XGridCore.exe"),
+            BootRomPath = Path.Combine(_root, "firmware", "mcpx_1.0.bin"),
+            FlashRomPath = Path.Combine(_root, "firmware", "bios.bin"),
+            EepromPath = Path.Combine(_root, "firmware", "eeprom.bin"),
+            HddPath = Path.Combine(_root, "firmware", "xbox_hdd.qcow2"),
+            FrameRateLimit = -2,
+            WorkingDirectory = Path.Combine(_root, "work"),
+        };
+
+        Assert.Contains(
+            launch.Validate(),
+            message => message.Contains("frame-rate", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Create_CopiesThePresentationPacingAndOverlay()
     {
         EmulatorSettings settings = Settings();

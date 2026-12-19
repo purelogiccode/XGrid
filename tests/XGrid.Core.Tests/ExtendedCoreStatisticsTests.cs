@@ -10,7 +10,7 @@ public sealed class ExtendedCoreStatisticsTests
     [Fact]
     public void LayoutMatchesTheNativeSnapshot()
     {
-        Assert.Equal(176, Marshal.SizeOf<ExtendedCoreStatistics>());
+        Assert.Equal(208, Marshal.SizeOf<ExtendedCoreStatistics>());
         Assert.Equal(0, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.StructSize)).ToInt32());
         Assert.Equal(8, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameCount)).ToInt32());
         Assert.Equal(56, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioUnderruns)).ToInt32());
@@ -28,6 +28,29 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal(164, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.Reserved2)).ToInt32());
         Assert.Equal(168, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentMode)).ToInt32());
         Assert.Equal(172, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.HdrMode)).ToInt32());
+        Assert.Equal(176, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.ShaderCacheHits)).ToInt32());
+        Assert.Equal(180, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.ShaderCacheMisses)).ToInt32());
+        Assert.Equal(184, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.ShaderCacheEvictions)).ToInt32());
+        Assert.Equal(188, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PipelineCacheHits)).ToInt32());
+        Assert.Equal(192, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PipelineCacheMisses)).ToInt32());
+        Assert.Equal(196, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PipelineCacheEvictions)).ToInt32());
+        Assert.Equal(200, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameRateLimit)).ToInt32());
+        Assert.Equal(204, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.EffectiveFrameRateLimit)).ToInt32());
+    }
+
+    [Fact]
+    public void FrameRateLimit_AutoAndOverflowHelpersUseInvariantSemantics()
+    {
+        var auto = new ExtendedCoreStatistics
+        {
+            FrameRateLimit = -1,
+            EffectiveFrameRateLimit = 120,
+            ShaderCompileMicroseconds = uint.MaxValue,
+        };
+
+        Assert.True(auto.FrameRateLimitIsAuto);
+        Assert.Equal(4294967.295, auto.ShaderCompileMilliseconds, 3);
+        Assert.False(new ExtendedCoreStatistics { FrameRateLimit = 0 }.FrameRateLimitIsAuto);
     }
 
     [Fact]

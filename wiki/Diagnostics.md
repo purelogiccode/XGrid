@@ -9,9 +9,12 @@ service. The **Activity** page shows the same events in the app.
 **Activity** records the launch plan, renderer, scale, RAM, disc, audio backend,
 core start/stop and failures. While a machine runs, the header also shows the
 guest title ID, flip rate, frame time, flips, draw calls, emulated VRAM, the
-monitor refresh rate and the active Vulkan presentation/HDR mode from the core's
-profiling state. A second line shows whole-host CPU, the shell process CPU share,
-its thread count and working set. **Severity** and **category** filters narrow
+monitor refresh rate, the configured and resolved frame-rate limits and the
+active Vulkan presentation/HDR mode from the core's profiling state. Separate
+lines show shader and pipeline cache hits, misses, last compile time and
+evictions, plus WASAPI mode, frequency, buffer length, engine period, queued
+frames and underruns. A final line shows whole-host CPU, the shell process CPU
+share, its thread count and working set. **Severity** and **category** filters narrow
 the list. **Copy selected** copies only the selected lines, **Copy all** copies
 every visible line, **Open log folder** opens the rolling logs and **Export
 diagnostics** writes a shareable text bundle with host identity, the live core

@@ -31,9 +31,10 @@ which is a muted pacing clock while the QEMU voice is active.
 - WASAPI lists the active render endpoints with **Refresh**. A missing endpoint
   falls back to the system default; with no endpoint at all, audio is discarded
   with one warning and the console still runs. Endpoint removal and default
-  changes reopen the device automatically; the Activity page shows the mode,
-  frequency, buffer duration, negotiated engine period, queued frames and
-  underrun count. The shared endpoint defaults to 50 ms and quiet passages are
+  changes reopen the device automatically; the Activity page shows the mode
+  (shared, exclusive or silent), frequency, buffer frames and duration,
+  negotiated engine period, queued frames and underrun count. The shared endpoint
+  defaults to 50 ms and quiet passages are
   filled with silence, so a guest that briefly stalls does not drain the output.
   A 10 or 20 ms shared-mode latency uses the Windows low-latency engine when the
   endpoint supports it and otherwise falls back to 50 ms. The engine event gates

@@ -140,6 +140,10 @@ static void test_rejects_invalid_values(void)
                                      XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_FPS_LIMIT, 1001,
                                      XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_FPS_LIMIT, -2,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FPS_LIMIT, -1,
+                                    XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA, 10,
                                      XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, 21,
@@ -178,6 +182,13 @@ static void test_environment(void)
     g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
 
     /* An invalid value is ignored instead of becoming zero. */
+    g_setenv("XGRID_FPS_LIMIT", "auto", TRUE);
+    xgrid_setting_reset();
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, &source), ==,
+        XGRID_FRAME_LIMIT_AUTO);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+
     g_setenv("XGRID_FPS_LIMIT", "banana", TRUE);
     xgrid_setting_reset();
     g_assert_cmpint(
@@ -212,6 +223,15 @@ static void test_parse_assignment(void)
         xgrid_setting_parse("present.fps-limit=144", &key, &value));
     g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_FPS_LIMIT);
     g_assert_cmpint(value, ==, 144);
+    g_assert_true(
+        xgrid_setting_parse("present.fps-limit=auto", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_FPS_LIMIT);
+    g_assert_cmpint(value, ==, XGRID_FRAME_LIMIT_AUTO);
+    g_assert_true(
+        xgrid_setting_parse("present.fps-limit=-1", &key, &value));
+    g_assert_cmpint(value, ==, XGRID_FRAME_LIMIT_AUTO);
+    g_assert_false(
+        xgrid_setting_parse("present.fps-limit=-2", &key, &value));
 
     g_assert_true(
         xgrid_setting_parse("present.sink-mode=on", &key, &value));

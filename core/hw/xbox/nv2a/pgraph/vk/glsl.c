@@ -418,8 +418,10 @@ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     }
 
     if (info->spirv == NULL) {
+        int64_t compile_start = nv2a_profile_compile_begin();
         info->spirv = pgraph_vk_compile_glsl_to_spv(
             r, vk_shader_stage_to_glslang_stage(stage), glsl);
+        nv2a_profile_shader_compile_end(compile_start);
         if (info->spirv != NULL && info->spirv->len != 0) {
             pgraph_vk_cache_store(name, info->spirv->data, info->spirv->len);
         }

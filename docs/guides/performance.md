@@ -7,12 +7,16 @@ resolution, presentation pacing and host storage.
 
 ## Start with the Activity page
 
-Open **Activity** while the console runs. The header carries two live lines:
+Open **Activity** while the console runs. The header carries live lines:
 
 - **Core statistics** from the core's `STATS` command: present rate, average
   frame time, guest flip rate, guest frame-time p95/p99 and 1% low, present
   lateness, the monitor refresh rate, the active Vulkan presentation and HDR
   modes, draw calls, cache counters, VRAM, the renderer and audio counters.
+  The cache line shows shader and pipeline hits, misses, last compile time and
+  LRU evictions; the audio line shows WASAPI mode, frequency, buffer length,
+  engine period, queued frames and underruns; the primary line also shows the
+  configured frame-rate limit and its resolved value when Auto is active.
 - **Host load** sampled by the shell once a second: whole-host CPU, the shell
   process CPU share, its thread count and working set.
 
@@ -75,9 +79,14 @@ The shell keeps the whole `shader-cache/` tree under 2 GiB. When it grows past
 that budget, the oldest files are removed until the cache reaches 80%, so a
 large library cannot fill the data folder. **Settings → Graphics** shows the
 current size and a **Clear cache** button. **Game info** shows the selected
-title's file count, size and last use, and **Clear this title** removes only that
-title; the global budget and trim are unchanged. Expanding the cache panel reads
-the folder only, never the game image.
+title's file count, size and last use, a **This session** line with live shader
+and pipeline cache hits, misses, compile times and evictions while that title
+runs, and **Clear this title** removes only that title; the global budget and
+trim are unchanged. Expanding the cache panel reads the folder only, never the
+game image. Activity shows the live cache line for any running title. There is
+no separate pre-warm step: the first session writes the files and later
+sessions reuse them, and the live counters show whether a title still pays for
+misses.
 
 ## Internal resolution
 
@@ -93,14 +102,17 @@ The shell only passes the choice to the core. The core owns the render target.
 ## Presentation pacing
 
 **Frame-rate limit** caps presented frames without changing the emulated
-machine's clock. Use **60 fps** for a fixed real-time target on a 60 Hz display;
-use **Unlimited** only when you want the historical "present as fast as
-possible" behaviour.
+machine's clock. **Auto** follows the active display refresh and re-resolves
+when the display or fullscreen mode changes; while the refresh is unknown it
+stays unlimited. **60 fps** is a fixed real-time target on a 60 Hz display;
+**Unlimited** presents as fast as the host allows (the historical behaviour).
+The Activity header and diagnostics overlay show the configured limit and the
+resolved cap when Auto is active.
 
 **Skip missed frames** drops late presentation deadlines instead of showing a
 burst of catch-up frames. Turn it on when a title cannot quite hold the chosen
 limit and the burst makes stutter worse. It has no effect while the limit is
-Unlimited.
+Unlimited (or Auto with no known display refresh).
 
 **Vertical sync** is off by default for latency. Turn it on only if you see
 tearing and prefer a stable scanout to the lowest input latency.

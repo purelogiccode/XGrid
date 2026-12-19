@@ -12,9 +12,11 @@ p95/p99 and 1% low, present lateness, draw calls, cache counters, VRAM, audio
 counters and the core process's host CPU. **Overlay detail** adds a frame-time
 graph (Standard) or both a frame-time and frame-rate graph (Full); **Overlay
 corner**, **scale**, **opacity**, **update interval** and **margin** place the
-panel. The same counters and host load appear in the Activity header. A low guest
-rate with high frame time means the renderer or host is the bottleneck. A good
-guest rate with stutter suggests pacing or storage.
+panel. The same counters and host load appear in the Activity header, including
+shader and pipeline cache hits, misses, compile time and evictions, WASAPI
+buffer/period/queued/underrun counters and the resolved frame-rate limit. A low
+guest rate with high frame time means the renderer or host is the bottleneck. A
+good guest rate with stutter suggests pacing or storage.
 
 ## Maximum performance preset
 
@@ -36,7 +38,10 @@ The first session compiles; later sessions reuse the files. A damaged or
 outdated cache file is ignored and rebuilt, and deleting the folder is safe.
 The shell trims the oldest files when the whole cache exceeds 2 GiB, stopping
 at 80% of the budget. **Settings → Graphics** shows the current size and a
-**Clear cache** button.
+**Clear cache** button. **Game info** adds a **This session** line with live
+shader and pipeline cache hits, misses, compile times and evictions while that
+title runs; Activity shows the same cache line for any running title. There is
+no pre-warm step because later sessions already reuse the disk cache.
 
 ## Internal resolution
 
@@ -48,13 +53,16 @@ Lower **Internal resolution scale** first when frames are slow:
 
 ## Pacing
 
-- **Frame-rate limit**: 60 fps is a fixed real-time target; Unlimited presents as
+- **Frame-rate limit**: **Auto** follows the active display refresh and
+  re-resolves on display or fullscreen changes (unknown refresh stays
+  unlimited); **60 fps** is a fixed real-time target; **Unlimited** presents as
   fast as the host allows. The guest clock is unchanged.
 - **Skip missed frames**: drops late deadlines instead of showing a catch-up
   burst. Use it when a title cannot quite hold the limit.
 - **Vertical sync**: off by default for latency; enable only to stop tearing.
 
-The core applies pacing live through the control channel.
+The core applies pacing live through the control channel. Activity and the
+diagnostics overlay show the configured limit and any resolved Auto cap.
 
 ## Recording
 

@@ -52,9 +52,9 @@ On a Windows host with no active render endpoint, WASAPI logs one warning and
 discards host audio instead of failing the launch. The guest still runs. WASAPI
 also watches endpoint changes: if the selected device is removed or the default
 changes, it reopens the endpoint (or the system default) and keeps the voice
-alive. The Activity page shows the WASAPI mode, frequency, buffer duration,
-queued frames and underrun count while a game runs; the core log records the
-endpoint.
+alive. The Activity page shows the WASAPI mode (shared, exclusive or silent),
+frequency, buffer frames and duration, negotiated engine period, queued frames
+and underrun count while a game runs; the core log records the endpoint.
 
 A backend or device change is sent to the running core through the `AUDIO`
 command, which records it for the next launch: QEMU builds one audio backend at

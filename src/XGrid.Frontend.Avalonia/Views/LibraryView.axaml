@@ -649,6 +649,18 @@
                      Classes="caption"
                      VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding ScanProgressTextLocalized}"
+                     Classes="caption"
+                     VerticalAlignment="Center"
+                     IsVisible="{Binding IsScanning}"
+                     TextTrimming="CharacterEllipsis" />
+          <Button Classes="ghost"
+                  Command="{Binding CancelScanCommand}"
+                  Content="Cancel scan"
+                  IsVisible="{Binding IsScanning}"
+                  Padding="8,2"
+                  VerticalAlignment="Center"
+                  ToolTip.Tip="Cancel the running library scan" />
         </StackPanel>
         <TextBlock Grid.Column="2"
                    Text="{Binding CoverStatusTextLocalized}"

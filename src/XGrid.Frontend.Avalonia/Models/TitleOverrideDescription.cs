@@ -489,6 +489,11 @@ public static class TitleOverrideDescription
 
     private static string FrameRateLabel(int value)
     {
+        if (value == GraphicsSettings.FrameRateLimitAuto)
+        {
+            return "Auto (display refresh)";
+        }
+
         return value == 0
             ? "Unlimited"
             : value.ToString(CultureInfo.InvariantCulture) + " fps";

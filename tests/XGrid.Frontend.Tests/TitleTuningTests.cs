@@ -251,6 +251,27 @@ public sealed class TitleTuningTests
     }
 
     [Fact]
+    public void TitleOverride_AcceptsTheAutoFrameRateLimit()
+    {
+        var title = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride
+            {
+                FrameRateLimit = GraphicsSettings.FrameRateLimitAuto,
+            },
+        };
+
+        title.Normalize();
+
+        Assert.NotNull(title.Graphics);
+        Assert.Equal(GraphicsSettings.FrameRateLimitAuto, title.Graphics.FrameRateLimit);
+        Assert.Contains(
+            "Frame-rate limit: Auto (display refresh)",
+            TitleOverrideDescription.DescribeChanges(title, new EmulatorSettings()),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LegacyShortcutsStillDescribeThemselvesBeforeMigration()
     {
         var title = new TitleOverride
