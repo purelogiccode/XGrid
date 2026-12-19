@@ -7,6 +7,7 @@
 #include "qemu/osdep.h"
 
 #include "glib/gstdio.h"
+#include <utime.h>
 #include "ui/xemu-os-utils.h"
 #include "../../xgrid-core/diagnostics/xgrid-crash.h"
 #include "../../xgrid-core/diagnostics/xgrid-diagnostics.h"
@@ -66,6 +67,7 @@ static void test_snapshot_prefers_json_crash_report(void)
     gchar *dump = NULL;
     gchar *json_report = NULL;
     gchar *text_report = NULL;
+    struct utimbuf times;
     char *json;
     GError *error = NULL;
 
@@ -79,6 +81,12 @@ static void test_snapshot_prefers_json_crash_report(void)
     g_assert_true(g_file_set_contents(dump, "dump", -1, NULL));
     g_assert_true(g_file_set_contents(json_report, "{\"message\":\"unexpected exit\"}", -1, NULL));
     g_assert_true(g_file_set_contents(text_report, "backtrace", -1, NULL));
+    times.actime = 1000000000;
+    times.modtime = 1000000000;
+    g_assert_cmpint(g_utime(dump, &times), ==, 0);
+    g_assert_cmpint(g_utime(json_report, &times), ==, 0);
+    times.modtime = 1000000010;
+    g_assert_cmpint(g_utime(text_report, &times), ==, 0);
 
     g_setenv("XGRID_CRASH_DIR", directory, TRUE);
     json = xgrid_diagnostics_to_json(NULL);
@@ -101,6 +109,43 @@ static void test_snapshot_prefers_json_crash_report(void)
         g_free(path);
     }
     g_rmdir(directory);
+    g_free(directory);
+}
+
+static void test_snapshot_prefers_newest_crash_report(void)
+{
+    gchar *directory = NULL;
+    gchar *old_json = NULL;
+    gchar *new_text = NULL;
+    struct utimbuf times;
+    char *json;
+    GError *error = NULL;
+
+    directory = g_dir_make_tmp("xgrid-diagnostics-XXXXXX", &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+
+    old_json = g_build_filename(directory, "xgrid-crash-1-42.json", NULL);
+    new_text = g_build_filename(directory, "xgrid-crash-2-43.txt", NULL);
+    g_assert_true(g_file_set_contents(old_json, "{}", -1, NULL));
+    g_assert_true(g_file_set_contents(new_text, "backtrace", -1, NULL));
+    times.actime = 1000000000;
+    times.modtime = 1000000000;
+    g_assert_cmpint(g_utime(old_json, &times), ==, 0);
+    times.modtime = 1000000010;
+    g_assert_cmpint(g_utime(new_text, &times), ==, 0);
+
+    g_setenv("XGRID_CRASH_DIR", directory, TRUE);
+    json = xgrid_diagnostics_to_json(NULL);
+    g_assert_nonnull(strstr(json, "xgrid-crash-2-43.txt"));
+    g_free(json);
+
+    g_unsetenv("XGRID_CRASH_DIR");
+    g_remove(old_json);
+    g_remove(new_text);
+    g_rmdir(directory);
+    g_free(old_json);
+    g_free(new_text);
     g_free(directory);
 }
 
@@ -129,6 +174,8 @@ int main(int argc, char **argv)
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/xgrid/diagnostics/snapshot", test_snapshot_contains_identity_and_renderer);
     g_test_add_func("/xgrid/diagnostics/crash-report", test_snapshot_prefers_json_crash_report);
+    g_test_add_func("/xgrid/diagnostics/newest-crash-report",
+                    test_snapshot_prefers_newest_crash_report);
     g_test_add_func("/xgrid/diagnostics/null-strings", test_snapshot_handles_null_strings);
     return g_test_run();
 }

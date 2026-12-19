@@ -97,6 +97,7 @@ static char *newest_crash_report(void)
     GDir *dir;
     const char *name;
     char *newest = NULL;
+    char *newest_stem = NULL;
     gint64 newest_mtime = 0;
     int newest_rank = 0;
 
@@ -111,6 +112,7 @@ static char *newest_crash_report(void)
 
     while ((name = g_dir_read_name(dir)) != NULL) {
         const char *extension = strrchr(name, '.');
+        char *stem;
         int rank;
         GStatBuf status;
         char *path;
@@ -128,20 +130,29 @@ static char *newest_crash_report(void)
             continue;
         }
 
+        stem = g_strndup(name, (gsize)(extension - name));
         path = g_build_filename(directory, name, NULL);
         if (g_stat(path, &status) == 0 &&
-            (newest == NULL || status.st_mtime > newest_mtime ||
-             (status.st_mtime == newest_mtime && rank > newest_rank))) {
+            (newest == NULL ||
+             (strcmp(stem, newest_stem) == 0
+                  ? rank > newest_rank
+                  : (status.st_mtime > newest_mtime ||
+                     (status.st_mtime == newest_mtime &&
+                      rank > newest_rank))))) {
             g_free(newest);
+            g_free(newest_stem);
             newest = path;
+            newest_stem = stem;
             newest_mtime = status.st_mtime;
             newest_rank = rank;
         } else {
             g_free(path);
+            g_free(stem);
         }
     }
 
     g_dir_close(dir);
+    g_free(newest_stem);
     return newest != NULL ? newest : g_strdup("");
 }
 

@@ -25,7 +25,7 @@ runs:
           mingw-w64-x86_64-zstd mingw-w64-x86_64-lz4
           mingw-w64-x86_64-sdl3 mingw-w64-x86_64-libepoxy
           mingw-w64-x86_64-libx264
-          mingw-w64-x86_64-libpcap mingw-w64-x86_64-libsamplerate
+          mingw-w64-x86_64-libsamplerate
           mingw-w64-x86_64-gmp mingw-w64-x86_64-curl
           mingw-w64-x86_64-vulkan-headers mingw-w64-x86_64-vulkan-loader
           git diffutils make tar gzip
@@ -85,4 +85,25 @@ runs:
         & (Join-Path $env:MSYS2_ROOT 'usr/bin/pacman.exe') --noconfirm -U $path
         if ($LASTEXITCODE -ne 0) {
           throw 'pacman could not install the pinned libusb package'
+        }
+
+    - name: Restore the MINGW64 libpcap package
+      # MSYS2 also dropped mingw-w64-x86_64-libpcap from the MINGW64 database
+      # while still publishing the signed package file. Pin it until the
+      # Windows build moves to UCRT64.
+      if: inputs.arch != 'arm64'
+      shell: pwsh
+      run: |
+        $name = 'mingw-w64-x86_64-libpcap-1.11.0-1-any.pkg.tar.zst'
+        $expected = '67338a216864386c6768e0cb9c774ad9a16f8c9bee64481acd036da8948eb2d7'
+        $path = Join-Path $env:RUNNER_TEMP $name
+        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name" -OutFile $path
+        Invoke-WebRequest -Uri "https://repo.msys2.org/mingw/mingw64/$name.sig" -OutFile "$path.sig"
+        $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+          throw "libpcap package hash mismatch: $actual"
+        }
+        & (Join-Path $env:MSYS2_ROOT 'usr/bin/pacman.exe') --noconfirm -U $path
+        if ($LASTEXITCODE -ne 0) {
+          throw 'pacman could not install the pinned libpcap package'
         }
