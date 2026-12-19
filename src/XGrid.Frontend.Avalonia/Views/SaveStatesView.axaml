@@ -4,7 +4,7 @@
              xmlns:local="using:XGrid.Frontend.Avalonia"
              x:Class="XGrid.Frontend.Avalonia.Views.SaveStatesView"
              x:DataType="vm:SaveStatesViewModel">
-  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <StackPanel Spacing="4">
         <TextBlock Text="Save states" Classes="h1" />
@@ -24,11 +24,19 @@
               ToolTip.Tip="Show the save-state sidecar and previews folder" />
     </Grid>
 
-    <Border Grid.Row="1" Classes="card" IsVisible="{Binding HasWarning}">
+    <Border Grid.Row="1" Classes="card" IsVisible="{Binding HasPendingOperation}">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Save-state operation in progress" Classes="label" />
+        <ProgressBar Height="4" IsIndeterminate="True" />
+        <TextBlock Text="{Binding PendingOperationText}" Classes="hint" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="2" Classes="card" IsVisible="{Binding HasWarning}">
       <TextBlock Text="{Binding Warning}" Classes="hint" TextWrapping="Wrap" />
     </Border>
 
-    <Border Grid.Row="2" Classes="card" IsVisible="{Binding IsEmpty}">
+    <Border Grid.Row="3" Classes="card" IsVisible="{Binding IsEmpty}">
       <StackPanel Spacing="10"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
@@ -50,7 +58,7 @@
       </StackPanel>
     </Border>
 
-    <Grid Grid.Row="2" ColumnDefinitions="280,*" ColumnSpacing="14" IsVisible="{Binding !IsEmpty}">
+    <Grid Grid.Row="3" ColumnDefinitions="280,*" ColumnSpacing="14" IsVisible="{Binding !IsEmpty}">
       <Border Classes="card" Padding="8">
         <Grid RowDefinitions="Auto,*" RowSpacing="8">
           <TextBlock Text="Games" Classes="h3" Margin="6,2" />

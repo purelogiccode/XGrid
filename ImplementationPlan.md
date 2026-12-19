@@ -2090,8 +2090,15 @@ including value and string/UTF-16LE searches, watch lists and freeze cheats.
       32-bit wire limit; Activity and Game info's **This session** line show
       hits, misses, last compile time and LRU evictions. Later sessions reuse
       the disk cache, so no warm-up step is added.
-- [ ] Measure slot/session save latency and add a progress/pending state;
-      consider async snapshot writing only if the pause is material.
+- [x] Measure slot/session save latency and add a progress/pending state;
+      consider async snapshot writing only if the pause is material. Measured
+      on Windows x64 with the 64 MB test ISO and a local qcow2 HDD: steady slot
+      and session saves 0.17-0.64 s, first cold slot save 2.34 s. The shell now
+      shows an indeterminate pending state with elapsed seconds in the status
+      bar and Save states page and disables Save buttons while an operation is
+      in flight. Async snapshot writing is not adopted because a consistent
+      snapshot requires stopping the VM and running on the core main loop; the
+      pending state covers the pause.
 - [x] Make the library scan publish results incrementally and support
       cancel/progress. `GameLibraryService.Scan` accepts progress and
       cancellation, publishes sorted partial snapshots, and the Library shows
@@ -2102,21 +2109,22 @@ including value and string/UTF-16LE searches, watch lists and freeze cheats.
       frequency, buffer frames/duration, engine period, queued frames and
       atomic underrun counts; the existing 10/20/50 ms shared-mode latency
       preference already covers the backend choice.
-- [ ] Add tests for frame-limit resolution, media cache behavior, counter
+- [x] Add tests for frame-limit resolution, media cache behavior, counter
       overflow, scan cancellation and audio counters. Frame-limit resolution,
-      counter overflow/saturation, incremental scan progress/cancellation and
-      audio/per-title counter tests ship; media-cache tests wait for the
-      unshipped media work.
-- [ ] Update performance, media, audio and save-state docs. Display, performance,
-      audio, library, settings, diagnostics, configuration, architecture, core
-      and upstream-difference docs/wiki are updated; media-cache and save-state
-      latency docs follow their unshipped items.
+      counter overflow/saturation, incremental scan progress/cancellation,
+      audio/per-title counter tests, string codec/scanner tests, native
+      decode-cache tests and pending save-state progress tests ship.
+- [x] Update performance, media, audio and save-state docs. Display, performance,
+      media, audio, library, settings, diagnostics, save-state, configuration,
+      architecture, core and upstream-difference docs/wiki are updated.
 
 **Files.** `Models/GraphicsSettings.cs`/`EmulatorSettings.cs`,
-`core/xgrid-core/block/xgridchd.c`, `xgridcci.c`, `xgridzar.c`,
+`core/xgrid-core/block/xgrid-decode-cache.c`, `xgridchd.c`, `xgridcci.c`,
+`xgridzar.c`, `xgrid-zar-image.c`,
 `core/hw/xbox/nv2a/pgraph/gl/shaders.c`,
 `core/xgrid-core/display/xgrid-display.c`,
-`Services/ShaderCacheMaintenance.cs`, `Services/GameLibraryService.cs`
+`Services/ShaderCacheMaintenance.cs`, `Services/GameLibraryService.cs`,
+`Services/SaveStateRunner.cs`, `ViewModels/SaveStatesViewModel.cs`
 
 **Done when.** Each change has before/after numbers on the same host, title and
 renderer.
@@ -2144,9 +2152,9 @@ renderer.
 4. [x] 8.12.4 comfort and integrations.
 5. [x] 8.12.5 diagnostics refinements (overlay, cache panel, Activity filters and
    the §8.6 value plus string/UTF-16LE scan/watch/freeze workbench shipped).
-6. [ ] 8.12.6 measured performance work (Auto frame limit, incremental library
-   scan, cache/audio diagnostics and tests shipped; media cache and
-   snapshot-latency work remain).
+6. [x] 8.12.6 measured performance work (Auto frame limit, incremental library
+   scan, cache/audio diagnostics, decoded-media cache/read-ahead, save-state
+   pending progress and tests shipped).
 7. [ ] 8.12.7 research items.
 
 The library pack is first because it is shell-only, touches no core ABI and is

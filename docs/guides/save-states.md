@@ -52,7 +52,18 @@ Use any of:
 
 A request is queued and executed on the core's main loop. The shell polls for
 completion and shows a toast plus an Activity log line. Only one request runs at
-a time; a second request is refused while the first is in flight.
+a time; a second request is refused while the first is in flight, and queued
+operations cannot be cancelled.
+
+While an operation is pending, the status bar and **Save states** page show an
+indeterminate progress bar with the operation and elapsed seconds, and the
+manager's **Save** buttons are disabled until it finishes. A snapshot write
+briefly stops the guest while the core serializes the VM state and flushes the
+store. On a 64 MB guest with a local qcow2 HDD, steady slot and session writes
+measured about 0.2-0.6 s (roughly 2.3 s for the first cold write) on the test
+host. Saving stays synchronous on the core's main loop because a consistent
+snapshot requires the stopped machine; a pending state is shown instead of an
+asynchronous writer.
 
 ## Save-state manager
 

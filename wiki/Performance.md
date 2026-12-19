@@ -80,8 +80,10 @@ Keep the HDD image and game images on local storage. Compressed images cost CPU
 during reads through a bounded decoded-block cache (up to 2 MiB, at most eight
 blocks) with optional sequential read-ahead (two blocks by default;
 `XGRID_MEDIA_READAHEAD=0` disables it, `1`-`4` tunes it); random seeks always
-decode the requested block. Compare with an ISO when isolating a slowdown.
-Network play adds
+decode the requested block. Snapshot writes briefly stop the guest while the
+core flushes the store; the status bar and Save states page show an
+indeterminate pending state with elapsed seconds. Compare with an ISO when
+isolating a slowdown. Network play adds
 bridge and lobby work but not rendering cost; try **Direct** or **Relay only**
 when only a session stutters.
 

@@ -42,7 +42,12 @@ legacy global slot when the title's slot does not exist.
 **F6** saves to the selected slot, **F7** loads it. The Emulation menu and game
 view buttons do the same. Requests run one at a time on the core's main loop;
 loading rebuilds the display surfaces and resumes the picture without restarting
-the core.
+the core. While a request runs, the status bar and **Save states** page show an
+indeterminate progress bar with elapsed seconds, and a save briefly stops the
+guest while the core writes and flushes the snapshot. Steady writes measured
+about 0.2-0.6 s for a 64 MB guest on the test host; the first cold write took
+about 2.3 s. Snapshot writing remains synchronous because a consistent snapshot
+requires the stopped machine.
 
 ## Save-state manager
 

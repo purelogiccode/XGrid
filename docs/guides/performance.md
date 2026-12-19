@@ -163,7 +163,11 @@ bypass the core's rendering cost. See
   always decode the requested block, so seeking stays exact. Keep an ISO copy
   for performance comparisons.
 - Save states write to the HDD image when it is writable, or to
-  `xbox_snapshots.qcow2` otherwise. Keep free space available.
+  `xbox_snapshots.qcow2` otherwise. Keep free space available. A write briefly
+  stops the guest while the core flushes the snapshot; the status bar and Save
+  states page show an indeterminate pending state with elapsed seconds. Steady
+  writes are usually a fraction of a second, while the first cold write or a
+  slow disk can take longer.
 
 ## Network play
 

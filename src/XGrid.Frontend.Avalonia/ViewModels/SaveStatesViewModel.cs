@@ -428,11 +428,26 @@ public sealed partial class SaveStatesViewModel : PageViewModel, IDisposable
     /// <summary>Gets a value indicating whether a title group is selected.</summary>
     public bool HasSelectedGroup => SelectedGroup is not null;
 
+    /// <summary>Gets a value indicating whether a save-state operation is pending.</summary>
+    public bool HasPendingOperation => Shell.HasSaveStatePending;
+
+    /// <summary>Gets the pending save-state description with elapsed seconds.</summary>
+    public string PendingOperationText => Shell.SaveStatePendingText;
+
     /// <summary>Gets a value indicating whether the selected title can accept a new save.</summary>
     public bool CanSaveCurrent => Shell.IsRunning
+                                  && !Shell.HasSaveStatePending
                                   && (SelectedGroup is null
                                       || SelectedGroup.TitleId == 0
                                       || SelectedGroup.TitleId == Shell.CurrentTitleId);
+
+    /// <summary>Refreshes the pending-state bindings after the shell queue changes.</summary>
+    public void RefreshPendingOperation()
+    {
+        OnPropertyChanged(nameof(HasPendingOperation));
+        OnPropertyChanged(nameof(PendingOperationText));
+        OnPropertyChanged(nameof(CanSaveCurrent));
+    }
 
     /// <summary>Public command: re-reads the sidecar and the running core's snapshot list.</summary>
     [RelayCommand]
@@ -565,6 +580,7 @@ public sealed partial class SaveStatesViewModel : PageViewModel, IDisposable
     /// <summary>Refreshes the page when navigation selects it.</summary>
     public void OnNavigatedTo()
     {
+        RefreshPendingOperation();
         RefreshSaveStates();
     }
 

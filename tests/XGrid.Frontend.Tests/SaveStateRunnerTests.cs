@@ -83,6 +83,47 @@ public sealed class SaveStateRunnerTests
     }
 
     [Fact]
+    public void PendingProgress_DescribesOperationsAndElapsedTime()
+    {
+        var now = new System.Runtime.CompilerServices.StrongBox<long>(1000);
+        var service = new FakeSaveStateService();
+        var runner = new SaveStateRunner(service, clock: () => now.Value);
+
+        Assert.Equal(string.Empty, runner.DescribePending());
+        Assert.Equal(string.Empty, runner.PendingProgressText);
+        Assert.Equal(0, runner.ElapsedMilliseconds);
+
+        Assert.True(runner.TrySave(2, out _));
+        Assert.True(runner.IsBusy);
+        Assert.Equal("Saving state to slot 2...", runner.DescribePending());
+        Assert.Equal("Saving state to slot 2... (0.0 s)", runner.PendingProgressText);
+        now.Value = 1500;
+        Assert.Equal(500, runner.ElapsedMilliseconds);
+        Assert.Equal("Saving state to slot 2... (0.5 s)", runner.PendingProgressText);
+
+        service.Status = XemuSaveStateStatus.Completed;
+        Assert.NotNull(runner.Poll());
+        Assert.Equal(string.Empty, runner.DescribePending());
+        Assert.Equal(string.Empty, runner.PendingProgressText);
+        Assert.Equal(0, runner.ElapsedMilliseconds);
+
+        Assert.True(runner.TryLoadSession(out _));
+        Assert.Equal("Loading the saved session...", runner.DescribePending());
+        service.Status = XemuSaveStateStatus.Completed;
+        Assert.NotNull(runner.Poll());
+
+        Assert.True(runner.TrySaveSession(out _));
+        Assert.Equal("Saving the session state...", runner.DescribePending());
+        service.Status = XemuSaveStateStatus.Completed;
+        Assert.NotNull(runner.Poll());
+
+        Assert.True(runner.TryDeleteNamed("named-state", out _));
+        Assert.Equal("Deleting state 'named-state'...", runner.DescribePending());
+        service.Status = XemuSaveStateStatus.Completed;
+        Assert.NotNull(runner.Poll());
+    }
+
+    [Fact]
     public void TrySave_RefusesASecondRequestWhileOneIsRunning()
     {
         var service = new FakeSaveStateService();

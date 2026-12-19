@@ -825,6 +825,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets the translated bottom status detail.</summary>
     public string StatusDetailLocalized => Localizer.TranslateText(StatusDetail);
 
+    [ObservableProperty]
+    private string _saveStatePendingText = string.Empty;
+
+    /// <summary>Gets a value indicating whether a save-state operation is pending.</summary>
+    public bool HasSaveStatePending => SaveStatePendingText.Length != 0;
+
     /// <summary>Gets the translated donation banner text.</summary>
     public string DonationStatusLocalized => Localizer.TranslateText(DonationStatus);
 
@@ -5916,6 +5922,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnSaveStatePendingTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSaveStatePending));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnHostLoadTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasHostLoad));
@@ -6234,6 +6246,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _saveStates = null;
             _saveStatesNeedRefresh = false;
             _saveStateRefreshFailures = 0;
+            SaveStatePendingText = string.Empty;
             _activeSnapshotStorePath = string.Empty;
             _lastTitleId = 0;
             _runningGame = null;
@@ -6596,11 +6609,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Mirrors the running save-state request into the status bar and manager
+    /// while the core writes or restores a snapshot.
+    /// </summary>
+    private void UpdateSaveStatePending()
+    {
+        SaveStateRunner? runner = _saveStates;
+        string pending = runner is { IsBusy: true, Operation: not XemuSaveStateOperation.Refresh } busy
+            ? busy.PendingProgressText
+            : string.Empty;
+        if (string.Equals(SaveStatePendingText, pending, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        SaveStatePendingText = pending;
+        SaveStates.RefreshPendingOperation();
+    }
+
+    /// <summary>
     /// Reports the finished save-state request, if one arrived. The core runs
     /// the work on its own loop, so the shell only reads the status.
     /// </summary>
     private void PollSaveStates()
     {
+        UpdateSaveStatePending();
         SaveStateRunner? runner = _saveStates;
         if (runner is null)
         {
@@ -6615,6 +6648,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         SaveStateResult? result = runner.Poll();
+        if (result is not null)
+        {
+            UpdateSaveStatePending();
+        }
+
         if (result is null)
         {
             if (_sessionDeleteAfterResume && !runner.IsBusy)

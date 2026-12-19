@@ -43,6 +43,7 @@ public sealed class SaveStateRunner
     private readonly Func<long> _clock;
     private readonly long _timeoutMs;
     private bool _pending;
+    private long _startedAt;
     private long _deadline;
     private XemuSaveStateOperation _operation;
     private int _slot;
@@ -104,6 +105,9 @@ public sealed class SaveStateRunner
     /// <summary>Gets a value indicating whether a request is still running.</summary>
     public bool IsBusy => _pending;
 
+    /// <summary>Gets the milliseconds elapsed since the running request started, or 0.</summary>
+    public long ElapsedMilliseconds => _pending ? Math.Max(0, _clock() - _startedAt) : 0;
+
     /// <summary>Gets the slot the running (or last) request used, or 0.</summary>
     public int Slot => _slot;
 
@@ -115,6 +119,58 @@ public sealed class SaveStateRunner
 
     /// <summary>Gets the running (or last) request's operation.</summary>
     public XemuSaveStateOperation Operation => _operation;
+
+    /// <summary>Describes the pending request, or an empty string when the runner is idle.</summary>
+    public string DescribePending()
+    {
+        if (!_pending)
+        {
+            return string.Empty;
+        }
+
+        if (_operation == XemuSaveStateOperation.Refresh)
+        {
+            return "Refreshing save states...";
+        }
+
+        if (IsSession)
+        {
+            return _operation switch
+            {
+                XemuSaveStateOperation.Save => "Saving the session state...",
+                XemuSaveStateOperation.Load => "Loading the saved session...",
+                XemuSaveStateOperation.Delete => "Deleting the session state...",
+                _ => "Refreshing save states...",
+            };
+        }
+
+        if (_slot != 0)
+        {
+            string slot = _slot.ToString(CultureInfo.InvariantCulture);
+            return _operation switch
+            {
+                XemuSaveStateOperation.Save => "Saving state to slot " + slot + "...",
+                XemuSaveStateOperation.Load => "Loading state from slot " + slot + "...",
+                XemuSaveStateOperation.Delete => "Deleting the state in slot " + slot + "...",
+                _ => "Refreshing save states...",
+            };
+        }
+
+        return _operation switch
+        {
+            XemuSaveStateOperation.Save => "Saving state '" + _name + "'...",
+            XemuSaveStateOperation.Load => "Loading state '" + _name + "'...",
+            XemuSaveStateOperation.Delete => "Deleting state '" + _name + "'...",
+            _ => "Refreshing save states...",
+        };
+    }
+
+    /// <summary>Gets the pending description with elapsed seconds, or an empty string when idle.</summary>
+    public string PendingProgressText => _pending
+        ? string.Create(
+            CultureInfo.InvariantCulture,
+            $"{DescribePending()} ({ElapsedMilliseconds / 1000.0:0.0} s)")
+        : string.Empty;
 
     /// <summary>Gets the legacy global snapshot name for a slot.</summary>
     /// <param name="slot">Slot number, 1 to <see cref="SlotCount"/>.</param>
@@ -435,7 +491,8 @@ public sealed class SaveStateRunner
         _operation = operation;
         _slot = slot;
         _name = name;
-        _deadline = _clock() + _timeoutMs;
+        _startedAt = _clock();
+        _deadline = _startedAt + _timeoutMs;
         return true;
     }
 
