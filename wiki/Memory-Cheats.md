@@ -1,9 +1,9 @@
 # Memory and cheats
 
 The **Memory and cheats** page is a guest-RAM workbench: hex viewer, exact and
-changed value scans, a watch list, freeze toggles and per-title cheat files.
-Open it from **View > Memory and cheats**, the library context menu's **Memory
-and cheats**, or **Open workbench** in a game's information panel.
+changed value or text scans, a watch list, freeze toggles and per-title cheat
+files. Open it from **View > Memory and cheats**, the library context menu's
+**Memory and cheats**, or **Open workbench** in a game's information panel.
 
 The shell never maps emulator memory. Reads, writes and hashes go through the
 separate core's control channel; only guest physical RAM is accepted, so MMIO,
@@ -22,19 +22,21 @@ or out-of-range addresses are refused with a readable status line.
 after range validation and a confirmation dialog. A direct write is limited to
 1 MiB. Core refusals are shown in the status line and Activity.
 
-## Value scans
+## Value and text scans
 
-Choose a value width (1, 2 or 4 bytes) and type a decimal or `0x` hexadecimal
-value. **First scan** finds exact matches across guest RAM. **Next exact**
-filters candidates to a new exact value; **Next changed** keeps candidates
-whose bytes changed since the previous scan. **Cancel scan** stops a running
-scan.
+Choose a scan type: **Value** (1, 2 or 4 bytes, decimal or `0x` hexadecimal),
+**Text (UTF-8)** or **Text (UTF-16LE)** (up to 128 characters and 256 encoded
+bytes). **First scan** finds exact matches across guest RAM. **Next exact**
+filters candidates to a new exact value or text of the same encoded length;
+**Next changed** keeps candidates whose bytes changed since the previous scan.
+**Cancel scan** stops a running scan.
 
 Scans read RAM in chunks of at most 1 MiB and hash candidate chunks before a
 next scan: unchanged chunks are skipped without reading. Candidate lists are
-capped at 4,096 entries. **Hex** jumps the viewer to a candidate and **Watch**
-keeps it; duplicate address/width pairs are refused and the watch list is
-limited to 64 entries.
+capped at 4,096 entries. String candidates show quoted decoded text and a byte
+preview; **Hex** jumps the viewer to any candidate. Numeric candidates also
+have **Watch**, which keeps the address; duplicate address/width pairs are
+refused and the watch list is limited to 64 entries.
 
 ## Freezes and cheat files
 

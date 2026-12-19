@@ -53,6 +53,38 @@ public sealed class MemoryWorkbenchTests : IDisposable
     }
 
     [Fact]
+    public void ValueCodec_EncodesUtf8AndUtf16LeTextAndEnforcesLimits()
+    {
+        Assert.True(MemoryValue.TryParseString("Halo", MemoryStringEncoding.Utf8, out byte[] utf8, out _));
+        Assert.Equal(new byte[] { 0x48, 0x61, 0x6C, 0x6F }, utf8);
+        Assert.Equal("Halo", MemoryValue.FormatString(utf8, MemoryStringEncoding.Utf8));
+
+        Assert.True(MemoryValue.TryParseString("Hi", MemoryStringEncoding.Utf16Le, out byte[] utf16, out _));
+        Assert.Equal(new byte[] { 0x48, 0x00, 0x69, 0x00 }, utf16);
+        Assert.Equal("Hi", MemoryValue.FormatString(utf16, MemoryStringEncoding.Utf16Le));
+
+        Assert.True(MemoryValue.TryParseString("hé", MemoryStringEncoding.Utf8, out byte[] accented, out _));
+        Assert.Equal(new byte[] { 0x68, 0xC3, 0xA9 }, accented);
+
+        Assert.False(MemoryValue.TryParseString(string.Empty, MemoryStringEncoding.Utf8, out _, out string empty));
+        Assert.Contains("Enter text", empty, StringComparison.Ordinal);
+
+        Assert.False(MemoryValue.TryParseString(
+            new string('a', MemoryValue.MaxStringCharacters + 1),
+            MemoryStringEncoding.Utf8,
+            out _,
+            out string tooLong));
+        Assert.Contains("characters", tooLong, StringComparison.Ordinal);
+
+        Assert.False(MemoryValue.TryParseString(
+            new string('€', 100),
+            MemoryStringEncoding.Utf8,
+            out _,
+            out string tooManyBytes));
+        Assert.Contains("bytes", tooManyBytes, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MemoryAccess_ChunksTransfersAtOneMiBAndRejectsOutsideRam()
     {
         const int size = 3 * 1024 * 1024;
@@ -232,6 +264,118 @@ public sealed class MemoryWorkbenchTests : IDisposable
         cancellation.Cancel();
         Assert.ThrowsAny<OperationCanceledException>(() =>
             MemoryScanner.FirstExact(memory, memory.RamSize, pattern, cancellation.Token));
+    }
+
+    [Fact]
+    public void Scanner_FindsUtf8AndUtf16TextAcrossChunksAndFiltersThem()
+    {
+        const int ramSize = 2_500_000;
+        byte[] utf8 = Encoding.UTF8.GetBytes("HELLO-XBOX");
+        byte[] changedUtf8 = Encoding.UTF8.GetBytes("HELLO-XBOY");
+        byte[] utf16 = Encoding.Unicode.GetBytes("Halo");
+        int stride = MemoryAccess.MaxTransferBytes - Math.Max(MemoryScanner.MaxPatternBytes, utf8.Length - 1);
+        var memory = new FakeMemory(ramSize);
+        uint first = (uint)(stride - 5);
+        uint second = (uint)(stride + 0x800);
+        memory.WriteBytesSilently(first, utf8);
+        memory.WriteBytesSilently(second, utf8);
+        memory.WriteBytesSilently(0x120, utf16);
+
+        MemoryScanResult result = MemoryScanner.FirstText(
+            memory,
+            memory.RamSize,
+            MemoryScanKind.TextUtf8,
+            utf8,
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Problem);
+        Assert.NotNull(result.State);
+        Assert.True(result.State!.IsText);
+        Assert.Equal(MemoryScanKind.TextUtf8, result.State.Kind);
+        Assert.Equal([first, second], result.State.Candidates.Select(item => item.Address).ToArray());
+        Assert.All(result.State.Candidates, item => Assert.Equal(utf8, item.Value));
+        Assert.True(memory.MaxReadSize <= MemoryAccess.MaxTransferBytes);
+        Assert.True(memory.MaxHashSize <= MemoryAccess.MaxTransferBytes);
+
+        memory.ResetCalls();
+        memory.WriteBytesSilently(second, changedUtf8);
+        MemoryScanResult exact = MemoryScanner.NextExact(
+            memory,
+            memory.RamSize,
+            result.State,
+            utf8,
+            CancellationToken.None);
+        Assert.True(exact.Succeeded, exact.Problem);
+        Assert.Equal([first], exact.State!.Candidates.Select(item => item.Address).ToArray());
+        Assert.True(exact.State.IsText);
+        Assert.Single(memory.Reads);
+        Assert.Equal((uint)stride, memory.Reads[0].Address);
+
+        MemoryScanResult changed = MemoryScanner.NextChanged(
+            memory,
+            memory.RamSize,
+            result.State,
+            CancellationToken.None);
+        Assert.True(changed.Succeeded, changed.Problem);
+        MemoryScanCandidate changedCandidate = Assert.Single(changed.State!.Candidates);
+        Assert.Equal(second, changedCandidate.Address);
+        Assert.Equal(changedUtf8, changedCandidate.Value);
+
+        MemoryScanResult text16 = MemoryScanner.FirstText(
+            memory,
+            memory.RamSize,
+            MemoryScanKind.TextUtf16Le,
+            utf16,
+            CancellationToken.None);
+        Assert.True(text16.Succeeded, text16.Problem);
+        MemoryScanCandidate utf16Candidate = Assert.Single(text16.State!.Candidates);
+        Assert.Equal(0x120u, utf16Candidate.Address);
+        Assert.Equal(utf16, utf16Candidate.Value);
+        Assert.Equal(MemoryScanKind.TextUtf16Le, text16.State.Kind);
+        Assert.True(memory.MaxReadSize <= MemoryAccess.MaxTransferBytes);
+    }
+
+    [Fact]
+    public async Task Workbench_TextScansFindUtf8AndUtf16LeAndKeepWatchNumeric()
+    {
+        using TestContext context = CreateSession(ramSize: 64 * 1024);
+        byte[] utf16 = Encoding.Unicode.GetBytes("Halo");
+        context.Memory.WriteBytesSilently(0x200, utf16);
+        context.Vm.SelectedScanModeIndex = 2;
+        context.Vm.ValueText = "Halo";
+
+        Assert.True(await context.Vm.RunFirstScanAsync(), context.Vm.ScanStatus);
+        MemoryCandidateItem candidate = Assert.Single(context.Vm.Candidates);
+        Assert.Equal(0x200u, candidate.Address);
+        Assert.Equal("\"Halo\"", candidate.ValueText);
+        Assert.False(candidate.CanWatch);
+        context.Vm.WatchCandidate(candidate);
+        Assert.Empty(context.Vm.Watches);
+        Assert.Contains("1, 2 or 4 bytes", context.Host.Toasts[^1], StringComparison.Ordinal);
+
+        Assert.True(await context.Vm.RunNextScanAsync(changed: false), context.Vm.ScanStatus);
+        Assert.Single(context.Vm.Candidates);
+
+        context.Vm.SelectedScanModeIndex = 0;
+        Assert.False(await context.Vm.RunNextScanAsync(changed: true));
+        Assert.Contains("same scan type", context.Vm.ScanStatus, StringComparison.Ordinal);
+
+        byte[] utf8 = Encoding.UTF8.GetBytes("Xbox");
+        context.Memory.WriteBytesSilently(0x400, utf8);
+        context.Vm.SelectedScanModeIndex = 1;
+        context.Vm.ValueText = "Xbox";
+        Assert.True(await context.Vm.RunFirstScanAsync(), context.Vm.ScanStatus);
+        MemoryCandidateItem textCandidate = Assert.Single(context.Vm.Candidates);
+        Assert.Equal(0x400u, textCandidate.Address);
+        Assert.Equal("\"Xbox\"", textCandidate.ValueText);
+
+        context.Vm.ValueText = "Xbo";
+        Assert.False(await context.Vm.RunNextScanAsync(changed: false));
+        Assert.Contains("same encoded length", context.Vm.ScanStatus, StringComparison.Ordinal);
+
+        context.Vm.ValueText = new string('a', MemoryValue.MaxStringCharacters + 1);
+        Assert.False(await context.Vm.RunFirstScanAsync());
+        Assert.Contains("128 characters", context.Vm.ScanStatus, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1331,6 +1331,20 @@
     "ui.this_session": "Diese Sitzung",
     "ui.cancel_the_running_library_scan": "Den laufenden Bibliotheksscan abbrechen",
     "ui.scan_progress": "Scannen · {0} Dateien geprüft · {1} Spiele gefunden · Ordner {2} von {3}",
-    "ui.scan_cancelled": "Scan abgebrochen. Bisher {0} Spiele gefunden."
+    "ui.scan_cancelled": "Scan abgebrochen. Bisher {0} Spiele gefunden.",
+    "ui.cancel_the_running_memory_scan": "Cancel the running memory scan",
+    "ui.exact_value_or_text_to_find_numeric_values_are_decimal_or_0x_prefixed_hex": "Exact value or text to find; numeric values are decimal or 0x-prefixed hex",
+    "ui.filter_the_current_candidates_to_addresses_that_still_hold_the_entered_exact_value_or_text": "Filter the current candidates to addresses that still hold the entered exact value or text",
+    "ui.filter_the_current_candidates_to_addresses_whose_value_or_text_bytes_changed_since_the_previous_scan": "Filter the current candidates to addresses whose value or text bytes changed since the previous scan",
+    "ui.find_every_address_holding_the_exact_value_or_text_across_guest_ram": "Find every address holding the exact value or text across guest RAM",
+    "ui.first_scan_finds_exact_values_or_text_in_chunks_of_at_most_1_mib_choose_value_for_1_2_4_byte_little_endian_numbers_text_utf_8_or_text_utf_16le_for_up_to_128_characters_next_scans_hash_candidate_chunks_first_and_skip_unchanged_memory_changed_scans_only_read_chunks_whose_hash_changed_candidate_lists_are_capped_at_4_096_addresses": "First scan finds exact values or text in chunks of at most 1 MiB. Choose Value for 1/2/4-byte little-endian numbers, Text (UTF-8) or Text (UTF-16LE) for up to 128 characters. Next scans hash candidate chunks first and skip unchanged memory; changed scans only read chunks whose hash changed. Candidate lists are capped at 4,096 addresses.",
+    "ui.scan_type": "Scan type",
+    "ui.search_for_numeric_values_or_encoded_text": "Search for numeric values or encoded text",
+    "ui.text_utf_16le": "Text (UTF-16LE)",
+    "ui.text_utf_8": "Text (UTF-8)",
+    "ui.value": "Value",
+    "ui.value_and_text_scans": "Value and text scans",
+    "ui.value_or_text": "Value or text",
+    "ui.value_width_in_bytes_1_2_or_4_numeric_scans": "Value width in bytes: 1, 2 or 4 (numeric scans)"
   }
 }

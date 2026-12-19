@@ -84,13 +84,32 @@ public sealed class MemoryCandidateItem
     /// <summary>Creates a candidate row.</summary>
     /// <param name="owner">Workbench that owns the list.</param>
     /// <param name="candidate">Scan candidate.</param>
-    internal MemoryCandidateItem(MemoryWorkbenchViewModel owner, MemoryScanCandidate candidate)
+    /// <param name="kind">Pattern kind of the scan.</param>
+    internal MemoryCandidateItem(
+        MemoryWorkbenchViewModel owner,
+        MemoryScanCandidate candidate,
+        MemoryScanKind kind)
     {
         Address = candidate.Address;
         Value = candidate.Value;
         AddressText = "0x" + candidate.Address.ToString("X8", CultureInfo.InvariantCulture);
-        ValueText = MemoryValue.FormatValue(candidate.Value);
-        BytesText = MemoryValue.FormatBytes(candidate.Value);
+        if (kind == MemoryScanKind.Values)
+        {
+            ValueText = MemoryValue.FormatValue(candidate.Value);
+        }
+        else
+        {
+            MemoryStringEncoding encoding = MemoryValue.EncodingForKind(kind);
+            ValueText = "\"" + MemoryValue.FormatString(candidate.Value, encoding) + "\"";
+        }
+
+        ReadOnlySpan<byte> preview = candidate.Value.Length > 32
+            ? candidate.Value.AsSpan(0, 32)
+            : candidate.Value;
+        BytesText = MemoryValue.FormatBytes(preview)
+                    + (candidate.Value.Length > 32 ? " ..." : string.Empty);
+        CanWatch = kind == MemoryScanKind.Values
+                   && MemoryValue.IsSupportedWidth(candidate.Value.Length);
         WatchCommand = new RelayCommand(() => owner.WatchCandidate(this));
         InspectCommand = new RelayCommand(() => owner.InspectAddress(Address));
     }
@@ -109,6 +128,9 @@ public sealed class MemoryCandidateItem
 
     /// <summary>Gets the raw value bytes as spaced hexadecimal.</summary>
     public string BytesText { get; }
+
+    /// <summary>Gets a value indicating whether this candidate can be watched as a numeric value.</summary>
+    public bool CanWatch { get; }
 
     /// <summary>Gets the command that adds this address to the watch list.</summary>
     public IRelayCommand WatchCommand { get; }
@@ -320,9 +342,13 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
     [ObservableProperty]
     private string _writeStatus = "Writes target guest RAM only; MMIO and device registers are refused.";
 
-    /// <summary>Gets or sets the value text for exact scans.</summary>
+    /// <summary>Gets or sets the value text for exact or text scans.</summary>
     [ObservableProperty]
     private string _valueText = "0";
+
+    /// <summary>Gets or sets the selected scan mode: 0 value, 1 UTF-8 text, 2 UTF-16LE text.</summary>
+    [ObservableProperty]
+    private int _selectedScanModeIndex;
 
     /// <summary>Gets or sets the selected value width in bytes: 1, 2 or 4.</summary>
     [ObservableProperty]
@@ -350,6 +376,22 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
 
     /// <summary>Gets the selectable value widths.</summary>
     public IReadOnlyList<int> WidthChoices { get; } = MemoryValue.Widths;
+
+    /// <summary>Gets a value indicating whether the value width applies to the selected scan mode.</summary>
+    public bool IsValueScan => SelectedScanModeIndex == 0;
+
+    internal MemoryScanKind SelectedScanKind => SelectedScanModeIndex switch
+    {
+        1 => MemoryScanKind.TextUtf8,
+        2 => MemoryScanKind.TextUtf16Le,
+        _ => MemoryScanKind.Values,
+    };
+
+    partial void OnSelectedScanModeIndexChanged(int value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(IsValueScan));
+    }
 
     /// <summary>Gets the hex viewer rows for the current page.</summary>
     public ObservableCollection<MemoryHexRow> HexRows { get; } = [];
@@ -1182,22 +1224,41 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             return false;
         }
 
-        if (!MemoryValue.IsSupportedWidth(SelectedWidth))
+        MemoryScanKind kind = SelectedScanKind;
+        byte[] pattern;
+        if (kind == MemoryScanKind.Values)
         {
-            SelectedWidth = 4;
-        }
+            if (!MemoryValue.IsSupportedWidth(SelectedWidth))
+            {
+                SelectedWidth = 4;
+            }
 
-        if (!MemoryValue.TryParseValue(ValueText, SelectedWidth, out byte[] pattern, out string parseError))
+            if (!MemoryValue.TryParseValue(ValueText, SelectedWidth, out pattern, out string parseError))
+            {
+                ScanStatus = parseError;
+                return false;
+            }
+        }
+        else
         {
-            ScanStatus = parseError;
-            return false;
+            if (!MemoryValue.TryParseString(
+                    ValueText,
+                    MemoryValue.EncodingForKind(kind),
+                    out pattern,
+                    out string parseError))
+            {
+                ScanStatus = parseError;
+                return false;
+            }
         }
 
         var cancellation = new CancellationTokenSource();
         _scanCancellation = cancellation;
         _scanInFlight = true;
         IsScanning = true;
-        ScanStatus = "Scanning guest RAM...";
+        ScanStatus = kind == MemoryScanKind.Values
+            ? "Scanning guest RAM..."
+            : "Scanning guest RAM for text...";
         int generation = _sessionGeneration;
         Volatile.Write(ref _scanPercent, 0);
         Action<MemoryScanProgress> progress = report => Volatile.Write(ref _scanPercent, report.Percent);
@@ -1212,12 +1273,20 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
                         () =>
                         {
                             uint ramSize = memory.RamSize;
-                            return MemoryScanner.FirstExact(
-                                memory,
-                                ramSize,
-                                pattern,
-                                token,
-                                progress);
+                            return kind == MemoryScanKind.Values
+                                ? MemoryScanner.FirstExact(
+                                    memory,
+                                    ramSize,
+                                    pattern,
+                                    token,
+                                    progress)
+                                : MemoryScanner.FirstText(
+                                    memory,
+                                    ramSize,
+                                    kind,
+                                    pattern,
+                                    token,
+                                    progress);
                         },
                         token)
                     .ConfigureAwait(true);
@@ -1268,11 +1337,18 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             return false;
         }
 
-        if (SelectedWidth != previous.Width)
+        MemoryScanKind kind = previous.Kind;
+        if (kind == MemoryScanKind.Values && SelectedWidth != previous.Width)
         {
             ScanStatus = string.Create(
                 CultureInfo.InvariantCulture,
                 $"Choose the same value width as the first scan ({previous.Width} byte(s)).");
+            return false;
+        }
+
+        if (kind != MemoryScanKind.Values && SelectedScanKind != kind)
+        {
+            ScanStatus = "Choose the same scan type as the first scan.";
             return false;
         }
 
@@ -1283,11 +1359,28 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         }
 
         byte[] pattern = [];
-        if (!changed
-            && !MemoryValue.TryParseValue(ValueText, previous.Width, out pattern, out string parseError))
+        if (!changed)
         {
-            ScanStatus = parseError;
-            return false;
+            bool parsed = kind == MemoryScanKind.Values
+                ? MemoryValue.TryParseValue(ValueText, previous.Width, out pattern, out string parseError)
+                : MemoryValue.TryParseString(
+                    ValueText,
+                    MemoryValue.EncodingForKind(kind),
+                    out pattern,
+                    out parseError);
+            if (!parsed)
+            {
+                ScanStatus = parseError;
+                return false;
+            }
+
+            if (kind != MemoryScanKind.Values && pattern.Length != previous.Width)
+            {
+                ScanStatus = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Choose text with the same encoded length as the first scan ({previous.Width} byte(s)).");
+                return false;
+            }
         }
 
         if (!_host.IsRunning || _host.Memory is not { } memory)
@@ -1376,7 +1469,7 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         Candidates.Clear();
         foreach (MemoryScanCandidate candidate in state.Candidates)
         {
-            Candidates.Add(new MemoryCandidateItem(this, candidate));
+            Candidates.Add(new MemoryCandidateItem(this, candidate, state.Kind));
         }
 
         OnPropertyChanged(nameof(HasCandidates));
@@ -1415,6 +1508,12 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         ArgumentNullException.ThrowIfNull(item);
         if (_shutDown)
         {
+            return;
+        }
+
+        if (!item.CanWatch)
+        {
+            _host.ShowToast("Watch values must be 1, 2 or 4 bytes wide.");
             return;
         }
 

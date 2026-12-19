@@ -139,42 +139,51 @@
         <Border Classes="card">
           <StackPanel Spacing="10">
             <StackPanel Spacing="3">
-              <TextBlock Text="Value scans" Classes="h3" />
+              <TextBlock Text="Value and text scans" Classes="h3" />
               <TextBlock Text="{Binding ScanStatus}" Classes="hint" TextWrapping="Wrap" />
             </StackPanel>
             <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+              <TextBlock Text="Scan type" Classes="label" VerticalAlignment="Center" />
+              <ComboBox Width="150"
+                        SelectedIndex="{Binding SelectedScanModeIndex, Mode=TwoWay}"
+                        ToolTip.Tip="Search for numeric values or encoded text">
+                <ComboBoxItem Content="Value" />
+                <ComboBoxItem Content="Text (UTF-8)" />
+                <ComboBoxItem Content="Text (UTF-16LE)" />
+              </ComboBox>
               <TextBlock Text="Width (bytes)" Classes="label" VerticalAlignment="Center" />
               <ComboBox Width="80"
                         ItemsSource="{Binding WidthChoices}"
                         SelectedItem="{Binding SelectedWidth, Mode=TwoWay}"
-                        ToolTip.Tip="Value width in bytes: 1, 2 or 4" />
-              <TextBlock Text="Value (decimal or 0x hex)" Classes="label" VerticalAlignment="Center" />
+                        IsEnabled="{Binding IsValueScan}"
+                        ToolTip.Tip="Value width in bytes: 1, 2 or 4 (numeric scans)" />
+              <TextBlock Text="Value or text" Classes="label" VerticalAlignment="Center" />
               <TextBox Width="140"
                        Text="{Binding ValueText, Mode=TwoWay}"
-                       ToolTip.Tip="Exact value to find, in decimal or with a 0x hexadecimal prefix" />
+                       ToolTip.Tip="Exact value or text to find; numeric values are decimal or 0x-prefixed hex" />
               <Button Classes="ghost"
                       Content="First scan"
                       Command="{Binding FirstScanCommand}"
-                      ToolTip.Tip="Find every address holding the exact value across guest RAM" />
+                      ToolTip.Tip="Find every address holding the exact value or text across guest RAM" />
               <Button Classes="ghost"
                       Content="Next exact"
                       Command="{Binding NextExactScanCommand}"
-                      ToolTip.Tip="Filter the current candidates to addresses that still hold the entered exact value" />
+                      ToolTip.Tip="Filter the current candidates to addresses that still hold the entered exact value or text" />
               <Button Classes="ghost"
                       Content="Next changed"
                       Command="{Binding NextChangedScanCommand}"
-                      ToolTip.Tip="Filter the current candidates to addresses whose value changed since the previous scan" />
+                      ToolTip.Tip="Filter the current candidates to addresses whose value or text bytes changed since the previous scan" />
               <Button Classes="ghost"
                       Content="Cancel scan"
                       Command="{Binding CancelScanCommand}"
-                      ToolTip.Tip="Cancel the running value scan" />
+                      ToolTip.Tip="Cancel the running memory scan" />
             </WrapPanel>
             <ProgressBar Height="4"
                          IsIndeterminate="True"
                          IsVisible="{Binding IsScanning}" />
             <TextBlock Classes="hint"
                        TextWrapping="Wrap"
-                       Text="First scan finds exact values in chunks of at most 1 MiB. Next scans hash candidate chunks first and skip unchanged memory; changed scans only read chunks whose hash changed. Candidate lists are capped at 4,096 addresses." />
+                       Text="First scan finds exact values or text in chunks of at most 1 MiB. Choose Value for 1/2/4-byte little-endian numbers, Text (UTF-8) or Text (UTF-16LE) for up to 128 characters. Next scans hash candidate chunks first and skip unchanged memory; changed scans only read chunks whose hash changed. Candidate lists are capped at 4,096 addresses." />
             <TextBlock Classes="hint"
                        TextWrapping="Wrap"
                        Text="Run First scan to find candidate addresses."
@@ -200,6 +209,7 @@
                               Classes="ghost"
                               Content="Watch"
                               Command="{Binding WatchCommand}"
+                              IsVisible="{Binding CanWatch}"
                               ToolTip.Tip="Add this candidate address to the watch list" />
                     </Grid>
                   </DataTemplate>

@@ -2046,10 +2046,13 @@ desktop, and every integration is optional.
       this title; keep the global budget/trim. It lives in Game info.
 - [x] Add Activity severity/category filters, open log folder, copy selected and
       export diagnostics.
-- [ ] Add string/UTF-16LE search to the §8.6 workbench. Value scans and
-      watch-list persistence shipped with §8.6; string search remains.
+- [x] Add string/UTF-16LE search to the §8.6 workbench. Value scans and
+      watch-list persistence shipped with §8.6; string search adds UTF-8 and
+      UTF-16LE modes, chunk-overlap-safe matching, next exact/changed filters,
+      quoted string candidates and non-watchable string rows.
 - [x] Add tests for graph buffers, settings ranges, cache enumeration/deletion,
-      filters and host-load formatting. Memory-search tests ship with §8.6.
+      filters and host-load formatting. Memory-search tests ship with §8.6 and
+      string/UTF-16LE codec, scanner and workbench tests ship with this item.
 - [x] Update display/performance/diagnostics/developer docs.
 
 **Files.** `core/ui/xemu-overlay.cc`,
@@ -2062,8 +2065,8 @@ desktop, and every integration is optional.
 `Services/ShaderCacheMaintenance.cs`
 
 **Done when.** A performance problem and a bad cache are visible without
-external tools. The overlay and Activity paths are complete; §8.6 shipped
-value scans, watch lists and freeze cheats, leaving string/UTF-16LE search.
+external tools. The overlay, Activity and memory workbench paths are complete,
+including value and string/UTF-16LE searches, watch lists and freeze cheats.
 
 #### 8.12.6 Performance candidates (measure first)
 
@@ -2133,9 +2136,8 @@ renderer.
 2. [x] 8.12.2 state and patch management.
 3. [x] 8.12.3 per-game tuning.
 4. [x] 8.12.4 comfort and integrations.
-5. [ ] 8.12.5 diagnostics refinements (overlay, cache panel, Activity filters
-   and the §8.6 value scan/watch/freeze workbench shipped; string/UTF-16LE search
-   remains).
+5. [x] 8.12.5 diagnostics refinements (overlay, cache panel, Activity filters and
+   the §8.6 value plus string/UTF-16LE scan/watch/freeze workbench shipped).
 6. [ ] 8.12.6 measured performance work (Auto frame limit, incremental library
    scan, cache/audio diagnostics and tests shipped; media cache and
    snapshot-latency work remain).

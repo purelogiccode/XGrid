@@ -1,8 +1,19 @@
 using System;
 using System.Globalization;
+using System.Text;
 using XGrid.Frontend.Avalonia.Services.Patches;
 
 namespace XGrid.Frontend.Avalonia.Services.Memory;
+
+/// <summary>Text encodings supported by string scans.</summary>
+internal enum MemoryStringEncoding
+{
+    /// <summary>UTF-8 / ASCII text.</summary>
+    Utf8,
+
+    /// <summary>UTF-16 little-endian text.</summary>
+    Utf16Le,
+}
 
 /// <summary>
 /// Parses and formats the small little-endian values shown by the memory
@@ -16,12 +27,82 @@ internal static class MemoryValue
     /// <summary>Largest value the scanner and watch list can hold.</summary>
     public const int MaxWidth = 4;
 
+    /// <summary>Largest text pattern accepted by string scans, in characters.</summary>
+    public const int MaxStringCharacters = 128;
+
+    /// <summary>Largest encoded text pattern accepted by string scans, in bytes.</summary>
+    public const int MaxStringBytes = 256;
+
     /// <summary>Returns true when a value width is one of 1, 2 or 4 bytes.</summary>
     /// <param name="width">Candidate width.</param>
     /// <returns>True when supported.</returns>
     public static bool IsSupportedWidth(int width)
     {
         return width is 1 or 2 or 4;
+    }
+
+    /// <summary>Encodes text for a string scan.</summary>
+    /// <param name="text">Text entered by the user.</param>
+    /// <param name="encoding">Target encoding.</param>
+    /// <param name="bytes">Receives the encoded bytes.</param>
+    /// <param name="error">Receives the parse or limit error.</param>
+    /// <returns>True when the text is non-empty and fits the scan limit.</returns>
+    public static bool TryParseString(
+        string? text,
+        MemoryStringEncoding encoding,
+        out byte[] bytes,
+        out string error)
+    {
+        bytes = [];
+        error = string.Empty;
+        if (string.IsNullOrEmpty(text))
+        {
+            error = "Enter text to scan for.";
+            return false;
+        }
+
+        if (text.Length > MaxStringCharacters)
+        {
+            error = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Text scans are limited to {MaxStringCharacters} characters.");
+            return false;
+        }
+
+        bytes = encoding == MemoryStringEncoding.Utf16Le
+            ? Encoding.Unicode.GetBytes(text)
+            : Encoding.UTF8.GetBytes(text);
+        if (bytes.Length > MaxStringBytes)
+        {
+            error = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The encoded text is limited to {MaxStringBytes} bytes.");
+            bytes = [];
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Maps a text scan kind to its string encoding.</summary>
+    /// <param name="kind">Text scan kind.</param>
+    /// <returns>The matching string encoding.</returns>
+    public static MemoryStringEncoding EncodingForKind(MemoryScanKind kind)
+    {
+        return kind == MemoryScanKind.TextUtf16Le
+            ? MemoryStringEncoding.Utf16Le
+            : MemoryStringEncoding.Utf8;
+    }
+
+    /// <summary>Decodes candidate bytes for a string scan.</summary>
+    /// <param name="bytes">Encoded bytes.</param>
+    /// <param name="encoding">Source encoding.</param>
+    /// <returns>The decoded text.</returns>
+    public static string FormatString(ReadOnlySpan<byte> bytes, MemoryStringEncoding encoding)
+    {
+        return encoding == MemoryStringEncoding.Utf16Le
+            ? Encoding.Unicode.GetString(bytes)
+            : Encoding.UTF8.GetString(bytes);
     }
 
     /// <summary>Parses a guest physical address in the patch-file format.</summary>

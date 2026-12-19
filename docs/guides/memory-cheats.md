@@ -1,8 +1,8 @@
 # Memory and cheats
 
 The **Memory and cheats** page turns the core's guest-RAM commands into a
-workbench: a hex viewer, first/next value scans, a watch list, freeze toggles
-and per-title cheat files. Open it from **View > Memory and cheats**, the
+workbench: a hex viewer, first/next value and text scans, a watch list, freeze
+toggles and per-title cheat files. Open it from **View > Memory and cheats**, the
 library context menu's **Memory and cheats**, or **Open workbench** in a
 game's information panel.
 
@@ -35,19 +35,27 @@ write is limited to 1 MiB. XGrid first validates the range, then asks for
 confirmation before sending any write. A core refusal is shown in the status
 line and Activity; MMIO and device registers can never be targeted.
 
-## Value scans
+## Value and text scans
 
-The **Value scans** card searches guest RAM for 1, 2 or 4 byte little-endian
-values.
+The **Value and text scans** card searches guest RAM for 1, 2 or 4 byte
+little-endian values or for encoded text.
 
 | Control | Action |
 | --- | --- |
-| **Width (bytes)** | Value width: 1, 2 or 4. |
-| **Value** | Decimal or `0x`-prefixed hexadecimal value. |
-| **First scan** | Finds every address holding the exact value. |
-| **Next exact** | Filters the current candidates to addresses that still hold the entered value. |
+| **Scan type** | **Value**, **Text (UTF-8)** or **Text (UTF-16LE)**. |
+| **Width (bytes)** | Numeric value width: 1, 2 or 4; disabled for text scans. |
+| **Value or text** | Decimal or `0x`-prefixed hexadecimal value, or up to 128 characters of text. |
+| **First scan** | Finds every address holding the exact value or encoded text. |
+| **Next exact** | Filters the current candidates to addresses that still hold the entered value or text. |
 | **Next changed** | Filters the current candidates to addresses whose bytes changed since the previous scan. |
 | **Cancel scan** | Cancels a running scan; the previous candidate list is kept when a first scan is cancelled. |
+
+Text scans encode the entered string as UTF-8 (ASCII is a subset) or UTF-16
+little-endian. The encoded pattern is limited to 256 bytes. **Next exact**
+requires the same scan type and encoded length as the first scan; **Next
+changed** accepts changed bytes at the same width. String matches are shown as
+quoted decoded text with a byte preview, and cannot be added to the numeric
+watch list because watch and freeze entries are 1, 2 or 4 bytes wide.
 
 Scans read guest RAM in chunks of at most 1 MiB. The first scan also records
 a polling hash for each chunk that contains candidates. Next scans hash each
@@ -58,11 +66,12 @@ to follow a changing value or **Next changed** to see which candidates moved.
 The candidate list is capped at 4,096 addresses so a broad search such as
 every zero byte never floods the UI; when the cap is reached the status line
 says so and asks you to refine the value or rescan. A next scan cannot filter
-an empty list or change the value width.
+an empty list or change the value width or text scan type and encoded length.
 
-Each candidate row has **Hex** (jump the viewer) and **Watch** (keep the
-address). Keeping a candidate adds it to the watch list; duplicate
-address/width pairs are refused and the list is limited to 64 entries.
+Each numeric candidate row has **Hex** (jump the viewer) and **Watch** (keep
+the address); string candidates have **Hex**. Keeping a numeric candidate adds
+it to the watch list; duplicate address/width pairs are refused and the list is
+limited to 64 entries.
 
 ## Watch list and freezes
 

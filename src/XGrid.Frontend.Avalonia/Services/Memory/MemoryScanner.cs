@@ -16,14 +16,33 @@ internal sealed class MemoryScanCandidate
     public required byte[] Value { get; init; }
 }
 
+/// <summary>Kind of pattern search held by a scan state.</summary>
+internal enum MemoryScanKind
+{
+    /// <summary>1, 2 or 4 byte little-endian values.</summary>
+    Values,
+
+    /// <summary>UTF-8 / ASCII text.</summary>
+    TextUtf8,
+
+    /// <summary>UTF-16 little-endian text.</summary>
+    TextUtf16Le,
+}
+
 /// <summary>
 /// The retained result of the most recent scan: candidate addresses, their
 /// previously observed values and the hash of each chunk that holds them.
 /// </summary>
 internal sealed class MemoryScanState
 {
-    /// <summary>Gets the value width in bytes.</summary>
-    public required int Width { get; init; }
+    /// <summary>Gets the pattern kind.</summary>
+    public MemoryScanKind Kind { get; init; } = MemoryScanKind.Values;
+
+    /// <summary>Gets a value indicating whether this is a text scan.</summary>
+    public bool IsText => Kind != MemoryScanKind.Values;
+
+    /// <summary>Gets the pattern width in bytes.</summary>
+    public int Width { get; init; }
 
     /// <summary>Gets the candidates in ascending address order.</summary>
     public required IReadOnlyList<MemoryScanCandidate> Candidates { get; init; }
@@ -60,25 +79,36 @@ internal sealed class MemoryScanResult
 }
 
 /// <summary>
-/// Scans guest RAM for 1, 2 or 4 byte values in chunks of at most 1 MiB.
-/// First scans find exact matches; next scans filter candidates by an exact
-/// value or by a value change. Next scans hash each candidate chunk first and
-/// skip unchanged chunks instead of reading them again, using the core's
-/// polling hash command as intended.
+/// Scans guest RAM for 1, 2 or 4 byte values or for UTF-8/UTF-16LE text in
+/// chunks of at most 1 MiB. First scans find exact matches; next scans filter
+/// candidates by an exact value or by a value change. Next scans hash each
+/// candidate chunk first and skip unchanged chunks instead of reading them
+/// again, using the core's polling hash command as intended.
 /// </summary>
 internal static class MemoryScanner
 {
     /// <summary>Maximum candidates retained in one scan.</summary>
     public const int MaxCandidates = 4096;
 
-    /// <summary>Largest value pattern supported by a scan.</summary>
+    /// <summary>Largest numeric value pattern supported by a scan.</summary>
     public const int MaxPatternBytes = 4;
 
     /// <summary>
     /// Chunk stride leaves room for the pattern overlap, so every read and hash
     /// stays at or below the core's 1 MiB transfer limit even across boundaries.
     /// </summary>
-    private const int ChunkStride = MemoryAccess.MaxTransferBytes - MaxPatternBytes;
+    private static int StrideForWidth(int width)
+    {
+        int overlap = Math.Max(MaxPatternBytes, width - 1);
+        return MemoryAccess.MaxTransferBytes - overlap;
+    }
+
+    private static bool IsSupportedPattern(MemoryScanKind kind, int width)
+    {
+        return kind == MemoryScanKind.Values
+            ? width is >= 1 and <= MaxPatternBytes
+            : width is >= 1 and <= MemoryValue.MaxStringBytes;
+    }
 
     /// <summary>Starts a new scan for every address holding the exact value.</summary>
     /// <param name="memory">Running core memory channel.</param>
@@ -94,11 +124,54 @@ internal static class MemoryScanner
         CancellationToken cancellationToken,
         Action<MemoryScanProgress>? progress = null)
     {
+        return FirstPattern(
+            memory,
+            ramSize,
+            MemoryScanKind.Values,
+            pattern,
+            progress,
+            cancellationToken);
+    }
+
+    /// <summary>Starts a new scan for every address holding the exact text bytes.</summary>
+    /// <param name="memory">Running core memory channel.</param>
+    /// <param name="ramSize">Guest RAM size reported by the core.</param>
+    /// <param name="kind">Text encoding: UTF-8 or UTF-16LE.</param>
+    /// <param name="pattern">Encoded text bytes.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="progress">Optional progress reporter.</param>
+    /// <returns>The scan result.</returns>
+    public static MemoryScanResult FirstText(
+        ICoreMemory memory,
+        uint ramSize,
+        MemoryScanKind kind,
+        ReadOnlySpan<byte> pattern,
+        CancellationToken cancellationToken,
+        Action<MemoryScanProgress>? progress = null)
+    {
+        if (kind == MemoryScanKind.Values)
+        {
+            return Failure("Text scans must use UTF-8 or UTF-16LE.");
+        }
+
+        return FirstPattern(memory, ramSize, kind, pattern, progress, cancellationToken);
+    }
+
+    private static MemoryScanResult FirstPattern(
+        ICoreMemory memory,
+        uint ramSize,
+        MemoryScanKind kind,
+        ReadOnlySpan<byte> pattern,
+        Action<MemoryScanProgress>? progress,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(memory);
         int width = pattern.Length;
-        if (width is < 1 or > MaxPatternBytes)
+        if (!IsSupportedPattern(kind, width))
         {
-            return Failure("Scan values must be 1, 2 or 4 bytes wide.");
+            return Failure(kind == MemoryScanKind.Values
+                ? "Scan values must be 1, 2 or 4 bytes wide."
+                : "Text scan patterns must be 1 to 256 bytes long.");
         }
 
         if (ramSize == 0)
@@ -113,6 +186,7 @@ internal static class MemoryScanner
                 Succeeded = true,
                 State = new MemoryScanState
                 {
+                    Kind = kind,
                     Width = width,
                     Candidates = [],
                     ChunkHashes = new Dictionary<uint, uint>(),
@@ -120,6 +194,7 @@ internal static class MemoryScanner
             };
         }
 
+        int stride = StrideForWidth(width);
         var candidates = new List<MemoryScanCandidate>();
         var hashes = new Dictionary<uint, uint>();
         bool capped = false;
@@ -132,7 +207,7 @@ internal static class MemoryScanner
             cancellationToken.ThrowIfCancellationRequested();
             ulong available = (ulong)ramSize - chunkStart;
             int readLength = (int)Math.Min(
-                (ulong)ChunkStride + (uint)(width - 1),
+                (ulong)stride + (uint)(width - 1),
                 available);
             buffer = EnsureBuffer(buffer, readLength);
 
@@ -146,7 +221,7 @@ internal static class MemoryScanner
                 return Failure(problem);
             }
 
-            ulong nextChunk = (ulong)chunkStart + ChunkStride;
+            ulong nextChunk = (ulong)chunkStart + (uint)stride;
             ulong maxStartExclusive = Math.Min(nextChunk, lastStartExclusive);
             bool chunkHasCandidate = false;
             if (chunkStart < maxStartExclusive)
@@ -199,6 +274,7 @@ internal static class MemoryScanner
             Succeeded = true,
             State = new MemoryScanState
             {
+                Kind = kind,
                 Width = width,
                 Candidates = candidates,
                 ChunkHashes = hashes,
@@ -227,7 +303,9 @@ internal static class MemoryScanner
         ArgumentNullException.ThrowIfNull(previous);
         if (pattern.Length != previous.Width)
         {
-            return Failure("The next scan must use the same value width as the first scan.");
+            return Failure(previous.IsText
+                ? "The next scan must use the same text length as the first scan."
+                : "The next scan must use the same value width as the first scan.");
         }
 
         return Filter(
@@ -281,9 +359,11 @@ internal static class MemoryScanner
         }
 
         int width = previous.Width;
-        if (width is < 1 or > MaxPatternBytes)
+        if (!IsSupportedPattern(previous.Kind, width))
         {
-            return Failure("Scan values must be 1, 2 or 4 bytes wide.");
+            return Failure(previous.IsText
+                ? "Text scan patterns must be 1 to 256 bytes long."
+                : "Scan values must be 1, 2 or 4 bytes wide.");
         }
 
         if (previous.Candidates.Count == 0)
@@ -293,6 +373,7 @@ internal static class MemoryScanner
                 Succeeded = true,
                 State = new MemoryScanState
                 {
+                    Kind = previous.Kind,
                     Width = width,
                     Candidates = [],
                     ChunkHashes = new Dictionary<uint, uint>(),
@@ -301,10 +382,12 @@ internal static class MemoryScanner
             };
         }
 
+        int stride = StrideForWidth(width);
+        ulong strideValue = (uint)stride;
         var groups = new Dictionary<uint, List<MemoryScanCandidate>>();
         foreach (MemoryScanCandidate candidate in previous.Candidates)
         {
-            uint chunkStart = (uint)(((ulong)candidate.Address / ChunkStride) * ChunkStride);
+            uint chunkStart = (uint)((candidate.Address / strideValue) * strideValue);
             if (!groups.TryGetValue(chunkStart, out List<MemoryScanCandidate>? list))
             {
                 list = [];
@@ -324,7 +407,7 @@ internal static class MemoryScanner
             cancellationToken.ThrowIfCancellationRequested();
             ulong available = (ulong)ramSize - chunkStart;
             int readLength = (int)Math.Min(
-                (ulong)ChunkStride + (uint)(width - 1),
+                (ulong)stride + (uint)(width - 1),
                 available);
             if (!memory.TryHash(chunkStart, (uint)readLength, out uint newHash, out string problem))
             {
@@ -412,6 +495,7 @@ internal static class MemoryScanner
             Succeeded = true,
             State = new MemoryScanState
             {
+                Kind = previous.Kind,
                 Width = width,
                 Candidates = kept,
                 ChunkHashes = hashes,
