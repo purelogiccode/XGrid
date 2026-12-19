@@ -29,6 +29,7 @@ display/input plumbing, screenshots and packaging.
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
 | [Save states](Save-States) | Four per-title slots, previews, F6/F7, boot-with-state and automatic resume. |
 | [Memory cards and save data](Memory-Cards) | Create/attach XMU cards, browse and export saves. |
+| [Memory and cheats](Memory-Cheats) | Hex viewer, exact/changed scans, watch list, freezes and per-title cheat files. |
 | [Media formats](Media-Formats) | ISO, CHD, CCI, ZAR and XBE behavior. |
 | [Sega Chihiro](Chihiro) | Firmware, netboot and GD-ROM launch, linked cabinets. |
 | [Chihiro controls](Chihiro-Controls) | Cabinet keys, guns, cards and force feedback. |
@@ -53,8 +54,8 @@ display/input plumbing, screenshots and packaging.
 - **Core:** XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386;
   NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI,
   IDE/ATAPI, USB/OHCI, SMBus.
-- **Shell:** Library, Play history, Save states, Patches, automatic game view,
-  Settings, Activity, About.
+- **Shell:** Library, Play history, Save states, Patches, Memory and cheats,
+  automatic game view, Settings, Activity, About.
 - **Hosting:** one separate core process per session with its own game window,
   driven by a local control channel for playback, save states, disc changes,
   memory units and guest memory.
@@ -78,7 +79,9 @@ display/input plumbing, screenshots and packaging.
   and recommended settings from the game information panel, with one-click
   undo.
 - **Tooling:** RAM-only guest memory read/write and a polling change hash
-  through the control channel, plus core-side input recording and replay.
+  through the control channel, a hex viewer, value scans, freeze toggles and
+  per-title cheat files, plus core-side input recording and replay. Guest
+  memory never reaches MMIO or device registers.
 - **Network play:** two-player Xbox System Link through the lobby, with local
   DHCP/ARP bridging and direct-or-relay UDP transport; a two-cabinet Chihiro
   link uses the lobby TCP relay; and an optional Xbox Live (Insignia) profile

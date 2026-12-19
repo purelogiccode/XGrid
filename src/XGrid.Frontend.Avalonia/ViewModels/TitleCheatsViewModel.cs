@@ -1,0 +1,156 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services.Memory;
+
+namespace XGrid.Frontend.Avalonia.ViewModels;
+
+/// <summary>One saved cheat entry shown on the game information panel.</summary>
+public sealed class TitleCheatEntryItem
+{
+    /// <summary>Creates a saved-cheat row.</summary>
+    /// <param name="entry">Parsed cheat entry.</param>
+    internal TitleCheatEntryItem(MemoryCheatEntry entry)
+    {
+        AddressText = "0x" + entry.Address.ToString("X8", CultureInfo.InvariantCulture);
+        ValueText = MemoryValue.FormatValue(entry.Bytes);
+        Label = entry.Label;
+        IsFrozen = entry.Frozen;
+    }
+
+    /// <summary>Gets the formatted address.</summary>
+    public string AddressText { get; }
+
+    /// <summary>Gets the saved value.</summary>
+    public string ValueText { get; }
+
+    /// <summary>Gets the optional label, or an empty string.</summary>
+    public string Label { get; }
+
+    /// <summary>Gets a value indicating whether a label is present.</summary>
+    public bool HasLabel => Label.Length > 0;
+
+    /// <summary>Gets a value indicating whether the entry is saved as frozen.</summary>
+    public bool IsFrozen { get; }
+
+    /// <summary>Gets the display label, falling back to the address.</summary>
+    public string DisplayLabel => HasLabel ? Label : AddressText;
+
+    /// <summary>Gets the freeze state text.</summary>
+    public string FreezeText => IsFrozen ? "Frozen" : "Watched";
+}
+
+/// <summary>
+/// Title-page discovery section for per-title cheat files, mirroring the signed
+/// patch-catalog card: it lists saved watch/freeze entries and opens the
+/// memory workbench for the title.
+/// </summary>
+public sealed class TitleCheatsViewModel : ObservableObject
+{
+    private readonly GameEntry _game;
+    private readonly string _titleName;
+    private readonly MemoryCheatStore _store;
+    private string _statusText = string.Empty;
+    private string _warning = string.Empty;
+
+    /// <summary>Creates the title-page cheat section.</summary>
+    /// <param name="shell">Application shell.</param>
+    /// <param name="game">Title whose cheat file is shown.</param>
+    /// <param name="titleName">Display title.</param>
+    internal TitleCheatsViewModel(MainWindowViewModel shell, GameEntry game, string titleName)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        ArgumentNullException.ThrowIfNull(game);
+        _game = game;
+        _titleName = titleName;
+        _store = new MemoryCheatStore(shell.MemoryDataDirectory);
+        RefreshCommand = new RelayCommand(Refresh);
+        OpenWorkbenchCommand = new RelayCommand(() => shell.ShowMemoryWorkbench(game));
+        OpenFolderCommand = new RelayCommand(() => _ = shell.OpenMemoryCheatsFolderAsync());
+        Refresh();
+    }
+
+    /// <summary>Gets the saved cheat entries.</summary>
+    public ObservableCollection<TitleCheatEntryItem> Entries { get; } = [];
+
+    /// <summary>Gets a value indicating whether no saved cheat entries exist.</summary>
+    public bool IsEmpty => Entries.Count == 0;
+
+    /// <summary>Gets the section status line.</summary>
+    public string StatusText
+    {
+        get => _statusText;
+        private set
+        {
+            _statusText = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Gets a readable cheat-file warning, or an empty string.</summary>
+    public string Warning
+    {
+        get => _warning;
+        private set
+        {
+            _warning = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasWarning));
+        }
+    }
+
+    /// <summary>Gets a value indicating whether a warning is shown.</summary>
+    public bool HasWarning => Warning.Length > 0;
+
+    /// <summary>Gets the command that re-reads this title's cheat file.</summary>
+    public IRelayCommand RefreshCommand { get; }
+
+    /// <summary>Gets the command that opens the memory workbench for this title.</summary>
+    public IRelayCommand OpenWorkbenchCommand { get; }
+
+    /// <summary>Gets the command that opens the per-title cheats folder.</summary>
+    public IRelayCommand OpenFolderCommand { get; }
+
+    /// <summary>Re-reads the title's cheat file.</summary>
+    public void Refresh()
+    {
+        Entries.Clear();
+        Warning = string.Empty;
+        if (_game.TitleId == 0)
+        {
+            StatusText = "This title has no resolved title id yet; its cheat file cannot be discovered.";
+            OnPropertyChanged(nameof(IsEmpty));
+            return;
+        }
+
+        if (!_store.TryLoadTitle(_game.TitleId, out MemoryCheatDocument document, out string problem))
+        {
+            Warning = problem;
+            StatusText = "The per-title cheat file could not be read.";
+            OnPropertyChanged(nameof(IsEmpty));
+            return;
+        }
+
+        int frozen = 0;
+        foreach (MemoryCheatEntry entry in document.Entries)
+        {
+            Entries.Add(new TitleCheatEntryItem(entry));
+            if (entry.Frozen)
+            {
+                frozen++;
+            }
+        }
+
+        StatusText = Entries.Count == 0
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"No per-title cheats saved for {_titleName} (0x{_game.TitleId:X8}).")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Entries.Count} saved cheat entr{(Entries.Count == 1 ? "y" : "ies")} for 0x{_game.TitleId:X8}; {frozen} saved as active freeze(s) re-apply when this title runs.");
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+}

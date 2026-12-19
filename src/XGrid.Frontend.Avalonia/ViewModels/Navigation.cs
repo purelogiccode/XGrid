@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using XGrid.Frontend.Avalonia.Services;
@@ -48,6 +49,9 @@ public enum PageKind
     /// <summary>Per-title patch manager.</summary>
     Patches,
 
+    /// <summary>Guest-memory viewer, scans and cheat workbench.</summary>
+    Memory,
+
     /// <summary>Emulator settings.</summary>
     Settings,
 
@@ -82,12 +86,25 @@ public sealed partial class NavigationItem(PageKind kind, string title, Geometry
 }
 
 /// <summary>Base class for a navigable page view model.</summary>
-/// <remarks>Creates a page bound to the application shell.</remarks>
-public abstract partial class PageViewModel(MainWindowViewModel shell) : ObservableObject
+public abstract partial class PageViewModel : ObservableObject
 {
     [ObservableProperty]
     private bool _isActive;
 
+    /// <summary>Creates a page bound to the application shell.</summary>
+    /// <param name="shell">Application shell.</param>
+    protected PageViewModel(MainWindowViewModel shell)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        Shell = shell;
+    }
+
+    /// <summary>Creates a page whose host is supplied separately by tests or tools.</summary>
+    protected PageViewModel()
+    {
+        Shell = null!;
+    }
+
     /// <summary>Gets the application shell.</summary>
-    public MainWindowViewModel Shell { get; } = shell;
+    public MainWindowViewModel Shell { get; }
 }

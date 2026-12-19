@@ -111,6 +111,9 @@ records the current generation.
   versions.
 - **Delete State** removes a slot permanently.
 - Chihiro save states are rejected while a cabinet link is active.
+- Active [Memory and cheats](Memory-Cheats) freeze toggles stay enabled after
+  a successful load: polling pauses for the save-state operation and then
+  immediately re-writes the frozen bytes over the restored RAM.
 
 ## If save states are disabled
 

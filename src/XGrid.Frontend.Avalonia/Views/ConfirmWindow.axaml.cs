@@ -15,12 +15,25 @@ public partial class ConfirmWindow : Window
         InitializeComponent();
     }
 
-    private ConfirmWindow(string headline, string message, string confirmText)
+    /// <summary>Private constructor that fills the dialog text.</summary>
+    /// <param name="headline">Short headline.</param>
+    /// <param name="message">Message body.</param>
+    /// <param name="confirmText">Confirm button label.</param>
+    /// <param name="note">Optional footer note.</param>
+    private ConfirmWindow(
+        string headline,
+        string message,
+        string confirmText,
+        string? note)
         : this()
     {
         HeadlineText.Text = headline;
         MessageText.Text = message;
         ConfirmButton.Content = confirmText;
+        if (!string.IsNullOrWhiteSpace(note))
+        {
+            NoteText.Text = note;
+        }
     }
 
     /// <summary>Gets a value indicating whether the action was confirmed.</summary>
@@ -31,18 +44,20 @@ public partial class ConfirmWindow : Window
     /// <param name="headline">Short question.</param>
     /// <param name="message">Consequence text.</param>
     /// <param name="confirmText">Confirm button label.</param>
+    /// <param name="note">Optional footer note replacing the library-state reminder.</param>
     /// <returns>True when the user confirmed.</returns>
     public static async Task<bool> ShowAsync(
         Window owner,
         string headline,
         string message,
-        string confirmText)
+        string confirmText,
+        string? note = null)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentException.ThrowIfNullOrWhiteSpace(headline);
         try
         {
-            var dialog = new ConfirmWindow(headline, message, confirmText);
+            var dialog = new ConfirmWindow(headline, message, confirmText, note);
             await dialog.ShowDialog(owner).ConfigureAwait(true);
             return dialog.Confirmed;
         }

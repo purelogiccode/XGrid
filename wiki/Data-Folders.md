@@ -37,6 +37,7 @@ folder or the application folder, so an update never replaces them.
   chihiro-cache/
   patches/
     catalog/
+  cheats/
   screenshots/
   recordings/
   xemu/
@@ -68,7 +69,9 @@ used for the library badge. Imported covers live in `covers/xgrid-custom/`.
 input recordings. `patches/` holds optional
 user-supplied per-title JSON patch files; `patches/catalog/` holds an optional
 signed offline catalog (`catalog.json`, `catalog.json.sig` and verified
-patch files). `xgrid-control.port` is a transient
+patch files). `cheats/` holds one per-title JSON cheat file per title id
+(`<TITLEID>.json`) with watched addresses and freeze toggles; it reuses the
+patch JSON shape plus optional `label`/`frozen` fields. `xgrid-control.port` is a transient
 file that tells the shell which loopback port the core is using; it is removed
 on a clean stop. `xgrid-session.json` records the current automatic
 session generation and its compatibility, so keep it so Quick Resume restores
@@ -92,8 +95,8 @@ paths are stored in `settings.json`.
 ## Backup
 
 Back up `settings.json`, `play-history.json`, the HDD image and its snapshot store, local covers,
-screenshots and recordings if you need them. You do not need the caches or
-generated core files.
+`patches/`, `cheats/`, screenshots and recordings if you need them. You do not
+need the caches or generated core files.
 
 See the full map in the
 [data-folder reference](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/data-folders.md).

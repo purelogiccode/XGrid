@@ -37,7 +37,7 @@ change next.
 | Area | Details |
 | --- | --- |
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
-| **Shell** | Avalonia 12.2 application with Library, Play history, automatic game view, Save states, Patches, Settings, Activity and About pages; localizable in nine languages |
+| **Shell** | Avalonia 12.2 application with Library, Play history, automatic game view, Save states, Patches, Memory and cheats, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording, input recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, frame-rate limit and frame skip |
@@ -46,6 +46,7 @@ change next.
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations; optional signed offline catalog for verified patches and recommended settings on the game information panel |
+| **Cheats** | Guest-RAM hex viewer with address jump and live refresh, 1/2/4-byte exact and changed scans over chunked reads and polling hashes, a watch list, confirmation-gated freeze toggles backed by per-title cheat files, and patch-format import/export; the game information panel discovers saved cheats |
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, core-side input recording and replay, and the TAS studio timeline with deterministic replay verification |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
@@ -141,6 +142,20 @@ ejects them over the local control channel.
 
 Read [Memory cards and save data](guides/memory-cards.md).
 
+### Memory and cheat workbench
+
+The **Memory and cheats** page reads, writes and hashes guest RAM through the
+separate core's control channel without mapping emulator memory. It includes a
+256-byte hex viewer with address jump and live refresh, exact and changed value
+scans over 1 MiB chunks with candidate hashes, a watch list, confirmation-gated
+freeze toggles that poll writes, and per-title JSON cheat files under
+`cheats/` that reuse the patch format for import/export. A game's information
+panel lists its saved cheats and opens the workbench. Save-state loads reapply
+active freezes; powering off or closing stops polling. Only guest physical RAM
+is accepted; MMIO and device registers are refused.
+
+Read [Memory and cheats](guides/memory-cheats.md).
+
 ### Sega Chihiro in the same shell
 
 The ported Chihiro machine boots netboot `.bin` images with its own firmware,
@@ -184,7 +199,7 @@ Known limitations:
 | Section | Pages |
 | --- | --- |
 | **Getting started** | [Quick start](getting-started/quick-start.md) · [Requirements](getting-started/requirements.md) · [Installation](getting-started/installation.md) · [First boot](getting-started/first-boot.md) · [Updating](getting-started/updating.md) |
-| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Insignia mode](guides/insignia.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Recording](guides/recording.md) · [Input recording](guides/input-recording.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Memory cards](guides/memory-cards.md) · [Media](guides/media.md) |
+| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Insignia mode](guides/insignia.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Recording](guides/recording.md) · [Input recording](guides/input-recording.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Memory cards](guides/memory-cards.md) · [Memory and cheats](guides/memory-cheats.md) · [Media](guides/media.md) |
 | **Advanced use** | [Sega Chihiro](guides/chihiro.md) · [Chihiro controls](guides/chihiro-controls.md) · [Command line and headless](guides/headless.md) · [Developer mode](guides/developer-mode.md) · [Logs and diagnostics](guides/diagnostics.md) · [Accessibility](guides/accessibility.md) · [Supporting XGrid](guides/donations.md) |
 | **Reference** | [Architecture](reference/architecture.md) · [xemu baseline differences](reference/upstream-differences.md) · [Configuration](reference/configuration.md) · [Data folders](reference/data-folders.md) · [Error codes](reference/error-codes.md) · [Shortcuts](reference/shortcuts.md) · [Compatibility](reference/compatibility.md) · [Render gallery](compatibility.html) · [Troubleshooting](reference/troubleshooting.md) · [FAQ](reference/faq.md) · [Glossary](reference/glossary.md) · [Service endpoints](reference/service-endpoints.md) · [Donation API](reference/donation-api.md) |
 | **Development** | [Building](development/building.md) · [Repository layout](development/repository-layout.md) · [Native core](development/core.md) · [Core lineage](development/xemu-upstream.md) · [Updating from upstream](development/xemu-upgrade.md) · [Native dependencies](development/dependencies.md) · [Quality gates](development/quality-gates.md) · [Testing](development/testing.md) · [Test matrix](development/test-matrix.md) · [Inspection](development/inspection.md) · [Release checklist](development/release-checklist.md) · [Covers](development/covers.md) · [Releasing](development/releasing.md) · [Contributing](development/contributing.md) |

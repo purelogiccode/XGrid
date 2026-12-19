@@ -214,6 +214,10 @@ enabled.
   implementations.
 - **Delete State** removes the selected slot from the store. This cannot be
   undone.
+- Active freeze toggles from the [Memory and cheats](memory-cheats.md)
+  workbench stay enabled across a successful load: polling pauses while the
+  save-state operation runs and then immediately re-writes the frozen values
+  over the restored snapshot. A failed load resumes normal polling.
 
 ## If save states are disabled
 

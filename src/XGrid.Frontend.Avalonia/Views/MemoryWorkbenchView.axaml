@@ -1,0 +1,278 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             x:Class="XGrid.Frontend.Avalonia.Views.MemoryWorkbenchView"
+             x:DataType="vm:MemoryWorkbenchViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Memory and cheat workbench" Classes="h1" />
+        <TextBlock Classes="body"
+                   TextWrapping="Wrap"
+                   Text="Inspect guest RAM, scan for values, keep a watch list and freeze values through the running core's memory channel. The shell never maps emulator memory and never targets MMIO or device registers." />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="ghost"
+              Content="Open cheats folder"
+              Command="{Binding OpenFolderCommand}"
+              VerticalAlignment="Top"
+              ToolTip.Tip="Show the folder that holds per-title cheat files" />
+    </Grid>
+
+    <ScrollViewer Grid.Row="1"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="12">
+        <Border Classes="card" IsVisible="{Binding HasWarning}">
+          <TextBlock Text="{Binding Warning}"
+                     Classes="hint"
+                     Foreground="{DynamicResource XgWarningBrush}"
+                     TextWrapping="Wrap" />
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Per-title cheat file" Classes="h3" />
+                <TextBlock Text="{Binding TitleText}" Classes="mono" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding CheatStatus}" Classes="hint" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding WatchSummary}" Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <Button Classes="ghost"
+                        Content="Import patch or cheat..."
+                        Command="{Binding ImportCheatFileCommand}"
+                        ToolTip.Tip="Import a per-title patch or cheat JSON file into the watch list" />
+                <Button Classes="ghost"
+                        Content="Export frozen as patch..."
+                        Command="{Binding ExportPatchCommand}"
+                        ToolTip.Tip="Export frozen watch entries as a patch JSON file in the patch engine format" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="Cheat files live in cheats/ and reuse the patch engine JSON shape: titleId, optional version and name, and writes with address and bytes. Optional per-write label and frozen fields preserve watch-list labels and freeze toggles." />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Hex viewer" Classes="h3" />
+              <TextBlock Text="{Binding HexStatus}" Classes="hint" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+              <TextBlock Text="Address" Classes="label" VerticalAlignment="Center" />
+              <TextBox Width="130"
+                       Text="{Binding AddressText, Mode=TwoWay}"
+                       ToolTip.Tip="Guest physical address to show, such as 0x00100000" />
+              <Button Classes="ghost"
+                      Content="Go"
+                      Command="{Binding JumpCommand}"
+                      ToolTip.Tip="Jump the hex viewer to the entered guest RAM address" />
+              <Button Classes="ghost"
+                      Content="Previous page"
+                      Command="{Binding PreviousPageCommand}"
+                      ToolTip.Tip="Show the previous 256-byte page" />
+              <Button Classes="ghost"
+                      Content="Next page"
+                      Command="{Binding NextPageCommand}"
+                      ToolTip.Tip="Show the next 256-byte page" />
+              <Button Classes="ghost"
+                      Content="Refresh"
+                      Command="{Binding RefreshHexCommand}"
+                      ToolTip.Tip="Read the current hex viewer page again" />
+              <CheckBox Content="Live refresh"
+                        IsChecked="{Binding LiveRefresh, Mode=TwoWay}"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="Refresh the visible hex page about every 350 ms while this page is open" />
+            </WrapPanel>
+            <Border Classes="inset" MaxHeight="220">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding HexRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MemoryHexRow">
+                      <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="12">
+                        <TextBlock Text="{Binding AddressText}" Classes="mono" />
+                        <TextBlock Grid.Column="1" Text="{Binding HexText}" Classes="mono" />
+                        <TextBlock Grid.Column="2" Text="{Binding AsciiText}" Classes="mono" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="Each refresh shows 256 bytes with an address jump and range validation. Reads are clipped to the core's 1 MiB transfer limit; addresses outside guest RAM are refused." />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Write bytes" Classes="h3" />
+              <TextBlock Text="{Binding WriteStatus}" Classes="hint" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+              <TextBlock Text="Address" Classes="label" VerticalAlignment="Center" />
+              <TextBox Width="130"
+                       Text="{Binding WriteAddressText, Mode=TwoWay}"
+                       ToolTip.Tip="Guest physical RAM address to write, such as 0x00100000" />
+              <TextBlock Text="Bytes (hex)" Classes="label" VerticalAlignment="Center" />
+              <TextBox Width="260"
+                       Text="{Binding WriteBytesText, Mode=TwoWay}"
+                       PlaceholderText="64 00 00 00"
+                       ToolTip.Tip="Hexadecimal bytes to write, up to 1 MiB; spaces, commas, dashes and colons are accepted" />
+              <Button Classes="ghost"
+                      Content="Write bytes..."
+                      Command="{Binding WriteBytesCommand}"
+                      ToolTip.Tip="Confirm and write the hexadecimal bytes to guest physical RAM" />
+            </WrapPanel>
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="Writes ask for confirmation first. Only guest physical RAM is accepted; MMIO, ROM and device registers are rejected by the core and can never be targeted here." />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Value scans" Classes="h3" />
+              <TextBlock Text="{Binding ScanStatus}" Classes="hint" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+              <TextBlock Text="Width (bytes)" Classes="label" VerticalAlignment="Center" />
+              <ComboBox Width="80"
+                        ItemsSource="{Binding WidthChoices}"
+                        SelectedItem="{Binding SelectedWidth, Mode=TwoWay}"
+                        ToolTip.Tip="Value width in bytes: 1, 2 or 4" />
+              <TextBlock Text="Value (decimal or 0x hex)" Classes="label" VerticalAlignment="Center" />
+              <TextBox Width="140"
+                       Text="{Binding ValueText, Mode=TwoWay}"
+                       ToolTip.Tip="Exact value to find, in decimal or with a 0x hexadecimal prefix" />
+              <Button Classes="ghost"
+                      Content="First scan"
+                      Command="{Binding FirstScanCommand}"
+                      ToolTip.Tip="Find every address holding the exact value across guest RAM" />
+              <Button Classes="ghost"
+                      Content="Next exact"
+                      Command="{Binding NextExactScanCommand}"
+                      ToolTip.Tip="Filter the current candidates to addresses that still hold the entered exact value" />
+              <Button Classes="ghost"
+                      Content="Next changed"
+                      Command="{Binding NextChangedScanCommand}"
+                      ToolTip.Tip="Filter the current candidates to addresses whose value changed since the previous scan" />
+              <Button Classes="ghost"
+                      Content="Cancel scan"
+                      Command="{Binding CancelScanCommand}"
+                      ToolTip.Tip="Cancel the running value scan" />
+            </WrapPanel>
+            <ProgressBar Height="4"
+                         IsIndeterminate="True"
+                         IsVisible="{Binding IsScanning}" />
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="First scan finds exact values in chunks of at most 1 MiB. Next scans hash candidate chunks first and skip unchanged memory; changed scans only read chunks whose hash changed. Candidate lists are capped at 4,096 addresses." />
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="Run First scan to find candidate addresses."
+                       IsVisible="{Binding !HasCandidates}" />
+            <Border Classes="inset" IsVisible="{Binding HasCandidates}">
+              <ListBox ItemsSource="{Binding Candidates}"
+                       MaxHeight="200"
+                       Background="Transparent"
+                       BorderThickness="0"
+                       ToolTip.Tip="Scan candidates; keep an address in the watch list or show it in the hex viewer">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MemoryCandidateItem">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <TextBlock Text="{Binding AddressText}" Classes="mono" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding ValueText}" Classes="mono" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding BytesText}" Classes="hint" VerticalAlignment="Center" />
+                      <Button Grid.Column="3"
+                              Classes="ghost"
+                              Content="Hex"
+                              Command="{Binding InspectCommand}"
+                              ToolTip.Tip="Show this candidate address in the hex viewer" />
+                      <Button Grid.Column="4"
+                              Classes="ghost"
+                              Content="Watch"
+                              Command="{Binding WatchCommand}"
+                              ToolTip.Tip="Add this candidate address to the watch list" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Watch list and freezes" Classes="h3" />
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="Freeze toggles ask for confirmation before the first write and re-write the frozen bytes about every 200 ms by polling through the core. Unfreezing stops writes immediately. Active toggles persist per title, re-apply after a save-state load and stop when the console powers off." />
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="No watched values yet. Run a scan and choose Watch, or import a cheat file."
+                       IsVisible="{Binding !HasWatches}" />
+            <ItemsControl ItemsSource="{Binding Watches}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MemoryWatchItem">
+                  <Border Classes="inset" Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                      <ToggleSwitch IsChecked="{Binding Frozen, Mode=TwoWay}"
+                                    OnContent=""
+                                    OffContent=""
+                                    VerticalAlignment="Center"
+                                    ToolTip.Tip="Freeze or unfreeze this address by polling writes through the core" />
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding AddressText}" Classes="mono" />
+                          <TextBlock Text="{Binding ValueText}" Classes="mono" />
+                          <TextBlock Text="{Binding WidthText}" Classes="hint" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding BytesText}" Classes="hint" />
+                        <TextBlock Text="{Binding Label}" Classes="hint" IsVisible="{Binding HasLabel}" />
+                        <TextBlock Text="{Binding FreezeStateText}" Classes="hint" />
+                        <TextBlock Text="{Binding ProblemText}"
+                                   Classes="hint"
+                                   Foreground="{DynamicResource XgWarningBrush}"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasProblem}" />
+                      </StackPanel>
+                      <Button Grid.Column="2"
+                              Classes="ghost"
+                              Content="Hex"
+                              Command="{Binding InspectCommand}"
+                              VerticalAlignment="Top"
+                              ToolTip.Tip="Show this watched address in the hex viewer" />
+                      <Button Grid.Column="3"
+                              Classes="ghost"
+                              Content="Remove"
+                              Command="{Binding RemoveCommand}"
+                              VerticalAlignment="Top"
+                              ToolTip.Tip="Remove this address from the watch list and per-title cheat file" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="3">
+            <TextBlock Text="Safety" Classes="h3" />
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="A wrong address or value can crash or corrupt a running title. Freeze toggles persist in the per-title cheat file and re-apply when the title runs again; remove a watch entry to stop it permanently. Firmware, game images and memory cards are never modified by this page." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

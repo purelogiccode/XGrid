@@ -1502,7 +1502,7 @@ accuracy work stays in §5.4. Those are not duplicated below.
 | Four-console System Link rooms | Shell/lobby | M | `[ ]` |
 | Patch and recommended-settings catalog | Shell + service | M | `[x]` |
 | Developer mode with gdbstub | Shell + core launch | S-M | `[x]` |
-| Memory/cheat workbench | Shell (+ optional core freeze) | M | `[ ]` |
+| Memory/cheat workbench | Shell (+ optional core freeze) | M | `[x]` |
 | TAS studio | Shell | M-L | `[x]` |
 | Cloud save sync | Shell service | M | `[ ]` |
 | Couch/controller navigation | Shell | M | `[ ]` |
@@ -1692,18 +1692,34 @@ but there is no viewer or scanner. Users currently need an external trainer.
 
 **Work.**
 
-1. [ ] Add a hex viewer with an address jump, range validation and a live
-   refresh that respects the 1 MiB transfer limit.
-2. [ ] Add first/next value scans (exact and changed) over RAM using chunked
+1. [x] Add a hex viewer with an address jump, range validation and a live
+   refresh that respects the 1 MiB transfer limit. The **Memory and cheats**
+   page shows 256-byte pages, validates addresses against the core-reported RAM
+   size, and clips every read/write chunk to 1 MiB.
+2. [x] Add first/next value scans (exact and changed) over RAM using chunked
    reads and the polling hash; show candidate addresses and let the user keep a
-   watch list.
-3. [ ] Add freeze toggles and per-title cheat files. Polling writes are the
-   first version; add one core-side freeze list only if the channel cost is
-   material.
-4. [ ] Reuse the patch catalog UI for discovery and the patch engine format for
-   import/export where possible.
-5. [ ] Warn before writes, never target MMIO, and cover a bad address, a large
-   scan, a freeze across a save-state load and shutdown.
+   watch list. Scans cover 1/2/4-byte values, hash candidate chunks before next
+   scans, cap candidates at 4,096 and watch entries at 64.
+3. [x] Add freeze toggles and per-title cheat files. Polling writes are the
+   first version and remain the implementation because the channel cost is
+   bounded by the 64-entry watch limit; no core-side freeze list is needed.
+   Cheat files live under `cheats/<TITLEID>.json`.
+4. [x] Reuse the patch catalog UI for discovery and the patch engine format for
+   import/export where possible. The game information panel lists saved cheats
+   with **Open workbench**, and cheat files reuse the patch JSON shape for
+   import/export and one-shot patch use.
+5. [x] Warn before writes, never target MMIO, and cover a bad address, a large
+   scan, a freeze across a save-state load and shutdown. Writes confirm first;
+   core range checks exclude MMIO; tests cover bad addresses and core refusals,
+   a capped multi-MiB scan, freeze reapply after save-state load, and stop/shutdown.
+
+**Validated (2026-12-19).** `scripts/memory-abi-check.ps1` booted the core,
+read/wrote/restored high RAM, observed the polling hash change and refused an
+out-of-range request (`out_of_range_ok=False`). The frontend memory tests cover
+the hex viewer jump and range checks, 1 MiB chunking, exact/changed scans over
+multi-chunk RAM with hash skipping and the 4,096 cap, watch/freeze toggles,
+confirmation and core refusal, patch-format import/export and compatibility,
+save-state reapply and power-off/shutdown polling stops.
 
 **Acceptance.** A user finds a value, freezes it and unfreezes it without an
 external tool; a save-state load clears or reapplies freezes predictably; an
@@ -2030,10 +2046,10 @@ desktop, and every integration is optional.
       this title; keep the global budget/trim. It lives in Game info.
 - [x] Add Activity severity/category filters, open log folder, copy selected and
       export diagnostics.
-- [ ] Add string/UTF-16LE search and watch-list persistence to the §8.6
-      workbench. Blocked on §8.6; no workbench exists yet.
+- [ ] Add string/UTF-16LE search to the §8.6 workbench. Value scans and
+      watch-list persistence shipped with §8.6; string search remains.
 - [x] Add tests for graph buffers, settings ranges, cache enumeration/deletion,
-      filters and host-load formatting. Memory-search tests follow §8.6.
+      filters and host-load formatting. Memory-search tests ship with §8.6.
 - [x] Update display/performance/diagnostics/developer docs.
 
 **Files.** `core/ui/xemu-overlay.cc`,
@@ -2046,8 +2062,8 @@ desktop, and every integration is optional.
 `Services/ShaderCacheMaintenance.cs`
 
 **Done when.** A performance problem and a bad cache are visible without
-external tools. The overlay and Activity paths are complete; the memory-search
-item joins §8.6 when that workbench lands.
+external tools. The overlay and Activity paths are complete; §8.6 shipped
+value scans, watch lists and freeze cheats, leaving string/UTF-16LE search.
 
 #### 8.12.6 Performance candidates (measure first)
 
@@ -2099,8 +2115,9 @@ renderer.
 2. [x] 8.12.2 state and patch management.
 3. [x] 8.12.3 per-game tuning.
 4. [x] 8.12.4 comfort and integrations.
-5. [ ] 8.12.5 diagnostics refinements (overlay, cache panel and Activity
-   filters shipped; the memory-search item waits for 8.6).
+5. [ ] 8.12.5 diagnostics refinements (overlay, cache panel, Activity filters
+   and the §8.6 value scan/watch/freeze workbench shipped; string/UTF-16LE search
+   remains).
 6. [ ] 8.12.6 measured performance work.
 7. [ ] 8.12.7 research items.
 
@@ -2123,7 +2140,7 @@ sequence is:
    Settings → Network test and Live badge.
 5. [x] Patch catalog (8.4) - signed manifest, verified patches and
    recommended settings on the title page with undo.
-6. Memory/cheat workbench (8.6) - shares UI with the catalog.
+6. [x] Memory/cheat workbench (8.6) - shipped; shares UI with the catalog.
 7. Four-console rooms (8.3) - lobby and bridge work.
 8. HDD manager (8.2) - the largest safety-sensitive shell feature.
 9. TAS studio, cloud sync, couch navigation and remote play after those.

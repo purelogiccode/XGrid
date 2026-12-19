@@ -57,6 +57,9 @@ public enum LogCategory
     /// <summary>Memory units and save data.</summary>
     MemoryCards,
 
+    /// <summary>Guest-memory viewer, scans and freeze cheats.</summary>
+    Memory,
+
     /// <summary>Logs, crash reports and exported diagnostics.</summary>
     Diagnostics,
 }
@@ -107,6 +110,7 @@ public sealed class LogEntry(
         LogCategory.Patches => "Patches",
         LogCategory.Settings => "Settings",
         LogCategory.MemoryCards => "Memory cards",
+        LogCategory.Memory => "Memory",
         LogCategory.Diagnostics => "Diagnostics",
         _ => "General",
     };

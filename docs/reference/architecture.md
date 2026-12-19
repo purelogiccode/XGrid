@@ -107,7 +107,9 @@ a **reference oracle** for validation. They are not the product path.
 - The core writes `xgrid.log` in its working directory.
 - Video/input recording and guest memory also work over the
   control channel: the core captures its own picture and pad stream, and memory
-  reads/writes are chunked and validated by the core. The channel carries no
+  reads/writes are chunked and validated by the core. The shell's **Memory and
+  cheats** workbench uses that service for its hex viewer, scans and polling
+  freeze writes; the core needs no freeze list. The channel carries no
   picture. The window command only queues a request; the core's window loop
   applies it on the window thread.
 - Every launch starts a fresh core process. A second game needs no shell

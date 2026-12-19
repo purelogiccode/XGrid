@@ -226,6 +226,16 @@ be restarted to apply the patch again.
   Activity.
 - A malformed file is skipped; other valid patch files still load.
 
+## Cheat files and patches
+
+The [Memory and cheats](memory-cheats.md) workbench stores watched addresses
+and freeze toggles under `cheats/<TITLEID>.json` using the same top-level
+`titleId`/`version`/`name`/`writes` JSON shape plus optional per-write `label`
+and `frozen` fields. The patch engine ignores those extra fields, so a cheat
+file copied into `patches/` is also a valid one-shot patch. **Export frozen as
+patch...** writes the same standard patch format for frozen entries, and
+**Import patch or cheat...** reads patch-format JSON into the watch list.
+
 ## Checking a title
 
 ```powershell

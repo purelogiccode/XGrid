@@ -36,6 +36,8 @@ public partial class GameInfoWindow : Window
             shell.PatchCatalog,
             shell);
         HasTitleCatalog = true;
+        TitleCheats = new TitleCheatsViewModel(shell, item.Game, item.Title);
+        HasTitleCheats = true;
         TitleCache = new TitleShaderCacheViewModel(
             item.Game.TitleId,
             item.Path,
@@ -61,6 +63,12 @@ public partial class GameInfoWindow : Window
 
     /// <summary>Gets a value indicating whether the patch catalog panel is available.</summary>
     public bool HasTitleCatalog { get; }
+
+    /// <summary>Gets the per-title cheat discovery panel, or null when created by the XAML loader.</summary>
+    public TitleCheatsViewModel? TitleCheats { get; }
+
+    /// <summary>Gets a value indicating whether the per-title cheat panel is available.</summary>
+    public bool HasTitleCheats { get; }
 
     private void OnClose(object? sender, RoutedEventArgs e)
     {

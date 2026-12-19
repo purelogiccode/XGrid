@@ -161,4 +161,10 @@ public static class AppIcons
     /// <summary>List glyph.</summary>
     public static Geometry List { get; } = Geometry.Parse(
         "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z");
+
+    /// <summary>Guest-memory chip glyph.</summary>
+    public static Geometry Memory { get; } = Geometry.Parse(
+        "M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7" +
+        "c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2" +
+        "v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z");
 }

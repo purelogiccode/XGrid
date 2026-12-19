@@ -239,6 +239,15 @@ public partial class MainWindow : Window
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Patches));
     }
 
+    private void OnMenuMemory(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel =>
+        {
+            viewModel.Memory.FilterTo(null);
+            viewModel.NavigateTo(PageKind.Memory);
+        });
+    }
+
     private void OnMenuSettings(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Settings));

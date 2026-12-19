@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -42,12 +43,13 @@ public sealed class FileDialogService
             return null;
         }
 
+        string extension = Path.GetExtension(suggestedName).TrimStart('.');
         IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title,
             SuggestedFileName = suggestedName,
             FileTypeChoices = types,
-            DefaultExtension = "bin",
+            DefaultExtension = extension.Length > 0 ? extension : "bin",
             ShowOverwritePrompt = true,
         });
 
@@ -79,7 +81,7 @@ public sealed class FileDialogService
             return;
         }
 
-        await launcher.LaunchDirectoryInfoAsync(new System.IO.DirectoryInfo(path));
+        await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
     }
 
     /// <summary>Opens a URI in the platform browser.</summary>
@@ -204,6 +206,13 @@ public sealed class FileDialogService
     public static IReadOnlyList<FilePickerFileType> KeyArchiveTypes { get; } =
     [
         new FilePickerFileType("MAME key archives") { Patterns = ["*.zip"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
+    /// <summary>Common cheat and patch JSON files.</summary>
+    public static IReadOnlyList<FilePickerFileType> CheatFileTypes { get; } =
+    [
+        new FilePickerFileType("Cheat and patch JSON") { Patterns = ["*.json"] },
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 

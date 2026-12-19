@@ -15,7 +15,7 @@ namespace XGrid.Frontend.Avalonia.Services.Patches;
 internal static class TitlePatchStore
 {
     /// <summary>Largest single write the core accepts.</summary>
-    private const int MaxWriteBytes = 1024 * 1024;
+    internal const int MaxWriteBytes = 1024 * 1024;
 
     /// <summary>Largest total payload in one patch file.</summary>
     private const int MaxPatchBytes = 4 * 1024 * 1024;
@@ -288,7 +288,7 @@ internal static class TitlePatchStore
         return true;
     }
 
-    private static bool TryParseAddress(string? text, out uint address)
+    internal static bool TryParseAddress(string? text, out uint address)
     {
         address = 0;
         if (string.IsNullOrWhiteSpace(text))
@@ -301,7 +301,7 @@ internal static class TitlePatchStore
                && uint.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out address);
     }
 
-    private static bool TryParseBytes(string? text, out byte[] bytes)
+    internal static bool TryParseBytes(string? text, out byte[] bytes)
     {
         bytes = [];
         if (string.IsNullOrWhiteSpace(text))

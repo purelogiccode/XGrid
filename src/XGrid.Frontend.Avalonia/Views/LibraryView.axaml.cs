@@ -273,6 +273,9 @@ public partial class LibraryView : UserControl
         menu.Items.Add(Item(
             "Manage patches",
             new RelayCommand(() => viewModel.ManagePatchesForSelected())));
+        menu.Items.Add(Item(
+            "Memory and cheats",
+            new RelayCommand(() => viewModel.ManageMemoryForSelected())));
         menu.Items.Add(Item("Clear shader cache", viewModel.ClearSelectedShaderCacheCommand));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Create desktop shortcut", viewModel.CreateDesktopShortcutCommand));

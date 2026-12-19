@@ -106,6 +106,15 @@ entries and local patches continue to work.
   and removes its patches. If the signed catalog changes, a previously enabled
   entry is skipped until reviewed and enabled again.
 
+## Cheat files and patches
+
+The [Memory and cheats](Memory-Cheats) workbench stores per-title watch lists
+and freeze toggles under `cheats/<TITLEID>.json` in this same JSON shape plus
+optional `label` and `frozen` fields. The patch engine ignores the extra
+fields, so a cheat file copied to `patches/` is a valid one-shot patch; the
+workbench can also import patch files and export frozen entries as a standard
+patch file.
+
 ## Matching
 
 A patch runs after the core reports the matching title id and about 60 presented

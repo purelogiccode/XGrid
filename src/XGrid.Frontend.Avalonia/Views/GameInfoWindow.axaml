@@ -263,6 +263,72 @@
           </StackPanel>
         </Border>
 
+        <Border Classes="card" IsVisible="{Binding HasTitleCheats, ElementName=GameInfoRoot}">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Memory and cheats" Classes="h3" />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
+                         Text="Per-title cheat files under cheats/ store watched addresses and freeze toggles. Saved freezes re-apply when this title runs; the workbench writes guest RAM through the core and never targets MMIO." />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
+                         Text="{Binding TitleCheats.StatusText, ElementName=GameInfoRoot}" />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource XgWarningBrush}"
+                         Text="{Binding TitleCheats.Warning, ElementName=GameInfoRoot}"
+                         IsVisible="{Binding TitleCheats.HasWarning, ElementName=GameInfoRoot}" />
+            </StackPanel>
+
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="No saved cheat entries for this title."
+                       IsVisible="{Binding TitleCheats.IsEmpty, ElementName=GameInfoRoot}" />
+
+            <ItemsControl ItemsSource="{Binding TitleCheats.Entries, ElementName=GameInfoRoot}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TitleCheatEntryItem">
+                  <Border Background="{DynamicResource XgSurfaceAltBrush}"
+                          BorderBrush="{DynamicResource XgBorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="6"
+                          Padding="10"
+                          Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding DisplayLabel}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding AddressText}" Classes="mono" FontSize="10.5" />
+                          <TextBlock Text="{Binding ValueText}" Classes="hint" />
+                          <TextBlock Text="{Binding FreezeText}" Classes="hint" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="ghost"
+                      Content="Open workbench"
+                      Command="{Binding TitleCheats.OpenWorkbenchCommand, ElementName=GameInfoRoot}"
+                      ToolTip.Tip="Open the memory and cheat workbench for this title" />
+              <Button Classes="ghost"
+                      Content="Refresh cheats"
+                      Command="{Binding TitleCheats.RefreshCommand, ElementName=GameInfoRoot}"
+                      ToolTip.Tip="Re-read this title's cheat file" />
+              <Button Classes="ghost"
+                      Content="Open cheats folder"
+                      Command="{Binding TitleCheats.OpenFolderCommand, ElementName=GameInfoRoot}"
+                      ToolTip.Tip="Show the folder that holds per-title cheat files" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
         <Border Classes="card" IsVisible="{Binding HasTitleCache, ElementName=GameInfoRoot}">
           <StackPanel Spacing="10">
             <StackPanel Spacing="3">

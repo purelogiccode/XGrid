@@ -1337,6 +1337,18 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         Shell.ShowPatches(item?.Game);
     }
 
+    /// <summary>Opens the memory and cheat workbench for the selected title.</summary>
+    public void ManageMemoryForSelected()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is not null)
+        {
+            ResolveLibraryIdentity(item);
+        }
+
+        Shell.ShowMemoryWorkbench(item?.Game);
+    }
+
     /// <summary>Finds the library title a managed save state belongs to.</summary>
     /// <param name="entry">State metadata.</param>
     /// <returns>The matching title, or null when it is not in the library.</returns>

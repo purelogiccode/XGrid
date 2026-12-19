@@ -22,6 +22,7 @@ using XGrid.Diagnostics;
 using XGrid.Diagnostics.Donations;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Services.Memory;
 using XGrid.Frontend.Avalonia.Services.Netplay;
 using XGrid.Frontend.Avalonia.Services.Patches;
 using XGrid.Frontend.Avalonia.Views;
@@ -170,6 +171,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly PatchCatalogManager _patchCatalogManager =
         new(SettingsStore.ResolveDirectory());
     private string _lastPatchApplySummary = string.Empty;
+    private bool _memorySaveStateBusy;
     private string? _bootStateName;
     private SaveStateEntry? _bootStateMetadata;
     private long _bootStateNotBefore;
@@ -310,6 +312,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Patches = new PatchesViewModel(this);
         History = new PlayHistoryViewModel(this);
         About = new AboutViewModel(this);
+        Memory = new MemoryWorkbenchViewModel(this);
 
         // Gamepad probing can log a missing SDL3 backend (macOS bundles do not
         // ship it), so it must run after Logs exists.
@@ -332,6 +335,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavigationItem(PageKind.SaveStates, "Save states", AppIcons.Save, SaveStates),
             new NavigationItem(PageKind.TasStudio, "TAS studio", AppIcons.Record, Tas),
             new NavigationItem(PageKind.Patches, "Patches", AppIcons.List, Patches),
+            new NavigationItem(PageKind.Memory, "Memory and cheats", AppIcons.Memory, Memory),
             new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
             new NavigationItem(PageKind.Logs, "Activity", AppIcons.Logs, Logs),
@@ -371,6 +375,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the per-title patch manager.</summary>
     public PatchesViewModel Patches { get; }
+
+    /// <summary>Gets the guest-memory and cheat workbench.</summary>
+    public MemoryWorkbenchViewModel Memory { get; }
 
     /// <summary>Gets the settings page.</summary>
     public SettingsViewModel Settings { get; }
@@ -435,6 +442,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the patch manager is selected.</summary>
     public bool IsPatchesPage => SelectedNavigationItem?.Kind == PageKind.Patches;
+
+    /// <summary>Gets a value indicating whether the memory workbench is selected.</summary>
+    public bool IsMemoryPage => SelectedNavigationItem?.Kind == PageKind.Memory;
 
     /// <summary>Gets a value indicating whether the settings page is selected.</summary>
     public bool IsSettingsPage => SelectedNavigationItem?.Kind == PageKind.Settings;
@@ -1174,6 +1184,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _uiTimer.Stop();
         _toastTimer.Stop();
         _appNotificationTimer.Stop();
+        Memory.Shutdown();
         EndNetplay();
         StopGamepadVibration();
         History.CompleteSession(faulted: false);
@@ -3572,6 +3583,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (IsRunning && _core.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats))
         {
             _lastTitleId = stats.TitleId;
+            Memory.OnTitleReported(stats.TitleId);
             if (stats.TitleId != 0
                 && CurrentGame is { } current
                 && current.TitleId == stats.TitleId
@@ -4355,6 +4367,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 History.BeginSession(game);
             }
 
+            Memory.OnSessionStarted();
             OnPropertyChanged(nameof(CurrentGameTitle));
             OnPropertyChanged(nameof(CurrentGameFormat));
             OnPropertyChanged(nameof(GameDetail));
@@ -4396,6 +4409,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                                               or XemuConfigurationException)
         {
             IsRunning = false;
+            Memory.OnSessionEnded();
             _playback?.Reset();
             _playback = null;
             IsPaused = false;
@@ -4472,6 +4486,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _stopRequested = true;
+        Memory.OnSessionEnded();
         _sessionAutoSave?.Stop();
         OnPropertyChanged(nameof(RunStateLabel));
 
@@ -4861,6 +4876,60 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         NavigateTo(PageKind.Patches);
     }
 
+    /// <summary>Navigates to the memory workbench, loading a title's cheats when off.</summary>
+    /// <param name="game">Title to load, or null for the running title.</param>
+    public void ShowMemoryWorkbench(GameEntry? game)
+    {
+        Memory.FilterTo(game);
+        NavigateTo(PageKind.Memory);
+    }
+
+    /// <summary>Asks the user to confirm a guest-memory write.</summary>
+    /// <param name="headline">Short question.</param>
+    /// <param name="message">Consequence text.</param>
+    /// <param name="confirmText">Confirm button label.</param>
+    /// <returns>True when the user confirmed.</returns>
+    internal Task<bool> ConfirmMemoryWriteAsync(
+        string headline,
+        string message,
+        string confirmText)
+    {
+        Window? owner = Dialogs.Window;
+        if (owner is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        return ConfirmWindow.ShowAsync(
+            owner,
+            headline,
+            message,
+            confirmText,
+            "This writes guest RAM through the core. A wrong address or byte can crash or corrupt the running title.");
+    }
+
+    /// <summary>Creates and opens the folder that holds per-title cheat files.</summary>
+    /// <returns>A task that launches the platform file manager.</returns>
+    internal async Task OpenMemoryCheatsFolderAsync()
+    {
+        string directory = MemoryCheatStore.Directory(MemoryDataDirectory);
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(
+                LogLevel.Error,
+                "Could not create the cheats folder: " + exception.Message,
+                category: LogCategory.Memory);
+            ShowToast("Could not create the cheats folder.");
+            return;
+        }
+
+        await Dialogs.OpenFolderAsync(directory).ConfigureAwait(true);
+    }
+
     /// <summary>Applies the enabled, conflict-free patches to the running title.</summary>
     /// <param name="problem">Receives the refusal reason.</param>
     /// <returns>True when every applicable write succeeded.</returns>
@@ -5017,7 +5086,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Gets the XBE version that belongs to the running guest.</summary>
-    private uint CurrentXbeVersion => _runningGame?.XbeVersion ?? CurrentGame?.XbeVersion ?? 0;
+    internal uint CurrentXbeVersion => _runningGame?.XbeVersion ?? CurrentGame?.XbeVersion ?? 0;
+
+    /// <summary>Gets the running title name, or the dashboard fallback.</summary>
+    internal string CurrentTitleName => _runningGame?.Title ?? CurrentGame?.Title ?? "Xbox dashboard";
+
+    /// <summary>Gets the running core's guest-memory service, or null.</summary>
+    internal ICoreMemory? ActiveMemory => IsRunning ? _core.Memory : null;
+
+    /// <summary>Gets a value indicating whether the workbench may use the session's memory channel.</summary>
+    internal bool IsMemoryWorkbenchRunning => IsRunning && _core.IsRunning && !_stopRequested;
+
+    /// <summary>Gets a value indicating whether a save-state operation owns the core channel.</summary>
+    internal bool IsMemoryChannelBusy => _saveStates?.IsBusy == true || _memorySaveStateBusy;
+
+    /// <summary>Gets the shell data folder that holds cheat files.</summary>
+    internal string MemoryDataDirectory =>
+        Path.GetDirectoryName(_settingsStore.FilePath) ?? SettingsStore.ResolveDirectory();
 
     /// <summary>Gets the running core's input-recording service for the TAS studio.</summary>
     internal ICoreInputRecording? TasInput => IsRunning ? _core.InputRecording : null;
@@ -5180,24 +5265,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return new SaveStateResult(false, "Save states need the core control channel.");
         }
 
-        long waitDeadline = Environment.TickCount64 + 120_000;
-        while (_saveStates?.IsBusy == true && Environment.TickCount64 < waitDeadline)
+        _memorySaveStateBusy = true;
+        try
         {
-            await Task.Delay(25);
-        }
+            long waitDeadline = Environment.TickCount64 + 120_000;
+            while (_saveStates?.IsBusy == true && Environment.TickCount64 < waitDeadline)
+            {
+                await Task.Delay(25);
+            }
 
-        if (_saveStates?.IsBusy == true)
+            if (_saveStates?.IsBusy == true)
+            {
+                return new SaveStateResult(false, "The emulator is still working on the previous save state.");
+            }
+
+            CancelPendingSessionResume();
+            if (!runner.TrySaveNamed(name, out string problem))
+            {
+                return new SaveStateResult(false, problem);
+            }
+
+            return await WaitForSaveStateAsync(runner).ConfigureAwait(true);
+        }
+        finally
         {
-            return new SaveStateResult(false, "The emulator is still working on the previous save state.");
+            _memorySaveStateBusy = false;
         }
-
-        CancelPendingSessionResume();
-        if (!runner.TrySaveNamed(name, out string problem))
-        {
-            return new SaveStateResult(false, problem);
-        }
-
-        return await WaitForSaveStateAsync(runner).ConfigureAwait(true);
     }
 
     /// <summary>Loads an explicit TAS snapshot through the core save-state slot.</summary>
@@ -5216,24 +5309,38 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return new SaveStateResult(false, "Save states need the core control channel.");
         }
 
-        long waitDeadline = Environment.TickCount64 + 120_000;
-        while (_saveStates?.IsBusy == true && Environment.TickCount64 < waitDeadline)
+        _memorySaveStateBusy = true;
+        try
         {
-            await Task.Delay(25);
-        }
+            long waitDeadline = Environment.TickCount64 + 120_000;
+            while (_saveStates?.IsBusy == true && Environment.TickCount64 < waitDeadline)
+            {
+                await Task.Delay(25);
+            }
 
-        if (_saveStates?.IsBusy == true)
+            if (_saveStates?.IsBusy == true)
+            {
+                return new SaveStateResult(false, "The emulator is still working on the previous save state.");
+            }
+
+            CancelPendingSessionResume();
+            if (!runner.TryLoadNamed(name, out string problem))
+            {
+                return new SaveStateResult(false, problem);
+            }
+
+            SaveStateResult result = await WaitForSaveStateAsync(runner).ConfigureAwait(true);
+            if (result.Succeeded)
+            {
+                await Memory.ReapplyFreezesAfterSaveStateLoadAsync().ConfigureAwait(true);
+            }
+
+            return result;
+        }
+        finally
         {
-            return new SaveStateResult(false, "The emulator is still working on the previous save state.");
+            _memorySaveStateBusy = false;
         }
-
-        CancelPendingSessionResume();
-        if (!runner.TryLoadNamed(name, out string problem))
-        {
-            return new SaveStateResult(false, problem);
-        }
-
-        return await WaitForSaveStateAsync(runner).ConfigureAwait(true);
     }
 
     /// <summary>Records sidecar metadata for a TAS snapshot.</summary>
@@ -5813,6 +5920,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsSaveStatesPage));
         OnPropertyChanged(nameof(IsTasStudioPage));
         OnPropertyChanged(nameof(IsPatchesPage));
+        OnPropertyChanged(nameof(IsMemoryPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(IsMemoryCardsPage));
         OnPropertyChanged(nameof(IsLogsPage));
@@ -5842,6 +5950,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else if (value?.Kind == PageKind.Patches)
         {
             Patches.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.Memory)
+        {
+            Memory.OnNavigatedTo();
         }
         else if (value?.Kind == PageKind.History)
         {
@@ -6065,6 +6177,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ApplySessionInput(Config.Input);
             FinishInputTools();
             IsRunning = false;
+            Memory.OnSessionEnded();
             _stopRequested = false;
             _stopWhenSaveStateIdle = false;
             _sessionSavePending = false;
@@ -6317,6 +6430,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PollRecording();
         PollInputRecording();
         Tas.Poll();
+        Memory.Poll();
         PollDiscordPresence();
         EvaluateAutoPause();
         PollCoreDiagnostics();
@@ -6333,6 +6447,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (IsRunning && !_core.IsRunning)
         {
             IsRunning = false;
+            Memory.OnSessionEnded();
             NavigateTo(PageKind.Library);
         }
     }
@@ -6659,6 +6774,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             _ = TryQueueNextSessionDelete(runner);
+        }
+
+        if (result.Succeeded && operation == XemuSaveStateOperation.Load)
+        {
+            // Save-state loads replace guest RAM. Active freeze toggles stay on
+            // and are immediately re-written over the restored snapshot.
+            _ = Memory.ReapplyFreezesAfterSaveStateLoadAsync();
         }
 
         if (session

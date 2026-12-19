@@ -1,0 +1,2168 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services.Memory;
+
+namespace XGrid.Frontend.Avalonia.ViewModels;
+
+/// <summary>One 16-byte row in the hex viewer.</summary>
+public sealed class MemoryHexRow
+{
+    /// <summary>Creates a row from up to 16 bytes.</summary>
+    /// <param name="address">Guest address of the first byte.</param>
+    /// <param name="bytes">Bytes in the row.</param>
+    public MemoryHexRow(uint address, ReadOnlySpan<byte> bytes)
+    {
+        AddressText = "0x" + address.ToString("X8", CultureInfo.InvariantCulture);
+        HexText = FormatHex(bytes);
+        AsciiText = FormatAscii(bytes);
+    }
+
+    /// <summary>Gets the formatted address.</summary>
+    public string AddressText { get; }
+
+    /// <summary>Gets the fixed-width hexadecimal byte columns.</summary>
+    public string HexText { get; }
+
+    /// <summary>Gets the printable ASCII columns.</summary>
+    public string AsciiText { get; }
+
+    private static string FormatHex(ReadOnlySpan<byte> bytes)
+    {
+        const int columns = 16;
+        var text = new char[(columns * 3) - 1];
+        int position = 0;
+        for (int column = 0; column < columns; column++)
+        {
+            if (column > 0)
+            {
+                text[position++] = ' ';
+            }
+
+            if (column < bytes.Length)
+            {
+                text[position++] = "0123456789ABCDEF"[bytes[column] >> 4];
+                text[position++] = "0123456789ABCDEF"[bytes[column] & 0x0F];
+            }
+            else
+            {
+                text[position++] = '-';
+                text[position++] = '-';
+            }
+        }
+
+        return new string(text);
+    }
+
+    private static string FormatAscii(ReadOnlySpan<byte> bytes)
+    {
+        const int columns = 16;
+        var text = new char[columns];
+        for (int column = 0; column < columns; column++)
+        {
+            text[column] = column < bytes.Length && bytes[column] is >= 0x20 and <= 0x7E
+                ? (char)bytes[column]
+                : '.';
+        }
+
+        return new string(text);
+    }
+}
+
+/// <summary>One candidate address in the scan results list.</summary>
+public sealed class MemoryCandidateItem
+{
+    /// <summary>Creates a candidate row.</summary>
+    /// <param name="owner">Workbench that owns the list.</param>
+    /// <param name="candidate">Scan candidate.</param>
+    internal MemoryCandidateItem(MemoryWorkbenchViewModel owner, MemoryScanCandidate candidate)
+    {
+        Address = candidate.Address;
+        Value = candidate.Value;
+        AddressText = "0x" + candidate.Address.ToString("X8", CultureInfo.InvariantCulture);
+        ValueText = MemoryValue.FormatValue(candidate.Value);
+        BytesText = MemoryValue.FormatBytes(candidate.Value);
+        WatchCommand = new RelayCommand(() => owner.WatchCandidate(this));
+        InspectCommand = new RelayCommand(() => owner.InspectAddress(Address));
+    }
+
+    /// <summary>Gets the guest physical address.</summary>
+    public uint Address { get; }
+
+    /// <summary>Gets the value width in bytes.</summary>
+    public int Width => Value.Length;
+
+    /// <summary>Gets the formatted address.</summary>
+    public string AddressText { get; }
+
+    /// <summary>Gets the formatted value.</summary>
+    public string ValueText { get; }
+
+    /// <summary>Gets the raw value bytes as spaced hexadecimal.</summary>
+    public string BytesText { get; }
+
+    /// <summary>Gets the command that adds this address to the watch list.</summary>
+    public IRelayCommand WatchCommand { get; }
+
+    /// <summary>Gets the command that jumps the hex viewer to this address.</summary>
+    public IRelayCommand InspectCommand { get; }
+
+    internal byte[] Value { get; }
+}
+
+/// <summary>Mutable runtime state for one watched or frozen address.</summary>
+internal sealed class MemoryWatchEntry
+{
+    /// <summary>Gets the guest physical address.</summary>
+    public required uint Address { get; init; }
+
+    /// <summary>Gets the value width in bytes.</summary>
+    public required int Width { get; init; }
+
+    /// <summary>Gets or sets the optional label.</summary>
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the latest observed value.</summary>
+    public required byte[] Value { get; set; }
+
+    /// <summary>Gets or sets the bytes written while frozen.</summary>
+    public required byte[] FrozenValue { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the value is being frozen.</summary>
+    public bool Frozen { get; set; }
+}
+
+/// <summary>One row in the watch list with its freeze toggle.</summary>
+public sealed class MemoryWatchItem : ObservableObject
+{
+    private readonly MemoryWorkbenchViewModel _owner;
+    private string _problemText = string.Empty;
+
+    /// <summary>Creates a watch row.</summary>
+    /// <param name="owner">Workbench that owns the list.</param>
+    /// <param name="entry">Runtime entry.</param>
+    internal MemoryWatchItem(MemoryWorkbenchViewModel owner, MemoryWatchEntry entry)
+    {
+        _owner = owner;
+        Entry = entry;
+        AddressText = "0x" + entry.Address.ToString("X8", CultureInfo.InvariantCulture);
+        RemoveCommand = new RelayCommand(() => _owner.RemoveWatch(this));
+        InspectCommand = new RelayCommand(() => _owner.InspectAddress(entry.Address));
+    }
+
+    /// <summary>Gets the guest physical address formatted as hex.</summary>
+    public string AddressText { get; }
+
+    /// <summary>Gets the width text.</summary>
+    public string WidthText => Entry.Width == 1
+        ? "1 byte"
+        : Entry.Width.ToString(CultureInfo.InvariantCulture) + " bytes";
+
+    /// <summary>Gets the latest observed value formatted as a little-endian integer.</summary>
+    public string ValueText => MemoryValue.FormatValue(Entry.Value);
+
+    /// <summary>Gets the latest observed bytes as spaced hexadecimal.</summary>
+    public string BytesText => MemoryValue.FormatBytes(Entry.Value);
+
+    /// <summary>Gets the optional imported label, or an empty string.</summary>
+    public string Label => Entry.Label;
+
+    /// <summary>Gets a value indicating whether a label is present.</summary>
+    public bool HasLabel => Entry.Label.Length > 0;
+
+    /// <summary>Gets the freeze status text.</summary>
+    public string FreezeStateText => Entry.Frozen
+        ? "Frozen; polling writes every " + MemoryAccess.FreezePollIntervalMs.ToString(CultureInfo.InvariantCulture) + " ms"
+        : "Not frozen";
+
+    /// <summary>Gets the last read or write problem, or an empty string.</summary>
+    public string ProblemText => _problemText;
+
+    /// <summary>Gets a value indicating whether a problem is shown.</summary>
+    public bool HasProblem => _problemText.Length > 0;
+
+    /// <summary>
+    /// Gets or sets the freeze toggle. Enabling asks for confirmation and
+    /// reads the current value before any write; disabling stops polling writes.
+    /// </summary>
+    public bool Frozen
+    {
+        get => Entry.Frozen;
+        set
+        {
+            if (FreezeChanging || value == Entry.Frozen)
+            {
+                return;
+            }
+
+            _ = _owner.SetWatchFrozenAsync(this, value);
+        }
+    }
+
+    /// <summary>Gets the command that jumps the hex viewer to this address.</summary>
+    public IRelayCommand InspectCommand { get; }
+
+    /// <summary>Gets the command that removes this entry from the watch list.</summary>
+    public IRelayCommand RemoveCommand { get; }
+
+    internal MemoryWatchEntry Entry { get; }
+
+    internal bool FreezeChanging { get; set; }
+
+    internal void SetValue(byte[] value)
+    {
+        Entry.Value = value;
+        OnPropertyChanged(nameof(ValueText));
+        OnPropertyChanged(nameof(BytesText));
+    }
+
+    internal void SetProblem(string problem)
+    {
+        if (string.Equals(_problemText, problem, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _problemText = problem;
+        OnPropertyChanged(nameof(ProblemText));
+        OnPropertyChanged(nameof(HasProblem));
+    }
+
+    internal void NotifyStateChanged()
+    {
+        OnPropertyChanged(nameof(Frozen));
+        OnPropertyChanged(nameof(ValueText));
+        OnPropertyChanged(nameof(BytesText));
+        OnPropertyChanged(nameof(FreezeStateText));
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(HasLabel));
+    }
+
+    internal void NotifyFrozenChanged()
+    {
+        OnPropertyChanged(nameof(Frozen));
+        OnPropertyChanged(nameof(FreezeStateText));
+    }
+}
+
+/// <summary>
+/// Memory and cheat workbench page: hex viewer with address jump and live
+/// refresh, exact/changed value scans, watch list, freeze toggles and
+/// per-title cheat files reusing the patch JSON shape for import/export.
+/// </summary>
+public sealed partial class MemoryWorkbenchViewModel : PageViewModel
+{
+    private readonly IMemoryWorkbenchHost _host;
+    private readonly MemoryCheatStore _store;
+    private uint _titleId;
+    private uint _titleVersion;
+    private string _titleName = string.Empty;
+    private uint _viewAddress;
+    private MemoryScanState? _scanState;
+    private CancellationTokenSource? _scanCancellation;
+    private bool _scanInFlight;
+    private bool _pollInFlight;
+    private bool _hexRefreshInFlight;
+    private bool _shutDown;
+    private int _scanPercent;
+    private int _sessionGeneration;
+    private int _freezeRevision;
+    private long _nextFreezeAt;
+    private long _nextWatchReadAt;
+    private long _nextHexRefreshAt;
+
+    /// <summary>Creates the workbench for the shell.</summary>
+    /// <param name="shell">Application shell.</param>
+    public MemoryWorkbenchViewModel(MainWindowViewModel shell)
+        : this(new MemoryWorkbenchHost(shell))
+    {
+    }
+
+    /// <summary>Creates the workbench against an injected host (tests and tools).</summary>
+    /// <param name="host">Host services.</param>
+    internal MemoryWorkbenchViewModel(IMemoryWorkbenchHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        _host = host;
+        _store = new MemoryCheatStore(host.DataDirectory);
+    }
+
+    /// <summary>Gets or sets the hex viewer's jump address text.</summary>
+    [ObservableProperty]
+    private string _addressText = "0x00000000";
+
+    /// <summary>Gets or sets a value indicating whether the hex viewer refreshes while visible.</summary>
+    [ObservableProperty]
+    private bool _liveRefresh = true;
+
+    /// <summary>Gets or sets the hex viewer status line.</summary>
+    [ObservableProperty]
+    private string _hexStatus = "Power on the console to read guest memory.";
+
+    /// <summary>Gets or sets the direct-write address text.</summary>
+    [ObservableProperty]
+    private string _writeAddressText = "0x00000000";
+
+    /// <summary>Gets or sets the direct-write hexadecimal bytes.</summary>
+    [ObservableProperty]
+    private string _writeBytesText = string.Empty;
+
+    /// <summary>Gets or sets the direct-write status line.</summary>
+    [ObservableProperty]
+    private string _writeStatus = "Writes target guest RAM only; MMIO and device registers are refused.";
+
+    /// <summary>Gets or sets the value text for exact scans.</summary>
+    [ObservableProperty]
+    private string _valueText = "0";
+
+    /// <summary>Gets or sets the selected value width in bytes: 1, 2 or 4.</summary>
+    [ObservableProperty]
+    private int _selectedWidth = 4;
+
+    /// <summary>Gets or sets a value indicating whether a scan is running.</summary>
+    [ObservableProperty]
+    private bool _isScanning;
+
+    /// <summary>Gets or sets the scan status line.</summary>
+    [ObservableProperty]
+    private string _scanStatus = "Enter a value and run First scan.";
+
+    /// <summary>Gets or sets the loaded title heading.</summary>
+    [ObservableProperty]
+    private string _titleText = "No title loaded.";
+
+    /// <summary>Gets or sets the per-title cheat file status.</summary>
+    [ObservableProperty]
+    private string _cheatStatus = "No per-title cheat file loaded.";
+
+    /// <summary>Gets or sets the file or import warning, or an empty string.</summary>
+    [ObservableProperty]
+    private string _warning = string.Empty;
+
+    /// <summary>Gets the selectable value widths.</summary>
+    public IReadOnlyList<int> WidthChoices { get; } = MemoryValue.Widths;
+
+    /// <summary>Gets the hex viewer rows for the current page.</summary>
+    public ObservableCollection<MemoryHexRow> HexRows { get; } = [];
+
+    /// <summary>Gets the current scan candidates.</summary>
+    public ObservableCollection<MemoryCandidateItem> Candidates { get; } = [];
+
+    /// <summary>Gets the watched values.</summary>
+    public ObservableCollection<MemoryWatchItem> Watches { get; } = [];
+
+    /// <summary>Gets a value indicating whether a scan returned candidates.</summary>
+    public bool HasCandidates => Candidates.Count > 0;
+
+    /// <summary>Gets a value indicating whether any watch entries exist.</summary>
+    public bool HasWatches => Watches.Count > 0;
+
+    /// <summary>Gets a value indicating whether a file warning is shown.</summary>
+    public bool HasWarning => Warning.Length > 0;
+
+    /// <summary>Gets the watch list summary text.</summary>
+    public string WatchSummary
+    {
+        get
+        {
+            if (Watches.Count == 0)
+            {
+                return "No watched values.";
+            }
+
+            int frozen = 0;
+            foreach (MemoryWatchItem item in Watches)
+            {
+                if (item.Entry.Frozen)
+                {
+                    frozen++;
+                }
+            }
+
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Watches.Count} watched value(s), {frozen} frozen; polling writes every {MemoryAccess.FreezePollIntervalMs} ms while the console runs.");
+        }
+    }
+
+    /// <summary>Gets the current title id, or 0 when no title context is loaded.</summary>
+    internal uint ActiveTitleId => _titleId;
+
+    /// <summary>Gets the last requested hex viewer address.</summary>
+    internal uint ViewAddress => _viewAddress;
+
+    /// <summary>Gets the retained scan state, or null.</summary>
+    internal MemoryScanState? ScanState => _scanState;
+
+    partial void OnWarningChanged(string value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(HasWarning));
+    }
+
+    /// <summary>Refreshes the page when navigation selects it.</summary>
+    public void OnNavigatedTo()
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        SyncTitleFromHost();
+        if (!_host.IsRunning)
+        {
+            HexStatus = "Power on the console to read guest memory.";
+            return;
+        }
+
+        _nextHexRefreshAt = Environment.TickCount64 + MemoryAccess.HexRefreshIntervalMs;
+        _ = RefreshHexAsync(_viewAddress);
+    }
+
+    /// <summary>Loads a title's cheat file when the shell navigates here for a title.</summary>
+    /// <param name="game">Game to inspect, or null for the running title.</param>
+    internal void FilterTo(GameEntry? game)
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        if (_host.IsRunning)
+        {
+            SyncTitleFromHost();
+            return;
+        }
+
+        if (game is { TitleId: not 0 })
+        {
+            LoadTitle(game.TitleId, game.XbeVersion, game.Title, log: false);
+        }
+    }
+
+    /// <summary>Notifies the workbench that a new console session started.</summary>
+    internal void OnSessionStarted()
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        _ = Interlocked.Increment(ref _sessionGeneration);
+        Interlocked.Increment(ref _freezeRevision);
+        _scanCancellation?.Cancel();
+        _nextFreezeAt = 0;
+        _nextWatchReadAt = 0;
+        _nextHexRefreshAt = 0;
+        if (!_host.IsRunning)
+        {
+            return;
+        }
+
+        uint titleId = _host.CurrentTitleId;
+        if (titleId != 0)
+        {
+            LoadTitle(titleId, _host.CurrentXbeVersion, _host.CurrentTitleName, log: true);
+        }
+        else
+        {
+            LoadTitle(0, 0, string.Empty, log: false);
+            CheatStatus = "Waiting for the running title to report its title id...";
+        }
+    }
+
+    /// <summary>Follows a title id reported by the running core.</summary>
+    /// <param name="titleId">Title id reported by the core, or 0.</param>
+    internal void OnTitleReported(uint titleId)
+    {
+        if (_shutDown || !_host.IsRunning || titleId == 0 || titleId == _titleId)
+        {
+            return;
+        }
+
+        if (_titleId == 0 && Watches.Count > 0)
+        {
+            _titleId = titleId;
+            _titleVersion = _host.CurrentXbeVersion;
+            _titleName = _host.CurrentTitleName;
+            UpdateTitleText();
+            if (!PersistWatches(out string problem))
+            {
+                _host.LogWarning("Cheat file: " + problem);
+                _host.ShowToast("Could not save the cheat file.");
+            }
+
+            return;
+        }
+
+        LoadTitle(titleId, _host.CurrentXbeVersion, _host.CurrentTitleName, log: true);
+    }
+
+    /// <summary>Stops polling when the console powers off or stops.</summary>
+    internal void OnSessionEnded()
+    {
+        _ = Interlocked.Increment(ref _sessionGeneration);
+        Interlocked.Increment(ref _freezeRevision);
+        _scanCancellation?.Cancel();
+        _scanCancellation = null;
+        _scanInFlight = false;
+        IsScanning = false;
+        _scanState = null;
+        Candidates.Clear();
+        OnPropertyChanged(nameof(HasCandidates));
+        ScanStatus = "Power on the console and run First scan.";
+        _nextFreezeAt = 0;
+        _nextWatchReadAt = 0;
+        _nextHexRefreshAt = 0;
+        HexStatus = _titleId != 0
+            ? $"Powered off. Last view was 0x{_viewAddress:X8}; power on to refresh."
+            : "Power on the console to read guest memory.";
+        WriteStatus = "Power on the console before writing guest RAM.";
+        CheatStatus = Watches.Count == 0
+            ? "No watched values."
+            : WatchSummary + " Freeze polling stopped because the console is off.";
+        OnPropertyChanged(nameof(WatchSummary));
+    }
+
+    /// <summary>Stops all workbench work before the shell shuts down.</summary>
+    internal void Shutdown()
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        _shutDown = true;
+        _ = Interlocked.Increment(ref _sessionGeneration);
+        Interlocked.Increment(ref _freezeRevision);
+        _scanCancellation?.Cancel();
+        _scanCancellation = null;
+        _scanInFlight = false;
+        IsScanning = false;
+    }
+
+    /// <summary>Called from the shell UI tick to drive live refresh and freeze polling.</summary>
+    public void Poll()
+    {
+        if (_shutDown || !_host.IsRunning)
+        {
+            return;
+        }
+
+        SyncTitleFromHost();
+        long now = Environment.TickCount64;
+        if (IsScanning)
+        {
+            int percent = Volatile.Read(ref _scanPercent);
+            ScanStatus = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Scanning guest RAM... {percent}%");
+        }
+
+        if (IsActive
+            && LiveRefresh
+            && !_scanInFlight
+            && !_hexRefreshInFlight
+            && !_host.IsSaveStateBusy
+            && now >= _nextHexRefreshAt)
+        {
+            _nextHexRefreshAt = now + MemoryAccess.HexRefreshIntervalMs;
+            _ = RefreshHexAsync(_viewAddress);
+        }
+
+        if (_host.Memory is null || _host.IsSaveStateBusy)
+        {
+            return;
+        }
+
+        bool writeDue = now >= _nextFreezeAt
+                        && Watches.Any(static watch => watch.Entry.Frozen);
+        bool readDue = now >= _nextWatchReadAt && Watches.Count > 0;
+        if (!writeDue && !readDue)
+        {
+            return;
+        }
+
+        if (writeDue)
+        {
+            _nextFreezeAt = now + MemoryAccess.FreezePollIntervalMs;
+        }
+
+        if (readDue)
+        {
+            _nextWatchReadAt = now + MemoryAccess.WatchReadIntervalMs;
+        }
+
+        _ = RunWatchPollAsync(writeDue, readDue);
+    }
+
+    /// <summary>Runs one watch poll and freeze-write pass (tests and manual refresh).</summary>
+    /// <param name="writeFreezes">True to write frozen entries.</param>
+    /// <param name="readWatches">True to read current watch values.</param>
+    /// <returns>A task that completes when the pass is applied.</returns>
+    internal Task PollNowAsync(bool writeFreezes = true, bool readWatches = true)
+    {
+        if (_shutDown || !_host.IsRunning || _host.IsSaveStateBusy)
+        {
+            return Task.CompletedTask;
+        }
+
+        return RunWatchPollAsync(writeFreezes, readWatches);
+    }
+
+    /// <summary>
+    /// Reapplies active freezes right after a save-state load completes, so a
+    /// successful load keeps the user's freeze toggles and immediately
+    /// overwrites the restored bytes with the frozen values.
+    /// </summary>
+    /// <returns>A task that completes when the reapply pass finishes.</returns>
+    internal async Task ReapplyFreezesAfterSaveStateLoadAsync()
+    {
+        if (_shutDown || !_host.IsRunning || _host.Memory is not { } memory)
+        {
+            return;
+        }
+
+        MemoryWatchSnapshot[] frozen = Watches
+            .Where(static watch => watch.Entry.Frozen)
+            .Select(static watch => new MemoryWatchSnapshot
+            {
+                Address = watch.Entry.Address,
+                Width = watch.Entry.Width,
+                Frozen = true,
+                FrozenValue = watch.Entry.FrozenValue,
+            })
+            .ToArray();
+        if (frozen.Length == 0)
+        {
+            return;
+        }
+
+        int generation = _sessionGeneration;
+        int revision = Volatile.Read(ref _freezeRevision);
+        MemoryWatchPollResult result;
+        try
+        {
+            result = await Task.Run(() => MemoryWatchOperations.Poll(
+                    memory,
+                    frozen,
+                    writeFreezes: true,
+                    readWatches: false,
+                    () => generation == Volatile.Read(ref _sessionGeneration)
+                          && !_shutDown
+                          && revision == Volatile.Read(ref _freezeRevision)))
+                .ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            if (!_shutDown && generation == _sessionGeneration)
+            {
+                _host.LogWarning("Could not reapply freezes after the save-state load: " + exception.Message);
+            }
+
+            return;
+        }
+
+        if (_shutDown || generation != _sessionGeneration || !_host.IsRunning)
+        {
+            return;
+        }
+
+        ApplyWatchPoll(result);
+        if (result.FreezeFailures.Count == 0)
+        {
+            _host.LogInfo(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Reapplied {frozen.Length} active freeze(s) after the save-state load."));
+            CheatStatus = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Reapplied {frozen.Length} active freeze(s) after loading the save state.");
+        }
+    }
+
+    private void SyncTitleFromHost()
+    {
+        if (_shutDown || !_host.IsRunning)
+        {
+            return;
+        }
+
+        uint titleId = _host.CurrentTitleId;
+        if (titleId == 0 || titleId == _titleId)
+        {
+            return;
+        }
+
+        if (_titleId == 0 && Watches.Count > 0)
+        {
+            OnTitleReported(titleId);
+            return;
+        }
+
+        LoadTitle(titleId, _host.CurrentXbeVersion, _host.CurrentTitleName, log: true);
+    }
+
+    private void LoadTitle(uint titleId, uint version, string name, bool log)
+    {
+        _ = Interlocked.Increment(ref _sessionGeneration);
+        Interlocked.Increment(ref _freezeRevision);
+        _scanCancellation?.Cancel();
+        _scanCancellation = null;
+        _scanInFlight = false;
+        IsScanning = false;
+        _scanState = null;
+        Candidates.Clear();
+        OnPropertyChanged(nameof(HasCandidates));
+        ScanStatus = "Enter a value and run First scan.";
+        _nextFreezeAt = 0;
+        _nextWatchReadAt = 0;
+        _nextHexRefreshAt = 0;
+        Warning = string.Empty;
+        _titleId = titleId;
+        _titleVersion = version;
+        _titleName = name.Trim();
+        UpdateTitleText();
+        Watches.Clear();
+        if (titleId == 0)
+        {
+            CheatStatus = "No per-title cheat file loaded.";
+            OnPropertyChanged(nameof(HasWatches));
+            OnPropertyChanged(nameof(WatchSummary));
+            return;
+        }
+
+        if (_store.TryLoadTitle(titleId, out MemoryCheatDocument document, out string problem))
+        {
+            foreach (MemoryCheatEntry entry in document.Entries)
+            {
+                var runtime = new MemoryWatchEntry
+                {
+                    Address = entry.Address,
+                    Width = entry.Width,
+                    Label = entry.Label,
+                    Value = entry.Bytes.ToArray(),
+                    FrozenValue = entry.Bytes.ToArray(),
+                    Frozen = entry.Frozen,
+                };
+                Watches.Add(new MemoryWatchItem(this, runtime));
+            }
+
+            int frozen = document.Entries.Count(static entry => entry.Frozen);
+            CheatStatus = document.Entries.Count == 0
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"No per-title cheats saved for 0x{titleId:X8} yet.")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Loaded {document.Entries.Count} watch entr{(document.Entries.Count == 1 ? "y" : "ies")} for 0x{titleId:X8}; {frozen} frozen.");
+            if (log && document.Entries.Count > 0)
+            {
+                _host.LogInfo("Cheat file: " + CheatStatus);
+            }
+        }
+        else
+        {
+            Warning = problem;
+            CheatStatus = "The per-title cheat file could not be read; no watches were loaded.";
+            if (log)
+            {
+                _host.LogWarning("Cheat file: " + problem);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasWatches));
+        OnPropertyChanged(nameof(WatchSummary));
+    }
+
+    private void UpdateTitleText()
+    {
+        TitleText = _titleId == 0
+            ? "No title loaded."
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"0x{_titleId:X8} - {(_titleName.Length > 0 ? _titleName : "Unnamed title")}");
+    }
+
+    private bool PersistWatches(out string problem)
+    {
+        problem = string.Empty;
+        if (_titleId == 0)
+        {
+            CheatStatus = "No title id reported yet; the watch list is not saved.";
+            return true;
+        }
+
+        var entries = new MemoryCheatEntry[Watches.Count];
+        for (int index = 0; index < Watches.Count; index++)
+        {
+            MemoryWatchEntry entry = Watches[index].Entry;
+            byte[] bytes = entry.Frozen && entry.FrozenValue.Length == entry.Width
+                ? entry.FrozenValue
+                : entry.Value;
+            entries[index] = new MemoryCheatEntry
+            {
+                Address = entry.Address,
+                Bytes = bytes.ToArray(),
+                Label = entry.Label,
+                Frozen = entry.Frozen,
+            };
+        }
+
+        bool saved = _store.SaveTitle(
+            _titleId,
+            _titleVersion == 0 ? null : _titleVersion,
+            _titleName,
+            entries,
+            out problem);
+        if (!saved)
+        {
+            CheatStatus = "Could not save the per-title cheat file: " + problem;
+            return false;
+        }
+
+        Warning = string.Empty;
+        CheatStatus = entries.Length == 0
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Removed the per-title cheat file for 0x{_titleId:X8}.")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"Saved {entries.Length} cheat entr{(entries.Length == 1 ? "y" : "ies")} to cheats/{_titleId:X8}.json.");
+        return true;
+    }
+
+    private void UpdateWatchSummary()
+    {
+        OnPropertyChanged(nameof(HasWatches));
+        OnPropertyChanged(nameof(WatchSummary));
+    }
+
+    // ---------------------------------------------------------------------
+    // Hex viewer and direct writes
+    // ---------------------------------------------------------------------
+
+    /// <summary>Public command: jumps the hex viewer to the address text.</summary>
+    [RelayCommand]
+    private async Task JumpAsync()
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        if (!MemoryValue.TryParseAddress(AddressText, out uint address))
+        {
+            HexStatus = "Enter a hexadecimal address such as 0x00100000.";
+            return;
+        }
+
+        if (!_host.IsRunning)
+        {
+            HexStatus = "Power on the console to read guest memory.";
+            return;
+        }
+
+        _ = await RefreshHexAsync(address).ConfigureAwait(true);
+    }
+
+    /// <summary>Public command: moves the hex viewer back one page.</summary>
+    [RelayCommand]
+    private async Task PreviousPageAsync()
+    {
+        if (_shutDown || _viewAddress == 0)
+        {
+            return;
+        }
+
+        uint target = _viewAddress > MemoryAccess.HexViewBytes
+            ? _viewAddress - MemoryAccess.HexViewBytes
+            : 0;
+        if (await RefreshHexAsync(target).ConfigureAwait(true))
+        {
+            AddressText = FormatAddress(target);
+        }
+    }
+
+    /// <summary>Public command: moves the hex viewer forward one page.</summary>
+    [RelayCommand]
+    private async Task NextPageAsync()
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        ulong next = (ulong)_viewAddress + MemoryAccess.HexViewBytes;
+        if (next > uint.MaxValue)
+        {
+            HexStatus = "End of the 32-bit guest address space.";
+            return;
+        }
+
+        uint target = (uint)next;
+        if (await RefreshHexAsync(target).ConfigureAwait(true))
+        {
+            AddressText = FormatAddress(target);
+        }
+    }
+
+    /// <summary>Public command: refreshes the current hex viewer page now.</summary>
+    [RelayCommand]
+    private async Task RefreshHexAsync()
+    {
+        _ = await RefreshHexAsync(_viewAddress).ConfigureAwait(true);
+    }
+
+    /// <summary>Reads one hex-viewer page from the running core.</summary>
+    /// <param name="address">Guest physical address.</param>
+    /// <returns>True when the page was read and shown.</returns>
+    internal async Task<bool> RefreshHexAsync(uint address)
+    {
+        if (_shutDown || !_host.IsRunning || _host.Memory is not { } memory)
+        {
+            HexStatus = "Power on the console to read guest memory.";
+            return false;
+        }
+
+        if (_hexRefreshInFlight)
+        {
+            return false;
+        }
+
+        int generation = _sessionGeneration;
+        _hexRefreshInFlight = true;
+        HexReadResult result;
+        try
+        {
+            result = await Task.Run(() => ReadHexWindow(memory, address)).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            result = HexReadResult.Failed("The guest-memory read failed: " + exception.Message);
+        }
+        finally
+        {
+            _hexRefreshInFlight = false;
+        }
+
+        if (_shutDown || generation != _sessionGeneration || !_host.IsRunning)
+        {
+            return false;
+        }
+
+        if (!result.Succeeded)
+        {
+            HexStatus = result.Problem;
+            return false;
+        }
+
+        _viewAddress = result.Address;
+        AddressText = FormatAddress(result.Address);
+        HexRows.Clear();
+        for (int offset = 0; offset < result.Bytes.Length; offset += 16)
+        {
+            int length = Math.Min(16, result.Bytes.Length - offset);
+            HexRows.Add(new MemoryHexRow(
+                unchecked(result.Address + (uint)offset),
+                result.Bytes.AsSpan(offset, length)));
+        }
+
+        ulong end = (ulong)result.Address + (uint)result.Bytes.Length - 1;
+        HexStatus = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Showing 0x{result.Address:X8} - 0x{end:X8} ({result.Bytes.Length} byte(s) of {FormatRamSize(result.RamSize)} guest RAM).");
+        return true;
+    }
+
+    private static HexReadResult ReadHexWindow(ICoreMemory memory, uint address)
+    {
+        uint ramSize = memory.RamSize;
+        if (ramSize == 0)
+        {
+            return HexReadResult.Failed("The core did not report a guest RAM size.");
+        }
+
+        if (address >= ramSize)
+        {
+            return HexReadResult.Failed(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Address 0x{address:X8} is outside guest RAM (0x{ramSize:X8} bytes); MMIO and device windows are not accessible."));
+        }
+
+        int length = (int)Math.Min((ulong)MemoryAccess.HexViewBytes, ramSize - address);
+        byte[] buffer = new byte[length];
+        if (!MemoryAccess.TryReadRange(memory, ramSize, address, buffer, out string problem))
+        {
+            return HexReadResult.Failed(problem);
+        }
+
+        return new HexReadResult
+        {
+            Succeeded = true,
+            Problem = string.Empty,
+            Address = address,
+            RamSize = ramSize,
+            Bytes = buffer,
+        };
+    }
+
+    /// <summary>Public command: writes hexadecimal bytes to guest RAM after confirmation.</summary>
+    [RelayCommand]
+    private async Task WriteBytesAsync()
+    {
+        _ = await TryWriteDirectAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Validates, confirms and writes one direct byte range.</summary>
+    /// <returns>True when the write was accepted by the core.</returns>
+    internal async Task<bool> TryWriteDirectAsync()
+    {
+        if (_shutDown)
+        {
+            return false;
+        }
+
+        if (!MemoryValue.TryParseAddress(WriteAddressText, out uint address))
+        {
+            WriteStatus = "Enter a hexadecimal address such as 0x00100000.";
+            return false;
+        }
+
+        if (!MemoryValue.TryParseWriteBytes(WriteBytesText, out byte[] bytes, out string parseError))
+        {
+            WriteStatus = parseError;
+            return false;
+        }
+
+        if (!_host.IsRunning || _host.Memory is not { } memory)
+        {
+            WriteStatus = "Power on the console before writing guest RAM.";
+            return false;
+        }
+
+        uint ramSize;
+        try
+        {
+            ramSize = await Task.Run(() => memory.RamSize).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            WriteStatus = "The core could not report its RAM size: " + exception.Message;
+            return false;
+        }
+
+        if (_shutDown || !_host.IsRunning)
+        {
+            return false;
+        }
+
+        if (!MemoryAccess.ValidateRange(ramSize, address, (uint)bytes.Length, out string problem))
+        {
+            WriteStatus = problem;
+            _host.LogWarning("Guest-memory write refused: " + problem);
+            _host.ShowToast(problem);
+            return false;
+        }
+
+        string preview = bytes.Length <= 16
+            ? MemoryValue.FormatBytes(bytes)
+            : MemoryValue.FormatBytes(bytes.AsSpan(0, 16)) + " ...";
+        bool confirmed = await _host.ConfirmWriteAsync(
+                "Write guest RAM?",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Write {bytes.Length} byte(s) ({preview}) to guest physical RAM at 0x{address:X8}? A wrong address or byte can crash or corrupt the running title. This never targets MMIO or device registers."),
+                "Write bytes")
+            .ConfigureAwait(true);
+        if (!confirmed)
+        {
+            WriteStatus = "Write cancelled.";
+            return false;
+        }
+
+        int generation = _sessionGeneration;
+        WriteOutcome outcome;
+        try
+        {
+            outcome = await Task.Run(() =>
+            {
+                bool ok = MemoryAccess.TryWriteRange(memory, ramSize, address, bytes, out string writeProblem);
+                return new WriteOutcome(ok, writeProblem);
+            }).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            outcome = new WriteOutcome(false, exception.Message);
+        }
+
+        if (_shutDown || generation != _sessionGeneration || !_host.IsRunning)
+        {
+            return false;
+        }
+
+        if (!outcome.Succeeded)
+        {
+            WriteStatus = "The core refused the write: " + outcome.Problem;
+            _host.LogWarning("Guest-memory write failed: " + outcome.Problem);
+            _host.ShowToast("The core refused the guest-memory write.");
+            return false;
+        }
+
+        WriteStatus = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Wrote {bytes.Length} byte(s) to guest RAM at 0x{address:X8}.");
+        _host.LogInfo(WriteStatus);
+        _host.ShowToast("Guest RAM bytes written.");
+        _ = await RefreshHexAsync(_viewAddress).ConfigureAwait(true);
+        return true;
+    }
+
+    // ---------------------------------------------------------------------
+    // Scans and candidates
+    // ---------------------------------------------------------------------
+
+    /// <summary>Public command: starts a first exact scan.</summary>
+    [RelayCommand]
+    private async Task FirstScanAsync()
+    {
+        _ = await RunFirstScanAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Public command: filters candidates by an exact value.</summary>
+    [RelayCommand]
+    private async Task NextExactScanAsync()
+    {
+        _ = await RunNextScanAsync(changed: false).ConfigureAwait(true);
+    }
+
+    /// <summary>Public command: filters candidates by changed values.</summary>
+    [RelayCommand]
+    private async Task NextChangedScanAsync()
+    {
+        _ = await RunNextScanAsync(changed: true).ConfigureAwait(true);
+    }
+
+    /// <summary>Public command: cancels the running scan.</summary>
+    [RelayCommand]
+    private void CancelScan()
+    {
+        if (_scanCancellation is { } cancellation)
+        {
+            cancellation.Cancel();
+            if (_scanInFlight)
+            {
+                ScanStatus = "Cancelling scan...";
+            }
+        }
+    }
+
+    /// <summary>Runs a first exact scan against guest RAM.</summary>
+    /// <returns>True when the scan completed and its candidates replaced the list.</returns>
+    internal async Task<bool> RunFirstScanAsync()
+    {
+        if (_shutDown || _scanInFlight)
+        {
+            return false;
+        }
+
+        if (!_host.IsRunning || _host.Memory is not { } memory)
+        {
+            ScanStatus = "Power on the console before scanning guest RAM.";
+            return false;
+        }
+
+        if (!MemoryValue.IsSupportedWidth(SelectedWidth))
+        {
+            SelectedWidth = 4;
+        }
+
+        if (!MemoryValue.TryParseValue(ValueText, SelectedWidth, out byte[] pattern, out string parseError))
+        {
+            ScanStatus = parseError;
+            return false;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        _scanInFlight = true;
+        IsScanning = true;
+        ScanStatus = "Scanning guest RAM...";
+        int generation = _sessionGeneration;
+        Volatile.Write(ref _scanPercent, 0);
+        Action<MemoryScanProgress> progress = report => Volatile.Write(ref _scanPercent, report.Percent);
+        CancellationToken token = cancellation.Token;
+
+        try
+        {
+            MemoryScanResult result;
+            try
+            {
+                result = await Task.Run(
+                        () =>
+                        {
+                            uint ramSize = memory.RamSize;
+                            return MemoryScanner.FirstExact(
+                                memory,
+                                ramSize,
+                                pattern,
+                                token,
+                                progress);
+                        },
+                        token)
+                    .ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!_shutDown && generation == _sessionGeneration)
+                {
+                    ScanStatus = "Scan cancelled.";
+                }
+
+                return false;
+            }
+
+            if (_shutDown || generation != _sessionGeneration)
+            {
+                return false;
+            }
+
+            return ApplyScanResult(result, changed: false, first: true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_scanCancellation, cancellation))
+            {
+                _scanCancellation = null;
+                _scanInFlight = false;
+                IsScanning = false;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    /// <summary>Filters the current candidates by an exact or changed value.</summary>
+    /// <param name="changed">True to keep values that changed since the previous scan.</param>
+    /// <returns>True when the next scan completed.</returns>
+    internal async Task<bool> RunNextScanAsync(bool changed)
+    {
+        if (_shutDown || _scanInFlight)
+        {
+            return false;
+        }
+
+        if (_scanState is not { } previous)
+        {
+            ScanStatus = "Run First scan before a next scan.";
+            return false;
+        }
+
+        if (SelectedWidth != previous.Width)
+        {
+            ScanStatus = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Choose the same value width as the first scan ({previous.Width} byte(s)).");
+            return false;
+        }
+
+        if (previous.Candidates.Count == 0)
+        {
+            ScanStatus = "No candidates to filter; run First scan again.";
+            return false;
+        }
+
+        byte[] pattern = [];
+        if (!changed
+            && !MemoryValue.TryParseValue(ValueText, previous.Width, out pattern, out string parseError))
+        {
+            ScanStatus = parseError;
+            return false;
+        }
+
+        if (!_host.IsRunning || _host.Memory is not { } memory)
+        {
+            ScanStatus = "Power on the console before scanning guest RAM.";
+            return false;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        _scanInFlight = true;
+        IsScanning = true;
+        ScanStatus = changed ? "Scanning for changed values..." : "Filtering candidates...";
+        int generation = _sessionGeneration;
+        Volatile.Write(ref _scanPercent, 0);
+        Action<MemoryScanProgress> progress = report => Volatile.Write(ref _scanPercent, report.Percent);
+        CancellationToken token = cancellation.Token;
+
+        try
+        {
+            MemoryScanResult result;
+            try
+            {
+                result = await Task.Run(
+                        () =>
+                        {
+                            uint ramSize = memory.RamSize;
+                            return changed
+                                ? MemoryScanner.NextChanged(
+                                    memory,
+                                    ramSize,
+                                    previous,
+                                    token,
+                                    progress)
+                                : MemoryScanner.NextExact(
+                                    memory,
+                                    ramSize,
+                                    previous,
+                                    pattern,
+                                    token,
+                                    progress);
+                        },
+                        token)
+                    .ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!_shutDown && generation == _sessionGeneration)
+                {
+                    ScanStatus = "Scan cancelled.";
+                }
+
+                return false;
+            }
+
+            if (_shutDown || generation != _sessionGeneration)
+            {
+                return false;
+            }
+
+            return ApplyScanResult(result, changed, first: false);
+        }
+        finally
+        {
+            if (ReferenceEquals(_scanCancellation, cancellation))
+            {
+                _scanCancellation = null;
+                _scanInFlight = false;
+                IsScanning = false;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    private bool ApplyScanResult(MemoryScanResult result, bool changed, bool first)
+    {
+        if (!result.Succeeded || result.State is not { } state)
+        {
+            ScanStatus = "Scan failed: " + result.Problem;
+            _host.LogWarning("Guest-memory scan failed: " + result.Problem);
+            return false;
+        }
+
+        _scanState = state;
+        Candidates.Clear();
+        foreach (MemoryScanCandidate candidate in state.Candidates)
+        {
+            Candidates.Add(new MemoryCandidateItem(this, candidate));
+        }
+
+        OnPropertyChanged(nameof(HasCandidates));
+        int count = state.Candidates.Count;
+        if (first)
+        {
+            ScanStatus = count == 0
+                ? "No candidate addresses found."
+                : state.Capped
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Found {count} candidate(s); the list is capped at {MemoryScanner.MaxCandidates}. Refine the value and run First scan again.")
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Found {count} candidate(s).");
+            _host.LogInfo("Memory scan: " + ScanStatus);
+        }
+        else
+        {
+            string action = changed ? "changed scan" : "exact scan";
+            ScanStatus = count == 0
+                ? $"No candidates remain after the {action}."
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{count} candidate(s) remain after the {action}.");
+            _host.LogInfo("Memory scan: " + ScanStatus);
+        }
+
+        return true;
+    }
+
+    /// <summary>Adds one scan candidate to the watch list and per-title file.</summary>
+    /// <param name="item">Candidate row.</param>
+    internal void WatchCandidate(MemoryCandidateItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (_shutDown)
+        {
+            return;
+        }
+
+        if (!TryAddWatch(item.Address, item.Value, string.Empty, frozen: false, out string problem))
+        {
+            _host.ShowToast(problem);
+            return;
+        }
+
+        _host.LogInfo(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Watched 0x{item.Address:X8} ({item.Width}-byte value)."));
+        _host.ShowToast("Added to the watch list.");
+    }
+
+    private bool TryAddWatch(
+        uint address,
+        byte[] value,
+        string label,
+        bool frozen,
+        out string problem)
+    {
+        problem = string.Empty;
+        if (Watches.Count >= MemoryAccess.MaxWatchEntries)
+        {
+            problem = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The watch list is limited to {MemoryAccess.MaxWatchEntries} entries.");
+            return false;
+        }
+
+        if (!MemoryValue.IsSupportedWidth(value.Length))
+        {
+            problem = "Watch values must be 1, 2 or 4 bytes wide.";
+            return false;
+        }
+
+        if (Watches.Any(item => item.Entry.Address == address && item.Entry.Width == value.Length))
+        {
+            problem = string.Create(
+                CultureInfo.InvariantCulture,
+                $"0x{address:X8} is already watched at this width.");
+            return false;
+        }
+
+        var entry = new MemoryWatchEntry
+        {
+            Address = address,
+            Width = value.Length,
+            Label = label.Trim(),
+            Value = value.ToArray(),
+            FrozenValue = value.ToArray(),
+            Frozen = frozen,
+        };
+        var watch = new MemoryWatchItem(this, entry);
+        Watches.Add(watch);
+        if (!PersistWatches(out problem))
+        {
+            Watches.Remove(watch);
+            _host.LogWarning("Cheat file: " + problem);
+            return false;
+        }
+
+        if (frozen)
+        {
+            Interlocked.Increment(ref _freezeRevision);
+        }
+
+        UpdateWatchSummary();
+        return true;
+    }
+
+    internal void RemoveWatch(MemoryWatchItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (_shutDown)
+        {
+            return;
+        }
+
+        int index = Watches.IndexOf(item);
+        if (index < 0)
+        {
+            return;
+        }
+
+        Watches.RemoveAt(index);
+        Interlocked.Increment(ref _freezeRevision);
+        if (!PersistWatches(out string problem))
+        {
+            Watches.Insert(index, item);
+            _host.LogWarning("Cheat file: " + problem);
+            _host.ShowToast("Could not save the cheat file.");
+            UpdateWatchSummary();
+            return;
+        }
+
+        UpdateWatchSummary();
+        _host.LogInfo(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Removed 0x{item.Entry.Address:X8} from the watch list."));
+    }
+
+    /// <summary>
+    /// Toggles a watch entry's freeze state. Enabling reads the current value,
+    /// asks for write confirmation and starts polling writes; disabling stops
+    /// writes and persists the unfrozen state.
+    /// </summary>
+    /// <param name="item">Watch row.</param>
+    /// <param name="frozen">True to freeze, false to unfreeze.</param>
+    /// <returns>A task that completes when the change is applied or refused.</returns>
+    internal async Task SetWatchFrozenAsync(MemoryWatchItem item, bool frozen)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (_shutDown || item.FreezeChanging || !Watches.Contains(item))
+        {
+            item.NotifyFrozenChanged();
+            return;
+        }
+
+        if (!frozen)
+        {
+            await UnfreezeAsync(item).ConfigureAwait(true);
+            return;
+        }
+
+        await FreezeAsync(item).ConfigureAwait(true);
+    }
+
+    private async Task UnfreezeAsync(MemoryWatchItem item)
+    {
+        item.FreezeChanging = true;
+        try
+        {
+            if (!item.Entry.Frozen)
+            {
+                item.NotifyFrozenChanged();
+                return;
+            }
+
+            item.Entry.Frozen = false;
+            if (item.Entry.Value.Length != item.Entry.Width)
+            {
+                item.Entry.Value = item.Entry.FrozenValue.ToArray();
+            }
+
+            item.NotifyStateChanged();
+            Interlocked.Increment(ref _freezeRevision);
+            if (!PersistWatches(out string problem))
+            {
+                item.Entry.Frozen = true;
+                item.NotifyStateChanged();
+                _host.LogWarning("Cheat file: " + problem);
+                _host.ShowToast("Could not save the cheat file.");
+                UpdateWatchSummary();
+                return;
+            }
+
+            UpdateWatchSummary();
+            _host.LogInfo(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Unfroze 0x{item.Entry.Address:X8}; polling writes stopped."));
+            _host.ShowToast("Freeze removed.");
+        }
+        finally
+        {
+            item.FreezeChanging = false;
+        }
+    }
+
+    private async Task FreezeAsync(MemoryWatchItem item)
+    {
+        item.FreezeChanging = true;
+        try
+        {
+            if (item.Entry.Frozen)
+            {
+                item.NotifyStateChanged();
+                return;
+            }
+
+            if (!_host.IsRunning || _host.Memory is not { } memory)
+            {
+                item.NotifyFrozenChanged();
+                _host.ShowToast("Power on the console before freezing guest RAM.");
+                return;
+            }
+
+            int generation = _sessionGeneration;
+            byte[]? current = null;
+            string readProblem;
+            try
+            {
+                ReadValueResult read = await Task.Run(() =>
+                {
+                    uint ramSize = memory.RamSize;
+                    if (!MemoryAccess.TryReadValue(
+                            memory,
+                            ramSize,
+                            item.Entry.Address,
+                            item.Entry.Width,
+                            out byte[] value,
+                            out string readFailure))
+                    {
+                        return new ReadValueResult(null, readFailure);
+                    }
+
+                    return new ReadValueResult(value, string.Empty);
+                }).ConfigureAwait(true);
+                current = read.Value;
+                readProblem = read.Problem;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                readProblem = exception.Message;
+            }
+
+            if (_shutDown
+                || generation != _sessionGeneration
+                || !_host.IsRunning
+                || !Watches.Contains(item))
+            {
+                item.NotifyFrozenChanged();
+                return;
+            }
+
+            if (readProblem.Length > 0 || current is null)
+            {
+                item.SetProblem("Read failed: " + readProblem);
+                item.NotifyFrozenChanged();
+                _host.LogWarning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Freeze read at 0x{item.Entry.Address:X8} failed: {readProblem}"));
+                _host.ShowToast("Could not read the value to freeze.");
+                return;
+            }
+
+            string valueText = MemoryValue.FormatValue(current);
+            string bytesText = MemoryValue.FormatBytes(current);
+            bool confirmed = await _host.ConfirmWriteAsync(
+                    "Freeze guest RAM value?",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Freeze the {item.Entry.Width}-byte value at 0x{item.Entry.Address:X8} ({valueText})? XGrid will re-write {bytesText} to guest RAM every {MemoryAccess.FreezePollIntervalMs} ms while the title runs. A wrong address or value can crash or corrupt the running title; MMIO and device registers are never accessible."),
+                    "Freeze value")
+                .ConfigureAwait(true);
+            if (!confirmed)
+            {
+                item.NotifyFrozenChanged();
+                _host.LogInfo("Freeze cancelled.");
+                return;
+            }
+
+            if (_shutDown
+                || generation != _sessionGeneration
+                || !_host.IsRunning
+                || !Watches.Contains(item))
+            {
+                item.NotifyFrozenChanged();
+                return;
+            }
+
+            item.Entry.Value = current;
+            item.Entry.FrozenValue = current.ToArray();
+            item.Entry.Frozen = true;
+            item.SetProblem(string.Empty);
+            item.NotifyStateChanged();
+            Interlocked.Increment(ref _freezeRevision);
+            if (!PersistWatches(out string problem))
+            {
+                item.Entry.Frozen = false;
+                item.NotifyStateChanged();
+                _host.LogWarning("Cheat file: " + problem);
+                _host.ShowToast("Could not save the cheat file.");
+                UpdateWatchSummary();
+                return;
+            }
+
+            UpdateWatchSummary();
+            _host.LogInfo(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Froze 0x{item.Entry.Address:X8} at {valueText}."));
+            _host.ShowToast("Value frozen.");
+            await RunWatchPollAsync(writeFreezes: true, readWatches: false).ConfigureAwait(true);
+        }
+        finally
+        {
+            item.FreezeChanging = false;
+        }
+    }
+
+    private async Task RunWatchPollAsync(bool writeFreezes, bool readWatches)
+    {
+        if (_pollInFlight || _shutDown || !_host.IsRunning || _host.Memory is not { } memory)
+        {
+            return;
+        }
+
+        if (!writeFreezes && !readWatches)
+        {
+            return;
+        }
+
+        _pollInFlight = true;
+        int generation = _sessionGeneration;
+        int revision = Volatile.Read(ref _freezeRevision);
+        var snapshots = new MemoryWatchSnapshot[Watches.Count];
+        for (int index = 0; index < Watches.Count; index++)
+        {
+            MemoryWatchEntry entry = Watches[index].Entry;
+            snapshots[index] = new MemoryWatchSnapshot
+            {
+                Address = entry.Address,
+                Width = entry.Width,
+                Frozen = entry.Frozen,
+                FrozenValue = entry.FrozenValue,
+            };
+        }
+
+        try
+        {
+            MemoryWatchPollResult result = await Task.Run(() => MemoryWatchOperations.Poll(
+                    memory,
+                    snapshots,
+                    writeFreezes,
+                    readWatches,
+                    () => generation == Volatile.Read(ref _sessionGeneration)
+                          && !_shutDown
+                          && (!writeFreezes || revision == Volatile.Read(ref _freezeRevision))))
+                .ConfigureAwait(true);
+            if (_shutDown || generation != _sessionGeneration || !_host.IsRunning)
+            {
+                return;
+            }
+
+            ApplyWatchPoll(result);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            if (!_shutDown && generation == _sessionGeneration)
+            {
+                _host.LogWarning("Watch polling failed: " + exception.Message);
+            }
+        }
+        finally
+        {
+            _pollInFlight = false;
+        }
+    }
+
+    private void ApplyWatchPoll(MemoryWatchPollResult result)
+    {
+        if (!_host.IsRunning)
+        {
+            return;
+        }
+
+        if (result.Problem.Length > 0)
+        {
+            _host.LogWarning("Watch polling: " + result.Problem);
+        }
+
+        foreach (MemoryWatchReadResult read in result.Values)
+        {
+            MemoryWatchItem? item = FindWatch(read.Address, read.Width);
+            if (item is null)
+            {
+                continue;
+            }
+
+            if (read.Value.Length == read.Width)
+            {
+                item.SetValue(read.Value);
+                if (!item.Entry.Frozen)
+                {
+                    item.SetProblem(string.Empty);
+                }
+            }
+            else if (read.Problem.Length > 0)
+            {
+                string message = "Read failed: " + read.Problem;
+                if (!string.Equals(item.ProblemText, message, StringComparison.Ordinal))
+                {
+                    item.SetProblem(message);
+                    _host.LogWarning(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Watch read at 0x{item.Entry.Address:X8} failed: {read.Problem}"));
+                }
+            }
+        }
+
+        bool changed = false;
+        foreach (MemoryWatchFreezeFailure failure in result.FreezeFailures)
+        {
+            MemoryWatchItem? item = FindWatch(failure.Address, failure.Width);
+            if (item is null || !item.Entry.Frozen)
+            {
+                continue;
+            }
+
+            item.Entry.Frozen = false;
+            item.SetProblem("Freeze refused: " + failure.Problem);
+            item.NotifyStateChanged();
+            changed = true;
+            _host.LogWarning(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Freeze at 0x{item.Entry.Address:X8} was refused by the core: {failure.Problem}"));
+            _host.ShowToast(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Freeze stopped at 0x{item.Entry.Address:X8}: {failure.Problem}"));
+        }
+
+        if (changed)
+        {
+            Interlocked.Increment(ref _freezeRevision);
+            if (!PersistWatches(out string problem))
+            {
+                _host.LogWarning("Cheat file: " + problem);
+            }
+
+            UpdateWatchSummary();
+        }
+    }
+
+    private MemoryWatchItem? FindWatch(uint address, int width)
+    {
+        foreach (MemoryWatchItem item in Watches)
+        {
+            if (item.Entry.Address == address && item.Entry.Width == width)
+            {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Cheat file import/export and navigation helpers
+    // ---------------------------------------------------------------------
+
+    /// <summary>Public command: imports a cheat or patch JSON file into the watch list.</summary>
+    [RelayCommand]
+    private async Task ImportCheatFileAsync()
+    {
+        _ = await RunImportAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Imports a cheat or patch file into the current title's watch list.</summary>
+    /// <returns>True when entries were imported.</returns>
+    internal async Task<bool> RunImportAsync()
+    {
+        if (_shutDown)
+        {
+            return false;
+        }
+
+        string? path = await _host.PickImportFileAsync().ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        if (!MemoryCheatStore.TryLoadFile(path, out MemoryCheatDocument document, out string problem))
+        {
+            Warning = "Import: " + problem;
+            _host.LogWarning("Cheat import: " + problem);
+            _host.ShowToast("Could not import the cheat file.");
+            return false;
+        }
+
+        if (_titleId != 0 && document.TitleId != _titleId)
+        {
+            problem = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The file targets title 0x{document.TitleId:X8}, but the workbench is showing 0x{_titleId:X8}.");
+            Warning = "Import: " + problem;
+            _host.ShowToast(problem);
+            return false;
+        }
+
+        if (_titleId == 0)
+        {
+            if (Watches.Count > 0)
+            {
+                Warning = "Import: load the target title before importing another file's cheats.";
+                _host.ShowToast("Load the target title before importing.");
+                return false;
+            }
+
+            _titleId = document.TitleId;
+            _titleVersion = document.Version ?? 0;
+            _titleName = document.Name;
+            UpdateTitleText();
+        }
+
+        var additions = new List<MemoryCheatEntry>();
+        var keys = new HashSet<(uint Address, int Width)>(
+            Watches.Select(static item => (item.Entry.Address, item.Entry.Width)));
+        foreach (MemoryCheatEntry entry in document.Entries)
+        {
+            if (keys.Add((entry.Address, entry.Width)))
+            {
+                additions.Add(entry);
+            }
+        }
+
+        if (Watches.Count + additions.Count > MemoryAccess.MaxWatchEntries)
+        {
+            problem = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Importing would exceed the {MemoryAccess.MaxWatchEntries}-entry watch-list limit.");
+            Warning = "Import: " + problem;
+            _host.ShowToast(problem);
+            return false;
+        }
+
+        int activeFreezes = additions.Count(static entry => entry.Frozen);
+        bool keepFrozen = false;
+        if (activeFreezes > 0)
+        {
+            keepFrozen = await _host.ConfirmWriteAsync(
+                    "Import active freezes?",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The file contains {activeFreezes} active freeze(s) that will write guest RAM after import. Choose Freeze value to import them frozen, or Cancel to import them unfrozen."),
+                    "Import and freeze")
+                .ConfigureAwait(true);
+            if (_shutDown)
+            {
+                return false;
+            }
+        }
+
+        foreach (MemoryCheatEntry entry in additions)
+        {
+            bool frozen = entry.Frozen && keepFrozen;
+            var runtime = new MemoryWatchEntry
+            {
+                Address = entry.Address,
+                Width = entry.Width,
+                Label = entry.Label,
+                Value = entry.Bytes.ToArray(),
+                FrozenValue = entry.Bytes.ToArray(),
+                Frozen = frozen,
+            };
+            Watches.Add(new MemoryWatchItem(this, runtime));
+        }
+
+        if (!PersistWatches(out problem))
+        {
+            foreach (MemoryCheatEntry _ in additions)
+            {
+                Watches.RemoveAt(Watches.Count - 1);
+            }
+
+            _host.LogWarning("Cheat file: " + problem);
+            _host.ShowToast("Could not save the imported cheats.");
+            UpdateWatchSummary();
+            return false;
+        }
+
+        if (keepFrozen)
+        {
+            Interlocked.Increment(ref _freezeRevision);
+        }
+
+        UpdateWatchSummary();
+        _host.LogInfo(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Imported {additions.Count} watch entr{(additions.Count == 1 ? "y" : "ies")} from {Path.GetFileName(path)}."));
+        _host.ShowToast(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Imported {additions.Count} cheat entr{(additions.Count == 1 ? "y" : "ies")}."));
+        if (keepFrozen && additions.Any(static entry => entry.Frozen))
+        {
+            await RunWatchPollAsync(writeFreezes: true, readWatches: false).ConfigureAwait(true);
+        }
+
+        return true;
+    }
+
+    /// <summary>Public command: exports frozen entries as a per-title patch JSON file.</summary>
+    [RelayCommand]
+    private async Task ExportPatchAsync()
+    {
+        _ = await RunExportAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Exports frozen entries in the patch engine's JSON format.</summary>
+    /// <returns>True when a patch file was written.</returns>
+    internal async Task<bool> RunExportAsync()
+    {
+        if (_shutDown)
+        {
+            return false;
+        }
+
+        if (_titleId == 0)
+        {
+            Warning = "Export: load or run a title before exporting a patch.";
+            _host.ShowToast("Load a title before exporting.");
+            return false;
+        }
+
+        MemoryCheatEntry[] entries = Watches
+            .Where(static item => item.Entry.Frozen)
+            .Select(static item => new MemoryCheatEntry
+            {
+                Address = item.Entry.Address,
+                Bytes = item.Entry.FrozenValue.ToArray(),
+                Label = item.Entry.Label,
+                Frozen = true,
+            })
+            .ToArray();
+        if (entries.Length == 0)
+        {
+            Warning = "Export: freeze at least one watched value before exporting a patch.";
+            _host.ShowToast("Freeze a value before exporting a patch.");
+            return false;
+        }
+
+        string suggested = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{_titleId:X8}-cheats.json");
+        string? path = await _host.PickExportFileAsync(suggested).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        if (Path.GetExtension(path).Length == 0)
+        {
+            path += ".json";
+        }
+
+        if (!MemoryCheatStore.ExportPatch(
+                path,
+                _titleId,
+                _titleVersion == 0 ? null : _titleVersion,
+                _titleName,
+                entries,
+                out string problem))
+        {
+            Warning = "Export: " + problem;
+            _host.LogWarning("Cheat export: " + problem);
+            _host.ShowToast("Could not export the patch file.");
+            return false;
+        }
+
+        Warning = string.Empty;
+        CheatStatus = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Exported {entries.Length} frozen entr{(entries.Length == 1 ? "y" : "ies")} as patch JSON to {path}.");
+        _host.LogInfo("Cheat export: " + CheatStatus);
+        _host.ShowToast("Patch file exported.");
+        return true;
+    }
+
+    /// <summary>Public command: opens the per-title cheat folder.</summary>
+    [RelayCommand]
+    private async Task OpenFolderAsync()
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        try
+        {
+            await _host.OpenCheatsFolderAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException)
+        {
+            Warning = "Cheat folder: " + exception.Message;
+            _host.LogWarning("Could not open the cheat folder: " + exception.Message);
+        }
+    }
+
+    internal void InspectAddress(uint address)
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        AddressText = FormatAddress(address);
+        _ = RefreshHexAsync(address);
+    }
+
+    private static string FormatAddress(uint address)
+    {
+        return "0x" + address.ToString("X8", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatRamSize(uint ramSize)
+    {
+        const double mib = 1024 * 1024;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{ramSize / mib:0.#} MiB");
+    }
+
+    private sealed class HexReadResult
+    {
+        public required bool Succeeded { get; init; }
+
+        public required string Problem { get; init; }
+
+        public uint Address { get; init; }
+
+        public uint RamSize { get; init; }
+
+        public byte[] Bytes { get; init; } = [];
+
+        public static HexReadResult Failed(string problem)
+        {
+            return new HexReadResult
+            {
+                Succeeded = false,
+                Problem = problem,
+            };
+        }
+    }
+
+    private sealed class ReadValueResult(byte[]? value, string problem)
+    {
+        public byte[]? Value { get; } = value;
+
+        public string Problem { get; } = problem;
+    }
+
+    private sealed class WriteOutcome(bool succeeded, string problem)
+    {
+        public bool Succeeded { get; } = succeeded;
+
+        public string Problem { get; } = problem;
+    }
+}
