@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using XGrid.Frontend.Avalonia.Localization;
 using XGrid.Localization;
@@ -34,6 +37,7 @@ public sealed class LocalizationTests
             Assert.True(catalog.Count > 500);
         }
 
+        Assert.Equal(Locales.Length, Localizer.Available.Count);
         Assert.Equal("Deutsch", GetCatalog("de").DisplayName);
         Assert.Equal("English", GetCatalog("en").DisplayName);
         Assert.Equal("Português (Brasil)", GetCatalog("pt-br").DisplayName);
@@ -56,6 +60,126 @@ public sealed class LocalizationTests
                 missing.Length == 0,
                 $"Locale '{catalog.Locale}' is missing keys: {string.Join(", ", missing)}");
             Assert.All(catalog.Strings, pair => Assert.False(string.IsNullOrWhiteSpace(pair.Value)));
+        }
+    }
+
+    [Fact]
+    public void EveryLocale_PreservesEveryFormatPlaceholder()
+    {
+        LocalizationCatalog english = GetCatalog("en");
+        var placeholder = new Regex(
+            @"\{(?<index>\d+)(?:[^}]*)\}",
+            RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture);
+        foreach (LocalizationCatalog catalog in Localizer.Available)
+        {
+            if (catalog.IsBaseline)
+            {
+                continue;
+            }
+
+            foreach (KeyValuePair<string, string> pair in english.Strings)
+            {
+                string expected = string.Join(
+                    ",",
+                    placeholder.Matches(pair.Value)
+                        .Select(match => match.Groups["index"].Value)
+                        .OrderBy(value => value, StringComparer.Ordinal));
+                string actual = string.Join(
+                    ",",
+                    placeholder.Matches(catalog.Strings[pair.Key])
+                        .Select(match => match.Groups["index"].Value)
+                        .OrderBy(value => value, StringComparer.Ordinal));
+                Assert.True(
+                    string.Equals(expected, actual, StringComparison.Ordinal),
+                    $"Locale '{catalog.Locale}' key '{pair.Key}' has placeholders [{actual}], expected [{expected}].");
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryLiteralResourceKey_ExistsInTheEnglishCatalog()
+    {
+        LocalizationCatalog english = GetCatalog("en");
+        var literalKey = new Regex(
+            "\"(?<key>ui\\.[a-z0-9_]+)\"",
+            RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture);
+        string source = Path.Combine(FindRepositoryRoot(), "src");
+        var missing = new List<string>();
+        foreach (string file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories))
+        {
+            if (HasGeneratedPathSegment(file))
+            {
+                continue;
+            }
+
+            foreach (Match match in literalKey.Matches(File.ReadAllText(file)))
+            {
+                string key = match.Groups["key"].Value;
+                if (!english.Strings.ContainsKey(key))
+                {
+                    missing.Add($"{Path.GetFileName(file)}: {key}");
+                }
+            }
+        }
+
+        Assert.True(
+            missing.Count == 0,
+            "Literal resource keys missing from Locales/en.json: "
+            + string.Join(", ", missing.Distinct(StringComparer.Ordinal).OrderBy(item => item, StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void NonEnglishFallback_MatchesTheReviewedBaseline()
+    {
+        LocalizationCatalog english = GetCatalog("en");
+        string baselinePath = Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "XGrid.Localization",
+            "localization-fallback-baseline.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(baselinePath));
+        JsonElement root = document.RootElement;
+        Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
+
+        var shared = new HashSet<string>(
+            root.GetProperty("sharedFallback").EnumerateArray().Select(item => item.GetString()!),
+            StringComparer.Ordinal);
+        JsonElement localeExtras = root.GetProperty("localeFallback");
+        string[] baselineLocales = localeExtras.EnumerateObject()
+            .Select(property => property.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        string[] expectedLocales = Locales
+            .Where(locale => !string.Equals(locale, "en", StringComparison.Ordinal))
+            .OrderBy(locale => locale, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(expectedLocales, baselineLocales);
+
+        foreach (string locale in expectedLocales)
+        {
+            LocalizationCatalog catalog = GetCatalog(locale);
+            var allowed = new HashSet<string>(shared, StringComparer.Ordinal);
+            allowed.UnionWith(localeExtras.GetProperty(locale).EnumerateArray().Select(item => item.GetString()!));
+            var actual = new HashSet<string>(
+                catalog.Strings
+                    .Where(pair => english.Strings.TryGetValue(pair.Key, out string? value)
+                                   && string.Equals(value, pair.Value, StringComparison.Ordinal))
+                    .Select(pair => pair.Key),
+                StringComparer.Ordinal);
+            string[] unreviewed = actual.Except(allowed, StringComparer.Ordinal)
+                .OrderBy(key => key, StringComparer.Ordinal)
+                .ToArray();
+            string[] stale = allowed.Except(actual, StringComparer.Ordinal)
+                .OrderBy(key => key, StringComparer.Ordinal)
+                .ToArray();
+            Assert.True(
+                unreviewed.Length == 0,
+                $"Locale '{locale}' has unreviewed English fallback keys (translate them, or review and update the baseline): "
+                + string.Join(", ", unreviewed));
+            Assert.True(
+                stale.Length == 0,
+                $"Locale '{locale}' baseline contains stale fallback keys (run python scripts/localization-audit.py --update-baseline): "
+                + string.Join(", ", stale));
         }
     }
 
@@ -173,6 +297,25 @@ public sealed class LocalizationTests
         {
             _ = Localizer.TryUse(original);
         }
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "XGrid.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName
+               ?? throw new DirectoryNotFoundException("The XGrid repository root could not be located.");
+    }
+
+    private static bool HasGeneratedPathSegment(string path)
+    {
+        return path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Any(segment => string.Equals(segment, "bin", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(segment, "obj", StringComparison.OrdinalIgnoreCase));
     }
 
     private static LocalizationCatalog GetCatalog(string locale)

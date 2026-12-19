@@ -337,8 +337,10 @@ Choose the UI language under **Interface language**:
 - 简体中文
 
 Saving the settings retranslates menus, labels, hints and tooltips immediately.
-Game titles, file names, paths and emulator log lines stay as written. Use
-`--locale <code>` for a one-run override.
+Game titles, file names, paths and emulator log lines stay as written. Untranslated
+newer labels fall back to English; the nine shipped catalogs are maintained in
+place, and new interface languages are added only with a reviewed, maintained
+catalog. Use `--locale <code>` for a one-run override.
 
 ### Theme, UI scale and accent
 

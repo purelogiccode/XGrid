@@ -9,7 +9,7 @@ condition.
 | Project | Covers |
 | --- | --- |
 | `XGrid.Diagnostics.Tests` | Serilog report text, environment snapshot, version comparison, diagnostics HTTP clients, bug-report queue and donation verification. |
-| `XGrid.Frontend.Tests` | Settings persistence, launch arguments, input mapping, library scanning, cover matching and caching, locale catalogs, static-view and tooltip coverage, filters/sorts, frame filters, pacing, screenshots, save-state/playback runners, updates and presentation models. |
+| `XGrid.Frontend.Tests` | Settings persistence, launch arguments, input mapping, library scanning, cover matching and caching, locale catalogs, placeholder/baseline/localization-key audits, static-view and tooltip coverage, filters/sorts, frame filters, pacing, screenshots, save-state/playback runners, updates and presentation models. |
 | `XGrid.Testing.Tests` | Render-test scenario parsing, media discovery, scratch/launch planning, PNG decoding and image analysis, report serialization and HTML output. |
 | `XGrid.Core.Tests` | Core capabilities, launch settings, TOML writer, paths, display sink, ZArchive directory parsing and the core hosting contract. |
 | `XGrid.Cpu.Tests` | Decoder, interpreter and JIT execution, paging, interrupts, FPU/SSE and the CPU oracle corpus. |

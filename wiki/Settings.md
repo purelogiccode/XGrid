@@ -221,7 +221,8 @@ covers keep working offline. The cache lives in `<data>/covers-cache/`.
 Choose the interface language: system default, German, English, Spanish, French,
 Italian, Japanese, Korean, Brazilian Portuguese or Simplified Chinese. Saving
 updates menus, labels and tooltips immediately; game titles and paths stay as
-written.
+written. Newer untranslated labels fall back to English, and new languages are
+added only with a reviewed, maintained catalog.
 
 Choose **Dark**, **Light** or **System** for the theme (previews immediately and
 persists on save), a **UI scale** from 75% to 150% for the main shell window

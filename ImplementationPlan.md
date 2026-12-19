@@ -2135,8 +2135,17 @@ renderer.
       read-only, no Xbox Live/account integration, and use synthetic tests.
 - [ ] Frame capture / RenderDoc integration at the renderer boundary, off by
       default.
-- [ ] Localization audit for the new library/couch/settings strings; add locales
-      only with a maintenance plan.
+- [x] Localization audit for the new library/couch/settings strings; add locales
+      only with a maintenance plan. **No-go for new locales now:** the nine
+      existing catalogs stay maintained while post-0.7.0 keys are translated in
+      batches; a new language requires a named owner/reviewer, full reviewed
+      catalog, placeholder parity and an empty/technical-only fallback baseline.
+      Data policy: `scripts/localization-audit.py` plus `LocalizationTests`
+      enforce key parity, format placeholders, static/literal source coverage,
+      no orphan keys and an exact reviewed English-fallback baseline
+      (`src/XGrid.Localization/localization-fallback-baseline.json`); 37 stale
+      keys were removed and the current 496-519 fallback keys per locale are
+      frozen until translations prune them.
 - [x] Revisit a signed patch/recommended-settings catalog (§8.4) after the local
       patch manager lands. Shipped as the signed offline catalog with title-page
       enable/undo.
@@ -2155,7 +2164,8 @@ renderer.
 6. [x] 8.12.6 measured performance work (Auto frame limit, incremental library
    scan, cache/audio diagnostics, decoded-media cache/read-ahead, save-state
    pending progress and tests shipped).
-7. [ ] 8.12.7 research items.
+7. [ ] 8.12.7 research items (localization audit and maintenance policy shipped;
+   achievement viewer, frame capture and hover-preview research remain).
 
 The library pack is first because it is shell-only, touches no core ABI and is
 used every session. State and patch management is second because per-title

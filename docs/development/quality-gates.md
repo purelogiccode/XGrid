@@ -10,6 +10,7 @@ dotnet restore XGrid.sln
 dotnet build XGrid.sln -c Release --no-restore --nologo
 dotnet test XGrid.sln -c Release --nologo --no-build
 dotnet format XGrid.sln --no-restore --verify-no-changes
+python scripts/localization-audit.py
 ```
 
 - **Warnings are errors** (`TreatWarningsAsErrors`).
@@ -21,6 +22,11 @@ dotnet format XGrid.sln --no-restore --verify-no-changes
 - Diagnostic logging goes through Serilog, never `Console.WriteLine` or
   `Debug.WriteLine`, and caught exceptions are logged before they are handled.
 - Every interactive control in the Avalonia views has a tooltip.
+- `scripts/localization-audit.py` checks catalog key parity, format
+  placeholders, static and literal resource coverage, orphans and the reviewed
+  English-fallback baseline. See [Localization](localization.md) for the
+  maintenance plan; adding a locale without a reviewed catalog and maintainer
+  is out of policy.
 
 See [Testing](testing.md) for the suite layout and
 [Code inspection](inspection.md) for the InspectCode workflow.
